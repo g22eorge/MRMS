@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SEVERITY, ToneNote, rateTone, type Severity } from "@/components/insights/severity";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { INCOMING_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { redirect } from "next/navigation";
 
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
@@ -387,9 +387,11 @@ export default async function ReportsPage({
       .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>),
   ]);
 
-  const payments = await prisma.payment
+  // Refunds taken from the job Billing tab are REFUND-kind Payment rows, not
+  // Refund rows. Both are money out.
+  const refundPayments = await prisma.payment
     .findMany({
-      where: { orgId, receivedAt: { gte: selectedRange.start, lte: selectedRange.end } },
+      where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     })
     .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>);
@@ -407,7 +409,7 @@ export default async function ReportsPage({
   ]);
 
   const [receivables, newClientsCount, quotationsByStatus] = await Promise.all([
-    loadReceivablesTotal(orgId).catch(() => ({ invoiceBalance: 0, saleBalance: 0, total: 0, invoiceCount: 0, saleCount: 0 })),
+    loadReceivablesTotal(orgId, org.baseCurrency).catch(() => ({ invoiceBalance: 0, saleBalance: 0, total: 0, invoiceCount: 0, saleCount: 0 })),
     prisma.client.count({ where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } } }).catch(() => 0),
     prisma.quotation
       .groupBy({ by: ["status"], where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } }, _count: { status: true } })
@@ -430,7 +432,11 @@ export default async function ReportsPage({
       .catch(() => ({ repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 })),
     prisma.expense.findMany({ where: { orgId, paidAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } })
       .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>),
-    prisma.refund.findMany({ where: { orgId, refundedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } })
+    Promise.all([
+      prisma.refund.findMany({ where: { orgId, refundedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
+      prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
+    ])
+      .then(([rows, refundPaymentRows]) => [...rows, ...refundPaymentRows])
       .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>),
     prisma.job.findMany({ where: { orgId, externalPaid: true, externalPaidAt: { gte: ytdStart } }, select: { externalTechFee: true, externalTechBill: true } })
       .catch(() => [] as Array<{ externalTechFee: number | null; externalTechBill: number | null }>),
@@ -461,18 +467,10 @@ export default async function ReportsPage({
   const revenuePrev = revenueFor(completedPrev);
   const revenueDelta = revenueSelected - revenuePrev;
 
-  const cashIn = payments.reduce(
-    (s, p) =>
-      s +
-      toBaseAmount({
-        amount: p.amount,
-        currency: p.currency,
-        baseCurrency: org.baseCurrency,
-        exchangeRateToBase: p.exchangeRateToBase,
-      }),
-    0,
-  );
-  const cashOutRefunds = refunds.reduce(
+  // Money in is the same figure the channel breakdown shows (incoming kinds
+  // only, plus legacy job payments), so the two never disagree.
+  const cashIn = collectionsByChannel.total;
+  const cashOutRefunds = [...refunds, ...refundPayments].reduce(
     (s, r) =>
       s +
       toBaseAmount({

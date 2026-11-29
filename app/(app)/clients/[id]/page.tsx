@@ -17,6 +17,7 @@ import { prisma, type Row } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { shareStatementDocument } from "@/lib/notifications/share-document";
+import { flash, flashError } from "@/lib/flash";
 import { createPortalUserAction, togglePortalUserAction, deletePortalUserAction, resetPortalUserPasswordAction, linkPortalUserToClientAction, unlinkPortalUserFromClientAction } from "./portal-actions";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { MergeClientPanel } from "@/components/clients/MergeClientPanel";
@@ -232,11 +233,17 @@ export default async function ClientDetailPage({
     // Chasing what you are owed stays available on a suspended workspace, same
     // rule as capturing a payment or sending an invoice.
     assertOrgCanMutate({ access: sendOrg.access, userRole: currentUser.role, userAccessMode: currentUser.accessMode, kind: "PAYMENT" });
-    if (!can.viewFinancials(currentUser)) return;
+    if (!can.viewFinancials(currentUser)) {
+      redirect(flashError(`/clients/${id}`, "You do not have permission to send statements."));
+    }
 
     const channel = String(formData.get("channel") ?? "") === "email" ? "email" : "whatsapp";
-    await shareStatementDocument({ orgId: sendOrgId, clientId: id, channel, baseCurrency: sendOrg.baseCurrency });
+    const sent = await shareStatementDocument({ orgId: sendOrgId, clientId: id, channel, baseCurrency: sendOrg.baseCurrency });
     revalidatePath(`/clients/${id}`);
+    const via = channel === "email" ? "email" : "WhatsApp";
+    redirect(sent
+      ? flash(`/clients/${id}`, `Statement sent by ${via}`)
+      : flashError(`/clients/${id}`, `Statement could not be sent by ${via}. Check the client's ${channel === "email" ? "email address" : "phone number"} and the message outbox.`));
   }
 
   async function addClientNote(formData: FormData) {

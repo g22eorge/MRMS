@@ -1,30 +1,51 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { createNotificationsForRole } from "@/lib/notifications";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
+/** Back to the repair page with a message the page shows in a banner. */
+function backWithError(jobId: string, message: string): never {
+  const path = jobId ? `/portal/repairs/${encodeURIComponent(jobId)}` : "/portal/repairs";
+  redirect(`${path}?error=${encodeURIComponent(message)}`);
+}
+
 /** Portal user approves a SENT quotation for one of their repairs. */
 export async function approveQuotationAction(formData: FormData): Promise<void> {
   const { org, client, portalUser } = await requirePortalSession();
   const quotationId = String(formData.get("quotationId") ?? "").trim();
   const jobId = String(formData.get("jobId") ?? "").trim();
-  if (!quotationId) return;
+  if (!quotationId) backWithError(jobId, "That quotation could not be found.");
 
   // Isolation: the quote must be SENT and belong to a job owned by this client.
   const quotation = await prisma.quotation.findFirst({
     where: { id: quotationId, orgId: org.id, status: "SENT", job: { clientId: client.id } },
     select: { id: true, quoteNumber: true, jobId: true },
   });
-  if (!quotation) return;
+  if (!quotation) backWithError(jobId, "This quotation was not found or has already been decided.");
 
-  await prisma.quotation.update({
-    where: { id: quotation.id },
-    data: { status: "ACCEPTED", acceptedAt: new Date() },
+  // Accepting the quote is the client's approval of the work, as on the staff side.
+  const now = new Date();
+  const accepted = await prisma.$transaction(async (tx) => {
+    // Guarded on SENT so a double tap cannot accept twice.
+    const updated = await tx.quotation.updateMany({
+      where: { id: quotation.id, orgId: org.id, status: "SENT" },
+      data: { status: "ACCEPTED", acceptedAt: now },
+    });
+    if (updated.count === 0) return false;
+    if (quotation.jobId) {
+      await tx.job.updateMany({
+        where: { id: quotation.jobId, orgId: org.id, clientId: client.id },
+        data: { clientApproved: true, approvalDate: now },
+      });
+    }
+    return true;
   });
+  if (!accepted) backWithError(jobId, "This quotation has already been decided.");
 
   await createNotificationsForRole({
     orgId: org.id,
@@ -46,6 +67,7 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
   }).catch(() => {});
 
   if (jobId) revalidatePath(`/portal/repairs/${jobId}`);
+  if (quotation.jobId && quotation.jobId !== jobId) revalidatePath(`/portal/repairs/${quotation.jobId}`);
 }
 
 /** Portal user posts a message/note on one of their repairs (two-way with staff). */
@@ -72,7 +94,9 @@ export async function postRepairMessageAction(formData: FormData): Promise<void>
       createdAt: { gte: new Date(Date.now() - 60_000) },
     },
   }).catch(() => 0);
-  if (recentCount >= 3) return;
+  if (recentCount >= 3) {
+    backWithError(job.id, "You can send up to 3 messages a minute. Please wait a moment and send it again.");
+  }
 
   await prisma.repairMessage.create({
     data: {

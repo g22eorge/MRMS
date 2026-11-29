@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { NewSupplierBillForm } from "./NewSupplierBillForm";
@@ -61,8 +61,8 @@ export default async function NewSupplierBillPage({
       </div>
       <NewSupplierBillForm
         suppliers={suppliers}
-        purchaseOrders={purchaseOrders}
-        goodsReceived={goodsReceived}
+        purchaseOrders={toClientSafe(purchaseOrders)}
+        goodsReceived={toClientSafe(goodsReceived)}
         defaultSupplierId={params.supplierId}
         defaultPoId={params.poId}
         defaultGrnId={params.grnId}

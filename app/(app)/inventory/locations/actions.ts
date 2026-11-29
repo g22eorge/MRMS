@@ -16,6 +16,11 @@ async function requireInventoryManager() {
   return ctx;
 }
 
+async function branchBelongsToOrg(orgId: string, branchId: string | null): Promise<boolean> {
+  if (!branchId) return true;
+  return Boolean(await prisma.branch.findFirst({ where: { id: branchId, orgId }, select: { id: true } }));
+}
+
 function cleanCode(value: FormDataEntryValue | null) {
   const code = String(value ?? "").trim().toUpperCase();
   return code || null;
@@ -28,6 +33,7 @@ export async function createStockLocationAction(formData: FormData): Promise<voi
   const branchId = String(formData.get("branchId") ?? "").trim() || null;
 
   if (!name) redirect("/inventory/locations?error=Location+name+is+required");
+  if (!(await branchBelongsToOrg(orgId, branchId))) redirect("/inventory/locations?error=Branch+not+found");
 
   try {
     await prisma.stockLocation.create({
@@ -75,6 +81,7 @@ export async function updateStockLocationAction(formData: FormData): Promise<voi
 
   if (!id) redirect("/inventory/locations?error=Location+is+required");
   if (!name) redirect("/inventory/locations?error=Location+name+is+required");
+  if (!(await branchBelongsToOrg(orgId, branchId))) redirect("/inventory/locations?error=Branch+not+found");
 
   try {
     await prisma.stockLocation.updateMany({

@@ -5,7 +5,8 @@ import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
 import { normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUserRole } from "@/lib/session";
+import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { apiModuleDenied } from "@/lib/module-access";
 
 /**
@@ -19,11 +20,17 @@ import { apiModuleDenied } from "@/lib/module-access";
  * raising a second one.
  */
 export async function POST(req: NextRequest) {
-  const { user } = await getCurrentUserRole();
+  const { user, org: orgSession } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(user?.orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
   if (!can.createInvoices(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    assertOrgCanMutate({ access: orgSession.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Workspace is read-only.";
+    return NextResponse.json({ error: message }, { status: 403 });
   }
   const orgId = user.orgId;
   if (!orgId) return NextResponse.json({ error: "No organization" }, { status: 400 });

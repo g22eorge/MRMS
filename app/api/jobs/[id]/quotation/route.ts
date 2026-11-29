@@ -30,6 +30,11 @@ export async function GET(
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  // Internal technicians only for jobs assigned to them (as assessment-pdf).
+  if (user.role === "TECHNICIAN_INTERNAL") {
+    const owns = await prisma.job.findFirst({ where: { id, orgId, assignedToId: user.id }, select: { id: true } });
+    if (!owns) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const isReadOnly = orgCtx.access.isSuspended || user.accessMode === "READ_ONLY";
   if (isReadOnly) {

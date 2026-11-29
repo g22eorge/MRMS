@@ -54,6 +54,15 @@ export default async function FeedbackPage({
       .catch(() => null);
   }
 
+  // The repairing shop's own name; the generic one only when no job is known.
+  const orgName = jobInfo?.orgId
+    ? await prisma.organization
+        .findUnique({ where: { id: jobInfo.orgId }, select: { name: true } })
+        .then((o) => o?.name?.trim() || null)
+        .catch(() => null)
+    : null;
+  const shopName = orgName ?? "Eagle Info Repair";
+
   async function submitComplaintAction(formData: FormData) {
     "use server";
     const jobNumber = String(formData.get("jobNumber") ?? "")
@@ -152,7 +161,7 @@ export default async function FeedbackPage({
       <div className="mx-auto max-w-lg space-y-4 py-8">
         <div className="text-center">
           <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
-            Eagle Info Repair
+            {shopName}
           </p>
           <h1 className="mt-1 text-xl font-black text-[var(--ink)]">Submit a Complaint</h1>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">

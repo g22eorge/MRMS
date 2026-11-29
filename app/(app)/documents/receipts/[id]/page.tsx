@@ -78,7 +78,8 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   if (!payment) redirect("/documents/receipts");
 
   const org = await prisma.organization.findFirst({ where: { id: orgId }, select: { baseCurrency: true } });
-  const currency = normalizeCurrency(org?.baseCurrency, normalizeCurrency(payment.currency, "UGX"));
+  // The amount is in the payment's own currency; base is only the fallback.
+  const currency = normalizeCurrency(payment.currency, normalizeCurrency(org?.baseCurrency, "UGX"));
   const receipt = payment.receipts[0] ?? null;
   const client = payment.invoice?.job?.client ?? payment.invoice?.client ?? payment.sale?.client ?? null;
   const isVoid = !!receipt?.voidedAt;

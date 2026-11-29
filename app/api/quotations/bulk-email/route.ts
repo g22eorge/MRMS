@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { can } from "@/lib/permissions";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
-import { getCurrentUserRole } from "@/lib/session";
+import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { apiModuleDenied } from "@/lib/module-access";
 
 /**
@@ -19,11 +20,17 @@ import { apiModuleDenied } from "@/lib/module-access";
  * same thing rather than two things that merely look alike.
  */
 export async function POST(req: NextRequest) {
-  const { user } = await getCurrentUserRole();
+  const { user, org: orgSession } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(user?.orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
   if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    assertOrgCanMutate({ access: orgSession.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Workspace is read-only.";
+    return NextResponse.json({ error: message }, { status: 403 });
   }
   const orgId = user.orgId;
   if (!orgId) return NextResponse.json({ error: "No organization" }, { status: 400 });

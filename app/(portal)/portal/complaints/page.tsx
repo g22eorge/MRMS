@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatEATDocDate } from "@/lib/date-eat";
 import { redirect } from "next/navigation";
 
 import { requirePortalSession } from "@/lib/portal-auth";
@@ -54,7 +55,7 @@ export default async function PortalComplaintsPage({
       take: 30,
       select: {
         id: true, complaintNumber: true, status: true, category: true,
-        description: true, createdAt: true, job: { select: { jobNumber: true } },
+        description: true, createdAt: true, job: { select: { id: true, jobNumber: true } },
       },
     }),
   ]);
@@ -182,11 +183,11 @@ export default async function PortalComplaintsPage({
                       {COMPLAINT_STATUS_LABELS[c.status] ?? c.status}
                     </span>
                   </div>
-                  <span className="text-[0.75rem] text-[var(--ink-muted)]">{new Date(c.createdAt).toLocaleDateString()}</span>
+                  <span className="text-[0.75rem] text-[var(--ink-muted)]">{formatEATDocDate(new Date(c.createdAt))}</span>
                 </div>
                 <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
                   {COMPLAINT_CATEGORY_LABELS[c.category] ?? c.category}
-                  {c.job ? <> · <Link href={`/portal/repairs`} className="text-[var(--accent)] hover:underline">{c.job.jobNumber}</Link></> : null}
+                  {c.job ? <> · <Link href={`/portal/repairs/${c.job.id}`} className="text-[var(--accent)] hover:underline">{c.job.jobNumber}</Link></> : null}
                 </p>
                 <p className="mt-1 line-clamp-2 text-[0.8125rem] text-[var(--ink)]">{c.description}</p>
               </div>

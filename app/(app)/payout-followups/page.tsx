@@ -9,7 +9,8 @@ import { redirect } from "next/navigation";
 import { Prisma, JobStatus, InvoiceStatus } from "@prisma/client";
 
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { formatMoneyCompact } from "@/lib/currency";
+import { formatEATDocDate } from "@/lib/date-eat";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -73,7 +74,7 @@ export default async function PayoutFollowupsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
 
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
   const canSeeInvoices = can.approveInvoices(user);
@@ -86,7 +87,8 @@ export default async function PayoutFollowupsPage({
 
   const filters = await searchParams;
   const page = Math.max(Number(filters.page ?? "1") || 1, 1);
-  const currency = getAppCurrency();
+  // Org base currency: documentOwed takes it as the BASE currency.
+  const currency = org.baseCurrency;
   const jobSearch = buildJobSearch(filters.q);
   const invSearch = buildInvoiceSearch(filters.q);
   const techFilter = filters.tech ? { assignedToId: filters.tech } : {};
@@ -370,7 +372,7 @@ export default async function PayoutFollowupsPage({
                   <p className="text-[0.8125rem] font-medium text-[var(--ink)]">{clientDisplayName(inv.client, "—")} <span className="text-[0.8125rem] font-normal text-[var(--ink-muted)]">{inv.client?.phone}</span></p>
                   <div className="mt-1 flex items-center gap-3 text-[0.75rem]">
                     <span className="font-semibold text-[var(--accent)] dark:text-[var(--accent)]">{formatMoneyCompact(balance, currency)} due</span>
-                    <span className="text-[var(--ink-muted)]">{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "No due date"}</span>
+                    <span className="text-[var(--ink-muted)]">{inv.dueDate ? formatEATDocDate(new Date(inv.dueDate)) : "No due date"}</span>
                     {canInvoicePdf ? <a href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noreferrer" className="font-semibold text-[var(--ink-muted)] underline">PDF</a> : null}
                   </div>
                   {/* Inline payment form */}
@@ -411,7 +413,7 @@ export default async function PayoutFollowupsPage({
                 cell: (inv) => inv.paidAmount > 0 ? <span className="text-emerald-700 dark:text-emerald-400">{formatMoneyCompact(inv.paidAmount, currency)}</span> : <span className="text-[var(--ink-muted)]">—</span>,
               },
               { key: "balance", header: "Balance", className: "font-semibold text-[var(--accent)] dark:text-[var(--accent)] whitespace-nowrap tabular-nums", cell: (inv) => formatMoneyCompact(documentOwed(inv, currency).doc.owed, currency) },
-              { key: "due", header: "Due Date", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (inv) => inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—" },
+              { key: "due", header: "Due Date", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (inv) => inv.dueDate ? formatEATDocDate(new Date(inv.dueDate)) : "—" },
               {
                 key: "overdue",
                 header: "Overdue",
@@ -466,7 +468,7 @@ export default async function PayoutFollowupsPage({
                     <span className="text-[0.75rem] font-semibold text-amber-700 dark:text-amber-400">{formatMoneyCompact(job.clientBill ?? 0, currency)}</span>
                   </div>
                   <p className="font-medium text-[var(--ink)]">{clientDisplayName(job.client, "—")} <span className="font-normal text-[var(--ink-muted)]">{job.client?.phone}</span></p>
-                  <p className="mt-0.5 text-[var(--ink-muted)]">{job.assignedTo?.name ?? "Unassigned"}{doneAt ? ` · ${new Date(doneAt).toLocaleDateString()}` : ""}</p>
+                  <p className="mt-0.5 text-[var(--ink-muted)]">{job.assignedTo?.name ?? "Unassigned"}{doneAt ? ` · ${formatEATDocDate(new Date(doneAt))}` : ""}</p>
                 </div>
               );
             }}
@@ -506,7 +508,7 @@ export default async function PayoutFollowupsPage({
                 className: "text-[0.75rem] text-[var(--ink-muted)]",
                 cell: (job) => {
                   const doneAt = job.deliveredAt ?? job.completedAt;
-                  return doneAt ? new Date(doneAt).toLocaleDateString() : "—";
+                  return doneAt ? formatEATDocDate(new Date(doneAt)) : "—";
                 },
               },
             ]}

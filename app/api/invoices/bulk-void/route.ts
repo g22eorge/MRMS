@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserRole } from "@/lib/session";
+import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
@@ -9,13 +10,19 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
 
 export async function POST(req: NextRequest) {
-  const { user } = await getCurrentUserRole();
+  const { user, org: orgSession } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(user?.orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
   // Voiding destroys invoice records: canonical voidInvoices grant only
   // (ADMIN/FINANCE + explicit grants), no role backdoor.
   if (!can.voidInvoices(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    assertOrgCanMutate({ access: orgSession.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Workspace is read-only.";
+    return NextResponse.json({ error: message }, { status: 403 });
   }
 
   const form = await req.formData();
@@ -74,7 +81,7 @@ export async function POST(req: NextRequest) {
   }
 
   revalidatePath("/documents/invoices");
-  const dest = new URL("/documents/invoices", req.url);
-  if (skippedPaid > 0) dest.searchParams.set("voidSkipped", String(skippedPaid));
-  return NextResponse.redirect(dest);
+  // Counts, not a redirect: the bar reloads the page it is on, so the
+  // "skipped" notice carried on the redirect URL was never seen.
+  return NextResponse.json({ voided: targets.length, skipped: skippedPaid });
 }

@@ -3,10 +3,11 @@ import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { redirect } from "next/navigation";
-import { getCurrentUserRole } from "@/lib/session";
+import { requireOrgSession } from "@/lib/org-context";
+import { INCOMING_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
-import { formatMoney, formatMoneyCompact, toBaseAmount, normalizeCurrency, getAppCurrency } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact, toBaseAmount, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
@@ -34,20 +35,32 @@ function pctChange(curr: number, prior: number): string | null {
   return (p >= 0 ? "+" : "") + p.toFixed(1) + "%";
 }
 
+/**
+ * Money paid back to customers in a period. Refunds are recorded two ways: a
+ * Refund row (documents side) and a REFUND-kind Payment (job Billing tab).
+ */
+async function loadRefundsOut(orgId: string, from: Date, to: Date) {
+  const select = { amount: true, currency: true, exchangeRateToBase: true } as const;
+  const [refunds, refundPayments] = await Promise.all([
+    prisma.refund.findMany({ where: { orgId, refundedAt: { gte: from, lte: to } }, select }).catch(() => []),
+    prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: from, lte: to } }, select }).catch(() => []),
+  ]);
+  return [...refunds, ...refundPayments];
+}
+
 export default async function CashFlowPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string>>;
 }) {
-  const { user } = await getCurrentUserRole();
-  if (!user.orgId) redirect("/dashboard");
-  const orgId = user.orgId;
+  const { user, orgId, org } = await requireOrgSession();
   const db = orgDb(orgId);
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
   const sp = await searchParams;
-  const currency = getAppCurrency();
-  const BASE_CURRENCY = "UGX";
+  // The org's own base currency: every line is converted into it.
+  const currency = org.baseCurrency;
+  const BASE_CURRENCY = org.baseCurrency;
   const now = new Date();
   const year = parsePeriodInt(sp.year, now.getFullYear());
   const month = parsePeriodInt(sp.month, now.getMonth() + 1);
@@ -84,13 +97,15 @@ export default async function CashFlowPage({
     priorExpenses,
     priorSupplierPayments,
     bankAccountsCount,
+    refundsOut,
+    priorRefundsOut,
   ] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
+      where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: { amount: true, currency: true, exchangeRateToBase: true, method: true },
     }).catch(() => []),
     prisma.payment.findMany({
-      where: { orgId, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
+      where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: { amount: true, currency: true, exchangeRateToBase: true, method: true },
     }).catch(() => []),
     db.expense.findMany({
@@ -110,11 +125,11 @@ export default async function CashFlowPage({
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
     prisma.payment.findMany({
-      where: { orgId, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     }).catch(() => []),
     prisma.payment.findMany({
-      where: { orgId, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     }).catch(() => []),
     db.expense.findMany({
@@ -126,6 +141,8 @@ export default async function CashFlowPage({
       select: { amount: true, currency: true, exchangeRateToBase: true, feeAmount: true },
     }).catch(() => []),
     db.bankAccount.count().catch(() => 0),
+    loadRefundsOut(orgId, from, to),
+    loadRefundsOut(orgId, priorFrom, priorTo),
   ]);
 
   // ── Current period computations ────────────────────────────────────────────
@@ -141,7 +158,8 @@ export default async function CashFlowPage({
   // them as a finance cost rather than as cost of sales.
   const supplierPaymentsTotal = supplierPayments.reduce(
     (s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0);
-  const totalOutflow = expensesTotal + supplierPaymentsTotal;
+  const refundsTotal = refundsOut.reduce((s, r) => s + toBase(r), 0);
+  const totalOutflow = expensesTotal + supplierPaymentsTotal + refundsTotal;
 
   const netOperating = totalInflow - totalOutflow;
   const operatingMarginPct = totalInflow > 0 ? Math.round((netOperating / totalInflow) * 100) : 0;
@@ -152,7 +170,11 @@ export default async function CashFlowPage({
 
   // ── Prior period ────────────────────────────────────────────────────────────
   const priorInflow = [...priorInvoicePayments, ...priorSalePayments].reduce((s, p) => s + toBase(p), 0);
-  const priorOutflow = priorExpenses.reduce((s, e) => s + toBase(e), 0) + priorSupplierPayments.reduce((s, p) => s + p.amount, 0);
+  const priorRefundsTotal = priorRefundsOut.reduce((s, r) => s + toBase(r), 0);
+  const priorOutflow =
+    priorExpenses.reduce((s, e) => s + toBase(e), 0) +
+    priorSupplierPayments.reduce((s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0) +
+    priorRefundsTotal;
   const priorNet = priorInflow - priorOutflow;
 
   // ── Expense breakdown by category ──────────────────────────────────────────
@@ -242,6 +264,13 @@ export default async function CashFlowPage({
       label: <span className="block pl-4 text-sm text-[var(--ink)]">Supplier payments</span>,
       current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(supplierPaymentsTotal, currency)})</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorSupplierTotal, currency)})</span>,
+      change: <span className="text-[0.8125rem]">—</span>,
+    },
+    {
+      id: "refunds-paid",
+      label: <span className="block pl-4 text-sm text-[var(--ink)]">Refunds paid to customers</span>,
+      current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(refundsTotal, currency)})</span>,
+      prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorRefundsTotal, currency)})</span>,
       change: <span className="text-[0.8125rem]">—</span>,
     },
     {

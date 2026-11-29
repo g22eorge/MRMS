@@ -27,6 +27,8 @@
  *   }
  */
 
+import { timingSafeEqual } from "crypto";
+
 import { type NextRequest, NextResponse } from "next/server";
 
 /** Returns a 403 Response when the request is not authorized, null otherwise. */
@@ -50,9 +52,17 @@ export function assertCronAuthorized(request: NextRequest): NextResponse | null 
     ? authHeader.slice("Bearer ".length).trim()
     : "";
 
-  if (provided !== secret) {
+  if (!secretsMatch(provided, secret)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   return null; // authorized
+}
+
+/** Constant-time compare; different lengths never match. */
+export function secretsMatch(provided: string, secret: string): boolean {
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(secret, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }

@@ -1,7 +1,8 @@
 import { InvoiceType } from "@prisma/client";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 
-import { toBaseAmount } from "@/lib/currency";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type OwedDocument } from "@/lib/commercial/amount-owed";
+import { roundMoney, toBaseAmount } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 
 export type DateRange = {
@@ -244,28 +245,96 @@ export async function loadOpenExpenseTotals(params: {
   };
 }
 
-/** Overdue issued invoices as GROUP BY rows. */
+type OwedRow = OwedDocument & { id?: string };
+
+/**
+ * Sum what is owed, in base currency, over sale or invoice rows. Uses
+ * documentOwed so the dashboards agree with every other screen.
+ */
+export function sumOwedBase(rows: readonly OwedDocument[], baseCurrency: string): { total: number; count: number } {
+  let total = 0;
+  let count = 0;
+  for (const row of rows) {
+    const owed = documentOwed(row, baseCurrency).base.owed;
+    if (owed > 0) {
+      total += owed;
+      count += 1;
+    }
+  }
+  return { total: roundMoney(total, baseCurrency), count };
+}
+
+const OWED_ROW_SELECT = {
+  id: true,
+  totalAmount: true,
+  paidAmount: true,
+  currency: true,
+  exchangeRateToBase: true,
+  creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+} as const;
+
+/**
+ * Ids of invoices that may still owe something. The SQL only drops rows whose
+ * base total is already covered by what was paid (credits can only lower what
+ * is owed); documentOwed then does the exact sum. The rate rule mirrors
+ * documentOwed: base-currency rows use 1, foreign rows their own rate, else 1.
+ */
+async function candidateInvoiceIds(params: {
+  orgId: string;
+  baseCurrency: string;
+  overdueAt?: Date;
+}): Promise<string[]> {
+  const { orgId, baseCurrency, overdueAt } = params;
+  const rows = overdueAt
+    ? await prisma.$queryRaw<{ id: string }[]>`
+        SELECT i.id FROM "Invoice" i
+        WHERE i."orgId" = ${orgId} AND i."status" = 'ISSUED' AND i."dueDate" < ${overdueAt}
+          AND i."totalAmount" * (CASE
+                WHEN UPPER(COALESCE(NULLIF(TRIM(i.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
+                WHEN i."exchangeRateToBase" > 0 THEN i."exchangeRateToBase"
+                ELSE 1 END) - i."paidAmount" > 0`
+    : await prisma.$queryRaw<{ id: string }[]>`
+        SELECT i.id FROM "Invoice" i
+        WHERE i."orgId" = ${orgId} AND i."status" NOT IN ('VOID', 'DRAFT')
+          AND i."totalAmount" * (CASE
+                WHEN UPPER(COALESCE(NULLIF(TRIM(i.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
+                WHEN i."exchangeRateToBase" > 0 THEN i."exchangeRateToBase"
+                ELSE 1 END) - i."paidAmount" > 0`;
+  return rows.map((r) => r.id);
+}
+
+async function candidateSaleIds(params: { orgId: string; baseCurrency: string }): Promise<string[]> {
+  const { orgId, baseCurrency } = params;
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT s.id FROM "Sale" s
+    WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
+      AND s."totalAmount" * (CASE
+            WHEN UPPER(COALESCE(NULLIF(TRIM(s.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
+            WHEN s."exchangeRateToBase" > 0 THEN s."exchangeRateToBase"
+            ELSE 1 END) - s."paidAmount" > 0`;
+  return rows.map((r) => r.id);
+}
+
+async function loadOwedInvoices(params: { orgId: string; baseCurrency: string; overdueAt?: Date }): Promise<OwedRow[]> {
+  const ids = await candidateInvoiceIds(params);
+  if (!ids.length) return [];
+  return prisma.invoice.findMany({ where: { orgId: params.orgId, id: { in: ids } }, select: OWED_ROW_SELECT });
+}
+
+async function loadOwedSales(params: { orgId: string; baseCurrency: string }): Promise<OwedRow[]> {
+  const ids = await candidateSaleIds(params);
+  if (!ids.length) return [];
+  return prisma.sale.findMany({ where: { orgId: params.orgId, id: { in: ids } }, select: OWED_ROW_SELECT });
+}
+
+/** Overdue invoices: ISSUED, past due, with something still owed. Base currency. */
 export async function loadOverdueInvoiceTotals(params: {
   orgId: string;
   baseCurrency: string;
   now: Date;
 }): Promise<{ total: number; count: number }> {
-  // Owed is total - credited - net paid: credit notes are rows of their own and
-  // never reduce totalAmount (lib/commercial/amount-owed).
-  const rows = await prisma.$queryRaw<MoneyGroupRow[]>`
-    SELECT currency, rate, SUM(GREATEST(bal, 0)) AS balance, COUNT(*) AS n
-    FROM (
-      SELECT i.currency, i."exchangeRateToBase" AS rate,
-        i."totalAmount" - i."paidAmount"
-          - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
-      FROM "Invoice" i
-      WHERE i."orgId" = ${params.orgId} AND i."status" = 'ISSUED' AND i."dueDate" < ${params.now}
-    ) t
-    GROUP BY currency, rate`;
-  return {
-    total: toBaseGroups(rows, params.baseCurrency),
-    count: rows.reduce((s, r) => s + Number(r.n ?? 0), 0),
-  };
+  const rows = await loadOwedInvoices({ orgId: params.orgId, baseCurrency: params.baseCurrency, overdueAt: params.now });
+  return sumOwedBase(rows, params.baseCurrency);
 }
 export async function loadCashCollectionsByChannelWide(params: {
   orgId: string;
@@ -326,41 +395,24 @@ export async function loadExpensesTotal(params: {
   return expenses.reduce((sum, expense) => sum + baseAmount(expense, params.baseCurrency), 0);
 }
 
-export async function loadReceivablesTotal(orgId: string) {
-  // Aggregate outstanding balance + open count in the DB instead of loading every
-  // non-void invoice/sale into JS on every dashboard render (this is a hot path).
-  type Row = { balance: number | null; cnt: number | bigint | null };
-  // Owed is total - credited - net paid. paidAmount is net of refunds and
-  // totalAmount never shrinks on a return, so leaving the credit notes out read
-  // every returned-and-refunded sale as owing the refund (lib/commercial/amount-owed).
-  const [invRows, saleRows] = await Promise.all([
-    prisma.$queryRaw<Row[]>`
-      SELECT COALESCE(SUM(CASE WHEN bal > 0 THEN bal ELSE 0 END), 0) AS balance,
-             COUNT(CASE WHEN bal > 0 THEN 1 END) AS cnt
-      FROM (
-        SELECT i."totalAmount" - i."paidAmount"
-          - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
-        FROM "Invoice" i WHERE i."orgId" = ${orgId} AND i."status" != 'VOID'
-      ) t`,
-    prisma.$queryRaw<Row[]>`
-      SELECT COALESCE(SUM(CASE WHEN bal > 0 THEN bal ELSE 0 END), 0) AS balance,
-             COUNT(CASE WHEN bal > 0 THEN 1 END) AS cnt
-      FROM (
-        SELECT s."totalAmount" - s."paidAmount"
-          - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."saleId" = s.id), 0) AS bal
-        FROM "Sale" s WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
-      ) t`,
+/**
+ * What customers owe, in base currency. Invoices count once issued (not DRAFT
+ * or VOID); sales unless VOID.
+ */
+export async function loadReceivablesTotal(orgId: string, baseCurrency: string) {
+  const [invoices, sales] = await Promise.all([
+    loadOwedInvoices({ orgId, baseCurrency }),
+    loadOwedSales({ orgId, baseCurrency }),
   ]);
-
-  const invoiceBalance = Number(invRows[0]?.balance ?? 0);
-  const saleBalance = Number(saleRows[0]?.balance ?? 0);
+  const inv = sumOwedBase(invoices, baseCurrency);
+  const sale = sumOwedBase(sales, baseCurrency);
 
   return {
-    invoiceBalance,
-    saleBalance,
-    total: invoiceBalance + saleBalance,
-    invoiceCount: Number(invRows[0]?.cnt ?? 0),
-    saleCount: Number(saleRows[0]?.cnt ?? 0),
+    invoiceBalance: inv.total,
+    saleBalance: sale.total,
+    total: roundMoney(inv.total + sale.total, baseCurrency),
+    invoiceCount: inv.count,
+    saleCount: sale.count,
   };
 }
 

@@ -214,10 +214,12 @@ export async function POST(request: NextRequest) {
         where: { slug: body.org_slug.trim() },
         select: { id: true, name: true, isActive: true },
       });
-      if (org && org.isActive) {
-        resolvedOrgId = org.id;
-        resolvedOrgName = org.name;
+      // A named shop that does not exist must not file the request under Eagle.
+      if (!org || !org.isActive) {
+        return NextResponse.json({ success: false, error: "Shop not found" }, { status: 404, headers: corsHeaders });
       }
+      resolvedOrgId = org.id;
+      resolvedOrgName = org.name;
     }
     const db = orgDb(resolvedOrgId);
 
@@ -314,6 +316,7 @@ export async function POST(request: NextRequest) {
       type: "REPAIR_REQUEST_CONFIRMATION",
       repairRequestId: results[0].requestId,
       provider: "meta",
+      orgId: resolvedOrgId,
     }).catch((err) => {
       console.error("[RepairRequest] WhatsApp enqueue failed:", err);
       return null;
@@ -328,7 +331,8 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Email alert for staff ────────────────────────────────────────────────
-    const alertTo = process.env.REPAIR_REQUEST_ALERT_EMAIL;
+    // The alert address is Eagle's own inbox, so only Eagle's requests go there.
+    const alertTo = resolvedOrgId === EIS_ORG_ID ? process.env.REPAIR_REQUEST_ALERT_EMAIL : undefined;
     if (alertTo) {
       const subject = isBatch
         ? `New Batch Repair Request — ${results.length} devices (${results.map((r) => r.requestNumber).join(", ")})`
@@ -356,6 +360,7 @@ export async function POST(request: NextRequest) {
         // For batch, omit repairRequestId so deliverEmail uses the plain-text body
         // which already lists all devices. Single device gets the rich HTML template.
         repairRequestId: isBatch ? undefined : results[0].requestId,
+        orgId: resolvedOrgId,
       }).catch((err) => {
         console.error("[RepairRequest] Email enqueue failed:", err);
         return null;

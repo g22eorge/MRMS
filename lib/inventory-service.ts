@@ -325,10 +325,17 @@ export async function consumeReservation(params: {
       );
     }
 
-    await tx.partReservation.update({
-      where: { id: reservationId },
+    // Conditional claim: a second concurrent consume finds nothing to update.
+    const claimed = await tx.partReservation.updateMany({
+      where: { id: reservationId, status: "RESERVED" },
       data: { status: "CONSUMED", consumedAt: new Date() },
     });
+    if (claimed.count === 0) {
+      throw new InventoryError(
+        `Reservation ${reservationId} is no longer reserved`,
+        "ALREADY_CONSUMED",
+      );
+    }
 
     // Decrement both qtyOnHand and qtyReserved. Upsert handles missing row as zeros.
     await tx.partLocationStock.upsert({
@@ -406,10 +413,17 @@ export async function releaseReservation(params: {
       );
     }
 
-    await tx.partReservation.update({
-      where: { id: reservationId },
+    // Conditional claim: a second concurrent release finds nothing to update.
+    const claimed = await tx.partReservation.updateMany({
+      where: { id: reservationId, status: "RESERVED" },
       data: { status: "RELEASED", releasedAt: new Date() },
     });
+    if (claimed.count === 0) {
+      throw new InventoryError(
+        `Reservation ${reservationId} is no longer reserved`,
+        "ALREADY_RELEASED",
+      );
+    }
 
     await tx.partLocationStock.upsert({
       where: { partId_locationId: { partId: reservation.partId, locationId } },

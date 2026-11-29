@@ -163,7 +163,7 @@ export default async function PurchaseOrderDetailPage({
           ["Ordered", fmtDate(po.orderedAt)],
           ["Expected", fmtDate(po.expectedAt)],
           ["Received", `${receivedQty}/${orderedQty}`],
-          ["Value", formatMoney(totalOrdered)],
+          ["Value", formatMoney(totalOrdered, po.currency)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
             <p className="text-[0.625rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">{label}</p>
@@ -237,20 +237,20 @@ export default async function PurchaseOrderDetailPage({
               header: "Unit cost",
               align: "right",
               className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (item) => formatMoney(item.unitCost),
+              cell: (item) => formatMoney(item.unitCost, po.currency),
             },
             {
               key: "total",
               header: "Total",
               align: "right",
               className: "font-semibold tabular-nums text-[var(--ink)]",
-              cell: (item) => formatMoney(item.qtyOrdered * item.unitCost),
+              cell: (item) => formatMoney(item.qtyOrdered * item.unitCost, po.currency),
             },
           ]}
           tableFooter={
             <tr>
               <td colSpan={6} className="px-3 py-2 text-right text-[0.75rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Total</td>
-              <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{formatMoney(totalOrdered)}</td>
+              <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{formatMoney(totalOrdered, po.currency)}</td>
             </tr>
           }
         />
@@ -343,7 +343,7 @@ export default async function PurchaseOrderDetailPage({
                     <Link key={grn.id} href={`/inventory/goods-received/${grn.id}`} className="block px-3 py-2 hover:bg-[var(--panel-strong)]/40">
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-sm font-semibold text-[var(--ink)]">{grn.grnNumber}</p>
-                        <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(total)}</p>
+                        <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(total, po.currency)}</p>
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{fmtDate(grn.receivedAt)} · {grn.location.name}{grn.location.code ? ` (${grn.location.code})` : ""}</p>
                     </Link>

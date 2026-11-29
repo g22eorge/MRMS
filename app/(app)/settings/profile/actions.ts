@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { isPlatformAdminEmail } from "@/lib/platform-admin";
 
 const schema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(80, "Name is too long"),
@@ -175,6 +176,10 @@ export async function adminChangeUserPasswordAction(
   });
 
   if (!target) return { error: "User not found in this organization" };
+  // The platform console account is recovered by the platform, not a tenant.
+  if (target.id !== user.id && isPlatformAdminEmail(target.email)) {
+    return { error: "That account cannot be reset here." };
+  }
 
   const hashed = await hashPassword(parsed.data.password);
 

@@ -55,6 +55,8 @@ async function checkPlatformAdmin(): Promise<NonNullable<PlatformUser> | null> {
   if (!user?.email) return null;
   if (!allowed.includes(user.email.toLowerCase())) return null;
   if (user.role !== "ADMIN") return null;
+  // A reset password is known to whoever set it; no console until it is changed.
+  if (user.mustChangePassword) return null;
 
   return user as NonNullable<PlatformUser>;
 }
@@ -65,7 +67,11 @@ async function checkPlatformAdmin(): Promise<NonNullable<PlatformUser> | null> {
  */
 export async function requirePlatformAdmin(): Promise<NonNullable<PlatformUser>> {
   const user = await checkPlatformAdmin();
-  if (!user) redirect("/dashboard");
+  if (!user) {
+    const { user: current } = await getCurrentUserRole();
+    if (current?.mustChangePassword) redirect("/change-password");
+    redirect("/dashboard");
+  }
   return user;
 }
 

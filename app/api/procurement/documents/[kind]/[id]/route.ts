@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 type Kind = "purchase-request" | "purchase-order" | "goods-received" | "supplier-bill";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "PURCHASE_ORDERS");
   if (moduleDenied) return moduleDenied;
   if (!can.manageInventory(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -25,7 +25,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   // Resolve org branding so each tenant's procurement PDFs carry their own name,
   // not a hardcoded "Eagle Info" header.
   const branding = await getDocumentBrandingSettings(orgId).catch(() => null);
-  const companyName = branding?.companyName?.trim() || "Eagle Info Repair Manager";
+  const companyName = branding?.companyName?.trim() || org.name?.trim() || "";
   // One letterhead for all four documents, logo included.
   const company: ProcurementCompany = {
     name: companyName,
@@ -56,7 +56,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       amount: item.quantity * (item.estimatedUnitCost ?? 0),
     }));
     const total = lines.reduce((sum, line) => sum + line.amount, 0);
-    const currency = "UGX";
+    const currency = org.baseCurrency;
     return new NextResponse(renderProcurementHtml({
       company,
       title: "PURCHASE REQUEST",
@@ -114,7 +114,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       company,
       number: order.reference ?? `PO-${order.id.slice(-6).toUpperCase()}`,
       status: order.status,
-      currency: order.currency || "UGX",
+      currency: order.currency || org.baseCurrency,
       lpoDate: order.orderedAt ?? order.createdAt,
       deliveryDate: order.expectedAt,
       requisitionRefs: order.purchaseRequests.map((r) => r.requestNumber),
@@ -138,7 +138,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!grn) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const lines = grn.items.map((item) => ({ description: item.description, quantity: item.quantity, rate: item.unitCost, amount: item.quantity * item.unitCost }));
     const total = lines.reduce((sum, line) => sum + line.amount, 0);
-    const currency = grn.po?.currency || "UGX";
+    const currency = grn.po?.currency || org.baseCurrency;
     return new NextResponse(renderProcurementHtml({
       company,
       title: "GOODS RECEIVED NOTE",
@@ -190,7 +190,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       },
     });
     if (!bill) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    const currency = bill.currency || "UGX";
+    const currency = bill.currency || org.baseCurrency;
     const balance = Math.max(0, bill.totalAmount - bill.paidAmount);
     return new NextResponse(renderProcurementHtml({
       company,

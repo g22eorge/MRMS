@@ -1,11 +1,21 @@
 import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
-import { getAppCurrency, toBaseAmount } from "@/lib/currency";
+import { getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel, eatDateKey } from "@/lib/date-eat";
 import { monthLabel, monthSequence } from "@/lib/date-ranges";
 import { prisma } from "@/lib/prisma";
 
 /** Shared dashboard period/trend helpers — extracted from page.tsx unchanged. */
+
+/**
+ * The org's own base currency. APP_CURRENCY is a deployment default and is
+ * wrong for an org on another currency.
+ */
+export async function loadOrgBaseCurrency(orgId: string | null | undefined): Promise<string> {
+  if (!orgId) return getAppCurrency();
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  return normalizeCurrency(org?.baseCurrency, getAppCurrency());
+}
 
 export type PeriodFilters = {
   month?: string;

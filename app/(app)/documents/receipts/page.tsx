@@ -185,7 +185,7 @@ export default async function ReceiptsPage({
 
     const source = await prisma.payment.findFirst({
       where: { id: paymentId, orgId },
-      select: { amount: true, invoiceId: true, saleId: true, currency: true, exchangeRateToBase: true },
+      select: { amount: true, kind: true, invoiceId: true, saleId: true, currency: true, exchangeRateToBase: true },
     });
     if (!source) return;
     // Governance: a voided receipt is a closed record — never edit it.
@@ -197,17 +197,27 @@ export default async function ReceiptsPage({
     // "pay:<id>" entry posted), so an amount change keeps the books in step.
     const ledgerDelta = Math.round((amount - source.amount + Number.EPSILON) * 100) / 100;
 
-    if (source.invoiceId) {
-      const invoice = await db.invoice.findFirst({ where: { id: source.invoiceId }, select: { id: true, totalAmount: true } });
-      if (!invoice) return;
-      const otherPayments = await prisma.payment.findMany({
-        where: { invoiceId: invoice.id, orgId, id: { not: paymentId } },
-        select: { amount: true, currency: true, exchangeRateToBase: true },
-      });
-      const nextPaidAmount = otherPayments.reduce((sum, p) => sum + toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase }), 0)
-        + toBaseAmount({ amount, currency: source.currency, baseCurrency, exchangeRateToBase: source.exchangeRateToBase });
-      if (nextPaidAmount > invoice.totalAmount) {
-        redirect(`/documents/receipts?error=${encodeURIComponent(`That amount would pay more than the invoice total of ${formatMoney(invoice.totalAmount, baseCurrency)}.`)}`);
+    // Cap at what is still owed without this payment: total - credited - net
+    // paid, in base currency (documentOwed). Refund-kind rows are money out, so
+    // the overpayment cap does not apply to them.
+    if (source.kind !== "REFUND" && (source.invoiceId || source.saleId)) {
+      const owedSelect = {
+        totalAmount: true,
+        paidAmount: true,
+        currency: true,
+        exchangeRateToBase: true,
+        creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+      } as const;
+      const doc = source.invoiceId
+        ? await db.invoice.findFirst({ where: { id: source.invoiceId }, select: owedSelect })
+        : await db.sale.findFirst({ where: { id: source.saleId! }, select: owedSelect });
+      if (!doc) return;
+      const toBase = (value: number) =>
+        toBaseAmount({ amount: value, currency: source.currency, baseCurrency, exchangeRateToBase: source.exchangeRateToBase });
+      const owedWithout = documentOwed({ ...doc, paidAmount: doc.paidAmount - toBase(source.amount) }, baseCurrency).base.owed;
+      if (roundMoney(toBase(amount), baseCurrency) > owedWithout) {
+        const label = source.invoiceId ? "invoice" : "sale";
+        redirect(`/documents/receipts?error=${encodeURIComponent(`That amount would pay more than is owed on the ${label} — ${formatMoney(owedWithout, baseCurrency)} outstanding.`)}`);
       }
     }
 

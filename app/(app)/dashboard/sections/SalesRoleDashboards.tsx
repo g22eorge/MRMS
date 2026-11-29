@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
-import { formatMoney, getAppCurrency } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
+import { loadOrgBaseCurrency } from "./data";
 import { monthRange } from "@/lib/date-ranges";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { DashboardHero } from "./shared";
 
 export async function SalesManagerDashboard({ orgId }: { orgId: string | null }) {
-  const currency = getAppCurrency();
+  const currency = await loadOrgBaseCurrency(orgId);
   const now = new Date();
   const { start: monthStart, end: monthEnd } = monthRange(now.getFullYear(), now.getMonth() + 1);
   const orgFilter = orgId ? { orgId } : {};

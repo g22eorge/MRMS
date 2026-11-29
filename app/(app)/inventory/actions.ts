@@ -152,6 +152,9 @@ export async function adjustStockAction(formData: FormData) {
   }
 
   let auditDelta: { before: number; delta: number; logQty: number; logReason: string | null } | null = null;
+  // Set inside the transaction; the redirect happens after the catch so it is
+  // not swallowed as an error.
+  let alreadyAtTarget = false;
   try {
     auditDelta = await prisma.$transaction(async (tx) => {
       const part = await tx.part.findFirst({
@@ -168,7 +171,10 @@ export async function adjustStockAction(formData: FormData) {
         delta = correctTo! - part.qtyOnHand;
         logQty = Math.abs(delta);
         logReason = reason || `Qty correction: ${part.qtyOnHand} → ${correctTo}`;
-        if (delta === 0) redirect(`/inventory/${partId}?error=Quantity+is+already+${correctTo}`);
+        if (delta === 0) {
+          alreadyAtTarget = true;
+          return null;
+        }
       } else {
         delta = type === "IN" ? Math.abs(qty) : type === "OUT" ? -Math.abs(qty) : qty;
         logQty = Math.abs(qty);
@@ -213,6 +219,7 @@ export async function adjustStockAction(formData: FormData) {
     const message = err instanceof Error ? err.message : "Failed to adjust stock";
     redirect(`/inventory/${partId}?error=${encodeURIComponent(message)}`);
   }
+  if (alreadyAtTarget) redirect(`/inventory/${partId}?error=Quantity+is+already+${correctTo}`);
 
   // Central audit trail for manual stock changes (the PartStockTransaction row is
   // domain data; this is the cross-module accountability record).

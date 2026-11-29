@@ -27,12 +27,11 @@ export async function AdminDashboard({
 }) {
   // The business's own time zone decides when "today" starts and which
   // greeting it gets. Kampala unless the organisation says otherwise.
-  const zone = zoneOrDefault(
-    orgId
-      ? (await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } }).catch(() => null))?.timezone
-      : null,
-  );
-  const data = await loadAdminDashboardData(orgId, zone);
+  const orgRow = orgId
+    ? await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true, baseCurrency: true } }).catch(() => null)
+    : null;
+  const zone = zoneOrDefault(orgRow?.timezone ?? null);
+  const data = await loadAdminDashboardData(orgId, zone, orgRow?.baseCurrency ?? null);
   const {
     currency, orgName, enabledModules, today, recentJobs,
     receivedToday, completedToday,

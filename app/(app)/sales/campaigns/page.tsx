@@ -53,7 +53,12 @@ const CONTACT_STATUS_TONES: Record<string, BadgeTone> = {
   OPTED_OUT: "danger",
 };
 
-const SENT_LIKE = ["SENT", "OPENED", "RESPONDED"];
+const SENT_LIKE: CampaignContactStatus[] = ["SENT", "OPENED", "RESPONDED"];
+
+/** Campaigns are ADMIN/OPS only, for the page and every action on it. */
+function canManageCampaigns(role: string) {
+  return role === "ADMIN" || role === "OPS";
+}
 
 function CampaignTypeIcon({ type, className = "h-4 w-4" }: { type: CampaignType; className?: string }) {
   const cls = `${className} shrink-0`;
@@ -89,7 +94,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CampaignsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const { user } = await getCurrentUserRole();
-  if (!["ADMIN", "OPS"].includes(user.role)) redirect("/dashboard");
+  if (!canManageCampaigns(user.role)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
   const db = orgDb(orgId);
@@ -103,9 +108,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   async function createCampaign(fd: FormData) {
     "use server";
-    const { user: actor, org } = await requireOrgSession();
+    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    // A server action is callable on its own; the page's render gate never runs.
+    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-    const db = orgDb(user.orgId);
+    const db = orgDb(actorOrgId);
     const name = fd.get("name") as string;
     const type = fd.get("type") as CampaignType;
     const subject = (fd.get("subject") as string) || null;
@@ -116,7 +123,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     }
     await db.campaign.create({
       data: {
-        orgId, name, type, subject, body, createdById: user.id,
+        orgId: actorOrgId, name, type, subject, body, createdById: actor.id,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
       },
     });
@@ -125,9 +132,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   async function updateStatus(fd: FormData) {
     "use server";
-    const { user: actor, org } = await requireOrgSession();
+    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    // A server action is callable on its own; the page's render gate never runs.
+    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-    const db = orgDb(user.orgId);
+    const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
     const status = fd.get("status") as CampaignStatus;
     const campaign = await db.campaign.findFirst({ where: { id} });
@@ -141,19 +150,33 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   async function deleteCampaign(fd: FormData) {
     "use server";
-    const { user: actor, org } = await requireOrgSession();
+    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    // A server action is callable on its own; the page's render gate never runs.
+    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-    const db = orgDb(user.orgId);
+    const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
+    const campaign = await db.campaign.findFirst({ where: { id }, select: { id: true } });
+    if (!campaign) return;
+    // Messages already went out: deleting would erase the record of who was
+    // contacted. Cancel it instead.
+    const sentCount = await db.campaignContact.count({
+      where: { campaignId: id, OR: [{ status: { in: SENT_LIKE } }, { sentAt: { not: null } }] },
+    });
+    if (sentCount > 0) {
+      redirect(`/sales/campaigns?error=${encodeURIComponent("This campaign has already sent messages, so it cannot be deleted. Cancel it instead.")}`);
+    }
     await db.campaign.delete({ where: { id } });
     revalidatePath("/sales/campaigns");
   }
 
   async function addLeadsToCampaign(fd: FormData) {
     "use server";
-    const { user: actor, org } = await requireOrgSession();
+    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    // A server action is callable on its own; the page's render gate never runs.
+    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-    const db = orgDb(user.orgId);
+    const db = orgDb(actorOrgId);
     const campaignId = fd.get("campaignId") as string;
     const source = fd.get("source") as "all_leads" | "all_clients";
     const campaign = await db.campaign.findFirst({ where: { id: campaignId} });
@@ -172,7 +195,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       const fresh = leads.filter((l) => !taken.has(l.id));
       if (fresh.length > 0) {
         await prisma.campaignContact.createMany({
-          data: fresh.map((l) => ({ campaignId, leadId: l.id, orgId })),
+          data: fresh.map((l) => ({ campaignId, leadId: l.id, orgId: actorOrgId })),
         });
       }
     } else {
@@ -181,7 +204,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       const fresh = clients.filter((c) => !taken.has(c.id));
       if (fresh.length > 0) {
         await prisma.campaignContact.createMany({
-          data: fresh.map((c) => ({ campaignId, clientId: c.id, orgId })),
+          data: fresh.map((c) => ({ campaignId, clientId: c.id, orgId: actorOrgId })),
         });
       }
     }
@@ -190,9 +213,9 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   async function updateContactStatus(fd: FormData) {
     "use server";
-    const { user, org } = await requireOrgSession();
-    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
-    if (!user.orgId) return;
+    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const id = fd.get("id") as string;
     const status = fd.get("status") as CampaignContactStatus;
     const updates: Record<string, Date> = {};
@@ -200,7 +223,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     if (status === "OPENED") updates.openedAt = new Date();
     if (status === "RESPONDED") updates.repliedAt = new Date();
     // Tenant scope — an id from another org must not be writable.
-    await prisma.campaignContact.updateMany({ where: { id, orgId: user.orgId }, data: { status, ...updates } });
+    await prisma.campaignContact.updateMany({ where: { id, orgId: actorOrgId }, data: { status, ...updates } });
     revalidatePath("/sales/campaigns");
   }
 

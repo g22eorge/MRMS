@@ -1345,7 +1345,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className="min-w-0">
                 <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Total bill</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">
-                  {clientBillValue > 0 ? `UGX ${formatBillAmount(clientBillValue)}` : "Not set"}
+                  {clientBillValue > 0 ? `${orgBaseCurrency} ${formatBillAmount(clientBillValue)}` : "Not set"}
                 </dd>
               </div>
               <div className="min-w-0">
@@ -1357,7 +1357,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 }`}>
                   {paymentStatus === "Paid" ? "Paid ✓"
                    : paymentStatus === "No bill set" ? "—"
-                   : `UGX ${formatBillAmount(clientBalanceDue)}`}
+                   : `${orgBaseCurrency} ${formatBillAmount(clientBalanceDue)}`}
                 </dd>
               </div>
             </>
@@ -2103,7 +2103,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               {canManageFinancials ? (
                 <LineItemTotals
                   variant="card"
-                  currency="UGX"
+                  currency={orgBaseCurrency}
                   formatMoney={formatBillAmount}
                   subtotal={liveBaseBeforeVat}
                   taxLabel="VAT (18%)"
@@ -2192,8 +2192,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         </div>
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        {/* Currency locked to UGX — hidden field */}
-                        <input type="hidden" name="currency" value="UGX" />
+                        {/* Recorded in the org's base currency, so the rate is 1 */}
+                        <input type="hidden" name="currency" value={orgBaseCurrency} />
                         <input type="hidden" name="exchangeRateToBase" value="1" />
                         <div>
                           <label className="mb-1 block text-[0.75rem] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Reference / receipt #</label>
@@ -2253,13 +2253,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     let runningPaid = 0;
                     return sorted.map((payment) => {
                       runningPaid += payment.kind === "REFUND" ? -payment.amount : payment.amount;
-                      const balance = billAmount - runningPaid;
+                      const balance = billAmount - clientCredited - runningPaid;
                       return (
                         <div key={payment.id} className="rounded-xl bg-[var(--panel-strong)] p-3 space-y-1.5">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[var(--ink)]">{prettyEnum(payment.kind)} · {prettyEnum(payment.method)}</span>
                             <span className={`text-sm font-black tabular-nums ${payment.kind === "REFUND" ? "text-amber-600" : "text-emerald-600"}`}>
-                              {payment.kind === "REFUND" ? "-" : "+"}UGX {formatBillAmount(payment.amount)}
+                              {payment.kind === "REFUND" ? "-" : "+"}{orgBaseCurrency} {formatBillAmount(payment.amount)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between text-[0.8125rem] text-[var(--ink-muted)]">
@@ -2291,7 +2291,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     let runningPaid = 0;
                     const paymentRows = sorted.map((payment) => {
                       runningPaid += payment.kind === "REFUND" ? -payment.amount : payment.amount;
-                      return { ...payment, balance: billAmount - runningPaid };
+                      return { ...payment, balance: billAmount - clientCredited - runningPaid };
                     });
                     return (
                       <DataTable

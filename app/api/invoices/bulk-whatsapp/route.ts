@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserRole } from "@/lib/session";
+import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
@@ -8,11 +9,17 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
 
 export async function POST(req: NextRequest) {
-  const { user } = await getCurrentUserRole();
+  const { user, org: orgSession } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(user?.orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
   if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    assertOrgCanMutate({ access: orgSession.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Workspace is read-only.";
+    return NextResponse.json({ error: message }, { status: 403 });
   }
 
   const form = await req.formData();
@@ -38,9 +45,11 @@ export async function POST(req: NextRequest) {
   // Each invoice goes out as its PDF, through the same send as the invoice's
   // own WhatsApp button. This used to send a line of text with the amount and
   // no document at all.
+  let sentCount = 0;
   async function remindOne(invoice: (typeof invoices)[number]) {
     const sent = await shareInvoiceDocument({ orgId: org, invoiceId: invoice.id, channel: "whatsapp" });
     if (!sent) return;
+    sentCount += 1;
     await writeSystemAuditEvent({
       orgId: org,
       action: "INVOICE_WHATSAPP_SENT",
@@ -56,5 +65,6 @@ export async function POST(req: NextRequest) {
   }
 
   revalidatePath("/documents/invoices");
-  return NextResponse.redirect(new URL("/documents/invoices", req.url));
+  // Counts, not a redirect: see bulk-email.
+  return NextResponse.json({ sent: sentCount, skipped: invoices.length - sentCount });
 }

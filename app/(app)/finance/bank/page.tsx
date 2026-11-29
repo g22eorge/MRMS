@@ -150,12 +150,12 @@ export default async function BankPage({
       include: { _count: { select: { transactions: true } } },
     }),
     Promise.all([
-      prisma.bankTransaction.aggregate({
-        where: { type: "CREDIT", date: { gte: thisMonthStart } },
+      db.bankTransaction.aggregate({
+        where: { orgId, type: "CREDIT", date: { gte: thisMonthStart } },
         _sum: { amount: true },
       }).catch(() => ({ _sum: { amount: null } })),
-      prisma.bankTransaction.aggregate({
-        where: { type: "DEBIT", date: { gte: thisMonthStart } },
+      db.bankTransaction.aggregate({
+        where: { orgId, type: "DEBIT", date: { gte: thisMonthStart } },
         _sum: { amount: true },
       }).catch(() => ({ _sum: { amount: null } })),
     ]),

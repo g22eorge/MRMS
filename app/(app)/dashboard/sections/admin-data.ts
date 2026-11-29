@@ -1,5 +1,5 @@
 import { getClientBill, resolveTechCost } from "@/lib/billing";
-import { getAppCurrency } from "@/lib/currency";
+import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { loadCashCollectionsByChannelWide, loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
@@ -30,8 +30,13 @@ const RECENT_DOT: Record<string, string> = {
 };
 
 /** All ADMIN dashboard queries + derivations, extracted from page.tsx unchanged. */
-export async function loadAdminDashboardData(orgId: string | null, zone: string = DEFAULT_ZONE) {
-  const currency = getAppCurrency();
+export async function loadAdminDashboardData(
+  orgId: string | null,
+  zone: string = DEFAULT_ZONE,
+  baseCurrency: string | null = null,
+) {
+  // The org's own base currency: every conversion below is into it.
+  const currency = normalizeCurrency(baseCurrency, getAppCurrency());
   const today = new Date();
   // The business's own midnight, not the server's. For a business on the
   // default zone these are the same instant as before.
@@ -198,7 +203,7 @@ export async function loadAdminDashboardData(orgId: string | null, zone: string 
       ? loadCashCollectionsByChannelWide({ orgId, baseCurrency: currency, mtdStart, todayStart, yesterdayStart, yesterdayEnd })
       : Promise.resolve({ mtd: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 }, today: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 }, yesterday: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 } }),
     orgId
-      ? loadReceivablesTotal(orgId)
+      ? loadReceivablesTotal(orgId, currency)
       : Promise.resolve({ invoiceBalance: 0, saleBalance: 0, total: 0, invoiceCount: 0, saleCount: 0 }),
     // YTD revenue trend — now parallel
     orgId
@@ -242,7 +247,8 @@ export async function loadAdminDashboardData(orgId: string | null, zone: string 
   const outstandingValue  = receivables.total;
   const outstandingCount  = receivables.invoiceCount + receivables.saleCount;
   const expensesValue     = expensesMtd._sum.amount ?? 0;
-  const cashTodayValue    = collectionsToday.total;
+  // Shown as "Repairs" beside "Products", so repairs only.
+  const cashTodayValue    = collectionsToday.repairs;
   const salesTodayValue   = collectionsToday.products;
   const revenueTodayValue = collectionsToday.total;
   const expensesTodayValue = expensesToday._sum.amount ?? 0;

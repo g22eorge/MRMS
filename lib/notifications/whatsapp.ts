@@ -3,6 +3,7 @@ import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { getAtConfig, sendSms } from "@/lib/notifications/sms";
 import { normalizeUgPhone } from "@/lib/phone";
+import { EIS_ORG_ID } from "@/lib/org";
 
 async function sendRenderedWhatsApp(
   phone: string,
@@ -103,7 +104,22 @@ async function getConfigForOrg(orgId?: string): Promise<WhatsAppConfig | null> {
       if (hasUsableWhatsAppConfig(config)) return config;
     }
   }
-  return getConfig();
+  // The env account is Eagle's own line: only the care org may fall back to it.
+  if (orgId === EIS_ORG_ID || (await isCareDeployment())) return getConfig();
+  return null;
+}
+
+async function isCareDeployment(): Promise<boolean> {
+  // Loaded lazily, as lib/platform-admin.ts does, so this module does not pull
+  // in request handling where it is only used for sending.
+  const deployment = await import("@/lib/deployment-context");
+  try {
+    return (await deployment.getDeploymentContext()).mode === "CARE_SINGLE_TENANT";
+  } catch {
+    // No request (worker, scheduler): decide from the configured host alone.
+    const host = deployment.pickDeploymentHost?.([process.env.BETTER_AUTH_URL, process.env.NEXT_PUBLIC_APP_URL], null);
+    return deployment.resolveDeploymentContext?.(host ?? null).mode === "CARE_SINGLE_TENANT";
+  }
 }
 
 export async function getWhatsAppConfigForOrg(orgId?: string): Promise<WhatsAppConfig | null> {

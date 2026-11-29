@@ -83,6 +83,9 @@ export async function createSupplierPriceAction(formData: FormData): Promise<voi
   if (!supplierId || !description || !Number.isFinite(unitCost) || unitCost < 0) redirect(`/inventory/suppliers/${supplierId}?error=Invalid+price+input`);
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } });
   if (!supplier) redirect("/inventory/suppliers");
+  if (partId && !(await prisma.part.findFirst({ where: { id: partId, orgId }, select: { id: true } }))) {
+    redirect(`/inventory/suppliers/${supplierId}?error=Inventory+item+not+found`);
+  }
 
   await prisma.supplierPrice.create({
     data: {
@@ -116,6 +119,9 @@ export async function updateSupplierPriceAction(formData: FormData): Promise<voi
   const validToRaw = String(formData.get("validTo") ?? "").trim();
 
   if (!id || !supplierId || !description || !Number.isFinite(unitCost) || unitCost < 0) redirect(`/inventory/suppliers/${supplierId}?error=Invalid+price+input`);
+  if (partId && !(await prisma.part.findFirst({ where: { id: partId, orgId }, select: { id: true } }))) {
+    redirect(`/inventory/suppliers/${supplierId}?error=Inventory+item+not+found`);
+  }
 
   await prisma.supplierPrice.updateMany({
     where: { id, orgId, supplierId },

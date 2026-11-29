@@ -103,6 +103,16 @@ export function buildOverdueReminderMessages(args: {
   };
 }
 
+/**
+ * Only an issued invoice is chased. A DRAFT has not been sent to the customer
+ * and is not owed; PAID and VOID have nothing to collect.
+ */
+export const REMINDABLE_INVOICE_STATUSES = ["ISSUED"] as const;
+
+export function isRemindableInvoiceStatus(status: string | null | undefined): boolean {
+  return (REMINDABLE_INVOICE_STATUSES as readonly string[]).includes(String(status ?? ""));
+}
+
 /** What is still owed, in the invoice's own currency, after credit notes. */
 function outstandingBalance(invoice: InvoiceReminderRow, baseCurrency: string): number {
   return documentOwed(invoice, baseCurrency).doc.owed;
@@ -120,12 +130,12 @@ export async function dispatchOverdueInvoiceReminder(
   baseCurrency?: string,
 ): Promise<ReminderDispatchResult> {
   const balance = outstandingBalance(invoice, baseCurrency ?? (await orgBaseCurrency(orgId)));
-  if (balance <= 0 || invoice.status === "VOID" || invoice.status === "PAID") {
+  if (balance <= 0 || !isRemindableInvoiceStatus(invoice.status)) {
     return {
       ok: false,
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
-      error: "Invoice is not outstanding",
+      error: invoice.status === "DRAFT" ? "Invoice is a draft and has not been issued" : "Invoice is not outstanding",
     };
   }
 
@@ -237,7 +247,7 @@ export async function sendOverdueInvoiceRemindersForBucket(params: {
   const invoices = await prisma.invoice.findMany({
     where: {
       orgId: params.orgId,
-      status: { in: ["ISSUED", "DRAFT"] },
+      status: { in: [...REMINDABLE_INVOICE_STATUSES] },
     },
     select: invoiceReminderSelect,
     orderBy: { issuedAt: "asc" },

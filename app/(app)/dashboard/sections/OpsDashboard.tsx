@@ -1,13 +1,13 @@
 import Link from "next/link";
 
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { formatMoneyCompact } from "@/lib/currency";
 import { monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
 import { routeLabel } from "@/lib/nav/registry";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 
-import { loadRepairRevenueTrend, monthOptions, parseMonth, trendMonthsForYear, yearOptions, type PeriodFilters } from "./data";
+import { loadRepairRevenueTrend, monthOptions, parseMonth, trendMonthsForYear, yearOptions, type PeriodFilters, loadOrgBaseCurrency } from "./data";
 import { DashboardHero, DashboardPeriodBar, RevenueMarginTrendSection } from "./shared";
 
 export async function OpsDashboard({
@@ -19,7 +19,7 @@ export async function OpsDashboard({
   period: "month" | "year";
   filters: PeriodFilters;
 }) {
-  const currency = getAppCurrency();
+  const currency = await loadOrgBaseCurrency(orgId);
   const selectedMonth = parseMonth(filters.month);
   const selectedYear = Number(filters.year) || new Date().getFullYear();
   const selectedRange = period === "year" ? yearRange(selectedYear) : monthRange(selectedMonth.year, selectedMonth.month);

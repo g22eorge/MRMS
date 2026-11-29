@@ -431,7 +431,10 @@ export default async function InvoicesPage({
   // Compute aging for each outstanding invoice
   const withAging = invoices.map((inv) => {
     // After credit notes (lib/commercial/amount-owed).
-    const balance = documentOwed(inv, orgCurrency).doc.owed;
+    const owed = documentOwed(inv, orgCurrency);
+    // Per-row cells show the invoice's own currency; the KPI sums base.
+    const balance = owed.doc.owed;
+    const balanceBase = owed.base.owed;
     const isVoid = inv.status === "VOID";
     // Void wins over paid, and a zero-total document is not "paid". isPaid was
     // read before isVoid everywhere below, so a voided invoice with no balance
@@ -445,7 +448,7 @@ export default async function InvoicesPage({
       const dueOrIssued = inv.dueDate ?? inv.issuedAt;
       daysOverdue = Math.floor((now.getTime() - dueOrIssued.getTime()) / 86400000);
     }
-    return { ...inv, balance, isPaid, isVoid, daysOverdue };
+    return { ...inv, balance, balanceBase, isPaid, isVoid, daysOverdue };
   });
 
   // Apply aging filter
@@ -529,7 +532,9 @@ export default async function InvoicesPage({
   const outstanding = withAging.filter((i) => !i.isPaid && !i.isVoid);
 
   const totalCollected = invoices.filter((i) => i.status !== "VOID").reduce((s, i) => s + i.paidAmount, 0);
-  const totalOutstanding = outstanding.reduce((s, i) => s + i.balance, 0);
+  // In base currency, as the KPI is labelled: summing each invoice's own-currency
+  // balance mixed currencies.
+  const totalOutstanding = outstanding.reduce((s, i) => s + i.balanceBase, 0);
 
   const reminderReturnQuery = new URLSearchParams();
   if (typeFilter !== "all") reminderReturnQuery.set("type", typeFilter);

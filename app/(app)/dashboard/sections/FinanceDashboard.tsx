@@ -32,13 +32,14 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
   const [invoices, mtdPayments] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId, status: { not: "VOID" } },
-      select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
+      select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, dueDate: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
       orderBy: { issuedAt: "desc" },
     }),
     // Money in only: REFUND-kind rows are cash back out (positive amount,
     // negated at read time) and must not inflate collections.
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, createdAt: { gte: mtdStart } },
+      // receivedAt is when the money came in; createdAt is when it was typed.
+      where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
       select: { amount: true, method: true, currency: true, exchangeRateToBase: true, invoiceId: true, saleId: true },
     }),
   ]);
@@ -46,9 +47,11 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
   // Owed after credit notes, in base (lib/commercial/amount-owed).
   const balanceOf = (i: (typeof invoices)[number]) => documentOwed(i, currency).base.owed;
   const totalInvoiced = invoices.reduce((s, i) => s + toBase(i.totalAmount, i.currency, i.exchangeRateToBase), 0);
-  const totalCollected = invoices.reduce((s, i) => s + toBase(i.paidAmount, i.currency, i.exchangeRateToBase), 0);
+  // paidAmount is already in base currency; converting it again double-applied the rate.
+  const totalCollected = invoices.reduce((s, i) => s + i.paidAmount, 0);
   const totalOutstanding = invoices.reduce((s, i) => s + balanceOf(i), 0);
-  const overdueCount = invoices.filter(i => i.status !== "PAID" && i.issuedAt < thirtyDaysAgo).length;
+  // Overdue: issued, past its due date, and still owing.
+  const overdueCount = invoices.filter(i => i.status === "ISSUED" && i.dueDate != null && i.dueDate < today && balanceOf(i) > 0).length;
   const ageingCurrent  = invoices.filter(i => i.status !== "PAID" && i.issuedAt >= thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
   const ageing30to60   = invoices.filter(i => i.status !== "PAID" && i.issuedAt >= sixtyDaysAgo && i.issuedAt < thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
   const ageing60plus   = invoices.filter(i => i.status !== "PAID" && i.issuedAt < sixtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);

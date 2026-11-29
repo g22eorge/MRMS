@@ -12,6 +12,7 @@ import { JobBoardView } from "@/components/jobs/JobBoardView";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -119,7 +120,7 @@ export default async function JobsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { session, user, orgId } = await requireOrgSession();
+  const { session, user, orgId, org } = await requireOrgSession();
   const filters = await searchParams;
   const jobsError = (filters.error ?? "").trim();
   const q = (filters.q ?? "").trim();
@@ -474,6 +475,22 @@ export default async function JobsPage({
     revalidatePath("/jobs");
   }
 
+  // What is actually owed per job: its invoice after credit notes and payments
+  // (lib/commercial/amount-owed), in base currency. Never for external techs.
+  const owedByJob = new Map<string, number>();
+  if (!externalTechRole && jobs.length > 0) {
+    const invoices = await prisma.invoice.findMany({
+      where: { orgId, jobId: { in: jobs.map((job) => job.id) }, status: { not: "VOID" } },
+      select: {
+        jobId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
+        creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+      },
+    }).catch(() => []);
+    for (const invoice of invoices) {
+      if (invoice.jobId) owedByJob.set(invoice.jobId, documentOwed(invoice, org.baseCurrency).base.owed);
+    }
+  }
+
   const rows: JobRow[] = jobs.map((job) => {
     const withWorkflow = job as typeof job & { workflowReason?: JobRow["workflowReason"] };
     const fallbackFields = job as typeof job & {
@@ -497,6 +514,7 @@ export default async function JobsPage({
       externalTechBill: getExternalTechBill(job),
       clientBill: externalTechRole ? null : getClientBill(job),
       clientPaid: (job as { clientPaid?: boolean | null }).clientPaid ?? null,
+      clientOwed: externalTechRole ? null : owedByJob.get(job.id) ?? null,
       repairTimeline: (job as typeof job & { repairTimeline?: string | null }).repairTimeline ?? null,
       workflowReason: withWorkflow.workflowReason ?? null,
     };
@@ -940,6 +958,7 @@ export default async function JobsPage({
       ) : (
         <JobTable
           jobs={rows}
+          baseCurrency={org.baseCurrency}
           role={user.role}
           permissions={user.permissions}
           canDelete={user.role === "ADMIN"}

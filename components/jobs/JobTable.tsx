@@ -57,6 +57,8 @@ export type JobRow = {
   externalTechBill?: number | null;
   clientBill?: number | null;
   clientPaid?: boolean | null;
+  /** Owed on the job's invoice after credits and payments, in base currency. Null when unknown. */
+  clientOwed?: number | null;
   repairTimeline?: string | null;
   workflowReason?: WorkflowReason | null;
 };
@@ -89,15 +91,25 @@ const workflowReasonConfig: Record<HighlightReason, { badge: string; label: stri
 
 type JobListFlag = { badge: string; label: string };
 
-function getJobListFlag(job: JobRow, canManagePricing: boolean): JobListFlag | null {
+/** "Unpaid <owed>" when the owed amount is known, plain "Unpaid" when not, null when nothing is owed. */
+export function unpaidLabel(clientOwed: number | null | undefined, currency: string): string | null {
+  if (typeof clientOwed !== "number") return "Unpaid";
+  if (clientOwed <= 0) return null;
+  return `Unpaid ${formatMoney(clientOwed, currency)}`;
+}
+
+function getJobListFlag(job: JobRow, canManagePricing: boolean, currency: string): JobListFlag | null {
   const billed = typeof job.clientBill === "number" ? job.clientBill : null;
   const billableTerminal = invoiceStatuses.has(job.status);
 
   if (canManagePricing && billableTerminal && billed !== null && billed > 0 && job.clientPaid !== true) {
-    return {
-      badge: "bg-red-500/10 text-red-700 border border-red-400/30 dark:text-red-400",
-      label: `Unpaid ${formatMoney(billed)}`,
-    };
+    const label = unpaidLabel(job.clientOwed, currency);
+    if (label) {
+      return {
+        badge: "bg-red-500/10 text-red-700 border border-red-400/30 dark:text-red-400",
+        label,
+      };
+    }
   }
 
   if (job.workflowReason && job.workflowReason !== "NONE") {
@@ -186,6 +198,7 @@ function DeviceIcon({ type }: { type: string }) {
 
 export function JobTable({
   jobs,
+  baseCurrency,
   role,
   permissions = [],
   canDelete,
@@ -204,6 +217,8 @@ export function JobTable({
   nextPageHref,
 }: {
   jobs: JobRow[];
+  /** Org base currency for every amount in the table. */
+  baseCurrency: string;
   role: Role;
   permissions?: string[];
   canDelete?: boolean;
@@ -395,7 +410,7 @@ export function JobTable({
       headerClassName: "hidden 2xl:table-cell",
       className: "hidden 2xl:table-cell",
       cell: (job) => {
-        const flagCfg = getJobListFlag(job, canManagePricing);
+        const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency);
         return (
           <div className="flex flex-wrap items-center gap-1">
             {flagCfg && (
@@ -418,12 +433,14 @@ export function JobTable({
           cell: (job: JobRow) => {
             if (showClientFacingCostOnly) {
               if (job.clientPaid) return <span className="font-semibold text-emerald-600">Paid</span>;
-              return typeof job.clientBill === "number" && job.clientBill > 0
-                ? <span className="font-semibold text-amber-600">{formatMoney(job.clientBill)}</span>
+              // The invoice balance when there is one, else the bill.
+              const balance = typeof job.clientOwed === "number" ? job.clientOwed : job.clientBill;
+              return typeof balance === "number" && balance > 0
+                ? <span className="font-semibold text-amber-600">{formatMoney(balance, baseCurrency)}</span>
                 : <span className="font-normal text-[var(--ink-muted)]">—</span>;
             }
             return job.externalTechBill
-              ? <span className="font-semibold text-[var(--ink)]">{formatMoney(job.externalTechBill)}</span>
+              ? <span className="font-semibold text-[var(--ink)]">{formatMoney(job.externalTechBill, baseCurrency)}</span>
               : <span className="font-normal text-[var(--ink-muted)]">—</span>;
           },
         }]
@@ -464,16 +481,16 @@ export function JobTable({
           </>
         )}
         renderMobileCard={(job) => {
-          const flagCfg = getJobListFlag(job, canManagePricing);
+          const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency);
 
           // Compute cost value once
           const costValue = canSeeCost
             ? showClientFacingCostOnly
               ? job.clientBill && ["READY_FOR_PICKUP", "DELIVERED", "COMPLETED", "CLOSED"].includes(job.status)
-                ? formatMoney(job.clientBill)
+                ? formatMoney(job.clientBill, baseCurrency)
                 : null
               : job.externalTechBill
-                ? formatMoney(job.externalTechBill)
+                ? formatMoney(job.externalTechBill, baseCurrency)
                 : null
             : null;
 

@@ -81,6 +81,16 @@ export default async function QuotationDetailPage({
 
   if (!quotation) notFound();
 
+  // The convert target may be an invoice id or, on older rows, an invoice
+  // number; resolve either so "View invoice" opens that invoice.
+  const convertedInvoice = quotation.convertedToInvoiceId
+    ? await prisma.invoice.findFirst({
+        where: { orgId, OR: [{ id: quotation.convertedToInvoiceId }, { invoiceNumber: quotation.convertedToInvoiceId }] },
+        select: { id: true },
+      }).catch(() => null)
+    : null;
+  const convertedInvoiceHref = convertedInvoice ? `/documents/invoices/${convertedInvoice.id}` : "/documents/invoices";
+
   const currency = quotation.currency;
   const canSend = can.createQuotations(user) && quotation.status === "DRAFT";
   // Reachable from any live status: an approval must never be blocked by a
@@ -412,7 +422,7 @@ export default async function QuotationDetailPage({
               ) : quotation.convertedToInvoiceId ? (
                 <>
                   <MenuSection label="Invoice" />
-                  <MenuActionLink href="/documents/invoices" icon="invoice" tone="success">
+                  <MenuActionLink href={convertedInvoiceHref} icon="invoice" tone="success">
                     Invoice Created
                   </MenuActionLink>
                 </>
@@ -448,7 +458,7 @@ export default async function QuotationDetailPage({
           ) : canConvert ? (
             <form action={convertToInvoiceAction}><SubmitButton size="sm" pendingLabel="Converting…" className="font-bold">Convert to invoice →</SubmitButton></form>
           ) : quotation.convertedToInvoiceId ? (
-            <Button href="/documents/invoices" variant="secondary" size="sm">View invoice →</Button>
+            <Button href={convertedInvoiceHref} variant="secondary" size="sm">View invoice →</Button>
           ) : null}
         </div>
       </section>
@@ -602,7 +612,7 @@ export default async function QuotationDetailPage({
           related={[
             ...(quotation.lead ? [{ label: "Lead", href: `/sales/leads/${quotation.lead.id}`, sub: quotation.lead.fullName }] : []),
             ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${quotation.job.id}`, sub: "Repair job" }] : []),
-            ...(quotation.convertedToInvoiceId ? [{ label: "Invoice created", href: "/documents/invoices", tone: "success" as const }] : []),
+            ...(quotation.convertedToInvoiceId ? [{ label: "Invoice created", href: convertedInvoiceHref, tone: "success" as const }] : []),
           ]}
           activity={timeline.map((t) => ({ label: t.label, at: t.value }))}
         />

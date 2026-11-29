@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -15,9 +16,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org: orgSession } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
+  try {
+    assertOrgCanMutate({ access: orgSession.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Workspace is read-only.";
+    return NextResponse.json({ error: message }, { status: 403 });
+  }
   const { id } = await ctx.params;
 
   const invoice = await prisma.invoice.findFirst({ where: { id, orgId }, select: { id: true, orgId: true, invoiceNumber: true, status: true, jobId: true, totalAmount: true, paidAmount: true, clientId: true } });
@@ -85,7 +92,12 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
 
   if (action === "whatsapp") {
     if (!invoice.jobId) return NextResponse.json({ error: "Standalone invoices must be sent from the job page." }, { status: 400 });
-    await sendInvoiceViaWhatsAppAction(invoice.jobId);
+    // The action reports refusals and provider errors; this used to drop them
+    // and answer ok.
+    const sent = await sendInvoiceViaWhatsAppAction(invoice.jobId);
+    if (!sent.success) {
+      return NextResponse.json({ error: sent.error ?? "WhatsApp send failed" }, { status: sent.error === "Not authorised" ? 403 : 502 });
+    }
     revalidatePath("/documents/invoices");
     revalidatePath(`/documents/invoices/${invoice.id}`);
     return NextResponse.json({ ok: true });

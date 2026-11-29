@@ -1,17 +1,17 @@
 import Link from "next/link";
 
-import { formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { formatMoneyCompact } from "@/lib/currency";
 import { monthLabel } from "@/lib/date-ranges";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
-import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear } from "./data";
+import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency } from "./data";
 import { DashboardHero, RevenueMarginTrendSection, statusLabel } from "./shared";
 
 export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
-  const currency = getAppCurrency();
+  const currency = await loadOrgBaseCurrency(orgId);
   const today = new Date();
   const mtdStart = new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
   const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0);

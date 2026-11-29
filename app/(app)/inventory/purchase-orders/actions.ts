@@ -156,7 +156,7 @@ async function performReceipt(
 export async function createPurchaseOrderAction(
   formData: FormData,
 ): Promise<{ id?: string; error?: string }> {
-  const { orgId, session } = await requireAdmin();
+  const { orgId, session, org } = await requireAdmin();
 
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   if (!supplierId) return { error: "Supplier is required" };
@@ -218,6 +218,7 @@ export async function createPurchaseOrderAction(
         orgId,
         supplierId,
         status: issueNow ? "ORDERED" : "DRAFT",
+        currency: org.baseCurrency,
         reference: poReference,
         orderedAt: orderedAt ?? (issueNow ? new Date() : null),
         expectedAt,
@@ -473,6 +474,9 @@ export async function receiveStockAction(
   return {};
 }
 
+// Thrown inside the reversal transaction so it rolls back whole.
+class GrnReversalError extends Error {}
+
 /**
  * M5: reverse (void) a posted goods-received note. Decrements the received
  * stock, writes reversal ledger rows, rolls the PO status back, and marks the
@@ -499,77 +503,100 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
   });
   if (billed) return { error: `Cannot reverse — this GRN is billed on ${billed.billNumber}. Cancel the bill first.` };
 
-  const result = await prisma.$transaction(async (tx) => {
-    // Re-check inside: a concurrent reversal may have cancelled it already.
-    const live = await tx.goodsReceived.findFirst({ where: { id: grn.id, orgId, status: "POSTED" }, select: { id: true } });
-    if (!live) return { error: "Goods-received note is no longer reversible." };
-    for (const item of grn.items) {
-      if (!item.partId || item.quantity <= 0) continue;
+  // Refusals are thrown inside the transaction (GrnReversalError) so nothing
+  // half-applies; a completed transaction has reversed every line.
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Re-check inside: a concurrent reversal may have cancelled it already.
+      const live = await tx.goodsReceived.findFirst({ where: { id: grn.id, orgId, status: "POSTED" }, select: { id: true } });
+      if (!live) throw new GrnReversalError("Goods-received note is no longer reversible.");
 
-      const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { qtyOnHand: true, purchaseUomFactor: true } });
-      if (!part) continue;
-      // GRN quantity is in purchase units; stock reverses in base units.
-      const factor = part.purchaseUomFactor && part.purchaseUomFactor > 0 ? part.purchaseUomFactor : 1;
-      const baseQty = item.quantity * factor;
-      if (part.qtyOnHand - baseQty < 0) {
-        return { error: "Cannot reverse — some received stock has already been sold or moved out." };
+      // Validate every line before touching any stock, so either every line
+      // reverses or none does. Lines for the same part are summed.
+      const lines: Array<{ partId: string; poItemId: string | null; quantity: number; baseQty: number }> = [];
+      const needByPart = new Map<string, number>();
+      const partStock = new Map<string, { qtyOnHand: number; locQty: number | null }>();
+      for (const item of grn.items) {
+        if (!item.partId || item.quantity <= 0) continue;
+        let stock = partStock.get(item.partId);
+        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { qtyOnHand: true, purchaseUomFactor: true } });
+        if (!part) continue;
+        // GRN quantity is in purchase units; stock reverses in base units.
+        const factor = part.purchaseUomFactor && part.purchaseUomFactor > 0 ? part.purchaseUomFactor : 1;
+        if (!stock) {
+          const loc = await tx.partLocationStock.findUnique({
+            where: { partId_locationId: { partId: item.partId, locationId: grn.locationId } },
+            select: { qtyOnHand: true },
+          });
+          stock = { qtyOnHand: part.qtyOnHand, locQty: loc ? loc.qtyOnHand : null };
+          partStock.set(item.partId, stock);
+        }
+        const baseQty = item.quantity * factor;
+        lines.push({ partId: item.partId, poItemId: item.poItemId, quantity: item.quantity, baseQty });
+        needByPart.set(item.partId, (needByPart.get(item.partId) ?? 0) + baseQty);
       }
-
-      await tx.part.updateMany({ where: { id: item.partId, orgId }, data: { qtyOnHand: { decrement: baseQty } } });
-      const loc = await tx.partLocationStock.findUnique({
-        where: { partId_locationId: { partId: item.partId, locationId: grn.locationId } },
-        select: { qtyOnHand: true },
-      });
-      if (loc) {
+      for (const [partId, need] of needByPart) {
+        const stock = partStock.get(partId)!;
+        if (stock.qtyOnHand - need < 0) {
+          throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out.");
+        }
         // No clamping: taking less than received here while Part takes the
         // full amount silently diverges the two. If the location is short,
         // the stock moved elsewhere — say so instead of corrupting.
-        if (loc.qtyOnHand < baseQty) {
-          return { error: "Cannot reverse — stock moved out of the receiving location. Adjust it back first." };
+        if (stock.locQty !== null && stock.locQty < need) {
+          throw new GrnReversalError("Cannot reverse — stock moved out of the receiving location. Adjust it back first.");
         }
-        await tx.partLocationStock.update({
-          where: { partId_locationId: { partId: item.partId, locationId: grn.locationId } },
-          data: { qtyOnHand: { decrement: baseQty } },
+      }
+
+      for (const line of lines) {
+        await tx.part.updateMany({ where: { id: line.partId, orgId }, data: { qtyOnHand: { decrement: line.baseQty } } });
+        if (partStock.get(line.partId)!.locQty !== null) {
+          await tx.partLocationStock.update({
+            where: { partId_locationId: { partId: line.partId, locationId: grn.locationId } },
+            data: { qtyOnHand: { decrement: line.baseQty } },
+          });
+        }
+        if (line.poItemId) {
+          const poItem = await tx.purchaseOrderItem.findFirst({ where: { id: line.poItemId, po: { orgId } }, select: { qtyReceived: true } });
+          await tx.purchaseOrderItem.update({
+            where: { id: line.poItemId },
+            data: { qtyReceived: Math.max(0, (poItem?.qtyReceived ?? 0) - line.quantity) },
+          });
+        }
+        await tx.partStockTransaction.create({
+          data: {
+            partId: line.partId,
+            orgId,
+            locationId: grn.locationId,
+            sourceType: "GRN",
+            sourceId: grn.id,
+            type: "OUT",
+            quantity: line.baseQty,
+            reason: `Reversal of ${grn.grnNumber}`,
+            createdById: session.user.id,
+          },
         });
       }
-      if (item.poItemId) {
-        const poItem = await tx.purchaseOrderItem.findFirst({ where: { id: item.poItemId, po: { orgId } }, select: { qtyReceived: true } });
-        await tx.purchaseOrderItem.update({
-          where: { id: item.poItemId },
-          data: { qtyReceived: Math.max(0, (poItem?.qtyReceived ?? 0) - item.quantity) },
+
+      await tx.goodsReceived.updateMany({ where: { id: grn.id, orgId }, data: { status: "CANCELLED" } });
+
+      // Roll the PO status back to match the reduced received quantities.
+      if (grn.poId) {
+        const allItems = await tx.purchaseOrderItem.findMany({ where: { poId: grn.poId, po: { orgId } }, select: { qtyOrdered: true, qtyReceived: true } });
+        const allReceived = allItems.length > 0 && allItems.every((i) => i.qtyReceived >= i.qtyOrdered);
+        const anyReceived = allItems.some((i) => i.qtyReceived > 0);
+        await tx.purchaseOrder.updateMany({
+          where: { id: grn.poId, orgId },
+          data: { status: (allReceived ? "RECEIVED" : anyReceived ? "PARTIAL" : "ORDERED") as never },
         });
       }
-      await tx.partStockTransaction.create({
-        data: {
-          partId: item.partId,
-          orgId,
-          locationId: grn.locationId,
-          sourceType: "GRN",
-          sourceId: grn.id,
-          type: "OUT",
-          quantity: baseQty,
-          reason: `Reversal of ${grn.grnNumber}`,
-          createdById: session.user.id,
-        },
+      return { ok: true as const };
       });
-    }
+  } catch (err) {
+    if (err instanceof GrnReversalError) return { error: err.message };
+    throw err;
+  }
 
-    await tx.goodsReceived.updateMany({ where: { id: grn.id, orgId }, data: { status: "CANCELLED" } });
-
-    // Roll the PO status back to match the reduced received quantities.
-    if (grn.poId) {
-      const allItems = await tx.purchaseOrderItem.findMany({ where: { poId: grn.poId, po: { orgId } }, select: { qtyOrdered: true, qtyReceived: true } });
-      const allReceived = allItems.length > 0 && allItems.every((i) => i.qtyReceived >= i.qtyOrdered);
-      const anyReceived = allItems.some((i) => i.qtyReceived > 0);
-      await tx.purchaseOrder.updateMany({
-        where: { id: grn.poId, orgId },
-        data: { status: (allReceived ? "RECEIVED" : anyReceived ? "PARTIAL" : "ORDERED") as never },
-      });
-    }
-    return { ok: true as const };
-  });
-
-  if ("error" in result) return { error: result.error };
 
   await writeSystemAuditEvent({
     orgId,

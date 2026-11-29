@@ -41,6 +41,12 @@ export function BulkActionBar() {
       }
       const done = data?.sent ?? data?.voided ?? data?.updated ?? 0;
       const skipped = data?.skipped ?? 0;
+      // Nothing went (WhatsApp or email not set up, no contact on file): say so
+      // instead of reporting success.
+      if (done === 0 && skipped > 0) {
+        toast.error(`None ${verb}: ${skipped} could not be sent or changed. Check contacts and the WhatsApp / email settings.`);
+        return;
+      }
       if (skipped > 0) toast.warning(`${done} ${verb}; ${skipped} skipped.`);
       else toast.success(`${done || count} invoice${(done || count) === 1 ? "" : "s"} ${verb}.`);
       location.reload();

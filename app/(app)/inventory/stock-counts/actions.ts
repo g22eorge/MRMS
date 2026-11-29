@@ -10,6 +10,10 @@ import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyStockCountApproved } from "@/lib/notifications";
+import { flashError } from "@/lib/flash";
+
+// Thrown inside the approval transaction; shown to the user, not as a crash.
+class StockCountRefused extends Error {}
 
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
@@ -112,43 +116,49 @@ export async function approveStockCountAction(formData: FormData): Promise<void>
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
-  const approved = await prisma.$transaction(async (tx) => {
-    const count = await tx.stockCount.findFirst({
-      where: { id, orgId, status: "SUBMITTED" },
-      include: { items: true },
+  let approved: { countNumber: string; variances: number } | null;
+  try {
+    approved = await prisma.$transaction(async (tx) => {
+      const count = await tx.stockCount.findFirst({
+        where: { id, orgId, status: "SUBMITTED" },
+        include: { items: true },
+      });
+      if (!count) return null;
+
+      for (const item of count.items) {
+        if (item.varianceQty === 0) continue;
+        const current = await tx.partLocationStock.findUnique({
+          where: { partId_locationId: { partId: item.partId, locationId: count.locationId } },
+          select: { qtyOnHand: true },
+        });
+        const currentQty = current?.qtyOnHand ?? 0;
+        const nextQty = currentQty + item.varianceQty;
+        if (nextQty < 0) throw new StockCountRefused("Approving this count would create negative stock. Recount or adjust first.");
+
+        await tx.partLocationStock.upsert({
+          where: { partId_locationId: { partId: item.partId, locationId: count.locationId } },
+          create: { orgId, partId: item.partId, locationId: count.locationId, qtyOnHand: item.varianceQty, qtyReserved: 0 },
+          update: { qtyOnHand: { increment: item.varianceQty } },
+        });
+        await tx.partStockTransaction.create({
+          data: { partId: item.partId, orgId, locationId: count.locationId, sourceType: "STOCK_COUNT", sourceId: id, type: "ADJUST", quantity: item.varianceQty, reason: `STOCK_COUNT ${count.countNumber}: system=${item.systemQty} counted=${item.countedQty}`, createdById: session.user.id },
+        });
+        // Part.qtyOnHand is authoritative: apply the counted variance as a delta
+        // rather than recomputing from SUM(location), which would wipe unlocated
+        // stock recorded via manual adjustments or POS (C2 corruption fix).
+        await tx.part.updateMany({ where: { id: item.partId, orgId }, data: { qtyOnHand: { increment: item.varianceQty } } });
+      }
+
+      // Guarded close: a concurrent approval that committed first flips the
+      // status, so this one must not apply the same variances twice.
+      const closed = await tx.stockCount.updateMany({ where: { id, status: "SUBMITTED" }, data: { status: "APPROVED", approvedAt: new Date(), approvedById: session.user.id } });
+      if (!closed.count) throw new StockCountRefused("Stock count was already processed.");
+      return { countNumber: count.countNumber, variances: count.items.filter((i) => i.varianceQty !== 0).length };
     });
-    if (!count) return null;
-
-    for (const item of count.items) {
-      if (item.varianceQty === 0) continue;
-      const current = await tx.partLocationStock.findUnique({
-        where: { partId_locationId: { partId: item.partId, locationId: count.locationId } },
-        select: { qtyOnHand: true },
-      });
-      const currentQty = current?.qtyOnHand ?? 0;
-      const nextQty = currentQty + item.varianceQty;
-      if (nextQty < 0) throw new Error("Stock count approval would create negative stock");
-
-      await tx.partLocationStock.upsert({
-        where: { partId_locationId: { partId: item.partId, locationId: count.locationId } },
-        create: { orgId, partId: item.partId, locationId: count.locationId, qtyOnHand: item.varianceQty, qtyReserved: 0 },
-        update: { qtyOnHand: { increment: item.varianceQty } },
-      });
-      await tx.partStockTransaction.create({
-        data: { partId: item.partId, orgId, locationId: count.locationId, sourceType: "STOCK_COUNT", sourceId: id, type: "ADJUST", quantity: item.varianceQty, reason: `STOCK_COUNT ${count.countNumber}: system=${item.systemQty} counted=${item.countedQty}`, createdById: session.user.id },
-      });
-      // Part.qtyOnHand is authoritative: apply the counted variance as a delta
-      // rather than recomputing from SUM(location), which would wipe unlocated
-      // stock recorded via manual adjustments or POS (C2 corruption fix).
-      await tx.part.updateMany({ where: { id: item.partId, orgId }, data: { qtyOnHand: { increment: item.varianceQty } } });
-    }
-
-    // Guarded close: a concurrent approval that committed first flips the
-    // status, so this one must not apply the same variances twice.
-    const closed = await tx.stockCount.updateMany({ where: { id, status: "SUBMITTED" }, data: { status: "APPROVED", approvedAt: new Date(), approvedById: session.user.id } });
-    if (!closed.count) throw new Error("Stock count was already processed.");
-    return { countNumber: count.countNumber, variances: count.items.filter((i) => i.varianceQty !== 0).length };
-  });
+  } catch (err) {
+    if (err instanceof StockCountRefused) redirect(flashError(`/inventory/stock-counts/${id}`, err.message));
+    throw err;
+  }
 
   if (approved) {
     await writeSystemAuditEvent({

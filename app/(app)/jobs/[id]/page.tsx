@@ -14,6 +14,7 @@ import { MoveJobPanel } from "@/components/jobs/MoveJobPanel";
 import { JobPartsPanel } from "@/components/jobs/JobPartsPanel";
 import { WarrantyClaimsPanel } from "@/components/jobs/WarrantyClaimsPanel";
 import { staffReplyRepairMessageAction } from "./portal-message-actions";
+import { canManageJobAssessment } from "./assessment-access";
 import { generateAssessmentAction, updateAssessmentAction, publishAssessmentAction, deleteAssessmentAction, setWarrantyAction } from "./assessment-actions";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, sumCreditedBase } from "@/lib/commercial/amount-owed";
@@ -367,13 +368,20 @@ export default async function JobDetailPage({
       orderBy: { createdAt: "desc" },
       select: { id: true, visibility: true, summary: true, findings: true, recommendedWork: true, riskNotes: true },
     }).catch(() => []),
-    prisma.job.findFirst({ where: { id, orgId }, select: { warrantyMonths: true, warrantyExpiresAt: true, diagnosisNotes: true, externalDiagnosis: true, recommendedRepair: true, workDone: true } }),
+    prisma.job.findFirst({ where: { id, orgId }, select: { assignedToId: true, warrantyMonths: true, warrantyExpiresAt: true, diagnosisNotes: true, externalDiagnosis: true, recommendedRepair: true, workDone: true } }),
   ]);
   // The assessment report needs diagnosis + repair details first (parts optional).
   // Each may live in more than one field depending on the workflow.
   const canAssess =
     Boolean(((warrantyInfo?.diagnosisNotes ?? "") + (warrantyInfo?.externalDiagnosis ?? "")).trim())
     && Boolean(((warrantyInfo?.recommendedRepair ?? "") + (warrantyInfo?.workDone ?? "")).trim());
+  // Permission to manage the assessment / warranty (mirrors assessment-actions).
+  const assessmentUser = { id: user.id, role: user.role, permissions: user.permissions ?? [] };
+  const assessmentJob = { assignedToId: warrantyInfo?.assignedToId ?? null };
+  const mayAssess = canManageJobAssessment(assessmentUser, assessmentJob, "assess");
+  const maySetWarranty = canManageJobAssessment(assessmentUser, assessmentJob, "approve");
+  // Portal replies: same roles as the WhatsApp manual reply.
+  const canReplyPortal = ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
   const ta = "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
 
   // ADMIN/OPS can move this job to a different client account (e.g. sort a
@@ -482,11 +490,13 @@ export default async function JobDetailPage({
           );
         })}
       </ul>
-      <form action={staffReplyRepairMessageAction} className="flex gap-2">
-        <input type="hidden" name="jobId" value={id} />
-        <input name="body" required pattern=".*\S.*" title="Type a message before sending." maxLength={4000} placeholder="Reply to the client…" className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-        <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-[0.8125rem] text-white">Reply</SubmitButton>
-      </form>
+      {canReplyPortal ? (
+        <form action={staffReplyRepairMessageAction} className="flex gap-2">
+          <input type="hidden" name="jobId" value={id} />
+          <input name="body" required pattern=".*\S.*" title="Type a message before sending." maxLength={4000} placeholder="Reply to the client…" className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+          <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-[0.8125rem] text-white">Reply</SubmitButton>
+        </form>
+      ) : null}
     </div>
   ) : null;
 
@@ -502,10 +512,10 @@ export default async function JobDetailPage({
                   <ShareButton url={`/api/jobs/${id}/assessment-pdf`} />
                 </>
               ) : null}
-            {assessments.some((r) => r.visibility !== "INTERNAL") && canAssess && (job.client?.phone || job.client?.email) ? (
+            {assessments.some((r) => r.visibility !== "INTERNAL") && canAssess && mayAssess && (job.client?.phone || job.client?.email) ? (
               <SendAssessmentButton jobId={id} hasPhone={Boolean(job.client?.phone)} hasEmail={Boolean(job.client?.email)} />
             ) : null}
-            {canAssess ? (
+            {!mayAssess ? null : canAssess ? (
               <form action={generateAssessmentAction}>
                 <input type="hidden" name="jobId" value={id} />
                 <SubmitButton bare className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--accent)]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden><path d="M12 3l1.6 4.9L18.5 9.5l-4.9 1.6L12 16l-1.6-4.9L5.5 9.5l4.9-1.6L12 3Z"/></svg>Generate AI draft</SubmitButton>
@@ -526,7 +536,7 @@ export default async function JobDetailPage({
               <div key={r.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${visible ? "bg-emerald-500/15 text-emerald-600" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>{visible ? "Visible to client" : "Internal draft"}</span>
-                  <div className="flex gap-2">
+                  {mayAssess ? <div className="flex gap-2">
                     <form action={publishAssessmentAction}>
                       <input type="hidden" name="reportId" value={r.id} />
                       <input type="hidden" name="jobId" value={id} />
@@ -538,7 +548,7 @@ export default async function JobDetailPage({
                       <input type="hidden" name="jobId" value={id} />
                       <SubmitButton bare className="rounded-lg border border-red-400/40 px-2.5 py-1 text-[0.75rem] font-semibold text-red-500 hover:bg-red-500/10">Delete</SubmitButton>
                     </form>
-                  </div>
+                  </div> : null}
                 </div>
                 <form action={updateAssessmentAction} className="space-y-2">
                   <input type="hidden" name="reportId" value={r.id} />
@@ -547,7 +557,7 @@ export default async function JobDetailPage({
                   <textarea name="findings" defaultValue={r.findings ?? ""} rows={2} placeholder="Inspection findings" className={ta} />
                   <textarea name="recommendedWork" defaultValue={r.recommendedWork ?? ""} rows={2} placeholder="Recommended / completed work" className={ta} />
                   <textarea name="riskNotes" defaultValue={r.riskNotes ?? ""} rows={2} placeholder="Notes / recommendations" className={ta} />
-                  <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] text-white">Save report</SubmitButton>
+                  {mayAssess ? <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] text-white">Save report</SubmitButton> : null}
                 </form>
               </div>
             );
@@ -561,12 +571,14 @@ export default async function JobDetailPage({
               ? `Covered for ${warrantyInfo.warrantyMonths} month${warrantyInfo.warrantyMonths === 1 ? "" : "s"} — until ${eatDateKey(warrantyInfo.warrantyExpiresAt)}.`
               : "No warranty set."}
           </p>
-          <form action={setWarrantyAction} className="flex items-center gap-2">
-            <input type="hidden" name="jobId" value={id} />
-            <input name="months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
-            <span className="text-[0.8125rem] text-[var(--ink-muted)]">months</span>
-            <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] text-white">Set warranty</SubmitButton>
-          </form>
+          {maySetWarranty ? (
+            <form action={setWarrantyAction} className="flex items-center gap-2">
+              <input type="hidden" name="jobId" value={id} />
+              <input name="months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
+              <span className="text-[0.8125rem] text-[var(--ink-muted)]">months</span>
+              <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] text-white">Set warranty</SubmitButton>
+            </form>
+          ) : null}
 
           <div className="mt-4 border-t border-[var(--line)] pt-3">
             <WarrantyClaimsPanel

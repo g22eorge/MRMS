@@ -84,7 +84,10 @@ export async function enqueueWhatsAppMessage(input: {
     }
 
     const cfg = await getWhatsAppConfigForOrg(input.orgId);
-    const direct = await sendCustomWhatsAppMessage(input.to, input.body, cfg ?? undefined);
+    // No config for this org means not set up, never "use another account":
+    // the send functions fall back to the env account when given none.
+    if (!cfg) return { queued: false, sent: false, error: "WhatsApp not configured" };
+    const direct = await sendCustomWhatsAppMessage(input.to, input.body, cfg);
     return {
       queued: false,
       sent: direct.success,
@@ -124,6 +127,7 @@ export async function enqueueWhatsAppMessage(input: {
       const message = error instanceof Error ? error.message : String(error);
       if (isMissingTableError(error) || message.toLowerCase().includes("outboundmessage")) {
         const cfg = await getWhatsAppConfigForOrg(input.orgId);
+        if (!cfg) return { id: "", direct: { success: false, error: "WhatsApp not configured" } } as const;
         const direct = input.metaTemplateName
           ? await sendWhatsAppTemplateMessage(
               input.to,

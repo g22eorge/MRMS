@@ -11,7 +11,18 @@ import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyPurchaseRequest } from "@/lib/notifications";
 
-import { flash } from "@/lib/flash";
+import { flash, flashError } from "@/lib/flash";
+
+// Thrown inside the convert transaction so nothing is written.
+class ConvertRefused extends Error {}
+
+/** True when every id in `partIds` is a part of this org. */
+async function partsBelongToOrg(orgId: string, partIds: Array<string | null | undefined>): Promise<boolean> {
+  const ids = [...new Set(partIds.filter((id): id is string => Boolean(id)))];
+  if (!ids.length) return true;
+  const found = await prisma.part.findMany({ where: { id: { in: ids }, orgId }, select: { id: true } });
+  return found.length === ids.length;
+}
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
@@ -59,6 +70,9 @@ export async function createPurchaseRequestAction(formData: FormData): Promise<{
   if (supplierId) {
     const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, isActive: true }, select: { id: true } });
     if (!supplier) return { error: "Supplier not found" };
+  }
+  if (!(await partsBelongToOrg(orgId, lines.map((line) => line.partId)))) {
+    return { error: "One or more inventory items were not found" };
   }
 
   const requestNumber = await generateRequestNumber(orgId);
@@ -157,20 +171,25 @@ export async function deletePurchaseRequestAction(formData: FormData): Promise<v
 }
 
 export async function convertPurchaseRequestToPoAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, org } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   const reference = String(formData.get("reference") ?? "").trim() || null;
   const expectedAtRaw = String(formData.get("expectedAt") ?? "").trim();
-  if (!id || !supplierId) return;
+  if (!id) redirect(flashError("/inventory/purchase-requests", "Purchase request not found"));
+  const requestPath = `/inventory/purchase-requests/${id}`;
+  if (!supplierId) redirect(flashError(requestPath, "Choose a supplier before converting"));
 
   const request = await prisma.purchaseRequest.findFirst({
     where: { id, orgId, status: "APPROVED" },
     include: { items: true },
   });
-  if (!request) return;
+  if (!request) redirect(flashError(requestPath, "Only an approved request can be converted to a purchase order"));
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, isActive: true }, select: { id: true } });
-  if (!supplier) return;
+  if (!supplier) redirect(flashError(requestPath, "Supplier not found or inactive"));
+  if (!(await partsBelongToOrg(orgId, request.items.map((item) => item.partId)))) {
+    redirect(flashError(requestPath, "One or more inventory items on this request were not found"));
+  }
 
   // Don't issue (ORDERED) a PO with zero-cost lines — that bypasses the same
   // guard createPurchaseOrderAction enforces and lets a receipt zero out the
@@ -183,33 +202,46 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
   // A typed reference still wins when given.
   const poReference = reference ?? (await nextUniversalNumber(orgId, "PO"));
 
-  const po = await prisma.$transaction(async (tx) => {
-    const created = await tx.purchaseOrder.create({
-      data: {
-        orgId,
-        supplierId,
-        status: poStatus,
-        reference: poReference,
-        orderedAt: hasZeroCost ? null : new Date(),
-        expectedAt: expectedAtRaw ? new Date(expectedAtRaw) : null,
-        notes: `Converted from ${request.requestNumber}${request.reason ? `: ${request.reason}` : ""}`,
-        items: {
-          create: request.items.map((item) => ({
-            partId: item.partId,
-            description: item.description,
-            qtyOrdered: item.quantity,
-            unitCost: item.estimatedUnitCost ?? 0,
-          })),
+  let po: { id: string };
+  try {
+    po = await prisma.$transaction(async (tx) => {
+      // Claim the request first: a double submit finds it already taken.
+      const claimed = await tx.purchaseRequest.updateMany({
+        where: { id, orgId, status: "APPROVED" },
+        data: { status: "CONVERTED", supplierId, convertedAt: new Date() },
+      });
+      if (claimed.count === 0) throw new ConvertRefused("This request has already been converted or is no longer approved");
+      const created = await tx.purchaseOrder.create({
+        data: {
+          orgId,
+          supplierId,
+          status: poStatus,
+          currency: org.baseCurrency,
+          reference: poReference,
+          orderedAt: hasZeroCost ? null : new Date(),
+          expectedAt: expectedAtRaw ? new Date(expectedAtRaw) : null,
+          notes: `Converted from ${request.requestNumber}${request.reason ? `: ${request.reason}` : ""}`,
+          items: {
+            create: request.items.map((item) => ({
+              partId: item.partId,
+              description: item.description,
+              qtyOrdered: item.quantity,
+              unitCost: item.estimatedUnitCost ?? 0,
+            })),
+          },
         },
-      },
-      select: { id: true },
+        select: { id: true },
+      });
+      await tx.purchaseRequest.updateMany({
+        where: { id, orgId },
+        data: { convertedPoId: created.id },
+      });
+      return created;
     });
-    await tx.purchaseRequest.update({
-      where: { id },
-      data: { status: "CONVERTED", supplierId, convertedPoId: created.id, convertedAt: new Date() },
-    });
-    return created;
-  });
+  } catch (err) {
+    if (err instanceof ConvertRefused) redirect(flashError(requestPath, err.message));
+    throw err;
+  }
 
   revalidatePath("/inventory/purchase-requests");
   revalidatePath(`/inventory/purchase-requests/${id}`);

@@ -73,7 +73,7 @@ export default async function FinancePage({
   ] = await Promise.all([
     loadCashCollectionRows({ orgId, start: wideStart }).catch(() => ({ payments: [], legacyJobs: [] })),
     loadExpenseRows({ orgId, start: wideStart }).catch(() => []),
-    loadReceivablesTotal(orgId).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
+    loadReceivablesTotal(orgId, currency).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
 
     // Tech payouts this month
     db.technicianPayout.aggregate({

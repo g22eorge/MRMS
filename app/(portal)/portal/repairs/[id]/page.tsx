@@ -38,8 +38,16 @@ function fmtDate(d: Date | null) {
   return d ? eatDateKey(d) : "—";
 }
 
-export default async function PortalRepairDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function PortalRepairDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
+  const actionError = typeof sp.error === "string" ? sp.error.slice(0, 300) : null;
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
 
   // Isolation: the repair must belong to THIS customer + shop, or it doesn't exist.
@@ -116,6 +124,10 @@ export default async function PortalRepairDetail({ params }: { params: Promise<{
         <Link href="/portal/repairs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
         <Link href={`/portal/complaints?ref=${job.id}`} className="text-[0.8125rem] font-semibold text-red-500 hover:text-red-600 hover:underline">Report an issue</Link>
       </div>
+
+      {actionError ? (
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] text-red-600 dark:text-red-400">{actionError}</div>
+      ) : null}
 
       {/* Summary */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">

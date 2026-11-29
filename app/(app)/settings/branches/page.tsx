@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { BranchList } from "./BranchList";
@@ -24,7 +24,7 @@ export default async function BranchesPage() {
         <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Branches</p>
       </div>
 
-      <BranchList branches={branches} />
+      <BranchList branches={toClientSafe(branches)} />
     </div>
   );
 }

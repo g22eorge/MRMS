@@ -9,7 +9,6 @@ import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
-import { getAppCurrency } from "@/lib/currency";
 import type { JobStatus, InvoiceStatus, SupplierBillStatus } from "@prisma/client";
 import { eatDateKey } from "@/lib/date-eat";
 import { apiModuleDenied } from "@/lib/module-access";
@@ -46,7 +45,7 @@ function download(name: string, body: string) {
 const bucketOf = (age: number) => (age <= 0 ? "current" : age <= 30 ? "d30" : age <= 60 ? "d60" : "d61");
 
 export async function GET(request: NextRequest) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "JOBS");
   if (moduleDenied) return moduleDenied;
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
@@ -79,7 +78,7 @@ export async function GET(request: NextRequest) {
       `invoice-collections-${today}.csv`,
       csv(
         ["invoiceNumber", "type", "client", "phone", "subject", "total", "paid", "balance", "dueDate", "issuedAt"],
-        rows.map((r) => [r.invoiceNumber, r.invoiceType, clientDisplayName(r.client, ""), r.client?.phone ?? "", r.subject ?? "", r.totalAmount, r.paidAmount, documentOwed(r, getAppCurrency()).doc.owed, date(r.dueDate), date(r.issuedAt)]),
+        rows.map((r) => [r.invoiceNumber, r.invoiceType, clientDisplayName(r.client, ""), r.client?.phone ?? "", r.subject ?? "", r.totalAmount, r.paidAmount, documentOwed(r, org.baseCurrency).doc.owed, date(r.dueDate), date(r.issuedAt)]),
       ),
     );
   }

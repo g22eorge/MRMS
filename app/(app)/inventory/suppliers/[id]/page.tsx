@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@/components/ui/DataTable";
 import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/currency";
-import { prisma } from "@/lib/prisma";
+import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
@@ -297,7 +297,7 @@ export default async function SupplierDetailPage({
               Edit supplier details
             </summary>
             <div className="border-t border-[var(--line)] p-4">
-              <SupplierEditForm supplier={supplier} />
+              <SupplierEditForm supplier={toClientSafe(supplier)} />
             </div>
           </details>
         </div>

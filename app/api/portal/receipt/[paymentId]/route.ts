@@ -1,3 +1,4 @@
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { formatEATDocDateTime } from "@/lib/date-eat";
 import { NextRequest } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -25,8 +26,19 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
     select: {
       id: true, amount: true, currency: true, method: true, reference: true, receivedAt: true,
       createdBy: { select: { name: true } },
-      sale: { select: { saleNumber: true, clientId: true, totalAmount: true, paidAmount: true } },
-      invoice: { select: { invoiceNumber: true, clientId: true, totalAmount: true, paidAmount: true, job: { select: { jobNumber: true, clientId: true } } } },
+      sale: {
+        select: {
+          saleNumber: true, clientId: true, totalAmount: true, paidAmount: true,
+          currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+        },
+      },
+      invoice: {
+        select: {
+          invoiceNumber: true, clientId: true, totalAmount: true, paidAmount: true,
+          currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+          job: { select: { jobNumber: true, clientId: true } },
+        },
+      },
     },
   });
   if (!payment) return new Response("Not found", { status: 404 });
@@ -52,9 +64,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
         ? `Sale ${payment.sale.saleNumber}`
         : "Payment";
 
-  const docTotal = payment.invoice?.totalAmount ?? payment.sale?.totalAmount ?? null;
-  const docPaid = payment.invoice?.paidAmount ?? payment.sale?.paidAmount ?? null;
-  const docBalance = docTotal != null && docPaid != null ? Math.max(0, docTotal - docPaid) : null;
+  // Balance is total - credited - net paid, as on the staff receipt.
+  const parentDoc = payment.invoice ?? payment.sale ?? null;
+  const parentOwed = parentDoc ? documentOwed(parentDoc, session.org.baseCurrency) : null;
+  const docPaid = parentOwed ? parentOwed.netPaid : null;
+  const docBalance = parentOwed ? parentOwed.doc.owed : null;
 
   const element = createElement(PaymentReceiptDocument as never, {
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },

@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
-import { getAppCurrency } from "@/lib/currency";
+import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { getJobPayoutsByIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
@@ -133,7 +133,9 @@ export async function GET(req: NextRequest) {
   }
 
   const exportedAt = new Date().toISOString();
-  const currency = getAppCurrency();
+  // The org's base currency, for rows that carry no currency of their own.
+  const orgRow = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  const currency = normalizeCurrency(orgRow?.baseCurrency, getAppCurrency());
 
   if (type === "pipeline-aging") {
     const now = Date.now();
@@ -397,13 +399,13 @@ export async function GET(req: NextRequest) {
     const month = parseMonth(req.nextUrl.searchParams.get("month"));
     const sales = await prisma.sale.findMany({
       where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } },
-      select: { saleNumber: true, paidAt: true, totalAmount: true, discountAmount: true, createdBy: { select: { name: true } } },
+      select: { saleNumber: true, paidAt: true, totalAmount: true, discountAmount: true, currency: true, createdBy: { select: { name: true } } },
       orderBy: { paidAt: "asc" },
-    }).catch(() => []);
+    });
     const rows = sales.map((s) => ({
       exportedAt,
       month: month.label,
-      currency,
+      currency: normalizeCurrency(s.currency, currency),
       saleNumber: s.saleNumber,
       paidAt: s.paidAt?.toISOString() ?? "",
       totalAmount: s.totalAmount.toFixed(2),
@@ -426,22 +428,27 @@ export async function GET(req: NextRequest) {
       where: { orgId, issuedAt: { gte: month.start, lte: month.end } },
       include: { client: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
       orderBy: { issuedAt: "asc" },
-    }).catch(() => []);
-    const rows = invoices.map((inv) => ({
-      exportedAt,
-      month: month.label,
-      currency,
-      invoiceNumber: inv.invoiceNumber,
-      client: clientDisplayName(inv.client, ""),
-      status: inv.status,
-      issuedAt: inv.issuedAt.toISOString(),
-      dueAt: inv.dueDate?.toISOString() ?? "",
-      paidAt: inv.paidAt?.toISOString() ?? "",
-      totalAmount: inv.totalAmount.toFixed(2),
-      paidAmount: inv.paidAmount?.toFixed(2) ?? "0.00",
-      credited: documentOwed(inv, currency).credited.toFixed(2),
-      balance: documentOwed(inv, currency).doc.owed.toFixed(2),
-    }));
+    });
+    const rows = invoices.map((inv) => {
+      // Every amount on the row is in the invoice's own currency. paidAmount is
+      // stored in base, so use the converted net paid from documentOwed.
+      const owed = documentOwed(inv, currency);
+      return {
+        exportedAt,
+        month: month.label,
+        currency: normalizeCurrency(inv.currency, currency),
+        invoiceNumber: inv.invoiceNumber,
+        client: clientDisplayName(inv.client, ""),
+        status: inv.status,
+        issuedAt: inv.issuedAt.toISOString(),
+        dueAt: inv.dueDate?.toISOString() ?? "",
+        paidAt: inv.paidAt?.toISOString() ?? "",
+        totalAmount: inv.totalAmount.toFixed(2),
+        paidAmount: owed.netPaid.toFixed(2),
+        credited: owed.credited.toFixed(2),
+        balance: owed.doc.owed.toFixed(2),
+      };
+    });
     const csv = toCsv(rows, ["exportedAt", "month", "currency", "invoiceNumber", "client", "status", "issuedAt", "dueAt", "paidAt", "totalAmount", "paidAmount", "credited", "balance"]);
     return new NextResponse(csv, {
       headers: {
@@ -458,11 +465,11 @@ export async function GET(req: NextRequest) {
       where: { orgId, paidAt: { gte: month.start, lte: month.end } },
       include: { createdBy: true, supplier: true },
       orderBy: { paidAt: "asc" },
-    }).catch(() => []);
+    });
     const rows = expenses.map((e) => ({
       exportedAt,
       month: month.label,
-      currency,
+      currency: normalizeCurrency(e.currency, currency),
       expenseNumber: e.expenseNumber,
       category: e.category,
       description: e.description,
@@ -487,7 +494,7 @@ export async function GET(req: NextRequest) {
     const parts = await prisma.part.findMany({
       where: { orgId, isActive: true },
       orderBy: { name: "asc" },
-    }).catch(() => []);
+    });
     const rows = parts.map((p) => ({
       exportedAt,
       currency,
@@ -522,7 +529,7 @@ export async function GET(req: NextRequest) {
       where: { orgId },
       include: { assignedTo: true },
       orderBy: { createdAt: "desc" },
-    }).catch(() => []);
+    });
     const rows = leads.map((l) => ({
       exportedAt,
       currency,
@@ -550,10 +557,10 @@ export async function GET(req: NextRequest) {
   if (type === "staff-sales") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"));
     const [completedJobs, posSales, invoicesPaid, targets] = await Promise.all([
-      prisma.job.findMany({ where: { orgId, status: "COMPLETED", completedAt: { gte: month.start, lte: month.end } }, select: { clientBill: true, createdById: true, createdBy: { select: { id: true, name: true } } } }).catch(() => []),
-      prisma.sale.findMany({ where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } }, select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } } }).catch(() => []),
-      prisma.invoice.findMany({ where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } }, select: { totalAmount: true, job: { select: { createdById: true, createdBy: { select: { id: true, name: true } } } } } }).catch(() => []),
-      prisma.salesTarget.findMany({ where: { orgId, period: month.label, userId: { not: null } } }).catch(() => []),
+      prisma.job.findMany({ where: { orgId, status: "COMPLETED", completedAt: { gte: month.start, lte: month.end } }, select: { clientBill: true, createdById: true, createdBy: { select: { id: true, name: true } } } }),
+      prisma.sale.findMany({ where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } }, select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } } }),
+      prisma.invoice.findMany({ where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } }, select: { totalAmount: true, job: { select: { createdById: true, createdBy: { select: { id: true, name: true } } } } } }),
+      prisma.salesTarget.findMany({ where: { orgId, period: month.label, userId: { not: null } } }),
     ]);
     const map = new Map<string, { name: string; repairRev: number; posRev: number; invoiceRev: number; target: number }>();
     for (const j of completedJobs) {

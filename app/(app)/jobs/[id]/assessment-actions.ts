@@ -8,22 +8,43 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { generateAssessmentDraft } from "@/lib/ai/assessment";
+import { flashError } from "@/lib/flash";
+import { canManageJobAssessment, type AssessmentNeed } from "./assessment-access";
 
-async function requireStaff() {
+async function requireStaff(jobId: string, need: AssessmentNeed = "assess") {
   const ctx = await requireOrgSession();
-  // External contractors submit diagnosis through the status flow
-  // (AWAITING_APPROVAL / RETURNED_FROM_EXTERNAL); drafting, editing,
-  // publishing or deleting client-visible assessment reports is staff-only.
   if (ctx.user.role === "TECHNICIAN_EXTERNAL") redirect("/jobs?error=External+technicians+cannot+manage+assessment+reports");
+  const job = jobId
+    ? await prisma.job.findFirst({ where: { id: jobId, orgId: ctx.orgId }, select: { id: true, assignedToId: true } })
+    : null;
+  if (!job) redirect(flashError("/jobs", "Job not found."));
+  const allowed = canManageJobAssessment(
+    { id: ctx.user.id, role: ctx.user.role, permissions: ctx.user.permissions ?? [] },
+    job,
+    need,
+  );
+  if (!allowed) {
+    redirect(flashError(`/jobs/${job.id}`, need === "approve"
+      ? "You do not have permission to set the warranty."
+      : "You do not have permission to manage this job's assessment."));
+  }
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;
 }
 
+/** The job a report belongs to, so the report actions check that job's access. */
+async function reportJobId(reportId: string): Promise<string> {
+  if (!reportId) return "";
+  const { orgId } = await requireOrgSession();
+  const report = await prisma.diagnosisReport.findFirst({ where: { id: reportId, orgId }, select: { jobId: true } });
+  return report?.jobId ?? "";
+}
+
 /** Create an assessment report for the job — AI-drafted when available, else blank. Stays INTERNAL until published. */
 export async function generateAssessmentAction(formData: FormData): Promise<void> {
-  const { user, orgId } = await requireStaff();
   const jobId = String(formData.get("jobId") ?? "").trim();
   if (!jobId) return;
+  const { user, orgId } = await requireStaff(jobId);
 
   const job = await prisma.job.findFirst({
     where: { id: jobId, orgId },
@@ -95,10 +116,10 @@ export async function generateAssessmentAction(formData: FormData): Promise<void
 }
 
 export async function updateAssessmentAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireStaff();
   const id = String(formData.get("reportId") ?? "").trim();
-  const jobId = String(formData.get("jobId") ?? "").trim();
   if (!id) return;
+  const jobId = await reportJobId(id);
+  const { orgId } = await requireStaff(jobId);
   const report = await prisma.diagnosisReport.findFirst({ where: { id, orgId }, select: { id: true } });
   if (!report) return;
 
@@ -116,11 +137,11 @@ export async function updateAssessmentAction(formData: FormData): Promise<void> 
 
 /** Toggle a report between INTERNAL (staff-only) and CLIENT (customer-visible in the portal). */
 export async function publishAssessmentAction(formData: FormData): Promise<void> {
-  const { user, orgId } = await requireStaff();
   const id = String(formData.get("reportId") ?? "").trim();
-  const jobId = String(formData.get("jobId") ?? "").trim();
   const makeVisible = String(formData.get("visible") ?? "") === "true";
   if (!id) return;
+  const jobId = await reportJobId(id);
+  const { user, orgId } = await requireStaff(jobId);
   const report = await prisma.diagnosisReport.findFirst({ where: { id, orgId }, select: { id: true } });
   if (!report) return;
 
@@ -134,20 +155,20 @@ export async function publishAssessmentAction(formData: FormData): Promise<void>
 }
 
 export async function deleteAssessmentAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireStaff();
   const id = String(formData.get("reportId") ?? "").trim();
-  const jobId = String(formData.get("jobId") ?? "").trim();
   if (!id) return;
+  const jobId = await reportJobId(id);
+  const { orgId } = await requireStaff(jobId);
   await prisma.diagnosisReport.deleteMany({ where: { id, orgId } });
   if (jobId) revalidatePath(`/jobs/${jobId}`);
 }
 
 /** Set the warranty coverage on the completed repair (shown in the portal). */
 export async function setWarrantyAction(formData: FormData): Promise<void> {
-  const { user, orgId } = await requireStaff();
   const jobId = String(formData.get("jobId") ?? "").trim();
   const months = Math.max(0, Math.floor(Number(String(formData.get("months") ?? "0"))));
   if (!jobId) return;
+  const { user, orgId } = await requireStaff(jobId, "approve");
 
   const job = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { completedAt: true } });
   if (!job) return;

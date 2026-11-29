@@ -10,11 +10,14 @@ import { getUploadsRoot } from "@/lib/storage";
 import { uploadJobImage, deleteBlobObject } from "@/lib/blob-storage";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { apiModuleDenied } from "@/lib/module-access";
 
 const ALLOWED_LABELS = new Set(["before", "during", "after", "other"]);
 
 export async function POST(req: NextRequest) {
   const { session, user, orgId, org } = await requireOrgSession();
+  const moduleDenied = await apiModuleDenied(orgId, "JOBS");
+  if (moduleDenied) return moduleDenied;
   try {
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   } catch (error) {
@@ -107,6 +110,8 @@ export async function POST(req: NextRequest) {
 /** Toggle whether a photo is visible to the client portal. ADMIN/OPS only. */
 export async function PATCH(req: NextRequest) {
   const { session, user, orgId, org } = await requireOrgSession();
+  const moduleDenied = await apiModuleDenied(orgId, "JOBS");
+  if (moduleDenied) return moduleDenied;
   if (!["ADMIN", "OPS"].includes(user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -136,6 +141,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const { session, user, orgId, org } = await requireOrgSession();
+  const moduleDenied = await apiModuleDenied(orgId, "JOBS");
+  if (moduleDenied) return moduleDenied;
   if (user.role !== "ADMIN") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
