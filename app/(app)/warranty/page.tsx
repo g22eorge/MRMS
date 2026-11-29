@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatEATDate } from "@/lib/date-eat";
 import { enumLabel } from "@/lib/labels";
 import { redirect } from "next/navigation";
 
@@ -18,7 +19,6 @@ import { formatMoney } from "@/lib/currency";
 import { warrantyCostSummary, WARRANTY_COST_PERIODS, type WarrantyCostPeriod } from "@/lib/warranty/cost";
 
 export const dynamic = "force-dynamic";
-import { eatDateKey } from "@/lib/date-eat";
 
 
 const STATUS_TABS = [
@@ -34,7 +34,7 @@ function chipClass(status: string) {
   return "bg-amber-500/12 text-amber-700 dark:text-amber-400";
 }
 
-const fmt = (d: Date) => eatDateKey(d);
+const fmt = (d: Date) => formatEATDate(d);
 
 /** Days a claim has been open, for the ones nobody has settled. */
 function ageDays(from: Date) {

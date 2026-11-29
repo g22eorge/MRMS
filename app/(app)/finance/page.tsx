@@ -314,8 +314,10 @@ export default async function FinancePage({
             <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Collection mix</p>
             <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatMoney(revTotal, currency)} collected</p>
           </div>
-          <div className="flex items-center gap-3 px-4 py-3">
-            <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-[var(--panel-strong)]">
+          {/* Bar on its own line on a phone: sharing a row with the legend
+              squeezed it to a dot. */}
+          <div className="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--panel-strong)] sm:w-auto sm:flex-1">
               {channels.map((c) => (
                 <div key={c.label} className={`h-full ${c.color}`} style={{ width: `${Math.round((c.value / revTotal) * 100)}%` }} />
               ))}

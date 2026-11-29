@@ -210,8 +210,12 @@ export function BottomNav({
   const primaryItems = getPrimaryItems(role, permissions, enabledModules);
   const moreGroups   = getMoreGroups(role, permissions, enabledModules);
 
+  // Every documents page (quotations, receipts, delivery notes...) belongs to
+  // the Invoices tab; otherwise the bar lit "More" on the sibling pages.
   const isActive = (href: string) =>
-    pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
+    pathname === href
+    || (href !== "/dashboard" && pathname.startsWith(href))
+    || (href === "/documents/invoices" && pathname.startsWith("/documents/"));
 
   const anyExtraActive = moreGroups.some((g) => g.items.some((i) => isActive(i.href)));
 
@@ -280,7 +284,7 @@ export function BottomNav({
             aria-label="More navigation"
           >
             {(() => {
-              const moreActive = isActive("/more") || anyExtraActive;
+              const moreActive = isActive("/more") || (anyExtraActive && !primaryItems.some((i) => isActive(i.href)));
               return (
                 <>
                   <span className={`flex h-9 w-9 items-center justify-center transition-all duration-200 ${

@@ -780,7 +780,7 @@ export default async function InvoicesPage({
                     ? <span className="text-[var(--ink-muted)]">—</span>
                     : inv.status === "VOID"
                     ? <span className="text-[var(--ink-muted)]">—</span>
-                    : <span className={`whitespace-nowrap font-semibold tabular-nums ${isOverdue ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{formatMoney(inv.balance, invoiceCurrency)}</span>,
+                    : <span className={`whitespace-nowrap font-semibold tabular-nums ${isOverdue ? "text-red-600 dark:text-red-400" : "text-[var(--ink)]"}`}>{formatMoney(inv.balance, invoiceCurrency)}</span>,
                 };
               });
 

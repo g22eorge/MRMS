@@ -68,7 +68,9 @@ export function UnderlineTabs({
   trailing?: ReactNode;
 }) {
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
+    // One row that scrolls on a phone; wrapped, "Tech payouts" sat alone on a
+    // second line under its siblings.
+    <nav aria-label={label} className="flex items-center gap-x-0.5 overflow-x-auto whitespace-nowrap border-b border-[var(--line)] px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map((t) => (
         <Link key={t.key} href={t.href} aria-current={t.active ? "page" : undefined} className={tabClass(t.active)}>
           {t.label} {typeof t.count === "number" ? <TabCount n={t.count} active={t.active} /> : null}

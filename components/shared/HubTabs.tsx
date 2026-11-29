@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { usePathname } from "next/navigation";
 
 export type HubTab = {
@@ -25,7 +27,7 @@ export function HubTabs({ items }: { items: HubTab[] }) {
       .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <nav className="flex gap-1.5 overflow-x-auto border-b border-[var(--line)] pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <ScrollStrip label="Section" className="flex gap-1.5 border-b border-[var(--line)] pb-3">
       {items.map((item) => {
         const selected = item.href === activeHref;
         return (
@@ -43,6 +45,6 @@ export function HubTabs({ items }: { items: HubTab[] }) {
           </Link>
         );
       })}
-    </nav>
+    </ScrollStrip>
   );
 }

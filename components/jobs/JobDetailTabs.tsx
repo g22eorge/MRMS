@@ -1125,7 +1125,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 });
               }}
             >
-              <SubmitButton bare disabled={isStatusPending} className="flex shrink-0 items-center gap-2 rounded-lg bg-[var(--accent)] px-5 py-2.5 text-[0.8125rem] font-bold text-black shadow-md shadow-[var(--accent)]/20 transition active:scale-[0.98] disabled:opacity-60">
+              <SubmitButton bare disabled={isStatusPending} className="btn-premium flex shrink-0 items-center gap-2 rounded-lg px-5 py-2.5 text-[0.8125rem] font-semibold transition active:scale-[0.98] disabled:opacity-60">
                 {isStatusPending ? "Updating…" : (
                   <>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
@@ -1270,7 +1270,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             });
           }}>
             <SubmitButton bare disabled={isStatusPending}
- className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-3 text-sm font-bold text-black shadow-md shadow-[var(--accent)]/20 transition-transform active:scale-[0.98] disabled:opacity-60">
+ className="btn-premium flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-transform active:scale-[0.98] disabled:opacity-60">
               {isStatusPending ? (
                 <span>Updating…</span>
               ) : (
@@ -1506,8 +1506,10 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             ) : null}
           </button>
         ))}
-        {moveSlot ? <div className="ml-auto shrink-0 py-1.5 pl-2">{moveSlot}</div> : null}
+        {moveSlot ? <div className="ml-auto hidden shrink-0 py-1.5 pl-2 lg:block">{moveSlot}</div> : null}
       </div>
+      {/* On a phone the tab row has no room for it; it sits on its own line. */}
+      {moveSlot ? <div className="flex justify-end lg:hidden">{moveSlot}</div> : null}
 
       {/* Assessment report — folded in as its own tab instead of stacked below the page. */}
       {segment === "assessment" ? (

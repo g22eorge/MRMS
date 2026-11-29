@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { usePathname } from "next/navigation";
 
 import { DOCUMENTS_ROUTES, type DocumentsNavKey } from "@/lib/documents/routes";
@@ -31,7 +33,7 @@ export function DocumentsShell({
   return (
     <section className="space-y-4">
       {/* Tab pills only — each page renders its own title header (no duplicate). */}
-      <nav className="flex gap-1.5 overflow-x-auto border-b border-[var(--line)] pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ScrollStrip label="Section" className="flex gap-1.5 border-b border-[var(--line)] pb-3">
         {items.map((item) => {
           const selected = active?.key === item.key;
           return (
@@ -49,7 +51,7 @@ export function DocumentsShell({
             </Link>
           );
         })}
-      </nav>
+      </ScrollStrip>
       {children}
     </section>
   );

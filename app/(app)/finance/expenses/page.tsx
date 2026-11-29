@@ -718,12 +718,12 @@ export default async function ExpensesPage({ searchParams }: Props) {
               sort: sort !== "newest" ? sort : undefined,
             }}
             label="Search expenses"
-            placeholder="Search description, number or reference"
+            placeholder="Search expenses"
           />
           {q ? (
             <Link href={filterUrl({ q: "" })} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
           ) : null}
-          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
             <FilterDisclosure active={Boolean(catFilter) || periodFilter !== "all" || sort !== "newest"}>
               <form method="GET" action="/finance/expenses" className="space-y-2">
                 {q ? <input type="hidden" name="q" value={q} /> : null}
@@ -760,9 +760,11 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </div>
               </form>
             </FilterDisclosure>
-            <Link href="/finance/recurring-expenses" className={quietLink}>Schedules</Link>
-            <Link href="/finance/reports/pl" className={quietLink}>P&amp;L</Link>
-            <a href={`/api/reports/export?type=expenses&month=${thisYear}-${String(thisMonth + 1).padStart(2, "0")}`} className={quietLink} title="Download this month's expenses as CSV">Export CSV</a>
+            {/* Secondary links are desktop-only: on a phone they pushed the
+                primary button off the screen, and Finance's tabs reach both. */}
+            <Link href="/finance/recurring-expenses" className={`${quietLink} max-lg:hidden`}>Schedules</Link>
+            <Link href="/finance/reports/pl" className={`${quietLink} max-lg:hidden`}>P&amp;L</Link>
+            <a href={`/api/reports/export?type=expenses&month=${thisYear}-${String(thisMonth + 1).padStart(2, "0")}`} className={`${quietLink} max-lg:hidden`} title="Download this month's expenses as CSV">Export CSV</a>
             {canWrite && (
             <CreateExpenseDialog
               action={createExpenseAction}

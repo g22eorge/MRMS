@@ -47,12 +47,15 @@ export type StatCard = {
  * good state does not ask anything of the reader, so its colour is reassurance
  * rather than a signal. The two that mean "do something" get named.
  */
-const TONE: Record<StatCardTone, { rail: string; value: string; word?: string }> = {
+// The number is ink except where its colour is the message (red: act today;
+// green: good). Amber and gold numbers read olive on a light page, so those
+// tiles carry their tone in the rail and the word instead.
+const TONE: Record<StatCardTone, { rail: string; value: string; word?: string; wordClass?: string }> = {
   neutral: { rail: "bg-[var(--dc-line)]", value: "text-[var(--dc-ink)]" },
-  crit:    { rail: "bg-[var(--dc-crit)]", value: "text-[var(--dc-crit)]", word: "Act today" },
-  warn:    { rail: "bg-[var(--dc-warn)]", value: "text-[var(--dc-warn)]", word: "Needs attention" },
+  crit:    { rail: "bg-[var(--dc-crit)]", value: "text-[var(--dc-crit)]", word: "Act today", wordClass: "text-red-700 dark:text-red-400" },
+  warn:    { rail: "bg-[var(--dc-warn)]", value: "text-[var(--dc-ink)]", word: "Needs attention", wordClass: "text-amber-700 dark:text-amber-400" },
   good:    { rail: "bg-[var(--dc-good)]", value: "text-[var(--dc-good)]" },
-  accent:  { rail: "bg-[var(--dc-accent)]", value: "text-[var(--dc-accent-2)]" },
+  accent:  { rail: "bg-[var(--dc-accent)]", value: "text-[var(--dc-ink)]" },
 };
 
 const COLS: Record<number, string> = {
@@ -90,12 +93,12 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
                 the colour — a dimmed card that still says "Act today" is a
                 contradiction the reader has to resolve. */}
             {tone.word && !card.muted ? (
-              <span className={`mt-1 flex items-center gap-1 text-[0.625rem] font-semibold uppercase tracking-[0.1em] ${value}`}>
-                <span aria-hidden className={`h-1 w-1 shrink-0 rounded-full ${rail}`} />
+              <span className={`mt-1.5 flex items-center gap-1.5 text-[0.6875rem] font-semibold ${tone.wordClass ?? value}`}>
+                <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${rail}`} />
                 {tone.word}
               </span>
             ) : null}
-            {card.sub ? <p className="mt-1 truncate text-[0.65625rem] text-[var(--dc-ink-3)]">{card.sub}</p> : null}
+            {card.sub ? <p className="mt-1 truncate text-[0.75rem] text-[var(--dc-ink-3)]">{card.sub}</p> : null}
           </>
         );
 

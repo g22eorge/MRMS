@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { useMemo } from "react";
 import { usePathname } from "next/navigation";
 
@@ -59,7 +61,7 @@ export function SettingsShell({
 
       {/* Mobile: a single compact horizontally-scrollable pill row (grouping
           collapses to the flat pill list). */}
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+      <ScrollStrip label="Settings sections" className="-mx-1 flex gap-1.5 px-1 pb-1 lg:hidden">
         {flatItems.map((item) => {
           const active = isActive(pathname, item.href);
           return (
@@ -77,7 +79,7 @@ export function SettingsShell({
             </Link>
           );
         })}
-      </div>
+      </ScrollStrip>
 
       {/* Desktop: a grouped left-hand nav rail beside the content. */}
       <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-6">

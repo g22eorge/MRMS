@@ -295,6 +295,28 @@ export default async function InventoryPage({
               : stockFilter === "out" ? "No items out of stock."
               : "No inventory items yet."
           }
+          // Phone: one two-line row per item. The automatic card stacked all
+          // nine columns as "LABEL: value" lines, so a screen held two items.
+          renderMobileCard={(part) => {
+            const isOut = part.qtyOnHand === 0;
+            const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
+            const available = part.qtyOnHand - part.qtyReserved;
+            const stockText = !part.isActive ? "Inactive" : isOut ? "Out of stock" : isLow ? "Low stock" : `${available} available`;
+            return (
+              <Link href={`/inventory/${part.id}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{part.name}</p>
+                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{part.qtyOnHand} <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">on hand</span></p>
+                </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
+                  <p className="min-w-0 truncate text-[var(--ink-muted)]">
+                    {[part.manufacturer, part.unitCost != null ? formatMoney(part.unitCost) : null].filter(Boolean).join(" · ") || "—"}
+                  </p>
+                  <p className={`shrink-0 font-semibold ${!part.isActive ? "text-[var(--ink-muted)]" : isOut ? "text-red-500" : isLow ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink-muted)]"}`}>{stockText}</p>
+                </div>
+              </Link>
+            );
+          }}
           columns={[
             {
               key: "item",
@@ -304,8 +326,10 @@ export default async function InventoryPage({
                 const isOut = part.qtyOnHand === 0;
                 const short = partShortView(part);
                 return (
-                  <Link href={`/inventory/${part.id}`} className="group flex flex-col gap-0.5">
-                    <span className="font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">{part.name}</span>
+                  // Capped so a long spec sheet in the description cannot push the
+                  // stock columns out of view.
+                  <Link href={`/inventory/${part.id}`} className="group flex max-w-[26rem] flex-col gap-0.5">
+                    <span className="truncate font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors" title={part.name}>{part.name}</span>
                     {short ? (
                       <span className="truncate text-[0.6875rem] text-[var(--ink-muted)]">{short}</span>
                     ) : null}

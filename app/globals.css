@@ -418,15 +418,17 @@ pre,
    AND the manual `.theme-blackgold` class. */
 :root {
   --dc-side: #fbfaf6;
-  --dc-panel: #fbfaf6;
+  /* White cards on the cream page: at #fbfaf6 the cards and page were close
+     enough in light mode that cards blurred into the background. */
+  --dc-panel: #ffffff;
   --dc-panel-2: #f1eee6;
   --dc-ink: #1a1815;
   --dc-ink-2: #57534b;
   /* Darkened from #938d81 (3.15:1) to meet WCAG AA 4.5:1 on the #fbfaf6 panel —
      fixes the axe color-contrast violation on the light-mode sidebar labels. */
   --dc-ink-3: #726b5e;
-  --dc-line: #e7e2d8;
-  --dc-line-soft: #efebe3;
+  --dc-line: #e1dbcf;
+  --dc-line-soft: #ece7de;
   --dc-accent: #9F801F;
   /* Gold has two jobs and they pull opposite ways. As TEXT on a light panel it
      has to be dark enough to read (#9F801F clears AA for large text at 3.6;
@@ -445,8 +447,8 @@ pre,
   --dc-crit-soft: rgba(201, 70, 58, 0.12);
   --dc-blue: #3d6fb4;
   --dc-violet: #7c5ccf;
-  --dc-shadow: 0 1px 2px rgba(40, 33, 15, 0.03), 0 10px 30px -20px rgba(40, 33, 15, 0.16);
-  --dc-shadow-hover: 0 1px 2px rgba(40, 33, 15, 0.05), 0 16px 38px -20px rgba(40, 33, 15, 0.26);
+  --dc-shadow: 0 1px 2px rgba(40, 33, 15, 0.06), 0 10px 30px -20px rgba(40, 33, 15, 0.18);
+  --dc-shadow-hover: 0 1px 2px rgba(40, 33, 15, 0.08), 0 16px 38px -20px rgba(40, 33, 15, 0.28);
 }
 @media (prefers-color-scheme: dark) {
   :root {

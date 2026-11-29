@@ -95,13 +95,10 @@ export default async function TechniciansPage({
   const page = parsePage(filters.page);
   const pageSize = parsePageSize(filters.size);
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const [totalTechs, internalCount, externalCount, assignedThisMonth] = await Promise.all([
+  const [totalTechs, internalCount, externalCount] = await Promise.all([
     prisma.user.count({ where: { orgId, role: { in: ["TECHNICIAN_INTERNAL", "TECHNICIAN_EXTERNAL"] } } }).catch(() => 0),
     prisma.user.count({ where: { orgId, role: "TECHNICIAN_INTERNAL" } }).catch(() => 0),
     prisma.user.count({ where: { orgId, role: "TECHNICIAN_EXTERNAL" } }).catch(() => 0),
-    prisma.job.count({ where: { orgId, assignedToId: { not: null }, receivedAt: { gte: monthStart } } }).catch(() => 0),
   ]);
 
   const validStatuses = new Set<string>(JOB_STATUSES);
@@ -252,6 +249,7 @@ export default async function TechniciansPage({
     }
   }
   const techWorkload = Array.from(techWorkloadMap.values()).sort((a, b) => b.active - a.active);
+  const maxActive = Math.max(1, ...techWorkload.map((t) => t.active));
   const dismissedSpotlightIds = new Set(
     (filters.dismiss ?? "")
       .split(",")
@@ -316,7 +314,7 @@ export default async function TechniciansPage({
             {techWorkload.map((tech) => (
               <div key={tech.name} className="flex items-center gap-4 px-4 py-3">
                 {/* Avatar */}
-                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[0.75rem] font-black ${tech.overdue > 0 ? "bg-red-500/10 text-red-500" : tech.ready > 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--panel-strong)] text-[0.75rem] font-bold text-[var(--ink-muted)]">
                   {tech.name[0]?.toUpperCase() ?? "?"}
                 </div>
                 {/* Name + load bar */}
@@ -327,10 +325,11 @@ export default async function TechniciansPage({
                   </div>
                   <div className="mt-1 flex items-center gap-1">
                     {/* Load bar */}
+                    {/* Load against the busiest technician. Split by each person's
+                        own total, every bar was full and everyone looked
+                        equally loaded; the breakdown is in the text beside it. */}
                     <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--panel-strong)]">
-                      {tech.inRepair > 0 && <div className="h-full bg-sky-500" style={{ width: `${Math.round((tech.inRepair / tech.active) * 100)}%` }} />}
-                      {tech.awaiting > 0 && <div className="h-full bg-amber-500" style={{ width: `${Math.round((tech.awaiting / tech.active) * 100)}%` }} />}
-                      {tech.ready > 0 && <div className="h-full bg-emerald-500" style={{ width: `${Math.round((tech.ready / tech.active) * 100)}%` }} />}
+                      <div className="h-full rounded-full bg-[var(--accent)]/70" style={{ width: `${Math.max(4, Math.round((tech.active / maxActive) * 100))}%` }} />
                     </div>
                   </div>
                 </div>

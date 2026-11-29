@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { usePathname } from "next/navigation";
 
 import { FINANCE_ROUTES, type FinanceNavKey } from "@/lib/finance/routes";
@@ -26,7 +28,7 @@ export function FinanceShell({ items, children }: { items: NavItem[]; children: 
 
   return (
     <section className="space-y-4">
-      <nav className="flex gap-1.5 overflow-x-auto border-b border-[var(--line)] pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ScrollStrip label="Section" className="flex gap-1.5 border-b border-[var(--line)] pb-3">
         {items.map((item) => {
           const selected = active?.key === item.key;
           return (
@@ -44,7 +46,7 @@ export function FinanceShell({ items, children }: { items: NavItem[]; children: 
             </Link>
           );
         })}
-      </nav>
+      </ScrollStrip>
       {children}
     </section>
   );

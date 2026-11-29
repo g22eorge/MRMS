@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { formatEATDateTime } from "@/lib/date-eat";
 import { hashPassword } from "better-auth/crypto";
 import { Role } from "@prisma/client";
 import Link from "next/link";
@@ -453,7 +454,7 @@ function roleLabel(role: Role) {
 
 function formatDateTime(value?: Date | null) {
   if (!value) return "No activity yet";
-  return value.toLocaleString();
+  return formatEATDateTime(value);
 }
 
 function allowedExtraPermissionsForRole(role: Role, values: Array<(typeof EXTRA_PERMISSIONS)[number]>) {
@@ -1318,7 +1319,7 @@ export default async function UsersPage({
                       return (
                         <div key={entry.id} className="py-2">
                           <p className="text-[0.8125rem] font-medium text-[var(--ink)]">{entry.action}</p>
-                          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{entry.actorUser.name} · {entry.createdAt.toLocaleString()}</p>
+                          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{entry.actorUser.name} · {formatEATDateTime(entry.createdAt)}</p>
                           {detail ? <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{detail}</p> : null}
                         </div>
                       );

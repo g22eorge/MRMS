@@ -296,7 +296,7 @@ export function BusinessCopilot() {
         <button
           type="submit"
           disabled={isPending || !question.trim()}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[var(--panel-strong)] disabled:text-[var(--ink-muted)]"
           aria-label="Send"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

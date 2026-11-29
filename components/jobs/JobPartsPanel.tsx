@@ -105,7 +105,9 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
           className="space-y-2"
         >
           <div className="flex flex-wrap items-end gap-2">
-            <label className="min-w-0 flex-1">
+            {/* Full width on a phone, where sharing the row squeezed the
+                picker to "Choose a"; quantity and Add part go underneath. */}
+            <label className="min-w-0 basis-full sm:basis-0 sm:flex-1">
               <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Part</span>
               <select
                 name="partId"

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { usePathname } from "next/navigation";
 
 import { SERVICE_ROUTES, SERVICE_NAV } from "@/lib/service/routes";
@@ -20,7 +22,7 @@ function isActive(pathname: string, href: string) {
 export function ServiceHubNav() {
   const pathname = usePathname();
   return (
-    <nav className="flex flex-wrap gap-1.5 border-b border-[var(--line)] pb-3">
+    <ScrollStrip label="Service sections" className="flex gap-1.5 border-b border-[var(--line)] pb-3">
       {SERVICE_NAV.map((item) => {
         const selected = isActive(pathname, item.href);
         return (
@@ -28,7 +30,7 @@ export function ServiceHubNav() {
             key={item.key}
             href={item.href}
             aria-current={selected ? "page" : undefined}
-            className={`rounded-full px-3.5 py-1.5 text-[0.8125rem] font-semibold transition ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-[0.8125rem] font-semibold transition ${
               selected
                 ? "bg-[var(--accent)] text-black"
                 : "text-[var(--ink-muted)] hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"
@@ -38,6 +40,6 @@ export function ServiceHubNav() {
           </Link>
         );
       })}
-    </nav>
+    </ScrollStrip>
   );
 }

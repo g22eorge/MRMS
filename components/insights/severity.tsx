@@ -30,7 +30,9 @@ export type Severity = "critical" | "serious" | "warning" | "good" | "neutral";
 export const SEVERITY: Record<Severity, { label: string; dot: string; stripe: string; chip: string }> = {
   critical: { label: "Act today", dot: "bg-red-500",     stripe: "bg-red-500",     chip: "text-red-600 dark:text-red-400" },
   serious:  { label: "This week", dot: "bg-amber-500",   stripe: "bg-amber-500",   chip: "text-amber-700 dark:text-amber-400" },
-  warning:  { label: "Watch",     dot: "bg-sky-500",     stripe: "bg-sky-500",     chip: "text-sky-700 dark:text-sky-400" },
+  // Grey, not blue: blue is not one of the app's state colours, and "watch"
+  // is the lowest level that still gets a word.
+  warning:  { label: "Watch",     dot: "bg-slate-400",   stripe: "bg-slate-400",   chip: "text-slate-600 dark:text-slate-300" },
   good:     { label: "Healthy",   dot: "bg-emerald-500", stripe: "bg-emerald-500", chip: "text-emerald-700 dark:text-emerald-400" },
   neutral:  { label: "",          dot: "bg-[var(--ink-muted)]/40", stripe: "bg-[var(--line)]", chip: "text-[var(--ink-muted)]" },
 };
@@ -68,7 +70,7 @@ export function rateTone(pct: number, good: number, fair: number): Severity {
 export function ToneNote({ tone, children }: { tone: Severity; children: ReactNode }) {
   const s = SEVERITY[tone];
   return (
-    <span className={`flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] ${s.chip}`}>
+    <span className={`flex items-center gap-1.5 text-[0.75rem] font-semibold ${s.chip}`}>
       <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} />
       {children}
     </span>
@@ -90,7 +92,7 @@ export function KpiCard({
       {/* Stacked, not title-and-chip on one row: narrow tiles truncated the
           label to "This w..", and a status label that cannot be read is worse
           than none — it still takes the space and the attention. */}
-      <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">{title}</p>
+      <p className="truncate text-[0.75rem] font-medium text-[var(--ink-muted)]">{title}</p>
       <p className="mt-1 text-xl font-bold tracking-tight tabular-nums text-[var(--ink)]">{value}</p>
       {s.label ? <span className="mt-1 block"><ToneNote tone={tone}>{s.label}</ToneNote></span> : null}
       {caption ? <p className="mt-1 text-xs leading-5 text-[var(--ink-muted)]">{caption}</p> : null}
@@ -103,12 +105,12 @@ export function SummaryCard({ title, href, children }: { title: string; href?: s
   return (
     <div className="dc-card px-3 py-2.5">
       {href ? (
-        <Link href={href} className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">
+        <Link href={href} className="group inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
           {title}
           <span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span>
         </Link>
       ) : (
-        <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">{title}</p>
+        <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{title}</p>
       )}
       <dl className="mt-2 divide-y divide-[var(--line)]/60">{children}</dl>
     </div>
