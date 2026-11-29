@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { whatsappConfigSummaryForOrg, whatsappHealthCheckForOrg } from "@/lib/notifications/whatsapp";
-import { assessWhatsAppRenewal } from "@/lib/notifications/whatsapp-renewal";
+import { NUMBER_NOT_REGISTERED_CODE, assessWhatsAppRenewal } from "@/lib/notifications/whatsapp-renewal";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { WhatsAppConfigForm } from "@/components/settings/WhatsAppConfigForm";
+import { WhatsAppRegisterPanel } from "@/components/settings/WhatsAppRegisterPanel";
 import { WhatsAppTestPanel } from "@/components/settings/WhatsAppTestPanel";
 
 export const dynamic = "force-dynamic";
@@ -107,6 +108,11 @@ export default async function WhatsAppSettingsPage() {
           </div>
         )}
       </div>
+
+      {/* Re-register the number when Meta says it isn't registered. */}
+      {summary.configured && renewal.metaCodes.includes(NUMBER_NOT_REGISTERED_CODE) ? (
+        <WhatsAppRegisterPanel number={healthData?.display_phone_number ?? summary.businessNumber ?? ""} />
+      ) : null}
 
       {/* Send test — only if connected */}
       {summary.configured ? (

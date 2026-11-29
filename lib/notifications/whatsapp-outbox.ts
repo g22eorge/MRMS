@@ -281,19 +281,6 @@ export async function deliverOutboundMessage(id: string) {
 
   if (locked.count !== 1) return { ok: true, skipped: true } satisfies DeliveryResult;
 
-  // If we've already seen "Account not registered" for this recipient, don't keep calling Meta.
-  if (row.channel === "WHATSAPP" && row.lastErrorCode === "API_ERROR_133010") {
-    await prisma.outboundMessage.update({
-      where: { id },
-      data: {
-        status: "DEAD",
-        lastAttemptAt: new Date(),
-        lockedAt: null,
-      },
-    });
-    return { ok: true, skipped: true } satisfies DeliveryResult;
-  }
-
   const attempt = row.attemptCount + 1;
 
   const result =
@@ -332,11 +319,12 @@ export async function deliverOutboundMessage(id: string) {
 
   const metaCode = (result as { errorCode?: string }).errorCode;
 
-  // WhatsApp Cloud API error 133010 is the recipient number not being a WhatsApp account.
-  // Retrying won't help; treat as terminal so the outbox doesn't spin forever.
-  const isTerminalRecipientError = row.channel === "WHATSAPP" && metaCode === "133010";
-
-  const nextStatus = isTerminalRecipientError ? "DEAD" : attempt >= MAX_ATTEMPTS ? "DEAD" : "FAILED";
+  // Meta's 133010 ("Account not registered") is about the business's own
+  // sending number, not the recipient: it was read as "client not on
+  // WhatsApp" and every message was killed on the first try. It is fixed by
+  // registering the number (Settings -> WhatsApp), so these retry like any
+  // other failure.
+  const nextStatus = attempt >= MAX_ATTEMPTS ? "DEAD" : "FAILED";
   await prisma.outboundMessage.update({
     where: { id },
     data: {

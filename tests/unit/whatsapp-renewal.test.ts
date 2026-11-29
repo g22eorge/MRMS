@@ -96,18 +96,37 @@ describe("it names the reason when Meta is rejecting sends", () => {
 });
 
 describe("a recipient-level failure is not dressed up as a renewal", () => {
-  it("reports attention with a count when the only error is a number not on WhatsApp", async () => {
+  it("reports attention with a count when the only error is a per-message one", async () => {
     configured = true;
     healthOk = true;
-    // 133010 = recipient phone number is not a WhatsApp account; retrying will
-    // never help and it has nothing to do with the Meta subscription.
+    // 132000 = a template parameter problem on one message; nothing to do with
+    // the account.
     outboxRows = [
-      { status: "DEAD", lastErrorCode: "API_ERROR_133010", lastError: "Recipient is not a WhatsApp user", lastAttemptAt: new Date() },
+      { status: "DEAD", lastErrorCode: "API_ERROR_132000", lastError: "Number of parameters does not match", lastAttemptAt: new Date() },
     ];
     const r = await assessWhatsAppRenewal("org_1");
     expect(r.status).toBe("attention");
     expect(r.headline).toContain("1 WhatsApp message failed");
     expect(r.headline).not.toContain("Meta");
+  });
+
+  it("names an unregistered business number (133010) as the cause", async () => {
+    configured = true;
+    healthOk = true;
+    // 133010 "Account not registered" is the business's own number, not the
+    // client's: Meta refuses every send until the number is registered again.
+    outboxRows = [
+      {
+        status: "FAILED",
+        lastErrorCode: "API_ERROR_133010",
+        lastError: 'WhatsApp API error: 400 {"error":{"message":"(#133010) Account not registered","code":133010}}',
+        lastAttemptAt: new Date(),
+      },
+    ];
+    const r = await assessWhatsAppRenewal("org_1");
+    expect(r.status).toBe("broken");
+    expect(r.headline).toContain("isn't registered with Meta");
+    expect(r.metaCodes).toContain("133010");
   });
 });
 

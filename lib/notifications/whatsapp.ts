@@ -264,6 +264,36 @@ export async function sendJobCompletionNotification(
   return sendRenderedWhatsApp(phone, rendered, cfg, orgId);
 }
 
+/**
+ * Register the business number for the Cloud API (POST /{phone-number-id}/register).
+ * Meta needs the number's 6-digit two-step verification PIN; if the number has
+ * no PIN yet, this call sets it.
+ */
+export async function registerWhatsAppNumber(
+  config: WhatsAppConfig,
+  pin: string,
+): Promise<{ ok: true } | { ok: false; error: string; errorCode?: string }> {
+  try {
+    const response = await fetch(`https://graph.facebook.com/v21.0/${config.phoneNumberId}/register`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+    });
+    const data = (await response.json().catch(() => null)) as
+      | { success?: boolean; error?: { message?: string; code?: number | string; error_user_msg?: string } }
+      | null;
+    if (response.ok && data?.success !== false) return { ok: true };
+    const err = data?.error;
+    return {
+      ok: false,
+      errorCode: err?.code != null ? String(err.code) : undefined,
+      error: err?.error_user_msg || err?.message || `Meta returned ${response.status}`,
+    };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export async function sendCustomWhatsAppMessage(
   to: string,
   message: string,
