@@ -47,7 +47,9 @@ for (const file of files) {
   const res = spawnSync("bun", ["test", file, "--timeout", "30000"], { env, encoding: "utf8" });
   const text = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   const num = (re) => Number((text.match(re) ?? [])[1] ?? 0);
-  const p = num(/(\d+) pass/), f = num(/(\d+) fail/), s = num(/(\d+) skip/);
+  // Bun's own summary lines (" 2 pass", " 0 fail"), not the first "N fail"
+  // anywhere: a test named "a 133010 failure ..." was once read as 133010 failures.
+  const p = num(/^\s*(\d+) pass\s*$/m), f = num(/^\s*(\d+) fail\s*$/m), s = num(/^\s*(\d+) skip\s*$/m);
   pass += p; fail += f; skip += s;
   // A crash AFTER every assertion has run is not a failing test. Bun aborts on
   // exit for at least one file that only imports the PDF templates — the

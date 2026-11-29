@@ -40,7 +40,7 @@ async function newRow(to: string) {
   return row!.id;
 }
 
-test("a 133010 failure is kept for retry, not marked dead", async () => {
+test("an Account-not-registered error is kept for retry, not marked dead", async () => {
   sendResult = {
     success: false,
     errorCode: "133010",
