@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Role } from "@prisma/client";
-import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
+import { DataTable, type DataTableColumn, type TableSort } from "@/components/ui/DataTable";
 
 function deviceName(brand?: string | null, model?: string | null) {
   const b = brand && brand !== "Unknown" ? brand : "";
@@ -20,19 +20,15 @@ function AgeBadge({ receivedAt, status }: { receivedAt: Date; status: string }) 
   }
   const cls =
     days >= 8
-      ? "bg-red-500/10 text-red-800 dark:text-red-400"
+      ? "font-semibold text-red-700 dark:text-red-400"
       : days >= 4
-        ? "bg-amber-500/10 text-amber-800 dark:text-amber-400"
-        : "bg-[var(--panel-strong)] text-[var(--ink-muted)]";
-  return (
-    <span className={`rounded-md px-1.5 py-0.5 text-[0.75rem] font-semibold leading-tight tabular-nums ${cls}`}>
-      {days}d
-    </span>
-  );
+        ? "font-semibold text-amber-700 dark:text-amber-400"
+        : "text-[var(--ink-muted)]";
+  return <span className={`tabular-nums ${cls}`}>{days}d</span>;
 }
 
 
-import { JobStatusBadge, statusStripClass } from "@/components/jobs/JobStatusBadge";
+import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 
 import { formatMoney } from "@/lib/currency";
 import { formatEATDate, formatElapsedHours } from "@/lib/date-eat";
@@ -40,7 +36,8 @@ import { JobStatus } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
+import { QuickStatusButton } from "@/components/jobs/QuickStatusButton";
+import { quickMoveFor } from "@/lib/jobs/quick-status";
 export type JobRow = {
   id: string;
   jobNumber: string;
@@ -90,6 +87,11 @@ const workflowReasonConfig: Record<HighlightReason, { badge: string; label: stri
 };
 
 type JobListFlag = { badge: string; label: string };
+
+/** Just the text colours of a flag's badge classes, for showing it unboxed. */
+function flagTextClass(badge: string): string {
+  return badge.split(/\s+/).filter((c) => /(^|:)text-/.test(c)).join(" ");
+}
 
 /** "Unpaid <owed>" when the owed amount is known, plain "Unpaid" when not, null when nothing is owed. */
 export function unpaidLabel(clientOwed: number | null | undefined, currency: string): string | null {
@@ -203,7 +205,6 @@ export function JobTable({
   permissions = [],
   canDelete,
   deleteAction,
-  quickAdvanceAction,
   returnTo,
   pageStart,
   pageEnd,
@@ -215,6 +216,7 @@ export function JobTable({
   hrefForSize,
   prevPageHref,
   nextPageHref,
+  sort,
 }: {
   jobs: JobRow[];
   /** Org base currency for every amount in the table. */
@@ -223,7 +225,6 @@ export function JobTable({
   permissions?: string[];
   canDelete?: boolean;
   deleteAction?: (formData: FormData) => Promise<void>;
-  quickAdvanceAction?: (formData: FormData) => Promise<void>;
   returnTo?: string;
   pageStart?: number;
   pageEnd?: number;
@@ -239,6 +240,8 @@ export function JobTable({
   /** Legacy fallback when only prev/next hrefs are available. */
   prevPageHref?: string;
   nextPageHref?: string;
+  /** Sortable column headers (keys: device, job_number, status, client, age). */
+  sort?: TableSort;
 }) {
   const permissionUser = { role, permissions };
   const canSeeClient = role !== "TECHNICIAN_EXTERNAL";
@@ -317,53 +320,51 @@ export function JobTable({
 
   const columns: DataTableColumn<JobRow>[] = [
     {
-      key: "strip",
-      headerClassName: "w-[3px] !p-0",
-      className: "w-[3px] !p-0",
-      cell: (job) => <div className={`h-full min-h-[3rem] w-[3px] ${statusStripClass(job.status)}`} aria-hidden="true" />,
+      key: "device",
+      header: "Device",
+      sortKey: "device",
+      cell: (job) => (
+        <Link href={`/jobs/${job.id}`} className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--panel-strong)] text-[var(--ink-muted)] [&_svg]:h-4 [&_svg]:w-4">
+            <DeviceIcon type={job.deviceType} />
+          </span>
+          <span className="min-w-0">
+            <span className="block max-w-[15rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">
+              {deviceName(job.brand, job.model) ?? (deviceLabel[job.deviceType] ?? job.deviceType)}
+            </span>
+            <span className="block max-w-[15rem] truncate text-[0.75rem] text-[var(--ink-muted)]">
+              {job.issue || (deviceLabel[job.deviceType] ?? job.deviceType)}
+            </span>
+          </span>
+        </Link>
+      ),
     },
     {
       key: "jobNumber",
       header: "Job #",
+      // The device and client carry a row; the number is a reference, so it
+      // gives way first on narrower screens.
+      headerClassName: "hidden xl:table-cell",
+      className: "hidden xl:table-cell",
+      sortKey: "job_number",
+      sortFirst: "desc",
       cell: (job) => (
-        <Link
-          href={`/jobs/${job.id}`}
-          className="mono block font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]"
-        >
+        <Link href={`/jobs/${job.id}`} className="mono whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">
           {job.jobNumber}
         </Link>
       ),
     },
     {
-      key: "device",
-      header: "Device",
-      cell: (job) => (
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--panel-strong)] text-[var(--ink-muted)] [&_svg]:h-[18px] [&_svg]:w-[18px]">
-            <DeviceIcon type={job.deviceType} />
-          </span>
-          <div className="min-w-0">
-            <p className="max-w-[13rem] truncate font-semibold text-[var(--ink)]">
-              {deviceName(job.brand, job.model) ?? (deviceLabel[job.deviceType] ?? job.deviceType)}
-            </p>
-            {job.issue ? (
-              <p className="max-w-[13rem] truncate text-[0.75rem] text-[var(--ink-muted)]">{job.issue}</p>
-            ) : (
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">{deviceLabel[job.deviceType] ?? job.deviceType}</p>
-            )}
-          </div>
-        </div>
-      ),
-    },
-    {
       key: "status",
       header: "Status",
+      sortKey: "status",
       cell: (job) => <JobStatusBadge status={job.status} />,
     },
     ...(canSeeClient
       ? [{
           key: "client",
           header: "Client",
+          sortKey: "client",
           cell: (job: JobRow) => (
             <div className="min-w-0">
               <p className="max-w-[13rem] truncate text-[var(--ink)]">{job.clientName ?? <span className="text-[var(--ink-muted)]">—</span>}</p>
@@ -401,6 +402,8 @@ export function JobTable({
     {
       key: "age",
       header: "Age",
+      sortKey: "age",
+      sortFirst: "desc",
       className: "whitespace-nowrap",
       cell: (job) => <AgeBadge receivedAt={job.receivedAt} status={job.status} />,
     },
@@ -414,7 +417,7 @@ export function JobTable({
         return (
           <div className="flex flex-wrap items-center gap-1">
             {flagCfg && (
-              <span className={`rounded-md px-1.5 py-0.5 text-[0.75rem] font-semibold ${flagCfg.badge}`}>
+              <span className={`text-[0.75rem] font-semibold ${flagTextClass(flagCfg.badge)}`}>
                 {flagCfg.label}
               </span>
             )}
@@ -451,7 +454,9 @@ export function JobTable({
     <div className="space-y-2">
       <DataTable
         frameless
-        className="dc-card overflow-hidden"
+        className="dc-card overflow-hidden xl:overflow-clip"
+        stickyHeader
+        sort={sort}
         rows={jobs}
         getRowKey={(job) => job.id}
         columns={columns}
@@ -469,17 +474,22 @@ export function JobTable({
               }
             : undefined
         }
-        actions={(job) => (
-          <>
-            <Link
-              href={`/jobs/${job.id}`}
-              className="whitespace-nowrap rounded-lg border border-[var(--line)] px-2.5 py-1 font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent)]/8 hover:text-[var(--accent)]"
-            >
-              Open
-            </Link>
-            {jobActionsMenu(job)}
-          </>
-        )}
+        actions={(job) => {
+          const move = quickMoveFor(job, permissionUser);
+          // The next-step button floats beside the menu on hover instead of
+          // widening the column for every row, which pushed the table past
+          // the edge on laptop screens.
+          return (
+            <span className="relative inline-flex items-center">
+              {move ? (
+                <span className="pointer-events-none absolute right-full top-1/2 mr-1.5 -translate-y-1/2 focus-within:pointer-events-auto group-hover/row:pointer-events-auto">
+                  <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} />
+                </span>
+              ) : null}
+              {jobActionsMenu(job)}
+            </span>
+          );
+        }}
         renderMobileCard={(job) => {
           const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency);
 
@@ -519,7 +529,8 @@ export function JobTable({
           const showStale = updatedAgo !== null && updatedAgo >= 48 && isActive;
 
           return (
-            <div className={`relative ${isOverdue ? "border-l-2 border-l-red-500" : ""}`}>
+            // No red rail: an overdue row already says so with its red age.
+            <div className="relative">
               {/* Link WRAPS the content so taps always fire navigation */}
               {/* No avatar: a green "S" beside the word "Samsung" carried nothing,
                   and its 40px plus the gap was exactly the width the device and
@@ -542,7 +553,9 @@ export function JobTable({
                           the client name. It also carries the amount already, so
                           the separate cost figure would only repeat it. */}
                       {flagCfg ? (
-                        <span className={`rounded px-1.5 py-0.5 text-[0.75rem] font-semibold ${flagCfg.badge}`}>
+                        // Text in the flag's colour, not another boxed pill: the
+                        // status on the line below is the row's one badge.
+                        <span className={`text-[0.75rem] font-semibold ${flagTextClass(flagCfg.badge)}`}>
                           {flagCfg.label}
                         </span>
                       ) : costValue ? (
@@ -577,17 +590,15 @@ export function JobTable({
                 </div>
               </Link>
 
-              {/* Enhancement 1: Quick advance button for RECEIVED → DIAGNOSING */}
-              {job.status === "RECEIVED" && quickAdvanceAction ? (
-                <form action={quickAdvanceAction} className="flex border-t border-[var(--line)]/50 lg:hidden">
-                  <input type="hidden" name="jobId" value={job.id} />
-                  <input type="hidden" name="toStatus" value="DIAGNOSING" />
-                  <SubmitButton bare className="flex flex-1 items-center justify-center gap-1.5 px-4 py-2 text-[0.75rem] font-semibold text-sky-600 transition active:bg-sky-500/10">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    Start diagnosis
-                  </SubmitButton>
-                </form>
-              ) : null}
+              {/* The row's one-click next step, through the job page's status change. */}
+              {(() => {
+                const move = quickMoveFor(job, permissionUser);
+                return move ? (
+                  <div className="-mt-1 flex px-4 pb-3 lg:hidden">
+                    <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} variant="card" />
+                  </div>
+                ) : null;
+              })()}
 
               {/* Mobile row action menu */}
               {(canUseJobCards || canDownloadQuotation || canDownloadInvoice || canEditPage || (canDelete && deleteAction)) ? (

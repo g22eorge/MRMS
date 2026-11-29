@@ -46,6 +46,23 @@ export type DataTableColumn<T> = {
   /** Extra classes on the <th>. */
   headerClassName?: string;
   align?: Align;
+  /** Makes the header a sort link (needs the table's `sort` prop). */
+  sortKey?: string;
+  /** Direction on the first click. Default "asc"; use "desc" for dates and amounts. */
+  sortFirst?: SortDir;
+};
+
+export type SortDir = "asc" | "desc";
+
+/**
+ * Server-side sorting. The table renders sortable headers as links built by
+ * `hrefFor`; the page reads the choice from its URL and orders its query.
+ */
+export type TableSort = {
+  /** The active column's sortKey, or null when the list is in its default order. */
+  key: string | null;
+  dir: SortDir;
+  hrefFor: (key: string, dir: SortDir) => string;
 };
 
 export type DataTableProps<T> = {
@@ -113,7 +130,26 @@ export type DataTableProps<T> = {
  * inside cells should stopPropagation.
  */
 onRowClick?: (row: T, index: number) => void;
+  /** Sortable headers; see `TableSort`. */
+  sort?: TableSort;
+  /**
+   * Keep the header in view while the page scrolls, from the xl breakpoint.
+   * There the table clips instead of scrolling sideways (a sideways scroller
+   * cannot pin a header), so use it on tables whose columns fit at xl; below
+   * xl the table scrolls sideways as usual and the header does not pin.
+   */
+  stickyHeader?: boolean;
 };
+
+function SortArrow({ dir }: { dir: SortDir | null }) {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className={dir ? "text-[var(--ink)]" : "opacity-0 transition-opacity group-hover/th:opacity-50"}>
+      {dir === "asc" ? <path d="M5 2 8.5 7h-7z" fill="currentColor" />
+        : dir === "desc" ? <path d="M5 8 1.5 3h7z" fill="currentColor" />
+        : <path d="M5 1.5 7.5 4.5h-5zM5 8.5 2.5 5.5h5z" fill="currentColor" />}
+    </svg>
+  );
+}
 
 /** Total <td> count of a DataTable — for colSpan in tableFooter/section rows. */
 export function colCount<T>(props: Pick<DataTableProps<T>, "columns" | "actions">) {
@@ -143,12 +179,15 @@ export function DataTable<T>({
   dense,
   hideHeader,
   onRowClick,
+  sort,
+  stickyHeader,
 }: DataTableProps<T>) {
   // A phone always gets a stacked representation unless a table explicitly opts
   // out — no more horizontal-scrolling (or, worse, clipped) tables on mobile.
   const autoCard = !renderMobileCard && !noAutoCard;
   const hasMobileView = Boolean(renderMobileCard) || autoCard;
-  const cell = dense ? "px-3 py-2" : "px-4 py-2.5";
+  const cell = dense ? "px-3 py-2" : "px-4 py-3";
+  const headCell = dense ? "px-3 py-2" : "px-4 py-2.5";
   const footer = pagination ? (
     <TablePagination
       page={pagination.page}
@@ -176,7 +215,13 @@ export function DataTable<T>({
 
   const frame = frameless
     ? (className ?? "")
-    : `overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] ${className ?? ""}`;
+    : `${stickyHeader ? "overflow-hidden xl:overflow-clip" : "overflow-hidden"} rounded-2xl border border-[var(--line)] bg-[var(--panel)] ${className ?? ""}`;
+  // overflow-clip, not hidden, and no sideways scroller: either would become
+  // the header's scroll container and stop it sticking to the page.
+  // The page scrolls inside <main>, which pins sticky content below its top
+  // padding; offset by that padding so the header meets the top edge.
+  // Only from xl: below that a wide table needs its sideways scroller back.
+  const stick = stickyHeader ? "xl:sticky xl:top-[calc(-1*var(--mobile-shell-top,0px))] xl:z-10 bg-[var(--panel)]" : "";
 
   const table = (
     <div className={frame}>
@@ -226,34 +271,53 @@ export function DataTable<T>({
       ) : null}
 
       {/* Table */}
-      <div className={`overflow-x-auto ${hasMobileView ? "hidden lg:block" : "block"}`}>
+      <div className={`${stickyHeader ? "overflow-x-auto xl:overflow-visible" : "overflow-x-auto"} ${hasMobileView ? "hidden lg:block" : "block"}`}>
         <table className="w-full text-left text-[0.8125rem]">
           {hideHeader ? null : (
             <thead>
               {/* One header treatment for every table in the app — do not
                   override per call site. */}
-              <tr className="border-b border-[var(--line)]/70 bg-[var(--panel-strong)]/60 text-[0.6875rem] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-                {columns.map((c) => (
-                  <th key={c.key} className={`${cell} font-semibold ${alignClass(c.align)} ${c.headerClassName ?? ""}`}>
-                    {c.header}
-                  </th>
-                ))}
+              {/* Quiet header: small muted labels on the panel itself, one
+                  hairline under them, so the rows carry the weight. */}
+              <tr className="border-b border-[var(--line)] text-[0.6875rem] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                {columns.map((c) => {
+                  const sortable = Boolean(sort && c.sortKey && c.header);
+                  const active = sortable && sort!.key === c.sortKey;
+                  const dir: SortDir | null = active ? sort!.dir : null;
+                  return (
+                    <th
+                      key={c.key}
+                      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : undefined}
+                      className={`${headCell} ${stick} whitespace-nowrap font-medium ${alignClass(c.align)} ${c.headerClassName ?? ""}`}
+                    >
+                      {sortable ? (
+                        <Link
+                          href={sort!.hrefFor(c.sortKey!, active ? (dir === "asc" ? "desc" : "asc") : (c.sortFirst ?? "asc"))}
+                          className={`group/th inline-flex items-center gap-1 transition-colors hover:text-[var(--ink)] ${active ? "text-[var(--ink)]" : ""} ${c.align === "right" ? "flex-row-reverse" : ""}`}
+                        >
+                          {c.header}
+                          <SortArrow dir={dir} />
+                        </Link>
+                      ) : c.header}
+                    </th>
+                  );
+                })}
                 {actions ? (
-                  <th className={`${cell} text-right font-semibold`}>
+                  <th className={`${headCell} ${stick} text-right font-medium`}>
                     <span className="sr-only">Actions</span>
                   </th>
                 ) : null}
               </tr>
             </thead>
           )}
-          <tbody className="divide-y divide-[var(--line)]/60">
+          <tbody className="divide-y divide-[var(--line)]/50">
             {rows.map((row, i) => {
               const section = renderSectionRow?.(row, i);
               const tr = (
                 <tr
                   key={getRowKey(row, i)}
                   onClick={onRowClick ? () => onRowClick(row, i) : undefined}
-                  className={`transition-colors hover:bg-[var(--panel-strong)]/40 ${rowClassName?.(row, i) ?? ""}`}
+                  className={`group/row transition-colors hover:bg-[var(--panel-strong)]/50 ${rowClassName?.(row, i) ?? ""}`}
                 >
                   {columns.map((c) => (
                     <td key={c.key} className={`${cell} ${alignClass(c.align)} ${c.className ?? ""}`}>
@@ -328,45 +392,54 @@ export function TablePagination({
 }: TablePaginationProps) {
   if (total <= 0) return null;
 
-  const edge = "rounded-lg border px-3 py-1.5 font-semibold transition-colors";
-  const enabled = `${edge} border-[var(--line)] text-[var(--ink)] hover:bg-[var(--panel-strong)]`;
-  const disabled = `${edge} border-[var(--line)]/50 text-[var(--ink-muted)]/40`;
+  const iconBtn = "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors";
+  const chevron = (dir: "left" | "right") => (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === "left" ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
+    </svg>
+  );
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-[var(--ink-muted)]">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
       {hrefForSize && pageSize ? <RememberPageSize pageSize={pageSize} /> : null}
       <span>
-        Showing <span className="font-semibold tabular-nums text-[var(--ink)]">{rangeStart}–{rangeEnd}</span> of{" "}
+        <span className="font-semibold tabular-nums text-[var(--ink)]">{rangeStart}–{rangeEnd}</span> of{" "}
         <span className="font-semibold tabular-nums text-[var(--ink)]">{total}</span> {unit}
       </span>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         {/* Plain links, not a <select>: this footer renders inside server
             components, and links keep the chosen size in the URL so the view is
             shareable and the back button behaves. Hidden when there is only one
             page — there is nothing to widen. */}
         {hrefForSize && total > PAGE_SIZES[0] ? (
-          <span className="mr-1 flex items-center gap-1">
-            <span className="text-[0.75rem]">Show</span>
-            {PAGE_SIZES.map((size) => (
-              size === pageSize ? (
-                <span key={size} aria-current="true" className={`${edge} border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)] tabular-nums`}>{size}</span>
-              ) : (
-                <Link key={size} href={hrefForSize(size)} className={`${enabled} tabular-nums`}>{size}</Link>
-              )
-            ))}
+          <span className="flex items-center gap-2">
+            <span className="text-[0.75rem]">Rows</span>
+            <span className="inline-flex rounded-lg bg-[var(--panel-strong)] p-0.5">
+              {PAGE_SIZES.map((size) => (
+                size === pageSize ? (
+                  <span key={size} aria-current="true" className="rounded-md bg-[var(--panel)] px-2.5 py-1 font-semibold tabular-nums text-[var(--ink)] shadow-sm">{size}</span>
+                ) : (
+                  <Link key={size} href={hrefForSize(size)} className="rounded-md px-2.5 py-1 tabular-nums transition-colors hover:text-[var(--ink)]">{size}</Link>
+                )
+              ))}
+            </span>
           </span>
         ) : null}
-        {page > 1 ? (
-          <Link href={hrefForPage(page - 1)} className={enabled}>Prev</Link>
-        ) : (
-          <span className={disabled}>Prev</span>
-        )}
-        <span className="tabular-nums">Page {page} / {totalPages}</span>
-        {page < totalPages ? (
-          <Link href={hrefForPage(page + 1)} className={enabled}>Next</Link>
-        ) : (
-          <span className={disabled}>Next</span>
-        )}
+        <span className="flex items-center gap-1">
+          {page > 1 ? (
+            <Link href={hrefForPage(page - 1)} aria-label="Previous page" className={`${iconBtn} text-[var(--ink)] hover:bg-[var(--panel-strong)]`}>{chevron("left")}</Link>
+          ) : (
+            <span aria-hidden="true" className={`${iconBtn} text-[var(--ink-muted)]/30`}>{chevron("left")}</span>
+          )}
+          <span className="px-1 tabular-nums">
+            <span className="font-semibold text-[var(--ink)]">{page}</span> / {totalPages}
+          </span>
+          {page < totalPages ? (
+            <Link href={hrefForPage(page + 1)} aria-label="Next page" className={`${iconBtn} text-[var(--ink)] hover:bg-[var(--panel-strong)]`}>{chevron("right")}</Link>
+          ) : (
+            <span aria-hidden="true" className={`${iconBtn} text-[var(--ink-muted)]/30`}>{chevron("right")}</span>
+          )}
+        </span>
       </div>
     </div>
   );

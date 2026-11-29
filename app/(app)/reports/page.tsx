@@ -22,6 +22,7 @@ import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { requireModule, OrgModule } from "@/lib/module-access";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string };
@@ -809,49 +810,75 @@ export default async function ReportsPage({
 
   return (
     <div className="space-y-4">
-      {/* ── MOBILE ACTIVITY FEED (lg:hidden) ───────────────────────────────── */}
-      <MobileActivityFeed orgId={orgId} />
-
-      {/* ── MOBILE METRICS SUMMARY (lg:hidden) ──────────────────────────────── */}
-      <div className="lg:hidden space-y-3">
-        {/* No heading: the layout header already says "Reports" on mobile too,
-            and this repeated it directly beneath. The period is the one thing
-            here the header does not carry. */}
-        <div className="flex items-center justify-end">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">{selectedMonthString}</span>
+      {/* ── MOBILE (lg:hidden) ─────────────────────────────────────────────
+          The desktop tabs are too wide for a phone, so this is a summary for
+          the chosen month, with links on to the reports that do work on a
+          phone. It used to open with the audit log and end in a "Full
+          reports" link back to this same page. */}
+      <div className="space-y-4 lg:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+            {period === "year" ? `${selectedYear}` : "This period"}
+          </p>
+          <MonthSelectForm
+            options={selectableMonths}
+            name={period === "year" ? "year" : "month"}
+            value={period === "year" ? String(selectedYear) : selectedMonthString}
+            hiddenFields={{ period, tab }}
+          />
         </div>
-        {/* 2×2 key metric tiles */}
+
         <div className="grid grid-cols-2 gap-2">
           {([
-            { label: "Cash received",   value: formatMoneyCompact(totalAllChannels, currency),     tone: "text-emerald-600", bg: "bg-emerald-500/10" },
-            { label: "Completed", value: String(completedSelected.length),                   tone: "text-[var(--ink)]", bg: "bg-sky-500/10" },
-            { label: "Repair value", value: formatMoneyCompact(revenueSelected, currency), tone: "text-[var(--accent)]", bg: "bg-[var(--accent)]/10" },
-            { label: "Expenses",  value: formatMoneyCompact(expensesTotal, currency),        tone: expensesTotal > 0 ? "text-amber-600" : "text-[var(--ink-muted)]", bg: "bg-amber-500/10" },
-          ] as { label: string; value: string; tone: string; bg: string }[]).map(({ label, value, tone, bg }) => (
-            <div key={label} className={`rounded-xl border border-[var(--line)] ${bg} px-4 py-3`}>
-              <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">{label}</p>
-              <p className={`mt-1 text-xl font-black tabular-nums ${tone}`}>{value}</p>
+            { label: "Cash received", value: formatMoneyCompact(totalAllChannels, currency), accent: true },
+            { label: "Jobs completed", value: String(completedSelected.length) },
+            { label: "Repair value", value: formatMoneyCompact(revenueSelected, currency) },
+            { label: "Expenses", value: formatMoneyCompact(expensesTotal, currency) },
+          ] as { label: string; value: string; accent?: boolean }[]).map(({ label, value, accent }) => (
+            <div key={label} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
+              <p className="text-[0.75rem] text-[var(--ink-muted)]">{label}</p>
+              <p className={`mt-1 text-[1.25rem] font-bold tabular-nums tracking-[-0.02em] ${accent ? "text-[var(--accent)]" : "text-[var(--ink)]"}`}>{value}</p>
             </div>
           ))}
         </div>
-        {/* Top device types */}
+
         {deviceRows.length > 0 && (
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] divide-y divide-[var(--line)] overflow-hidden">
-            <p className="px-4 py-2 text-[0.75rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Top device types</p>
-            {deviceRows.slice(0, 4).map((d) => (
-              <div key={d.device} className="flex items-center justify-between px-4 py-2.5">
-                <p className="text-sm font-medium text-[var(--ink)]">{deviceLabel[d.device] ?? d.device}</p>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-[var(--ink-muted)]">{d.total} jobs</span>
-                  <span className="text-sm font-bold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoneyCompact(d.revenue, currency)}</span>
+          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
+            <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.875rem] font-semibold text-[var(--ink)]">Top device types</p>
+            <div className="divide-y divide-[var(--line)]/60">
+              {deviceRows.slice(0, 4).map((d) => (
+                <div key={d.device} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{deviceLabel[d.device] ?? d.device}</span>
+                    <span className="block text-[0.75rem] text-[var(--ink-muted)]">{d.total} {d.total === 1 ? "job" : "jobs"}</span>
+                  </span>
+                  <span className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(d.revenue, currency)}</span>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
-        <Link href="/reports?tab=business" className="flex items-center justify-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-sm font-medium text-[var(--accent)]">
-          Full reports →
-        </Link>
+
+        {can.viewFinancials(user) && canAccessFinanceHub(user.role) ? (
+          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
+            <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.875rem] font-semibold text-[var(--ink)]">Financial reports</p>
+            <div className="divide-y divide-[var(--line)]/60">
+              {[
+                { href: "/finance/reports/pl", label: "Profit and loss" },
+                { href: "/finance/reports/balance-sheet", label: "Balance sheet" },
+                { href: "/finance/reports/cash-flow", label: "Cash flow" },
+                { href: "/finance/reports/vat", label: "VAT summary" },
+              ].map((r) => (
+                <Link key={r.href} href={r.href} className="flex items-center justify-between px-4 py-3 text-[0.875rem] font-medium text-[var(--ink)] active:bg-[var(--panel-strong)]">
+                  {r.label}
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[var(--ink-muted)]/50" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <MobileActivityFeed orgId={orgId} limit={6} />
       </div>
 
       {/* ── HEADER (desktop) ─────────────────────────────────────────────────── */}

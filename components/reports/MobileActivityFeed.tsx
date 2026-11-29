@@ -93,13 +93,15 @@ type AuditEntry = {
 
 interface Props {
   orgId: string;
+  /** How many entries to show. */
+  limit?: number;
 }
 
-export async function MobileActivityFeed({ orgId }: Props) {
+export async function MobileActivityFeed({ orgId, limit = 20 }: Props) {
   const entries: AuditEntry[] = await prisma.auditLog.findMany({
     where: { orgId },
     orderBy: { createdAt: "desc" },
-    take: 20,
+    take: limit,
     select: {
       id: true,
       action: true,

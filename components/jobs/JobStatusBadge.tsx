@@ -45,15 +45,17 @@ const statusConfig: Record<ReturnType<typeof normalizeJobStatus>, StatusConfig> 
     help: "Repair is actively in progress.",
   },
   READY_FOR_PICKUP: {
-    dot: "bg-white",
-    badge: "border-[var(--accent)] bg-[var(--accent)] text-white",
+    dot: "bg-[var(--accent)]",
+    badge: "bg-[var(--accent)]/12 text-[#665214] dark:text-[var(--accent)]",
     strip: "bg-[var(--accent)]",
-    label: "Ready ✓",
+    label: "Ready",
     help: "Repair complete — ready for client pickup.",
   },
   COMPLETED: {
-    dot: "bg-white",
-    badge: "border-emerald-700 bg-emerald-600 text-white",
+    // Soft, not solid: most rows in a list are completed, and a solid green
+    // pill on each made the least interesting rows the loudest.
+    dot: "bg-emerald-500",
+    badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
     strip: "bg-emerald-500",
     label: "Completed",
     help: "Repair finished and device returned.",
@@ -74,7 +76,7 @@ export function JobStatusBadge({ status }: { status: JobStatus }) {
     <span
       title={cfg.help}
       aria-label={`${key.replaceAll("_", " ")}. ${cfg.help}`}
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[0.75rem] font-semibold leading-tight ${cfg.badge}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.75rem] font-medium leading-tight ${cfg.badge}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.dot}`} aria-hidden="true" />
       {cfg.label}

@@ -186,7 +186,7 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
         className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition
           ${open
             ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
-            : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
+            : "border-transparent bg-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] active:bg-[var(--panel-strong)] lg:border-[var(--line)] lg:bg-[var(--panel-strong)] lg:hover:border-[var(--accent)]/40"
           }`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

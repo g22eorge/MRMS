@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
-import { SearchToggle } from "@/components/shared/SearchToggle";
 import { JobTable, JobRow } from "@/components/jobs/JobTable";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
 import { JobBoardView } from "@/components/jobs/JobBoardView";
@@ -96,6 +95,31 @@ const supportsServiceType = Boolean(
     ?.fields.some((field) => field.name === "serviceType"),
 );
 
+/**
+ * Orders the job list can take, by URL value. Column headers in the table
+ * link to these; "received_desc" (newest first) is the default. Age runs the
+ * other way to the received date: oldest first is the biggest age.
+ */
+const JOB_SORTS = {
+  received_desc: [{ receivedAt: "desc" }],
+  received_asc: [{ receivedAt: "asc" }],
+  age_desc: [{ receivedAt: "asc" }],
+  age_asc: [{ receivedAt: "desc" }],
+  job_number_desc: [{ jobNumber: "desc" }],
+  job_number_asc: [{ jobNumber: "asc" }],
+  device_asc: [{ brand: "asc" }, { model: "asc" }],
+  device_desc: [{ brand: "desc" }, { model: "desc" }],
+  client_asc: [{ client: { fullName: "asc" } }, { receivedAt: "desc" }],
+  client_desc: [{ client: { fullName: "desc" } }, { receivedAt: "desc" }],
+  status_asc: [{ status: "asc" }, { receivedAt: "desc" }],
+  status_desc: [{ status: "desc" }, { receivedAt: "desc" }],
+} satisfies Record<string, Prisma.JobOrderByWithRelationInput[]>;
+
+function splitSort(value: string): [string, "asc" | "desc"] {
+  const i = value.lastIndexOf("_");
+  return [value.slice(0, i), value.slice(i + 1) === "asc" ? "asc" : "desc"];
+}
+
 const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
@@ -149,12 +173,14 @@ export default async function JobsPage({
   const page = Math.max(Number(filters.page ?? "1") || 1, 1);
   // Mobile gets a large batch for continuous scroll; desktop uses pages
   const pageSize = parsePageSize(filters.size);
-  const sort = filters.sort === "job_number_desc" ? "job_number_desc" : "received_desc";
+  const sort = (filters.sort && filters.sort in JOB_SORTS ? filters.sort : "received_desc") as keyof typeof JOB_SORTS;
   const need = parseNeedFilter(filters.need);
   // Stuck jobs read oldest first: the one waiting longest is the one to act on.
-  const orderBy = sort === "job_number_desc"
-    ? { jobNumber: "desc" as const }
-    : need === "stuck" ? { receivedAt: "asc" as const } : { receivedAt: "desc" as const };
+  const orderBy = sort === "received_desc" && need === "stuck"
+    ? [{ receivedAt: "asc" as const }]
+    : JOB_SORTS[sort];
+  // The column a header click sorted by, for its arrow; none for the default.
+  const [sortKey, sortDir] = sort === "received_desc" ? [null, "desc" as const] : splitSort(sort);
   const internalCanSearchAll =
     user.role === "TECHNICIAN_INTERNAL"
     && (can.searchJobs(user) || can.approveInvoices(user));
@@ -446,33 +472,6 @@ export default async function JobsPage({
   }
 
   // Quick-advance action: tap button on card → advance to DIAGNOSING without opening job
-  async function quickAdvanceAction(formData: FormData) {
-    "use server";
-    const { session: quickSession, user: u, orgId: qOrgId, org } = await requireOrgSession();
-    assertOrgCanMutate({ access: org.access, userRole: u.role, userAccessMode: u.accessMode, kind: "GENERAL" });
-    if (!can.editDiagnosis(u)) return;
-    const jobId = String(formData.get("jobId") ?? "").trim();
-    const toStatus = String(formData.get("toStatus") ?? "").trim() as JobStatus;
-    if (!jobId || toStatus !== "DIAGNOSING") return;
-    const quickCanSearchAll =
-      u.role === "TECHNICIAN_INTERNAL" && (can.searchJobs(u) || can.approveInvoices(u));
-    const job = await prisma.job.findFirst({
-      where: {
-        id: jobId,
-        orgId: qOrgId,
-        status: "RECEIVED",
-        ...(u.role === "TECHNICIAN_EXTERNAL" || (u.role === "TECHNICIAN_INTERNAL" && !quickCanSearchAll)
-          ? { assignedToId: quickSession.user.id }
-          : {}),
-      },
-      select: { id: true, status: true, updatedAt: true },
-    });
-    if (!job) return;
-    await prisma.job.update({ where: { id: jobId, orgId: qOrgId }, data: { status: toStatus, updatedAt: new Date() } });
-    await prisma.auditLog.create({ data: { orgId: qOrgId, jobId, userId: u.id, action: "STATUS_CHANGED", detail: JSON.stringify({ from: job.status, to: toStatus, source: "quick_advance" }) } }).catch(() => {});
-    revalidatePath("/jobs");
-  }
-
   // What is actually owed per job: its invoice after credit notes and payments
   // (lib/commercial/amount-owed), in base currency. Never for external techs.
   const owedByJob = new Map<string, number>();
@@ -595,14 +594,21 @@ export default async function JobsPage({
       {/* ═══ MOBILE header + chips ═══════════════════════════════════════ */}
       <div className="lg:hidden -mx-4 px-4">
 
-        {/* Row 1: title + count */}
+        {/* Row 1: title, count, and New job within thumb reach */}
         <div className="flex items-center gap-2 pb-3">
-          <h2 className="text-[1.125rem] font-black tracking-tight text-[var(--ink)]">Repairs</h2>
+          <h2 className="text-[1.25rem] font-bold tracking-[-0.01em] text-[var(--ink)]">Repairs</h2>
           {total > 0 && (
-            <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[0.8125rem] font-black text-black">
-              {total}
-            </span>
+            <span className="text-[0.875rem] font-semibold tabular-nums text-[var(--ink-muted)]">{total}</span>
           )}
+          {can.createJob(user) ? (
+            <Link
+              href="/jobs/new"
+              className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black active:opacity-80"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              New
+            </Link>
+          ) : null}
         </div>
 
         {/* Row 2: Always-visible search bar */}
@@ -677,13 +683,16 @@ export default async function JobsPage({
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
               {KEY_CHIPS.map(({ href, label, count, active }) => (
                 <Link key={label} href={href}
-                  className={`inline-flex h-11 shrink-0 items-center justify-center rounded-full px-3.5 text-center text-[0.75rem] font-bold transition ${
+                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-center text-[0.8125rem] font-semibold transition ${
                     active
-                      ? "bg-[var(--accent)] text-black"
-                      : "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"
+                      ? "bg-[var(--ink)] text-[var(--page-bg)]"
+                      : "bg-[var(--panel-strong)] text-[var(--ink-muted)] active:bg-[var(--panel)]"
                   }`}
                 >
-                  {label}{count !== null && count > 0 && !active ? ` ${count}` : ""}
+                  {label}
+                  {count !== null && count > 0 ? (
+                    <span className={`tabular-nums ${active ? "opacity-70" : label === "Overdue" ? "text-red-400" : "text-[var(--ink-muted)]/70"}`}>{count}</span>
+                  ) : null}
                 </Link>
               ))}
             </div>
@@ -771,106 +780,63 @@ export default async function JobsPage({
         />
       ) : null}
 
-      {/* ── Desktop filter bar (hidden on mobile) — calm flat toolbar ── */}
-      <div className="dc-card hidden overflow-hidden lg:block">
-        {/* Row: view toggle | status chips | actions */}
-        <div className="flex items-center gap-2 p-3">
-          {/* View toggle */}
-          <div className="hidden items-center rounded-lg bg-[var(--panel-strong)] p-0.5 sm:flex">
-            {(["table", "board"] as const).map((v) => {
-              const active = v === (isBoard ? "board" : "table");
-              const params = new URLSearchParams({ ...preserved, view: v === "table" ? "" : v });
-              if (v === "table") params.delete("view");
-              return (
-                <Link
-                  key={v}
-                  href={`/jobs?${params.toString()}`}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.8125rem] font-semibold transition ${
-                    active ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {v === "table" ? (
-                    <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
-                      <path d="M0 3a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V3zm0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V8zm1 4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H1z"/>
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
-                      <path d="M1 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V2z"/>
-                    </svg>
-                  )}
-                  {v === "table" ? "Table" : "Board"}
-                </Link>
-              );
-            })}
-          </div>
-
-          {/* Status chips — scrollable, with counts */}
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            <Link
-              href={statusChipHref("")}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[0.75rem] font-semibold transition ${
-                statusValue ? "bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:text-[var(--ink)]" : "bg-[var(--accent)] text-black"
-              }`}
-            >
-              All <span className={`font-bold ${statusValue ? "text-[var(--ink-muted)]" : "opacity-80"}`}>{total}</span>
-            </Link>
-            {UI_JOB_STATUSES.map((s) => {
-              const cnt = uiStatusCountMap.get(s) ?? 0;
-              const active = statusValue === s;
-              return (
-                <Link
-                  key={s}
-                  href={statusChipHref(s)}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[0.75rem] font-semibold transition ${
-                    active ? "bg-[var(--accent)] text-black" : "bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {statusOptionLabel[s]}
-                  {cnt > 0 ? <span className={`font-bold ${active ? "opacity-80" : "text-[var(--ink-muted)]"}`}>{cnt}</span> : null}
-                </Link>
-              );
-            })}
-            <div className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" aria-hidden="true" />
-            <Link
-              href={overdueChipHref}
-              className={`inline-flex shrink-0 items-center rounded-full px-3 py-1.5 text-[0.75rem] font-semibold transition ${
-                filters.overdue === "1"
-                  ? "bg-red-500/10 text-red-600"
-                  : "bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:text-red-600"
-              }`}
-            >
-              Overdue 7+d
-            </Link>
-          </div>
-
-          {/* Right actions */}
-          <div className="flex shrink-0 items-center gap-1.5">
-            <SearchToggle
-              basePath="/jobs"
+      {/* ── Desktop filter bar (hidden on mobile) ──
+          Two rows: tools (search, view, filters, New job) and then status tabs.
+          The tabs used to share one row with everything and ran off the edge;
+          the less-used statuses now sit under "More". */}
+      <div className="dc-card hidden lg:block">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <form method="GET" action="/jobs" className="relative w-full max-w-sm">
+            {Object.entries(preserved)
+              .filter(([k]) => k !== "q" && k !== "page")
+              .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="text"
+              name="q"
               defaultValue={filters.q}
-              placeholder={isExternalTech ? "Search job #" : lookupByPhone ? "Search job #, name, phone…" : "Search job #…"}
-              preserve={{
-                status: filters.status,
-                view: filters.view,
-                deviceType: filters.deviceType,
-                repairPath: filters.repairPath,
-                pricing: filters.pricing,
-                sort: sort !== "received_desc" ? sort : undefined,
-                from: filters.from,
-                to: filters.to,
-                // These were missing, so typing in the search box quietly
-                // cleared whatever the reader had already narrowed to — most
-                // visibly Overdue and Mine, which are one-click chips, so it
-                // looked like the search had widened the list rather than that
-                // a filter had been dropped.
-                overdue: filters.overdue,
-                mine: filters.mine,
-                assignedToId: filters.assignedToId,
-                payout: filters.payout,
-                dateField: filters.dateField,
-                size: filters.size,
-              }}
+              aria-label="Search jobs"
+              placeholder={isExternalTech ? "Search job #" : lookupByPhone ? "Search job #, client or phone" : "Search job #"}
+              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
+          </form>
+          {filters.q ? (
+            <Link href={(() => { const p = new URLSearchParams(preserved); p.delete("q"); p.delete("page"); const qs = p.toString(); return qs ? `/jobs?${qs}` : "/jobs"; })()} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+              Clear
+            </Link>
+          ) : null}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {/* View toggle */}
+            <div className="flex items-center rounded-lg bg-[var(--panel-strong)] p-0.5">
+              {(["table", "board"] as const).map((v) => {
+                const active = v === (isBoard ? "board" : "table");
+                const params = new URLSearchParams({ ...preserved, view: v === "table" ? "" : v });
+                if (v === "table") params.delete("view");
+                return (
+                  <Link
+                    key={v}
+                    href={`/jobs?${params.toString()}`}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.8125rem] font-semibold transition ${
+                      active ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {v === "table" ? (
+                      <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
+                        <path d="M0 3a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V3zm0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V8zm1 4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H1z"/>
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
+                        <path d="M1 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V2z"/>
+                      </svg>
+                    )}
+                    {v === "table" ? "Table" : "Board"}
+                  </Link>
+                );
+              })}
+            </div>
+
             {!isExternalTech ? (
               <Link
                 href={advToggleHref}
@@ -895,9 +861,62 @@ export default async function JobsPage({
           </div>
         </div>
 
+        {/* Status tabs */}
+        <nav aria-label="Filter by status" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
+          {(() => {
+            const MAIN = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
+            // Short names keep the tabs on one line at laptop widths.
+            const TAB_LABEL: Partial<Record<string, string>> = { AWAITING_APPROVAL: "Awaiting", READY_FOR_PICKUP: "Ready" };
+            const rest = UI_JOB_STATUSES.filter((st) => !(MAIN as readonly string[]).includes(st));
+            const restActive = rest.find((st) => st === statusValue);
+            const tab = (active: boolean) =>
+              `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+                active
+                  ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`;
+            const count = (n: number, active: boolean) =>
+              n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
+            const allActive = !statusValue && filters.overdue !== "1";
+            return (
+              <>
+                <Link href={statusChipHref("")} className={tab(allActive)}>All {count(allJobsCount || (total ?? 0), allActive)}</Link>
+                {MAIN.map((st) => {
+                  const active = statusValue === st;
+                  return (
+                    <Link key={st} href={statusChipHref(st)} className={tab(active)}>
+                      {TAB_LABEL[st] ?? statusOptionLabel[st]} {count(uiStatusCountMap.get(st) ?? 0, active)}
+                    </Link>
+                  );
+                })}
+                {rest.length > 0 ? (
+                  <details className="group relative">
+                    <summary className={`${tab(Boolean(restActive))} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+                      {restActive ? statusOptionLabel[restActive] : "More"}
+                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
+                    </summary>
+                    <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+                      {rest.map((st) => (
+                        <Link key={st} href={statusChipHref(st)} className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${statusValue === st ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                          {statusOptionLabel[st]}
+                          <span className="tabular-nums">{uiStatusCountMap.get(st) ?? 0}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
+                <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
+                <Link href={overdueChipHref} className={`${tab(filters.overdue === "1")} ${filters.overdue === "1" ? "" : "hover:!text-red-500"}`}>
+                  Overdue {overdueCount > 0 ? <span className="rounded-full bg-red-500/10 px-1.5 text-[0.6875rem] tabular-nums text-red-500">{overdueCount}</span> : null}
+                </Link>
+              </>
+            );
+          })()}
+        </nav>
+
         {/* Advanced filters — only when toggled or active */}
         {showAdv ? (
-          <form className={`border-t border-[var(--line)] bg-[var(--panel-strong)]/50 p-3 grid grid-cols-2 gap-2 sm:grid-cols-3 ${
+          <form className={`rounded-b-[12px] border-t border-[var(--line)] bg-[var(--panel-strong)]/50 p-3 grid grid-cols-2 gap-2 sm:grid-cols-3 ${
             !isExternalTech && can.approveInvoices(user) ? "lg:grid-cols-6" : "lg:grid-cols-5"
           }`}>
             {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
@@ -980,7 +999,6 @@ export default async function JobsPage({
           permissions={user.permissions}
           canDelete={user.role === "ADMIN"}
           deleteAction={deleteJobAction}
-          quickAdvanceAction={can.editDiagnosis(user) ? quickAdvanceAction : undefined}
           returnTo={returnTo}
           pageStart={pageStart}
           pageEnd={pageEnd}
@@ -999,6 +1017,19 @@ export default async function JobsPage({
             ...preservedWithoutStatus,
             status: filters.status,
           })}
+          sort={{
+            key: sortKey,
+            dir: sortDir,
+            hrefFor: (key, dir) => {
+              const params = new URLSearchParams(preserved);
+              params.delete("page");
+              const value = `${key}_${dir}`;
+              if (value === "received_desc") params.delete("sort");
+              else params.set("sort", value);
+              const qs = params.toString();
+              return qs ? `/jobs?${qs}` : "/jobs";
+            },
+          }}
         />
       )}
     </div>

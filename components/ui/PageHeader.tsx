@@ -24,6 +24,9 @@ export type PageHeaderProps = {
 };
 
 export function PageHeader({ title, eyebrow, description, actions, kpis }: PageHeaderProps) {
+  // Only buttons to show (the layout header already names the page): on a
+  // phone they sit on the page rather than in an empty card around them.
+  const bare = !title && !eyebrow && !description;
   return (
     <>
       {/* No overflow-hidden here: header actions are interactive controls whose
@@ -33,8 +36,8 @@ export function PageHeader({ title, eyebrow, description, actions, kpis }: PageH
           invisible — the popup was in the DOM, focusable and unusable, so the
           buttons read as dead. Nothing in a header is full-bleed, so nothing
           here needs clipping. */}
-      <div className="dc-card">
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+      <div className={`dc-card ${bare ? "max-lg:!border-0 max-lg:!bg-transparent max-lg:!shadow-none" : ""}`}>
+        <div className={`flex items-center justify-between gap-3 px-4 py-2.5 ${bare ? "max-lg:!p-0" : ""}`}>
           <div className="min-w-0">
             {eyebrow ? (
               <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">{eyebrow}</p>

@@ -18,6 +18,22 @@ export async function WhatsAppReadinessNotice({
   const readiness = await getWhatsAppReadiness(orgId);
   if (readiness.ready) return null;
 
+  if (compact) {
+    return (
+      <div role="status" className="flex items-center gap-2.5 rounded-xl bg-amber-500/10 px-3 py-2 text-[0.8125rem]">
+        <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-amber-500">
+          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+        <p className="min-w-0 flex-1 text-amber-500">{readiness.headline}</p>
+        {readiness.settingsHref ? (
+          <Link href={readiness.settingsHref} className="shrink-0 font-semibold text-[var(--accent)]">Set up →</Link>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div
       role="status"
