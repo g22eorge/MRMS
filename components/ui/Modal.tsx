@@ -57,8 +57,10 @@ export function Modal({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
+    // Above row menus (z 9999): a confirm dialog opened from a menu item kept
+    // the menu on top of it, so on a phone the menu covered "Delete".
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}

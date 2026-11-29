@@ -10,6 +10,7 @@ export default function DocumentsError({ error, reset }: { error: Error; reset: 
       title="Could not load this documents page"
       digest={digest}
       onRetry={reset}
+      error={error}
     />
   );
 }

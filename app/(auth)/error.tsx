@@ -1,6 +1,10 @@
 "use client";
 
+import { useReloadIfStaleDeploy } from "@/components/page-state/stale-deploy";
+
 export default function AuthError({ error, reset }: { error: Error; reset: () => void }) {
+  // A page from before a deploy reloads onto the new build instead of erroring.
+  useReloadIfStaleDeploy(error);
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--page-bg)] p-6">
       <div className="dc-card w-full max-w-sm p-6 text-center">

@@ -11,6 +11,7 @@ export default function JobDetailError({ error, reset }: { error: Error; reset: 
       title="Could not load this job"
       digest={digest}
       onRetry={reset}
+      error={error}
       backHref="/jobs"
       backLabel="Back to jobs"
     />

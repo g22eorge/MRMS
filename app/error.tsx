@@ -1,5 +1,7 @@
 "use client";
 
+import { useReloadIfStaleDeploy } from "@/components/page-state/stale-deploy";
+
 import { useEffect } from "react";
 import Link from "next/link";
 
@@ -10,6 +12,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // A page from before a deploy reloads onto the new build instead of erroring.
+  useReloadIfStaleDeploy(error);
   useEffect(() => {
     console.error(error);
   }, [error]);

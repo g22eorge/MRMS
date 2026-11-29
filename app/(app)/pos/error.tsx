@@ -1,6 +1,10 @@
 "use client";
 
+import { useReloadIfStaleDeploy } from "@/components/page-state/stale-deploy";
+
 export default function PosError({ error, reset }: { error: Error; reset: () => void }) {
+  // A page from before a deploy reloads onto the new build instead of erroring.
+  useReloadIfStaleDeploy(error);
   const digest = (error as Error & { digest?: string }).digest;
 
   return (

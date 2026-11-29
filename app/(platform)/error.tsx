@@ -1,5 +1,7 @@
 "use client";
 
+import { useReloadIfStaleDeploy } from "@/components/page-state/stale-deploy";
+
 export default function PlatformError({
   error,
   reset,
@@ -7,6 +9,8 @@ export default function PlatformError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // A page from before a deploy reloads onto the new build instead of erroring.
+  useReloadIfStaleDeploy(error);
   return (
     <div className="rounded-xl border border-red-400/30 bg-red-500/10 p-6 space-y-3">
       <p className="font-semibold text-red-700 dark:text-red-400">Platform error</p>

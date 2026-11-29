@@ -1,5 +1,7 @@
 "use client";
 
+import { useReloadIfStaleDeploy } from "./stale-deploy";
+
 import Link from "next/link";
 
 import { PageStatePanel } from "./PageStatePanel";
@@ -10,6 +12,7 @@ export function PageErrorState({
   description = "Try again. If it keeps happening, refresh or contact support.",
   digest,
   onRetry,
+  error,
   backHref = "/dashboard",
   backLabel = "Back to dashboard",
 }: {
@@ -18,9 +21,17 @@ export function PageErrorState({
   description?: string;
   digest?: string | null;
   onRetry: () => void;
+  /** The caught error; one from a newer deploy reloads the page instead. */
+  error?: unknown;
   backHref?: string;
   backLabel?: string;
 }) {
+  const reloading = useReloadIfStaleDeploy(error);
+  if (reloading) {
+    return (
+      <PageStatePanel eyebrow="Updated" title="The app was just updated" description="Reloading this page with the new version…" align="start" />
+    );
+  }
   return (
     <PageStatePanel
       eyebrow={eyebrow}
