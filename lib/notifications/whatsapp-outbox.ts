@@ -322,8 +322,8 @@ export async function deliverOutboundMessage(id: string) {
   // Meta's 133010 ("Account not registered") is about the business's own
   // sending number, not the recipient: it was read as "client not on
   // WhatsApp" and every message was killed on the first try. It is fixed by
-  // registering the number (Settings -> WhatsApp), so these retry like any
-  // other failure.
+  // registering the number with WhatsApp, so these retry like any other
+  // failure.
   const nextStatus = attempt >= MAX_ATTEMPTS ? "DEAD" : "FAILED";
   await prisma.outboundMessage.update({
     where: { id },

@@ -110,11 +110,12 @@ describe("a recipient-level failure is not dressed up as a renewal", () => {
     expect(r.headline).not.toContain("Meta");
   });
 
-  it("names an unregistered business number (133010) as the cause", async () => {
+  it("leaves an unregistered business number (133010) out of the banner", async () => {
     configured = true;
     healthOk = true;
-    // 133010 "Account not registered" is the business's own number, not the
-    // client's: Meta refuses every send until the number is registered again.
+    // 133010 "Account not registered" is the business's own number; the owner
+    // registers it with WhatsApp directly, so the settings page shows no banner
+    // for it. The outbox still lists and retries these rows.
     outboxRows = [
       {
         status: "FAILED",
@@ -124,9 +125,8 @@ describe("a recipient-level failure is not dressed up as a renewal", () => {
       },
     ];
     const r = await assessWhatsAppRenewal("org_1");
-    expect(r.status).toBe("broken");
-    expect(r.headline).toContain("isn't registered with Meta");
-    expect(r.metaCodes).toContain("133010");
+    expect(r.status).toBe("ok");
+    expect(r.headline).toBeNull();
   });
 });
 

@@ -36,13 +36,17 @@ const LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
 /**
  * Meta codes that are per-message problems, not account signals. An
  * unapproved template (132000) or a 24-hour window boundary
- * (131030/131026/131042) should never trigger an account banner. 133010 is not
- * here: it means the business number itself is not registered.
+ * (131030/131026/131042) should never trigger an account banner.
  */
 const NON_RENEWAL_CODES = new Set(["132000", "131030", "131026", "131042"]);
 
-/** Meta's "Account not registered": the business number is not registered for the Cloud API. */
-export const NUMBER_NOT_REGISTERED_CODE = "133010";
+/**
+ * Meta's "Account not registered": the business number is not registered for
+ * the Cloud API. The owner registers the number with WhatsApp directly, so
+ * these failures are left out of the banner; the outbox still lists them and
+ * retries them once the number is registered.
+ */
+const NUMBER_NOT_REGISTERED = "API_ERROR_133010";
 
 function renewalHint(
   metaCodes: string[],
@@ -55,13 +59,6 @@ function renewalHint(
 
   const has = (...codes: string[]) => codes.some((c) => metaCodes.includes(c));
 
-  if (has(NUMBER_NOT_REGISTERED_CODE) || /account not registered/.test(text)) {
-    return {
-      headline: "Your WhatsApp number isn't registered with Meta, so nothing is being sent",
-      detail:
-        "Meta answers every send with \"Account not registered\" (133010). This is about the business number, not your clients. It usually happens after the number was opened in the WhatsApp Business app on a phone, or its registration was removed. Register it again below with the number's 6-digit two-step PIN, then send a test.",
-    };
-  }
   if (has("190") || mentionsToken) {
     return {
       headline: "WhatsApp access token has expired or been revoked",
@@ -130,7 +127,9 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
     })
     .catch(() => []);
 
-  const failed = recent.filter((r) => r.status === "FAILED" || r.status === "DEAD");
+  const failed = recent.filter(
+    (r) => (r.status === "FAILED" || r.status === "DEAD") && r.lastErrorCode !== NUMBER_NOT_REGISTERED,
+  );
   const latestFailureAt = failed[0]?.lastAttemptAt ?? null;
   const sampleError = failed.find((r) => r.lastError)?.lastError ?? null;
   const metaCodes = [
