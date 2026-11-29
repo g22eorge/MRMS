@@ -1,4 +1,4 @@
-import { MenuActionButton, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
+import { MenuActionButton, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 
 type DocumentShareMenuSectionProps = {
   hiddenFieldName: string;
@@ -9,8 +9,8 @@ type DocumentShareMenuSectionProps = {
   emailAction: (formData: FormData) => void | Promise<void>;
   whatsAppLabel?: string;
   emailLabel?: string;
-  waLinkHref?: string | null;
-  waLinkLabel?: string;
+  /** The document's PDF, shared as a file from this device. */
+  pdfHref?: string | null;
 };
 
 export function DocumentShareMenuSection({
@@ -22,8 +22,7 @@ export function DocumentShareMenuSection({
   emailAction,
   whatsAppLabel = "Send via WhatsApp",
   emailLabel = "Email document",
-  waLinkHref,
-  waLinkLabel = "Open WhatsApp Link",
+  pdfHref,
 }: DocumentShareMenuSectionProps) {
   return (
     <>
@@ -50,11 +49,7 @@ export function DocumentShareMenuSection({
           Email unavailable
         </span>
       )}
-      {waLinkHref ? (
-        <MenuActionLink href={waLinkHref} external icon="whatsapp" tone="success">
-          {waLinkLabel}
-        </MenuActionLink>
-      ) : null}
+      {pdfHref ? <MenuSharePdfButton href={pdfHref} /> : null}
     </>
   );
 }

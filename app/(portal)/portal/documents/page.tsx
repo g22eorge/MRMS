@@ -2,6 +2,7 @@ import { requirePortalSession } from "@/lib/portal-auth";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 
@@ -28,6 +29,7 @@ export default async function PortalDocumentsPage() {
       invoice: {
         select: {
           id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, status: true, issuedAt: true,
+          exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
           payments: {
             where: { ...INCOMING_PAYMENT },
             orderBy: { receivedAt: "desc" },
@@ -83,6 +85,11 @@ export default async function PortalDocumentsPage() {
             <span className="text-[var(--ink-muted)]">
               Billed <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(statement.totals.billed, statement.currency)}</span>
             </span>
+            {statement.totals.credited ? (
+              <span className="text-[var(--ink-muted)]">
+                Credited <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(statement.totals.credited, statement.currency)}</span>
+              </span>
+            ) : null}
             <span className="text-[var(--ink-muted)]">
               Paid <span className="font-semibold tabular-nums text-emerald-600">{formatMoney(statement.totals.paid, statement.currency)}</span>
             </span>
@@ -127,7 +134,7 @@ export default async function PortalDocumentsPage() {
           <p className={emptyClass}>No invoices yet.</p>
         ) : (
           invoices.map((inv) => {
-            const outstanding = Math.max(0, inv.totalAmount - inv.paidAmount);
+            const outstanding = documentOwed(inv, org.baseCurrency).doc.owed;
             return (
               <div key={inv.id} className={rowClass}>
                 <div className="min-w-0">

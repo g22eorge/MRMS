@@ -1,9 +1,10 @@
 import type { PaymentMethod } from "@prisma/client";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { getCurrentUserRole } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { toBaseAmount } from "@/lib/currency";
+import { roundMoney, toBaseAmount } from "@/lib/currency";
 import { findRecentDuplicate } from "@/lib/dedup";
 
 const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
 
   const invoice = await db.invoice.findFirst({
     where: { id: invoiceId, orgId: orgId },
-    select: { totalAmount: true, paidAmount: true, status: true, currency: true },
+    select: { totalAmount: true, paidAmount: true, status: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
   });
   if (!invoice || invoice.status === "VOID") {
     return new Response("Invoice not found", { status: 404 });
@@ -60,12 +61,13 @@ export async function POST(request: Request) {
   }
 
   const baseAmount = toBaseAmount({ amount, currency: invCurrency, baseCurrency, exchangeRateToBase });
-  const baseTotal = toBaseAmount({ amount: invoice.totalAmount, currency: invCurrency, baseCurrency, exchangeRateToBase });
   // invoice.paidAmount is already stored in base currency (syncInvoicePaymentState),
   // so it must NOT be re-converted — doing so inflated it on foreign invoices and
-  // wrongly rejected the second payment as an overpayment.
-  const basePaid = invoice.paidAmount ?? 0;
-  if (baseAmount > baseTotal - basePaid) {
+  // wrongly rejected the second payment as an overpayment. Credit notes reduce
+  // what is owed too (lib/commercial/amount-owed). The rate typed for this
+  // payment converts the total when the invoice carries none of its own.
+  const baseOwed = documentOwed(invoice, baseCurrency, exchangeRateToBase).base.owed;
+  if (roundMoney(baseAmount, baseCurrency) > baseOwed) {
     return new Response("Overpayment", { status: 400 });
   }
 

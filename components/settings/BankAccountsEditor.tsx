@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import type { BankAccount } from "@/lib/branding-accounts";
 
-const EMPTY: BankAccount = { bankName: "", branch: "", accountName: "", accountNumber: "" };
+const EMPTY: BankAccount = { bankName: "", branch: "", accountName: "", accountNumber: "", swiftCode: "" };
 
 const inputClass =
   "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14";
@@ -46,6 +46,7 @@ export function BankAccountsEditor({ initial }: { initial: BankAccount[] }) {
             <input className={inputClass} placeholder="Branch (e.g. Bugolobi)" value={acc.branch} onChange={(e) => update(i, "branch", e.target.value)} />
             <input className={inputClass} placeholder="Account name" value={acc.accountName} onChange={(e) => update(i, "accountName", e.target.value)} />
             <input className={inputClass} placeholder="Account number" value={acc.accountNumber} onChange={(e) => update(i, "accountNumber", e.target.value)} />
+            <input className={inputClass} placeholder="SWIFT code (optional, for payments from abroad)" value={acc.swiftCode ?? ""} onChange={(e) => update(i, "swiftCode", e.target.value)} />
           </div>
         </div>
       ))}

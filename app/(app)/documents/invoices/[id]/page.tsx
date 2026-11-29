@@ -1,6 +1,7 @@
 import { prisma, toClientSafe } from "@/lib/prisma";
 import type { InvoiceType } from "@prisma/client";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
+import { documentOwed } from "@/lib/commercial/amount-owed";
 import { getCurrentUserRole } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -75,6 +76,7 @@ export default async function InvoiceDetailPage({
       invoiceType: true,
       status: true,
       currency: true,
+      exchangeRateToBase: true,
       totalAmount: true,
       paidAmount: true,
       issuedAt: true,
@@ -120,7 +122,7 @@ export default async function InvoiceDetailPage({
       // out against it, but neither was readable from the invoice itself — the
       // POS sale page shows both and this one showed nothing.
       creditNotes: {
-        select: { id: true, creditNoteNumber: true, totalAmount: true, issuedAt: true, reason: true },
+        select: { id: true, creditNoteNumber: true, totalAmount: true, currency: true, exchangeRateToBase: true, issuedAt: true, reason: true },
         orderBy: { issuedAt: "desc" },
       },
       refunds: {
@@ -172,7 +174,14 @@ export default async function InvoiceDetailPage({
   const taxTotal = invoice.lines.reduce((s, l) => s + (l.taxAmount ?? 0), 0);
   const total = invoice.lines.length ? subtotal + taxTotal : (invoice.totalAmount || 0);
   const paidAmount = invoice.paidAmount ?? 0;
-  const balance = total - paidAmount;
+  // total - credited - net paid (lib/commercial/amount-owed): a credit note
+  // reduces what is owed, it is not a payment and paidAmount never sees it.
+  const owed = documentOwed(
+    { totalAmount: total, paidAmount, currency: invoice.currency, exchangeRateToBase: invoice.exchangeRateToBase, creditNotes: invoice.creditNotes },
+    baseCurrency,
+  );
+  const credited = owed.credited;
+  const balance = owed.doc.balance;
   const isVoid = invoice.status === "VOID";
   const isPaid = invoice.status === "PAID" || (total > 0 && balance <= 0);
   const isOverdue = !isPaid && !isVoid && !!invoice.dueDate && new Date(invoice.dueDate) < new Date();
@@ -316,6 +325,17 @@ export default async function InvoiceDetailPage({
           </form>
         )
       )}
+      {/* The invoice listed its credit notes but could not start one; that
+          meant going to Credit Notes and finding this invoice again. Same
+          roles as the Credit Notes screen. */}
+      {!isVoid && invoice.status !== "DRAFT" && ["ADMIN", "OPS", "MANAGER"].includes(user.role) && (
+        <Link
+          href={`/documents/credit-notes?source=invoice:${invoice.id}`}
+          className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium"
+        >
+          Issue credit note
+        </Link>
+      )}
     </>
   );
 
@@ -356,11 +376,15 @@ export default async function InvoiceDetailPage({
     { label: "Due", value: invoice.dueDate ? formatEATDate(invoice.dueDate) : "—" },
     { label: "Type", value: invoice.invoiceType ?? "—" },
     { label: "Total", value: formatMoney(total, currency) },
+    ...(credited > 0 ? [{ label: "Credited", value: `−${formatMoney(credited, currency)}` }] : []),
     ...(paidAmount > 0 ? [{ label: "Paid", value: formatMoney(paidAmount, currency) }] : []),
+    ...(owed.doc.inFavour > 0 ? [{ label: "Credit remaining", value: formatMoney(owed.doc.inFavour, currency) }] : []),
   ];
 
   const headline: { label: string; value: string; tone: "ink" | "good" | "warn" | "crit" } = isPaid
-    ? { label: "Paid in full", value: formatMoney(total, currency), tone: "good" }
+    ? credited > 0
+      ? { label: "Settled", value: formatMoney(Math.max(0, balance), currency), tone: "good" }
+      : { label: "Paid in full", value: formatMoney(total, currency), tone: "good" }
     : { label: "Balance due", value: formatMoney(balance, currency), tone: isOverdue ? "crit" : "warn" };
 
   return (

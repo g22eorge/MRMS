@@ -5,6 +5,7 @@
  * before setting it as default. Uses realistic dummy data — no real job or
  * client data is exposed.
  */
+import { invoiceTerms, quotationTerms } from "@/lib/quote-terms";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
@@ -215,13 +216,16 @@ export async function GET(req: NextRequest) {
       signatureClientLabel:  branding.signatureClientLabel  || SAMPLE.signatureClientLabel,
     };
 
+    // The preview shows the terms each document really prints, not the raw
+    // Branding text, so what an owner checks here is what customers get.
+    const termsCtx = { companyName: company.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays };
     if (kind === "INVOICE") {
       const Comp = InvoiceTemplateComponent(key);
-      element = createElement(Comp as never, sharedRepairProps);
+      element = createElement(Comp as never, { ...sharedRepairProps, termsText: invoiceTerms(branding.termsText, "REPAIR", termsCtx) });
       filename = `preview-invoice-${key}.pdf`;
     } else if (kind === "QUOTATION") {
       const Comp = QuotationTemplateComponent(key);
-      element = createElement(Comp as never, sharedRepairProps);
+      element = createElement(Comp as never, { ...sharedRepairProps, termsText: quotationTerms(branding.termsText, "REPAIR", termsCtx) });
       filename = `preview-quotation-${key}.pdf`;
     } else if (kind === "JOB_CARD") {
       const Comp = JobCardTemplateComponent(key);

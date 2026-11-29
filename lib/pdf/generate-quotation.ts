@@ -164,7 +164,7 @@ export async function generateQuotationBuffer(
     notes: compactListText(job.clientConversationNote, 180),
     status: prettyEnum(job.status),
     currency,
-    termsText: quotationTerms(branding.termsText, "REPAIR"),
+    termsText: quotationTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays }),
     paymentTerms: branding.termsText ? `Net ${branding.quoteValidityDays} days` : "Due on receipt",
     dueDate: formatEATDocDate(dueDate),
     promo: defaultQuotationPromo(branding.companyName),

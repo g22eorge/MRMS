@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { requestPdf } from "@/components/shared/PdfLinkHandler";
+
 import { useInvoicePreview } from "./InvoicePreviewProvider";
 
 /**
@@ -21,44 +23,14 @@ export function InvoicePreviewDrawer() {
   if (!previewInvoiceId || typeof document === "undefined") return null;
   const pdfUrl = `/api/invoices/${previewInvoiceId}/pdf?inline=1`;
 
-  async function handleDownload() {
-    try {
-      const res = await fetch(pdfUrl);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `invoice-${previewInvoiceId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch {
-      // Fall back to opening the PDF directly so the user can still save it.
-      window.open(pdfUrl, "_blank");
-    }
+  // Both go through the shared PDF handler: fetched with this session and
+  // handed over as a file, which works from an iPhone home screen too.
+  function handleDownload() {
+    requestPdf(pdfUrl);
   }
 
-  async function handleShare() {
-    const shareData = {
-      title: `Invoice #${previewInvoiceId}`,
-      text: "View this invoice PDF",
-      url: pdfUrl,
-    };
-    if (typeof navigator !== "undefined" && (navigator as any).share) {
-      try {
-        await (navigator as any).share(shareData);
-        return;
-      } catch {
-        // User cancelled or share failed — fall through to copy fallback.
-      }
-    }
-    // Fallback: copy link to clipboard.
-    try {
-      await navigator.clipboard.writeText(pdfUrl);
-    } catch {
-      window.open(pdfUrl, "_blank");
-    }
+  function handleShare() {
+    requestPdf(pdfUrl, { share: true });
   }
 
   // Portaled to document.body: <main> carries `fade-in`, an animation with

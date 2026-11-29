@@ -1,5 +1,6 @@
 
 
+import { sumCreditedBase } from "@/lib/commercial/amount-owed";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
 
@@ -17,6 +18,23 @@ export type SalePaymentSyncResult = {
   isPaid: boolean;
   totalAmount: number;
 };
+
+/**
+ * Credit notes on one document, in base currency. A document is settled when
+ * net paid plus credited covers the total: a sale paid in full, half returned
+ * and the half refunded has paidAmount at half its total and owes nothing.
+ * Without the credit side it read as half unpaid -- see lib/commercial/amount-owed.
+ */
+async function creditedOnDocument(
+  tx: Tx,
+  params: { orgId: string; where: { invoiceId: string } | { saleId: string }; baseCurrency: string; fallbackRate: number },
+): Promise<number> {
+  const rows = await tx.creditNote.findMany({
+    where: { orgId: params.orgId, ...params.where },
+    select: { totalAmount: true, currency: true, exchangeRateToBase: true },
+  });
+  return sumCreditedBase(rows, params.baseCurrency, params.fallbackRate);
+}
 
 /**
  * Convert a document total (held in its own currency) to org base currency, so
@@ -160,7 +178,17 @@ export async function syncInvoicePaymentState(
     docRate: invoice.exchangeRateToBase,
     rateFrom: { invoiceId: params.invoiceId },
   });
-  const isPaid = totalBase > 0 && paidAmount >= totalBase;
+  const creditedBase = await creditedOnDocument(tx, {
+    orgId: params.orgId,
+    where: { invoiceId: params.invoiceId },
+    baseCurrency: params.baseCurrency,
+    fallbackRate: invoice.totalAmount > 0 ? totalBase / invoice.totalAmount : 1,
+  });
+  // Settled once nothing is left to collect. A fully credited invoice therefore
+  // reads PAID: InvoiceStatus has no CREDITED state, and every receivables,
+  // overdue and reminder query keys off ISSUED, which is the state that has to
+  // stop applying.
+  const isPaid = totalBase > 0 && roundMoney(paidAmount + creditedBase, params.baseCurrency) >= totalBase;
   const paidAt = isPaid ? new Date() : null;
   const status = invoice.totalAmount <= 0 ? "PAID" : isPaid ? "PAID" : "ISSUED";
 
@@ -237,7 +265,7 @@ export async function syncSalePaymentState(
 ): Promise<SalePaymentSyncResult> {
   const sale = await tx.sale.findFirst({
     where: { id: params.saleId, orgId: params.orgId },
-    select: { totalAmount: true, currency: true, status: true },
+    select: { totalAmount: true, currency: true, exchangeRateToBase: true, status: true },
   });
 
   if (!sale) {
@@ -258,9 +286,16 @@ export async function syncSalePaymentState(
     amount: sale.totalAmount,
     docCurrency: sale.currency,
     baseCurrency,
+    docRate: sale.exchangeRateToBase,
     rateFrom: { saleId: params.saleId },
   });
-  const isPaid = totalBase > 0 && paidAmount >= totalBase;
+  const creditedBase = await creditedOnDocument(tx, {
+    orgId: params.orgId,
+    where: { saleId: params.saleId },
+    baseCurrency,
+    fallbackRate: sale.totalAmount > 0 ? totalBase / sale.totalAmount : 1,
+  });
+  const isPaid = totalBase > 0 && roundMoney(paidAmount + creditedBase, baseCurrency) >= totalBase;
 
   // M10: reflect returns on the sale. Fully-returned → RETURNED; partially
   // returned → PARTIALLY_RETURNED; otherwise the normal paid/open state.

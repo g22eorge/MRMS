@@ -1,3 +1,4 @@
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -8,6 +9,12 @@ import { prisma } from "@/lib/prisma";
  * balance, plus a running balance and headline totals. Uses each document's
  * own paidAmount (kept accurate by the payment-sync + refund-netting fixes),
  * so it reconciles with the ledger without re-deriving payments.
+ *
+ * Credit notes are a column of their own. paidAmount is net of refunds and
+ * totalAmount never shrinks on a return, so billed - paid alone read a sale
+ * paid, half returned and the half refunded as owing the refund. A line's
+ * balance is billed - credited - paid; a negative balance is credit in the
+ * customer's favour.
  */
 
 export type StatementLine = {
@@ -16,14 +23,16 @@ export type StatementLine = {
   date: Date;
   status: string;
   billed: number;
+  /** Credit notes against this document (returns, allowances). */
+  credited: number;
   paid: number;
-  balance: number; // billed - paid for this document
+  balance: number; // billed - credited - paid for this document
   running: number; // cumulative outstanding up to and including this line
 };
 
 export type Statement = {
   lines: StatementLine[];
-  totals: { billed: number; paid: number; outstanding: number };
+  totals: { billed: number; credited: number; paid: number; outstanding: number };
   currency: string;
 };
 
@@ -73,11 +82,17 @@ export async function getClientStatement(orgId: string, clientId: string, curren
   const [invoices, sales] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId, clientId, status: { not: "VOID" } },
-      select: { id: true, invoiceNumber: true, issuedAt: true, status: true, totalAmount: true, paidAmount: true, currency: true },
+      select: {
+        id: true, invoiceNumber: true, issuedAt: true, status: true, totalAmount: true, paidAmount: true,
+        currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+      },
     }),
     prisma.sale.findMany({
       where: { orgId, clientId, status: { not: "VOID" } },
-      select: { id: true, saleNumber: true, createdAt: true, status: true, totalAmount: true, paidAmount: true, currency: true },
+      select: {
+        id: true, saleNumber: true, createdAt: true, status: true, totalAmount: true, paidAmount: true,
+        currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+      },
     }),
   ]);
 
@@ -87,36 +102,24 @@ export async function getClientStatement(orgId: string, clientId: string, curren
     ...invoices.map((i) => ({ key: "invoiceId" as const, id: i.id, currency: i.currency })),
     ...sales.map((s) => ({ key: "saleId" as const, id: s.id, currency: s.currency })),
   ]);
-  const toBase = (amount: number, docCurrency: string, id: string) =>
-    !docCurrency || docCurrency === currency ? amount : amount * (rates.get(id) ?? 1);
+  // Billed, credited and paid all in base (the statement's currency). The
+  // document's own rate wins; the payment-derived one is for legacy rows.
+  const line = (
+    doc: { id: string; status: string; totalAmount: number; paidAmount: number; currency: string; exchangeRateToBase: number | null; creditNotes: Array<{ totalAmount: number; currency: string; exchangeRateToBase: number | null }> },
+    type: string,
+    number: string,
+    date: Date,
+  ): Omit<StatementLine, "running"> => {
+    const owed = documentOwed(doc, currency, rates.get(doc.id));
+    const billed = round2(owed.totalBase);
+    const credited = round2(owed.creditedBase);
+    const paid = round2(doc.paidAmount);
+    return { type, number, date, status: doc.status, billed, credited, paid, balance: round2(billed - credited - paid) };
+  };
 
   const raw: Omit<StatementLine, "running">[] = [
-    ...invoices.map((i) => {
-      const billed = round2(toBase(i.totalAmount, i.currency, i.id));
-      const paid = round2(i.paidAmount);
-      return {
-        type: "Invoice",
-        number: i.invoiceNumber,
-        date: i.issuedAt,
-        status: i.status,
-        billed,
-        paid,
-        balance: round2(billed - paid),
-      };
-    }),
-    ...sales.map((s) => {
-      const billed = round2(toBase(s.totalAmount, s.currency, s.id));
-      const paid = round2(s.paidAmount);
-      return {
-        type: "Sale",
-        number: s.saleNumber,
-        date: s.createdAt,
-        status: s.status,
-        billed,
-        paid,
-        balance: round2(billed - paid),
-      };
-    }),
+    ...invoices.map((i) => line(i, "Invoice", i.invoiceNumber, i.issuedAt)),
+    ...sales.map((s) => line(s, "Sale", s.saleNumber, s.createdAt)),
   ].sort((a, b) => a.date.getTime() - b.date.getTime());
 
   return finalize(raw, currency);
@@ -136,6 +139,7 @@ export async function getSupplierStatement(orgId: string, supplierId: string, cu
       date: b.issuedAt,
       status: b.status,
       billed: round2(b.totalAmount),
+      credited: 0,
       paid: round2(b.paidAmount),
       balance: round2(b.totalAmount - b.paidAmount),
     }))
@@ -151,6 +155,7 @@ function finalize(raw: Omit<StatementLine, "running">[], currency: string): Stat
     return { ...l, running };
   });
   const billed = round2(lines.reduce((s, l) => s + l.billed, 0));
+  const credited = round2(lines.reduce((s, l) => s + l.credited, 0));
   const paid = round2(lines.reduce((s, l) => s + l.paid, 0));
-  return { lines, totals: { billed, paid, outstanding: round2(billed - paid) }, currency };
+  return { lines, totals: { billed, credited, paid, outstanding: round2(billed - credited - paid) }, currency };
 }

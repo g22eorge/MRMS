@@ -250,12 +250,18 @@ export async function loadOverdueInvoiceTotals(params: {
   baseCurrency: string;
   now: Date;
 }): Promise<{ total: number; count: number }> {
+  // Owed is total - credited - net paid: credit notes are rows of their own and
+  // never reduce totalAmount (lib/commercial/amount-owed).
   const rows = await prisma.$queryRaw<MoneyGroupRow[]>`
-    SELECT currency, "exchangeRateToBase" AS rate,
-      SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END) AS balance, COUNT(*) AS n
-    FROM "Invoice"
-    WHERE "orgId" = ${params.orgId} AND "status" = 'ISSUED' AND "dueDate" < ${params.now}
-    GROUP BY currency, "exchangeRateToBase"`;
+    SELECT currency, rate, SUM(GREATEST(bal, 0)) AS balance, COUNT(*) AS n
+    FROM (
+      SELECT i.currency, i."exchangeRateToBase" AS rate,
+        i."totalAmount" - i."paidAmount"
+          - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
+      FROM "Invoice" i
+      WHERE i."orgId" = ${params.orgId} AND i."status" = 'ISSUED' AND i."dueDate" < ${params.now}
+    ) t
+    GROUP BY currency, rate`;
   return {
     total: toBaseGroups(rows, params.baseCurrency),
     count: rows.reduce((s, r) => s + Number(r.n ?? 0), 0),
@@ -324,15 +330,26 @@ export async function loadReceivablesTotal(orgId: string) {
   // Aggregate outstanding balance + open count in the DB instead of loading every
   // non-void invoice/sale into JS on every dashboard render (this is a hot path).
   type Row = { balance: number | null; cnt: number | bigint | null };
+  // Owed is total - credited - net paid. paidAmount is net of refunds and
+  // totalAmount never shrinks on a return, so leaving the credit notes out read
+  // every returned-and-refunded sale as owing the refund (lib/commercial/amount-owed).
   const [invRows, saleRows] = await Promise.all([
     prisma.$queryRaw<Row[]>`
-      SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS balance,
-             COUNT(CASE WHEN "totalAmount" > "paidAmount" THEN 1 END) AS cnt
-      FROM "Invoice" WHERE "orgId" = ${orgId} AND "status" != 'VOID'`,
+      SELECT COALESCE(SUM(CASE WHEN bal > 0 THEN bal ELSE 0 END), 0) AS balance,
+             COUNT(CASE WHEN bal > 0 THEN 1 END) AS cnt
+      FROM (
+        SELECT i."totalAmount" - i."paidAmount"
+          - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
+        FROM "Invoice" i WHERE i."orgId" = ${orgId} AND i."status" != 'VOID'
+      ) t`,
     prisma.$queryRaw<Row[]>`
-      SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS balance,
-             COUNT(CASE WHEN "totalAmount" > "paidAmount" THEN 1 END) AS cnt
-      FROM "Sale" WHERE "orgId" = ${orgId} AND "status" != 'VOID'`,
+      SELECT COALESCE(SUM(CASE WHEN bal > 0 THEN bal ELSE 0 END), 0) AS balance,
+             COUNT(CASE WHEN bal > 0 THEN 1 END) AS cnt
+      FROM (
+        SELECT s."totalAmount" - s."paidAmount"
+          - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."saleId" = s.id), 0) AS bal
+        FROM "Sale" s WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
+      ) t`,
   ]);
 
   const invoiceBalance = Number(invRows[0]?.balance ?? 0);

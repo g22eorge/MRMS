@@ -83,7 +83,6 @@ export function EagleInfoQuotationAdapter(props: Props) {
   const notesArr = [
     props.customerIssue !== "N/A" ? `Issue reported: ${props.customerIssue}` : null,
     props.notes && props.notes !== "N/A" ? props.notes : null,
-    props.footerText && props.footerText.trim() ? props.footerText : null,
   ].filter(Boolean);
 
   return (
@@ -95,12 +94,14 @@ export function EagleInfoQuotationAdapter(props: Props) {
       companyWebsite={props.companyWebsite || null}
       companyTaxId={props.companyTaxId || null}
       companyLogoUrl={props.companyLogoUrl || null}
-      docTitle="Estimate"
+      docTitle="Quotation"
       docNumber={props.quotationNumber}
       docDate={props.dateIssued}
-      primaryDateLabel="Quote Date:"
-      terms={`Valid until ${props.validUntil}`}
-      dueDate={props.estimatedDuration ? `ETA: ${props.estimatedDuration}` : null}
+      primaryDateLabel="Quotation Date:"
+      termsLabel="Valid Until:"
+      terms={props.validUntil}
+      dueDateLabel="Estimated Time:"
+      dueDate={props.estimatedDuration || null}
       clientName={props.clientOrganization || props.clientName}
       clientAttn={props.clientOrganization ? props.clientName : null}
       clientEmail={props.clientEmail || null}
@@ -114,9 +115,14 @@ export function EagleInfoQuotationAdapter(props: Props) {
       totalLabel="Total"
       totalAmount={props.totalAmountPayable}
       amountInWords={props.amountWords || null}
-      paymentMade="UGX 0"
+      // A quotation has no payment yet and nothing owed: it ends on its total.
+      headlineLabel="Quotation Total"
+      headlineAmount={props.totalAmountPayable}
+      paymentMade={null}
       balanceDue={props.totalAmountPayable}
-      notes={notesArr.join("\n\n") || "Looking forward to your business."}
+      showBalance={false}
+      notes={notesArr.join("\n\n") || null}
+      closingNote={props.footerText?.trim() || "Looking forward to your business."}
       paymentTo={props.paymentInstructions || null}
       termsText={props.termsText || "Payment is due by the agreed date."}
     />

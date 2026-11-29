@@ -25,6 +25,7 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { refundableCeiling } from "@/lib/commercial/refundable";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextDocumentNumber, createReceiptForPayment } from "@/lib/commercial/document-workflow";
@@ -138,6 +139,7 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     billingMode: "CASH" | "INVOICE";
     invoiceNumber: string | null;
     invoicedAt: Date | null;
+    exchangeRateToBase: number | null;
     currency: string | null;
     subtotal: number;
     discountAmount: number;
@@ -159,6 +161,7 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     id: string;
     creditNoteNumber: string;
     currency: string;
+    exchangeRateToBase: number | null;
     totalAmount: number;
     issuedAt: Date;
     reason: string | null;
@@ -189,6 +192,7 @@ export default async function SalePage({ params, searchParams }: { params: Promi
       invoiceNumber: true,
       invoicedAt: true,
       currency: true,
+      exchangeRateToBase: true,
       subtotal: true,
       discountAmount: true,
       vatAmount: true,
@@ -229,6 +233,7 @@ export default async function SalePage({ params, searchParams }: { params: Promi
         id: true,
         creditNoteNumber: true,
         currency: true,
+        exchangeRateToBase: true,
         totalAmount: true,
         issuedAt: true,
         reason: true,
@@ -645,14 +650,19 @@ export default async function SalePage({ params, searchParams }: { params: Promi
       // write time, not page-load time.
       const liveSale = await tx.sale.findFirst({
         where: { id: saleId, orgId },
-        select: { id: true, status: true, totalAmount: true, paidAmount: true },
+        select: {
+          id: true, status: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
+          creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+        },
       });
       if (!liveSale || liveSale.status === "VOID") posReject(saleId, "This sale is void — no payment can be recorded.");
       const lineCount = await tx.saleItem.count({ where: { saleId } });
       if (lineCount === 0 || !(liveSale.totalAmount > 0)) {
         posReject(saleId, "Add items to the sale before taking payment.");
       }
-      const balanceDue = Math.max(0, liveSale.totalAmount - liveSale.paidAmount);
+      // After credit notes: a sale paid, part returned and refunded owes nothing,
+      // though paidAmount (net of the refund) is below totalAmount.
+      const balanceDue = documentOwed(liveSale, org.baseCurrency).doc.owed;
       const roundedAmount = roundMoney(amount, saleCurrency);
       if (roundedAmount <= 0) posReject(saleId, "Enter a valid payment amount.");
       // No change handling exists at the till: refuse anything over the
@@ -961,7 +971,9 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     if (amount > refundable) {
       posReject(
         saleId,
-        ceiling.limitedByCash
+        ceiling.limitedByBalance
+          ? `Only ${formatMoney(refundable, cnCurrency)} can be refunded: the rest of the credit is settling what is still owed on this sale.`
+          : ceiling.limitedByCash
           ? `Only ${formatMoney(refundable, cnCurrency)} has been paid on this sale, so that is the most that can be refunded.`
           : `Refund exceeds the refundable amount (${formatMoney(refundable, cnCurrency)}).`,
       );
@@ -1069,7 +1081,8 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     revalidatePath("/dashboard");
   }
 
-  const balance = Math.max(0, sale.totalAmount - sale.paidAmount);
+  const owed = documentOwed({ ...sale, creditNotes }, org.baseCurrency);
+  const balance = owed.doc.owed;
   const canDeleteSale = user.role === "ADMIN" && sale.status === "OPEN" && !sale.invoicedAt && sale._count.payments === 0 && sale._count.creditNotes === 0 && sale._count.refunds === 0;
 
   const isOpen = sale.status === "OPEN";
@@ -1564,8 +1577,9 @@ export default async function SalePage({ params, searchParams }: { params: Promi
             ...(sale.discountAmount > 0 ? [{ label: "Discount", value: `−${formatMoney(sale.discountAmount, saleCurrency)}` }] : []),
             { label: sale.taxApplicable ? "VAT" : "VAT (off)", value: sale.vatAmount > 0 ? formatMoney(sale.vatAmount, saleCurrency) : "—" },
             { label: "Total", value: formatMoney(sale.totalAmount, saleCurrency) },
-            { label: "Paid", value: formatMoney(sale.paidAmount, saleCurrency) },
-            { label: "Balance", value: balance > 0 ? formatMoney(balance, saleCurrency) : "Cleared" },
+            ...(owed.credited > 0 ? [{ label: "Credited", value: `−${formatMoney(owed.credited, saleCurrency)}` }] : []),
+            { label: refundedTotal > 0 ? "Paid (net of refunds)" : "Paid", value: formatMoney(owed.netPaid, saleCurrency) },
+            { label: "Balance", value: balance > 0 ? formatMoney(balance, saleCurrency) : owed.doc.inFavour > 0 ? `${formatMoney(owed.doc.inFavour, saleCurrency)} credit` : "Cleared" },
             ...(refundedTotal > 0 ? [{ label: "Refunded", value: formatMoney(refundedTotal, saleCurrency) }] : []),
             { label: "Items", value: sale.items.length },
             { label: "Branch", value: sale.branch?.name ?? "No branch" },

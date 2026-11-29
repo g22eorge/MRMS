@@ -59,11 +59,36 @@ export function formatEATDateTime(value: Date | string) {
 }
 
 /** Short document date: "12 Jan 25" — used in PDF headers. */
+const DOC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function eatParts(value: Date): Record<string, string> {
+  return Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: EAT_TIMEZONE, day: "2-digit", month: "numeric", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(value).map((p) => [p.type, p.value]),
+  );
+}
+
+/**
+ * The one date format printed on documents: "05 Sep 2026".
+ *
+ * Documents printed four ways ("01 Nov 26", "19 Sept 2026", "22/11/2026,
+ * 07:38:07"), sometimes on the same page. Months come from a fixed list, not
+ * the locale, because British English on the server spells September "Sept".
+ * The year is in full: "05 Sep 26" reads as a day of the month on a receipt.
+ */
 export function formatEATDocDate(value: Date): string {
-  return value.toLocaleDateString(EAT_LOCALE, {
-    day: "2-digit", month: "short", year: "2-digit",
-    timeZone: EAT_TIMEZONE,
-  });
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return "";
+  const p = eatParts(value);
+  return `${p.day} ${DOC_MONTHS[Number(p.month) - 1]} ${p.year}`;
+}
+
+/** Date and time on a receipt: "05 Sep 2026, 14:07". */
+export function formatEATDocDateTime(value: Date): string {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return "";
+  const p = eatParts(value);
+  return `${p.day} ${DOC_MONTHS[Number(p.month) - 1]} ${p.year}, ${p.hour}:${p.minute}`;
 }
 
 export function formatEATMonthLabel(year: number, month: number) {

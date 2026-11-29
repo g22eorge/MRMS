@@ -588,6 +588,8 @@ type Props = {
     timelineNote?: string | null;
     assignedTo?: { id: string; name: string; role: Role } | null;
     client?: { fullName: string; phone: string; email: string | null; organization?: string | null } | null;
+    /** Credit notes on the job's invoice, in base currency. */
+    clientCredited?: number;
     clientPayments?: Array<{
       id: string;
       amount: number;
@@ -597,6 +599,8 @@ type Props = {
       note: string | null;
       receivedAt: Date;
       createdBy: { name: string } | null;
+      /** The receipt (or refund document) for this line. */
+      docHref?: string | null;
     }>;
     technicianPayouts?: Array<{
       id: string;
@@ -668,12 +672,14 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
   const router = useRouter();
-  const tabToSegment = (t: string): "work" | "money" | "history" =>
+  const tabToSegment = (t: string): "work" | "money" | "history" | "assessment" =>
     t === "financials" || t === "documents"
       ? "money"
       : t === "photos" || t === "messages"
         ? "history"
-        : "work";
+        : t === "assessment" && assessmentSlot
+          ? "assessment"
+          : "work";
   const [segment, setSegment] = useState<"work" | "money" | "history" | "assessment">(() =>
     initialTab ? tabToSegment(initialTab) : "work",
   );
@@ -814,17 +820,22 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const clientBillValue = typeof job.clientBill === "number" ? job.clientBill : 0;
   const clientPayments = job.clientPayments ?? [];
   const totalClientPaid = clientPayments.reduce((sum, payment) => sum + (payment.kind === "REFUND" ? -1 : 1) * payment.amount, 0);
-  const clientBalanceDue = clientBillValue - totalClientPaid;
+  // total - credited - net paid (lib/commercial/amount-owed): a returned and
+  // refunded item is neither owed nor paid.
+  const clientCredited = job.clientCredited ?? 0;
+  const clientBalanceDue = clientBillValue - clientCredited - totalClientPaid;
   const paymentStatus =
     clientBillValue <= 0
       ? "No bill set"
-      : totalClientPaid <= 0
-        ? "Unpaid"
-        : totalClientPaid < clientBillValue
-          ? "Partially paid"
-          : totalClientPaid === clientBillValue
-            ? "Paid"
-            : "Overpaid";
+      : clientCredited > 0 && clientBalanceDue <= 0
+        ? clientBalanceDue < 0 ? "Credit in client's favour" : "Settled (credited)"
+        : totalClientPaid <= 0
+          ? "Unpaid"
+          : clientBalanceDue > 0
+            ? "Partially paid"
+            : clientBalanceDue === 0
+              ? "Paid"
+              : "Overpaid";
   const technicianPayouts = job.technicianPayouts ?? [];
   const technicianCost = resolveTechCost(job.externalTechFee, job.externalTechBill);
   const technicianPaidFromHistory = technicianPayouts.reduce((sum, payout) => sum + payout.amount, 0);
@@ -1015,6 +1026,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       title: "Money",
       rows: [
         ["Client bill", formatBillAmount(clientBillValue)],
+        ...(clientCredited > 0 ? [["Credited", formatBillAmount(clientCredited)] as [string, string]] : []),
         ["Amount paid", formatBillAmount(totalClientPaid)],
         ["Balance due", formatBillAmount(clientBalanceDue)],
         ["Payment status", paymentStatus],
@@ -2259,6 +2271,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                           {(payment.reference || payment.note) ? (
                             <p className="text-[0.8125rem] text-[var(--ink-muted)]">{[payment.reference, payment.note].filter(Boolean).join(" · ")}</p>
                           ) : null}
+                          {payment.docHref ? (
+                            <a href={payment.docHref} target="_blank" rel="noreferrer" className="inline-block text-[0.8125rem] font-semibold text-[var(--accent)]">
+                              {payment.kind === "REFUND" ? "Refund PDF" : "Receipt PDF"}
+                            </a>
+                          ) : null}
                         </div>
                       );
                     });
@@ -2307,6 +2324,15 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                           { key: "reference", header: "Reference", cell: (payment) => payment.reference ?? "-" },
                           { key: "notes", header: "Notes", cell: (payment) => payment.note ?? "-" },
                           { key: "recordedBy", header: "Recorded by", cell: (payment) => payment.createdBy?.name ?? "-" },
+                          {
+                            key: "document",
+                            header: "Document",
+                            cell: (payment) => payment.docHref ? (
+                              <a href={payment.docHref} target="_blank" rel="noreferrer" className="font-semibold text-[var(--accent)] hover:underline">
+                                {payment.kind === "REFUND" ? "Refund" : "Receipt"}
+                              </a>
+                            ) : "-",
+                          },
                         ]}
                       />
                     );

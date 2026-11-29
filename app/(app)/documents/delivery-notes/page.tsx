@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { DocumentSourcePicker, type SourceGroup } from "@/components/documents/DocumentSourcePicker";
@@ -58,7 +59,6 @@ export default async function DeliveryNotesPage({
     redirect("/dashboard");
   }
   await requireModule(OrgModule.INVOICING);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   async function createDeliveryNoteAction(formData: FormData) {
     "use server";
@@ -355,7 +355,7 @@ export default async function DeliveryNotesPage({
       where: { orgId, status: { not: "VOID" } },
       orderBy: { issuedAt: "desc" },
       take: 80,
-      select: { id: true, invoiceNumber: true, totalAmount: true, currency: true, paidAmount: true, job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } }, client: { select: { fullName: true, phone: true, organization: true } } },
+      select: { id: true, invoiceNumber: true, totalAmount: true, currency: true, paidAmount: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } }, client: { select: { fullName: true, phone: true, organization: true } } },
     }),
     prisma.sale.findMany({
       where: { orgId, status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
@@ -377,7 +377,7 @@ export default async function DeliveryNotesPage({
         const who = clientDisplayName(invoice.client ?? invoice.job?.client, "No customer");
         const phone = invoice.client?.phone ?? invoice.job?.client?.phone ?? "";
         const currency = normalizeCurrency(invoice.currency, org.baseCurrency);
-        const outstanding = invoice.totalAmount - invoice.paidAmount;
+        const outstanding = documentOwed(invoice, org.baseCurrency).doc.owed;
         // Unpaid invoices belong in this list — goods go out on credit — but
         // whoever is releasing them should see the balance while choosing,
         // not discover it later.
@@ -559,10 +559,6 @@ export default async function DeliveryNotesPage({
         actions={(n) => {
           const recipientPhone = n.invoice?.job?.client.phone ?? n.invoice?.client?.phone ?? n.sale?.client?.phone ?? null;
           const recipientEmail = n.invoice?.job?.client.email ?? n.invoice?.client?.email ?? n.sale?.client?.email ?? null;
-          const deliveryUrl = `${appUrl}/api/delivery-notes/${n.id}`;
-          const sourceLabel = n.invoice?.invoiceNumber ?? n.sale?.invoiceNumber ?? n.sale?.saleNumber ?? n.deliveryNoteNumber;
-          const deliveryShareText = encodeURIComponent(`Your delivery note is ready.\n\n${n.deliveryNoteNumber} for ${sourceLabel}\nPDF: ${deliveryUrl}`);
-          const deliveryWaPhone = recipientPhone?.replace(/\D/g, "").replace(/^0/, "256");
           return (
             <>
               <Link href={n.invoice?.job ? `/jobs/${n.invoice.job.id}` : n.sale ? `/pos/${n.sale.id}` : "/documents/delivery-notes"} title="View source" className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
@@ -587,7 +583,7 @@ export default async function DeliveryNotesPage({
                   whatsAppAction={shareDeliveryNoteWhatsAppAction}
                   emailAction={shareDeliveryNoteEmailAction}
                   emailLabel="Email delivery note"
-                  waLinkHref={deliveryWaPhone ? `https://wa.me/${deliveryWaPhone}?text=${deliveryShareText}` : null}
+                  pdfHref={`/api/delivery-notes/${n.id}`}
                 />
                 <MenuSection label="Edit Delivery Note" />
                 <form action={updateDeliveryNoteAction} className="space-y-2 p-3">

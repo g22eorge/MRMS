@@ -19,6 +19,8 @@ const s = StyleSheet.create({
   colType: { width: 74 },
   colDoc:  { flex: 1, paddingRight: 10 },
   colAmt:  { width: 84, textAlign: "right" },
+  // Four amount columns when credit notes appear; keeps the document column readable.
+  colAmtNarrow: { width: 70, textAlign: "right" },
 
   totalsWrap: { marginTop: SP.sm, marginLeft: "auto", width: 250 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 5 },
@@ -40,6 +42,7 @@ export type StatementDocLine = {
   date: string;
   status: string;
   billed: string;
+  credited: string;
   paid: string;
   balance: string;
 };
@@ -61,14 +64,19 @@ type Props = {
   periodLabel: string;
   client: { name: string; organization?: string | null; phone?: string | null; email?: string | null; address?: string | null; accountNumber?: string | null };
   lines: StatementDocLine[];
-  totals: { billed: string; paid: string; outstanding: string };
+  /** `credited` is null when nothing on the account was credited: the column is then left out. */
+  totals: { billed: string; credited?: string | null; paid: string; outstanding: string };
+  /** "Balance Due", or "Credit Balance" when the account is in the customer's favour. */
+  balanceLabel?: string;
   /** Drives the red balance styling — never infer this from the formatted string. */
   isSettled: boolean;
 };
 
 export function StatementDocument({
-  branding, statementNumber, issuedAt, periodLabel, client, lines, totals, isSettled,
+  branding, statementNumber, issuedAt, periodLabel, client, lines, totals, isSettled, balanceLabel = "Balance Due",
 }: Props) {
+  const showCredited = Boolean(totals.credited);
+  const amt = showCredited ? s.colAmtNarrow : s.colAmt;
   const letterhead = companyLetterheadLines({
     companyAddress: [branding.companyAddressLine1, branding.companyAddressLine2].filter(Boolean).join("\n"),
     companyPhone: branding.companyContacts,
@@ -88,7 +96,7 @@ export function StatementDocument({
           <HouseDocHead
             docTitle="Statement"
             docNumber={statementNumber}
-            cardLabel="Balance Due"
+            cardLabel={balanceLabel}
             cardValue={totals.outstanding}
           />
         </View>
@@ -128,9 +136,10 @@ export function StatementDocument({
             <Text style={[house.th, s.colDate]}>Date</Text>
             <Text style={[house.th, s.colType]}>Type</Text>
             <Text style={[house.th, s.colDoc]}>Document</Text>
-            <Text style={[house.th, s.colAmt]}>Billed</Text>
-            <Text style={[house.th, s.colAmt]}>Paid</Text>
-            <Text style={[house.th, s.colAmt]}>Balance</Text>
+            <Text style={[house.th, amt]}>Billed</Text>
+            {showCredited ? <Text style={[house.th, amt]}>Credited</Text> : null}
+            <Text style={[house.th, amt]}>Paid</Text>
+            <Text style={[house.th, amt]}>Balance</Text>
           </View>
 
           {lines.map((line, i) => (
@@ -142,9 +151,10 @@ export function StatementDocument({
               <Text style={[house.cellMuted, s.colDate]}>{line.date}</Text>
               <Text style={[house.cellMuted, s.colType]}>{line.type}</Text>
               <Text style={[house.cell, s.colDoc]}>{line.number}</Text>
-              <Text style={[house.cell, s.colAmt]}>{line.billed}</Text>
-              <Text style={[house.cellMuted, s.colAmt]}>{line.paid}</Text>
-              <Text style={[house.cellStrong, s.colAmt]}>{line.balance}</Text>
+              <Text style={[house.cell, amt]}>{line.billed}</Text>
+              {showCredited ? <Text style={[house.cellMuted, amt]}>{line.credited}</Text> : null}
+              <Text style={[house.cellMuted, amt]}>{line.paid}</Text>
+              <Text style={[house.cellStrong, amt]}>{line.balance}</Text>
             </View>
           ))}
 
@@ -160,12 +170,18 @@ export function StatementDocument({
             <Text style={s.totalLabel}>Total billed</Text>
             <Text style={s.totalValue}>{totals.billed}</Text>
           </View>
+          {showCredited ? (
+            <View style={s.totalRow}>
+              <Text style={s.totalLabel}>Total credited</Text>
+              <Text style={s.totalValue}>{totals.credited}</Text>
+            </View>
+          ) : null}
           <View style={s.totalRow}>
             <Text style={s.totalLabel}>Total paid</Text>
             <Text style={s.totalValue}>{totals.paid}</Text>
           </View>
           <View style={s.grandRow}>
-            <Text style={s.grandLabel}>Balance Due</Text>
+            <Text style={s.grandLabel}>{balanceLabel}</Text>
             <Text style={[s.grandValue, isSettled ? {} : s.crit]}>{totals.outstanding}</Text>
           </View>
         </View>

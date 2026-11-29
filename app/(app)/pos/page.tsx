@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -222,6 +223,8 @@ export default async function PosPage({
     currency: string | null;
     totalAmount: number;
     paidAmount: number;
+    exchangeRateToBase: number | null;
+    creditNotes: Array<{ totalAmount: number; currency: string; exchangeRateToBase: number | null }>;
     invoicedAt: Date | null;
     createdAt: Date;
     createdBy: { id: string; name: string } | null;
@@ -243,6 +246,8 @@ export default async function PosPage({
       currency: true,
       totalAmount: true,
       paidAmount: true,
+      exchangeRateToBase: true,
+      creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       invoicedAt: true,
       createdAt: true,
       createdBy: { select: { id: true, name: true } },
@@ -502,7 +507,7 @@ export default async function PosPage({
             getRowKey={(s) => s.id}
             renderMobileCard={(s) => {
               const cur = normalizeCurrency(s.currency, "UGX");
-              const balance = Math.max(0, s.totalAmount - s.paidAmount);
+              const balance = documentOwed(s, currency).doc.owed;
               return (
                 <div className="px-4 py-3">
                   <div className="flex items-center gap-3">
@@ -569,7 +574,7 @@ export default async function PosPage({
                 className: "whitespace-nowrap tabular-nums",
                 cell: (s) => {
                   const cur = normalizeCurrency(s.currency, "UGX");
-                  const balance = Math.max(0, s.totalAmount - s.paidAmount);
+                  const balance = documentOwed(s, currency).doc.owed;
                   if (s.status === "VOID") return <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
                   return balance > 0
                     ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)}</span>

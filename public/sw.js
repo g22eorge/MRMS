@@ -22,5 +22,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate") return;
+  // Documents (PDFs) and other API answers go straight to the browser. A PDF
+  // handed back through a service worker is where iPhone downloads break.
+  if (new URL(event.request.url).pathname.startsWith("/api/")) return;
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE).then((page) => page || Response.error())));
 });

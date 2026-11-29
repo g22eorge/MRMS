@@ -1,3 +1,4 @@
+import { invoiceTerms } from "@/lib/quote-terms";
 import { createElement } from "react";
 import { amountInWords } from "@/lib/amount-in-words";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -14,6 +15,7 @@ import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/template
 import { prisma } from "@/lib/prisma";
 import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 
 export type GenerateInvoiceResult =
   | { ok: true; buffer: Buffer; filename: string; invoiceNumber: string; clientPhone: string }
@@ -67,6 +69,7 @@ export async function generateInvoiceBuffer(
     select: {
       invoiceType: true,
       paidAmount: true,
+      creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       lines: {
         select: {
           description: true, quantity: true, unitPrice: true,
@@ -89,7 +92,9 @@ export async function generateInvoiceBuffer(
   const InvoiceDoc = InvoiceTemplateComponent(templateKey);
   const clientBill = getClientBill(job) ?? 0;
   const paidAmount = Math.max(0, invoiceRecord?.paidAmount ?? 0);
-  const balanceDue = Math.max(0, clientBill - paidAmount);
+  // After credit notes (lib/commercial/amount-owed). This PDF is in base currency.
+  const owed = documentOwed({ totalAmount: clientBill, paidAmount, currency, creditNotes: invoiceRecord?.creditNotes }, currency);
+  const balanceDue = owed.doc.owed;
   const vatApplicable = job.vatApplicable ?? true;
   const vatRate = Math.max(0, branding.vatRatePercent) / 100;
   const repairCost = vatApplicable && clientBill > 0 ? clientBill / (1 + vatRate) : clientBill;
@@ -324,6 +329,7 @@ export async function generateInvoiceBuffer(
     amountWords: amountInWords(clientBill, currency),
     // Actual money received on the linked invoice, and the resulting balance —
     // not the old clientApproved-based guess, so the PDF matches the job's money panel.
+    creditedAmount: owed.credited > 0 ? formatMoney(owed.credited, currency) : null,
     paymentMade: formatMoney(paidAmount, currency),
     balanceDue: formatMoney(balanceDue, currency),
     estimatedDuration: compactText(job.repairTimeline ?? job.timelineNote, 60),
@@ -333,7 +339,9 @@ export async function generateInvoiceBuffer(
     isPaid: balanceDue <= 0 && clientBill > 0,
     status: prettyEnum(job.status),
     currency,
-    termsText: branding.termsText ?? "",
+    // Invoice terms, not the quotation wording stored in Branding: payment,
+    // ownership until paid, and the repair clauses that still apply.
+    termsText: invoiceTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline }),
     footerText: normalizedFooterText,
     paymentTerms,
     dueDate: formatEATDocDate(dueDate),

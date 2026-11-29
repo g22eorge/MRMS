@@ -1,4 +1,5 @@
 import { Role } from "@prisma/client";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
@@ -423,7 +424,7 @@ export async function GET(req: NextRequest) {
     const month = parseMonth(req.nextUrl.searchParams.get("month"));
     const invoices = await prisma.invoice.findMany({
       where: { orgId, issuedAt: { gte: month.start, lte: month.end } },
-      include: { client: true },
+      include: { client: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
       orderBy: { issuedAt: "asc" },
     }).catch(() => []);
     const rows = invoices.map((inv) => ({
@@ -438,9 +439,10 @@ export async function GET(req: NextRequest) {
       paidAt: inv.paidAt?.toISOString() ?? "",
       totalAmount: inv.totalAmount.toFixed(2),
       paidAmount: inv.paidAmount?.toFixed(2) ?? "0.00",
-      balance: Math.max(0, inv.totalAmount - (inv.paidAmount ?? 0)).toFixed(2),
+      credited: documentOwed(inv, currency).credited.toFixed(2),
+      balance: documentOwed(inv, currency).doc.owed.toFixed(2),
     }));
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "invoiceNumber", "client", "status", "issuedAt", "dueAt", "paidAt", "totalAmount", "paidAmount", "balance"]);
+    const csv = toCsv(rows, ["exportedAt", "month", "currency", "invoiceNumber", "client", "status", "issuedAt", "dueAt", "paidAt", "totalAmount", "paidAmount", "credited", "balance"]);
     return new NextResponse(csv, {
       headers: {
         "content-type": "text/csv; charset=utf-8",

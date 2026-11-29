@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 
 import { clientContactName } from "@/lib/client-name";
-import { pickDocumentTerms } from "@/lib/quote-terms";
+import { creditNoteTerms } from "@/lib/quote-terms";
 import { apiModuleDenied } from "@/lib/module-access";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -98,6 +98,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     docTitle: "Credit Note",
     docNumber: creditNote.creditNoteNumber,
     docDate: formatEATDocDate(creditNote.issuedAt),
+    termsLabel: "Type:",
     terms: "Sales return / adjustment",
     dueDate: null,
     clientName: parent.clientName,
@@ -115,6 +116,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     totalLabel: "Credit Total",
     totalAmount: formatMoney(creditNote.totalAmount, currency),
     paymentMade: formatMoney(refundedTotal, currency),
+    paymentMadeLabel: "Refunded",
+    balanceDueLabel: "Credit Remaining",
     balanceDue: formatMoney(outstandingCredit, currency),
     notes: [
       parent.label || null,
@@ -123,10 +126,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       creditNote.itemsReceivedBackNote ? `Return note: ${creditNote.itemsReceivedBackNote}` : null,
     ].filter(Boolean).join("\n"),
     paymentTo: null,
-    termsText: pickDocumentTerms(
-      branding.termsText,
-      creditNote.invoice?.job ? "REPAIR" : creditNote.sale || creditNote.invoice ? "SALE" : "MIXED",
-    ),
+    termsText: creditNoteTerms(branding.termsText),
   });
 
   try {

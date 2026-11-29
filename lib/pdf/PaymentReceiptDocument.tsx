@@ -5,7 +5,7 @@
  * "Payment To" block).
  */
 import { EagleInfoDocument, type EagleInfoLineItem } from "./EagleInfoDocument";
-import { isShippedDefaultTerms } from "@/lib/quote-terms";
+import { receiptTerms } from "@/lib/quote-terms";
 
 type ReceiptProps = {
   branding: {
@@ -117,23 +117,26 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
       discountAmount={hasLines ? discountLabel : null}
       vatLabel={hasLines && vatLabel ? "VAT" : null}
       vatAmount={hasLines ? vatLabel : null}
-      totalLabel="Total"
+      // The lines are the invoice's, so the totals say so: what the invoice
+      // came to and what has been paid on it so far, beside the amount this
+      // receipt is for in the header.
+      totalLabel="Invoice Total"
+      paymentMadeLabel="Paid to Date"
       totalAmount={columnTotal}
       paymentMade={paidLabel || amountLabel}
       balanceDue={balanceLabel || zeroLabel}
-      notes={`Received by: ${receivedBy}\n${branding.footerText || "Thank you for your business."}`}
+      notes={`Received by: ${receivedBy}`}
+      closingNote={branding.footerText || "Thank you for your business."}
       paymentTo={branding.paymentInstructions || null}
-      // branding.termsText holds the org's quotation terms, so printing it here
-      // put "Quotation valid for 30 days from date issued. Repair work begins
-      // only after approval is recorded" on a receipt for money already taken.
-      // Owner-written terms are still honoured; the shipped default is not,
-      // because it was never written for this document.
-      termsText={
-        isShippedDefaultTerms(branding.termsText)
-          ? "This is a computer-generated receipt and is valid without signature."
-          : (branding.termsText ?? "").trim() ||
-            "This is a computer-generated receipt and is valid without signature."
-      }
+      // Receipt terms, not the quotation wording stored in Branding, which
+      // put "Quotation valid for 30 days" on a receipt for money already taken.
+      // Owner-written terms are still honoured. A payment can be for a repair
+      // or for goods, so the returns line is left out here ("REPAIR").
+      termsText={receiptTerms(branding.termsText, "REPAIR", {
+        companyName: branding.companyName,
+        companyTagline: branding.companyTagline,
+        hasBalance: Boolean(balanceLabel && /[1-9]/.test(balanceLabel)),
+      })}
     />
   );
 }

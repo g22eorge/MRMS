@@ -14,17 +14,20 @@ describe("quote follow-ups", () => {
     expect(computeQuoteDaysPending({ anchor, now })).toBe(3);
   });
 
-  it("builds follow-up copy with pdf link", () => {
+  it("builds follow-up copy with the customer's portal link, never a staff-only /api link", () => {
     const copy = buildQuoteFollowUpMessages({
       recipientName: "Jane",
       quoteNumber: "QT-1001",
       totalAmount: 150000,
       currency: "UGX",
       daysPending: 5,
-      pdfUrl: "https://app.example.com/api/quotations/q1",
+      portalUrl: "https://app.example.com/portal/documents",
     });
     expect(copy.whatsappBody).toContain("QT-1001");
-    expect(copy.emailBody).toContain("https://app.example.com/api/quotations/q1");
+    expect(copy.emailBody).toContain("https://app.example.com/portal/documents");
+    expect(copy.emailBody).not.toContain("/api/");
+    const noPortal = buildQuoteFollowUpMessages({ recipientName: "Jane", quoteNumber: "QT-1001", currency: "UGX", daysPending: 5 });
+    expect(noPortal.whatsappBody).not.toContain("http");
   });
 
   it("expires drafts past validUntil", () => {

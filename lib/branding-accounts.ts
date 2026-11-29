@@ -3,6 +3,8 @@ export type BankAccount = {
   branch: string;
   accountName: string;
   accountNumber: string;
+  /** For payments from abroad. Optional; older saved accounts have none. */
+  swiftCode?: string;
 };
 
 /** Parse the stored paymentAccounts JSON into a typed, sanitised list. */
@@ -17,6 +19,7 @@ export function parsePaymentAccounts(json: string | null | undefined): BankAccou
         branch: String(a?.branch ?? "").trim(),
         accountName: String(a?.accountName ?? "").trim(),
         accountNumber: String(a?.accountNumber ?? "").trim(),
+        swiftCode: String(a?.swiftCode ?? "").trim(),
       }))
       .filter((a) => a.bankName || a.accountNumber)
       .slice(0, 10);
@@ -35,6 +38,7 @@ export function formatPaymentAccounts(accounts: BankAccount[]): string {
         a.branch.trim() ? `Branch: ${a.branch.trim()}` : null,
         a.accountName.trim() ? `A/c Name: ${a.accountName.trim()}` : null,
         a.accountNumber.trim() ? `A/c No.: ${a.accountNumber.trim()}` : null,
+        a.swiftCode?.trim() ? `SWIFT: ${a.swiftCode.trim().toUpperCase()}` : null,
       ]
         .filter(Boolean)
         .join("\n"),

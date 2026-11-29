@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CheckboxField } from "@/components/forms";
 import { Modal, ModalHeader } from "@/components/ui/Modal";
@@ -40,15 +40,28 @@ type Props = {
   returnAndRefundAction: (formData: FormData) => Promise<void>;
   baseCurrency: string;
   paymentMethods: { value: string; label: string }[];
+  /** Source to start on, e.g. "invoice:<id>". */
+  initialSourceKey?: string | null;
 };
 
 function money(value: number, currency: string) {
   return `${currency} ${new Intl.NumberFormat("en-UG", { maximumFractionDigits: 0 }).format(value)}`;
 }
 
-export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefundAction, baseCurrency, paymentMethods }: Props) {
+export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefundAction, baseCurrency, paymentMethods, initialSourceKey }: Props) {
+  // Arriving from an invoice ("Issue credit note") opens the dialog on that
+  // invoice. A source that is not eligible (nothing left to credit) opens
+  // nothing, rather than silently picking another document.
+  const preset = initialSourceKey && eligibleSources.some((s) => s.key === initialSourceKey) ? initialSourceKey : null;
   const [open, setOpen] = useState(false);
-  const [sourceKey, setSourceKey] = useState(eligibleSources[0]?.key ?? "");
+  const [sourceKey, setSourceKey] = useState(preset ?? eligibleSources[0]?.key ?? "");
+  // Opened after the page has hydrated: the dialog renders into a portal the
+  // server never draws, so starting it open made the two disagree.
+  useEffect(() => {
+    if (!preset) return;
+    const timer = window.setTimeout(() => setOpen(true), 0);
+    return () => window.clearTimeout(timer);
+  }, [preset]);
   const selected = useMemo(
     () => eligibleSources.find((s) => s.key === sourceKey) ?? eligibleSources[0] ?? null,
     [eligibleSources, sourceKey],

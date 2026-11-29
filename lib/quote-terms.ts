@@ -72,10 +72,24 @@ const SHIPPED_DEFAULTS = [
   defaultBranding.termsText,
 ].map((t) => t.trim());
 
-/** True when the org is still on a value the app supplied, not one it wrote. */
+/** Line breaks and spacing differ between copies of the same text. */
+function sameWords(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+const SHIPPED_DEFAULT_WORDS = SHIPPED_DEFAULTS.map(sameWords);
+
+/**
+ * True when the org is still on a value the app supplied, not one it wrote.
+ *
+ * Compared word for word, not character for character: Eagle Info's copy of
+ * the original block is stored on one line, spaces where the line breaks were,
+ * so an exact match missed it and the quotation wording ("Quotation valid for
+ * 30 days…") printed on every invoice and receipt.
+ */
 export function isShippedDefaultTerms(brandingTerms: string | null | undefined): boolean {
-  const stored = (brandingTerms ?? "").trim();
-  return stored === "" || SHIPPED_DEFAULTS.includes(stored);
+  const stored = sameWords(brandingTerms ?? "");
+  return stored === "" || SHIPPED_DEFAULT_WORDS.includes(stored);
 }
 
 /** True for a section heading, which templates render bold and without a bullet. */
@@ -97,18 +111,145 @@ export function pickDocumentTerms(
   return TERMS_MIXED;
 }
 
+// ── Terms written for each document ────────────────────────────────────────
+//
+// Each document gets the terms a reader of that document needs, grouped under
+// headings in the order they matter to them: a quotation explains what
+// accepting it means, an invoice how to pay and who owns the goods until then,
+// a receipt what to keep it for. Owner-written terms still win over all of it.
+
+export type TermsContext = {
+  /** The business's name, as on the letterhead. */
+  companyName?: string | null;
+  /** Branding tagline; a legal suffix there ("SMC LIMITED") completes the name. */
+  companyTagline?: string | null;
+  /** How long a quotation stands. */
+  validityDays?: number | null;
+  /** A receipt for part of the money: ownership has not passed yet. */
+  hasBalance?: boolean;
+};
+
+/** "SMC LIMITED" reads as "SMC Limited"; short acronyms stay in capitals. */
+function legalSuffix(tagline: string): string {
+  return tagline
+    .trim()
+    .split(/\s+/)
+    .map((word) => (word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()))
+    .join(" ");
+}
+
 /**
- * Terms for a quotation: both trades, under headings, this quote's own section
- * first. Owner-written terms are printed as-is and never split up.
+ * The name that owns the goods until they are paid for: the registered name
+ * where the tagline carries the legal suffix, otherwise the trading name.
+ */
+export function legalName(ctx: TermsContext = {}): string {
+  const name = (ctx.companyName ?? "").trim();
+  if (!name) return "the seller";
+  const tagline = (ctx.companyTagline ?? "").trim();
+  return /\b(smc|ltd|limited|plc|llc|inc)\b/i.test(tagline) && !/\b(ltd|limited)\b/i.test(name)
+    ? `${name} ${legalSuffix(tagline)}`
+    : name;
+}
+
+function ownership(ctx: TermsContext, until: string): string {
+  return `Goods and fitted parts remain the property of ${legalName(ctx)} until ${until}.`;
+}
+
+const REPAIR_QUOTE_LINES = [
+  "A repair starts only after you approve the quoted price.",
+  "Parts availability may affect the timeline and the final cost.",
+  "Hidden or pre-existing faults may affect the outcome of a repair.",
+  "Devices not collected after notice may attract storage fees.",
+];
+
+const GOODS_QUOTE_LINES = [
+  "Goods are supplied subject to stock availability at the time of order.",
+  "Goods carry the manufacturer's warranty only, where applicable.",
+];
+
+/**
+ * Terms for a quotation: what accepting it means, then both trades under their
+ * own headings with this quote's section first, then payment and ownership.
+ * Owner-written terms are printed as-is and never split up.
  */
 export function quotationTerms(
   brandingTerms: string | null | undefined,
   kind: "REPAIR" | "SALE",
+  ctx: TermsContext = {},
 ): string {
   if (!isShippedDefaultTerms(brandingTerms)) return (brandingTerms ?? "").trim();
-  const goods = [GOODS_HEAD, ...SALE_LINES];
-  const repairs = [REPAIRS_HEAD, ...REPAIR_LINES];
-  return (kind === "SALE" ? [...goods, ...repairs] : [...repairs, ...goods]).join("\n");
+  const days = ctx.validityDays && ctx.validityDays > 0 ? ctx.validityDays : 30;
+  const quote = [
+    "This quotation:",
+    `It is valid for ${days} days from the date of issue. Prices may change after that.`,
+    "Work starts, and goods are ordered, only once you accept it.",
+  ];
+  const repairs = [REPAIRS_HEAD, ...REPAIR_QUOTE_LINES];
+  const goods = [GOODS_HEAD, ...GOODS_QUOTE_LINES];
+  const payment = [
+    "Payment and ownership:",
+    "Payment is due in full before delivery or collection, unless agreed otherwise in writing.",
+    ownership(ctx, "paid for in full"),
+  ];
+  const trades = kind === "SALE" ? [...goods, ...repairs] : [...repairs, ...goods];
+  return [...quote, ...trades, ...payment].join("\n");
+}
+
+/**
+ * Terms for an invoice: how to pay, who owns the goods until then, and only
+ * the trade the invoice is for.
+ */
+export function invoiceTerms(
+  brandingTerms: string | null | undefined,
+  kind: DocumentWorkKind,
+  ctx: TermsContext = {},
+): string {
+  if (!isShippedDefaultTerms(brandingTerms)) return (brandingTerms ?? "").trim();
+  const lines = [
+    "Payment:",
+    "Payment is due by the due date shown, or on receipt of this invoice if none is shown.",
+    "When paying by bank transfer, quote the invoice number as the reference.",
+    "Ownership:",
+    ownership(ctx, "this invoice is paid in full"),
+  ];
+  if (kind !== "SALE") {
+    lines.push(
+      REPAIRS_HEAD,
+      "Hidden or pre-existing faults may affect the outcome of a repair.",
+      "Devices not collected after notice may attract storage fees.",
+    );
+  }
+  if (kind !== "REPAIR") {
+    lines.push(
+      GOODS_HEAD,
+      "Goods carry the manufacturer's warranty only, where applicable.",
+      "Goods are not returnable except under warranty or by prior agreement.",
+    );
+  }
+  return lines.join("\n");
+}
+
+/** Terms for a credit note: what it does, and what happens to the credit. */
+export function creditNoteTerms(brandingTerms: string | null | undefined): string {
+  if (!isShippedDefaultTerms(brandingTerms)) return (brandingTerms ?? "").trim();
+  return [
+    "This credit note reduces the amount owed on the document it refers to.",
+    "Any credit remaining can be refunded or used against a future purchase, by agreement.",
+  ].join("\n");
+}
+
+/** Terms for a receipt: what to keep it for, and ownership while money is owed. */
+export function receiptTerms(
+  brandingTerms: string | null | undefined,
+  kind: DocumentWorkKind,
+  ctx: TermsContext = {},
+): string {
+  if (!isShippedDefaultTerms(brandingTerms)) return (brandingTerms ?? "").trim();
+  const lines = ["Keep this receipt: it is your proof of payment and is needed for any warranty claim."];
+  if (ctx.hasBalance) lines.push(ownership(ctx, "the balance is paid in full"));
+  if (kind !== "REPAIR") lines.push("Goods are not returnable except under warranty or by prior agreement.");
+  lines.push("This is a computer-generated receipt and is valid without a signature.");
+  return lines.join("\n");
 }
 
 /** Back-compat wrapper for callers that only know repair-or-not. */

@@ -1,9 +1,10 @@
 import { OutboundMessageType } from "@prisma/client";
 
 import { formatMoney } from "@/lib/currency";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import {
-  documentPdfUrl,
+  customerPortalLink,
   resolveLinkedDocumentRecipient,
 } from "@/lib/notifications/share-document";
 import { enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
@@ -30,6 +31,8 @@ const invoiceReminderSelect = {
   currency: true,
   totalAmount: true,
   paidAmount: true,
+  exchangeRateToBase: true,
+  creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
   status: true,
   job: {
     select: {
@@ -48,6 +51,8 @@ type InvoiceReminderRow = {
   currency: string | null;
   totalAmount: number;
   paidAmount: number;
+  exchangeRateToBase: number | null;
+  creditNotes: CreditedRow[];
   status: string;
   job: {
     id: string;
@@ -80,11 +85,12 @@ export function buildOverdueReminderMessages(args: {
   balance: number;
   currency: string;
   daysOverdue: number;
-  pdfUrl?: string | null;
+  /** The customer's portal, when they have an account; otherwise no link. */
+  portalUrl?: string | null;
 }): { whatsappBody: string; emailSubject: string; emailBody: string } {
   const balanceLine = `Outstanding balance: ${formatMoney(args.balance, args.currency)}`;
   const overdueLine = `${args.daysOverdue} day${args.daysOverdue === 1 ? "" : "s"} overdue`;
-  const pdfLine = args.pdfUrl ? `\nInvoice PDF: ${args.pdfUrl}` : "";
+  const pdfLine = args.portalUrl ? `\nView it in your portal: ${args.portalUrl}` : "";
 
   return {
     whatsappBody:
@@ -97,16 +103,23 @@ export function buildOverdueReminderMessages(args: {
   };
 }
 
-function outstandingBalance(invoice: Pick<InvoiceReminderRow, "totalAmount" | "paidAmount">): number {
-  return Math.max(0, invoice.totalAmount - invoice.paidAmount);
+/** What is still owed, in the invoice's own currency, after credit notes. */
+function outstandingBalance(invoice: InvoiceReminderRow, baseCurrency: string): number {
+  return documentOwed(invoice, baseCurrency).doc.owed;
+}
+
+async function orgBaseCurrency(orgId: string): Promise<string> {
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  return org?.baseCurrency ?? "UGX";
 }
 
 export async function dispatchOverdueInvoiceReminder(
   orgId: string,
   invoice: InvoiceReminderRow,
   actorUserId?: string,
+  baseCurrency?: string,
 ): Promise<ReminderDispatchResult> {
-  const balance = outstandingBalance(invoice);
+  const balance = outstandingBalance(invoice, baseCurrency ?? (await orgBaseCurrency(orgId)));
   if (balance <= 0 || invoice.status === "VOID" || invoice.status === "PAID") {
     return {
       ok: false,
@@ -143,14 +156,15 @@ export async function dispatchOverdueInvoiceReminder(
   }
 
   const currency = invoice.currency ?? "UGX";
-  const pdfUrl = invoice.job?.id ? documentPdfUrl(`/api/jobs/${invoice.job.id}/invoice`) : null;
+  // Not the /api/... PDF: that only opens for someone signed in as staff.
+  const portalUrl = await customerPortalLink(orgId, recipient);
   const copy = buildOverdueReminderMessages({
     recipientName: recipient.fullName,
     invoiceNumber: invoice.invoiceNumber,
     balance,
     currency,
     daysOverdue,
-    pdfUrl,
+    portalUrl,
   });
 
   let channel: "whatsapp" | "email" | null = null;
@@ -231,9 +245,10 @@ export async function sendOverdueInvoiceRemindersForBucket(params: {
   });
 
   const summary: BulkReminderSummary = { sent: 0, skipped: 0, failed: 0, errors: [] };
+  const baseCurrency = await orgBaseCurrency(params.orgId);
 
   for (const invoice of invoices) {
-    const balance = outstandingBalance(invoice);
+    const balance = outstandingBalance(invoice, baseCurrency);
     if (balance <= 0) {
       summary.skipped += 1;
       continue;
@@ -248,7 +263,7 @@ export async function sendOverdueInvoiceRemindersForBucket(params: {
       continue;
     }
 
-    const result = await dispatchOverdueInvoiceReminder(params.orgId, invoice, params.actorUserId);
+    const result = await dispatchOverdueInvoiceReminder(params.orgId, invoice, params.actorUserId, baseCurrency);
     if (result.ok) {
       summary.sent += 1;
     } else {

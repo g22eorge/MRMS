@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 
 import { formatMoney, formatMoneyCompact, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
 import { can } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { prisma, toClientSafe } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { refundableCeiling } from "@/lib/commercial/refundable";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
@@ -40,7 +40,7 @@ export const dynamic = "force-dynamic";
 export default async function CreditNotesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; filter?: string; period?: string; page?: string; size?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; filter?: string; period?: string; page?: string; size?: string; error?: string; source?: string }>;
 }) {
   await requireModule(OrgModule.INVOICING);
   const { user, orgId, org } = await requireOrgSession();
@@ -59,7 +59,6 @@ export default async function CreditNotesPage({
   const cnThisMonthStart = new Date(nowCN.getFullYear(), nowCN.getMonth(), 1);
   const cnLastMonthStart = new Date(nowCN.getFullYear(), nowCN.getMonth() - 1, 1);
   const cnLastMonthEnd = new Date(nowCN.getFullYear(), nowCN.getMonth(), 0, 23, 59, 59);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   // ── Server actions ───────────────────────────────────────────────────────────
 
@@ -167,7 +166,9 @@ export default async function CreditNotesPage({
     if (amountRaw > ceiling.refundableBase) {
       const left = formatMoney(Math.max(0, ceiling.refundableBase), cnCurrency);
       redirect(`/documents/credit-notes?error=${encodeURIComponent(
-        ceiling.limitedByCash
+        ceiling.limitedByBalance
+          ? `Only ${left} can be paid back: the rest of the credit is settling what is still owed on that document.`
+          : ceiling.limitedByCash
           ? `Only ${left} has been received on that document, so that is the most that can be paid back. The credit note still reduces the balance owed.`
           : `Only ${left} is left to refund on this credit note.`,
       )}`);
@@ -645,11 +646,18 @@ export default async function CreditNotesPage({
 
     const cn = await prisma.creditNote.findFirst({
       where: { id, orgId },
-      select: { id: true, creditNoteNumber: true, totalAmount: true, currency: true, refunds: { select: { id: true } } },
+      select: { id: true, creditNoteNumber: true, totalAmount: true, currency: true, saleId: true, invoiceId: true, refunds: { select: { id: true } } },
     });
     if (!cn || cn.refunds.length > 0) return;
 
-    await prisma.creditNote.delete({ where: { id } });
+    // The parent's paid/returned state counts this credit, so it is recomputed
+    // in the same transaction rather than left settled by a credit that is gone.
+    const baseCurrency = (await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }))?.baseCurrency ?? "UGX";
+    await prisma.$transaction(async (tx) => {
+      await tx.creditNote.delete({ where: { id } });
+      if (cn.saleId) await syncSalePaymentState(tx, { orgId, saleId: cn.saleId });
+      else if (cn.invoiceId) await syncInvoicePaymentState(tx, { orgId, invoiceId: cn.invoiceId, baseCurrency, actorUserId: user.id });
+    });
     await writeSystemAuditEvent({
       orgId,
       actorUserId: user.id,
@@ -781,15 +789,12 @@ export default async function CreditNotesPage({
     const parent = creditNoteParent(cn);
     const recipientPhone = parent.client?.phone ?? null;
     const recipientEmail = parent.client?.email ?? null;
-    const creditNoteUrl = `${appUrl}/api/credit-notes/${cn.id}`;
-    const creditNoteShareText = encodeURIComponent(`Your credit note is ready.\n\n${cn.creditNoteNumber}\n${parent.label || "—"}\nAmount: ${formatMoney(cn.totalAmount, cn.currency)}\nPDF: ${creditNoteUrl}`);
-    const creditNoteWaPhone = recipientPhone?.replace(/\D/g, "").replace(/^0/, "256");
-    return { refundedTotal, outstanding, recipientPhone, recipientEmail, creditNoteShareText, creditNoteWaPhone };
+    return { refundedTotal, outstanding, recipientPhone, recipientEmail };
   };
 
   /** Shared overflow menu — used by both the mobile cards and the desktop table rows. */
   const creditNoteActionsMenu = (cn: CreditNoteRow) => {
-    const { outstanding, recipientPhone, recipientEmail, creditNoteShareText, creditNoteWaPhone } = creditNoteDerived(cn);
+    const { outstanding, recipientPhone, recipientEmail } = creditNoteDerived(cn);
     return (
       <RowActionsMenu label={`Credit note actions for ${cn.creditNoteNumber}`}>
         <div className="py-1 text-left">
@@ -818,11 +823,7 @@ export default async function CreditNotesPage({
         ) : (
           <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Email unavailable</span>
         )}
-        {creditNoteWaPhone ? (
-          <MenuActionLink href={`https://wa.me/${creditNoteWaPhone}?text=${creditNoteShareText}`} external icon="whatsapp" tone="success">
-            Open WhatsApp Link
-          </MenuActionLink>
-        ) : null}
+        <MenuSharePdfButton href={`/api/credit-notes/${cn.id}`} />
         {!cn.itemsReceivedBackAt && can.manageInventory(user) ? (
           <>
             <MenuSection label="Inventory Return" />
@@ -900,7 +901,11 @@ export default async function CreditNotesPage({
             )}
             {["ADMIN", "OPS", "MANAGER"].includes(user.role) && (
               <CreateCreditNoteDialog
-                eligibleSources={[
+                // Opened from an invoice or sale: start on that document.
+                initialSourceKey={params.source ?? null}
+                // Plain data only: the rows carry Decimal and extension symbols that
+                // React refuses to hand to a client component.
+                eligibleSources={toClientSafe([
                   ...eligibleSales.map((sale) => ({
                     key: `sale:${sale.id}`,
                     kind: "sale" as const,
@@ -921,7 +926,7 @@ export default async function CreditNotesPage({
                     client: inv.client ?? inv.job?.client ?? null,
                     items: inv.lines,
                   })),
-                ]}
+                ])}
                 action={createCreditNoteAction}
                 returnAndRefundAction={returnAndRefundAction}
                 baseCurrency={org.baseCurrency}

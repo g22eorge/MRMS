@@ -77,7 +77,7 @@ export default async function PortalDashboardPage() {
               {formatMoney(statement.totals.outstanding, statement.currency)}
             </p>
             <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-              Billed {formatMoney(statement.totals.billed, statement.currency)} · Paid {formatMoney(statement.totals.paid, statement.currency)}
+              Billed {formatMoney(statement.totals.billed, statement.currency)}{statement.totals.credited ? ` · Credited ${formatMoney(statement.totals.credited, statement.currency)}` : ""} · Paid {formatMoney(statement.totals.paid, statement.currency)}
             </p>
           </div>
           <a href="/api/portal/statement" className="rounded-lg border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">

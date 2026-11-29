@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
 import { Prisma, JobStatus, InvoiceStatus } from "@prisma/client";
 
@@ -130,6 +131,7 @@ export default async function PayoutFollowupsPage({
     // Summary aggregates (unfiltered for header cards)
     repairSummary,
     invoiceSummary,
+    invoiceCreditSummary,
   ] = await Promise.all([
     // Repair client rows
     canSeeRepairs ? prisma.job.findMany({
@@ -156,6 +158,7 @@ export default async function PayoutFollowupsPage({
       select: {
         id: true, invoiceNumber: true, invoiceType: true, subject: true,
         status: true, totalAmount: true, paidAmount: true,
+        currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
         dueDate: true, issuedAt: true,
         client: { select: { fullName: true, phone: true, organization: true } },
       },
@@ -181,11 +184,19 @@ export default async function PayoutFollowupsPage({
       _sum: { totalAmount: true, paidAmount: true },
       _count: { id: true },
     }) : Promise.resolve({ _sum: { totalAmount: null, paidAmount: null }, _count: { id: 0 } }),
+    // Credit notes reduce what is receivable without being payments.
+    canSeeInvoices ? prisma.creditNote.aggregate({
+      where: { orgId, invoice: { status: { in: UNPAID_INV_STATUSES } } },
+      _sum: { totalAmount: true },
+    }) : Promise.resolve({ _sum: { totalAmount: null } }),
   ]);
 
   // Compute summary values
   const repairReceivable = repairSummary._sum.clientBill ?? 0;
-  const invoiceReceivable = (invoiceSummary._sum.totalAmount ?? 0) - (invoiceSummary._sum.paidAmount ?? 0);
+  const invoiceReceivable = Math.max(
+    0,
+    (invoiceSummary._sum.totalAmount ?? 0) - (invoiceCreditSummary._sum.totalAmount ?? 0) - (invoiceSummary._sum.paidAmount ?? 0),
+  );
 
   // Pagination preserves the active section + filters.
   const preserved = Object.fromEntries(
@@ -348,7 +359,7 @@ export default async function PayoutFollowupsPage({
             className="panel-shadow"
             empty={filters.q ? "No results for this search." : "No outstanding invoices — all settled."}
             renderMobileCard={(inv) => {
-              const balance = inv.totalAmount - inv.paidAmount;
+              const balance = documentOwed(inv, currency).doc.owed;
               const overdueDays = daysOverdue(inv.dueDate);
               return (
                 <div className="px-4 py-3">
@@ -399,7 +410,7 @@ export default async function PayoutFollowupsPage({
                 className: "whitespace-nowrap tabular-nums",
                 cell: (inv) => inv.paidAmount > 0 ? <span className="text-emerald-700 dark:text-emerald-400">{formatMoneyCompact(inv.paidAmount, currency)}</span> : <span className="text-[var(--ink-muted)]">—</span>,
               },
-              { key: "balance", header: "Balance", className: "font-semibold text-[var(--accent)] dark:text-[var(--accent)] whitespace-nowrap tabular-nums", cell: (inv) => formatMoneyCompact(inv.totalAmount - inv.paidAmount, currency) },
+              { key: "balance", header: "Balance", className: "font-semibold text-[var(--accent)] dark:text-[var(--accent)] whitespace-nowrap tabular-nums", cell: (inv) => formatMoneyCompact(documentOwed(inv, currency).doc.owed, currency) },
               { key: "due", header: "Due Date", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (inv) => inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—" },
               {
                 key: "overdue",
@@ -411,7 +422,7 @@ export default async function PayoutFollowupsPage({
               },
             ]}
             actions={(inv) => {
-              const balance = inv.totalAmount - inv.paidAmount;
+              const balance = documentOwed(inv, currency).doc.owed;
               return (
                 <>
                   <form action={receiveInvoicePaymentAction} className="flex items-center gap-1.5">

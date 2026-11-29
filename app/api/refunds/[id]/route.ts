@@ -110,6 +110,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     docTitle: "Refund",
     docNumber: refundNumber,
     docDate: formatEATDocDate(refund.refundedAt),
+    termsLabel: "Method:",
     terms: prettyEnum(refund.method),
     dueDate: null,
     clientName: clientDisplayName(recipient, "Walk-in"),
@@ -125,8 +126,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     headlineAmount: formatMoney(refund.amount, refund.currency),
     totalLabel: "Refund Total",
     totalAmount: formatMoney(refund.amount, refund.currency),
-    paymentMade: formatMoney(refund.amount, refund.currency),
+    // Money already returned: nothing paid in, nothing owed. The refund total
+    // is the last figure.
+    paymentMade: null,
     balanceDue: formatMoney(0, refund.currency),
+    showBalance: false,
     notes: [
       `Source: ${source}`,
       refund.creditNote?.creditNoteNumber ? `Credit note: ${refund.creditNote.creditNoteNumber}` : null,

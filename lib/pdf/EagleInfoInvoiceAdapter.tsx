@@ -16,6 +16,8 @@ type Props = {
   companyTaxId?: string | null;
   companyLogoUrl?: string;
   paymentInstructions?: string;
+  /** Notes written on the invoice for the customer. Never the job's technician notes. */
+  customerNotes?: string | null;
   invoiceNumber: string;
   dateIssued: string;
   repairId: string;
@@ -39,6 +41,8 @@ type Props = {
   vatAmount: string;
   totalAmountPayable: string;
   amountWords?: string | null;
+  /** Credit notes against the invoice, pre-formatted. */
+  creditedAmount?: string | null;
   paymentMade?: string;
   balanceDue?: string;
   isPaid: boolean;
@@ -102,7 +106,7 @@ export function EagleInfoInvoiceAdapter(props: Props) {
       docTitle="Invoice"
       docNumber={props.invoiceNumber}
       docDate={props.dateIssued}
-      primaryDateLabel="Inv Date:"
+      primaryDateLabel="Invoice Date:"
       terms={props.paymentTerms ?? null}
       dueDate={props.isPaid ? "Paid" : (props.dueDate ?? null)}
       clientLabel="Bill To"
@@ -120,9 +124,14 @@ export function EagleInfoInvoiceAdapter(props: Props) {
       totalLabel="Total"
       totalAmount={props.totalAmountPayable}
       amountInWords={props.amountWords || null}
+      creditedAmount={props.creditedAmount ?? null}
       paymentMade={props.paymentMade ?? (props.isPaid ? props.totalAmountPayable : "UGX 0")}
       balanceDue={props.balanceDue ?? (props.isPaid ? "UGX 0" : props.totalAmountPayable)}
-      notes={props.footerText || null}
+      // The invoice's own notes for the customer. The Branding footer line
+      // ("Powered by…", a thank-you) used to print here under "Notes", where
+      // it read as something written about this invoice.
+      notes={props.customerNotes?.trim() || null}
+      closingNote={props.footerText || null}
       paymentTo={props.paymentInstructions || null}
       termsText={props.termsText || null}
     />

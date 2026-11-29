@@ -8,8 +8,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Prisma, QuotationStatus } from "@prisma/client";
 
-import { CopyButton } from "@/components/shared/CopyButton";
-import { MenuActionButton, MenuActionLink, MenuSection, RowActionsMenu } from "@/components/shared/RowActionsMenu";
+import { MenuActionButton, MenuActionLink, MenuSection, MenuSharePdfButton, RowActionsMenu } from "@/components/shared/RowActionsMenu";
 import { Button } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ShareButton } from "@/components/shared/ShareButton";
@@ -19,6 +18,7 @@ import { QuotationStages } from "@/components/documents/QuotationStages";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
+import { shareQuotationDocument } from "@/lib/notifications/share-document";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -101,16 +101,26 @@ export default async function QuotationDetailPage({
   const taxDisplayLabel = quotation.taxLabel ?? "Tax";
   const taxDisplayRate = quotation.taxRate ?? null;
   const isExpired = quotation.status !== "ACCEPTED" && quotation.validUntil != null && quotation.validUntil < new Date();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const pdfHref = `/api/quotations/${quotation.id}`;
-  const pdfUrl = `${appUrl}${pdfHref}`;
   const recipientPhone = (quotation.client?.phone ?? quotation.lead?.phone ?? "").replace(/\D/g, "");
-  const whatsappPhone = recipientPhone.startsWith("0") ? `256${recipientPhone.slice(1)}` : recipientPhone;
   const emailTo = quotation.client?.email ?? quotation.lead?.email ?? "";
-  const shareText = `Hi ${recipientName ?? "there"}, quotation ${quotation.quoteNumber} is ready.\n\nTotal: ${formatMoney(quotation.totalAmount, currency)}\nPDF: ${pdfUrl}`;
-  const mailSubject = encodeURIComponent(`Quotation ${quotation.quoteNumber}`);
-  const mailBody = encodeURIComponent(`${shareText}\n\nRegards,\n${user.name}`);
-  const whatsappText = encodeURIComponent(shareText);
+  // Sends attach the PDF itself. The old share items put "PDF: <link to
+  // /api/...>" in a WhatsApp or email message, a link that only opens for
+  // someone signed in here, so the customer got a sign-in page.
+  async function shareWhatsAppAction() {
+    "use server";
+    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
+    redirect(flash(`/sales/quotations/${id}`, ok ? "Quotation sent by WhatsApp" : "WhatsApp send failed. Check the WhatsApp settings."));
+  }
+  async function shareEmailAction() {
+    "use server";
+    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
+    redirect(flash(`/sales/quotations/${id}`, ok ? "Quotation emailed" : "Email send failed. Check the email settings."));
+  }
 
   async function sendAction() {
     "use server";
@@ -350,23 +360,17 @@ export default async function QuotationDetailPage({
                 ) : null}
               </div>
               <MenuSection label="Share" />
-              <MenuActionLink href={`mailto:${emailTo}?subject=${mailSubject}&body=${mailBody}`} icon="open">
-                Email quotation
-              </MenuActionLink>
-              {whatsappPhone ? (
-                <MenuActionLink href={`https://wa.me/${whatsappPhone}?text=${whatsappText}`} external icon="whatsapp" tone="success">
-                  Send via WhatsApp
-                </MenuActionLink>
+              {emailTo ? (
+                <form action={shareEmailAction}>
+                  <MenuActionButton icon="open">Email quotation (PDF attached)</MenuActionButton>
+                </form>
               ) : null}
-              <ShareButton url={pdfHref} />
-              <div className="px-3 py-1.5">
-                <CopyButton
-                  text={pdfUrl}
-                  label="Copy PDF link"
-                  title="Copy quotation PDF link"
-                  className="flex w-full rounded-md px-2 py-1.5 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]"
-                />
-              </div>
+              {recipientPhone ? (
+                <form action={shareWhatsAppAction}>
+                  <MenuActionButton icon="whatsapp" tone="success">Send via WhatsApp (PDF attached)</MenuActionButton>
+                </form>
+              ) : null}
+              <MenuSharePdfButton href={pdfHref} />
               {canSend || canAccept || canReject ? <MenuSection label="Status" /> : null}
               {canSend ? (
                 <div className="px-3 py-1.5">

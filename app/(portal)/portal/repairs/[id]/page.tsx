@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 import { approveQuotationAction, postRepairMessageAction } from "./actions";
 
@@ -59,6 +60,7 @@ export default async function PortalRepairDetail({ params }: { params: Promise<{
       invoice: {
         select: {
           id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, status: true,
+          exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
           payments: { where: { ...INCOMING_PAYMENT }, select: { id: true, amount: true, currency: true, method: true, receivedAt: true }, orderBy: { receivedAt: "desc" } },
         },
       },
@@ -104,7 +106,7 @@ export default async function PortalRepairDetail({ params }: { params: Promise<{
   const device = [job.brand, job.model].filter(Boolean).join(" ") || "Device";
 
   const invoice = job.invoice;
-  const outstanding = invoice ? Math.max(0, invoice.totalAmount - invoice.paidAmount) : 0;
+  const outstanding = invoice ? documentOwed(invoice, org.baseCurrency).doc.owed : 0;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">

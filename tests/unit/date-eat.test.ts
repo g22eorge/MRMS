@@ -3,6 +3,7 @@ import {
   formatEATDate,
   formatEATDateTime,
   formatEATDocDate,
+  formatEATDocDateTime,
   formatEATMediumDate,
   formatEATMonthLabel,
   formatEATShortDate,
@@ -53,12 +54,21 @@ describe("formatEATDateTime()", () => {
 });
 
 describe("formatEATDocDate()", () => {
-  it("formats as DD Mon YY (short form)", () => {
-    const result = formatEATDocDate(FIXED);
-    // e.g. "15 Jan 25"
-    expect(result).toContain("15");
-    expect(result).toContain("Jan");
-    expect(result).toContain("25");
+  it("formats as DD Mon YYYY", () => {
+    expect(formatEATDocDate(FIXED)).toBe("15 Jan 2025");
+  });
+
+  it("spells September Sep, not the server locale's Sept", () => {
+    expect(formatEATDocDate(new Date("2026-09-19T09:00:00Z"))).toBe("19 Sep 2026");
+  });
+
+  it("uses East Africa time across midnight UTC", () => {
+    // 22:30 UTC on 31 Dec is 01:30 on 1 Jan in Kampala.
+    expect(formatEATDocDate(new Date("2025-12-31T22:30:00Z"))).toBe("01 Jan 2026");
+  });
+
+  it("adds the time for receipts", () => {
+    expect(formatEATDocDateTime(FIXED)).toBe("15 Jan 2025, 12:00");
   });
 
   it("is always two-digit day", () => {

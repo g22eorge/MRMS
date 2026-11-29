@@ -12,7 +12,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { shareRefundDocument } from "@/lib/notifications/share-document";
 import { refundableCeiling } from "@/lib/commercial/refundable";
@@ -59,7 +59,6 @@ export default async function RefundsPage({
   const thisMonthStart = new Date(now2.getFullYear(), now2.getMonth(), 1);
   const lastMonthStart = new Date(now2.getFullYear(), now2.getMonth() - 1, 1);
   const lastMonthEnd = new Date(now2.getFullYear(), now2.getMonth(), 0, 23, 59, 59);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   // ── Server actions ───────────────────────────────────────────────────────────
 
@@ -152,6 +151,7 @@ export default async function RefundsPage({
     }
 
     let limitedByCash = false;
+    let limitedByBalance = false;
     if (creditNoteDocTotal != null && creditNoteId) {
       // The credit note is only one of the two ceilings; the other is the cash
       // actually received against the parent, which nothing checked because
@@ -171,6 +171,7 @@ export default async function RefundsPage({
       });
       refundableBase = ceiling.refundableBase;
       limitedByCash = ceiling.limitedByCash;
+      limitedByBalance = ceiling.limitedByBalance;
     }
 
     // Show the ceiling in the currency the user is actually typing in.
@@ -186,14 +187,18 @@ export default async function RefundsPage({
     // message. The amount field has no max, so this is an ordinary typo.
     if (refundableBase <= 0) {
       redirect(`/documents/refunds?error=${encodeURIComponent(
-        limitedByCash
+        limitedByBalance
+          ? "The credit is settling what is still owed on that document, so there is no money to refund."
+          : limitedByCash
           ? "Nothing has been paid on that document yet, so there is no money to refund. The credit note already reduces the balance owed."
           : "There is nothing left to refund on that document.",
       )}`);
     }
     if (amountBase > refundableBase) {
       redirect(`/documents/refunds?error=${encodeURIComponent(
-        limitedByCash
+        limitedByBalance
+          ? `Only ${formatMoney(refundableAmount, refundCurrency)} can be paid back: the rest of the credit is settling what is still owed on that document.`
+          : limitedByCash
           ? `Only ${formatMoney(refundableAmount, refundCurrency)} has been received on that document, so that is the most that can be paid back.`
           : `That is more than the refundable amount (${formatMoney(refundableAmount, refundCurrency)}).`,
       )}`);
@@ -619,15 +624,12 @@ export default async function RefundsPage({
       r.creditNote?.invoice?.client?.email ??
       r.creditNote?.invoice?.job?.client?.email ??
       null;
-    const refundUrl = `${appUrl}/api/refunds/${r.id}`;
-    const refundShareText = encodeURIComponent(`Your refund document is ready.\n\n${sourceLabel}\nAmount: ${formatMoney(r.amount, refundCurrency)}\nPDF: ${refundUrl}`);
-    const refundWaPhone = recipientPhone?.replace(/\D/g, "").replace(/^0/, "256");
-    return { refundCurrency, sourceLabel, sourceHref, clientName, recipientPhone, recipientEmail, refundShareText, refundWaPhone };
+    return { refundCurrency, sourceLabel, sourceHref, clientName, recipientPhone, recipientEmail };
   };
 
   /** Shared overflow menu — used by both the mobile cards and the desktop table rows. */
   const refundActionsMenu = (r: RefundRow) => {
-    const { sourceLabel, recipientPhone, recipientEmail, refundShareText, refundWaPhone } = refundDerived(r);
+    const { sourceLabel, recipientPhone, recipientEmail } = refundDerived(r);
     return (
       <RowActionsMenu label={`Refund actions for ${sourceLabel}`}>
         <div className="py-1 text-left">
@@ -656,11 +658,7 @@ export default async function RefundsPage({
         ) : (
           <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Email unavailable</span>
         )}
-        {refundWaPhone ? (
-          <MenuActionLink href={`https://wa.me/${refundWaPhone}?text=${refundShareText}`} external icon="whatsapp" tone="success">
-            Open WhatsApp Link
-          </MenuActionLink>
-        ) : null}
+        <MenuSharePdfButton href={`/api/refunds/${r.id}`} />
         {user.role === "ADMIN" ? (
           <MenuDestructiveRow>
             <form action={deleteRefundAction}>

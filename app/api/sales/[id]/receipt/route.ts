@@ -9,6 +9,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ReceiptTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { apiModuleDenied } from "@/lib/module-access";
+import { CREDIT_NOTE_AMOUNT_SELECT } from "@/lib/commercial/amount-owed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,12 +35,14 @@ export async function GET(
         name: true,
         status: true,
         currency: true,
+        exchangeRateToBase: true,
         subtotal: true,
         discountAmount: true,
         vatAmount: true,
         totalAmount: true,
         paidAmount: true,
         createdAt: true,
+        creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
         branch: { select: { name: true } },
         client: { select: { fullName: true, phone: true, organization: true, address: true, accountNumber: true } },
         items: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
@@ -56,7 +59,7 @@ export async function GET(
   // The document logo isn't part of the stored branding row — resolve it and
   // merge it in so the receipt shows the same logo as invoices/quotes.
   const branding = brandingRaw ? { ...brandingRaw, companyLogoUrl: logoUrl } : brandingRaw;
-  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true } }).catch(() => null);
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, baseCurrency: true } }).catch(() => null);
   const templateKey = resolveTemplateKey({
     kind: "RECEIPT",
     requestedKey: (branding as unknown as { receiptTemplateKey?: string | null }).receiptTemplateKey,
@@ -68,6 +71,7 @@ export async function GET(
     const element = createElement(ReceiptDoc as never, {
       sale,
       branding,
+      baseCurrency: org?.baseCurrency,
     });
     const pdf = await renderToBuffer(element as never);
     return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {

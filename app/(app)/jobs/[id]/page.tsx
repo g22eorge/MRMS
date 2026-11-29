@@ -16,6 +16,7 @@ import { WarrantyClaimsPanel } from "@/components/jobs/WarrantyClaimsPanel";
 import { staffReplyRepairMessageAction } from "./portal-message-actions";
 import { generateAssessmentAction, updateAssessmentAction, publishAssessmentAction, deleteAssessmentAction, setWarrantyAction } from "./assessment-actions";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
+import { CREDIT_NOTE_AMOUNT_SELECT, sumCreditedBase } from "@/lib/commercial/amount-owed";
 import { canViewJobDocumentTimeline } from "@/lib/documents/routes";
 import { loadJobDocumentTimeline } from "@/lib/jobs/job-document-timeline";
 import { can } from "@/lib/permissions";
@@ -157,7 +158,11 @@ export default async function JobDetailPage({
             orderBy: { receivedAt: "desc" },
           },
         },
-      }).then((invoice) => invoice?.payments ?? []).catch(() => [])
+      }).then((invoice) =>
+        // Each line carries its printable document, so a receipt can be
+        // printed from the job rather than hunted for under Documents.
+        (invoice?.payments ?? []).map((p) => ({ ...p, docHref: p.kind === "REFUND" ? null : `/api/payments/${p.id}/receipt` })),
+      ).catch(() => [])
     : [];
 
   // Refunds are Refund rows, not Payment rows with kind REFUND, so the billing
@@ -190,10 +195,20 @@ export default async function JobDetailPage({
             note: r.note,
             receivedAt: r.refundedAt,
             createdBy: r.createdBy,
+            docHref: `/api/refunds/${r.id}`,
           })),
         )
         .catch(() => [])
     : [];
+
+  // Credit notes against the job's invoice. They reduce what the client owes
+  // without being money in, so the billing tab subtracts them separately.
+  const clientCredited = can.viewFinancials(user)
+    ? await prisma.creditNote
+        .findMany({ where: { orgId, invoice: { jobId: job.id } }, select: CREDIT_NOTE_AMOUNT_SELECT })
+        .then((rows) => sumCreditedBase(rows, org.baseCurrency))
+        .catch(() => 0)
+    : 0;
 
   const clientLedger = [...clientPayments, ...clientRefunds].sort(
     (a, b) => b.receivedAt.getTime() - a.receivedAt.getTime(),
@@ -585,7 +600,7 @@ export default async function JobDetailPage({
       permissions={user.permissions}
       orgBaseCurrency={org.baseCurrency}
       supportedCurrencies={org.supportedCurrencies}
-      job={JSON.parse(JSON.stringify({ ...jobWithBilling, outboundMessages, inboundMessages, clientPayments: clientLedger, technicianPayouts }))}
+      job={JSON.parse(JSON.stringify({ ...jobWithBilling, outboundMessages, inboundMessages, clientPayments: clientLedger, clientCredited, technicianPayouts }))}
       technicians={technicians}
       deviceHistory={deviceHistory}
       returnTo={safeReturnTo}

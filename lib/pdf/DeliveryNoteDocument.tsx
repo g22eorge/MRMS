@@ -97,6 +97,14 @@ export function DeliveryNoteDocument({
           </View>
           <View style={house.bandColDivided}>
             <Text style={house.label}>Dispatch</Text>
+            {/* The date it changed hands. It was passed in and never printed,
+                so the note could not show when the goods were delivered. */}
+            {deliveredAt ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>Date</Text>
+                <Text style={house.metaValue}>{deliveredAt}</Text>
+              </View>
+            ) : null}
             <View style={house.metaRow}>
               <Text style={house.metaLabel}>Dispatched by</Text>
               <Text style={house.metaValue}>{deliveredByName}</Text>

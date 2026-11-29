@@ -9,7 +9,10 @@ import {
   isTermsHeading,
   pickDocumentTerms,
   pickQuoteTerms,
+  invoiceTerms,
+  legalName,
   quotationTerms,
+  receiptTerms,
 } from "@/lib/quote-terms";
 
 // The repair-only block the app originally shipped. Orgs created before the
@@ -72,22 +75,22 @@ describe("pickDocumentTerms", () => {
 describe("quotationTerms", () => {
   // Every client gets a quotation, so it carries both trades under headings
   // rather than only the half that covers this particular quote.
-  it("shows both sections whichever the quote is for", () => {
+  it("shows both trades under headings whichever the quote is for", () => {
     for (const kind of ["REPAIR", "SALE"] as const) {
       const terms = quotationTerms(LEGACY_DEFAULT, kind);
       expect(terms).toContain("Goods:");
       expect(terms).toContain("Repairs:");
-      for (const line of [...TERMS_SALE.split("\n"), ...TERMS_REPAIR.split("\n")]) {
-        expect(terms).toContain(line);
-      }
+      expect(terms).toContain("A repair starts only after you approve the quoted price.");
+      expect(terms).toContain("Goods carry the manufacturer's warranty only, where applicable.");
     }
   });
 
-  it("leads with the section covering this quote", () => {
+  it("opens with what accepting the quotation means, then this quote's trade first", () => {
     const sale = quotationTerms(LEGACY_DEFAULT, "SALE").split("\n");
     const repair = quotationTerms(LEGACY_DEFAULT, "REPAIR").split("\n");
-    expect(sale[0]).toBe("Goods:");
-    expect(repair[0]).toBe("Repairs:");
+    expect(sale[0]).toBe("This quotation:");
+    expect(sale.indexOf("Goods:")).toBeLessThan(sale.indexOf("Repairs:"));
+    expect(repair.indexOf("Repairs:")).toBeLessThan(repair.indexOf("Goods:"));
   });
 
   it("prints owner-written terms as one block, never split into sections", () => {
@@ -98,7 +101,59 @@ describe("quotationTerms", () => {
 
   it("marks only the headings as headings", () => {
     const lines = quotationTerms(LEGACY_DEFAULT, "SALE").split("\n");
-    expect(lines.filter(isTermsHeading)).toEqual(["Goods:", "Repairs:"]);
+    expect(lines.filter(isTermsHeading)).toEqual(["This quotation:", "Goods:", "Repairs:", "Payment and ownership:"]);
+  });
+
+  it("states the validity the business set, and who owns the goods until paid", () => {
+    const terms = quotationTerms(LEGACY_DEFAULT, "REPAIR", { companyName: "Eagle Info Solutions", companyTagline: "SMC LIMITED", validityDays: 14 });
+    expect(terms).toContain("It is valid for 14 days from the date of issue.");
+    expect(terms).toContain("remain the property of Eagle Info Solutions SMC Limited until paid for in full.");
+  });
+});
+
+describe("the default is recognised however it was saved", () => {
+  it("matches the original block stored on one line", () => {
+    expect(isShippedDefaultTerms(LEGACY_DEFAULT.replace(/\n/g, " "))).toBe(true);
+    expect(isShippedDefaultTerms(`  ${LEGACY_DEFAULT.replace(/\n/g, "\r\n")}  `)).toBe(true);
+    expect(isShippedDefaultTerms("Payment on collection.")).toBe(false);
+  });
+});
+
+describe("invoiceTerms", () => {
+  const ctx = { companyName: "Eagle Info Solutions", companyTagline: "SMC LIMITED" };
+
+  it("covers payment and ownership, never the quotation wording", () => {
+    const terms = invoiceTerms(LEGACY_DEFAULT, "SALE", ctx);
+    expect(terms).toContain("Payment:");
+    expect(terms).toContain("quote the invoice number as the reference");
+    expect(terms).toContain("Goods and fitted parts remain the property of Eagle Info Solutions SMC Limited until this invoice is paid in full.");
+    expect(terms).not.toContain("Quotation valid");
+  });
+
+  it("carries only the trade the invoice is for", () => {
+    expect(invoiceTerms(LEGACY_DEFAULT, "REPAIR", ctx)).not.toContain("Goods:");
+    expect(invoiceTerms(LEGACY_DEFAULT, "SALE", ctx)).not.toContain("Repairs:");
+  });
+
+  it("prints owner-written terms unchanged", () => {
+    expect(invoiceTerms("Our own terms.", "SALE", ctx)).toBe("Our own terms.");
+  });
+});
+
+describe("receiptTerms", () => {
+  it("mentions ownership only while a balance is owed", () => {
+    const ctx = { companyName: "Example Shop" };
+    expect(receiptTerms(LEGACY_DEFAULT, "SALE", { ...ctx, hasBalance: true })).toContain("until the balance is paid in full");
+    expect(receiptTerms(LEGACY_DEFAULT, "SALE", ctx)).not.toContain("remain the property");
+  });
+});
+
+describe("legalName", () => {
+  it("completes the name from a legal tagline, and leaves a plain tagline alone", () => {
+    expect(legalName({ companyName: "Eagle Info Solutions", companyTagline: "SMC LIMITED" })).toBe("Eagle Info Solutions SMC Limited");
+    expect(legalName({ companyName: "A&H Traders", companyTagline: "Quality you can trust" })).toBe("A&H Traders");
+    expect(legalName({ companyName: "Acme Ltd", companyTagline: "SMC LIMITED" })).toBe("Acme Ltd");
+    expect(legalName({})).toBe("the seller");
   });
 });
 

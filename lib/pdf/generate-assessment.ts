@@ -119,7 +119,10 @@ export async function generateAssessmentBuffer(params: {
   // Component count drives length: the report is held to a single page for a
   // single-component estimate, and only allowed to run longer when the estimate
   // spans more than one component (multiple quote line items or parts).
-  const partLines = (job.partsNeeded ?? "").split(/\r?\n|,/).map((p) => p.trim()).filter(Boolean);
+  // Technicians write "NA", "none" or "-" when no part is needed; that is the
+  // absence of a part, not a component called "NA" in the repair scope.
+  const NO_PART = /^(n\/?a|none|nil|no parts?|-+)$/i;
+  const partLines = (job.partsNeeded ?? "").split(/\r?\n|,/).map((p) => p.trim()).filter((p) => p && !NO_PART.test(p));
   const quote = job.quotations[0];
   const componentCount = quote && quote.items.length > 0 ? quote.items.length : partLines.length;
   const multiComponent = componentCount > 1;

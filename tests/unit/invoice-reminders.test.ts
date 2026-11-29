@@ -53,13 +53,14 @@ describe("buildOverdueReminderMessages()", () => {
       balance: 120000,
       currency: "UGX",
       daysOverdue: 42,
-      pdfUrl: "https://app.example.com/api/jobs/job-1/invoice",
+      portalUrl: "https://app.example.com/portal/documents",
     });
 
     expect(copy.emailSubject).toContain("INV-001");
     expect(copy.whatsappBody).toContain("Jane");
     expect(copy.whatsappBody).toContain("42 days overdue");
     expect(copy.whatsappBody).toContain("120,000");
-    expect(copy.emailBody).toContain("https://app.example.com/api/jobs/job-1/invoice");
+    expect(copy.emailBody).toContain("https://app.example.com/portal/documents");
+    expect(copy.emailBody).not.toContain("/api/");
   });
 });

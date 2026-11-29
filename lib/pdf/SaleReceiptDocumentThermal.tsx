@@ -3,6 +3,7 @@
  * Mimics 80mm thermal receipt paper: narrow, centre-aligned, text-dense.
  * Great for POS printers.
  */
+import { formatEATDocDateTime } from "@/lib/date-eat";
 import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
@@ -80,7 +81,7 @@ export function SaleReceiptDocumentThermal({ sale, branding }: { sale: Sale; bra
         {/* ── Receipt meta ── */}
         <Text style={s.receiptLbl}>{branding?.documentTitle || "RECEIPT"}</Text>
         <View style={s.metaRow}><Text style={s.metaLbl}>No.</Text><Text style={s.metaVal}>{sale.saleNumber}</Text></View>
-        <View style={s.metaRow}><Text style={s.metaLbl}>Date</Text><Text style={s.metaVal}>{sale.createdAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}</Text></View>
+        <View style={s.metaRow}><Text style={s.metaLbl}>Date</Text><Text style={s.metaVal}>{formatEATDocDateTime(sale.createdAt)}</Text></View>
         <View style={s.metaRow}><Text style={s.metaLbl}>Customer</Text><Text style={s.metaVal}>{saleCustomerName(sale, "Walk-in")}</Text></View>
         {sale.client?.phone ? <View style={s.metaRow}><Text style={s.metaLbl}>Phone</Text><Text style={s.metaVal}>{sale.client.phone}</Text></View> : null}
         {sale.client?.address ? <View style={s.metaRow}><Text style={s.metaLbl}>Address</Text><Text style={s.metaVal}>{sale.client.address}</Text></View> : null}

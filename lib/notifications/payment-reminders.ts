@@ -1,4 +1,5 @@
 import { OutboundMessageType } from "@prisma/client";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { normalizePhoneForStorage } from "@/lib/phone";
 import { getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 
@@ -129,6 +130,7 @@ export async function runPaymentReminders(params: {
       totalAmount: true,
       paidAmount: true,
       currency: true,
+      exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       clientId: true,
       client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
       job: { select: { deliveredAt: true, completedAt: true } },
@@ -136,7 +138,9 @@ export async function runPaymentReminders(params: {
     },
   });
 
-  const outstanding = invoices.filter((i) => i.totalAmount - i.paidAmount > 0.5);
+  // Owed after credit notes, in each invoice's currency (lib/commercial/amount-owed).
+  const owedOn = (i: (typeof invoices)[number]) => documentOwed(i, org.baseCurrency).doc.owed;
+  const outstanding = invoices.filter((i) => owedOn(i) > 0.5);
   const perClient = new Map<string, number>();
   for (const i of outstanding) {
     if (i.clientId) perClient.set(i.clientId, (perClient.get(i.clientId) ?? 0) + 1);
@@ -148,7 +152,7 @@ export async function runPaymentReminders(params: {
 
   for (const invoice of outstanding) {
     try {
-      const balance = invoice.totalAmount - invoice.paidAmount;
+      const balance = owedOn(invoice);
       const currency = normalizeCurrency(invoice.currency, org.baseCurrency);
       const due = effectiveDueDate(invoice, settings.paymentTermsDays);
       // What this invoice has actually been *delivered*, so the ladder can tell a

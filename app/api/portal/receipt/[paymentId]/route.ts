@@ -1,3 +1,4 @@
+import { formatEATDocDateTime } from "@/lib/date-eat";
 import { NextRequest } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
   const element = createElement(PaymentReceiptDocument as never, {
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
     receiptNumber: receipt?.receiptNumber ?? `RCPT-${payment.id.slice(0, 8).toUpperCase()}`,
-    receivedAt: payment.receivedAt.toLocaleString("en-GB"),
+    receivedAt: formatEATDocDateTime(payment.receivedAt),
     method: payment.method.replaceAll("_", " "),
     reference: payment.reference,
     amountLabel: formatMoney(payment.amount, currency),

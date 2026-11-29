@@ -384,6 +384,9 @@ export default async function ClientDetailPage({
             </div>
             <div className="flex items-center gap-4 text-[0.8125rem]">
               <span className="text-[var(--ink-muted)]">Billed <span className="font-semibold text-[var(--ink)] tabular-nums">{formatMoney(statement.totals.billed, statement.currency)}</span></span>
+              {statement.totals.credited ? (
+                <span className="text-[var(--ink-muted)]">Credited <span className="font-semibold text-[var(--ink)] tabular-nums">{formatMoney(statement.totals.credited, statement.currency)}</span></span>
+              ) : null}
               <span className="text-[var(--ink-muted)]">Paid <span className="font-semibold text-emerald-600 tabular-nums">{formatMoney(statement.totals.paid, statement.currency)}</span></span>
               <span className="text-[var(--ink-muted)]">Outstanding <span className={`font-black tabular-nums ${statement.totals.outstanding > 0 ? "text-red-500" : "text-emerald-600"}`}>{formatMoney(statement.totals.outstanding, statement.currency)}</span></span>
             </div>
@@ -398,6 +401,7 @@ export default async function ClientDetailPage({
                     <th className="px-3 py-2 text-left font-bold">Document</th>
                     <th className="px-3 py-2 text-left font-bold">Date</th>
                     <th className="px-3 py-2 text-right font-bold">Billed</th>
+                    {statement.totals.credited ? <th className="px-3 py-2 text-right font-bold">Credited</th> : null}
                     <th className="px-3 py-2 text-right font-bold">Paid</th>
                     <th className="px-3 py-2 text-right font-bold">Balance</th>
                     <th className="px-3 py-2 text-right font-bold">Running balance</th>
@@ -412,6 +416,9 @@ export default async function ClientDetailPage({
                       </td>
                       <td className="px-3 py-2 text-[var(--ink-muted)]">{eatDateKey(l.date)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatMoney(l.billed, statement.currency)}</td>
+                      {statement.totals.credited ? (
+                        <td className="px-3 py-2 text-right tabular-nums text-[var(--ink-muted)]">{l.credited ? formatMoney(l.credited, statement.currency) : "—"}</td>
+                      ) : null}
                       <td className="px-3 py-2 text-right tabular-nums text-emerald-600">{l.paid ? formatMoney(l.paid, statement.currency) : "—"}</td>
                       <td className={`px-3 py-2 text-right tabular-nums ${l.balance > 0 ? "text-red-500" : "text-[var(--ink-muted)]"}`}>{formatMoney(l.balance, statement.currency)}</td>
                       <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMoney(l.running, statement.currency)}</td>

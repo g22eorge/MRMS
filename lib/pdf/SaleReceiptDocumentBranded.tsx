@@ -2,6 +2,7 @@
  * Receipt – Branded template
  * Full-color emerald header with logo prominence, detailed payment breakdown.
  */
+import { formatEATDocDateTime } from "@/lib/date-eat";
 import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
@@ -111,7 +112,7 @@ export function SaleReceiptDocumentBranded({ sale, branding }: { sale: Sale; bra
           <View style={s.docSide}>
             <Text style={s.docTitle}>{branding?.documentTitle || "RECEIPT"}</Text>
             <Text style={s.docNum}>{sale.saleNumber}</Text>
-            <Text style={s.docDate}>{sale.createdAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}</Text>
+            <Text style={s.docDate}>{formatEATDocDateTime(sale.createdAt)}</Text>
           </View>
         </View>
         <View style={s.greenBar} />
@@ -164,7 +165,7 @@ export function SaleReceiptDocumentBranded({ sale, branding }: { sale: Sale; bra
               <View style={s.payHead}><Text style={s.payTitle}>Payment Record</Text></View>
               {sale.payments.map((p) => (
                 <View key={p.id} style={s.payRow}>
-                  <Text style={s.payLeft}>{p.method.replaceAll("_", " ")}{p.reference ? ` · ${p.reference}` : ""} · {p.receivedAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}</Text>
+                  <Text style={s.payLeft}>{p.method.replaceAll("_", " ")}{p.reference ? ` · ${p.reference}` : ""} · {formatEATDocDateTime(p.receivedAt)}</Text>
                   <Text style={s.payRight}>{formatMoney(p.amount, currency)}</Text>
                 </View>
               ))}

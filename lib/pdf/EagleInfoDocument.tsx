@@ -19,11 +19,11 @@
  *   │                              Total      UGX …        │
  *   │                              Paid       UGX …        │
  *   │                              Balance    UGX …        │
+ *   │  AMOUNT IN WORDS / NOTES  beside the totals          │
  *   ├──────────────────────────────────────────────────────────┤
- *   │  NOTES                   TERMS & CONDITIONS           │
- *   │  note text               terms text                  │
- *   │  PAYMENT TO                                           │
- *   │  bank details                                         │
+ *   │  PAYMENT DETAILS  bank 1 │ bank 2 │ bank 3            │
+ *   │  TERMS & CONDITIONS (full width)                      │
+ *   │  closing note (Branding footer line), small           │
  *   └──────────────────────────────────────────────────────────┘
  */
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
@@ -112,12 +112,15 @@ const s = StyleSheet.create({
   cellAmount:{ fontSize: 9, fontFamily: "Helvetica-Bold" },
 
   // ── Totals ──
-  totalsWrap: { marginTop: SP.sm, marginLeft: "auto", width: 250 },
-  // Full width and below the totals, not inside the 250pt column: the sentence
-  // is long and would wrap to four cramped lines beside the figures.
-  wordsWrap: { marginTop: SP.sm, paddingTop: 6, borderTopWidth: 0.5, borderTopColor: DIVIDER },
-  wordsLabel: { fontSize: LABEL_SZ, fontFamily: "Helvetica-Bold", color: MUTED, letterSpacing: 0.8 },
-  wordsText: { fontSize: 9, fontFamily: "Helvetica-Bold", color: INK, marginTop: 3 },
+  // The amount in words and any notes sit to the left of the totals, the way a
+  // printed invoice reads: what it comes to in words, then the figures.
+  summary: { flexDirection: "row", marginTop: SP.sm, gap: SP.lg },
+  summaryLeft: { flex: 1, paddingTop: 5 },
+  totalsWrap: { width: 250 },
+  wordsLabel: { fontSize: LABEL_SZ, fontFamily: "Helvetica-Bold", color: MUTED, letterSpacing: 0.8, textTransform: "uppercase" },
+  wordsText: { fontSize: 9, fontFamily: "Helvetica-Bold", color: INK, marginTop: 3, lineHeight: 1.4 },
+  notesBlock: { marginTop: SP.md },
+  notesText: { fontSize: 8.5, color: INK, lineHeight: 1.45, marginTop: 3 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 5 },
   totalLabel: { fontSize: 9, color: MUTED },
   totalValue: { fontSize: 9, textAlign: "right" },
@@ -133,9 +136,16 @@ const s = StyleSheet.create({
   // but react-pdf lets it consume the whole remaining page and pushes the
   // footer onto a second sheet -- a six-line quotation came out two pages
   // long. Trailing whitespace is the cheaper problem.
-  footerDivider: { borderTopWidth: 1, borderTopColor: DIVIDER, marginTop: SP.lg, marginBottom: SP.sm },
-  footer: { flexDirection: "row", gap: SP.xl },
-  footerCol: { flex: 1 },
+  // Bank details get a panel of their own across the page, accounts side by
+  // side: it is the part of an invoice a customer acts on, and it was tucked
+  // under the notes.
+  payPanel: { marginTop: SP.lg, borderWidth: 1, borderColor: DIVIDER, borderRadius: 3 },
+  payHead: { backgroundColor: PANEL, paddingVertical: 6, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: DIVIDER },
+  payRow: { flexDirection: "row" },
+  payCol: { flex: 1, paddingVertical: 8, paddingHorizontal: 10 },
+  payColDivided: { borderLeftWidth: 1, borderLeftColor: DIVIDER },
+  termsBlock: { marginTop: SP.lg, paddingTop: SP.sm, borderTopWidth: 1, borderTopColor: DIVIDER },
+  closingNote: { marginTop: SP.md, fontSize: 7.5, color: MUTED, textAlign: "center" },
 
   // ── Fixed page footer ──
   // Without this the page simply stopped, leaving a third of the sheet blank
@@ -147,12 +157,8 @@ const s = StyleSheet.create({
   },
   pageFootText: { fontSize: 7, color: FAINT, letterSpacing: 0.4 },
   footerLabel: { fontSize: LABEL_SZ, fontFamily: "Helvetica-Bold", color: MUTED, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 5 },
-  footerText: { fontSize: 8.5, color: INK, lineHeight: 1.5, marginBottom: 10 },
   footerTermHead: { fontSize: 8.5, fontFamily: "Helvetica-Bold", color: INK, marginTop: 4, marginBottom: 1 },
   footerTermLine: { fontSize: 8.5, color: INK, lineHeight: 1.3, marginBottom: 0.5 },
-  bankBlock: { marginBottom: 8 },
-  bankBlockDivided: { marginTop: 6, paddingTop: 6, borderTopWidth: 0.5, borderTopColor: "#E5E7EB" },
-  bankLabel: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: MUTED, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 2 },
   bankName: { fontSize: 9, fontFamily: "Helvetica-Bold", marginBottom: 2 },
   bankLine: { fontSize: 8.5, color: INK, marginBottom: 1.5 },
 });
@@ -179,12 +185,16 @@ export type EagleInfoDocumentProps = {
   companyLogoUrl?: string | null;
 
   // Document meta
-  docTitle: string;          // "Estimate" | "Invoice" | "Receipt" | "Credit Note"
+  docTitle: string;          // "Quotation" | "Invoice" | "Receipt" | "Credit Note"
   docNumber: string;
   docDate: string;
   primaryDateLabel?: string; // overrides the "<docTitle> Date:" row label, e.g. "Inv Date:"
   terms?: string | null;     // "30 Days"
+  /** Label for the terms row: "Valid Until:" on a quotation, "Method:" on a refund. */
+  termsLabel?: string | null;
   dueDate?: string | null;
+  /** Label for the due-date row: "Estimated Time:" on a repair quotation. */
+  dueDateLabel?: string | null;
   metaRows?: Array<{ label: string; value: string }> | null; // overrides the date/terms/due rows
   topRuleColor?: string | null;  // full-width accent bar at the very top (e.g. receipts)
 
@@ -210,8 +220,19 @@ export type EagleInfoDocumentProps = {
   vatAmount?: string | null;  // pre-formatted
   totalLabel?: string;        // "Total"
   totalAmount: string;
+  /** Credit notes against the document, pre-formatted; shown as a deduction after the total. */
+  creditedAmount?: string | null;
   paymentMade?: string | null;
+  /** "Refunded" on a credit note. */
+  paymentMadeLabel?: string | null;
   balanceDue: string;
+  /** "Credit Remaining" on a credit note. */
+  balanceDueLabel?: string | null;
+  /**
+   * False where nothing is owed: a quotation has no payment and no balance
+   * yet, and a refund is money already returned.
+   */
+  showBalance?: boolean;
   /** Header-card overrides. A receipt leads with "Amount Paid", not a nil balance. */
   headlineLabel?: string | null;
   /** The total written out, printed under the totals block when supplied. */
@@ -219,7 +240,10 @@ export type EagleInfoDocumentProps = {
   headlineAmount?: string | null;
 
   // Footer
+  /** For the customer: printed beside the totals. */
   notes?: string | null;
+  /** The organisation's standing footer line (Branding → footer). Small, at the end. */
+  closingNote?: string | null;
   paymentTo?: string | null; // multi-line bank details
   termsText?: string | null;
   promo?: QuotationPromo | null;
@@ -230,21 +254,27 @@ export type EagleInfoDocumentProps = {
 export function EagleInfoDocument(props: EagleInfoDocumentProps) {
   const {
     companyName, companyAddress, companyPhone, companyEmail, companyWebsite, companyTaxId, companyLogoUrl,
-    docTitle, docNumber, docDate, primaryDateLabel, terms, dueDate, metaRows, topRuleColor,
+    docTitle, docNumber, docDate, primaryDateLabel, terms, termsLabel, dueDate, dueDateLabel, metaRows, topRuleColor,
     clientLabel = "To", clientName, clientAttn, clientEmail, clientPhone, clientLocation, clientAddress, clientAccountNumber,
     lineItems,
-    subTotal, discountLabel, discountAmount, vatLabel, vatAmount, totalLabel = "Total", totalAmount, paymentMade, balanceDue,
+    subTotal, discountLabel, discountAmount, vatLabel, vatAmount, totalLabel = "Total", totalAmount, creditedAmount, paymentMade, paymentMadeLabel, balanceDue, balanceDueLabel, showBalance = true,
     headlineLabel, headlineAmount, amountInWords,
-    notes, paymentTo, termsText, promo,
+    notes, closingNote, paymentTo, termsText, promo,
   } = props;
 
-  const dateRows = metaRows && metaRows.length > 0
+  // A row with nothing in it ("Terms: -") reads as a form left unfinished,
+  // so only the rows that carry a value are printed.
+  const dateRows = (metaRows && metaRows.length > 0
     ? metaRows
     : [
         { label: primaryDateLabel || `${docTitle} Date:`, value: docDate },
-        { label: "Terms:",            value: terms || "-" },
-        { label: "Due Date:",         value: dueDate || "-" },
-      ];
+        { label: termsLabel || "Terms:",       value: terms ?? "" },
+        { label: dueDateLabel || "Due Date:",  value: dueDate ?? "" },
+      ]).filter((row) => row.value && row.value.trim() && row.value.trim() !== "-");
+
+  // A line with no description is an empty row left in the editor, not
+  // something the customer is being charged for.
+  const items = lineItems.filter((item) => item.name && item.name.trim());
 
   // Receipts pass their own colour; everything else takes the house navy. This
   // is the single hue that moves, and it appears in exactly three places: the
@@ -342,7 +372,7 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
 
           {/* Data rows. wrap={false} keeps a description and its price together
               rather than splitting one item across a page break. */}
-          {lineItems.map((item, idx) => (
+          {items.map((item, idx) => (
             <View key={idx} style={idx % 2 === 1 ? [s.tableRow, s.tableRowAlt] : s.tableRow} wrap={false}>
               <Text style={[s.cellMuted, s.colNum]}>{idx + 1}</Text>
               <View style={s.colDesc}>
@@ -355,95 +385,113 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
             </View>
           ))}
 
-          {lineItems.length === 0 ? (
+          {items.length === 0 ? (
             <View style={s.emptyRow}>
               <Text style={s.emptyText}>No items on this document.</Text>
             </View>
           ) : null}
         </View>
 
-        {/* ── Totals ── */}
-        <View style={s.totalsWrap} wrap={false}>
-          {subTotal ? (
-            <View style={s.totalRow}>
-              <Text style={s.totalLabel}>Sub Total</Text>
-              <Text style={s.totalValue}>{subTotal}</Text>
-            </View>
-          ) : null}
-          {discountAmount ? (
-            <View style={s.totalRow}>
-              <Text style={s.totalLabel}>{discountLabel || "Discount"}</Text>
-              <Text style={s.totalValue}>-{discountAmount}</Text>
-            </View>
-          ) : null}
-          {vatLabel && vatAmount ? (
-            <View style={s.totalRow}>
-              <Text style={s.totalLabel}>{vatLabel}</Text>
-              <Text style={s.totalValue}>{vatAmount}</Text>
-            </View>
-          ) : null}
-          <View style={s.totalRowBold}>
-            <Text style={s.totalLabelBold}>{totalLabel}</Text>
-            <Text style={s.totalValueBold}>{totalAmount}</Text>
+        {/* ── Amount in words and notes | totals ── */}
+        <View style={s.summary} wrap={false}>
+          <View style={s.summaryLeft}>
+            {amountInWords ? (
+              <>
+                <Text style={s.wordsLabel}>Amount in words</Text>
+                <Text style={s.wordsText}>{amountInWords}</Text>
+              </>
+            ) : null}
+            {notes ? (
+              <View style={amountInWords ? s.notesBlock : undefined}>
+                <Text style={s.wordsLabel}>Notes</Text>
+                <Text style={s.notesText}>{notes}</Text>
+              </View>
+            ) : null}
           </View>
-          {paymentMade ? (
-            <View style={s.totalRow}>
-              <Text style={s.totalLabel}>Payment Made</Text>
-              <Text style={s.totalValue}>{paymentMade}</Text>
+          <View style={s.totalsWrap}>
+            {subTotal ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLabel}>Sub Total</Text>
+                <Text style={s.totalValue}>{subTotal}</Text>
+              </View>
+            ) : null}
+            {discountAmount ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLabel}>{discountLabel || "Discount"}</Text>
+                <Text style={s.totalValue}>-{discountAmount}</Text>
+              </View>
+            ) : null}
+            {vatLabel && vatAmount ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLabel}>{vatLabel}</Text>
+                <Text style={s.totalValue}>{vatAmount}</Text>
+              </View>
+            ) : null}
+            {/* With no balance row the total is the last word, so it takes the
+                shaded bar the balance would have had. */}
+            {/* The rule above Total separates it from the sums above; with none
+                above (a receipt with no sub-total) it is a line over nothing. */}
+            <View style={showBalance
+              ? (subTotal || discountAmount || (vatLabel && vatAmount) ? s.totalRowBold : [s.totalRowBold, { borderTopWidth: 0, marginTop: 0 }])
+              : [s.balanceDueRow, { borderLeftColor: accent }]}>
+              <Text style={s.totalLabelBold}>{totalLabel}</Text>
+              <Text style={s.totalValueBold}>{totalAmount}</Text>
             </View>
-          ) : null}
-          <View style={[s.balanceDueRow, { borderLeftColor: accent }]}>
-            <Text style={s.totalLabelBold}>Balance Due</Text>
-            <Text style={s.totalValueBold}>{balanceDue}</Text>
+            {creditedAmount ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLabel}>Credited</Text>
+                <Text style={s.totalValue}>-{creditedAmount}</Text>
+              </View>
+            ) : null}
+            {paymentMade ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLabel}>{paymentMadeLabel || "Payment Made"}</Text>
+                <Text style={s.totalValue}>{paymentMade}</Text>
+              </View>
+            ) : null}
+            {showBalance ? (
+              <View style={[s.balanceDueRow, { borderLeftColor: accent }]}>
+                <Text style={s.totalLabelBold}>{balanceDueLabel || "Balance Due"}</Text>
+                <Text style={s.totalValueBold}>{balanceDue}</Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
-        {amountInWords ? (
-          <View style={s.wordsWrap}>
-            <Text style={s.wordsLabel}>AMOUNT IN WORDS</Text>
-            <Text style={s.wordsText}>{amountInWords}</Text>
-          </View>
-        ) : null}
-
-        {/* ── Footer ── */}
-        <View style={s.footerDivider} />
-        {/* Deliberately allowed to wrap. Pinning it whole meant a tall terms
-            block that did not fit the remaining space jumped to a second sheet,
-            turning a six-line quotation into a two-page document. */}
-        <View style={s.footer}>
-          {/* Left: terms sit first, where the eye lands */}
-          {termsText ? (
-            <View style={s.footerCol}>
-              <Text style={s.footerLabel}>Terms &amp; Conditions</Text>
-              {termsText.split("\n").map((l) => l.trim()).filter(Boolean).map((line, i) => (
-                <Text key={i} style={isTermsHeading(line) ? s.footerTermHead : s.footerTermLine}>{line}</Text>
-              ))}
+        {/* ── Payment details ── */}
+        {bankBlocks.length > 0 ? (
+          <View style={s.payPanel} wrap={false}>
+            <View style={s.payHead}>
+              <Text style={s.wordsLabel}>Payment details</Text>
             </View>
-          ) : null}
-          {/* Right: notes + payment to */}
-          <View style={s.footerCol}>
-            {notes ? (
-              <>
-                <Text style={s.footerLabel}>Notes</Text>
-                <Text style={s.footerText}>{notes}</Text>
-              </>
-            ) : null}
-            {bankBlocks.length > 0 ? (
-              <>
-                <Text style={s.footerLabel}>Payment To</Text>
-                {bankBlocks.map((lines, bi) => (
-                  <View key={bi} style={bi > 0 ? [s.bankBlock, s.bankBlockDivided] : s.bankBlock}>
-                    {bankBlocks.length > 1 ? <Text style={s.bankLabel}>Bank {bi + 1}</Text> : null}
+            {/* Three accounts to a row; a fourth starts a new row. */}
+            {Array.from({ length: Math.ceil(bankBlocks.length / 3) }, (_, r) => bankBlocks.slice(r * 3, r * 3 + 3)).map((row, ri) => (
+              <View key={ri} style={ri > 0 ? [s.payRow, { borderTopWidth: 1, borderTopColor: DIVIDER }] : s.payRow}>
+                {row.map((lines, bi) => (
+                  <View key={bi} style={bi > 0 ? [s.payCol, s.payColDivided] : s.payCol}>
                     <Text style={s.bankName}>{lines[0]}</Text>
                     {lines.slice(1).map((line, i) => (
                       <Text key={i} style={s.bankLine}>{line}</Text>
                     ))}
                   </View>
                 ))}
-              </>
-            ) : null}
+              </View>
+            ))}
           </View>
-        </View>
+        ) : null}
+
+        {/* ── Terms ── Allowed to wrap: pinning a tall terms block whole pushed
+            a six-line quotation onto a second sheet. */}
+        {termsText ? (
+          <View style={s.termsBlock}>
+            <Text style={s.footerLabel}>Terms &amp; Conditions</Text>
+            {termsText.split("\n").map((l) => l.trim()).filter(Boolean).map((line, i) => (
+              <Text key={i} style={isTermsHeading(line) ? s.footerTermHead : s.footerTermLine}>{line}</Text>
+            ))}
+          </View>
+        ) : null}
+
+        {closingNote ? <Text style={s.closingNote}>{closingNote}</Text> : null}
 
         {/* Sits directly above the page footer: 24 for the footer's offset plus
             its own single line and rule. */}

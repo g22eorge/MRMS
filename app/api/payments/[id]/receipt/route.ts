@@ -1,3 +1,6 @@
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { formatEATDocDateTime } from "@/lib/date-eat";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
@@ -40,6 +43,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
           sale: {
             select: {
               id: true, saleNumber: true, totalAmount: true, paidAmount: true,
+              currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
               subtotal: true, discountAmount: true, vatAmount: true, taxApplicable: true,
               client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
               items: {
@@ -55,6 +59,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
           invoice: {
             select: {
               id: true, invoiceNumber: true, totalAmount: true, paidAmount: true,
+              currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
               client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
               lines: {
                 select: { description: true, quantity: true, unitPrice: true, lineTotal: true, taxAmount: true },
@@ -110,9 +115,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   // Cumulative paid + outstanding balance on the linked invoice/sale, so the
   // receipt shows real "Payment Made" and "Balance Due" (not a hardcoded zero).
+  // Balance is total - credited - net paid (lib/commercial/amount-owed).
   const docTotal = payment.invoice?.totalAmount ?? payment.sale?.totalAmount ?? null;
-  const docPaid = payment.invoice?.paidAmount ?? payment.sale?.paidAmount ?? null;
-  const docBalance = docTotal != null && docPaid != null ? Math.max(0, docTotal - docPaid) : null;
+  const parentDoc = payment.invoice ?? payment.sale ?? null;
+  const parentOwed = parentDoc ? documentOwed(parentDoc, org.baseCurrency) : null;
+  const docPaid = parentOwed ? parentOwed.netPaid : null;
+  const docBalance = parentOwed ? parentOwed.doc.owed : null;
 
   // What the money was actually for. The receipt used to print one made-up line
   // reading "Payment received - Invoice X", so a customer who paid for two items
@@ -157,7 +165,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const element = createElement(PaymentReceiptDocument as never, {
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
     receiptNumber: receipt?.receiptNumber ?? `RCPT-${payment.id.slice(0, 8).toUpperCase()}`,
-    receivedAt: payment.receivedAt.toLocaleString("en-GB"),
+    receivedAt: formatEATDocDateTime(payment.receivedAt),
     method: prettyEnum(payment.method),
     reference: payment.reference,
     amountLabel: formatMoney(payment.amount, currency),
@@ -182,7 +190,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
     headers: {
       "content-type": "application/pdf",
-      "content-disposition": `${inline ? "inline" : "attachment"}; filename="receipt-${payment.id.slice(0, 8)}.pdf"`,
+      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${safePdfFilename(`receipt-${receipt?.receiptNumber ?? payment.id.slice(0, 8)}.pdf`)}"`,
     },
   });
 }

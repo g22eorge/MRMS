@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { revalidatePath } from "next/cache";
 
 import { postTechnicianPayout, postSupplierPayment } from "@/lib/accounting/post";
@@ -121,11 +122,15 @@ export async function receiveInvoicePaymentAction(formData: FormData) {
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, orgId },
-    select: { id: true, totalAmount: true, paidAmount: true, jobId: true, clientId: true, status: true },
+    select: {
+      id: true, totalAmount: true, paidAmount: true, jobId: true, clientId: true, status: true,
+      currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+    },
   });
   if (!invoice || invoice.status === "VOID") return;
-  if ((invoice.paidAmount ?? 0) + amountRaw > invoice.totalAmount) {
-    const left = Math.max(0, invoice.totalAmount - (invoice.paidAmount ?? 0));
+  // After credit notes (lib/commercial/amount-owed).
+  const left = documentOwed(invoice, org.baseCurrency).doc.owed;
+  if (amountRaw > left) {
     redirect(`/payout-followups?error=${encodeURIComponent(`That is more than the outstanding balance of ${formatMoney(left, getAppCurrency())}.`)}`);
   }
 

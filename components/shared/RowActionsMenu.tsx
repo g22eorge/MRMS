@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 
+import { requestPdf } from "@/components/shared/PdfLinkHandler";
+
 const CLOSE_EVENT = "row-menu:close-all";
 
 interface Rect { top: number; left: number; right: number; bottom: number; width: number; height: number }
@@ -298,6 +300,27 @@ export function MenuActionButton({
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80">
         <MenuIconSvg icon={icon} />
+      </span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </button>
+  );
+}
+
+/**
+ * Share the document itself from this device: on a phone the share sheet
+ * opens with the PDF attached, ready for WhatsApp. It replaces "Open WhatsApp
+ * link" items that sent the customer a link to /api/..., which only opens for
+ * someone signed in here, so the customer got a sign-in page, not the document.
+ */
+export function MenuSharePdfButton({ href, children = "Share PDF (WhatsApp…)" }: { href: string; children?: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={() => requestPdf(href, { share: true })}
+      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-emerald-700 transition hover:bg-[var(--panel-strong)] dark:text-emerald-400"
+    >
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80">
+        <MenuIconSvg icon="whatsapp" />
       </span>
       <span className="min-w-0 flex-1">{children}</span>
     </button>

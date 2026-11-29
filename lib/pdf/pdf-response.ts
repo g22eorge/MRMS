@@ -1,3 +1,11 @@
+/**
+ * A document number as a file name. Numbers carry slashes (EIS/INV/2026/11/0002),
+ * which phones and mail clients either reject or turn into folders.
+ */
+export function safePdfFilename(name: string): string {
+  return name.replace(/[\\/:*?"<>|]+/g, "-");
+}
+
 /** Standard response for generated PDF buffers. Pass `inline=false` to force download; default renders inline (mobile share options). */
 export function pdfAttachmentResponse(buffer: Buffer | Uint8Array, filename: string, inline = true) {
   const bytes = buffer instanceof Buffer ? new Uint8Array(buffer) : buffer;

@@ -45,6 +45,7 @@ export async function generateStatementBuffer(
     date: formatEATDocDate(line.date),
     status: line.status,
     billed: money(line.billed),
+    credited: money(line.credited),
     paid: money(line.paid),
     balance: money(line.balance),
   }));
@@ -86,10 +87,12 @@ export async function generateStatementBuffer(
     lines,
     totals: {
       billed: money(statement.totals.billed),
+      credited: statement.totals.credited ? money(statement.totals.credited) : null,
       paid: money(statement.totals.paid),
       outstanding: money(statement.totals.outstanding),
     },
     isSettled: statement.totals.outstanding <= 0,
+    balanceLabel: statement.totals.outstanding < 0 ? "Credit Balance" : "Balance Due",
   });
 
   const buffer = await renderToBuffer(element as never);

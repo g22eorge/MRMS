@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { getCurrentUserRole } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -376,8 +377,10 @@ export default async function InvoicesPage({
     issuedAt: Date;
     dueDate: Date | null;
     currency: string | null;
+    exchangeRateToBase: number | null;
     totalAmount: number;
     paidAmount: number;
+    creditNotes: Array<{ totalAmount: number; currency: string; exchangeRateToBase: number | null }>;
     status: string;
     notes: string | null;
     job: { id: string; jobNumber: string; status: JobStatus; client: { fullName: string } } | null;
@@ -400,8 +403,10 @@ export default async function InvoicesPage({
       issuedAt: true,
       dueDate: true,
       currency: true,
+      exchangeRateToBase: true,
       totalAmount: true,
       paidAmount: true,
+      creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       status: true,
       notes: true,
       job: {
@@ -425,7 +430,8 @@ export default async function InvoicesPage({
   const now = new Date();
   // Compute aging for each outstanding invoice
   const withAging = invoices.map((inv) => {
-    const balance = Math.max(0, inv.totalAmount - inv.paidAmount);
+    // After credit notes (lib/commercial/amount-owed).
+    const balance = documentOwed(inv, orgCurrency).doc.owed;
     const isVoid = inv.status === "VOID";
     // Void wins over paid, and a zero-total document is not "paid". isPaid was
     // read before isVoid everywhere below, so a voided invoice with no balance

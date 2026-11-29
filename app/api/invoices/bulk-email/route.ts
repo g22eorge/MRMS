@@ -3,8 +3,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
-import { formatMoney } from "@/lib/currency";
-import { enqueueEmailMessage } from "@/lib/notifications/whatsapp-outbox";
+import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
 
@@ -23,23 +22,17 @@ export async function POST(req: NextRequest) {
   const db = orgDb(orgId);
 
   const invoices = await db.invoice.findMany({
-    where: { id: { in: ids }, orgId: orgId },
-    select: { id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, subject: true, client: { select: { email: true } } },
+    where: { id: { in: ids.slice(0, 100) }, orgId: orgId },
+    select: { id: true, invoiceNumber: true },
   });
 
+  // The invoice PDF goes as an attachment, under the business's own name,
+  // through the same send as the invoice's Email button. This used to send a
+  // text body with no document, headed "from Eagle Info Solutions" whichever
+  // business sent it, and priced in USD when the invoice had no currency.
   for (const invoice of invoices) {
-    if (!invoice.client?.email) continue;
-    const balance = Math.max(0, invoice.totalAmount - (invoice.paidAmount ?? 0));
-    const subjectLine = `Invoice ${invoice.invoiceNumber} from Eagle Info Solutions`;
-    const body = `${subjectLine}\n\nTotal: ${formatMoney(invoice.totalAmount, invoice.currency ?? "USD")}\nBalance: ${formatMoney(balance, invoice.currency ?? "USD")}\n\n${invoice.subject ?? invoice.invoiceNumber}`;
-    await enqueueEmailMessage({
-      orgId: orgId,
-      to: invoice.client.email,
-      subject: subjectLine,
-      body,
-      jobId: undefined,
-      type: "INVOICE_REMINDER",
-    });
+    const sent = await shareInvoiceDocument({ orgId, invoiceId: invoice.id, channel: "email" });
+    if (!sent) continue;
     await writeSystemAuditEvent({
       orgId: orgId,
       action: "INVOICE_EMAIL_SENT",

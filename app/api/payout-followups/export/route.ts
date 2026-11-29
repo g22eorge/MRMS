@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -8,6 +9,7 @@ import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
+import { getAppCurrency } from "@/lib/currency";
 import type { JobStatus, InvoiceStatus, SupplierBillStatus } from "@prisma/client";
 import { eatDateKey } from "@/lib/date-eat";
 import { apiModuleDenied } from "@/lib/module-access";
@@ -71,13 +73,13 @@ export async function GET(request: NextRequest) {
       },
       orderBy: [{ dueDate: "asc" }, { issuedAt: "desc" }],
       take: MAX_ROWS,
-      select: { invoiceNumber: true, invoiceType: true, subject: true, totalAmount: true, paidAmount: true, dueDate: true, issuedAt: true, client: { select: { fullName: true, organization: true, phone: true } } },
+      select: { invoiceNumber: true, invoiceType: true, subject: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, dueDate: true, issuedAt: true, client: { select: { fullName: true, organization: true, phone: true } } },
     });
     return download(
       `invoice-collections-${today}.csv`,
       csv(
         ["invoiceNumber", "type", "client", "phone", "subject", "total", "paid", "balance", "dueDate", "issuedAt"],
-        rows.map((r) => [r.invoiceNumber, r.invoiceType, clientDisplayName(r.client, ""), r.client?.phone ?? "", r.subject ?? "", r.totalAmount, r.paidAmount, r.totalAmount - r.paidAmount, date(r.dueDate), date(r.issuedAt)]),
+        rows.map((r) => [r.invoiceNumber, r.invoiceType, clientDisplayName(r.client, ""), r.client?.phone ?? "", r.subject ?? "", r.totalAmount, r.paidAmount, documentOwed(r, getAppCurrency()).doc.owed, date(r.dueDate), date(r.issuedAt)]),
       ),
     );
   }

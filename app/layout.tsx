@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Toaster } from "sonner";
+
+import { PdfLinkHandler } from "@/components/shared/PdfLinkHandler";
 import { Barlow, Barlow_Condensed, DM_Serif_Display, Manrope } from "next/font/google";
 
 import { ThemeProvider, type Theme } from "@/components/layout/ThemeProvider";
@@ -123,6 +125,7 @@ export default async function RootLayout({
         <ThemeProvider initialTheme={initialTheme}>
           {children}
           <Toaster richColors />
+          <PdfLinkHandler />
         </ThemeProvider>
       </body>
     </html>

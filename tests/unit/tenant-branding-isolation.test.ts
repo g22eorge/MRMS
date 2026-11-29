@@ -27,14 +27,15 @@ const ONBOARDING = readFileSync("app/(onboarding)/onboarding/actions.ts", "utf8"
 const PDF_UTILS = readFileSync("lib/pdf/pdf-utils.ts", "utf8");
 
 describe("the logo is not handed out to whoever asks", () => {
-  it("resolves nothing unless the deployment is the single tenant it belongs to", () => {
-    expect(PDF_UTILS).toContain('deployment.mode !== "CARE_SINGLE_TENANT"');
+  it("resolves nothing unless the deployment is care or the organisation is the one it belongs to", () => {
+    expect(PDF_UTILS).toContain('const isCare = deployment?.mode === "CARE_SINGLE_TENANT";');
+    expect(PDF_UTILS).toContain("if (!isCare && orgId !== EIS_ORG_ID) return undefined;");
   });
 
   it("fails closed when the deployment cannot be identified", () => {
-    // An unknown deployment must print no logo rather than risk printing one
-    // that belongs to someone else.
-    expect(PDF_UTILS).toContain("if (!deployment || deployment.mode");
+    // An unknown deployment is not care (deployment?.mode is undefined), so
+    // only Eagle Info's own documents get Eagle Info's logo.
+    expect(PDF_UTILS).toContain("deployment?.mode");
     expect(PDF_UTILS).toContain("return undefined;");
   });
 
@@ -152,6 +153,10 @@ describe("the document renderer prefers the organisation's own logo", () => {
     expect(PDF_UTILS).toContain("select: { companyLogoUrl: true }");
   });
 
+  it("gives the bundled logo to Eagle Info on any site, and to no other organisation off care", () => {
+    expect(PDF_UTILS).toContain('if (!isCare && orgId !== EIS_ORG_ID) return undefined;');
+  });
+
   it("prints nothing rather than a bundled logo when the org's cannot be fetched", () => {
     // Falling through would put another business's mark on the document, which
     // is the failure this whole entry exists for.
@@ -160,11 +165,11 @@ describe("the document renderer prefers the organisation's own logo", () => {
 
   it("every document route asks for its own organisation", () => {
     const routes = [
-      "app/api/invoices/[id]/pdf/route.ts",
+      // Invoices, quotations and delivery notes render in one shared module.
+      "lib/pdf/document-renderers.ts",
       "app/api/credit-notes/[id]/route.ts",
       "app/api/sales/[id]/receipt/route.ts",
       "app/api/refunds/[id]/route.ts",
-      "app/api/delivery-notes/[id]/route.ts",
       "app/api/payments/[id]/receipt/route.ts",
       "app/api/portal/receipt/[paymentId]/route.ts",
       "lib/pdf/generate-invoice.ts",
@@ -172,6 +177,8 @@ describe("the document renderer prefers the organisation's own logo", () => {
     for (const f of routes) {
       const src = readFileSync(f, "utf8");
       expect(src).toMatch(/resolveInvoiceLogo\((orgId|session\.org\.id)\)/);
+      // resolvePdfLogo() is Eagle Info's bundled file whoever asks.
+      expect(src).not.toContain("resolvePdfLogo()");
       // The org-blind call is what stamped every tenant with the same logo.
       expect(src).not.toContain("resolveInvoiceLogo()");
     }

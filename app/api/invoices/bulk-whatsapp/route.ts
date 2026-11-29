@@ -3,8 +3,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
-import { formatMoney } from "@/lib/currency";
-import { enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
 
@@ -33,23 +32,15 @@ export async function POST(req: NextRequest) {
 
   const invoices = await db.invoice.findMany({
     where: { id: { in: batch }, orgId: orgId },
-    select: { id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, client: { select: { phone: true } } },
+    select: { id: true, invoiceNumber: true },
   });
 
+  // Each invoice goes out as its PDF, through the same send as the invoice's
+  // own WhatsApp button. This used to send a line of text with the amount and
+  // no document at all.
   async function remindOne(invoice: (typeof invoices)[number]) {
-    const toPhoneRaw = invoice.client?.phone;
-    if (!toPhoneRaw) return;
-    const toPhone = toPhoneRaw.replace(/[^+0-9]/g, "");
-    if (!toPhone) return;
-    const balance = Math.max(0, invoice.totalAmount - (invoice.paidAmount ?? 0));
-    const body = `Invoice ${invoice.invoiceNumber}: ${formatMoney(invoice.totalAmount, invoice.currency ?? "UGX")}${balance > 0 ? ` — Balance: ${formatMoney(balance, invoice.currency ?? "UGX")}` : " — Paid"}`;
-    await enqueueWhatsAppMessage({
-      orgId: org,
-      to: toPhone,
-      body,
-      jobId: undefined,
-      type: "INVOICE_REMINDER",
-    });
+    const sent = await shareInvoiceDocument({ orgId: org, invoiceId: invoice.id, channel: "whatsapp" });
+    if (!sent) return;
     await writeSystemAuditEvent({
       orgId: org,
       action: "INVOICE_WHATSAPP_SENT",

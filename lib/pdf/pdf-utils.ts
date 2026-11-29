@@ -146,7 +146,12 @@ export async function resolveInvoiceLogo(orgId?: string | null): Promise<string 
   const deployment = await getDeploymentContext().catch(() => null);
   // Fail closed: if the deployment cannot be identified, do not brand the
   // document with a logo that may belong to someone else.
-  if (!deployment || deployment.mode !== "CARE_SINGLE_TENANT") return undefined;
+  // The bundled files ARE Eagle Info's, so Eagle Info's own documents carry
+  // them wherever they are opened, app.eagleinfosolutions.com included. Any
+  // other organisation off care still gets none.
+  const { EIS_ORG_ID } = await import("@/lib/org");
+  const isCare = deployment?.mode === "CARE_SINGLE_TENANT";
+  if (!isCare && orgId !== EIS_ORG_ID) return undefined;
 
   const local = await firstExistingLogo([
     ...DOC_LOGO_FIRST,

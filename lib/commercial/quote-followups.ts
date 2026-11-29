@@ -3,7 +3,7 @@ import { OutboundMessageType } from "@prisma/client";
 import { formatMoney } from "@/lib/currency";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import {
-  documentPdfUrl,
+  customerPortalLink,
   resolveLinkedDocumentRecipient,
   type DocumentRecipient,
 } from "@/lib/notifications/share-document";
@@ -59,14 +59,15 @@ export function buildQuoteFollowUpMessages(args: {
   totalAmount?: number | null;
   currency: string;
   daysPending: number;
-  pdfUrl: string;
+  /** The customer's portal, when they have an account; otherwise no link. */
+  portalUrl?: string | null;
 }): { whatsappBody: string; emailSubject: string; emailBody: string } {
   const amountLine =
     typeof args.totalAmount === "number"
       ? `Amount: ${formatMoney(args.totalAmount, args.currency)}`
       : null;
   const pendingLine = `${args.daysPending} day${args.daysPending === 1 ? "" : "s"} since we shared your quote`;
-  const detailLines = [amountLine, `Quote PDF: ${args.pdfUrl}`].filter(Boolean).join("\n");
+  const detailLines = [amountLine, args.portalUrl ? `View it in your portal: ${args.portalUrl}` : null].filter(Boolean).join("\n");
 
   return {
     whatsappBody:
@@ -89,18 +90,18 @@ async function dispatchQuoteFollowUp(params: {
   totalAmount?: number | null;
   currency: string;
   daysPending: number;
-  pdfPath: string;
   targetType: "job" | "quotation";
   targetId: string;
 }): Promise<QuoteFollowUpResult> {
-  const pdfUrl = documentPdfUrl(params.pdfPath);
+  // Not the /api/... PDF: that only opens for someone signed in as staff.
+  const portalUrl = await customerPortalLink(params.orgId, params.recipient);
   const copy = buildQuoteFollowUpMessages({
     recipientName: params.recipient.fullName,
     quoteNumber: params.quoteNumber,
     totalAmount: params.totalAmount,
     currency: params.currency,
     daysPending: params.daysPending,
-    pdfUrl,
+    portalUrl,
   });
 
   let channel: "whatsapp" | "email" | null = null;
@@ -214,7 +215,6 @@ export async function sendQuoteFollowUpForJob(params: {
     totalAmount: persistedQuote?.totalAmount ?? job.clientBill,
     currency: persistedQuote?.currency ?? "UGX",
     daysPending,
-    pdfPath: `/api/jobs/${job.id}/quotation`,
     targetType: "job",
     targetId: job.id,
   });
@@ -271,9 +271,6 @@ export async function sendQuoteFollowUpForQuotation(params: {
   }
 
   const anchor = quotation.sentAt ?? quotation.createdAt;
-  const pdfPath = quotation.jobId
-    ? `/api/jobs/${quotation.jobId}/quotation`
-    : `/api/quotations/${quotation.id}`;
 
   return dispatchQuoteFollowUp({
     orgId: params.orgId,
@@ -285,7 +282,6 @@ export async function sendQuoteFollowUpForQuotation(params: {
     totalAmount: quotation.totalAmount,
     currency: quotation.currency,
     daysPending: computeQuoteDaysPending({ anchor }),
-    pdfPath,
     targetType: "quotation",
     targetId: quotation.id,
   });

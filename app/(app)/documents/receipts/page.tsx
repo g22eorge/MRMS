@@ -1,9 +1,10 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { formatMoney, normalizeCurrency, toBaseAmount } from "@/lib/currency";
+import { formatMoney, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
@@ -57,7 +58,6 @@ export default async function ReceiptsPage({
   const pageSize = parsePageSize(params.size);
   const createMode = params.new === "1";
   const editId = (params.edit ?? "").trim() || null;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   // Edit-dialog link that keeps the current list filters.
   const editHref = (id: string) => {
@@ -105,10 +105,12 @@ export default async function ReceiptsPage({
 
     const method = parsePaymentMethod(methodRaw, "OTHER");
     if (sourceType === "invoice") {
-      const invoice = await db.invoice.findFirst({ where: { id: sourceId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, clientId: true, jobId: true, currency: true } });
+      const invoice = await db.invoice.findFirst({ where: { id: sourceId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, clientId: true, jobId: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
       if (!invoice) return { error: "That invoice could not be found." };
-      if (invoice.paidAmount + amount > invoice.totalAmount) {
-        return { error: `That is more than the balance — ${formatMoney(invoice.totalAmount - invoice.paidAmount, normalizeCurrency(invoice.currency, baseCurrency))} outstanding.` };
+      // After credit notes: total - credited - net paid (lib/commercial/amount-owed).
+      const invoiceOwed = documentOwed(invoice, baseCurrency).doc.owed;
+      if (roundMoney(amount, normalizeCurrency(invoice.currency, baseCurrency)) > invoiceOwed) {
+        return { error: `That is more than the balance — ${formatMoney(invoiceOwed, normalizeCurrency(invoice.currency, baseCurrency))} outstanding.` };
       }
 
       // Record the payment in the INVOICE's currency, not the form's. A foreign-
@@ -133,10 +135,11 @@ export default async function ReceiptsPage({
       });
       if (!deduped) await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Invoice", entityId: invoice.id, action: "RECEIPT_CREATED", summary: "Receipt generated from invoice" });
     } else {
-      const sale = await prisma.sale.findFirst({ where: { id: sourceId, orgId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, currency: true, clientId: true } });
+      const sale = await prisma.sale.findFirst({ where: { id: sourceId, orgId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, currency: true, clientId: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
       if (!sale) return { error: "That sale could not be found." };
-      if (sale.paidAmount + amount > sale.totalAmount) {
-        return { error: `That is more than the balance — ${formatMoney(sale.totalAmount - sale.paidAmount, normalizeCurrency(sale.currency, baseCurrency))} outstanding.` };
+      const saleOwed = documentOwed(sale, baseCurrency).doc.owed;
+      if (roundMoney(amount, normalizeCurrency(sale.currency, baseCurrency)) > saleOwed) {
+        return { error: `That is more than the balance — ${formatMoney(saleOwed, normalizeCurrency(sale.currency, baseCurrency))} outstanding.` };
       }
       const saleCurrency = normalizeCurrency(sale.currency, baseCurrency);
       if (saleCurrency !== baseCurrency || currency !== baseCurrency) {
@@ -422,6 +425,8 @@ export default async function ReceiptsPage({
     totalAmount: number;
     paidAmount: number;
     currency: string | null;
+    exchangeRateToBase: number | null;
+    creditNotes: CreditedRow[];
     job: { jobNumber: string; client: { fullName: string; phone: string | null; organization: string | null } | null } | null;
     client: { fullName: string; phone: string | null; organization: string | null } | null;
   };
@@ -433,6 +438,8 @@ export default async function ReceiptsPage({
     totalAmount: number;
     paidAmount: number;
     currency: string | null;
+    exchangeRateToBase: number | null;
+    creditNotes: CreditedRow[];
     client: { fullName: string; phone: string | null; organization: string | null } | null;
   };
 
@@ -441,14 +448,14 @@ export default async function ReceiptsPage({
       where: { status: { not: "VOID" } },
       orderBy: { issuedAt: "desc" },
       take: 80,
-      select: { id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } }, client: { select: { fullName: true, phone: true, organization: true } } },
-    }).then((rows: InvoiceOption[]) => rows.filter((invoice) => invoice.paidAmount < invoice.totalAmount)),
+      select: { id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } }, client: { select: { fullName: true, phone: true, organization: true } } },
+    }).then((rows: InvoiceOption[]) => rows.filter((invoice) => documentOwed(invoice, baseCurrency).doc.owed > 0)),
     prisma.sale.findMany({
       where: { orgId, status: { not: "VOID" } },
       orderBy: { createdAt: "desc" },
       take: 80,
-      select: { id: true, saleNumber: true, name: true, totalAmount: true, paidAmount: true, currency: true, client: { select: { fullName: true, phone: true, organization: true } } },
-    }).then((rows: SaleOption[]) => rows.filter((sale) => sale.paidAmount < sale.totalAmount)),
+      select: { id: true, saleNumber: true, name: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, client: { select: { fullName: true, phone: true, organization: true } } },
+    }).then((rows: SaleOption[]) => rows.filter((sale) => documentOwed(sale, baseCurrency).doc.owed > 0)),
   ]);
   // Customer first, so the person paying is what you search for and read.
   const paymentSourceGroups: SourceGroup[] = [
@@ -459,7 +466,7 @@ export default async function ReceiptsPage({
         return {
           value: `invoice:${inv.id}`,
           label: `${who} — ${inv.invoiceNumber}`,
-          hint: `${inv.job?.jobNumber ? inv.job.jobNumber + " · " : ""}due ${formatMoney(inv.totalAmount - inv.paidAmount, normalizeCurrency(inv.currency, baseCurrency))}`,
+          hint: `${inv.job?.jobNumber ? inv.job.jobNumber + " · " : ""}due ${formatMoney(documentOwed(inv, baseCurrency).doc.owed, normalizeCurrency(inv.currency, baseCurrency))}`,
           search: [who, inv.client?.phone, inv.job?.client?.phone, inv.invoiceNumber, inv.job?.jobNumber].filter(Boolean).join(" "),
         };
       }),
@@ -471,7 +478,7 @@ export default async function ReceiptsPage({
         return {
           value: `sale:${sale.id}`,
           label: `${who} — ${sale.saleNumber}`,
-          hint: `due ${formatMoney(sale.totalAmount - sale.paidAmount, normalizeCurrency(sale.currency, baseCurrency))}`,
+          hint: `due ${formatMoney(documentOwed(sale, baseCurrency).doc.owed, normalizeCurrency(sale.currency, baseCurrency))}`,
           search: [who, sale.client?.phone, sale.saleNumber].filter(Boolean).join(" "),
         };
       }),
@@ -558,9 +565,6 @@ export default async function ReceiptsPage({
               : null;
           const recipientPhone = p.invoice?.job?.client?.phone ?? p.invoice?.client?.phone ?? p.sale?.client?.phone ?? null;
           const recipientEmail = p.invoice?.job?.client?.email ?? p.invoice?.client?.email ?? p.sale?.client?.email ?? null;
-          const receiptUrl = `${appUrl}/api/payments/${p.id}/receipt`;
-          const receiptShareText = encodeURIComponent(`Your receipt is ready.\n\n${label}\nAmount: ${formatMoney(p.amount, currency)}\nPDF: ${receiptUrl}`);
-          const receiptWaPhone = recipientPhone?.replace(/\D/g, "").replace(/^0/, "256");
 
           return (
             <article key={p.id} className="dc-card p-3">
@@ -614,7 +618,7 @@ export default async function ReceiptsPage({
                       whatsAppAction={shareReceiptWhatsAppAction}
                       emailAction={shareReceiptEmailAction}
                       emailLabel="Email receipt"
-                      waLinkHref={receiptWaPhone ? `https://wa.me/${receiptWaPhone}?text=${receiptShareText}` : null}
+                      pdfHref={`/api/payments/${p.id}/receipt`}
                     />
                     {canVoid ? (
                       <MenuActionLink href={editHref(p.id)} icon="edit">
@@ -695,14 +699,9 @@ export default async function ReceiptsPage({
             },
           ]}
           actions={(p) => {
-            const currency = normalizeCurrency(p.currency, baseCurrency);
-            const label = paymentLabel(p);
             const linkHref = paymentLinkHref(p);
             const recipientPhone = p.invoice?.job?.client?.phone ?? p.invoice?.client?.phone ?? p.sale?.client?.phone ?? null;
             const recipientEmail = p.invoice?.job?.client?.email ?? p.invoice?.client?.email ?? p.sale?.client?.email ?? null;
-            const receiptUrl = `${appUrl}/api/payments/${p.id}/receipt`;
-            const receiptShareText = encodeURIComponent(`Your receipt is ready.\n\n${label}\nAmount: ${formatMoney(p.amount, currency)}\nPDF: ${receiptUrl}`);
-            const receiptWaPhone = recipientPhone?.replace(/\D/g, "").replace(/^0/, "256");
 
             return (
               <>
@@ -732,7 +731,7 @@ export default async function ReceiptsPage({
                     whatsAppAction={shareReceiptWhatsAppAction}
                     emailAction={shareReceiptEmailAction}
                     emailLabel="Email receipt"
-                    waLinkHref={receiptWaPhone ? `https://wa.me/${receiptWaPhone}?text=${receiptShareText}` : null}
+                    pdfHref={`/api/payments/${p.id}/receipt`}
                   />
                     {canVoid ? (
                       <MenuActionLink href={editHref(p.id)} icon="edit">

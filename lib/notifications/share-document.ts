@@ -3,10 +3,12 @@ import React, { createElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
-import { formatEATDocDate } from "@/lib/date-eat";
+import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { renderDeliveryNotePdf, renderInvoicePdf, renderQuotationPdf } from "@/lib/pdf/document-renderers";
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { getWhatsAppConfigForOrg, sendWhatsAppDocument, uploadWhatsAppMedia } from "@/lib/notifications/whatsapp";
 import { sendEmail } from "@/lib/notifications/email";
 import { prisma } from "@/lib/prisma";
@@ -21,7 +23,7 @@ import { ReceiptTemplateComponent, resolveTemplateKey } from "@/lib/pdf/template
 import { EagleInfoDocument, type EagleInfoLineItem } from "@/lib/pdf/EagleInfoDocument";
 import { DeliveryNoteDocument } from "@/lib/pdf/DeliveryNoteDocument";
 import { clientContactName } from "@/lib/client-name";
-import { pickDocumentTerms } from "@/lib/quote-terms";
+import { creditNoteTerms } from "@/lib/quote-terms";
 
 export type DocumentShareChannel = "whatsapp" | "email";
 
@@ -63,6 +65,23 @@ function portalDocumentsUrl(): string {
   return documentPdfUrl("/portal/documents");
 }
 
+/**
+ * A link a customer can actually open: their portal, when they have an active
+ * portal account (matched by email or phone). Null otherwise, so a message says
+ * nothing rather than pointing at a /api/... PDF that only opens for staff.
+ */
+export async function customerPortalLink(orgId: string, recipient: Pick<DocumentRecipient, "email" | "phone">): Promise<string | null> {
+  const or = [
+    recipient.email ? { email: recipient.email } : null,
+    recipient.phone ? { phone: recipient.phone } : null,
+  ].filter((c): c is { email: string } | { phone: string } => c !== null);
+  if (or.length === 0) return null;
+  const account = await prisma.portalUser
+    .findFirst({ where: { orgId, isActive: true, OR: or }, select: { id: true } })
+    .catch(() => null);
+  return account ? portalDocumentsUrl() : null;
+}
+
 const WHATSAPP_PDF_DOCUMENT_KEY = "WHATSAPP_PDF_DOCUMENT";
 
 const DEFAULT_BRANDING = {
@@ -97,6 +116,7 @@ async function sendDocumentAsPDF(params: {
   const isWhatsApp = params.channel === "whatsapp";
   const to = isWhatsApp ? params.recipient.phone : params.recipient.email;
   if (!to) return false;
+  const filename = safePdfFilename(params.filename);
 
   // Create outbox row before provider delivery
   let rowId: string | null = null;
@@ -130,11 +150,11 @@ async function sendDocumentAsPDF(params: {
     if (!cfg) {
       error = "WhatsApp not configured";
     } else {
-      const upload = await uploadWhatsAppMedia(params.buffer, params.filename, "application/pdf", cfg);
+      const upload = await uploadWhatsAppMedia(params.buffer, filename, "application/pdf", cfg);
       if (!upload.ok) {
         error = upload.error;
       } else {
-        const send = await sendWhatsAppDocument(to, upload.mediaId, params.filename, params.caption, cfg);
+        const send = await sendWhatsAppDocument(to, upload.mediaId, filename, params.caption, cfg);
         success = send.success;
         error = send.error ?? "";
       }
@@ -144,7 +164,7 @@ async function sendDocumentAsPDF(params: {
       to,
       subject: params.caption,
       text: params.caption,
-      attachments: [{ filename: params.filename, content: params.buffer }],
+      attachments: [{ filename: filename, content: params.buffer }],
     });
     success = sent.success;
     error = sent.error ?? "";
@@ -182,21 +202,31 @@ async function getStaffInfo(orgId: string): Promise<{ name: string; role: string
 }
 
 async function renderInvoicePDF(
-  invoice: { job: { id: string } | null },
+  invoice: { id: string; job: { id: string } | null },
   orgId: string,
   staff: { name: string; role: string; userId: string },
 ): Promise<Buffer | null> {
-  if (!invoice.job?.id) return null;
+  // A repair invoice renders as the job's invoice; any other invoice as the
+  // invoice itself, the same document Documents downloads. This used to give
+  // up on every invoice not linked to a job, so those could not be sent.
+  if (!invoice.job?.id) {
+    const result = await renderInvoicePdf(orgId, invoice.id);
+    return result.ok ? result.buffer : null;
+  }
   const result = await generateInvoiceBuffer(invoice.job.id, staff.name, staff.role, staff.userId, orgId);
   return result.ok ? result.buffer : null;
 }
 
 async function renderQuotationPDF(
-  quotation: { job: { id: string } | null },
+  quotation: { id: string; job: { id: string } | null },
   orgId: string,
   staff: { name: string; role: string; userId: string },
 ): Promise<Buffer | null> {
-  if (!quotation.job?.id) return null;
+  // As for invoices: a quotation not linked to a job is sent as itself.
+  if (!quotation.job?.id) {
+    const result = await renderQuotationPdf(orgId, quotation.id);
+    return result.ok ? result.buffer : null;
+  }
   const result = await generateQuotationBuffer(quotation.job.id, staff.name, staff.role, false, staff.userId, orgId);
   return result.ok ? result.buffer : null;
 }
@@ -315,7 +345,7 @@ async function renderReceiptPDF(
     const element = createElement(PaymentReceiptDocument as never, {
       branding: { ...branding, companyLogoUrl: logoUrl ?? null },
       receiptNumber: receipt?.receiptNumber ?? `RCPT-${payment.id.slice(0, 8).toUpperCase()}`,
-      receivedAt: payment.receivedAt?.toLocaleString("en-GB") ?? "",
+      receivedAt: (payment.receivedAt ? formatEATDocDateTime(payment.receivedAt) : ""),
       method: payment.method ? payment.method.replaceAll("_", " ") : "Payment",
       reference: payment.reference ?? null,
       amountLabel: formatMoney(payment.amount, currency),
@@ -369,14 +399,14 @@ async function renderSaleReceiptPDF(
       resolveInvoiceLogo(orgId).catch(() => undefined),
     ]);
     const branding = { ...(brandingRaw ?? DEFAULT_BRANDING), companyLogoUrl: logoUrl ?? null };
-    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true } }).catch(() => null);
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, baseCurrency: true } }).catch(() => null);
     const templateKey = resolveTemplateKey({
       kind: "RECEIPT",
       requestedKey: (branding as unknown as { receiptTemplateKey?: string | null }).receiptTemplateKey,
       plan: org?.plan ?? "STARTER",
     });
     const ReceiptDoc = ReceiptTemplateComponent(templateKey);
-    const element = createElement(ReceiptDoc as never, { sale, branding });
+    const element = createElement(ReceiptDoc as never, { sale, branding, baseCurrency: org?.baseCurrency });
     const pdf = await renderToBuffer(element as never);
     return Buffer.from(pdf);
   } catch {
@@ -443,6 +473,7 @@ async function renderCreditNotePDF(
       docTitle: "Credit Note",
       docNumber: creditNote.creditNoteNumber,
       docDate: creditNote.issuedAt ? formatEATDocDate(creditNote.issuedAt) : "",
+      termsLabel: "Type:",
       terms: "Sales return / adjustment",
       dueDate: null,
       clientName: parent.clientName,
@@ -459,6 +490,8 @@ async function renderCreditNotePDF(
       totalLabel: "Credit Total",
       totalAmount: formatMoney(creditNote.totalAmount, currency),
       paymentMade: formatMoney(refundedTotal, currency),
+      paymentMadeLabel: "Refunded",
+      balanceDueLabel: "Credit Remaining",
       balanceDue: formatMoney(outstandingCredit, currency),
       notes: [
         parent.label || null,
@@ -467,10 +500,7 @@ async function renderCreditNotePDF(
         creditNote.itemsReceivedBackNote ? `Return note: ${creditNote.itemsReceivedBackNote}` : null,
       ].filter(Boolean).join("\n"),
       paymentTo: null,
-      termsText: pickDocumentTerms(
-        branding.termsText,
-        creditNote.invoice?.job ? "REPAIR" : creditNote.sale || creditNote.invoice ? "SALE" : "MIXED",
-      ),
+      termsText: creditNoteTerms(branding.termsText),
     });
     const pdf = await renderToBuffer(docElement as never);
     return Buffer.from(pdf);
@@ -517,7 +547,7 @@ async function renderRefundPDF(
       docTitle: "Refund",
       docNumber: `REF-${refund.id.slice(0, 8).toUpperCase()}`,
       docDate: "",
-      terms: "Refund document",
+      terms: null,
       dueDate: null,
       clientName: null,
       clientAttn: null,
@@ -537,11 +567,13 @@ async function renderRefundPDF(
       headlineAmount: formatMoney(refund.amount, currency),
       totalLabel: "Total Refunded",
       totalAmount: formatMoney(refund.amount, currency),
-      paymentMade: formatMoney(0, currency),
+      paymentMade: null,
       balanceDue: formatMoney(0, currency),
+      showBalance: false,
       notes: [`Refund document for ${source}`],
       paymentTo: null,
-      termsText: branding.termsText ?? "",
+      // As the refund PDF route prints: not the quotation terms from Branding.
+      termsText: "Refund issued and recorded in the finance ledger.",
     });
     const pdf = await renderToBuffer(docElement as never);
     return Buffer.from(pdf);
@@ -550,38 +582,11 @@ async function renderRefundPDF(
   }
 }
 
-async function renderDeliveryNotePDF(
-  orgId: string,
-  note: {
-    id: string;
-    deliveryNoteNumber: string;
-    invoice: {
-      invoiceNumber: string | null;
-      job: { jobNumber: string | null } | null;
-    } | null;
-    sale: { saleNumber: string | null } | null;
-  },
-): Promise<Buffer | null> {
-  try {
-    const { DeliveryNoteDocument } = await import("@/lib/pdf/DeliveryNoteDocument");
-    const [brandingRaw, logoUrl] = await Promise.all([
-      getDocumentBrandingSettings(orgId).catch(() => null),
-      resolveInvoiceLogo(orgId).catch(() => undefined),
-    ]);
-    const branding = { ...(brandingRaw ?? DEFAULT_BRANDING), companyLogoUrl: logoUrl ?? null };
-    const address = [branding.companyAddressLine1, branding.companyAddressLine2].filter(Boolean).join("\n");
-    const source = note.invoice?.invoiceNumber ?? note.sale?.saleNumber ?? note.deliveryNoteNumber;
-    const element = createElement(DeliveryNoteDocument as never, {
-      branding: { ...branding, companyLogoUrl: logoUrl ?? null },
-      deliveryNoteNumber: note.deliveryNoteNumber,
-      docDate: "",
-      source,
-    } as never);
-    const pdf = await renderToBuffer(element as never);
-    return Buffer.from(pdf);
-  } catch {
-    return null;
-  }
+async function renderDeliveryNotePDF(orgId: string, note: { id: string }): Promise<Buffer | null> {
+  // The same delivery note the download gives. The copy built here had no
+  // date, no items and none of the delivery details.
+  const result = await renderDeliveryNotePdf(orgId, note.id).catch(() => null);
+  return result?.ok ? result.buffer : null;
 }
 
 async function dispatchDocumentShare(params: {
@@ -723,7 +728,9 @@ export async function shareReceiptDocument(params: {
   if (!recipient) return false;
 
   const source = payment.invoice?.invoiceNumber ?? payment.sale?.saleNumber ?? "payment";
-  const pdfUrl = portalDocumentsUrl();
+  // The portal link only for a customer who has a portal account; anyone
+  // else was being sent a link to a sign-in they cannot get past.
+  const pdfUrl = await customerPortalLink(params.orgId, recipient);
   const amountLine = `Amount: ${formatMoney(payment.amount, payment.currency)}`;
 
   // Try to send the actual PDF; fall back to link-only share.
@@ -735,20 +742,24 @@ export async function shareReceiptDocument(params: {
       recipient,
       buffer,
       filename: `receipt-${payment.id.slice(0, 8)}.pdf`,
-      caption: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}\nView it here: ${pdfUrl}`,
+      caption: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       jobId: payment.invoice?.job?.id,
     });
     if (sent) return true;
   }
 
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead,
+  // unless there is a portal account to point them to.
+  if (!pdfUrl) return false;
   return dispatchDocumentShare({
     orgId: params.orgId,
     channel: params.channel,
     jobId: payment.invoice?.job?.id,
     recipient,
-    whatsappBody: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}\nView it here: ${pdfUrl}`,
+    whatsappBody: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
     emailSubject: `Receipt for ${source}`,
-    emailBody: `Hi ${recipient.fullName},\n\nYour receipt for ${source} is ready.\n\n${amountLine}\nView it here: ${pdfUrl}`,
+    emailBody: `Hi ${recipient.fullName},\n\nYour receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
 }
 
@@ -761,9 +772,10 @@ export async function shareSaleReceiptDocument(params: {
   const sale = await prisma.sale.findFirst({
     where: { id: params.saleId, orgId: params.orgId },
     select: {
-      id: true, saleNumber: true, name: true, status: true, currency: true,
+      id: true, saleNumber: true, name: true, status: true, currency: true, exchangeRateToBase: true,
       subtotal: true, discountAmount: true, vatAmount: true, totalAmount: true,
       paidAmount: true, createdAt: true,
+      creditNotes: { select: { totalAmount: true, currency: true, exchangeRateToBase: true } },
       branch: { select: { name: true } },
       client: { select: { fullName: true, phone: true, email: true, organization: true, address: true, accountNumber: true } },
       items: { select: { description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
@@ -791,14 +803,9 @@ export async function shareSaleReceiptDocument(params: {
     if (sent) return true;
   }
 
-  return dispatchDocumentShare({
-    orgId: params.orgId,
-    channel: params.channel,
-    recipient,
-    whatsappBody: `Hi ${recipient.fullName}, your receipt for sale ${sale.saleNumber} is ready.\n\n${amountLine}`,
-    emailSubject: `Receipt for sale ${sale.saleNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\nYour receipt for sale ${sale.saleNumber} is ready.\n\n${amountLine}`,
-  });
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead.
+  return false;
 }
 
 export async function shareCreditNoteDocument(params: {
@@ -858,14 +865,9 @@ export async function shareCreditNoteDocument(params: {
     if (sent) return true;
   }
 
-  return dispatchDocumentShare({
-    orgId: params.orgId,
-    channel: params.channel,
-    recipient,
-    whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}`,
-    emailSubject: `Credit note ${creditNote.creditNoteNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}`,
-  });
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead.
+  return false;
 }
 
 export async function shareRefundDocument(params: {
@@ -932,15 +934,9 @@ export async function shareRefundDocument(params: {
     if (sent) return true;
   }
 
-  return dispatchDocumentShare({
-    orgId: params.orgId,
-    channel: params.channel,
-    jobId: refund.invoice?.job?.id,
-    recipient,
-    whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}`,
-    emailSubject: `Refund document for ${source}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}`,
-  });
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead.
+  return false;
 }
 
 export async function shareDeliveryNoteDocument(params: {
@@ -970,15 +966,7 @@ export async function shareDeliveryNoteDocument(params: {
   const intro = `Your delivery note ${note.deliveryNoteNumber} for ${source} is ready.`;
 
   // Try to send the actual PDF; fall back to link-only share.
-  const buffer = await renderDeliveryNotePDF(params.orgId, {
-    id: note.id,
-    deliveryNoteNumber: note.deliveryNoteNumber,
-    invoice: note.invoice ? {
-      invoiceNumber: note.invoice.invoiceNumber ?? null,
-      job: note.invoice.job ? { jobNumber: note.invoice.job.jobNumber ?? null } : null,
-    } : null,
-    sale: note.sale ? { saleNumber: note.sale.saleNumber ?? null } : null,
-  });
+  const buffer = await renderDeliveryNotePDF(params.orgId, { id: note.id });
   if (buffer) {
     const sent = await sendDocumentAsPDF({
       orgId: params.orgId,
@@ -992,15 +980,9 @@ export async function shareDeliveryNoteDocument(params: {
     if (sent) return true;
   }
 
-  return dispatchDocumentShare({
-    orgId: params.orgId,
-    channel: params.channel,
-    jobId: note.invoice?.job?.id,
-    recipient,
-    whatsappBody: `Hi ${recipient.fullName}, ${intro}`,
-    emailSubject: `Delivery note ${note.deliveryNoteNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}`,
-  });
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead.
+  return false;
 }
 
 export async function shareInvoiceDocument(params: {
@@ -1028,7 +1010,9 @@ export async function shareInvoiceDocument(params: {
   });
   if (!recipient) return false;
 
-  const pdfUrl = portalDocumentsUrl();
+  // The portal link only for a customer who has a portal account; anyone
+  // else was being sent a link to a sign-in they cannot get past.
+  const pdfUrl = await customerPortalLink(params.orgId, recipient);
   const amountLine = `Amount: ${formatMoney(invoice.totalAmount, invoice.currency)}`;
   const intro = `Your invoice ${invoice.invoiceNumber} is ready.`;
 
@@ -1042,20 +1026,24 @@ export async function shareInvoiceDocument(params: {
       recipient,
       buffer,
       filename: `invoice-${invoice.invoiceNumber}.pdf`,
-      caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}\nView it here: ${pdfUrl}`,
+      caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       jobId: invoice.job?.id,
     });
     if (sent) return true;
   }
 
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead,
+  // unless there is a portal account to point them to.
+  if (!pdfUrl) return false;
   return dispatchDocumentShare({
     orgId: params.orgId,
     channel: params.channel,
     jobId: invoice.job?.id,
     recipient,
-    whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}\nView it here: ${pdfUrl}`,
+    whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
     emailSubject: `Invoice ${invoice.invoiceNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}\nView it here: ${pdfUrl}`,
+    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
 }
 
@@ -1083,7 +1071,9 @@ export async function shareQuotationDocument(params: {
   });
   if (!recipient) return false;
 
-  const pdfUrl = portalDocumentsUrl();
+  // The portal link only for a customer who has a portal account; anyone
+  // else was being sent a link to a sign-in they cannot get past.
+  const pdfUrl = await customerPortalLink(params.orgId, recipient);
   const amountLine = `Amount: ${formatMoney(quotation.totalAmount, quotation.currency)}`;
   const intro = `Your quotation ${quotation.quoteNumber} is ready.`;
 
@@ -1097,20 +1087,24 @@ export async function shareQuotationDocument(params: {
       recipient,
       buffer,
       filename: `quotation-${quotation.quoteNumber}.pdf`,
-      caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}\nView it here: ${pdfUrl}`,
+      caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       jobId: quotation.job?.id,
     });
     if (sent) return true;
   }
 
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead,
+  // unless there is a portal account to point them to.
+  if (!pdfUrl) return false;
   return dispatchDocumentShare({
     orgId: params.orgId,
     channel: params.channel,
     jobId: quotation.job?.id,
     recipient,
-    whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}\nView it here: ${pdfUrl}`,
+    whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
     emailSubject: `Quotation ${quotation.quoteNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}\nView it here: ${pdfUrl}`,
+    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
 }
 
@@ -1162,7 +1156,7 @@ export async function shareStatementDocument(params: {
     },
     fallback: { body: "" },
   });
-  const portalUrl = documentPdfUrl("/portal/documents");
+  const portalUrl = await customerPortalLink(params.orgId, recipient);
   const docCount = statement.lines.length;
   const intro = statement.totals.outstanding > 0
     ? `Your account balance is ${balance} across ${docCount} document${docCount === 1 ? "" : "s"}.`
@@ -1177,11 +1171,15 @@ export async function shareStatementDocument(params: {
       recipient,
       buffer,
       filename: `statement-${client.fullName.replace(/\s+/g, "-")}-${balance}.pdf`,
-      caption: `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}\nView and download it here: ${portalUrl}`,
+      caption: `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
     });
     if (sent) return true;
   }
 
+  // No PDF went. A text saying the document is ready, with no document and
+  // nowhere to open it, misleads the customer: report the failure instead,
+  // unless there is a portal account to point them to.
+  if (!portalUrl) return false;
   return dispatchDocumentShare({
     orgId: params.orgId,
     channel: params.channel,
@@ -1191,9 +1189,9 @@ export async function shareStatementDocument(params: {
     metaTemplateName: rendered.metaTemplateName,
     metaTemplateLanguage: rendered.metaLanguageCode,
     metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
-    whatsappBody: rendered.body || `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}\nView and download it here: ${portalUrl}`,
+    whatsappBody: rendered.body || `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
     type: OutboundMessageType.INVOICE_REMINDER,
     emailSubject: `Statement of account — balance ${balance}`,
-    emailBody: `Hi ${recipient.fullName},\n\nHere is your statement of account.\n\n${intro}\n\nView and download it here: ${portalUrl}`,
+    emailBody: `Hi ${recipient.fullName},\n\nHere is your statement of account.\n\n${intro}\n${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
   });
 }

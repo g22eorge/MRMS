@@ -19,6 +19,7 @@ import { saleCustomerName } from "@/lib/client-name";
 import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { amountInWords } from "@/lib/amount-in-words";
 import { eatDateKey } from "@/lib/date-eat";
+import { documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 
 type Branding = {
   documentTitle?: string | null;
@@ -48,6 +49,8 @@ type Sale = {
   vatAmount: number;
   totalAmount: number;
   paidAmount: number;
+  exchangeRateToBase?: number | null;
+  creditNotes?: CreditedRow[] | null;
   items: Array<{
     id: string;
     description: string;
@@ -137,14 +140,17 @@ function fmtDate(d: Date) {
   return eatDateKey(new Date(d));
 }
 
-export function SaleReceiptDocumentItemized({ sale, branding }: { sale: Sale; branding: Branding }) {
+export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {
   const currency = normalizeCurrency(sale.currency, getAppCurrency());
+  const owed = documentOwed(sale, normalizeCurrency(baseCurrency, currency));
+  const paid = owed.netPaid;
   const contact = [branding?.companyContacts, branding?.companyEmail, branding?.companyWebsite]
     .filter(Boolean)
     .join(" · ");
   const address = [branding?.companyAddressLine1, branding?.companyAddressLine2].filter(Boolean).join(" · ");
   // Never show a negative balance: an overpayment is change given, not a debt.
-  const balanceDue = Math.max(0, sale.totalAmount - sale.paidAmount);
+  // After credit notes -- see lib/commercial/amount-owed.
+  const balanceDue = owed.doc.owed;
   const unitCount = sale.items.reduce((n, it) => n + it.quantity, 0);
 
   return (
@@ -244,9 +250,15 @@ export function SaleReceiptDocumentItemized({ sale, branding }: { sale: Sale; br
               <Text style={s.grandVal}>{formatMoney(sale.totalAmount, currency)}</Text>
             </View>
 
+            {owed.credited > 0 ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLbl}>Credited</Text>
+                <Text style={s.totalVal}>-{formatMoney(owed.credited, currency)}</Text>
+              </View>
+            ) : null}
             <View style={s.totalRow}>
               <Text style={s.totalLbl}>Paid</Text>
-              <Text style={s.totalVal}>{formatMoney(sale.paidAmount, currency)}</Text>
+              <Text style={s.totalVal}>{formatMoney(paid, currency)}</Text>
             </View>
             <View style={s.balance}>
               {balanceDue > 0 ? (
@@ -262,8 +274,8 @@ export function SaleReceiptDocumentItemized({ sale, branding }: { sale: Sale; br
             </View>
             {/* Spelling the figure out is what makes a receipt hard to alter
                 after the fact, which is the whole reason receipts carry it. */}
-            {sale.paidAmount > 0 ? (
-              <Text style={s.words}>{amountInWords(sale.paidAmount, currency)}</Text>
+            {paid > 0 ? (
+              <Text style={s.words}>{amountInWords(paid, currency)}</Text>
             ) : null}
           </View>
         </View>

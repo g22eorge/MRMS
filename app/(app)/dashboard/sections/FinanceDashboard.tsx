@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 
 import { StatCards } from "@/components/ui/StatCards";
 
@@ -31,7 +32,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
   const [invoices, mtdPayments] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId, status: { not: "VOID" } },
-      select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, currency: true, exchangeRateToBase: true, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
+      select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
       orderBy: { issuedAt: "desc" },
     }),
     // Money in only: REFUND-kind rows are cash back out (positive amount,
@@ -42,8 +43,8 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
     }),
   ]);
 
-  const balanceOf = (i: { totalAmount: number; paidAmount: number; currency: string | null; exchangeRateToBase: number | null }) =>
-    Math.max(0, toBase(i.totalAmount - i.paidAmount, i.currency, i.exchangeRateToBase));
+  // Owed after credit notes, in base (lib/commercial/amount-owed).
+  const balanceOf = (i: (typeof invoices)[number]) => documentOwed(i, currency).base.owed;
   const totalInvoiced = invoices.reduce((s, i) => s + toBase(i.totalAmount, i.currency, i.exchangeRateToBase), 0);
   const totalCollected = invoices.reduce((s, i) => s + toBase(i.paidAmount, i.currency, i.exchangeRateToBase), 0);
   const totalOutstanding = invoices.reduce((s, i) => s + balanceOf(i), 0);
@@ -61,7 +62,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
   const posRevenueMtd  = mtdPayments.filter(p => p.saleId).reduce((s, p) => s + payIn(p), 0);
   const mtdPaymentsTotal = mtdPayments.reduce((s, p) => s + payIn(p), 0);
   const methodTotals = mtdPayments.reduce((acc, p) => { acc[p.method] = (acc[p.method] ?? 0) + payIn(p); return acc; }, {} as Record<string, number>);
-  const unpaidInvoices = invoices.filter(i => i.status !== "PAID");
+  const unpaidInvoices = invoices.filter(i => i.status !== "PAID" && balanceOf(i) > 0);
 
   return (
     <div className="space-y-4">
@@ -165,7 +166,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
         ) : (
           <div className="space-y-1.5">
             {unpaidInvoices.slice(0, 8).map(inv => {
-              const balance = toBase(inv.totalAmount - inv.paidAmount, inv.currency, inv.exchangeRateToBase);
+              const balance = balanceOf(inv);
               const ageDays = Math.floor((today.getTime() - inv.issuedAt.getTime()) / 86400000);
               return (
                 <Link key={inv.id} href={`/documents/invoices/${inv.id}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">

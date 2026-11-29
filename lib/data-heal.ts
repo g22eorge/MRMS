@@ -128,14 +128,20 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
   // collectable). Rewrites used to persist totals without recomputing paid
   // state; re-syncing flips them PAID and mirrors the job to paid.
   // Detection reads payment ROWS, not the stored paidAmount (which is exactly
-  // what drifted) — then sync recomputes authoritatively.
+  // what drifted) — then sync recomputes authoritatively. Credit notes count
+  // toward settled: sync has treated paid + credited >= total as PAID since
+  // that rule was introduced, and invoices credited before then are stranded.
   const stuckCandidates = await prisma.invoice.findMany({
     where: { status: "ISSUED" },
-    select: { id: true, orgId: true, invoiceNumber: true, totalAmount: true, currency: true, exchangeRateToBase: true },
+    select: {
+      id: true, orgId: true, invoiceNumber: true, totalAmount: true, currency: true, exchangeRateToBase: true,
+      creditNotes: { select: { totalAmount: true, currency: true, exchangeRateToBase: true } },
+    },
     orderBy: { updatedAt: "desc" },
     take: limit,
   });
   const { toBaseAmount } = await import("@/lib/currency");
+  const { sumCreditedBase } = await import("@/lib/commercial/amount-owed");
   const orgIds = [...new Set(stuckCandidates.map((c) => c.orgId).filter(Boolean))];
   const orgs = await prisma.organization.findMany({
     where: { id: { in: orgIds } },
@@ -172,7 +178,8 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
       });
       return sum + signed;
     }, 0);
-    if (!(totalBase > 0 && paidBase >= totalBase)) continue;
+    const creditedBase = sumCreditedBase(inv.creditNotes, base, inv.totalAmount > 0 ? totalBase / inv.totalAmount : 1);
+    if (!(totalBase > 0 && paidBase + creditedBase >= totalBase)) continue;
     resyncedNumbers.push(inv.invoiceNumber);
     if (dryRun) continue;
     try {

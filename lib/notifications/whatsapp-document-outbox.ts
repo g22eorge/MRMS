@@ -1,3 +1,4 @@
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { OutboundMessageType } from "@prisma/client";
 
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
@@ -150,7 +151,7 @@ export async function deliverWhatsAppPdfDocument(row: {
 
   const upload = await uploadWhatsAppMedia(
     generated.buffer,
-    vars.filename || generated.filename,
+    safePdfFilename(vars.filename || generated.filename),
     "application/pdf",
     cfg,
   );
@@ -161,7 +162,7 @@ export async function deliverWhatsAppPdfDocument(row: {
   const send = await sendWhatsAppDocument(
     row.to,
     upload.mediaId,
-    vars.filename || generated.filename,
+    safePdfFilename(vars.filename || generated.filename),
     vars.caption,
     cfg,
   );
@@ -221,7 +222,7 @@ export async function deliverEmailPdfDocument(row: {
     to: row.to,
     subject: row.subject || vars.caption,
     text: row.body || vars.caption,
-    attachments: [{ filename: vars.filename || generated.filename, content: generated.buffer }],
+    attachments: [{ filename: safePdfFilename(vars.filename || generated.filename), content: generated.buffer }],
   });
   if (!sent.success) {
     return { success: false, error: sent.error ?? "Email send failed", errorCode: "EMAIL_ERROR" };

@@ -1,3 +1,4 @@
+import { documentOwed } from "@/lib/commercial/amount-owed";
 import { toBaseAmount } from "@/lib/currency";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
@@ -24,6 +25,12 @@ import { prisma } from "@/lib/prisma";
  * A return on an unpaid invoice is still handled correctly. The credit note
  * reduces the balance owed, which is the whole remedy; there is simply no cash
  * to hand back, so the refundable amount is zero and the UI says so.
+ *
+ * A third ceiling covers the part-paid case: only credit in the customer's
+ * favour may go back as cash. Sell 160,000, take 100,000, credit 80,000: the
+ * customer owed 60,000 and the credit clears it with 20,000 to spare, so 20,000
+ * is refundable -- not 80,000, which would hand cash to someone still owing
+ * 60,000. When the document was paid in full this ceiling equals the others.
  */
 
 export type RefundableCeiling = {
@@ -33,8 +40,13 @@ export type RefundableCeiling = {
   creditRemainingBase: number;
   /** Ceiling from cash actually received, for messaging. */
   cashRemainingBase: number;
-  /** True when the cash ceiling is the binding one. */
+  /** True when the cash (or balance) ceiling is the binding one. */
   limitedByCash: boolean;
+  /**
+   * True when cash was received but part of the credit is still covering an
+   * unpaid balance, so less than the cash held may go back.
+   */
+  limitedByBalance: boolean;
 };
 
 export async function refundableCeiling(params: {
@@ -76,10 +88,18 @@ export async function refundableCeiling(params: {
       creditRemainingBase,
       cashRemainingBase: creditRemainingBase,
       limitedByCash: false,
+      limitedByBalance: false,
     };
   }
 
-  const [payments, refundsOnParent, refundPayments] = await Promise.all([
+  const parentDocSelect = {
+    totalAmount: true,
+    paidAmount: true,
+    currency: true,
+    exchangeRateToBase: true,
+    creditNotes: { select: { totalAmount: true, currency: true, exchangeRateToBase: true } },
+  } as const;
+  const [payments, refundsOnParent, refundPayments, parentDoc] = await Promise.all([
     prisma.payment.findMany({
       // kind matters: a refund taken from the job Billing tab is written as a
       // Payment row with kind "REFUND" and a POSITIVE amount, negated only when
@@ -103,17 +123,25 @@ export async function refundableCeiling(params: {
       where: { orgId, ...parentWhere, kind: "REFUND" },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     }),
+    creditNote.invoiceId
+      ? prisma.invoice.findFirst({ where: { id: creditNote.invoiceId, orgId }, select: parentDocSelect })
+      : prisma.sale.findFirst({ where: { id: creditNote.saleId!, orgId }, select: parentDocSelect }),
   ]);
   const receivedBase = payments.reduce((sum, p) => sum + base(p.amount, p.currency, p.exchangeRateToBase), 0);
   const paidOutBase =
     refundsOnParent.reduce((sum, r) => sum + base(r.amount, r.currency, r.exchangeRateToBase), 0) +
     refundPayments.reduce((sum, p) => sum + base(p.amount, p.currency, p.exchangeRateToBase), 0);
-  const cashRemainingBase = Math.max(0, receivedBase - paidOutBase);
+  const cashHeldBase = Math.max(0, receivedBase - paidOutBase);
+  // Credit in the customer's favour on the parent, after every credit note and
+  // every refund so far (paidAmount is already net of refunds).
+  const inFavourBase = parentDoc ? documentOwed(parentDoc, baseCurrency).base.inFavour : cashHeldBase;
+  const cashRemainingBase = Math.min(cashHeldBase, inFavourBase);
 
   return {
     refundableBase: Math.min(creditRemainingBase, cashRemainingBase),
     creditRemainingBase,
     cashRemainingBase,
     limitedByCash: cashRemainingBase < creditRemainingBase,
+    limitedByBalance: cashRemainingBase < creditRemainingBase && inFavourBase < cashHeldBase,
   };
 }

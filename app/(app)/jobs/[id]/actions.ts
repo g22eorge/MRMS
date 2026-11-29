@@ -43,6 +43,7 @@ import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
 import { formatMoney, isSupportedCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
+import { sumCreditedBase } from "@/lib/commercial/amount-owed";
 import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 
 import { clientDisplayName } from "@/lib/client-name";
@@ -1038,7 +1039,7 @@ export async function recordClientPaymentAction(formData: FormData) {
         });
       }
 
-      const [existingPayments, existingRefunds] = await Promise.all([
+      const [existingPayments, existingRefunds, existingCredits] = await Promise.all([
         tx.payment.findMany({
           where: { orgId, invoiceId: invoice.id },
           select: { amount: true, currency: true, exchangeRateToBase: true, kind: true },
@@ -1050,7 +1051,13 @@ export async function recordClientPaymentAction(formData: FormData) {
           where: { orgId, invoiceId: invoice.id },
           select: { amount: true, currency: true, exchangeRateToBase: true },
         }),
+        // Credit notes reduce what can still be collected (lib/commercial/amount-owed).
+        tx.creditNote.findMany({
+          where: { orgId, invoiceId: invoice.id },
+          select: { totalAmount: true, currency: true, exchangeRateToBase: true },
+        }),
       ]);
+      const creditedBase = sumCreditedBase(existingCredits, baseCurrency);
       const existingPaidAmount =
         existingPayments.reduce(
           (sum, p) => sum + (p.kind === "REFUND" ? -1 : 1) * toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase }),
@@ -1062,7 +1069,7 @@ export async function recordClientPaymentAction(formData: FormData) {
         );
       const signedAmount = payload.kind === "REFUND" ? -payload.amount : payload.amount;
       const nextPaidAmount = existingPaidAmount + toBaseAmount({ amount: signedAmount, currency, baseCurrency, exchangeRateToBase });
-      if (nextPaidAmount > invoice.totalAmount && payload.confirmOverpayment !== "true") {
+      if (nextPaidAmount > invoice.totalAmount - creditedBase && payload.confirmOverpayment !== "true") {
         throw new Error("This payment will overpay the client bill. Tick confirm overpayment if this is intentional.");
       }
       // Only the upper bound was checked, so refunding more than was ever paid
@@ -1087,7 +1094,7 @@ export async function recordClientPaymentAction(formData: FormData) {
       if (dupPayment) {
         return {
           paidAmount: existingPaidAmount,
-          isPaid: existingPaidAmount >= invoice.totalAmount,
+          isPaid: existingPaidAmount + creditedBase >= invoice.totalAmount,
           invoiceNumber: safeInvoiceNumber,
           deduped: true,
         };

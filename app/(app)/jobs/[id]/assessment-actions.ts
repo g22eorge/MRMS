@@ -53,28 +53,45 @@ export async function generateAssessmentAction(formData: FormData): Promise<void
     job: { ...job, status: String(job.status), deviceType: String(job.deviceType), diagnosisNotes: diagnosis, recommendedRepair: repairDetails },
   });
 
-  const draft = ai.ok
-    ? ai.draft
-    : { summary: "", findings: "", recommendedWork: "", riskNotes: "" };
-
-  await prisma.diagnosisReport.create({
-    data: {
-      orgId,
-      jobId,
-      authorId: user.id,
-      visibility: "INTERNAL",
-      summary: draft.summary || `Assessment for ${job.jobNumber}`,
-      findings: draft.findings || null,
-      recommendedWork: draft.recommendedWork || null,
-      riskNotes: draft.riskNotes || null,
-    },
+  // An unpublished report nobody has written in yet is the one a failed draft
+  // left behind. Fill that instead of stacking another report on top of it.
+  const latest = await prisma.diagnosisReport.findFirst({
+    where: { orgId, jobId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, visibility: true, findings: true, recommendedWork: true, riskNotes: true },
   });
+  const emptyDraft = latest && latest.visibility === "INTERNAL"
+    && !latest.findings?.trim() && !latest.recommendedWork?.trim() && !latest.riskNotes?.trim()
+    ? latest
+    : null;
+
+  if (ai.ok) {
+    const data = {
+      summary: ai.draft.summary || `Assessment for ${job.jobNumber}`,
+      findings: ai.draft.findings || null,
+      recommendedWork: ai.draft.recommendedWork || null,
+      riskNotes: ai.draft.riskNotes || null,
+    };
+    if (emptyDraft) {
+      await prisma.diagnosisReport.update({ where: { id: emptyDraft.id }, data });
+    } else {
+      await prisma.diagnosisReport.create({ data: { orgId, jobId, authorId: user.id, visibility: "INTERNAL", ...data } });
+    }
+  } else if (!latest) {
+    // No report yet: leave a blank one to write in by hand.
+    await prisma.diagnosisReport.create({
+      data: { orgId, jobId, authorId: user.id, visibility: "INTERNAL", summary: `Assessment for ${job.jobNumber}` },
+    });
+  }
 
   await writeSystemAuditEvent({
     orgId, actorUserId: user.id, entityType: "DiagnosisReport", entityId: jobId,
-    action: "ASSESSMENT_DRAFTED", summary: ai.ok ? "AI-drafted assessment created" : "Blank assessment created (AI unavailable)",
+    action: "ASSESSMENT_DRAFTED", summary: ai.ok ? "AI-drafted assessment created" : `AI draft failed: ${ai.error}`,
   });
   revalidatePath(`/jobs/${jobId}`);
+  // A failed draft used to save a blank report and say nothing, which looked
+  // like the AI had ignored the diagnosis. Say why instead.
+  if (!ai.ok) redirect(`/jobs/${jobId}?tab=assessment&error=${encodeURIComponent(ai.error)}`);
 }
 
 export async function updateAssessmentAction(formData: FormData): Promise<void> {

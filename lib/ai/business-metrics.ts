@@ -117,8 +117,13 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     // Receivables total (DB SUM) + overdue count — not a truncated take:500 slice.
     Promise.all([
       prisma.$queryRaw<{ balance: number | null }[]>`
-        SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS balance
-        FROM "Invoice" WHERE "orgId" = ${orgId} AND "status" IN ('DRAFT','ISSUED')`,
+        SELECT COALESCE(SUM(CASE WHEN bal > 0 THEN bal ELSE 0 END), 0) AS balance
+        FROM (
+          -- total - credited - net paid (lib/commercial/amount-owed)
+          SELECT i."totalAmount" - i."paidAmount"
+            - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
+          FROM "Invoice" i WHERE i."orgId" = ${orgId} AND i."status" IN ('DRAFT','ISSUED')
+        ) t`,
       db.invoice.count({ where: { status: { in: ["DRAFT", "ISSUED"] }, dueDate: { lt: asOf } } }),
     ]),
     db.expense.aggregate({ where: { paidAt: { gte: current.start, lte: current.end } }, _sum: { amount: true } }),

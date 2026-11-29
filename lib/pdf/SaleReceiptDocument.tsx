@@ -2,12 +2,14 @@
  * POS Sale Receipt — Eagle Info house style.
  * Matches the clean white design from Quote_EISL-000014.pdf.
  */
+import { formatEATDocDateTime } from "@/lib/date-eat";
 import { EagleInfoDocument, type EagleInfoLineItem } from "./EagleInfoDocument";
 import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { amountInWords } from "@/lib/amount-in-words";
 import { clientContactName, saleCustomerName } from "@/lib/client-name";
 
-import { pickDocumentTerms } from "@/lib/quote-terms";
+import { receiptTerms } from "@/lib/quote-terms";
+import { documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 type Branding = {
   documentTitle?: string | null;
   companyName?: string | null;
@@ -41,13 +43,18 @@ type Sale = {
   discountAmount: number;
   vatAmount: number;
   totalAmount: number;
+  /** Net of refunds, in org base currency. */
   paidAmount: number;
+  exchangeRateToBase?: number | null;
+  /** Select these: without them a returned-and-refunded sale prints as owing. */
+  creditNotes?: CreditedRow[] | null;
   items: Array<{ id: string; description: string; quantity: number; unitPrice: number; lineTotal: number; sku?: string | null }>;
   payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date }>;
 };
 
-export function SaleReceiptDocument({ sale, branding }: { sale: Sale; branding: Branding }) {
+export function SaleReceiptDocument({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {
   const currency = normalizeCurrency(sale.currency, getAppCurrency());
+  const owed = documentOwed(sale, normalizeCurrency(baseCurrency, currency));
 
   const lineItems: EagleInfoLineItem[] = sale.items.map((it) => ({
     name:     it.description,
@@ -60,8 +67,10 @@ export function SaleReceiptDocument({ sale, branding }: { sale: Sale; branding: 
   const address = [branding?.companyAddressLine1, branding?.companyAddressLine2]
     .filter(Boolean).join("\n");
 
-  const balance = Math.max(0, sale.totalAmount - sale.paidAmount);
-  const dateStr = sale.createdAt.toLocaleDateString("en-GB", { timeZone: "Africa/Nairobi", day: "2-digit", month: "short", year: "numeric" });
+  // total - credited - net paid; see lib/commercial/amount-owed.
+  const balance = owed.doc.owed;
+  const paid = owed.netPaid;
+  const dateStr = formatEATDocDateTime(sale.createdAt);
 
   // Payment-to bank details: prefer the single Branding "paymentInstructions"
   // block; fall back to the older split bank fields if present.
@@ -103,7 +112,7 @@ export function SaleReceiptDocument({ sale, branding }: { sale: Sale; branding: 
       // A receipt records money received, so the headline is what was paid.
       // A settled sale led with "Balance Due UGX 0", which is true and useless.
       headlineLabel={balance > 0 ? "Balance Due" : "Amount Paid"}
-      headlineAmount={balance > 0 ? formatMoney(balance, currency) : formatMoney(sale.paidAmount, currency)}
+      headlineAmount={balance > 0 ? formatMoney(balance, currency) : formatMoney(paid, currency)}
       clientName={saleCustomerName(sale, "Walk-in Customer")}
       clientAttn={clientContactName(sale.client)}
       clientPhone={sale.client?.phone ?? null}
@@ -121,15 +130,19 @@ export function SaleReceiptDocument({ sale, branding }: { sale: Sale; branding: 
       vatAmount={sale.vatAmount > 0 ? formatMoney(sale.vatAmount, currency) : null}
       totalLabel="Total"
       totalAmount={formatMoney(sale.totalAmount, currency)}
-      paymentMade={sale.paidAmount > 0 ? formatMoney(sale.paidAmount, currency) : null}
-      balanceDue={balance > 0 ? formatMoney(balance, currency) : formatMoney(0, currency)}
+      creditedAmount={owed.credited > 0 ? formatMoney(owed.credited, currency) : null}
+      paymentMadeLabel={owed.credited > 0 && paid > 0 ? "Paid (net of refunds)" : null}
+      paymentMade={paid > 0 ? formatMoney(paid, currency) : null}
+      balanceDueLabel={owed.doc.inFavour > 0 ? "Credit Remaining" : null}
+      balanceDue={formatMoney(owed.doc.inFavour > 0 ? owed.doc.inFavour : balance, currency)}
       // What the customer actually paid, matching the headline. On a sale still
       // carrying a balance the paid figure is the one worth protecting from
       // alteration; the total is on the page above it either way.
-      amountInWords={sale.paidAmount > 0 ? amountInWords(sale.paidAmount, currency) : null}
-      notes={methodNote ?? (branding?.footerText ?? null)}
+      amountInWords={paid > 0 ? amountInWords(paid, currency) : null}
+      notes={methodNote ?? null}
+      closingNote={branding?.footerText || "Thank you for your business."}
       paymentTo={bankLines || null}
-      termsText={pickDocumentTerms(branding?.termsText, "SALE")}
+      termsText={receiptTerms(branding?.termsText, "SALE", { companyName: branding?.companyName, companyTagline: branding?.companyTagline, hasBalance: balance > 0 })}
     />
   );
 }

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
+import { getAnthropicApiKey } from "@/lib/platform-settings";
 
 export type AssessmentDraft = {
   summary: string;
@@ -61,9 +62,12 @@ export async function generateAssessmentDraft(params: {
   userId: string;
   job: AssessmentJobInput;
 }): Promise<{ ok: true; draft: AssessmentDraft } | { ok: false; error: string }> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  // The same key the AI Guide and Copilot use: the one saved in the platform
+  // console, then the environment. Reading the environment alone meant a key
+  // saved in the console worked everywhere except here.
+  const apiKey = await getAnthropicApiKey();
   if (!apiKey) {
-    return { ok: false, error: "AI is not configured (ANTHROPIC_API_KEY missing) — write the report manually below." };
+    return { ok: false, error: "AI drafting isn't set up: no Anthropic key. Write the report below, or add the key in the platform console." };
   }
 
   const settings = await getAiSettings(params.orgId);
@@ -170,6 +174,18 @@ export async function generateAssessmentDraft(params: {
     // silently swallowing it — the customer-facing message stays generic.
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[assessment] AI draft failed (model=${model}): ${msg}`);
-    return { ok: false, error: "The AI draft could not be generated — write the report manually below." };
+    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+      return { ok: false, error: "The Anthropic key was rejected. Check it in the platform console." };
+    }
+    if (err instanceof Anthropic.NotFoundError) {
+      return { ok: false, error: `The AI model "${model}" isn't available on this key. Check ANTHROPIC_MODEL.` };
+    }
+    if (err instanceof Anthropic.RateLimitError) {
+      return { ok: false, error: "The AI is busy or out of credit. Try again in a minute." };
+    }
+    if (err instanceof SyntaxError) {
+      return { ok: false, error: "The AI reply couldn't be read. Try again." };
+    }
+    return { ok: false, error: "The AI draft couldn't be generated. Try again, or write the report below." };
   }
 }
