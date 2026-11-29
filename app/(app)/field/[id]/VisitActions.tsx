@@ -10,9 +10,12 @@ type Props = {
   status: FieldVisitStatus;
   isManager: boolean;
   isFieldTech: boolean;
+  /** Collection and delivery name the person handing over or receiving the device. */
+  visitType?: string;
 };
 
-export function VisitActions({ visitId, status, isManager, isFieldTech }: Props) {
+export function VisitActions({ visitId, status, isManager, isFieldTech, visitType }: Props) {
+  const signoffLabel = visitType === "COLLECTION" ? "Device handed over by" : visitType === "DELIVERY" ? "Device received by" : "Signoff Name";
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -99,14 +102,14 @@ export function VisitActions({ visitId, status, isManager, isFieldTech }: Props)
           <h3 className="text-sm font-semibold text-[var(--ink)]">Record Sign-off</h3>
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-[var(--ink)]">
-              Signoff Name <span className="text-red-500">*</span>
+              {signoffLabel} <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               value={signoffName}
               onChange={(e) => setSignoffName(e.target.value)}
               required
-              placeholder="Name of person signing off"
+              placeholder={visitType === "COLLECTION" || visitType === "DELIVERY" ? "Client or person present" : "Name of person signing off"}
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
             />
           </div>

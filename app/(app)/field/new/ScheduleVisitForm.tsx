@@ -12,6 +12,15 @@ type Job = { id: string; jobNumber: string; brand: string; model: string };
 type Props = {
   users: User[];
   jobs: Job[];
+  /** Values carried in from a job or pickup request. */
+  initial?: {
+    jobId?: string;
+    type?: FieldVisitType;
+    address?: string;
+    contactName?: string;
+    contactPhone?: string;
+    notes?: string;
+  };
 };
 
 const TYPE_LABELS: Record<FieldVisitType, string> = {
@@ -22,18 +31,18 @@ const TYPE_LABELS: Record<FieldVisitType, string> = {
   FOLLOWUP: "Follow-up",
 };
 
-export function ScheduleVisitForm({ users, jobs }: Props) {
+export function ScheduleVisitForm({ users, jobs, initial }: Props) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const [jobId, setJobId] = useState("");
+  const [jobId, setJobId] = useState(initial?.jobId ?? "");
   const [assignedToId, setAssignedToId] = useState("");
-  const [type, setType] = useState<FieldVisitType>("ASSESSMENT");
+  const [type, setType] = useState<FieldVisitType>(initial?.type ?? "ASSESSMENT");
   const [scheduledAt, setScheduledAt] = useState("");
-  const [address, setAddress] = useState("");
-  const [contactName, setContactName] = useState("");
-  const [contactPhone, setContactPhone] = useState("");
-  const [notes, setNotes] = useState("");
+  const [address, setAddress] = useState(initial?.address ?? "");
+  const [contactName, setContactName] = useState(initial?.contactName ?? "");
+  const [contactPhone, setContactPhone] = useState(initial?.contactPhone ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -99,7 +108,7 @@ export function ScheduleVisitForm({ users, jobs }: Props) {
             required
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
           >
-            <option value="">— Select technician —</option>
+            <option value="">— Select a person —</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
@@ -174,7 +183,7 @@ export function ScheduleVisitForm({ users, jobs }: Props) {
             type="tel"
             value={contactPhone}
             onChange={(e) => setContactPhone(e.target.value)}
-            placeholder="+254 ..."
+            placeholder="+256 ..."
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
           />
         </div>

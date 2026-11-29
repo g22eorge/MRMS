@@ -13,6 +13,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flash } from "@/lib/flash";
+import { applyVisitCompletion } from "./visit-completion";
 const scheduleVisitSchema = z.object({
   jobId: z.string().optional(),
   branchId: z.string().optional(),
@@ -75,6 +76,11 @@ export async function scheduleVisit(data: {
   });
 
   revalidatePath("/field");
+  // Scheduled from a job: go back to it, where the visit now shows.
+  if (parsed.data.jobId) {
+    revalidatePath(`/jobs/${parsed.data.jobId}`);
+    redirect(flash(`/jobs/${parsed.data.jobId}`, parsed.data.type === "COLLECTION" ? "Collection scheduled" : parsed.data.type === "DELIVERY" ? "Delivery scheduled" : "Visit scheduled"));
+  }
   redirect(flash("/field", "Saved"));
 }
 
@@ -126,6 +132,17 @@ export async function updateVisitStatus(
     },
   });
 
+  if (status === "COMPLETED" && visit.status !== "COMPLETED") {
+    await applyVisitCompletion({
+      orgId,
+      userId: user.id,
+      staffName: user.name ?? user.email ?? "Staff",
+      visit,
+      signoffName: extra?.signoffName ?? visit.signoffName,
+    }).catch((error) => console.error("[field] visit completion side effects failed", error));
+    if (visit.jobId) revalidatePath(`/jobs/${visit.jobId}`);
+  }
+
   if (status === "COMPLETED") {
     notifyFieldVisitCompleted({
       orgId,
@@ -145,7 +162,10 @@ export async function recordSignoff(
 ) {
   const { user, orgId, org } = await requireOrgSession();
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
-  if (!can.recordFieldSignoffs(user)) {
+  // Operations staff do collections and deliveries themselves; managing
+  // visits lets them record the hand-over too (below, a non-manager may only
+  // sign off a visit assigned to them).
+  if (!can.recordFieldSignoffs(user) && !can.manageFieldVisits(user)) {
     throw new Error("Unauthorized");
   }
 
@@ -181,6 +201,17 @@ export async function recordSignoff(
       outcomeNotes: sanitizeOptionalText(parsed.data.outcomeNotes),
     },
   });
+
+  if (visit.status !== "COMPLETED") {
+    await applyVisitCompletion({
+      orgId,
+      userId: user.id,
+      staffName: user.name ?? user.email ?? "Staff",
+      visit,
+      signoffName: parsed.data.signoffName,
+    }).catch((error) => console.error("[field] visit completion side effects failed", error));
+    if (visit.jobId) revalidatePath(`/jobs/${visit.jobId}`);
+  }
 
   revalidatePath("/field");
   revalidatePath(`/field/${visitId}`);

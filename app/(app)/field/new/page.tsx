@@ -10,7 +10,23 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { ScheduleVisitForm } from "./ScheduleVisitForm";
 
-export default async function ScheduleVisitPage() {
+const VISIT_TYPES = ["COLLECTION", "DELIVERY", "ONSITE_REPAIR", "ASSESSMENT", "FOLLOWUP"] as const;
+type VisitType = (typeof VISIT_TYPES)[number];
+
+/**
+ * People a visit can be given to. Operations staff run collections and
+ * deliveries, so they are here alongside field and external technicians;
+ * before, only TECH_FIELD and TECHNICIAN_EXTERNAL could be picked.
+ */
+const ASSIGNABLE_ROLES = ["TECH_FIELD", "OPS", "OPERATIONS_MANAGER", "TECH_MANAGER", "MANAGER", "ADMIN", "TECHNICIAN_EXTERNAL"] as const;
+
+export default async function ScheduleVisitPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ jobId?: string; type?: string; address?: string; contactName?: string; contactPhone?: string; notes?: string }>;
+}) {
+  const params = await searchParams;
+
   const { user, orgId } = await requireOrgSession();
 
   if (!can.manageFieldVisits(user)) {
@@ -22,7 +38,7 @@ export default async function ScheduleVisitPage() {
       where: {
         isActive: true,
         orgId,
-        role: { in: ["TECH_FIELD", "TECHNICIAN_EXTERNAL"] },
+        role: { in: [...ASSIGNABLE_ROLES] },
       },
       select: { id: true, name: true, role: true },
       orderBy: { name: "asc" },
@@ -40,17 +56,39 @@ export default async function ScheduleVisitPage() {
     }),
   ]);
 
+  // Opened from a job or a pickup request: pre-fill what is already known so
+  // the address and contact are not typed again.
+  const linkedJob = params.jobId
+    ? await prisma.job.findFirst({
+        where: { id: params.jobId, orgId },
+        select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { fullName: true, phone: true, address: true } } },
+      })
+    : null;
+  const jobs = linkedJob && !recentJobs.some((j) => j.id === linkedJob.id)
+    ? [{ id: linkedJob.id, jobNumber: linkedJob.jobNumber, brand: linkedJob.brand, model: linkedJob.model }, ...recentJobs]
+    : recentJobs;
+  const type = VISIT_TYPES.includes(params.type as VisitType) ? (params.type as VisitType) : undefined;
+  const initial = {
+    jobId: linkedJob?.id ?? "",
+    type,
+    address: params.address ?? linkedJob?.client?.address ?? "",
+    contactName: params.contactName ?? linkedJob?.client?.fullName ?? "",
+    contactPhone: params.contactPhone ?? linkedJob?.client?.phone ?? "",
+    notes: params.notes ?? "",
+  };
+  const heading = type === "COLLECTION" ? "Schedule collection" : type === "DELIVERY" ? "Schedule delivery" : "Schedule Field Visit";
+
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-6">
       <div className="dc-card overflow-hidden">
         <div className="px-4 py-3">
           <p className="text-[0.75rem] uppercase tracking-[0.16em] text-[var(--ink-muted)]">Field</p>
-          <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Schedule Field Visit</p>
+          <p className="text-[0.8125rem] font-bold text-[var(--ink)]">{heading}{linkedJob ? ` · ${linkedJob.jobNumber}` : ""}</p>
         </div>
       </div>
 
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6">
-        <ScheduleVisitForm users={fieldUsers} jobs={recentJobs} />
+        <ScheduleVisitForm users={fieldUsers} jobs={jobs} initial={initial} />
       </div>
     </div>
   );

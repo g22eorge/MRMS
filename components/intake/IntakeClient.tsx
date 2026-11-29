@@ -99,6 +99,7 @@ function RequestDrawer({
   canManageIntake,
   isAdmin,
   defaultEditMode,
+  canScheduleVisits = false,
 }: {
   req: RepairRequest;
   onClose: () => void;
@@ -107,6 +108,8 @@ function RequestDrawer({
   canManageIntake: boolean;
   isAdmin: boolean;
   defaultEditMode: boolean;
+  /** Field visits on: offer "Schedule collection" for pickup requests. */
+  canScheduleVisits?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [localStatus, setLocalStatus] = useState(req.requestStatus);
@@ -397,6 +400,36 @@ function RequestDrawer({
                 <DRow label="Alt. Contact"   value={req.alternateContactPerson} />
                 <DRow label="Alt. Phone"     value={req.alternateContactPhone} />
                 <DRow label="Pickup Notes"   value={req.pickupNotes} />
+                {/* Book the collection with what the client already gave, so
+                    Operations do not retype it; linked to the job once converted. */}
+                {canScheduleVisits ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
+                    {req.handoverStatus === "COMPLETED" ? (
+                      <span className="text-[0.8125rem] font-semibold text-emerald-700 dark:text-emerald-400">Device collected</span>
+                    ) : (
+                      <a
+                        href={`/field/new?${new URLSearchParams({
+                          type: "COLLECTION",
+                          address: [req.pickupAddress, req.pickupLandmark].filter(Boolean).join(", "),
+                          contactName: req.alternateContactPerson || req.customerName,
+                          contactPhone: req.alternateContactPhone || req.phone,
+                          notes: [
+                            `Pickup request ${req.requestNumber}`,
+                            [req.preferredPickupDate, req.preferredPickupTime].filter(Boolean).join(" "),
+                            req.pickupNotes,
+                          ].filter(Boolean).join(". "),
+                          ...(req.linkedJobId ? { jobId: req.linkedJobId } : {}),
+                        }).toString()}`}
+                        className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
+                      >
+                        Schedule collection
+                      </a>
+                    )}
+                    {!req.linkedJobId && req.handoverStatus !== "COMPLETED" ? (
+                      <span className="text-[0.75rem] text-[var(--ink-muted)]">Convert to a job first to link the visit to it.</span>
+                    ) : null}
+                  </div>
+                ) : null}
               </>
             )}
           </Section>
@@ -569,11 +602,13 @@ export function IntakeClient({
   pending,
   canManageIntake,
   isAdmin,
+  canScheduleVisits = false,
 }: {
   initialRequests: RepairRequest[];
   pending: number;
   canManageIntake: boolean;
   isAdmin: boolean;
+  canScheduleVisits?: boolean;
 }) {
   const [requests, setRequests] = useState(initialRequests);
   const [selected, setSelected]   = useState<RepairRequest | null>(null);
@@ -848,6 +883,7 @@ export function IntakeClient({
           canManageIntake={canManageIntake}
           isAdmin={isAdmin}
           defaultEditMode={drawerMode === "edit"}
+          canScheduleVisits={canScheduleVisits}
         />
       )}
     </div>

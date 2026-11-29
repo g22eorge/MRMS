@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { IntakeClient } from "@/components/intake/IntakeClient";
 import { can } from "@/lib/permissions";
 import { requireOrgSession } from "@/lib/org-context";
+import { getOrgModules } from "@/lib/module-access";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export default async function IntakePage() {
     requests = [];
   }
 
+  const fieldEnabled = await getOrgModules(orgId as string).then((m) => m.has("FIELD")).catch(() => false);
   const pending = requests.filter((r) => r.requestStatus === "PENDING_FRONT_DESK" || r.requestStatus === "PENDING_INTAKE").length;
 
   return (
@@ -36,6 +38,7 @@ export default async function IntakePage() {
         pending={pending}
         canManageIntake={can.manageIntake(user)}
         isAdmin={user.role === "ADMIN"}
+        canScheduleVisits={can.manageFieldVisits(user) && fieldEnabled}
       />
     </div>
   );

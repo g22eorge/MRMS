@@ -659,6 +659,8 @@ type Props = {
   assessmentSlot?: ReactNode;
   partsSlot?: ReactNode;
   moveSlot?: ReactNode;
+  /** Collection & delivery visits for the job, with schedule buttons. */
+  visitsSlot?: ReactNode;
   portalSlot?: ReactNode;
   /**
    * Whether this org can actually send over WhatsApp. Defaults to true so an
@@ -668,7 +670,7 @@ type Props = {
   whatsappReady?: boolean;
 };
 
-export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, partsSlot, moveSlot, portalSlot, whatsappReady = true }: Props) {
+export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, partsSlot, moveSlot, portalSlot, visitsSlot, whatsappReady = true }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -1417,6 +1419,9 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </div>
           ) : null}
         </div>
+
+        {/* Collection & delivery (field visits for this job) */}
+        {visitsSlot}
 
         {/* Money */}
         {canViewFinancials ? (

@@ -115,6 +115,7 @@ export default async function FieldVisitDetailPage({
             status={visit.status}
             isManager={isManager}
             isFieldTech={isFieldTech}
+            visitType={visit.type}
           />
         </div>
       )}

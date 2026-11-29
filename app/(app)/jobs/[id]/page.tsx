@@ -23,6 +23,8 @@ import { loadJobDocumentTimeline } from "@/lib/jobs/job-document-timeline";
 import { can } from "@/lib/permissions";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { getOrgModules } from "@/lib/module-access";
+import { JobVisitsPanel } from "@/components/jobs/JobVisitsPanel";
 import { getWhatsAppReadiness } from "@/lib/notifications/whatsapp-readiness";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { clientDisplayName } from "@/lib/client-name";
@@ -603,6 +605,27 @@ export default async function JobDetailPage({
       </div>
   );
 
+  // Collection & delivery: field visits linked to this job. External
+  // technicians never reach this view (they get their own above), which
+  // matters because visits carry the client's name and address.
+  const [jobVisits, fieldEnabled] = await Promise.all([
+        prisma.fieldVisit.findMany({
+          where: { orgId, jobId: job.id },
+          orderBy: { scheduledAt: "desc" },
+          take: 10,
+          select: { id: true, type: true, status: true, scheduledAt: true, completedAt: true, signoffName: true, assignedTo: { select: { name: true } } },
+        }).catch(() => []),
+        getOrgModules(orgId).then((m) => m.has("FIELD")).catch(() => false),
+      ]);
+  const visitsPanel = (
+    <JobVisitsPanel
+      jobId={job.id}
+      jobStatus={job.status}
+      canSchedule={fieldEnabled && can.manageFieldVisits(user)}
+      visits={jobVisits.map((v) => ({ id: v.id, type: v.type, status: v.status, scheduledAt: v.scheduledAt, completedAt: v.completedAt, signoffName: v.signoffName, assignedTo: v.assignedTo?.name ?? null }))}
+    />
+  );
+
   return (
     <>
     <FormErrorBanner message={jobError} />
@@ -623,6 +646,7 @@ export default async function JobDetailPage({
       partsSlot={partsPanel}
       moveSlot={movePanel}
       portalSlot={portalPanel}
+      visitsSlot={visitsPanel}
     />
     </>
   );
