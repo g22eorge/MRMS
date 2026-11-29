@@ -6,8 +6,8 @@ import { getOnboardingStatus } from "@/lib/onboarding-checklist";
 import { AdminDashboard } from "./sections/AdminDashboard";
 import { ExternalTechDashboard } from "./sections/ExternalTechDashboard";
 import { FinanceDashboard } from "./sections/FinanceDashboard";
-import { IntakeDashboard } from "./sections/IntakeDashboard";
-import { InternalTechDashboard } from "./sections/InternalTechDashboard";
+import { FrontDeskDashboard } from "./sections/FrontDeskDashboard";
+import { TechBenchDashboard } from "./sections/TechBenchDashboard";
 import { ManagerDashboard } from "./sections/ManagerDashboard";
 import { OpsDashboard } from "./sections/OpsDashboard";
 import { SalesDashboard } from "./sections/SalesDashboard";
@@ -75,7 +75,7 @@ export default async function DashboardPage({
         return <ExternalTechDashboard userId={session.user.id} orgId={orgId} period={period} filters={filters} />;
 
       case "TECHNICIAN_INTERNAL":
-        return <InternalTechDashboard userId={session.user.id} orgId={orgId} permissionUser={permissionUser} period={period} filters={filters} />;
+        return <TechBenchDashboard userId={session.user.id} orgId={orgId} userName={user.name} permissionUser={permissionUser} />;
 
       case "TECH_MANAGER":
         return <TechManagerDashboard orgId={orgId} />;
@@ -88,7 +88,7 @@ export default async function DashboardPage({
 
       case "FRONT_DESK":
       case "INTAKE":
-        return <IntakeDashboard userId={session.user.id} orgId={orgId} period={period} filters={filters} />;
+        return <FrontDeskDashboard orgId={orgId} userName={user.name} permissionUser={permissionUser} />;
 
       case "MANAGER":
         return <ManagerDashboard orgId={orgId} />;
