@@ -18,9 +18,10 @@ type Props = {
   paymentMethods: string[];
   action: (prev: ReceiptFormState, formData: FormData) => Promise<ReceiptFormState>;
   initialOpen?: boolean;
+  triggerClassName?: string;
 };
 
-export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods, action, initialOpen = false }: Props) {
+export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods, action, initialOpen = false, triggerClassName }: Props) {
   const [open, setOpen] = useState(initialOpen);
   const formRef = useRef<HTMLFormElement>(null);
   // Only close and clear on success. Doing it unconditionally meant a rejected
@@ -40,9 +41,9 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"
+        className={triggerClassName ?? "btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"}
       >
-        + Receipt
+        + New Receipt
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Create Receipt">

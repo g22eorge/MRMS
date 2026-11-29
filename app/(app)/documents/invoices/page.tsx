@@ -39,14 +39,14 @@ import { InvoicePreviewProvider } from "./InvoicePreviewProvider";
 import { PreviewButton } from "./PreviewButton";
 import { InvoiceCreateDialog } from "./InvoiceCreateDialog";
 import { InvoiceNewButton } from "./InvoiceNewButton";
+import { DocListToolbar } from "./DocListToolbar";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { clientDisplayName } from "@/lib/client-name";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { plural } from "@/lib/plural";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
@@ -358,7 +358,10 @@ export default async function InvoicesPage({
 
   const where: Prisma.InvoiceWhereInput = {};
   if (typeFilter !== "all") where.invoiceType = typeFilter as InvoiceType;
-  if (statusFilter !== "all") where.status = statusFilter as InvoiceStatus;
+  // "OVERDUE" is a chip, not a stored status (invoices are DRAFT, ISSUED,
+  // PAID or VOID): it narrows to issued ones here and to past-due below.
+  if (statusFilter === "OVERDUE") where.status = "ISSUED" as InvoiceStatus;
+  else if (statusFilter !== "all") where.status = statusFilter as InvoiceStatus;
   // Search in the DB, not in-memory over the top-150, so older invoices are findable.
   if (q) {
     where.OR = [
@@ -451,16 +454,41 @@ export default async function InvoicesPage({
       const dueOrIssued = inv.dueDate ?? inv.issuedAt;
       daysOverdue = Math.floor((now.getTime() - dueOrIssued.getTime()) / 86400000);
     }
-    return { ...inv, balance, balanceBase, isPaid, isVoid, daysOverdue };
+    // Overdue means what Finance and the dashboard mean: issued, still owed,
+    // and a full day past an actual due date. daysOverdue above also ages
+    // invoices with no due date from their issue date, which is right for the
+    // aging buckets but made this page say 13 overdue where Finance said 4.
+    const isOverdue = inv.status === "ISSUED" && Boolean(inv.dueDate) && !isPaid && !isVoid
+      && now.getTime() - (inv.dueDate as Date).getTime() >= 86400000;
+    return { ...inv, balance, balanceBase, isPaid, isVoid, daysOverdue, isOverdue };
   });
+
+  // Tab counts for the current search/type, whatever status tab is open.
+  // Overdue reuses the isOverdue rule above on issued invoices past a due date.
+  const countWhere: Prisma.InvoiceWhereInput = { ...where };
+  delete countWhere.status;
+  const [statusCounts, overdueCandidates] = await Promise.all([
+    db.invoice.groupBy({ by: ["status"], where: countWhere, _count: { _all: true } }),
+    db.invoice.findMany({
+      where: { ...countWhere, status: "ISSUED" as InvoiceStatus, dueDate: { lte: new Date(now.getTime() - 86400000) } },
+      select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
+    }),
+  ]);
+  const countByStatus = new Map(statusCounts.map((r) => [r.status as string, r._count._all]));
+  const tabCounts: Record<string, number> = {
+    all: statusCounts.reduce((s, r) => s + r._count._all, 0),
+    ISSUED: countByStatus.get("ISSUED") ?? 0,
+    PAID: countByStatus.get("PAID") ?? 0,
+    OVERDUE: overdueCandidates.filter((inv) => !(inv.totalAmount > 0 && documentOwed(inv, orgCurrency).doc.owed <= 0)).length,
+  };
 
   // Apply aging filter
   const filtered = (() => {
     // Text search is applied in the DB query above (where.OR); only aging is JS.
-    const base = withAging;
+    const base = statusFilter === "OVERDUE" ? withAging.filter((i) => i.isOverdue) : withAging;
     // Every invoice past its due date and still owed: what the dashboard's
     // "Overdue invoices" row counts and opens.
-    if (agingFilter === "overdue") return base.filter((i) => i.status === "ISSUED" && i.dueDate && !i.isPaid && i.daysOverdue >= 1);
+    if (agingFilter === "overdue") return base.filter((i) => i.isOverdue);
     if (agingFilter === "current") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue <= 0);
     if (agingFilter === "1-30") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 1 && i.daysOverdue <= 30);
     if (agingFilter === "31-60") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 31 && i.daysOverdue <= 60);
@@ -556,7 +584,7 @@ export default async function InvoicesPage({
     agingFilter === "1-30" || agingFilter === "31-60" || agingFilter === "61+"
       ? agingFilter
       : null;
-  const overdueInView = filtered.filter((i) => !i.isPaid && !i.isVoid && i.daysOverdue > 0);
+  const overdueInView = filtered.filter((i) => i.isOverdue);
 
 
   return (
@@ -630,13 +658,8 @@ export default async function InvoicesPage({
         </div>
       )}
 
-      <PageHeader
-        actions={
-                  canCreateInvoice && (
-                    <InvoiceNewButton />
-                  )
-        }
-        kpis={[
+      <StatCards
+        cards={[
           { label: "Outstanding", value: formatMoney(totalOutstanding, orgCurrency), sub: `${outstanding.length} open`, tone: totalOutstanding > 0 ? "warn" : "neutral" },
           { label: "Overdue", value: overdueInView.length, sub: "past due", tone: overdueInView.length > 0 ? "crit" : "neutral" },
           { label: "Collected", value: formatMoney(totalCollected, orgCurrency), sub: "paid to date", tone: "good" },
@@ -644,39 +667,46 @@ export default async function InvoicesPage({
         ]}
       />
 
-      {/* Search + Status toolbar */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 max-lg:border-0 max-lg:bg-transparent max-lg:p-0 lg:rounded-xl lg:border lg:border-[var(--line)] lg:bg-[var(--panel)] lg:px-3 lg:py-2">
-        <form method="GET" action="/documents/invoices" className="flex w-full flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { key: "all", label: "All" },
-              { key: "ISSUED", label: "Unpaid" },
-              { key: "PAID", label: "Paid" },
-              { key: "OVERDUE", label: "Overdue" },
-            ].map((s) => (
-              <SubmitButton bare key={s.key}
-
- name="status"
- value={s.key}
- className={`rounded-full px-3 py-1 text-[0.8125rem] font-semibold transition ${
- statusFilter === s.key
- ? "bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/40"
- : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
- }`}>
-                {s.label}
-              </SubmitButton>
-            ))}
-          </div>
-          <label className="sr-only" htmlFor="inv-search">Search invoices</label>
-          <input
-            id="inv-search"
-            name="q"
-            defaultValue={q}
-            placeholder="#, customer, amount…"
-            className="order-first h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.875rem] outline-none focus:border-[var(--accent)]/50 lg:order-none lg:ml-auto lg:h-8 lg:w-56 lg:rounded-lg lg:px-2.5 lg:text-[0.8125rem]"
+      {(() => {
+        const keep: Record<string, string> = {
+          type: typeFilter !== "all" ? typeFilter : "",
+          aging: agingFilter !== "all" ? agingFilter : "",
+          size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+        };
+        const href = (status: string, query: string) => {
+          const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));
+          if (query) p.set("q", query);
+          if (status !== "all") p.set("status", status);
+          const qs = p.toString();
+          return qs ? `/documents/invoices?${qs}` : "/documents/invoices";
+        };
+        const TABS = [
+          { key: "all", label: "All" },
+          { key: "ISSUED", label: "Unpaid" },
+          { key: "PAID", label: "Paid" },
+          { key: "OVERDUE", label: "Overdue" },
+        ];
+        return (
+          <DocListToolbar
+            action="/documents/invoices"
+            q={q}
+            hidden={{ ...keep, status: statusFilter !== "all" ? statusFilter : "" }}
+            clearHref={href(statusFilter, "")}
+            label="Search invoices"
+            placeholder="Search invoice #, customer or job #"
+            phonePlaceholder="Search invoices"
+            tabs={TABS.map((t) => ({
+              ...t,
+              href: href(t.key, q),
+              active: statusFilter === t.key,
+              count: tabCounts[t.key] ?? 0,
+              danger: t.key === "OVERDUE",
+            }))}
+            primary={canCreateInvoice ? <InvoiceNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}
+            phonePrimary={canCreateInvoice ? <InvoiceNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}
           />
-        </form>
-      </div>
+        );
+      })()}
 
       {/* The other half of the restored feature. bulkAgingBucket and
           overdueInView are computed above and existed only to drive this, so
@@ -697,11 +727,15 @@ export default async function InvoicesPage({
           <BulkSelectionProvider pageIds={filtered.map((r) => r.id)}>
             <BulkActionBar />
             {(() => {
+              // Keyed by the label shown, which is what it is looked up by. It
+              // was keyed by status code ("PAID", "ISSUED"), so no label ever
+              // matched and every badge, Overdue included, fell back to grey.
               const INV_STATUS_TONES: Record<string, BadgeTone> = {
-                ISSUED: "sky",
-                PAID: "success",
-                VOID: "danger",
-                DRAFT: "neutral",
+                Paid: "success",
+                Overdue: "danger",
+                Outstanding: "warning",
+                Void: "neutral",
+                Draft: "neutral",
               };
 
               // pageRows, not filtered: the paginated slice was computed on
@@ -711,7 +745,7 @@ export default async function InvoicesPage({
               const rows = pageRows.map((inv) => {
                 const clientName = printedCustomerName(inv.customerName, clientDisplayName(inv.job?.client ?? inv.client, "—"));
                 const invoiceCurrency = normalizeCurrency(inv.currency ?? orgCurrency, "UGX");
-                const isOverdue = !inv.isPaid && !inv.isVoid && inv.daysOverdue > 0;
+                const isOverdue = inv.isOverdue;
                 const statusLabel = inv.isPaid
                   ? "Paid"
                   : inv.status === "VOID"
@@ -741,11 +775,12 @@ export default async function InvoicesPage({
                   amount: formatMoney(inv.totalAmount, invoiceCurrency),
                   issued: inv.issuedAt ? formatEATDate(inv.issuedAt) : "—",
                   due: inv.dueDate ? formatEATDate(inv.dueDate) : "—",
+                  // One badge per row: the status column already says Paid.
                   balance: inv.isPaid
-                    ? <StatusBadge tone="success">Cleared</StatusBadge>
+                    ? <span className="text-[var(--ink-muted)]">—</span>
                     : inv.status === "VOID"
                     ? <span className="text-[var(--ink-muted)]">—</span>
-                    : <span className={`font-semibold ${isOverdue ? "text-red-600" : "text-amber-700"}`}>{formatMoney(inv.balance, invoiceCurrency)}</span>,
+                    : <span className={`whitespace-nowrap font-semibold tabular-nums ${isOverdue ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{formatMoney(inv.balance, invoiceCurrency)}</span>,
                 };
               });
 
@@ -808,17 +843,18 @@ export default async function InvoicesPage({
                   empty="No invoices found."
                   columns={[
                     { key: "select", header: "", className: "w-8", cell: (row: InvoiceRow) => <RowCheckbox invoiceId={row.id} /> },
-                    { key: "invoiceNumber", header: "Invoice #", className: "w-[150px]", cell: (row: InvoiceRow) => (
-                      <Link href={`/documents/invoices/${row.id}`} className="mono font-semibold text-[var(--accent)] hover:underline truncate whitespace-nowrap">
-                        {row.invoiceNumber}
+                    // Customer first and bold; the invoice number quiet under it.
+                    { key: "client", header: "Customer", className: "min-w-[220px]", cell: (row: InvoiceRow) => (
+                      <Link href={`/documents/invoices/${row.id}`} className="block min-w-0 group/link">
+                        <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
+                        <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.invoiceNumber}</span>
                       </Link>
                     )},
-                    { key: "client", header: "Client", className: "min-w-[200px]", cell: (row: InvoiceRow) => <span className="font-medium text-[var(--ink)] truncate">{row.client}</span> },
                     { key: "status", header: "Status", className: "w-[100px]", cell: (row: InvoiceRow) => row.statusBadge },
                     { key: "amount", header: "Amount", align: "right", className: "w-[110px]", cell: (row: InvoiceRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}</span> },
                     { key: "issued", header: "Issued", className: "w-[100px]", cell: (row: InvoiceRow) => <span className="whitespace-nowrap">{row.issued}</span> },
                     { key: "due", header: "Due", className: "w-[100px]", cell: (row: InvoiceRow) => <span className="whitespace-nowrap">{row.due}</span> },
-                    { key: "balance", header: "Balance", className: "w-[110px]", cell: (row: InvoiceRow) => row.balance },
+                    { key: "balance", header: "Balance", align: "right", className: "w-[120px]", cell: (row: InvoiceRow) => row.balance },
                   ]}
                   actions={actions}
                   // Phone row: who and how much first, then what is still owed.

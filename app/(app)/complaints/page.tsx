@@ -19,6 +19,8 @@ import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, si
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { StatCards } from "@/components/ui/StatCards";
+import { enumLabel } from "@/lib/labels";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
@@ -173,104 +175,126 @@ export default async function ComplaintsPage({
   return (
     <ListPageLayout
       topBar={<ServiceHubNav />}
-      header={{
-        title: "Complaints",
-        actions: (
-          <>
-            {totalOpen > 0 ? <StatusBadge tone="warning">{totalOpen} open</StatusBadge> : null}
-            <a
-              href="/feedback"
-              target="_blank"
-              rel="noreferrer"
-              className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs"
-            >
-              Client Portal ↗
-            </a>
-          </>
-        ),
-        kpis: [
-          { label: "Total", value: complaintsTotal, sub: "all matching" },
-          { label: "Open", value: totalOpen, sub: "active cases", valueClass: totalOpen > 0 ? "text-amber-600" : undefined },
-          { label: "Resolved", value: (byStatus["RESOLVED"] ?? 0) + (byStatus["CLOSED"] ?? 0), sub: "resolved + closed", valueClass: "text-emerald-600" },
-          { label: "Acknowledged", value: byStatus["ACKNOWLEDGED"] ?? 0, sub: "in progress" },
-        ],
-      }}
       filters={
-        <div className="dc-card flex flex-wrap items-center gap-2 px-4 py-3">
-          {[
-            { label: "All", key: "" },
-            ...STATUSES.map((s) => ({ label: COMPLAINT_STATUS_LABELS[s], key: s })),
-          ].map(({ label, key }) => {
-            const active = (filterStatus ?? "") === key;
-            return (
-              <Link
-                key={key || "all"}
-                href={key ? `/complaints?status=${key}` : "/complaints"}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold transition ${
-                  active
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-black"
-                    : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/30"
-                }`}
+        <>
+          <StatCards
+            columns={4}
+            cards={[
+              { key: "total", label: "Total", value: complaintsTotal, sub: "all matching", muted: complaintsTotal === 0 },
+              { key: "open", label: "Open", value: totalOpen, sub: "active cases", tone: totalOpen > 0 ? "warn" : undefined, muted: totalOpen === 0 },
+              { key: "resolved", label: "Resolved", value: (byStatus["RESOLVED"] ?? 0) + (byStatus["CLOSED"] ?? 0), sub: "resolved + closed", muted: (byStatus["RESOLVED"] ?? 0) + (byStatus["CLOSED"] ?? 0) === 0 },
+              { key: "ack", label: "Acknowledged", value: byStatus["ACKNOWLEDGED"] ?? 0, sub: "in progress", muted: (byStatus["ACKNOWLEDGED"] ?? 0) === 0 },
+            ]}
+          />
+          {/* Toolbar: search and the feedback form link, then underline status tabs. */}
+          <div className="dc-card">
+            <div className="flex items-center gap-2 px-3 pt-3">
+              <form method="GET" action="/complaints" className="relative w-full max-w-sm">
+                {filterStatus && <input type="hidden" name="status" value={filterStatus} />}
+                {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={String(pageSize)} /> : null}
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  name="q"
+                  defaultValue={qSearch}
+                  aria-label="Search complaints"
+                  placeholder="Search client or ref"
+                  className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
+                />
+              </form>
+              {qSearch ? (
+                <Link href={filterStatus ? `/complaints?status=${filterStatus}` : "/complaints"} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+              ) : null}
+              <a
+                href="/feedback"
+                target="_blank"
+                rel="noreferrer"
+                className="ml-auto shrink-0 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
-                {label}
-                {key ? ` · ${byStatus[key] ?? 0}` : ""}
-              </Link>
-            );
-          })}
-          <form method="GET" className="ml-auto flex gap-1.5">
-            {filterStatus && <input type="hidden" name="status" value={filterStatus} />}
-            <input name="q" defaultValue={params.q ?? ""} placeholder="Search client, description…"
-              className="h-7 min-w-[160px] rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-            <SubmitButton bare className="h-7 rounded-full border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</SubmitButton>
-          </form>
-        </div>
+                Feedback form ↗
+              </a>
+            </div>
+            <nav aria-label="Filter by status" className="mt-2 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2 [scrollbar-width:none]">
+              {[
+                { label: "All", key: "", n: Object.values(byStatus).reduce((a, b) => a + Number(b), 0) },
+                ...STATUSES.map((st) => ({ label: COMPLAINT_STATUS_LABELS[st], key: st as string, n: Number(byStatus[st] ?? 0) })),
+              ].map(({ label, key, n }) => {
+                const active = (filterStatus ?? "") === key;
+                const href = (() => {
+                  const sp = new URLSearchParams();
+                  if (key) sp.set("status", key);
+                  if (qSearch) sp.set("q", qSearch);
+                  const qs = sp.toString();
+                  return qs ? `/complaints?${qs}` : "/complaints";
+                })();
+                return (
+                  <Link
+                    key={key || "all"}
+                    href={href}
+                    className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+                      active
+                        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {label}
+                    {n > 0 ? (
+                      <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        </>
       }
     >
       <DataTable
         rows={complaints}
         getRowKey={(c) => c.id}
-        empty="No complaints yet."
+        empty={
+          qSearch || filterStatus ? (
+            "No complaints match this view."
+          ) : (
+            <div className="space-y-2">
+              <p>No complaints yet. Customers raise them from your feedback form, and you can log one there for a customer who calls in.</p>
+              <a href="/feedback" target="_blank" rel="noreferrer" className="inline-block text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
+                Open the feedback form ↗
+              </a>
+            </div>
+          )
+        }
         className="panel-shadow"
         renderMobileCard={(c) => {
           const sla = slaStatus(c);
           return (
-            <div className="px-4 py-3">
-              <div className="mb-1.5 flex items-start justify-between gap-2">
-                <div>
-                  <p className="mono text-[0.75rem] font-bold text-[var(--ink)]">{c.complaintNumber}</p>
-                  <p className="text-[0.75rem] text-[var(--ink-muted)]">{new Date(c.createdAt).toLocaleDateString()}</p>
-                </div>
+            <Link href={`/complaints?edit=${c.id}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/50">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate font-semibold text-[var(--ink)]">{c.clientName}</p>
                 <StatusBadge tone={toneFor(STATUS_TONES, c.status)} className="shrink-0">
                   {COMPLAINT_STATUS_LABELS[c.status]}
                 </StatusBadge>
               </div>
-              <p className="mb-1 font-semibold text-[var(--ink)]">{c.clientName}
-                <span className="ml-1.5 font-normal text-[var(--ink-muted)]">{c.clientPhone}</span>
+              <p className="mt-0.5 truncate text-[0.8125rem] text-[var(--ink-muted)]">
+                <span className="mono">{c.complaintNumber}</span>
+                {" · "}{COMPLAINT_CATEGORY_LABELS[c.category]}
+                {sla === "overdue-ack" ? <span className="font-semibold text-red-600 dark:text-red-400"> · Not acknowledged in time</span> : null}
+                {sla === "overdue-res" ? <span className="font-semibold text-amber-700 dark:text-amber-400"> · Resolution overdue</span> : null}
               </p>
-              <p className="mb-1.5 line-clamp-2 text-[0.75rem] text-[var(--ink-muted)]">{c.description}</p>
-              <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink-muted)]">
-                <span>{COMPLAINT_CATEGORY_LABELS[c.category]}</span>
-                {(sla === "overdue-ack" || sla === "overdue-res") && (
-                  <span className={`font-semibold ${sla === "overdue-ack" ? "text-red-600" : "text-amber-600"}`}>
-                    {sla === "overdue-ack" ? "Ack overdue" : "Resolution overdue"}
-                  </span>
-                )}
-                {c.job && (
-                  <Link href={`/jobs/${c.job.id}`} className="mono font-semibold text-[var(--accent)] hover:underline">{c.job.jobNumber}</Link>
-                )}
-              </div>
-              <div className="mt-2">{updateMenu(c)}</div>
-            </div>
+            </Link>
           );
         }}
         columns={[
           {
-            key: "ref",
-            header: "Ref",
+            key: "client",
+            header: "Client",
             cell: (c) => (
               <>
-                <p className="mono font-bold text-[var(--ink)]">{c.complaintNumber}</p>
-                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{new Date(c.createdAt).toLocaleDateString()}</p>
+                <p className="font-semibold text-[var(--ink)]">{c.clientName}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">
+                  <span className="mono">{c.complaintNumber}</span> · {new Date(c.createdAt).toLocaleDateString()}
+                </p>
               </>
             ),
           },
@@ -282,8 +306,8 @@ export default async function ComplaintsPage({
               return (
                 <>
                   <StatusBadge tone={toneFor(STATUS_TONES, c.status)}>{COMPLAINT_STATUS_LABELS[c.status]}</StatusBadge>
-                  {sla === "overdue-ack" && <p className="mt-1 text-[0.75rem] font-semibold text-red-600">Ack overdue</p>}
-                  {sla === "overdue-res" && <p className="mt-1 text-[0.75rem] font-semibold text-amber-600">Resolution overdue</p>}
+                  {sla === "overdue-ack" && <p className="mt-1 text-[0.75rem] font-semibold text-red-600 dark:text-red-400">Not acknowledged in time</p>}
+                  {sla === "overdue-res" && <p className="mt-1 text-[0.75rem] font-semibold text-amber-700 dark:text-amber-400">Resolution overdue</p>}
                 </>
               );
             },
@@ -294,17 +318,7 @@ export default async function ComplaintsPage({
             cell: (c) => (
               <>
                 <p className="text-[var(--ink)]">{COMPLAINT_CATEGORY_LABELS[c.category]}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{c.channel}</p>
-              </>
-            ),
-          },
-          {
-            key: "client",
-            header: "Client",
-            cell: (c) => (
-              <>
-                <p className="font-semibold text-[var(--ink)]">{c.clientName}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{c.clientPhone}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{enumLabel(c.channel)}{c.clientPhone ? ` · ${c.clientPhone}` : ""}</p>
               </>
             ),
           },
@@ -321,7 +335,7 @@ export default async function ComplaintsPage({
             header: "Job",
             cell: (c) =>
               c.job
-                ? <Link href={`/jobs/${c.job.id}`} className="mono font-semibold text-[var(--accent)] hover:underline">{c.job.jobNumber}</Link>
+                ? <Link href={`/jobs/${c.job.id}`} className="mono text-[var(--ink-muted)] hover:text-[var(--ink)] hover:underline">{c.job.jobNumber}</Link>
                 : <span className="text-[var(--ink-muted)]">—</span>,
           },
         ]}

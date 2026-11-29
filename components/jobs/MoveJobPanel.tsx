@@ -59,7 +59,7 @@ export function MoveJobPanel({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-premium-secondary rounded-lg px-3.5 py-2 text-[0.8125rem] font-semibold"
+        className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
       >
         Move account
       </button>

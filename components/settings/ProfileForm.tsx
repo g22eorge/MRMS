@@ -1,5 +1,6 @@
 "use client";
 
+import { enumLabel } from "@/lib/labels";
 import { useActionState, useEffect } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -92,7 +93,7 @@ export function ProfileForm({
           </div>
           <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
             <p className={metaLabelClass}>Role</p>
-            <p className={metaValueClass}>{role}</p>
+            <p className={metaValueClass}>{enumLabel(role)}</p>
           </div>
         </div>
         <div className="flex items-center justify-between">
@@ -152,7 +153,7 @@ export function ProfileForm({
         </div>
         <div className="px-4 py-2.5">
           <p className={metaLabelClass}>Role</p>
-          <p className={metaValueClass}>{role}</p>
+          <p className={metaValueClass}>{enumLabel(role)}</p>
         </div>
       </div>
     </form>

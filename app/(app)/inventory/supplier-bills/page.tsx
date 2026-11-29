@@ -9,7 +9,9 @@ import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
-import { RowActionsMenu } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
+import { StatCards } from "@/components/ui/StatCards";
+import { formatMoney } from "@/lib/currency";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { createSupplierPaymentAction } from "./actions";
@@ -71,7 +73,7 @@ export default async function SupplierBillsPage({
     FROM "SupplierBill" WHERE "orgId" = ${orgId} AND "status" <> 'CANCELLED'
   `;
 
-  const [total, bills, overdueCount] = await Promise.all([
+  const [total, bills, overdueCount, statusGroups] = await Promise.all([
     prisma.supplierBill.count({ where }).catch(() => 0),
     prisma.supplierBill.findMany({
       where,
@@ -85,7 +87,10 @@ export default async function SupplierBillsPage({
       take: pageSize,
     }).catch(() => []),
     prisma.supplierBill.count({ where: { orgId, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
+    prisma.supplierBill.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
+  const statusCount = (code: string) => statusGroups.find((g) => g.status === code)?._count._all ?? 0;
+  const allCount = statusGroups.reduce((sum, g) => sum + g._count._all, 0);
 
   const [{ totalOutstanding }] = await totalOutstandingQuery;
 
@@ -99,6 +104,37 @@ export default async function SupplierBillsPage({
   const billsHref = pageHrefBuilder("/inventory/supplier-bills", billsHrefFilters);
   const billsHrefSize = sizeHrefBuilder("/inventory/supplier-bills", billsHrefFilters);
 
+  function filterHref(next: { status?: string; sort?: string }) {
+    const p = new URLSearchParams();
+    const st = next.status ?? statusFilter;
+    const so = next.sort ?? sort;
+    if (st !== "all") p.set("status", st);
+    if (q) p.set("q", q);
+    if (so !== "newest") p.set("sort", so);
+    const qs = p.toString();
+    return qs ? `/inventory/supplier-bills?${qs}` : "/inventory/supplier-bills";
+  }
+  const tabClass = (active: boolean) =>
+    `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+      active
+        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+    }`;
+  const tabCount = (n: number, active: boolean) =>
+    n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
+  const statusTabs = [
+    { key: "all", label: "All", count: allCount },
+    { key: "posted", label: "Posted", count: statusCount("POSTED") },
+    { key: "part_paid", label: "Part paid", count: statusCount("PART_PAID") },
+    { key: "paid", label: "Paid", count: statusCount("PAID") },
+  ];
+  const rareTabs = [
+    { key: "draft", label: "Draft", count: statusCount("DRAFT") },
+    { key: "cancelled", label: "Cancelled", count: statusCount("CANCELLED") },
+  ];
+  const rareActive = rareTabs.find((t) => t.key === statusFilter);
+  const hasFilters = Boolean(q) || statusFilter !== "all" || sort !== "newest";
+
   const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
 
   return (
@@ -109,79 +145,78 @@ export default async function SupplierBillsPage({
           <FormErrorBanner message={params.error} />
         </>
       }
-      header={{
-        title: "Supplier Bills",
-        actions: (
-          <>
-            <Link href="/api/procurement/export?type=supplier-bills" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
-            <Link href="/inventory/supplier-bills/new" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">New Bill</Link>
-          </>
-        ),
-        kpis: [
-          { label: "Total Bills", value: total, sub: "recorded" },
-          // valueClass was hand-colouring the figure amber — colour with no
-          // word and no rail, which is the thing tones exist to do properly.
-          { label: "Outstanding", value: totalOutstanding.toLocaleString(), sub: "posted or part-paid", tone: totalOutstanding > 0 ? "warn" as const : "good" as const, muted: totalOutstanding === 0 },
-          { label: "Overdue", value: overdueCount, sub: "past due", tone: overdueCount > 0 ? "crit" as const : "good" as const, muted: overdueCount === 0, href: "/inventory/supplier-bills?status=overdue" },
-        ],
-      }}
+      headerNode={
+        <StatCards
+          cards={[
+            { label: "Total bills", value: total, sub: "recorded" },
+            { label: "Outstanding", value: formatMoney(totalOutstanding, baseCurrency), sub: "posted or part-paid", tone: totalOutstanding > 0 ? "warn" : "neutral", muted: totalOutstanding === 0 },
+            { label: "Overdue", value: overdueCount, sub: "past due", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, active: statusFilter === "overdue", href: filterHref({ status: "overdue" }) },
+          ]}
+        />
+      }
       filters={
-        <>
-          {overdueCount > 0 && statusFilter !== "overdue" ? (
-            <Link href="/inventory/supplier-bills?status=overdue" className="flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
-              <span><span className="font-semibold text-[var(--ink)]">{overdueCount} overdue bill{overdueCount === 1 ? "" : "s"}</span> past due date — review →</span>
-            </Link>
-          ) : null}
-          <form method="GET" action="/inventory/supplier-bills" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { key: "all", label: "All" },
-                { key: "posted", label: "Posted" },
-                { key: "part_paid", label: "Part-paid" },
-                { key: "paid", label: "Paid" },
-                { key: "overdue", label: "Overdue" },
-              ].map((s) => (
-                <Link
-                  key={s.key}
-                  href={`/inventory/supplier-bills?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
-                  className={`rounded-full px-3 py-1 text-[0.75rem] font-semibold transition ${
-                    statusFilter === s.key
-                      ? "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
-                      : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {s.label}
-                </Link>
-              ))}
-            </div>
-            <input type="hidden" name="status" value={statusFilter} />
-            <label className="sr-only" htmlFor="bill-search">Search bills</label>
-            <input
-              id="bill-search"
-              name="q"
-              defaultValue={q}
-              placeholder="Bill #, ref, supplier…"
-              className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-            <select name="sort" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-              <option value="newest">Newest</option>
-              <option value="due">Due first</option>
-            </select>
-            <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-              Filter
-            </button>
-            {q || statusFilter !== "all" || sort !== "newest" ? (
-              <Link href="/inventory/supplier-bills" className="h-8 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Reset</Link>
+        <div className="dc-card">
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+            <form method="GET" action="/inventory/supplier-bills" className="relative w-full sm:max-w-sm">
+              {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
+              {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                name="q"
+                defaultValue={q}
+                aria-label="Search bills"
+                placeholder="Search supplier, bill # or ref"
+                className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
+              />
+            </form>
+            {hasFilters ? (
+              <Link href="/inventory/supplier-bills" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
             ) : null}
-          </form>
-        </>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <Link href="/api/procurement/export?type=supplier-bills" className="rounded-[10px] border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
+              <Link href="/inventory/supplier-bills/new" className="btn-premium rounded-[10px] px-3.5 py-1.5 text-[0.8125rem] font-semibold">+ New Bill</Link>
+            </div>
+          </div>
+          <nav aria-label="Filter bills" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
+            {statusTabs.map((t) => (
+              <Link key={t.key} href={filterHref({ status: t.key })} className={tabClass(statusFilter === t.key)}>
+                {t.label} {tabCount(t.count, statusFilter === t.key)}
+              </Link>
+            ))}
+            <details className="group relative">
+              <summary className={`${tabClass(Boolean(rareActive) || sort !== "newest")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+                {rareActive ? rareActive.label : "More"}
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
+              </summary>
+              <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+                {rareTabs.map((t) => (
+                  <Link key={t.key} href={filterHref({ status: t.key })} className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${statusFilter === t.key ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                    {t.label}
+                    <span className="tabular-nums">{t.count}</span>
+                  </Link>
+                ))}
+                <p className="mt-1 border-t border-[var(--line)] px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Sort</p>
+                {([{ key: "newest", label: "Newest first" }, { key: "due", label: "Due first" }] as const).map((o) => (
+                  <Link key={o.key} href={filterHref({ sort: o.key })} className={`flex items-center rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${sort === o.key ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                    {o.label}
+                  </Link>
+                ))}
+              </div>
+            </details>
+            <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
+            <Link href={filterHref({ status: "overdue" })} className={`${tabClass(statusFilter === "overdue")} ${statusFilter === "overdue" ? "" : "hover:!text-red-500"}`}>
+              Overdue {overdueCount > 0 ? <span className="rounded-full bg-red-500/10 px-1.5 text-[0.6875rem] tabular-nums text-red-500">{overdueCount}</span> : null}
+            </Link>
+          </nav>
+        </div>
       }
     >
       <DataTable
         rows={bills}
         getRowKey={(bill) => bill.id}
-        pagination={{ page: pageView.page, pageSize: PAGE_SIZE, total, hrefForPage: billsHref,
+        pagination={{ page: pageView.page, pageSize, total, hrefForPage: billsHref,
             hrefForSize: billsHrefSize, unit: "bills" }}
         empty={
           q || statusFilter !== "all" ? (
@@ -192,20 +227,21 @@ export default async function SupplierBillsPage({
         }
         columns={[
           {
-            key: "bill",
-            header: "Bill",
+            key: "supplier",
+            header: "Supplier",
             cell: (bill) => (
-              <>
-                <p className="mono font-bold text-[var(--ink)]">{bill.billNumber}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{fmt(bill.issuedAt)}</p>
-              </>
+              <Link href={`/inventory/supplier-bills/${bill.id}`} className="block min-w-0">
+                <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{bill.supplier.name}</span>
+                <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={bill.billNumber}>{bill.billNumber}</span>
+              </Link>
             ),
           },
           {
-            key: "supplier",
-            header: "Supplier",
-            className: "font-medium text-[var(--ink)]",
-            cell: (bill) => bill.supplier.name,
+            key: "issued",
+            header: "Issued",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
+            cell: (bill) => fmt(bill.issuedAt),
           },
           {
             key: "status",
@@ -218,7 +254,7 @@ export default async function SupplierBillsPage({
             key: "linked",
             header: "Linked Doc",
             headerClassName: "hidden md:table-cell",
-            className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
+            className: "hidden max-w-[12rem] truncate text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
             cell: (bill) => bill.grn ? bill.grn.grnNumber : bill.po ? bill.po.reference ?? `PO-${bill.po.id.slice(-6).toUpperCase()}` : "-",
           },
           {
@@ -226,7 +262,7 @@ export default async function SupplierBillsPage({
             header: "Total",
             align: "right",
             className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
-            cell: (bill) => `${bill.currency} ${bill.totalAmount.toLocaleString()}`,
+            cell: (bill) => formatMoney(bill.totalAmount, bill.currency),
           },
           {
             key: "balance",
@@ -234,7 +270,7 @@ export default async function SupplierBillsPage({
             align: "right",
             headerClassName: "hidden sm:table-cell",
             className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] sm:table-cell",
-            cell: (bill) => (bill.totalAmount - bill.paidAmount).toLocaleString(),
+            cell: (bill) => formatMoney(bill.totalAmount - bill.paidAmount, bill.currency),
           },
           {
             key: "due",
@@ -246,25 +282,34 @@ export default async function SupplierBillsPage({
           },
         ]}
         renderMobileCard={(bill) => (
-          <Link href={`/inventory/supplier-bills/${bill.id}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
-            <div className="min-w-0">
-              <p className="mono truncate font-bold text-[var(--ink)]">{bill.billNumber}</p>
-              <p className="mt-0.5 truncate text-[var(--ink-muted)]">{bill.supplier.name} · {bill.currency} {bill.totalAmount.toLocaleString()} · bal {(bill.totalAmount - bill.paidAmount).toLocaleString()}</p>
+          <Link href={`/inventory/supplier-bills/${bill.id}`} className="block px-4 py-3 active:opacity-70">
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate font-bold text-[var(--ink)]">{bill.supplier.name}</p>
+              <p className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]">{formatMoney(bill.totalAmount, bill.currency)}</p>
             </div>
-            <StatusBadge tone={toneFor(STATUS_TONES, bill.status, "sky")}>{bill.status}</StatusBadge>
+            <div className="mt-0.5 flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate text-[0.75rem] text-[var(--ink-muted)]">
+                <span className="mono">{bill.billNumber}</span>
+                {bill.totalAmount - bill.paidAmount > 0 ? <> · {formatMoney(bill.totalAmount - bill.paidAmount, bill.currency)} due</> : null}
+              </p>
+              <StatusBadge tone={toneFor(STATUS_TONES, bill.status, "sky")}>{bill.status}</StatusBadge>
+            </div>
           </Link>
         )}
         actions={(bill) => {
           const balance = bill.totalAmount - bill.paidAmount;
           const payable = balance > 0 && bill.status !== "CANCELLED";
           return (
-            <div className="flex items-center justify-end gap-1.5">
-              <Link href={`/inventory/supplier-bills/${bill.id}`} className="inline-flex items-center rounded-lg border border-[var(--line)] px-2.5 py-1.5 font-medium text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">View</Link>
+            <div className="flex items-center justify-end">
+              <RowActionsMenu label={`Actions for ${bill.billNumber}`}>
+                <div className="py-1 text-left">
+                  <MenuActionLink href={`/inventory/supplier-bills/${bill.id}`} icon="open">Open bill</MenuActionLink>
+                </div>
               {payable ? (
-                <RowActionsMenu label={`Record payment for ${bill.billNumber}`}>
+                <>
+                  <MenuSection label="Record payment" />
                   <div className="w-72 p-3">
-                    <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]/70">Record payment</p>
-                    <p className="mb-2 text-[0.75rem] text-[var(--ink-muted)]">Balance <span className="whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]">{bill.currency} {balance.toLocaleString()}</span></p>
+                    <p className="mb-2 text-[0.75rem] text-[var(--ink-muted)]">Balance <span className="whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]">{formatMoney(balance, bill.currency)}</span></p>
                     <form action={createSupplierPaymentAction} className="grid gap-2 text-left">
                       <input type="hidden" name="billId" value={bill.id} />
                       <input name="amount" type="number" min={0.01} max={balance} step={0.01} placeholder={`Amount (max ${balance.toLocaleString()})`} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-right text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
@@ -292,8 +337,9 @@ export default async function SupplierBillsPage({
                       <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold">Record payment</SubmitButton>
                     </form>
                   </div>
-                </RowActionsMenu>
+                </>
               ) : null}
+              </RowActionsMenu>
             </div>
           );
         }}

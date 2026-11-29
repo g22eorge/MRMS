@@ -20,9 +20,10 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RowActionsMenu, MenuDestructiveRow, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCards } from "@/components/ui/StatCards";
-import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { enumLabel } from "@/lib/labels";
+import { FilterDisclosure, ToolbarSearch, UnderlineTabs, filterCtrl, quietLink } from "../../payout-followups/toolbar-parts";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
@@ -50,19 +51,6 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   MAINTENANCE: "Maintenance",
   TAXES: "Taxes",
   OTHER: "Other",
-};
-
-const CATEGORY_TONES: Record<ExpenseCategory, BadgeTone> = {
-  RENT: "violet",
-  UTILITIES: "sky",
-  SALARIES: "success",
-  SUPPLIES: "warning",
-  MARKETING: "pink",
-  TRAVEL: "orange",
-  EQUIPMENT: "info",
-  MAINTENANCE: "teal",
-  TAXES: "danger",
-  OTHER: "neutral",
 };
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -112,27 +100,35 @@ export default async function ExpensesPage({ searchParams }: Props) {
     : periodFilter === "ytd" ? { gte: new Date(thisYear, 0, 1) }
     : null;
 
-  const where: Prisma.ExpenseWhereInput = {
+  // Everything but the paid/unpaid split, which the tabs count against.
+  // Period and search are ANDed: both used to set OR, so a search
+  // silently dropped the period.
+  const baseWhere: Prisma.ExpenseWhereInput = {
     ...(catFilter ? { category: catFilter } : {}),
+    AND: [
+      // paidAt where it exists, falling back to createdAt — the same pairing the
+      // KPI tiles on this page already use, so the filter and the tiles agree.
+      ...(periodRange
+        ? [{ OR: [{ paidAt: periodRange }, { AND: [{ paidAt: null }, { createdAt: periodRange }] }] }]
+        : []),
+      ...(q
+        ? [{
+            OR: [
+              { description: icontains(q) },
+              { expenseNumber: icontains(q) },
+              { reference: icontains(q) },
+            ],
+          }]
+        : []),
+    ],
+  };
+  const where: Prisma.ExpenseWhereInput = {
+    ...baseWhere,
     ...(statusFilter === "paid" ? { paidAt: { not: null } } : {}),
     ...(statusFilter === "unpaid" ? { paidAt: null } : {}),
-    // paidAt where it exists, falling back to createdAt — the same pairing the
-    // KPI tiles on this page already use, so the chip and the tiles agree.
-    ...(periodRange
-      ? { OR: [{ paidAt: periodRange }, { AND: [{ paidAt: null }, { createdAt: periodRange }] }] }
-      : {}),
-    ...(q
-      ? {
-          OR: [
-            { description: icontains(q) },
-            { expenseNumber: icontains(q) },
-            { reference: icontains(q) },
-          ],
-        }
-      : {}),
   };
 
-  const [expenses, statsRows, total, suppliers, historyExpenses] =
+  const [expenses, statsRows, total, suppliers, historyExpenses, allCount, unpaidCount] =
     await Promise.all([
       db.expense.findMany({
         where,
@@ -161,6 +157,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
         where: { paidAt: { gte: prevYtdStart } },
         select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true },
       }),
+      // Tab counts under the same category, period and search.
+      db.expense.count({ where: baseWhere }),
+      db.expense.count({ where: { ...baseWhere, paidAt: null } }),
     ]);
   const trendExpenses = historyExpenses;
   const prevMonthExpenses = historyExpenses.filter((e) => e.paidAt && e.paidAt >= prevMonthStart && e.paidAt <= prevMonthEnd);
@@ -665,43 +664,6 @@ export default async function ExpensesPage({ searchParams }: Props) {
           {sp.error}
         </p>
       ) : null}
-      {/* ── HEADER ───────────────────────────────────────────────────────── */}
-      <PageHeader
-        title="Expenses"
-        description={`${total} record${total !== 1 ? "s" : ""}`}
-        actions={
-          <>
-            <Link
-              href="/finance/recurring-expenses"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-            >
-              Schedules →
-            </Link>
-            <Link
-              href="/finance/reports/pl"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-            >
-              P&L →
-            </Link>
-            <Link
-              href={`/api/reports/export?type=expenses&month=${thisYear}-${String(thisMonth + 1).padStart(2, "0")}`}
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-            >
-              ↓ CSV
-            </Link>
-            {canWrite && (
-            <CreateExpenseDialog
-              action={createExpenseAction}
-              categories={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
-              methods={METHODS.map((m) => ({ value: m, label: m.replace(/_/g, " ") }))}
-              suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
-              currency={currency}
-            />
-            )}
-          </>
-        }
-      />
-
       <StatCards columns={5} cards={[
           {
             label: "This Month",
@@ -743,80 +705,91 @@ export default async function ExpensesPage({ searchParams }: Props) {
           },
         ]} />
 
-      {/* ── PERIOD CHIPS ─────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap gap-2">
-        <div className="flex gap-2">
-          {([
-            { label: "All time", value: "all" },
-            { label: "This month", value: "this_month" },
-            { label: "Last month", value: "last_month" },
-            { label: "YTD", value: "ytd" },
-          ] as const).map(({ label, value }) => (
-            <Link key={value} href={filterUrl({ period: value === "all" ? "" : value })}
-              className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${periodFilter === value ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"}`}>
-              {label}
-            </Link>
-          ))}
-        </div>
-        <div className="flex gap-2 sm:ml-auto">
-          {([
-            { label: "All", value: "all" },
-            { label: "Paid", value: "paid" },
-            { label: "Unpaid", value: "unpaid" },
-          ] as const).map(({ label, value }) => (
-            <Link key={value} href={filterUrl({ status: value === "all" ? "" : value })}
-              className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${statusFilter === value ? "border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400" : "border-[var(--line)] text-[var(--ink-muted)] hover:border-amber-500/40 hover:text-[var(--ink)]"}`}>
-              {label}
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {/* ── FILTER BAR ───────────────────────────────────────────────────── */}
-      <div className="dc-card flex flex-wrap items-center gap-2 px-4 py-2.5">
-        <form method="GET" action="/finance/expenses" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {catFilter && <input type="hidden" name="category" value={catFilter} />}
-          {periodFilter !== "all" && <input type="hidden" name="period" value={periodFilter} />}
-          {statusFilter !== "all" && <input type="hidden" name="status" value={statusFilter} />}
-          <input
-            name="q"
-            defaultValue={q}
-            placeholder="Search description, reference…"
-            className="input-base h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] sm:min-w-[180px]"
+      {/* ── TOOLBAR: search, filters, links and the one primary action ───── */}
+      <div className="dc-card">
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+          <ToolbarSearch
+            action="/finance/expenses"
+            q={q}
+            hidden={{
+              category: catFilter,
+              period: periodFilter !== "all" ? periodFilter : undefined,
+              status: statusFilter !== "all" ? statusFilter : undefined,
+              sort: sort !== "newest" ? sort : undefined,
+            }}
+            label="Search expenses"
+            placeholder="Search description, number or reference"
           />
-          <select name="sort" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-            <option value="due">Due first</option>
-          </select>
-          <SubmitButton bare className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">
-            Search
-          </SubmitButton>
-        </form>
-        <div className="flex w-full min-w-0 gap-1 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
-          <Link
-            href={filterUrl({ category: "" })}
-            className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.8125rem] font-semibold transition sm:px-2.5 ${
-              !catFilter
-                ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
-                : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/50"
-            }`}
-          >
-            All
-          </Link>
-          {CATEGORIES.map((cat) => (
-            <Link
-              key={cat}
-              href={filterUrl({ category: catFilter === cat ? "" : cat })}
-              className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.8125rem] font-semibold transition sm:px-2.5 ${
-                catFilter === cat
-                  ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
-                  : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/50"
-              }`}
-            >
-              {CATEGORY_LABELS[cat]}
-            </Link>
-          ))}
+          {q ? (
+            <Link href={filterUrl({ q: "" })} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          ) : null}
+          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
+            <FilterDisclosure active={Boolean(catFilter) || periodFilter !== "all" || sort !== "newest"}>
+              <form method="GET" action="/finance/expenses" className="space-y-2">
+                {q ? <input type="hidden" name="q" value={q} /> : null}
+                {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Period
+                  <select name="period" defaultValue={periodFilter === "all" ? "" : periodFilter} className={`mt-1 ${filterCtrl}`}>
+                    <option value="">All time</option>
+                    <option value="this_month">This month</option>
+                    <option value="last_month">Last month</option>
+                    <option value="ytd">Year to date</option>
+                  </select>
+                </label>
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Category
+                  <select name="category" defaultValue={catFilter ?? ""} className={`mt-1 ${filterCtrl}`}>
+                    <option value="">All categories</option>
+                    {CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{CATEGORY_LABELS[cat]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Order
+                  <select name="sort" defaultValue={sort} className={`mt-1 ${filterCtrl}`}>
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="due">Due first</option>
+                  </select>
+                </label>
+                <div className="flex items-center gap-2 pt-1">
+                  <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</SubmitButton>
+                  <Link href="/finance/expenses" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+                </div>
+              </form>
+            </FilterDisclosure>
+            <Link href="/finance/recurring-expenses" className={quietLink}>Schedules</Link>
+            <Link href="/finance/reports/pl" className={quietLink}>P&amp;L</Link>
+            <a href={`/api/reports/export?type=expenses&month=${thisYear}-${String(thisMonth + 1).padStart(2, "0")}`} className={quietLink} title="Download this month's expenses as CSV">Export CSV</a>
+            {canWrite && (
+            <CreateExpenseDialog
+              action={createExpenseAction}
+              categories={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
+              methods={METHODS.map((m) => ({ value: m, label: m.replace(/_/g, " ") }))}
+              suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+              currency={currency}
+            />
+            )}
+          </div>
+        </div>
+        <div className="mt-2">
+          <UnderlineTabs
+            label="Filter by payment"
+            tabs={[
+              { key: "all", label: "All", href: filterUrl({ status: "" }), count: allCount, active: statusFilter === "all" },
+              { key: "unpaid", label: "Unpaid", href: filterUrl({ status: "unpaid" }), count: unpaidCount, active: statusFilter === "unpaid" },
+              { key: "paid", label: "Paid", href: filterUrl({ status: "paid" }), count: allCount - unpaidCount, active: statusFilter === "paid" },
+            ]}
+            trailing={
+              catFilter || periodFilter !== "all" ? (
+                <span className="text-[0.75rem] text-[var(--ink-muted)]">
+                  {[catFilter ? CATEGORY_LABELS[catFilter] : null, periodFilter === "this_month" ? "This month" : periodFilter === "last_month" ? "Last month" : periodFilter === "ytd" ? "Year to date" : null].filter(Boolean).join(" · ")}
+                </span>
+              ) : undefined
+            }
+          />
         </div>
       </div>
 
@@ -832,59 +805,48 @@ export default async function ExpensesPage({ searchParams }: Props) {
               : "No expenses recorded yet."
           }
           columns={[
-            {
-              key: "number",
-              header: "Expense #",
-              cell: (expense) => (
-                <>
-                  <p className="mono text-[0.75rem] font-bold text-[var(--ink)]">{expense.expenseNumber}</p>
-                  <p className="text-[var(--ink-muted)]">{fmt(expense.createdAt)}</p>
-                </>
-              ),
-            },
+            // What it was for first; the expense number and date are the
+            // reference under it, so the description gets the room it needs.
             {
               key: "description",
-              header: "Description",
+              header: "Expense",
               cell: (expense) => (
-                <>
-                  <p className="font-medium text-[var(--ink)]">{expense.description}</p>
-                  {expense.reference && (
-                    <p className="text-[var(--ink-muted)]">Ref: {expense.reference}</p>
-                  )}
-                  {expense.notes && (
-                    <p className="italic text-[var(--ink-muted)]">{expense.notes}</p>
-                  )}
-                </>
+                <div className="min-w-[14rem] max-w-[22rem]">
+                  <p className="truncate font-semibold text-[var(--ink)]" title={expense.description}>{expense.description}</p>
+                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
+                    <span className="mono">{expense.expenseNumber}</span>
+                    {" · "}{fmt(expense.createdAt)}
+                    {expense.reference ? ` · Ref ${expense.reference}` : ""}
+                  </p>
+                  {expense.notes ? <p className="truncate text-[0.75rem] italic text-[var(--ink-muted)]" title={expense.notes}>{expense.notes}</p> : null}
+                </div>
               ),
             },
             {
               key: "category",
               header: "Category",
-              cell: (expense) => (
-                <StatusBadge tone={toneFor(CATEGORY_TONES, expense.category)}>
-                  {CATEGORY_LABELS[expense.category]}
-                </StatusBadge>
-              ),
+              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              cell: (expense) => CATEGORY_LABELS[expense.category],
             },
             {
               key: "supplier",
               header: "Supplier",
               headerClassName: "hidden md:table-cell",
-              className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
+              className: "hidden whitespace-nowrap text-[var(--ink-muted)] md:table-cell",
               cell: (expense) => expense.supplier?.name ?? "—",
             },
             {
               key: "method",
               header: "Method",
               headerClassName: "hidden lg:table-cell",
-              className: "hidden text-[0.75rem] text-[var(--ink-muted)] lg:table-cell",
-              cell: (expense) => (expense.method ? expense.method.replace(/_/g, " ") : "—"),
+              className: "hidden whitespace-nowrap text-[var(--ink-muted)] lg:table-cell",
+              cell: (expense) => enumLabel(expense.method),
             },
             {
               key: "paid",
               header: "Paid",
               headerClassName: "hidden lg:table-cell",
-              className: "hidden text-[0.75rem] lg:table-cell",
+              className: "hidden whitespace-nowrap lg:table-cell",
               cell: (expense) =>
                 expense.paidAt ? (
                   <span className="text-[var(--ink-muted)]">{fmt(expense.paidAt)}</span>
@@ -922,29 +884,33 @@ export default async function ExpensesPage({ searchParams }: Props) {
               key: "by",
               header: "By",
               headerClassName: "hidden sm:table-cell",
-              className: "hidden text-[var(--ink-muted)] sm:table-cell",
+              className: "hidden whitespace-nowrap text-[var(--ink-muted)] sm:table-cell",
               cell: (expense) => expense.createdBy.name,
             },
           ]}
           actions={renderExpenseActions}
           renderMobileCard={(expense) => (
-            <div className="flex items-start justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="mono truncate font-bold text-[var(--ink)]">{expense.expenseNumber}</p>
-                <p className="mt-0.5 truncate text-[var(--ink)]">{expense.description}</p>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{expense.supplier?.name ?? "No supplier"} · {expense.paidAt ? fmt(expense.paidAt) : `Outstanding${expense.dueAt ? ` · due ${fmt(expense.dueAt)}` : ""}`}</p>
-                <p className="mt-1 font-semibold tabular-nums text-[var(--ink)]">{expense.currency} {expense.amount.toLocaleString()}</p>
-                {!expense.paidAt && expense.paidAmount > 0 ? (
-                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Paid {expense.paidAmount.toLocaleString()} · {(expense.amount - expense.paidAmount).toLocaleString()} left</p>
-                ) : null}
+            <div className="flex items-center gap-2 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-[var(--ink)]">{expense.description}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{expense.currency} {expense.amount.toLocaleString()}</span>
+                </p>
+                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
+                  {CATEGORY_LABELS[expense.category]}
+                  {expense.supplier?.name ? ` · ${expense.supplier.name}` : ""}
+                  {" · "}
+                  {expense.paidAt ? (
+                    fmt(expense.paidAt)
+                  ) : (
+                    <span className="font-semibold text-amber-600 dark:text-amber-400">
+                      {expense.paidAmount > 0 ? `Part paid, ${(expense.amount - expense.paidAmount).toLocaleString()} left` : "Unpaid"}
+                      {expense.dueAt ? ` · due ${fmt(expense.dueAt)}` : ""}
+                    </span>
+                  )}
+                </p>
               </div>
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <StatusBadge tone={toneFor(CATEGORY_TONES, expense.category)}>{CATEGORY_LABELS[expense.category]}</StatusBadge>
-                {!expense.paidAt ? (
-                  <StatusBadge tone="warning">{expense.paidAmount > 0 ? "Part paid" : "Unpaid"}</StatusBadge>
-                ) : null}
-                {renderExpenseActions ? renderExpenseActions(expense) : null}
-              </div>
+              {renderExpenseActions ? <div className="shrink-0">{renderExpenseActions(expense)}</div> : null}
             </div>
           )}
         />

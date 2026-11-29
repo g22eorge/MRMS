@@ -28,13 +28,13 @@ import { requireOrgSession } from "@/lib/org-context";
 import { clientDisplayName } from "@/lib/client-name";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { formatEATDate, formatEATDateTime, eatDateKey } from "@/lib/date-eat";
-import { formatPhoneDisplay } from "@/lib/phone";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
+import { enumLabel } from "@/lib/labels";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -358,6 +358,69 @@ export default async function ClientDetailPage({
         action={updateClient}
       />
 
+      {/* Repair history. Left out for a business without the repair module. */}
+      {hasJobs ? (
+      <div className="dc-card px-3 py-2.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Job History</p>
+          <div className="flex items-center gap-2">
+            {/* Status filter chips */}
+            <div className="flex flex-wrap items-center gap-0.5">
+              <Link
+                href={`/clients/${id}`}
+                className={`relative px-2 py-1 text-[0.8125rem] font-medium transition-colors ${!filters.status ? "text-[var(--ink)] after:absolute after:inset-x-1.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+              >
+                All
+              </Link>
+              {UI_JOB_STATUSES.map((status) => (
+                <Link
+                  key={status}
+                  href={`/clients/${id}?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), status }).toString()}`}
+                  className={`relative hidden whitespace-nowrap px-2 py-1 text-[0.8125rem] font-medium transition-colors sm:block ${filters.status === status ? "text-[var(--ink)] after:absolute after:inset-x-1.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+                >
+                  {statusOptionLabel[status]}
+                </Link>
+              ))}
+            </div>
+            <SearchToggle
+              basePath={`/clients/${id}`}
+              defaultValue={filters.q}
+              placeholder="Search job # or device"
+              preserve={{ status: filters.status }}
+            />
+          </div>
+        </div>
+
+        {client.jobs.length === 0 ? (
+          <p className="text-sm text-[var(--ink-muted)]">No jobs match this filter.</p>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+            {client.jobs.map((job: ClientDetail["jobs"][number]) => {
+              const strip = statusStripClass(job.status);
+              const device = [job.brand, job.model].filter(v => v && v !== "Unknown").join(" ") || "Device";
+              return (
+                <div key={job.id} className="relative border-b border-[var(--line)] bg-[var(--panel)] last:border-b-0 transition-colors hover:bg-[var(--panel-strong)]/40">
+                  <span className={`absolute inset-y-0 left-0 w-[5px] ${strip}`} aria-hidden="true" />
+                  <Link href={`/jobs/${job.id}?returnTo=/clients/${client.id}&returnLabel=Client`} className="absolute inset-0 z-0" aria-label={`Open ${job.jobNumber}`} />
+                  <div className="pointer-events-none relative z-10 px-4 py-3 pl-6">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]/50">{job.jobNumber}</span>
+                      <svg viewBox="0 0 6 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-2.5 w-1.5 shrink-0 text-[var(--ink-muted)]/25" aria-hidden="true"><path d="M1 1l4 4-4 4"/></svg>
+                    </div>
+                    <p className="text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{device}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <JobStatusBadge status={job.status} />
+                      <span className="text-[0.8125rem] text-[var(--ink-muted)]">· {formatEATDate(job.receivedAt)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      ) : null}
+
       {statement ? (
         <div className="dc-card px-3 py-2.5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -451,7 +514,7 @@ export default async function ClientDetailPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="font-medium text-[var(--ink)]">{pu.name}</span>
-                      <span className="ml-1.5 text-[var(--ink-muted)]">· {pu.email} · {pu.role.replaceAll("_", " ")}</span>
+                      <span className="ml-1.5 text-[var(--ink-muted)]">· {pu.email} · {enumLabel(pu.role)}</span>
                       {!pu.isActive && <span className="ml-1.5 rounded bg-red-500/10 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-red-500">revoked</span>}
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -539,18 +602,27 @@ export default async function ClientDetailPage({
             </div>
           )}
 
-          <form action={createPortalUserAction} className="grid gap-2 sm:grid-cols-2">
-            <input type="hidden" name="clientId" value={client.id} />
-            <input name="name" required placeholder="Full name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-            <input name="email" type="email" required placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-            <select name="role" defaultValue="IT_OFFICER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]">
-              <option value="IT_OFFICER">IT Officer</option>
-              <option value="ORG_ADMIN">Organization Administrator</option>
-              <option value="MEMBER">Member</option>
-            </select>
-            <input name="password" type="text" required minLength={8} placeholder="Temporary password (min 8)" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-            <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] text-white sm:col-span-2">Create portal login</SubmitButton>
-          </form>
+          {/* Closed by default: one primary action per page, and no open
+              password field. */}
+          <details className="group">
+            <summary className="cursor-pointer list-none text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline [&::-webkit-details-marker]:hidden">
+              + {portalUsers.length > 0 ? "Add another portal login" : "Create a portal login"}
+            </summary>
+            <div className="mt-2">
+              <form action={createPortalUserAction} className="grid gap-2 sm:grid-cols-2">
+                <input type="hidden" name="clientId" value={client.id} />
+                <input name="name" required placeholder="Full name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <input name="email" type="email" required placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <select name="role" defaultValue="IT_OFFICER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]">
+                  <option value="IT_OFFICER">IT Officer</option>
+                  <option value="ORG_ADMIN">Organization Administrator</option>
+                  <option value="MEMBER">Member</option>
+                </select>
+                <input name="password" type="text" required minLength={8} placeholder="Temporary password (min 8)" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <SubmitButton bare className="btn-premium-secondary justify-self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold sm:col-span-2">Create portal login</SubmitButton>
+              </form>
+            </div>
+          </details>
         </div>
       ) : null}
 
@@ -558,129 +630,68 @@ export default async function ClientDetailPage({
         <MergeClientPanel sourceId={client.id} sourceName={clientDisplayName(client)} sourceEmail={client.email} candidates={mergeCandidates} />
       ) : null}
 
-      {/* Repair history. Left out for a business without the repair module. */}
-      {hasJobs ? (
-      <div className="dc-card px-3 py-2.5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Job History</p>
-          <div className="flex items-center gap-2">
-            {/* Status filter chips */}
-            <div className="flex items-center gap-1">
-              <Link
-                href={`/clients/${id}`}
-                className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold transition ${!filters.status ? "border-[var(--accent)] bg-[var(--accent)] text-black" : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/30"}`}
-              >
-                All
-              </Link>
-              {UI_JOB_STATUSES.map((status) => (
-                <Link
-                  key={status}
-                  href={`/clients/${id}?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), status }).toString()}`}
-                  className={`hidden rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold transition sm:block ${filters.status === status ? "border-[var(--accent)] bg-[var(--accent)] text-black" : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/30"}`}
-                >
-                  {statusOptionLabel[status]}
-                </Link>
-              ))}
+        </div>
+
+        {/* Summary rail plus notes, so this column runs as long as the main one. */}
+        <div className="space-y-4 lg:order-first">
+          <RecordSummaryRail
+            headline={statement
+              ? { label: "Outstanding", value: formatMoney(statement.totals.outstanding, statement.currency), tone: statement.totals.outstanding > 0 ? "crit" : "good" }
+              : hasJobs
+                ? { label: "Total jobs", value: String(totalJobs) }
+                : { label: "Client since", value: formatEATDate(client.createdAt) }}
+            rows={[
+              ...(hasJobs
+                ? [
+                    { label: "Total jobs", value: totalJobs },
+                    { label: "Open", value: openJobs },
+                    { label: "Completed", value: completedJobs },
+                    { label: "Completion", value: `${completionRate.toFixed(0)}%` },
+                  ]
+                : []),
+              ...(statement
+                ? [
+                    { label: "Billed", value: formatMoney(statement.totals.billed, statement.currency) },
+                    { label: "Paid", value: formatMoney(statement.totals.paid, statement.currency) },
+                    ...(uninvoicedWork > 0
+                      ? [{ label: "Uninvoiced work", value: formatMoney(uninvoicedWork, statement.currency) }]
+                      : []),
+                  ]
+                : []),
+              { label: "Joined", value: formatEATDate(client.createdAt) },
+              { label: "Last activity", value: formatEATDate(latestActivity) },
+            ] as SummaryRow[]}
+          />
+          <div className="dc-card overflow-hidden">
+            <div className="flex items-baseline gap-2 px-4 py-2.5">
+              <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Client Notes</p>
+              <span className="text-[0.6875rem] text-[var(--ink-muted)]/70">internal</span>
             </div>
-            <SearchToggle
-              basePath={`/clients/${id}`}
-              defaultValue={filters.q}
-              placeholder="Search job # or device"
-              preserve={{ status: filters.status }}
-            />
-          </div>
-        </div>
+            <form action={addClientNote} className="flex flex-col gap-2 p-4">
+              <textarea name="body" required placeholder="Add note" className="min-h-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
+              <SubmitButton bare disabled={!notesFeatureAvailable} className="btn-premium-secondary self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold disabled:opacity-60">Add note</SubmitButton>
+            </form>
 
-        {client.jobs.length === 0 ? (
-          <p className="text-sm text-[var(--ink-muted)]">No jobs match this filter.</p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            {client.jobs.map((job: ClientDetail["jobs"][number]) => {
-              const strip = statusStripClass(job.status);
-              const device = [job.brand, job.model].filter(v => v && v !== "Unknown").join(" ") || "Device";
-              return (
-                <div key={job.id} className="relative border-b border-[var(--line)] bg-[var(--panel)] last:border-b-0 transition-colors hover:bg-[var(--panel-strong)]/40">
-                  <span className={`absolute inset-y-0 left-0 w-[5px] ${strip}`} aria-hidden="true" />
-                  <Link href={`/jobs/${job.id}?returnTo=/clients/${client.id}&returnLabel=Client`} className="absolute inset-0 z-0" aria-label={`Open ${job.jobNumber}`} />
-                  <div className="pointer-events-none relative z-10 px-4 py-3 pl-6">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]/50">{job.jobNumber}</span>
-                      <svg viewBox="0 0 6 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-2.5 w-1.5 shrink-0 text-[var(--ink-muted)]/25" aria-hidden="true"><path d="M1 1l4 4-4 4"/></svg>
-                    </div>
-                    <p className="text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{device}</p>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <JobStatusBadge status={job.status} />
-                      <span className="text-[0.8125rem] text-[var(--ink-muted)]">· {formatEATDate(job.receivedAt)}</span>
-                    </div>
+            <div className="space-y-2 px-4 pb-4">
+              {!notesFeatureAvailable ? (
+                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes timeline needs the latest DB migration — run <code className="mono">bunx prisma migrate dev</code> and restart.</p>
+              ) : null}
+
+              {client.notesEntries.length === 0 ? (
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">No notes yet.</p>
+              ) : (
+                client.notesEntries.map((note: ClientDetail["notesEntries"][number]) => (
+                  <div key={note.id} className="border-l-2 border-[var(--line)] pl-3 py-1">
+                    <p className="text-[0.8125rem] leading-relaxed text-[var(--ink)]/90">{note.body}</p>
+                    <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]/80">
+                      {note.author.name} · {formatEATDateTime(note.createdAt)}
+                    </p>
                   </div>
-                </div>
-              );
-            })}
+                ))
+              )}
+            </div>
           </div>
-        )}
-      </div>
-      ) : null}
-
-      <div className="overflow-hidden rounded-xl border border-[var(--line)]/60">
-        <div className="flex items-baseline gap-2 px-4 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Client Notes</p>
-          <span className="text-[0.6875rem] text-[var(--ink-muted)]/70">internal</span>
         </div>
-        <form action={addClientNote} className="flex flex-col gap-2 p-4">
-          <textarea name="body" required placeholder="Add note" className="min-h-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
-          <SubmitButton bare disabled={!notesFeatureAvailable} className="btn-premium self-start rounded-lg px-3 py-2 text-sm text-white disabled:opacity-60">Add Note</SubmitButton>
-        </form>
-
-        <div className="space-y-2 px-4 pb-4">
-          {!notesFeatureAvailable ? (
-            <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes timeline needs the latest DB migration — run <code className="mono">bunx prisma migrate dev</code> and restart.</p>
-          ) : null}
-
-          {client.notesEntries.length === 0 ? (
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">No notes yet.</p>
-          ) : (
-            client.notesEntries.map((note: ClientDetail["notesEntries"][number]) => (
-              <div key={note.id} className="border-l-2 border-[var(--line)] pl-3 py-1">
-                <p className="text-[0.8125rem] leading-relaxed text-[var(--ink)]/90">{note.body}</p>
-                <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]/80">
-                  {note.author.name} · {formatEATDateTime(note.createdAt)}
-                </p>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-        </div>
-
-        <RecordSummaryRail
-          headline={statement
-            ? { label: "Outstanding", value: formatMoney(statement.totals.outstanding, statement.currency), tone: statement.totals.outstanding > 0 ? "crit" : "good" }
-            : hasJobs
-              ? { label: "Total jobs", value: String(totalJobs) }
-              : { label: "Client since", value: formatEATDate(client.createdAt) }}
-          rows={[
-            ...(hasJobs
-              ? [
-                  { label: "Total jobs", value: totalJobs },
-                  { label: "Open", value: openJobs },
-                  { label: "Completed", value: completedJobs },
-                  { label: "Completion", value: `${completionRate.toFixed(0)}%` },
-                ]
-              : []),
-            ...(statement
-              ? [
-                  { label: "Billed", value: formatMoney(statement.totals.billed, statement.currency) },
-                  { label: "Paid", value: formatMoney(statement.totals.paid, statement.currency) },
-                  ...(uninvoicedWork > 0
-                    ? [{ label: "Uninvoiced work", value: formatMoney(uninvoicedWork, statement.currency) }]
-                    : []),
-                ]
-              : []),
-            { label: "Joined", value: formatEATDate(client.createdAt) },
-            { label: "Last activity", value: formatEATDate(latestActivity) },
-          ] as SummaryRow[]}
-          party={{ title: "Client", name: client.fullName, org: client.organization, lines: [formatPhoneDisplay(client.phone), client.email, client.address] }}
-        />
       </div>
     </div>
   );

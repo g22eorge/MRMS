@@ -20,13 +20,14 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCards } from "@/components/ui/StatCards";
-import { StatusBadge } from "@/components/ui/StatusBadge";
+import { MenuActionLink, MenuSection, RowActionsMenu } from "@/components/shared/RowActionsMenu";
+import { enumLabel } from "@/lib/labels";
 import { clientDisplayName } from "@/lib/client-name";
 
 import { icontains } from "@/lib/db/search";
 import { receiveInvoicePaymentAction } from "./actions";
+import { FilterDisclosure, RelatedLinks, ToolbarSearch, UnderlineTabs, filterCtrl, quietLink } from "./toolbar-parts";
 type SearchParams = {
   q?: string;
   tech?: string;
@@ -200,17 +201,17 @@ export default async function PayoutFollowupsPage({
     (invoiceSummary._sum.totalAmount ?? 0) - (invoiceCreditSummary._sum.totalAmount ?? 0) - (invoiceSummary._sum.paidAmount ?? 0),
   );
 
-  // Pagination preserves the active section + filters.
+
+  // Pagination and links keep the active section + filters (not one-off messages).
   const preserved = Object.fromEntries(
-    Object.entries(filters).filter(([k, v]) => k !== "page" && typeof v === "string" && v.length > 0),
+    Object.entries(filters).filter(([k, v]) => k !== "page" && k !== "error" && typeof v === "string" && v.length > 0),
   ) as Record<string, string>;
 
-  // Shell view: only the active section's list renders, so the two lists no
-  // longer stack into one endless page that pushes everything off-screen.
-  // Outgoing money lives on the Payables page now — this one is collections.
+  // Shell view: only the active section's list renders.
+  // Outgoing money lives on the Payables page; this one is collections.
   const sectionTabs = [
-    { key: "invoices", label: "Invoice Collections", count: invoiceTotal, allowed: canSeeInvoices, dot: "bg-[var(--accent)]" },
-    { key: "repairs", label: "Client Payments", count: clientTotal, allowed: canSeeRepairs, dot: "bg-amber-400" },
+    { key: "invoices", label: "Invoice collections", count: invoiceTotal, allowed: canSeeInvoices },
+    { key: "repairs", label: "Client payments", count: clientTotal, allowed: canSeeRepairs },
   ].filter((t) => t.allowed);
   const requestedSection = filters.section ?? "";
   const activeTab = sectionTabs.some((t) => t.key === requestedSection) ? requestedSection : (sectionTabs[0]?.key ?? "invoices");
@@ -220,7 +221,7 @@ export default async function PayoutFollowupsPage({
     if (filters.tech) p.set("tech", filters.tech);
     if (filters.sort) p.set("sort", filters.sort);
     p.set("section", key);
-    return `?${p.toString()}`;
+    return `/payout-followups?${p.toString()}`;
   }
 
   // Paginate only the active section (each list has its own row count).
@@ -234,310 +235,296 @@ export default async function PayoutFollowupsPage({
     if (filters.sort) p.set("sort", filters.sort);
     return `/api/payout-followups/export?${p.toString()}`;
   })();
-  const totalPages = Math.max(Math.ceil(activeSectionCount / PAGE_SIZE), 1);
-  const prevPage = Math.max(1, page - 1);
-  const nextPage = Math.min(totalPages, page + 1);
+  const pagination = {
+    page,
+    pageSize: PAGE_SIZE,
+    total: activeSectionCount,
+    hrefForPage: (n: number) => `/payout-followups?${new URLSearchParams({ ...preserved, section: activeTab, page: String(n) }).toString()}`,
+  };
+  const clearSearchHref = (() => {
+    const p = new URLSearchParams(preserved);
+    p.delete("q");
+    p.set("section", activeTab);
+    return `/payout-followups?${p.toString()}`;
+  })();
+  // The technician filter only narrows the repairs list.
+  const filtersActive = (activeTab === "repairs" && Boolean(filters.tech)) || sort !== "due";
 
   const totalReceivable = repairReceivable + invoiceReceivable;
+  const jobHref = (id: string) => `/jobs/${id}?tab=financials&returnTo=/payout-followups&returnLabel=Collections`;
+
+  const invoiceMenu = (inv: (typeof invoiceRows)[number]) => {
+    const balance = documentOwed(inv, currency).doc.owed;
+    return (
+      <RowActionsMenu label={`Actions for ${inv.invoiceNumber}`}>
+        <MenuSection label="Collect a payment" />
+        <form action={receiveInvoicePaymentAction} className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
+          <input type="hidden" name="invoiceId" value={inv.id} />
+          <input name="amount" required type="number" min="0.01" step="0.01" max={balance} defaultValue={String(balance)} placeholder="Amount" aria-label="Amount" className="h-8 w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
+          <select name="method" defaultValue="CASH" aria-label="Payment method" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
+            {PAYMENT_METHODS.map(m => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
+          </select>
+          <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-2.5 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Collect</SubmitButton>
+        </form>
+        <MenuSection label="More" />
+        <MenuActionLink href={`/documents/invoices/${inv.id}`} icon="open">View invoice</MenuActionLink>
+        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Invoice PDF</MenuActionLink> : null}
+      </RowActionsMenu>
+    );
+  };
 
   return (
     <ListPageLayout
       headerNode={
         <>
           <FormErrorBanner message={filters.error} />
-          <PageHeader
-            title="Collections"
-            description={
-              totalReceivable > 0
-                ? `${formatMoneyCompact(totalReceivable, currency)} accounts receivable`
-                : "Nothing outstanding — all settled"
-            }
-          />
           <StatCards
             cards={[
-            ...(canSeeRepairs ? [{
-              label: "Repair Collections",
-              value: formatMoneyCompact(repairReceivable, currency),
-              valueClass: "text-amber-500",
-              sub: `${repairSummary._count.id} job${repairSummary._count.id !== 1 ? "s" : ""} pending`,
-            }] : []),
             ...(canSeeInvoices ? [{
-              label: "Invoice Receivables",
+              label: "Invoice receivables",
               value: formatMoneyCompact(invoiceReceivable, currency),
-              valueClass: "text-[var(--accent)]",
               sub: `${invoiceSummary._count.id} invoice${invoiceSummary._count.id !== 1 ? "s" : ""} outstanding`,
+            }] : []),
+            ...(canSeeRepairs ? [{
+              label: "Repair collections",
+              value: formatMoneyCompact(repairReceivable, currency),
+              sub: `${repairSummary._count.id} job${repairSummary._count.id !== 1 ? "s" : ""} pending`,
             }] : []),
             ]}
           />
+          <p className="text-[0.75rem] text-[var(--ink-muted)] lg:hidden">
+            {totalReceivable > 0 ? `${formatMoneyCompact(totalReceivable, currency)} to collect` : "Nothing outstanding, all settled"}
+          </p>
         </>
       }
     >
-      {/* Quick links */}
-      <div className="flex flex-wrap gap-2 text-xs">
-        <Link href="/payables" className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors">
-          → Payables
-        </Link>
-        {canSeeInvoices && (
-          <Link href="/documents/invoices" className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors">
-            → All Invoices
-          </Link>
-        )}
-        {canSeeRepairs && (
-          <Link href="/jobs" className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors">
-            → All Jobs
-          </Link>
-        )}
-        <Link href="/finance/accounts" className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors">
-          → Finance Dashboard
-        </Link>
-      </div>
-
-      {/* Section tabs — shell view: pick one list at a time instead of stacking. Sticky so the switcher never scrolls away on long lists. */}
-      <div className="sticky top-0 z-10 flex flex-wrap gap-2 overflow-x-auto bg-[var(--bg)]/95 py-2 backdrop-blur-sm [scrollbar-width:none]">
-        {sectionTabs.map((t) => {
-          const active = t.key === activeTab;
-          return (
-            <Link
-              key={t.key}
-              href={tabHref(t.key)}
-              aria-current={active ? "page" : undefined}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-[0.8125rem] font-semibold transition ${
-                active
-                  ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--ink)]"
-                  : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              }`}
-            >
-              <span className={`inline-block h-2 w-2 rounded-full ${t.dot}`} />
-              {t.label}
-              <span className="rounded-full bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">{t.count}</span>
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* Filters */}
-      <section className="dc-card p-3">
-        <form className="flex flex-wrap items-center gap-2">
-          {/* Stay on the active list when filtering. */}
-          <input type="hidden" name="section" value={activeTab} />
-          <input
-            name="q"
-            defaultValue={filters.q}
-            placeholder="Search job #, client, invoice #, supplier…"
-            className="min-w-[240px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none focus:border-[var(--accent)]/40"
+      {/* Toolbar: search, filters and export, then the section tabs. */}
+      <div className="dc-card">
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+          <ToolbarSearch
+            action="/payout-followups"
+            q={filters.q}
+            hidden={{ section: activeTab, tech: filters.tech, sort: filters.sort }}
+            label="Search collections"
+            placeholder={activeTab === "repairs" ? "Search client, job # or technician" : "Search client, invoice # or subject"}
           />
-          {canSeeRepairs && (
-            <select name="tech" defaultValue={filters.tech} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm">
-              <option value="">All technicians</option>
-              {technicians.map((tech) => (
-                <option key={tech.id} value={tech.id}>{tech.name}</option>
-              ))}
-            </select>
-          )}
-          <select name="sort" defaultValue={sort} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm text-[var(--ink-muted)]">
-            <option value="due">Due first</option>
-            <option value="newest">Newest</option>
-            <option value="highest">Highest first</option>
-          </select>
-          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-sm">Apply</SubmitButton>
-          <Link href={`/payout-followups?section=${activeTab}`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
-          <a href={exportHref} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the current list as CSV">↓ CSV</a>
-        </form>
-      </section>
-
-      {/* ── Section 1: Invoice Collections ─────────────────────────────────── */}
-      {activeTab === "invoices" && canSeeInvoices && (
-        <section id="invoices" className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
-            <p className="text-sm font-semibold text-[var(--ink)]">Invoice Collections — Outstanding</p>
-            <span className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--accent)] dark:bg-[var(--accent)]/15 dark:text-[var(--accent)]">
-              {invoiceTotal}
-            </span>
-          </div>
-          <DataTable
-            rows={invoiceRows}
-            getRowKey={(inv) => inv.id}
-            className="panel-shadow"
-            empty={filters.q ? "No results for this search." : "No outstanding invoices — all settled."}
-            renderMobileCard={(inv) => {
-              const balance = documentOwed(inv, currency).doc.owed;
-              const overdueDays = daysOverdue(inv.dueDate);
-              return (
-                <div className="px-4 py-3">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <Link href={`/documents/invoices/${inv.id}`} className="mono font-bold text-[var(--ink)] hover:text-[var(--accent)]">{inv.invoiceNumber}</Link>
-                    {overdueDays != null ? <StatusBadge tone="danger" className="shrink-0">{overdueDays}d overdue</StatusBadge> : <span className="text-emerald-600">On time</span>}
-                  </div>
-                  <p className="text-[0.8125rem] font-medium text-[var(--ink)]">{clientDisplayName(inv.client, "—")} <span className="text-[0.8125rem] font-normal text-[var(--ink-muted)]">{inv.client?.phone}</span></p>
-                  <div className="mt-1 flex items-center gap-3 text-[0.75rem]">
-                    <span className="font-semibold text-[var(--accent)] dark:text-[var(--accent)]">{formatMoneyCompact(balance, currency)} due</span>
-                    <span className="text-[var(--ink-muted)]">{inv.dueDate ? formatEATDocDate(new Date(inv.dueDate)) : "No due date"}</span>
-                    {canInvoicePdf ? <a href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noreferrer" className="font-semibold text-[var(--ink-muted)] underline">PDF</a> : null}
-                  </div>
-                  {/* Inline payment form */}
-                  <form action={receiveInvoicePaymentAction} className="mt-2 flex items-center gap-2">
-                    <input type="hidden" name="invoiceId" value={inv.id} />
-                    <input name="amount" required type="number" min="0.01" step="0.01" max={balance} defaultValue={String(balance)} placeholder="Amount" className="h-8 w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-                    <select name="method" defaultValue="CASH" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
-                      {PAYMENT_METHODS.map(m => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
+          {filters.q ? (
+            <Link href={clearSearchHref} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          ) : null}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <FilterDisclosure active={filtersActive}>
+              <form method="GET" action="/payout-followups" className="space-y-2">
+                <input type="hidden" name="section" value={activeTab} />
+                {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+                {canSeeRepairs ? (
+                  <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                    Technician <span className="font-normal">(client payments)</span>
+                    <select name="tech" defaultValue={filters.tech} className={`mt-1 ${filterCtrl}`}>
+                      <option value="">All technicians</option>
+                      {technicians.map((tech) => (
+                        <option key={tech.id} value={tech.id}>{tech.name}</option>
+                      ))}
                     </select>
-                    <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-3 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Collect</SubmitButton>
-                  </form>
+                  </label>
+                ) : null}
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Order
+                  <select name="sort" defaultValue={sort} className={`mt-1 ${filterCtrl}`}>
+                    <option value="due">Due first</option>
+                    <option value="newest">Newest</option>
+                    <option value="highest">Highest first</option>
+                  </select>
+                </label>
+                <div className="flex items-center gap-2 pt-1">
+                  <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</SubmitButton>
+                  <Link href={`/payout-followups?section=${activeTab}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
                 </div>
-              );
-            }}
-            columns={[
-              {
-                key: "invoice",
-                header: "Invoice #",
-                className: "font-semibold",
-                cell: (inv) => <Link href={`/documents/invoices/${inv.id}`} className="hover:text-[var(--accent)] transition-colors">{inv.invoiceNumber}</Link>,
-              },
-              {
-                key: "client",
-                header: "Client",
-                cell: (inv) => <><p className="font-medium">{clientDisplayName(inv.client, "—")}</p><p className="text-[0.75rem] text-[var(--ink-muted)]">{inv.client?.phone ?? ""}</p></>,
-              },
-              {
-                key: "type",
-                header: "Type",
-                cell: (inv) => <StatusBadge tone="violet" className="capitalize">{inv.invoiceType.toLowerCase()}</StatusBadge>,
-              },
-              { key: "subject", header: "Subject", className: "max-w-[180px] truncate text-[var(--ink-muted)]", cell: (inv) => inv.subject ?? "—" },
-              { key: "total", header: "Total", className: "whitespace-nowrap tabular-nums", cell: (inv) => formatMoneyCompact(inv.totalAmount, currency) },
-              {
-                key: "paid",
-                header: "Paid",
-                className: "whitespace-nowrap tabular-nums",
-                cell: (inv) => inv.paidAmount > 0 ? <span className="text-emerald-700 dark:text-emerald-400">{formatMoneyCompact(inv.paidAmount, currency)}</span> : <span className="text-[var(--ink-muted)]">—</span>,
-              },
-              { key: "balance", header: "Balance", className: "font-semibold text-[var(--accent)] dark:text-[var(--accent)] whitespace-nowrap tabular-nums", cell: (inv) => formatMoneyCompact(documentOwed(inv, currency).doc.owed, currency) },
-              { key: "due", header: "Due Date", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (inv) => inv.dueDate ? formatEATDocDate(new Date(inv.dueDate)) : "—" },
-              {
-                key: "overdue",
-                header: "Overdue",
-                cell: (inv) => {
-                  const overdueDays = daysOverdue(inv.dueDate);
-                  return overdueDays != null ? <StatusBadge tone="danger">{overdueDays}d overdue</StatusBadge> : <span className="text-[var(--ink-muted)] text-[0.75rem]">On time</span>;
-                },
-              },
-            ]}
-            actions={(inv) => {
-              const balance = documentOwed(inv, currency).doc.owed;
-              return (
-                <>
-                  <form action={receiveInvoicePaymentAction} className="flex items-center gap-1.5">
-                    <input type="hidden" name="invoiceId" value={inv.id} />
-                    <input name="amount" required type="number" min="0.01" step="0.01" max={balance} defaultValue={String(balance)} placeholder="Amt" className="h-8 w-20 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
-                    <select name="method" defaultValue="CASH" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
-                      {PAYMENT_METHODS.map(m => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
-                    </select>
-                    <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-2.5 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Collect</SubmitButton>
-                  </form>
-                  {canInvoicePdf ? <a href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noreferrer" className="h-8 inline-flex items-center rounded-lg border border-[var(--line)] px-2 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">PDF</a> : null}
-                  <Link href={`/documents/invoices/${inv.id}`} className="h-8 inline-flex items-center rounded-lg border border-[var(--line)] px-2 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">View</Link>
-                </>
-              );
-            }}
-          />
-        </section>
-      )}
-
-      {/* ── Section 2: Repair Client Collections ───────────────────────────── */}
-      {activeTab === "repairs" && canSeeRepairs && (
-        <section id="repairs" className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-400" />
-            <p className="text-sm font-semibold text-[var(--ink)]">Repair Client Payments — Outstanding</p>
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.75rem] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-              {clientTotal}
-            </span>
+              </form>
+            </FilterDisclosure>
+            <a href={exportHref} className={quietLink} title="Download the current list as CSV">Export CSV</a>
           </div>
-          <DataTable
-            rows={clientRows}
-            getRowKey={(job) => job.id}
-            className="panel-shadow"
-            empty={filters.q || filters.tech ? "No results for these filters." : "All repair client payments are settled."}
-            renderMobileCard={(job) => {
-              const doneAt = job.deliveredAt ?? job.completedAt;
-              return (
-                <div className="px-4 py-3">
-                  <div className="mb-0.5 flex items-center justify-between gap-2">
-                    <Link href={`/jobs/${job.id}?tab=financials&returnTo=/payout-followups&returnLabel=Finance+Hub`} className="mono text-[0.8125rem] font-bold text-[var(--accent)]">{job.jobNumber}</Link>
-                    <span className="text-[0.75rem] font-semibold text-amber-700 dark:text-amber-400">{formatMoneyCompact(job.clientBill ?? 0, currency)}</span>
-                  </div>
-                  <p className="font-medium text-[var(--ink)]">{clientDisplayName(job.client, "—")} <span className="font-normal text-[var(--ink-muted)]">{job.client?.phone}</span></p>
-                  <p className="mt-0.5 text-[var(--ink-muted)]">{job.assignedTo?.name ?? "Unassigned"}{doneAt ? ` · ${formatEATDocDate(new Date(doneAt))}` : ""}</p>
-                </div>
-              );
-            }}
-            columns={[
-              {
-                key: "job",
-                header: "Job",
-                className: "font-semibold",
-                cell: (job) => <Link href={`/jobs/${job.id}?tab=financials&returnTo=/payout-followups&returnLabel=Finance+Hub`} className="hover:text-[var(--accent)] transition-colors">{job.jobNumber}</Link>,
-              },
-              {
-                key: "client",
-                header: "Client",
-                cell: (job) => <><p className="font-medium">{clientDisplayName(job.client, "—")}</p><p className="text-[0.75rem] text-[var(--ink-muted)]">{job.client?.phone ?? "—"}</p></>,
-              },
-              { key: "assigned", header: "Assigned To", cell: (job) => job.assignedTo?.name ?? "Unassigned" },
-              {
-                key: "type",
-                header: "Type",
-                cell: (job) => job.repairPath === "EXTERNAL"
-                  ? <StatusBadge tone="info">External</StatusBadge>
-                  : <StatusBadge tone="accent">In-house</StatusBadge>,
-              },
-              {
-                key: "repairCost",
-                header: "Repair Cost",
-                className: "whitespace-nowrap tabular-nums",
-                cell: (job) => {
-                  const repairCost = resolveTechCost(job.externalTechFee, job.externalTechBill);
-                  return repairCost > 0 ? formatMoneyCompact(repairCost, currency) : <span className="text-[var(--ink-muted)]">—</span>;
-                },
-              },
-              { key: "clientBill", header: "Client Bill", className: "font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap tabular-nums", cell: (job) => formatMoneyCompact(job.clientBill ?? 0, currency) },
-              {
-                key: "doneAt",
-                header: "Done At",
-                className: "text-[0.75rem] text-[var(--ink-muted)]",
-                cell: (job) => {
-                  const doneAt = job.deliveredAt ?? job.completedAt;
-                  return doneAt ? formatEATDocDate(new Date(doneAt)) : "—";
-                },
-              },
-            ]}
-            actions={(job) => (
-              <Link href={`/jobs/${job.id}?tab=financials&returnTo=/payout-followups&returnLabel=Finance+Hub`} className="btn-premium-secondary rounded-lg px-3 py-1.5">Open</Link>
-            )}
-          />
-        </section>
-      )}
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2">
-          <Link
-            href={`?${new URLSearchParams({ ...preserved, page: String(prevPage) }).toString()}`}
-            aria-disabled={page <= 1}
-            className={`btn-premium-secondary rounded-lg px-3 py-1.5 text-sm ${page <= 1 ? "pointer-events-none opacity-40" : ""}`}
-          >
-            Prev
-          </Link>
-          <span className="text-xs text-[var(--ink-muted)]">Page {page} / {totalPages}</span>
-          <Link
-            href={`?${new URLSearchParams({ ...preserved, page: String(nextPage) }).toString()}`}
-            aria-disabled={page >= totalPages}
-            className={`btn-premium-secondary rounded-lg px-3 py-1.5 text-sm ${page >= totalPages ? "pointer-events-none opacity-40" : ""}`}
-          >
-            Next
-          </Link>
         </div>
+        <div className="mt-2">
+          <UnderlineTabs
+            label="Collections sections"
+            tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
+          />
+        </div>
+      </div>
+
+      {/* ── Invoice collections ────────────────────────────────────────────── */}
+      {activeTab === "invoices" && canSeeInvoices && (
+        <DataTable
+          rows={invoiceRows}
+          getRowKey={(inv) => inv.id}
+          empty={filters.q ? "No invoices match this search." : "No outstanding invoices. All settled."}
+          pagination={pagination}
+          renderMobileCard={(inv) => {
+            const balance = documentOwed(inv, currency).doc.owed;
+            const overdueDays = daysOverdue(inv.dueDate);
+            return (
+              <div className="flex items-center gap-2 px-4 py-3">
+                <Link href={`/documents/invoices/${inv.id}`} className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-[var(--ink)]">{clientDisplayName(inv.client, "—")}</span>
+                    <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(balance, currency)}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-[0.75rem] text-[var(--ink-muted)]">
+                    <span className="mono">{inv.invoiceNumber}</span>
+                    {" · "}
+                    {overdueDays != null
+                      ? <span className="font-semibold text-red-600 dark:text-red-400">{overdueDays}d overdue</span>
+                      : inv.dueDate ? `Due ${formatEATDocDate(new Date(inv.dueDate))}` : "No due date"}
+                  </span>
+                </Link>
+                {invoiceMenu(inv)}
+              </div>
+            );
+          }}
+          // Who owes it first; the invoice number is the reference under it.
+          columns={[
+            {
+              key: "client",
+              header: "Client",
+              cell: (inv) => (
+                <Link href={`/documents/invoices/${inv.id}`} className="block min-w-0">
+                  <span className="block max-w-[14rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{clientDisplayName(inv.client, "—")}</span>
+                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{inv.invoiceNumber}</span>
+                </Link>
+              ),
+            },
+            {
+              key: "subject",
+              header: "For",
+              cell: (inv) => (
+                <span className="block min-w-0">
+                  <span className="block max-w-[14rem] truncate text-[var(--ink)]">{inv.subject ?? "—"}</span>
+                  <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{enumLabel(inv.invoiceType)}{inv.client?.phone ? ` · ${inv.client.phone}` : ""}</span>
+                </span>
+              ),
+            },
+            {
+              key: "balance",
+              header: "Balance",
+              align: "right",
+              cell: (inv) => (
+                <span className="block whitespace-nowrap tabular-nums">
+                  <span className="block font-semibold text-[var(--ink)]">{formatMoneyCompact(documentOwed(inv, currency).doc.owed, currency)}</span>
+                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">
+                    {inv.paidAmount > 0 ? `${formatMoneyCompact(inv.paidAmount, currency)} paid of ${formatMoneyCompact(inv.totalAmount, currency)}` : `of ${formatMoneyCompact(inv.totalAmount, currency)}`}
+                  </span>
+                </span>
+              ),
+            },
+            {
+              key: "due",
+              header: "Due",
+              cell: (inv) => {
+                const overdueDays = daysOverdue(inv.dueDate);
+                return (
+                  <span className="block whitespace-nowrap">
+                    <span className="block text-[var(--ink)]">{inv.dueDate ? formatEATDocDate(new Date(inv.dueDate)) : "No due date"}</span>
+                    {overdueDays != null
+                      ? <span className="block text-[0.75rem] font-semibold text-red-600 dark:text-red-400">{overdueDays}d overdue</span>
+                      : <span className="block text-[0.75rem] text-[var(--ink-muted)]">On time</span>}
+                  </span>
+                );
+              },
+            },
+          ]}
+          actions={(inv) => invoiceMenu(inv)}
+        />
       )}
+
+      {/* ── Client payments (repairs without an invoice) ───────────────────── */}
+      {activeTab === "repairs" && canSeeRepairs && (
+        <DataTable
+          rows={clientRows}
+          getRowKey={(job) => job.id}
+          empty={filters.q || filters.tech ? "No repairs match these filters." : "All repair client payments are settled."}
+          pagination={pagination}
+          renderMobileCard={(job) => {
+            const doneAt = job.deliveredAt ?? job.completedAt;
+            return (
+              <Link href={jobHref(job.id)} className="block px-4 py-3">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "—")}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(job.clientBill ?? 0, currency)}</span>
+                </span>
+                <span className="mt-0.5 block truncate text-[0.75rem] text-[var(--ink-muted)]">
+                  <span className="mono">{job.jobNumber}</span>
+                  {` · ${job.assignedTo?.name ?? "Unassigned"}`}
+                  {doneAt ? ` · ${formatEATDocDate(new Date(doneAt))}` : ""}
+                </span>
+              </Link>
+            );
+          }}
+          columns={[
+            {
+              key: "client",
+              header: "Client",
+              cell: (job) => (
+                <Link href={jobHref(job.id)} className="block min-w-0">
+                  <span className="block max-w-[14rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{clientDisplayName(job.client, "—")}</span>
+                  <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">
+                    <span className="mono">{job.jobNumber}</span>{job.client?.phone ? ` · ${job.client.phone}` : ""}
+                  </span>
+                </Link>
+              ),
+            },
+            {
+              key: "assigned",
+              header: "Technician",
+              cell: (job) => (
+                <span className="block whitespace-nowrap">
+                  <span className="block text-[var(--ink)]">{job.assignedTo?.name ?? "Unassigned"}</span>
+                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{job.repairPath === "EXTERNAL" ? "External" : "In-house"}</span>
+                </span>
+              ),
+            },
+            {
+              key: "repairCost",
+              header: "Repair cost",
+              align: "right",
+              className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+              cell: (job) => {
+                const repairCost = resolveTechCost(job.externalTechFee, job.externalTechBill);
+                return repairCost > 0 ? formatMoneyCompact(repairCost, currency) : "—";
+              },
+            },
+            {
+              key: "clientBill",
+              header: "Amount",
+              align: "right",
+              className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+              cell: (job) => formatMoneyCompact(job.clientBill ?? 0, currency),
+            },
+            {
+              key: "doneAt",
+              header: "Done",
+              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              cell: (job) => {
+                const doneAt = job.deliveredAt ?? job.completedAt;
+                return doneAt ? formatEATDocDate(new Date(doneAt)) : "—";
+              },
+            },
+          ]}
+          actions={(job) => (
+            <RowActionsMenu label={`Actions for ${job.jobNumber}`}>
+              <MenuActionLink href={jobHref(job.id)} icon="open">Open job</MenuActionLink>
+            </RowActionsMenu>
+          )}
+        />
+      )}
+
+      <RelatedLinks
+        links={[
+          { label: "Payables", href: "/payables" },
+          ...(canSeeInvoices ? [{ label: "All invoices", href: "/documents/invoices" }] : []),
+          ...(canSeeRepairs ? [{ label: "All jobs", href: "/jobs" }] : []),
+          { label: "Accounts", href: "/finance/accounts" },
+        ]}
+      />
     </ListPageLayout>
   );
 }

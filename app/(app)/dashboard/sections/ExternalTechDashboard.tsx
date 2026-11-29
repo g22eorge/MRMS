@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { PersistedDisclosure } from "@/components/mobile/PersistedDisclosure";
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoney, formatMoneyCompact, getAppCurrency } from "@/lib/currency";
 import { monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
@@ -27,6 +26,9 @@ export async function ExternalTechDashboard({
   const selectedYear = Number(filters.year) || new Date().getFullYear();
   const selectedRange = period === "year" ? yearRange(selectedYear) : monthRange(selectedMonth.year, selectedMonth.month);
   const selectedPeriodLabel = period === "year" ? String(selectedYear) : monthLabel(selectedMonth.year, selectedMonth.month);
+  const selectedPeriodLabelText = period === "year"
+    ? String(selectedYear)
+    : new Date(selectedMonth.year, selectedMonth.month - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
   const selectablePeriods = period === "year" ? yearOptions(6) : monthOptions(18);
 
   const jobs = await prisma.job.findMany({
@@ -47,6 +49,8 @@ export async function ExternalTechDashboard({
       repairPath: true,
       externalTechFee: true,
       externalTechBill: true,
+      brand: true,
+      model: true,
     },
   });
 
@@ -83,79 +87,64 @@ export async function ExternalTechDashboard({
       />
 
       <DashboardHero
-        title="External Technician Control Board"
+        title="My work"
         summary={`${jobs.length} assigned · ${openCount} open · ${completedCount} completed · ${formatMoneyCompact(outstandingTotal, currency)} payout pending`}
-        primaryHref="/technicians"
-        primaryLabel={routeLabel("/technicians")}
+        primaryHref="/jobs"
+        primaryLabel="My jobs"
         secondaryHref="/technicians/payouts"
         secondaryLabel={routeLabel("/technicians/payouts")}
         icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>}
       />
 
-      <div className="hidden gap-3 2xl:grid 2xl:grid-cols-4">
-        <Link href="/technicians" className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
-          <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Assigned Jobs ({selectedPeriodLabel})</p>
-          <p className="mt-1 text-xl font-semibold">{jobs.length}</p>
-          <p className="mt-3 text-xs font-medium text-[var(--accent)]">Open queue →</p>
-        </Link>
-        <Link href="/technicians?ready=1" className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
-          <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Open Jobs ({selectedPeriodLabel})</p>
-          <p className="mt-1 text-xl font-semibold text-[var(--accent)]">{openCount}</p>
-          <p className="mt-3 text-xs font-medium text-[var(--accent)]">Jobs needing action →</p>
-        </Link>
-        <Link href="/jobs?status=COMPLETED" className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
-          <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Completed ({selectedPeriodLabel})</p>
-          <p className="mt-1 text-xl font-semibold text-[var(--accent)]">{completedCount}</p>
-          <p className="mt-3 text-xs font-medium text-[var(--accent)]">Completed jobs →</p>
-        </Link>
-        <div className="dc-card px-3 py-2.5 sm:p-5">
-          <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Payout Outstanding</p>
-          <p className="mt-1 text-xl font-semibold text-[var(--accent)]">{formatMoneyCompact(outstandingTotal, currency)}</p>
-          <p className="mt-2 text-xs text-[var(--ink-muted)]">Paid to date: {formatMoneyCompact(paidTotal, currency)}</p>
-          <p className="mt-3 text-xs font-medium text-[var(--accent)]">
-            <Link href="/technicians/payouts">View payout breakdown →</Link>
-          </p>
-        </div>
+      {/* Tiles at every width (they were 2xl-only, which left a laptop with an
+          empty page), numbers in plain ink: none of them is a problem. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Assigned", value: String(jobs.length), href: "/jobs" },
+          { label: "Open", value: String(openCount), href: "/jobs" },
+          { label: "Completed", value: String(completedCount), href: "/jobs?status=COMPLETED" },
+          { label: "Payout pending", value: formatMoneyCompact(outstandingTotal, currency), href: "/technicians/payouts", sub: `${formatMoneyCompact(paidTotal, currency)} paid to date` },
+        ].map((t) => (
+          <Link key={t.label} href={t.href} className="dc-card block px-4 py-3.5 transition hover:border-[var(--accent)]/40">
+            <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label} <span className="opacity-70">· {selectedPeriodLabelText}</span></p>
+            <p className="mt-1 text-[1.375rem] font-bold tabular-nums tracking-[-0.02em] text-[var(--ink)]">{t.value}</p>
+            {t.sub ? <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{t.sub}</p> : null}
+          </Link>
+        ))}
       </div>
 
-      <PersistedDisclosure
-        title="Recent Assigned Jobs"
-        storageKey="dashboard.external.recentAssigned"
-        groupName="mobile-dashboard-sections"
-        className="dc-card p-3 lg:hidden"
-      >
+      <section className="dc-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
+          <p className="text-[0.875rem] font-semibold text-[var(--ink)]">Assigned jobs</p>
+          <Link href="/jobs" className="text-[0.75rem] font-semibold text-[var(--accent)]">All my jobs →</Link>
+        </div>
         {jobs.length === 0 ? (
-          <p className="text-sm text-[var(--ink-muted)]">No assigned jobs yet.</p>
+          <p className="px-4 py-6 text-[0.875rem] text-[var(--ink-muted)]">No jobs assigned to you in this period.</p>
         ) : (
-          <ul className="space-y-2 text-sm">
-            {jobs.slice(0, 6).map((job) => (
-              <li key={job.id} className="border-b border-[var(--line)] py-2 last:border-0 last:pb-0">
-                <Link href={`/jobs/${job.id}`} className="group flex flex-col items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="mono truncate font-bold text-[var(--accent)]">{job.jobNumber}</p>
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {statusLabel[job.status as keyof typeof statusLabel] ?? job.status}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--ink-muted)]">Fee</p>
-                    <p className="font-medium group-hover:text-[var(--accent)] transition-colors">{formatMoney(resolveTechCost(payouts.get(job.id)?.externalTechFee ?? job.externalTechFee, job.externalTechBill), currency)}</p>
-                    <p className="text-xs text-[var(--accent)]">
-                      {(() => {
-                        const cost = resolveTechCost(payouts.get(job.id)?.externalTechFee ?? job.externalTechFee, job.externalTechBill);
-                        const paid = paidForJob(job);
-                        if (cost > 0 && paid >= cost) return "Paid";
-                        if (paid > 0) return "Partially paid";
-                        return "Unpaid";
-                      })()}
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            ))}
+          <ul className="divide-y divide-[var(--line)]/60">
+            {jobs.slice(0, 8).map((job) => {
+              const cost = resolveTechCost(payouts.get(job.id)?.externalTechFee ?? job.externalTechFee, job.externalTechBill);
+              const paid = paidForJob(job);
+              const payState = cost > 0 && paid >= cost ? "Paid" : paid > 0 ? "Part paid" : "Unpaid";
+              return (
+                <li key={job.id}>
+                  <Link href={`/jobs/${job.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[0.875rem] font-semibold text-[var(--ink)]">{[job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || job.jobNumber}</span>
+                      <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
+                    </span>
+                    <span className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{statusLabel[job.status as keyof typeof statusLabel] ?? job.status}</span>
+                    <span className="w-28 shrink-0 text-right">
+                      <span className="block text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost, currency)}</span>
+                      <span className={`block text-[0.75rem] ${payState === "Paid" ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--ink-muted)]"}`}>{payState}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
-      </PersistedDisclosure>
+      </section>
     </div>
   );
 }

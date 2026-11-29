@@ -20,16 +20,15 @@ import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewBut
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { reverseJournalEntry, postJournalEntry } from "@/lib/accounting/post";
-import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
+import { PAYMENT_METHODS, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatEATDate, formatEATTime, eatDateKey } from "@/lib/date-eat";
 import { dateFilterForDocumentPeriod } from "@/lib/documents/period-filters";
 import { shareReceiptDocument } from "@/lib/notifications/share-document";
-import {
-  DocumentPageHeader,
-  DocumentFilterBar,
-  DocumentShareMenuSection,
-  DocumentEmptyState,
-} from "@/components/documents";
+import { DocumentShareMenuSection, DocumentEmptyState } from "@/components/documents";
+import { DOCUMENT_PERIOD_OPTIONS } from "@/lib/documents/period-filters";
+import { StatCards } from "@/components/ui/StatCards";
+import { enumLabel } from "@/lib/labels";
+import { DocListToolbar } from "../invoices/DocListToolbar";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { type SourceGroup } from "@/components/documents/DocumentSourcePicker";
@@ -389,13 +388,20 @@ export default async function ReceiptsPage({
         reference: true,
         note: true,
         receivedAt: true,
-        receipts: { select: { issuedAt: true }, orderBy: { issuedAt: "desc" }, take: 1 },
-        sale: { select: { id: true, saleNumber: true, client: { select: { fullName: true, phone: true, email: true, organization: true } } } },
+        receipts: { select: { issuedAt: true, receiptNumber: true }, orderBy: { issuedAt: "desc" }, take: 1 },
+        sale: { select: { id: true, saleNumber: true, name: true, client: { select: { fullName: true, phone: true, email: true, organization: true } } } },
         invoice: { select: { id: true, invoiceNumber: true, client: { select: { fullName: true, phone: true, email: true, organization: true } }, job: { select: { id: true, jobNumber: true, client: { select: { fullName: true, phone: true, email: true, organization: true } } } } } },
       },
     }),
   ]);
   const payments = pageRows;
+  // Tab counts: the search applies, the period is each tab's own.
+  const periodCounts = await Promise.all(
+    DOCUMENT_PERIOD_OPTIONS.map((o) => {
+      const range = dateFilterForDocumentPeriod(o.key);
+      return prisma.payment.count({ where: { orgId, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
+    }),
+  );
   const pageView = paginationView(page, receiptsTotal, pageSize);
   const receiptsHrefFilters = { q, period: period !== "all" ? period : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
@@ -495,16 +501,6 @@ export default async function ReceiptsPage({
     },
   ].filter((g) => g.options.length > 0);
 
-  function methodBadge(method: string) {
-    switch (method) {
-      case "CASH":          return "border-emerald-500/30 bg-emerald-500/15 text-emerald-700";
-      case "MOBILE_MONEY":  return "border-sky-500/30 bg-sky-500/15 text-sky-700";
-      case "CARD":          return "border-slate-500/30 bg-slate-500/15 text-slate-600";
-      case "BANK_TRANSFER": return "border-blue-500/30 bg-blue-500/15 text-blue-700";
-      default:              return "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]";
-    }
-  }
-
   type PaymentRow = (typeof payments)[number];
 
   function paymentLabel(p: PaymentRow) {
@@ -521,176 +517,163 @@ export default async function ReceiptsPage({
     return p.invoice?.job?.id ? `/jobs/${p.invoice.job.id}` : p.sale?.id ? `/pos/${p.sale.id}` : null;
   }
 
+  function payerName(p: PaymentRow) {
+    if (p.sale) return saleCustomerName(p.sale, "Walk-in");
+    return clientDisplayName(p.invoice?.job?.client ?? p.invoice?.client, "No customer");
+  }
+
+  const periodHref = (key: string, query: string) => {
+    const sp = new URLSearchParams();
+    if (key !== "all") sp.set("period", key);
+    if (query) sp.set("q", query);
+    if (pageSize !== PAGE_SIZE) sp.set("size", String(pageSize));
+    const qs = sp.toString();
+    return qs ? `/documents/receipts?${qs}` : "/documents/receipts";
+  };
+
+  const primaryAction = (phone: boolean) =>
+    paymentSourceGroups.length > 0 ? (
+      <CreateReceiptDialog
+        sourceGroups={paymentSourceGroups}
+        baseCurrency={baseCurrency}
+        paymentMethods={[...PAYMENT_METHODS]}
+        action={createReceiptAction}
+        // Two triggers (desktop, phone); only one may open itself from ?new=1.
+        initialOpen={phone ? false : createMode}
+        triggerClassName={phone
+          ? "btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold"
+          : "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"}
+      />
+    ) : (
+      <Link href="/documents/invoices" className={phone
+        ? "btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold"
+        : "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"}>
+        Create Invoice
+      </Link>
+    );
+
+  // One quiet menu per row; opening the source and the PDF live inside it.
+  const rowMenu = (p: PaymentRow) => {
+    const linkHref = paymentLinkHref(p);
+    const recipientPhone = p.invoice?.job?.client?.phone ?? p.invoice?.client?.phone ?? p.sale?.client?.phone ?? null;
+    const recipientEmail = p.invoice?.job?.client?.email ?? p.invoice?.client?.email ?? p.sale?.client?.email ?? null;
+    return (
+      <RowActionsMenu label="Receipt actions">
+        <div className="py-1 text-left">
+          <MenuActionLink href={`/documents/receipts/${p.id}`} icon="open">
+            View receipt
+          </MenuActionLink>
+          {linkHref ? (
+            <MenuActionLink href={linkHref} icon="open">
+              Open {p.sale ? "sale" : "repair"}
+            </MenuActionLink>
+          ) : null}
+          <DocumentPreviewButton pdfUrl={`/api/payments/${p.id}/receipt`} title="Receipt" />
+          <MenuActionLink href={`/api/payments/${p.id}/receipt`} external icon="receipt" tone="success">
+            Download Receipt PDF
+          </MenuActionLink>
+        </div>
+        <DocumentShareMenuSection
+          hiddenFieldName="paymentId"
+          hiddenFieldValue={p.id}
+          recipientPhone={recipientPhone}
+          recipientEmail={recipientEmail}
+          whatsAppAction={shareReceiptWhatsAppAction}
+          emailAction={shareReceiptEmailAction}
+          emailLabel="Email receipt"
+          pdfHref={`/api/payments/${p.id}/receipt`}
+        />
+        {canVoid ? (
+          <MenuActionLink href={editHref(p.id)} icon="edit">
+            Edit receipt
+          </MenuActionLink>
+        ) : null}
+        {canVoid ? (
+          <MenuDestructiveRow>
+            <form action={deleteReceiptAction}>
+              <input type="hidden" name="paymentId" value={p.id} />
+              <ConfirmSubmitButton message="Delete this receipt/payment? Totals will be recalculated." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete Receipt</ConfirmSubmitButton>
+            </form>
+          </MenuDestructiveRow>
+        ) : null}
+      </RowActionsMenu>
+    );
+  };
+
   return (
     <section className="space-y-4">
       <FormErrorBanner message={params.error} />
-      <DocumentPageHeader
-        title="Receipts"
-        action={
-          paymentSourceGroups.length > 0 ? (
-            <CreateReceiptDialog
-              sourceGroups={paymentSourceGroups}
-              baseCurrency={baseCurrency}
-              paymentMethods={[...PAYMENT_METHODS]}
-              action={createReceiptAction}
-              initialOpen={createMode}
-            />
-          ) : (
-            <Link href="/documents/invoices" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">
-              Create Invoice
-            </Link>
-          )
-        }
-        kpis={[
-          { label: "Total", value: receiptsTotal, sub: `this month: ${thisMonth.length}` },
+      <StatCards
+        columns={4}
+        cards={[
+          { label: "Receipts", value: receiptsTotal, sub: `this month: ${thisMonth.length}` },
           { label: "Total Amount", value: formatMoney(totalAmountBase, baseCurrency) },
-          { label: "This Month", value: formatMoney(thisMonthAmountBase, baseCurrency), accent: true },
-          { label: "Cash", value: cashPaymentsCount },
+          { label: "This Month", value: formatMoney(thisMonthAmountBase, baseCurrency) },
+          { label: "Cash", value: cashPaymentsCount, sub: "paid in cash" },
         ]}
       />
 
-      <DocumentFilterBar
-        basePath="/documents/receipts"
+      <DocListToolbar
+        action="/documents/receipts"
         q={q}
-        period={period}
-        mode="form"
-        searchPlaceholder="Search reference, invoice #, sale #…"
+        hidden={{ period: period !== "all" ? period : "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "" }}
+        clearHref={periodHref(period, "")}
+        label="Search receipts"
+        placeholder="Search reference, invoice # or sale #"
+        phonePlaceholder="Search receipts"
+        navLabel="Filter by period"
+        tabs={DOCUMENT_PERIOD_OPTIONS.map((o, i) => ({
+          key: o.key,
+          label: o.label.charAt(0) + o.label.slice(1).toLowerCase(),
+          href: periodHref(o.key, q),
+          active: period === o.key,
+          count: periodCounts[i],
+        }))}
+        primary={primaryAction(false)}
+        phonePrimary={primaryAction(true)}
       />
 
-      <div className="space-y-3 md:hidden">
-        {payments.map((p) => {
+      {/* Phone rows: who paid and how much, then what it was for. */}
+      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] md:hidden">
+        {payments.map((p, i) => {
           const currency = normalizeCurrency(p.currency, baseCurrency);
-          const label = p.invoice?.job?.jobNumber
-            ? `Repair ${p.invoice.job.jobNumber}`
-            : p.sale?.saleNumber
-              ? `Sale ${p.sale.saleNumber}`
-              : p.invoice?.invoiceNumber
-                ? `Invoice ${p.invoice.invoiceNumber}`
-                : "Payment";
-
-          const linkHref = p.invoice?.job?.id
-            ? `/jobs/${p.invoice.job.id}`
-            : p.sale?.id
-              ? `/pos/${p.sale.id}`
-              : null;
-          const recipientPhone = p.invoice?.job?.client?.phone ?? p.invoice?.client?.phone ?? p.sale?.client?.phone ?? null;
-          const recipientEmail = p.invoice?.job?.client?.email ?? p.invoice?.client?.email ?? p.sale?.client?.email ?? null;
-
           return (
-            <article key={p.id} className="dc-card p-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[0.75rem] uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                    {formatEATDate(p.receivedAt)} · {formatEATTime(p.receivedAt)}
-                  </p>
-                  <p className="mt-1 mono text-base font-black text-[var(--ink)]">{formatMoney(p.amount, currency)}</p>
+            <div key={p.id} className={`relative ${i > 0 ? "border-t border-[var(--line)]" : ""}`}>
+              <Link href={`/documents/receipts/${p.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{payerName(p)}</p>
+                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(p.amount, currency)}</p>
                 </div>
-                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.75rem] font-semibold ${methodBadge(p.method)}`}>
-                  {p.method.replaceAll("_", " ")}
-                </span>
-              </div>
-
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
-                <div className="min-w-0">
-                  {linkHref ? (
-                    <Link href={linkHref} className="block truncate text-[0.8125rem] font-semibold text-[var(--ink)]">
-                      {label}
-                    </Link>
-                  ) : (
-                    <p className="truncate text-[0.8125rem] font-semibold text-[var(--ink-muted)]">{label}</p>
-                  )}
-                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{p.reference ?? "No reference"}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {linkHref ? (
-                    <Link href={linkHref} title="View source" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-                    </Link>
-                  ) : null}
-                  <a href={`/api/payments/${p.id}/receipt`} target="_blank" rel="noreferrer" title="Open receipt PDF" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] transition hover:bg-[var(--accent)]/20">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M9 12h6M9 16h4"/></svg>
-                  </a>
-                  <RowActionsMenu label="Receipt actions">
-                    <div className="py-1 text-left">
-                      <MenuActionLink href={`/documents/receipts/${p.id}`} icon="open">
-                        View receipt
-                      </MenuActionLink>
-                      <DocumentPreviewButton pdfUrl={`/api/payments/${p.id}/receipt`} title="Receipt" />
-                      <MenuActionLink href={`/api/payments/${p.id}/receipt`} external icon="receipt" tone="success">
-                        Download Receipt PDF
-                      </MenuActionLink>
-                    </div>
-                    <DocumentShareMenuSection
-                      hiddenFieldName="paymentId"
-                      hiddenFieldValue={p.id}
-                      recipientPhone={recipientPhone}
-                      recipientEmail={recipientEmail}
-                      whatsAppAction={shareReceiptWhatsAppAction}
-                      emailAction={shareReceiptEmailAction}
-                      emailLabel="Email receipt"
-                      pdfHref={`/api/payments/${p.id}/receipt`}
-                    />
-                    {canVoid ? (
-                      <MenuActionLink href={editHref(p.id)} icon="edit">
-                        Edit receipt
-                      </MenuActionLink>
-                    ) : null}
-                    {canVoid ? (
-                    <MenuDestructiveRow>
-                      <form action={deleteReceiptAction}>
-                        <input type="hidden" name="paymentId" value={p.id} />
-                        <ConfirmSubmitButton message="Delete this receipt/payment? Totals will be recalculated." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete Receipt</ConfirmSubmitButton>
-                      </form>
-                    </MenuDestructiveRow>
-                    ) : null}
-                  </RowActionsMenu>
-                </div>
-              </div>
-            </article>
+                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
+                  {paymentLabel(p)} · {enumLabel(p.method)} · {formatEATDate(p.receivedAt)}
+                </p>
+              </Link>
+              <div className="absolute right-2 top-1/2 -translate-y-1/2">{rowMenu(p)}</div>
+            </div>
           );
         })}
-        {payments.length === 0 ? <DocumentEmptyState message="No payments yet." /> : null}
+        {payments.length === 0 ? <DocumentEmptyState message="No receipts yet. Record a payment with + New Receipt." /> : null}
       </div>
 
       <div className="hidden md:block">
         <DataTable
           rows={payments}
           getRowKey={(p) => p.id}
-          empty="No payments yet."
+          empty="No receipts yet. Record a payment with + New Receipt."
           columns={[
             {
-              key: "date",
-              header: "Date",
-              className: "text-[var(--ink-muted)]",
+              // Who paid first and bold; the receipt number quiet under it.
+              key: "customer",
+              header: "Customer",
+              className: "min-w-[200px]",
               cell: (p) => (
-                <>
-                  {formatEATDate(p.receivedAt)}<br /><span className="text-[0.75rem]">{formatEATTime(p.receivedAt)}</span>
-                </>
+                <Link href={`/documents/receipts/${p.id}`} className="group/link block min-w-0">
+                  <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{payerName(p)}</span>
+                  {p.receipts[0]?.receiptNumber ? (
+                    <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{p.receipts[0].receiptNumber}</span>
+                  ) : null}
+                </Link>
               ),
-            },
-            {
-              key: "amount",
-              header: "Amount",
-              className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
-              cell: (p) => formatMoney(p.amount, normalizeCurrency(p.currency, baseCurrency)),
-            },
-            {
-              key: "method",
-              header: "Method",
-              headerClassName: "hidden md:table-cell",
-              className: "hidden md:table-cell",
-              cell: (p) => (
-                <span className={`rounded-full border px-2 py-0.5 font-semibold ${methodBadge(p.method)}`}>
-                  {p.method.replaceAll("_", " ")}
-                </span>
-              ),
-            },
-            {
-              key: "reference",
-              header: "Reference",
-              headerClassName: "hidden lg:table-cell",
-              className: "hidden text-[var(--ink-muted)] lg:table-cell",
-              cell: (p) => p.reference ?? "-",
             },
             {
               key: "for",
@@ -699,67 +682,46 @@ export default async function ReceiptsPage({
                 const label = paymentLabel(p);
                 const linkHref = paymentLinkHref(p);
                 return linkHref ? (
-                  <Link href={linkHref} className="font-medium text-[var(--ink)] transition hover:text-[var(--accent)]">
+                  <Link href={linkHref} className="whitespace-nowrap text-[var(--ink)] transition hover:text-[var(--accent)]">
                     {label}
                   </Link>
                 ) : (
-                  <span className="text-[var(--ink-muted)]">{label}</span>
+                  <span className="whitespace-nowrap text-[var(--ink-muted)]">{label}</span>
                 );
               },
             },
+            {
+              key: "method",
+              header: "Method",
+              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              cell: (p) => enumLabel(p.method),
+            },
+            {
+              key: "reference",
+              header: "Reference",
+              headerClassName: "hidden xl:table-cell",
+              className: "hidden text-[var(--ink-muted)] xl:table-cell",
+              cell: (p) => p.reference ?? "—",
+            },
+            {
+              key: "date",
+              header: "Date",
+              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              cell: (p) => (
+                <>
+                  {formatEATDate(p.receivedAt)} <span className="text-[0.75rem]">{formatEATTime(p.receivedAt)}</span>
+                </>
+              ),
+            },
+            {
+              key: "amount",
+              header: "Amount",
+              align: "right",
+              className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+              cell: (p) => formatMoney(p.amount, normalizeCurrency(p.currency, baseCurrency)),
+            },
           ]}
-          actions={(p) => {
-            const linkHref = paymentLinkHref(p);
-            const recipientPhone = p.invoice?.job?.client?.phone ?? p.invoice?.client?.phone ?? p.sale?.client?.phone ?? null;
-            const recipientEmail = p.invoice?.job?.client?.email ?? p.invoice?.client?.email ?? p.sale?.client?.email ?? null;
-
-            return (
-              <>
-                {linkHref ? (
-                  <Link href={linkHref} title="View source" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-                  </Link>
-                ) : null}
-                <a href={`/api/payments/${p.id}/receipt`} target="_blank" rel="noreferrer" title="Open receipt PDF" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] transition hover:bg-[var(--accent)]/20">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M9 12h6M9 16h4"/></svg>
-                </a>
-                <RowActionsMenu label="Receipt actions">
-                  <div className="py-1 text-left">
-                    <MenuActionLink href={`/documents/receipts/${p.id}`} icon="open">
-                      View receipt
-                    </MenuActionLink>
-                    <DocumentPreviewButton pdfUrl={`/api/payments/${p.id}/receipt`} title="Receipt" />
-                    <MenuActionLink href={`/api/payments/${p.id}/receipt`} external icon="receipt" tone="success">
-                      Download Receipt PDF
-                    </MenuActionLink>
-                  </div>
-                  <DocumentShareMenuSection
-                    hiddenFieldName="paymentId"
-                    hiddenFieldValue={p.id}
-                    recipientPhone={recipientPhone}
-                    recipientEmail={recipientEmail}
-                    whatsAppAction={shareReceiptWhatsAppAction}
-                    emailAction={shareReceiptEmailAction}
-                    emailLabel="Email receipt"
-                    pdfHref={`/api/payments/${p.id}/receipt`}
-                  />
-                    {canVoid ? (
-                      <MenuActionLink href={editHref(p.id)} icon="edit">
-                        Edit receipt
-                      </MenuActionLink>
-                    ) : null}
-                  {canVoid ? (
-                  <MenuDestructiveRow>
-                    <form action={deleteReceiptAction}>
-                      <input type="hidden" name="paymentId" value={p.id} />
-                      <ConfirmSubmitButton message="Delete this receipt/payment? Totals will be recalculated." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete Receipt</ConfirmSubmitButton>
-                    </form>
-                  </MenuDestructiveRow>
-                  ) : null}
-                </RowActionsMenu>
-              </>
-            );
-          }}
+          actions={(p) => rowMenu(p)}
         />
       </div>
 
@@ -788,7 +750,7 @@ export default async function ReceiptsPage({
               </label>
               <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Method
                 <select name="method" defaultValue={editPayment.method} className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50">
-                  {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
+                  {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{enumLabel(m)}</option>)}
                 </select>
               </label>
             </div>

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { enumLabel } from "@/lib/labels";
+
 /**
  * Generic status badge — the single way to render a status/category pill.
  *
@@ -58,8 +60,15 @@ const SOLID: Partial<Record<BadgeTone, string>> = {
   info:    "border-blue-700 bg-blue-600 text-white",
 };
 
+/** A stored code ("POSTED", "PARTIALLY_RETURNED"), as opposed to a written label. */
+const CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+
 export function StatusBadge({ children, tone = "neutral", dot = false, solid = false, title, className = "" }: StatusBadgeProps) {
   const cfg = TONES[tone] ?? TONES.neutral;
+  // Many call sites pass a record's status straight in. Showing the code
+  // ("PARTIALLY_RETURNED") reads as a system error, so codes become labels
+  // here, once, for every badge in the app.
+  const content = typeof children === "string" && CODE.test(children) ? enumLabel(children) : children;
   const badge = solid ? (SOLID[tone] ?? cfg.badge) : cfg.badge;
   return (
     <span
@@ -67,7 +76,7 @@ export function StatusBadge({ children, tone = "neutral", dot = false, solid = f
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full ${solid ? "border" : ""} px-2 py-0.5 text-[0.75rem] font-medium leading-tight ${badge} ${className}`}
     >
       {dot ? <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${solid ? "bg-white/80" : (cfg ?? TONES.neutral).dot}`} aria-hidden="true" /> : null}
-      {children}
+      {content}
     </span>
   );
 }

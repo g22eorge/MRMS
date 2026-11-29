@@ -4,14 +4,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 import { orgDb } from "@/lib/db";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
+import { enumLabel } from "@/lib/labels";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { formatEATTime } from "@/lib/date-eat";
 import { formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { resolveTechCost } from "@/lib/billing";
+import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 
 const ACTIVE_VISIT_STATUSES = ["SCHEDULED", "EN_ROUTE", "ARRIVED"] as const;
 const OPEN_COMPLAINT_STATUSES = ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] as const;
-const PAID_PATH_STATUSES = ["COMPLETED", "DELIVERED"] as const;
+// The same jobs Payables lists as technician payouts, so the two pages agree.
+const PAID_PATH_STATUSES = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as const;
 
 export default async function ServiceHubPage() {
   const { user, orgId } = await requireOrgSession();
@@ -55,11 +59,11 @@ export default async function ServiceHubPage() {
     db.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } }).catch(() => null),
     db.fieldVisit.count({ where: visitsTodayWhere }).catch(() => null),
     db.complaint.count({ where: openComplaintsWhere }).catch(() => null),
-    db.job.aggregate({
+    db.job.findMany({
       where: unpaidPayoutWhere,
-      _count: true,
-      _sum: { externalTechFee: true },
-    }).catch(() => ({ _count: 0, _sum: { externalTechFee: 0 } })),
+      select: { id: true, externalTechFee: true, externalTechBill: true },
+      take: 1000,
+    }).catch(() => [] as { id: string; externalTechFee: number | null; externalTechBill: number | null }[]),
     db.fieldVisit.findMany({
       where: visitsTodayWhere,
       select: {
@@ -89,16 +93,42 @@ export default async function ServiceHubPage() {
     }).catch(() => []),
   ]);
 
-  const payoutCount = (unpaidPayouts as { _count: number })._count ?? 0;
-  const payoutOwed = (unpaidPayouts as { _sum: { externalTechFee: number | null } })._sum.externalTechFee ?? 0;
+  // What is still owed on each: the technician's cost (fee override, else
+  // their bill) less payouts already recorded, as Payables and the dashboard
+  // work it out. This used to sum the fee override alone, which missed every
+  // job priced from the technician's bill and every part payment.
+  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(unpaidPayouts.map((j) => j.id), orgId).catch(() => new Map());
+  const owedPerJob = unpaidPayouts.map((j) =>
+    Math.max(0, resolveTechCost(j.externalTechFee, j.externalTechBill) - (payoutTotals.get(j.id)?.paidAmount ?? 0)),
+  );
+  const payoutCount = owedPerJob.filter((v) => v > 0).length;
+  const payoutOwed = owedPerJob.reduce((sum, v) => sum + v, 0);
 
   return (
     <div className="space-y-4 pb-24 lg:pb-6">
 
       <ServiceHubNav />
 
-      <PageHeader
-        kpis={[
+      {/* Phone: StatCards render from lg up, so a compact linked number strip. */}
+      <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] lg:hidden">
+        {([
+          { label: "Open jobs", value: openJobs, href: "/jobs", warn: false },
+          { label: "Intake", value: pendingIntake, href: "/intake", warn: (pendingIntake ?? 0) > 0 },
+          { label: "Visits", value: visitsTodayCount, href: "/field", warn: false },
+          { label: "Complaints", value: openComplaintsCount, href: "/complaints", warn: (openComplaintsCount ?? 0) > 0 },
+        ]).map(({ label, value, href, warn }) => (
+          <Link key={label} href={href} className="flex flex-col items-center py-3 active:bg-[var(--panel-strong)]/50">
+            <p className={`text-[1.375rem] font-black leading-none tabular-nums ${warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>{value ?? "—"}</p>
+            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
+          </Link>
+        ))}
+      </div>
+
+      {/* No header card: the layout names the page, and each card below
+          already links to its list (Jobs, Intake, Visits, Complaints). */}
+      <StatCards
+        columns={5}
+        cards={[
           { label: "Open Jobs", value: openJobs ?? "—", sub: "in progress", tone: "accent", href: "/jobs" },
           { label: "Pending Intake", value: pendingIntake ?? "—", sub: "awaiting intake", tone: (pendingIntake ?? 0) > 0 ? "warn" : "neutral", href: "/intake" },
           { label: "Visits Today", value: visitsTodayCount ?? "—", sub: "scheduled today", tone: (visitsTodayCount ?? 0) > 0 ? "accent" : "neutral", href: "/field" },
@@ -112,25 +142,6 @@ export default async function ServiceHubPage() {
             href: "/jobs",
           },
         ]}
-        actions={
-          <>
-            <Link
-              href="/jobs"
-              className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] hover:bg-[var(--panel-strong)]"
-            >
-              ← Jobs
-            </Link>
-            <Link
-              href="/intake"
-              className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] hover:bg-[var(--panel-strong)]"
-            >
-              Intake
-              {pendingIntake !== null && pendingIntake > 0 && (
-                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.625rem] font-bold text-white leading-none">{pendingIntake}</span>
-              )}
-            </Link>
-          </>
-        }
       />
 
       {/* ── At-a-glance: today's field visits + open complaints ── */}
@@ -148,13 +159,13 @@ export default async function ServiceHubPage() {
                     {visit.contactName ?? visit.address}
                   </p>
                   <p className="truncate text-xs text-[var(--ink-muted)]">
-                    {visit.type.replace(/_/g, " ").toLowerCase()}
+                    {enumLabel(visit.type)}
                     {visit.assignedTo?.name ? ` · ${visit.assignedTo.name}` : ""}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm font-black tabular-nums text-[var(--ink)]">{formatEATTime(visit.scheduledAt)}</p>
-                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{visit.status.replace(/_/g, " ").toLowerCase()}</p>
+                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{enumLabel(visit.status)}</p>
                 </div>
               </Link>
             ))}
@@ -171,15 +182,15 @@ export default async function ServiceHubPage() {
           </div>
           <div className="divide-y divide-[var(--line)]">
             {openComplaints.map((complaint) => (
-              <Link key={complaint.id} href="/complaints" className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
+              <Link key={complaint.id} href={`/complaints?edit=${complaint.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{complaint.clientName}</p>
                   <p className="truncate text-xs text-[var(--ink-muted)]">
-                    <span className="mono">{complaint.complaintNumber}</span> · {complaint.category.replace(/_/g, " ").toLowerCase()}
+                    <span className="mono">{complaint.complaintNumber}</span> · {enumLabel(complaint.category)}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">{complaint.status.replace(/_/g, " ").toLowerCase()}</p>
+                  <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{enumLabel(complaint.status)}</p>
                   <p className="text-[0.6875rem] text-[var(--ink-muted)]">{complaint.createdAt.toLocaleDateString("en-UG", { day: "numeric", month: "short" })}</p>
                 </div>
               </Link>

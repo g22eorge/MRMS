@@ -1,4 +1,5 @@
 import { flash, flashError } from "@/lib/flash";
+import { enumLabel } from "@/lib/labels";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
 import { prisma, toClientSafe } from "@/lib/prisma";
@@ -353,42 +354,14 @@ export default async function InvoiceDetailPage({
     </>
   );
 
-  const related = [
-    ...(invoice.job ? [{ label: invoice.job.jobNumber, href: `/jobs/${invoice.job.id}`, sub: `${invoice.job.brand} ${invoice.job.model}`.trim() || "Job" }] : []),
-    // These carried no href, so the numbers rendered as plain text and the
-    // chain dead-ended on the page that lists it.
-    ...invoice.deliveryNotes.map((dn) => ({
-      label: dn.deliveryNoteNumber,
-      href: `/documents/delivery-notes/${dn.id}`,
-      sub: `Delivered ${formatEATDate(dn.deliveredAt)}`,
-    })),
-    ...invoice.receipts.map((r) => ({
-      label: r.receiptNumber,
-      href: `/documents/receipts/${r.id}`,
-      sub: "Receipt",
-    })),
-    ...invoice.creditNotes.map((cn) => ({
-      label: cn.creditNoteNumber,
-      href: `/documents/credit-notes/${cn.id}`,
-      sub: `Credit note ${formatMoney(cn.totalAmount, currency)}`,
-    })),
-    ...invoice.refunds.map((r) => ({
-      label: formatMoney(r.amount, currency),
-      href: `/documents/refunds/${r.id}`,
-      sub: `Refund ${formatEATDate(r.refundedAt)}`,
-    })),
-  ];
-
-  const activity = [
-    { label: "Issued", at: formatEATDate(invoice.issuedAt) },
-    ...[...invoice.payments].reverse().map((p) => ({ label: `Payment ${formatMoney(p.amount, currency)}`, at: formatEATDate(p.receivedAt) })),
-    ...(isVoid ? [{ label: "Voided", at: "—" }] : []),
-  ];
+  const related = invoice.job
+    ? [{ label: invoice.job.jobNumber, href: `/jobs/${invoice.job.id}`, sub: `${invoice.job.brand} ${invoice.job.model}`.trim() || "Job" }]
+    : [];
 
   const rows = [
     { label: "Issued", value: formatEATDate(invoice.issuedAt) },
     { label: "Due", value: invoice.dueDate ? formatEATDate(invoice.dueDate) : "—" },
-    { label: "Type", value: invoice.invoiceType ?? "—" },
+    { label: "Type", value: enumLabel(invoice.invoiceType) },
     { label: "Total", value: formatMoney(total, currency) },
     ...(credited > 0 ? [{ label: "Credited", value: `−${formatMoney(credited, currency)}` }] : []),
     ...(paidAmount > 0 ? [{ label: "Paid", value: formatMoney(paidAmount, currency) }] : []),
@@ -518,7 +491,7 @@ export default async function InvoiceDetailPage({
                   columns={[
                     { key: "date", header: "Date", cell: (row) => formatEATDate(row.receivedAt) },
                     { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, currency) },
-                    { key: "method", header: "Method", cell: (row) => row.method },
+                    { key: "method", header: "Method", cell: (row) => enumLabel(row.method) },
                     { key: "reference", header: "Reference", cell: (row) => row.reference ?? "—" },
                     { key: "by", header: "Recorded by", cell: (row) => row.createdBy?.name ?? "—" },
                     {
@@ -587,7 +560,7 @@ export default async function InvoiceDetailPage({
                           </Link>
                         ),
                       },
-                      { key: "method", header: "Method", cell: (row) => row.method },
+                      { key: "method", header: "Method", cell: (row) => enumLabel(row.method) },
                       {
                         key: "against",
                         header: "Against",
@@ -628,7 +601,7 @@ export default async function InvoiceDetailPage({
                       ),
                     },
                     { key: "date", header: "Delivered", cell: (row) => formatEATDate(row.deliveredAt) },
-                    { key: "method", header: "Method", cell: (row) => row.deliveryMethod },
+                    { key: "method", header: "Method", cell: (row) => enumLabel(row.deliveryMethod) },
                     { key: "by", header: "Delivered by", cell: (row) => row.deliveredByName },
                     { key: "receivedBy", header: "Received by", cell: (row) => row.receivedByName },
                   ]}
@@ -637,14 +610,19 @@ export default async function InvoiceDetailPage({
             )}
           </div>
 
-          {/* Summary rail */}
-          <DocumentSummaryRail
-            headline={headline}
-            rows={rows}
-            client={invoice.client}
-            related={related}
-            activity={activity}
-          />
+          {/* Summary rail, sticky so the left column stays useful while the
+              payment and credit tables scroll. Related lists only the job and
+              no activity trail: receipts, credit notes, refunds, delivery
+              notes and payments each already have their own table, and the
+              issue date is under Details. */}
+          <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+            <DocumentSummaryRail
+              headline={headline}
+              rows={rows}
+              client={invoice.client}
+              related={related}
+            />
+          </div>
         </div>
       </section>
 

@@ -18,7 +18,6 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { DisclosureProvider, DisclosureTrigger, DisclosurePanel, DisclosureClose } from "@/components/shared/DisclosureRegion";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { createLead, advanceLeadStageAction } from "./actions";
@@ -411,8 +410,29 @@ export default async function SalesPage({
     <RowActionsMenu label={`Quotation ${q.quoteNumber}`} size="compact">
       <MenuActionLink href={`/sales/quotations/${q.id}`} icon="open">Open quotation</MenuActionLink>
       <MenuActionLink href={`/api/quotations/${q.id}`} icon="download">Download PDF</MenuActionLink>
+      {q.client ? (
+        <MenuActionLink href={`/clients/${q.client.id}`} icon="open">Open client</MenuActionLink>
+      ) : q.lead ? (
+        <MenuActionLink href={`/sales/leads/${q.lead.id}`} icon="open">Open lead</MenuActionLink>
+      ) : null}
     </RowActionsMenu>
   );
+
+  // Desktop underline tabs (the Jobs list pattern).
+  const tabClass = (active: boolean) =>
+    `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+      active
+        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+    }`;
+  const tabCount = (n: number, active: boolean) =>
+    n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
+  // Lost and Stale are rarely browsed, so they sit under "More".
+  const RARE_STAGES = ["LOST", "STALE"];
+  const mainStageChips = statusChips.filter((c) => c.key !== "overdue" && !RARE_STAGES.includes(c.key));
+  const rareStageChips = statusChips.filter((c) => RARE_STAGES.includes(c.key));
+  const dueChip = statusChips.find((c) => c.key === "overdue");
+  const rareActive = rareStageChips.find((c) => c.active);
 
   return (
     <DisclosureProvider defaultOpen={Boolean(filters.createError)}>
@@ -516,22 +536,6 @@ export default async function SalesPage({
             </form>
           </div>
 
-          {/* ══ DESKTOP HEADER ══ */}
-          <div className="hidden lg:block">
-            <PageHeader
-              actions={
-                canNewLead ? (
-                  <DisclosureTrigger
-                    className={buttonClasses("primary", "sm", { className: "px-4 font-bold" })}
-                    label="+ New Lead"
-                    openLabel="Close"
-                  />
-                ) : newQuotationUrl ? (
-                  <Button href={newQuotationUrl} size="sm" className="px-4 font-bold">+ New Quotation</Button>
-                ) : undefined
-              }
-            />
-          </div>
         </>
       }
     >
@@ -551,7 +555,6 @@ export default async function SalesPage({
             label: "Won this month",
             value: wonThisMonth,
             sub: `${conversionRate}% conversion`,
-            tone: "good",
             muted: wonThisMonth === 0,
           },
           {
@@ -559,7 +562,6 @@ export default async function SalesPage({
             label: "Weighted forecast",
             value: formatMoneyCompact(forecastedRevenue, currency),
             sub: "stage-weighted pipeline",
-            tone: "accent",
             muted: forecastedRevenue === 0,
           },
           {
@@ -575,66 +577,94 @@ export default async function SalesPage({
         ]}
       />
 
-      {/* ══ DESKTOP: Tabs + primary action ══ */}
-      {tabs.length > 1 ? (
-        <div className="dc-card hidden flex-wrap items-center gap-2 px-4 py-3 lg:flex">
-          {tabs.map((t) => (
-            <Link
-              key={t.key}
-              href={href({ tab: t.key, status: null, overdue: false })}
-              className={`rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors ${
-                activeTab === t.key
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-black"
-                  : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40"
-              }`}
-            >
-              {t.label} {t.count}
-            </Link>
-          ))}
-          {activeTab === "quotations" && quoteCount > 0 ? (
-            <p className="ml-auto text-[0.75rem] text-[var(--ink-muted)]">
-              {formatMoneyCompact(quoteTotal, currency)} quoted ·{" "}
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{formatMoneyCompact(acceptedTotal, currency)} accepted</span> ({acceptanceRate}%)
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* ══ DESKTOP: Stage chips + search ══ */}
+      {/* ══ DESKTOP: toolbar (search, Leads/Quotations, primary) + stage tabs ══ */}
       <div className="dc-card hidden lg:block">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <form method="GET" action="/sales" className="relative w-full max-w-sm">
+            {activeTab === "quotations" ? <input type="hidden" name="tab" value="quotations" /> : null}
+            {overdueOnly ? <input type="hidden" name="overdue" value="1" /> : null}
+            {statusFilter ? <input type="hidden" name="status" value={statusFilter} /> : null}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              name="q"
+              defaultValue={searchQ}
+              aria-label={activeTab === "leads" ? "Search leads" : "Search quotations"}
+              placeholder={activeTab === "leads" ? "Search name, phone or organization" : "Search quote # or name"}
+              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
+            />
+          </form>
+          {(activeTab === "leads" ? hasLeadFilters : Boolean(searchQ)) ? (
+            <Link href={href({ status: null, overdue: false, q: "" })} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          ) : null}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {activeTab === "quotations" && quoteCount > 0 ? (
+              <p className="mr-2 text-[0.75rem] text-[var(--ink-muted)]">
+                {formatMoneyCompact(quoteTotal, currency)} quoted · {formatMoneyCompact(acceptedTotal, currency)} accepted ({acceptanceRate}%)
+              </p>
+            ) : null}
+            {tabs.length > 1 ? (
+              <div className="flex items-center rounded-lg bg-[var(--panel-strong)] p-0.5">
+                {tabs.map((t) => (
+                  <Link
+                    key={t.key}
+                    href={href({ tab: t.key, status: null, overdue: false })}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.8125rem] font-semibold transition ${
+                      activeTab === t.key ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {t.label} <span className="text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">{t.count}</span>
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+            {canNewLead ? (
+              <DisclosureTrigger
+                className={buttonClasses("primary", "sm", { className: "rounded-[10px] px-3.5 font-semibold" })}
+                label="+ New Lead"
+                openLabel="Close"
+              />
+            ) : newQuotationUrl ? (
+              <Button href={newQuotationUrl} size="sm" className="rounded-[10px] px-3.5 font-semibold">+ New Quotation</Button>
+            ) : null}
+          </div>
+        </div>
         {activeTab === "leads" ? (
-          <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[var(--line)] px-3 py-2 [scrollbar-width:none]">
-            {statusChips.map(({ key, short, count, url, active }) => (
-              <Link
-                key={key}
-                href={url}
-                className={`inline-flex shrink-0 items-center rounded-full px-3 py-1.5 text-[0.75rem] font-semibold transition-colors ${
-                  active
-                    ? "bg-[var(--accent)] text-black"
-                    : "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40"
-                }`}
-              >
-                {short} {count}
+          <nav aria-label="Filter leads by stage" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
+            {mainStageChips.map((c) => (
+              <Link key={c.key} href={c.url} className={tabClass(c.active)}>
+                {c.key === "all" ? "All" : c.short} {tabCount(c.count, c.active)}
               </Link>
             ))}
-          </div>
-        ) : null}
-        <form className="flex items-center gap-2 p-3">
-          {activeTab === "quotations" ? <input type="hidden" name="tab" value="quotations" /> : null}
-          {overdueOnly ? <input type="hidden" name="overdue" value="1" /> : null}
-          {statusFilter ? <input type="hidden" name="status" value={statusFilter} /> : null}
-          <input
-            name="q"
-            defaultValue={searchQ}
-            aria-label={activeTab === "leads" ? "Search leads" : "Search quotations"}
-            placeholder={activeTab === "leads" ? "Search by name, phone or organization..." : "Search by quote number or name..."}
-            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
-          />
-          <SubmitButton variant="secondary" size="sm">Search</SubmitButton>
-          {(activeTab === "leads" ? hasLeadFilters : Boolean(searchQ)) ? (
-            <Link href={href({ status: null, overdue: false, q: "" })} className="shrink-0 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">Reset</Link>
-          ) : null}
-        </form>
+            {rareStageChips.length > 0 ? (
+              <details className="group relative">
+                <summary className={`${tabClass(Boolean(rareActive))} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+                  {rareActive ? rareActive.short : "More"}
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
+                </summary>
+                <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+                  {rareStageChips.map((c) => (
+                    <Link key={c.key} href={c.url} className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${c.active ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                      {c.short}
+                      <span className="tabular-nums">{c.count}</span>
+                    </Link>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+            {dueChip ? (
+              <>
+                <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
+                <Link href={dueChip.url} className={`${tabClass(dueChip.active)} ${dueChip.active ? "" : "hover:!text-amber-500"}`}>
+                  Follow-up due {dueChip.count > 0 ? <span className="rounded-full bg-amber-500/10 px-1.5 text-[0.6875rem] tabular-nums text-amber-600 dark:text-amber-400">{dueChip.count}</span> : null}
+                </Link>
+              </>
+            ) : null}
+          </nav>
+        ) : (
+          <div className="mt-3 border-b border-[var(--line)]" />
+        )}
       </div>
 
       {/* ── New lead form ── */}
@@ -780,7 +810,7 @@ export default async function SalesPage({
                   cell: (lead) => (
                     <div className="flex items-center gap-3">
                       <Link href={`/sales/leads/${lead.id}`} className="shrink-0">
-                        <div className={`flex h-9 w-9 items-center justify-center rounded-xl font-black ${LEAD_TILE_TONES[lead.status] ?? LEAD_TILE_TONES.STALE}`}>
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--panel-strong)] font-black text-[var(--ink-muted)]">
                           {lead.fullName[0]?.toUpperCase() ?? "?"}
                         </div>
                       </Link>
@@ -932,26 +962,24 @@ export default async function SalesPage({
             }}
             columns={[
               {
-                key: "quote",
-                header: "Quote",
+                key: "recipient",
+                header: "Client / Lead",
                 cell: (q) => (
-                  <div className="min-w-0">
-                    <Link href={`/sales/quotations/${q.id}`} className="mono block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                  <Link href={`/sales/quotations/${q.id}`} className="block min-w-0">
+                    <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                      {q.client ? clientDisplayName(q.client) : q.lead?.fullName ?? "No recipient"}
+                    </span>
+                    <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={q.quoteNumber}>
                       {q.quoteNumber}
-                    </Link>
-                    <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatEATDate(q.createdAt)}</p>
-                  </div>
+                    </span>
+                  </Link>
                 ),
               },
               {
-                key: "recipient",
-                header: "Client / Lead",
-                cell: (q) =>
-                  q.client
-                    ? <Link href={`/clients/${q.client.id}`} className="font-medium text-[var(--ink)] hover:underline">{clientDisplayName(q.client)}</Link>
-                    : q.lead
-                      ? <Link href={`/sales/leads/${q.lead.id}`} className="font-medium text-[var(--ink)] hover:underline">{q.lead.fullName}</Link>
-                      : <span className="opacity-30">—</span>,
+                key: "date",
+                header: "Date",
+                className: "whitespace-nowrap text-[var(--ink-muted)]",
+                cell: (q) => formatEATDate(q.createdAt),
               },
               {
                 key: "total",

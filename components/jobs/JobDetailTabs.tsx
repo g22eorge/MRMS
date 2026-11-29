@@ -2,6 +2,7 @@
 
 import type { Role } from "@prisma/client";
 import Link from "next/link";
+import { formatMoney } from "@/lib/currency";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -1422,11 +1423,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           <div className="dc-card p-4">
             <p className="mb-3 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Money</p>
             <div className="space-y-2">
-              <div className="flex items-center justify-between"><span className="text-[0.71875rem] text-[var(--ink-muted)]">Client bill</span><span className="text-[0.78125rem] font-bold tabular-nums text-[var(--accent-fg)]">{formatBillAmount(clientBillValue)}</span></div>
-              <div className="flex items-center justify-between"><span className="text-[0.71875rem] text-[var(--ink-muted)]">Paid</span><span className="text-[0.78125rem] font-bold tabular-nums text-emerald-600">{formatBillAmount(totalClientPaid)}</span></div>
-              <div className="flex items-center justify-between"><span className="text-[0.71875rem] text-[var(--ink-muted)]">Balance due</span><span className={`text-[0.78125rem] font-bold tabular-nums ${clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600"}`}>{formatBillAmount(clientBalanceDue)}</span></div>
+              {/* With the currency, in ink; colour only when money is owed. */}
+              <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Client bill</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(clientBillValue, orgBaseCurrency)}</span></div>
+              <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Paid</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(totalClientPaid, orgBaseCurrency)}</span></div>
+              <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Balance due</span><span className={`text-[0.8125rem] font-bold tabular-nums ${clientBalanceDue > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>{formatMoney(clientBalanceDue, orgBaseCurrency)}</span></div>
             </div>
-            <button type="button" onClick={() => setSegment("money")} className="mt-3 w-full rounded-lg bg-[var(--panel-strong)] py-2 text-[0.71875rem] font-semibold text-[var(--accent-fg)]">View money →</button>
+            <button type="button" onClick={() => setSegment("money")} className="mt-3 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">View money →</button>
           </div>
         ) : null}
 
@@ -1477,7 +1479,9 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       <div className="order-1 min-w-0 space-y-3 lg:order-2">
 
       {/* ── Segment nav — Work · Money · History ── */}
-      <div className="sticky top-0 z-20 -mx-4 flex gap-2 overflow-x-auto bg-[var(--bg)]/95 px-4 py-2 backdrop-blur-sm [scrollbar-width:none] lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0">
+      {/* Underline tabs, as on the job list; Move account sits at the far end
+          instead of floating on its own line under them. */}
+      <div className="sticky top-0 z-20 -mx-4 flex items-center gap-1 overflow-x-auto border-b border-[var(--line)] bg-[var(--bg)]/95 px-4 backdrop-blur-sm [scrollbar-width:none] lg:static lg:mx-0 lg:bg-transparent lg:px-0">
         {([
           { key: "work", label: "Work" },
           { key: "money", label: "Money" },
@@ -1488,10 +1492,10 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             type="button"
             key={s.key}
             onClick={() => setSegment(s.key)}
-            className={`shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`relative shrink-0 px-3 py-2.5 text-[0.875rem] font-medium transition-colors ${
               segment === s.key
-                ? "bg-[var(--accent)] text-[#1c1600]"
-                : "bg-[var(--panel)] text-[var(--ink-muted)] shadow-sm hover:text-[var(--ink)]"
+                ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
             {s.label}
@@ -1502,6 +1506,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             ) : null}
           </button>
         ))}
+        {moveSlot ? <div className="ml-auto shrink-0 py-1.5 pl-2">{moveSlot}</div> : null}
       </div>
 
       {/* Assessment report — folded in as its own tab instead of stacked below the page. */}
@@ -1512,7 +1517,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       {/* Reassign the job to another client account — an admin action, surfaced as
           a top-of-page action (rendered once, all breakpoints) rather than buried
           in the History tab. */}
-      {moveSlot ? <div className="flex justify-end">{moveSlot}</div> : null}
+
 
       {/* Client portal thread — grouped under History rather than floating at the
           bottom of the page. */}

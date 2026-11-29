@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { enumLabel } from "@/lib/labels";
 import { redirect } from "next/navigation";
 
+import type { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
+import { icontains } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { requireOrgSession } from "@/lib/org-context";
 import { clientDisplayName } from "@/lib/client-name";
@@ -48,7 +52,7 @@ function ageDays(from: Date) {
 export default async function WarrantyClaimsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; page?: string; size?: string; cost?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string; size?: string; cost?: string; q?: string }>;
 }) {
   const { user, orgId } = await requireOrgSession();
 
@@ -60,7 +64,23 @@ export default async function WarrantyClaimsPage({
   const page = parsePage(filters.page);
   const pageSize = parsePageSize(filters.size);
 
-  const where = { orgId, ...(tab.status ? { status: tab.status } : {}) };
+  const q = (filters.q ?? "").trim();
+  const where: Prisma.WarrantyClaimWhereInput = {
+    orgId,
+    ...(tab.status ? { status: tab.status } : {}),
+    ...(q
+      ? {
+          OR: [
+            { reason: icontains(q) },
+            { originalJob: { is: { jobNumber: icontains(q) } } },
+            { originalJob: { is: { brand: icontains(q) } } },
+            { originalJob: { is: { model: icontains(q) } } },
+            { originalJob: { is: { client: { is: { fullName: icontains(q) } } } } },
+            { originalJob: { is: { client: { is: { organization: icontains(q) } } } } },
+          ],
+        }
+      : {}),
+  };
 
   const costPeriod: WarrantyCostPeriod =
     filters.cost && filters.cost in WARRANTY_COST_PERIODS
@@ -100,19 +120,26 @@ export default async function WarrantyClaimsPage({
 
   const view = paginationView(page, total, pageSize);
   const hrefForFilters = { tab: tab.key,
+    q,
+    cost: filters.cost ?? "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+  };
+  // Tab and period links keep whatever else the reader has chosen.
+  const linkWith = (next: { tab?: string; cost?: string }) => {
+    const params = new URLSearchParams();
+    params.set("tab", next.tab ?? tab.key);
+    const c = next.cost ?? filters.cost;
+    if (c) params.set("cost", c);
+    if (q) params.set("q", q);
+    if (pageSize !== PAGE_SIZE) params.set("size", String(pageSize));
+    return `/warranty?${params.toString()}`;
   };
   const hrefFor = pageHrefBuilder("/warranty", hrefForFilters);
   const hrefForSize = sizeHrefBuilder("/warranty", hrefForFilters);
 
   return (
-    <ListPageLayout
-      header={{
-        title: "Warranty claims",
-        description: "Repairs customers have brought back, and how each was settled.",
-      }}
-    >
-      <section aria-label="Cost of honouring claims" className="mb-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3.5">
+    <ListPageLayout>
+      <section aria-label="Cost of honouring claims" className="dc-card p-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
             Cost of honouring claims
@@ -121,10 +148,10 @@ export default async function WarrantyClaimsPage({
             {(Object.keys(WARRANTY_COST_PERIODS) as WarrantyCostPeriod[]).map((k) => (
               <Link
                 key={k}
-                href={`/warranty?tab=${tab.key}&cost=${k}`}
+                href={linkWith({ cost: k })}
                 className={`rounded px-2 py-1 text-[0.6875rem] font-semibold transition ${
                   k === costPeriod
-                    ? "bg-[var(--accent)] text-black"
+                    ? "bg-[var(--panel-strong)] text-[var(--ink)]"
                     : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 }`}
               >
@@ -168,30 +195,56 @@ export default async function WarrantyClaimsPage({
         )}
       </section>
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        {STATUS_TABS.map((t) => {
-          const n = countFor(t.status);
-          const active = t.key === tab.key;
-          return (
-            <Link
-              key={t.key}
-              href={`/warranty?tab=${t.key}`}
-              className={`inline-flex h-11 shrink-0 items-center justify-center rounded-full px-3.5 text-[0.75rem] font-bold transition ${
-                active
-                  ? "bg-[var(--accent)] text-black"
-                  : "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"
-              }`}
-            >
-              {t.label}{n > 0 && !active ? ` ${n}` : ""}
-            </Link>
-          );
-        })}
+      {/* Toolbar: search, then underline status tabs. Claims are raised from a repair, so there is no New button here. */}
+      <div className="dc-card">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <form method="GET" action="/warranty" className="relative w-full max-w-sm">
+            <input type="hidden" name="tab" value={tab.key} />
+            {filters.cost ? <input type="hidden" name="cost" value={filters.cost} /> : null}
+            {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={String(pageSize)} /> : null}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              name="q"
+              defaultValue={q}
+              aria-label="Search claims"
+              placeholder="Search client, device or job #"
+              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
+            />
+          </form>
+          {q ? (
+            <Link href={`/warranty?tab=${tab.key}${filters.cost ? `&cost=${filters.cost}` : ""}`} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          ) : null}
+        </div>
+        <nav aria-label="Filter claims" className="mt-2 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2 [scrollbar-width:none]">
+          {STATUS_TABS.map((t) => {
+            const n = countFor(t.status);
+            const active = t.key === tab.key;
+            return (
+              <Link
+                key={t.key}
+                href={linkWith({ tab: t.key })}
+                className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+                  active
+                    ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {t.label}
+                {n > 0 ? (
+                  <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
       {claims.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--line)] px-4 py-10 text-center">
           <p className="text-sm font-medium text-[var(--ink)]">
-            {tab.status === "OPEN" ? "No open warranty claims." : "Nothing here yet."}
+            {q ? "No claims match that search." : tab.status === "OPEN" ? "No open warranty claims." : "Nothing here yet."}
           </p>
           <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
             Raise a claim from the repair&apos;s Assessment tab.
@@ -206,35 +259,30 @@ export default async function WarrantyClaimsPage({
             const age = ageDays(claim.openedAt);
             return (
               <li key={claim.id} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase ${chipClass(claim.status)}`}>
-                    {claim.status}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[0.875rem] font-semibold text-[var(--ink)]">
+                      {job?.client ? clientDisplayName(job.client, "No client") : "No client"}
+                      {device ? <span className="font-normal text-[var(--ink-muted)]"> · {device}</span> : null}
+                    </p>
+                    <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                      {job ? (
+                        <Link href={`/jobs/${job.id}`} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                      ) : null}
+                      {job ? " · " : ""}opened {fmt(claim.openedAt)}
+                      {claim.closedAt ? ` · closed ${fmt(claim.closedAt)}` : ""}
+                      {claim.status === "OPEN" && age > 0 ? (
+                        <span className={`tabular-nums ${age >= 7 ? "font-semibold text-red-600 dark:text-red-400" : ""}`}> · {age}d open</span>
+                      ) : null}
+                      {lapsed ? <span className="text-amber-700 dark:text-amber-400"> · raised after cover ended</span> : null}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[0.75rem] font-medium ${chipClass(claim.status)}`}>
+                    {enumLabel(claim.status)}
                   </span>
-                  {job ? (
-                    <Link href={`/jobs/${job.id}`} className="text-[0.8125rem] font-bold text-[var(--accent)] underline">
-                      {job.jobNumber}
-                    </Link>
-                  ) : null}
-                  {device ? <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">{device}</span> : null}
-                  {claim.status === "OPEN" && age > 0 ? (
-                    <span className={`text-[0.75rem] font-bold tabular-nums ${age >= 7 ? "text-red-500" : "text-[var(--ink-muted)]"}`}>
-                      {age}d open
-                    </span>
-                  ) : null}
-                  {lapsed ? (
-                    <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
-                      raised after cover ended
-                    </span>
-                  ) : null}
                 </div>
 
                 <p className="mt-1.5 text-[0.8125rem] text-[var(--ink)]">{claim.reason}</p>
-
-                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                  {job?.client ? clientDisplayName(job.client, "No client") : "No client"}
-                  {" · opened "}{fmt(claim.openedAt)}
-                  {claim.closedAt ? ` · closed ${fmt(claim.closedAt)}` : ""}
-                </p>
 
                 {claim.resolution ? (
                   <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">

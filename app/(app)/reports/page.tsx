@@ -237,6 +237,10 @@ export default async function ReportsPage({
   const currency = org.baseCurrency;
   const selectedMonthString =
     period === "year" ? String(selectedYear) : monthLabel(selectedMonth.year, selectedMonth.month);
+  // "November 2026" for people; selectedMonthString stays "2026-11" for URLs.
+  const periodLabel = period === "year"
+    ? String(selectedYear)
+    : new Date(selectedMonth.year, selectedMonth.month - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const trendNow = new Date();
 
   // Rolling window for the all-jobs analyses (avg turnaround, common faults) so
@@ -884,7 +888,7 @@ export default async function ReportsPage({
       {/* ── HEADER (desktop) ─────────────────────────────────────────────────── */}
       <div className="hidden lg:block">
         <PageHeader
-          description={period === "year" ? `${selectedYear} Annual` : selectedMonthString}
+          description={period === "year" ? `${selectedYear}, full year` : periodLabel}
           actions={
             <>
               {/* Period toggle */}
@@ -940,7 +944,7 @@ export default async function ReportsPage({
       <section className="dc-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
           <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-            Executive Overview &middot; {period === "year" ? String(selectedYear) : selectedMonthString}
+            Executive Overview &middot; {periodLabel}
           </p>
           {teamTargetPct !== null && (
             <ToneNote tone={rateTone(teamTargetPct, 100, 80)}>
@@ -1150,7 +1154,7 @@ export default async function ReportsPage({
                     },
                     {
                       key: "period",
-                      header: period === "year" ? String(selectedYear) : selectedMonthString,
+                      header: periodLabel,
                       align: "right",
                       className: "w-32 whitespace-nowrap tabular-nums",
                       cell: (row) => amountCell(row, row.period),

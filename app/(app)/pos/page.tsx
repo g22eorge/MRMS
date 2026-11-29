@@ -21,12 +21,12 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
+import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { saleCustomerName } from "@/lib/client-name";
@@ -85,6 +85,8 @@ export default async function PosPage({
           { saleNumber: icontains(q) },
           { name: icontains(q) },
           { notes: icontains(q) },
+          { client: { fullName: icontains(q) } },
+          { client: { organization: icontains(q) } },
         ],
       }
     : {};
@@ -228,6 +230,7 @@ export default async function PosPage({
     invoicedAt: Date | null;
     createdAt: Date;
     createdBy: { id: string; name: string } | null;
+    client: { fullName: string; organization: string | null } | null;
     _count: { payments: number; creditNotes: number; refunds: number };
   }> = [];
   const salesWhere = { ...segmentFilter(segment), ...searchFilter };
@@ -251,6 +254,7 @@ export default async function PosPage({
       invoicedAt: true,
       createdAt: true,
       createdBy: { select: { id: true, name: true } },
+      client: { select: { fullName: true, organization: true } },
       _count: { select: { payments: true, creditNotes: true, refunds: true } },
     },
   });
@@ -291,31 +295,51 @@ export default async function PosPage({
     { seg: "open" as Segment, short: "Open", long: `${segCountOpen} open`, count: segCountOpen },
   ];
 
-  // Named so the same actions render in the desktop table AND the mobile card.
+  // One quiet menu per row, used by the desktop table and the phone card.
   const renderSaleActions = (s: (typeof sales)[number]) => (
-    <>
-      <Link href={`/pos/${s.id}`} title="Open sale"
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-      </Link>
-      <a href={`/api/sales/${s.id}/receipt`} target="_blank" rel="noreferrer" title="Receipt PDF"
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-sky-400/40 hover:text-sky-600">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-      </a>
-      {canDelete(s) ? (
-        <form action={deleteSaleAction} className="inline">
-          <input type="hidden" name="saleId" value={s.id} />
-          <ConfirmSubmitButton
-            message="Delete this open POS sale? Stock will be restored."
-            title="Delete sale"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-400/20 text-[var(--ink-muted)]/40 transition hover:border-red-400/40 hover:text-red-500"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
-          </ConfirmSubmitButton>
-        </form>
-      ) : null}
-    </>
+    <RowActionsMenu label={`Actions for ${s.saleNumber}`} size="compact">
+      <div className="py-1 text-left">
+        <MenuActionLink href={`/pos/${s.id}`} icon="open">Open sale</MenuActionLink>
+        <MenuActionLink href={`/api/sales/${s.id}/receipt`} external icon="receipt" tone="accent">Receipt PDF</MenuActionLink>
+        {canDelete(s) ? (
+          <form action={deleteSaleAction} className="border-t border-[var(--line)] px-3 py-2">
+            <input type="hidden" name="saleId" value={s.id} />
+            <ConfirmSubmitButton
+              message="Delete this open POS sale? Stock will be restored."
+              title="Delete sale"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg>
+              Delete sale
+            </ConfirmSubmitButton>
+          </form>
+        ) : null}
+      </div>
+    </RowActionsMenu>
   );
+
+  const sortOptions = [
+    { value: "newest", label: "Newest first" },
+    { value: "oldest", label: "Oldest first" },
+    { value: "highest", label: "Highest first" },
+  ] as const;
+  function sortHref(next: string) {
+    const params = new URLSearchParams();
+    if (segment !== "all") params.set("period", segment);
+    if (q) params.set("q", q);
+    if (next !== "newest") params.set("sort", next);
+    const query = params.toString();
+    return query ? `/pos?${query}` : "/pos";
+  }
+  const tabClass = (active: boolean) =>
+    `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+      active
+        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+    }`;
+  const tabCount = (n: number, active: boolean) =>
+    n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
+  const tabLabel: Record<Segment, string> = { all: "All", today: "Today", month: "This month", open: "Open" };
 
   return (
     <ListPageLayout
@@ -390,14 +414,6 @@ export default async function PosPage({
               </div>
             </form>
           </div>
-
-          {/* ══ DESKTOP HEADER ══ */}
-          <div className="hidden lg:block">
-            <PageHeader
-              title="Sales"
-              description="Walk-in and retail transactions"
-            />
-          </div>
         </>
       }
     >
@@ -410,7 +426,6 @@ export default async function PosPage({
             label: "Today's sales",
             value: formatMoneyCompact(kpiTodayTotal, currency),
             sub: "click to filter",
-            tone: "good",
             muted: kpiTodayTotal === 0,
             active: segment === "today",
             href: segmentHref("today"),
@@ -420,7 +435,6 @@ export default async function PosPage({
             label: "This month",
             value: formatMoneyCompact(kpiMonthTotal, currency),
             sub: "click to filter",
-            tone: "accent",
             muted: kpiMonthTotal === 0,
             active: segment === "month",
             href: segmentHref("month"),
@@ -442,49 +456,53 @@ export default async function PosPage({
         ]}
       />
 
-      {/* ══ DESKTOP: Stat chips + New Sale ══ */}
-      <div className="dc-card hidden flex-wrap items-center gap-2 px-4 py-3 lg:flex">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {segmentChips.map(({ seg, long }) => (
-            <Link
-              key={seg}
-              href={segmentHref(seg)}
-              className={`rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors ${
-                segment === seg
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-black"
-                  : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40"
-              }`}
-            >
-              {long}
+      {/* ══ DESKTOP: toolbar (search, sort under More, New Sale) + period tabs ══ */}
+      <div className="dc-card hidden lg:block">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <form method="GET" action="/pos" className="relative w-full max-w-sm">
+            {segment !== "all" ? <input type="hidden" name="period" value={segment} /> : null}
+            {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              name="q"
+              defaultValue={q}
+              aria-label="Search sales"
+              placeholder="Search sale #, customer or note"
+              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
+            />
+          </form>
+          {hasSaleFilters ? (
+            <Link href="/pos" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          ) : null}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <form action={createSaleAction}>
+              <SubmitButton size="sm" pendingLabel="Creating…" className="rounded-[10px] px-3.5 font-semibold">+ New Sale</SubmitButton>
+            </form>
+          </div>
+        </div>
+        <nav aria-label="Filter sales" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
+          {segmentChips.map(({ seg, count }) => (
+            <Link key={seg} href={segmentHref(seg)} className={tabClass(segment === seg)}>
+              {tabLabel[seg]} {tabCount(count, segment === seg)}
             </Link>
           ))}
-        </div>
-        <form action={createSaleAction} className="shrink-0">
-          <SubmitButton size="sm" pendingLabel="Creating…" className="px-4 font-bold">+ New Sale</SubmitButton>
-        </form>
-      </div>
-
-      {/* ══ DESKTOP: Filter panel ══ */}
-      <div className="dc-card hidden lg:block">
-        <form className="flex items-center gap-2 p-3">
-          {segment !== "all" ? <input type="hidden" name="period" value={segment} /> : null}
-          <input
-            name="q"
-            defaultValue={q}
-            aria-label="Search sales"
-            placeholder="Search by sale number, name, client or note..."
-            className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
-          />
-          <select name="sort" defaultValue={sort} aria-label="Sort sales" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-sm text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-            <option value="highest">Highest first</option>
-          </select>
-          <SubmitButton variant="secondary" size="sm">Search</SubmitButton>
-          {hasSaleFilters ? (
-            <Link href="/pos" className="shrink-0 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">Reset</Link>
-          ) : null}
-        </form>
+          <details className="group relative">
+            <summary className={`${tabClass(sort !== "newest")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+              {sort !== "newest" ? sortOptions.find((o) => o.value === sort)?.label : "More"}
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
+            </summary>
+            <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+              <p className="px-3 pb-1 pt-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Sort</p>
+              {sortOptions.map((o) => (
+                <Link key={o.value} href={sortHref(o.value)} className={`flex items-center rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${sort === o.value ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                  {o.label}
+                </Link>
+              ))}
+            </div>
+          </details>
+        </nav>
       </div>
 
       {/* ── Sales table / cards ── */}
@@ -536,24 +554,32 @@ export default async function PosPage({
                       <StatusBadge tone={saleStatusTone(s.status)}>{s.status}</StatusBadge>
                     )}
                   </div>
+                  {/* Actions stay reachable on a phone, behind one quiet menu. */}
+                  <div className="shrink-0">{renderSaleActions(s)}</div>
                   </div>
-                  {/* Actions reachable on mobile (were desktop-table-only). */}
-                  <div className="mt-2 flex items-center gap-1.5">{renderSaleActions(s)}</div>
                 </div>
               );
             }}
             columns={[
               {
-                key: "sale",
-                header: "Sale",
+                key: "customer",
+                header: "Customer",
                 cell: (s) => (
-                  <div className="min-w-0">
-                    <Link href={`/pos/${s.id}`} className="mono block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                  <Link href={`/pos/${s.id}`} className="block min-w-0">
+                    <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                      {saleCustomerName(s)}
+                    </span>
+                    <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={s.saleNumber}>
                       {s.saleNumber}
-                    </Link>
-                    <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatEATDate(s.createdAt)}</p>
-                  </div>
+                    </span>
+                  </Link>
                 ),
+              },
+              {
+                key: "date",
+                header: "Date",
+                className: "whitespace-nowrap text-[var(--ink-muted)]",
+                cell: (s) => formatEATDate(s.createdAt),
               },
               {
                 key: "createdBy",
@@ -578,7 +604,7 @@ export default async function PosPage({
                   if (s.status === "VOID") return <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
                   return balance > 0
                     ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)}</span>
-                    : <span className="font-semibold text-emerald-600 dark:text-emerald-400">Cleared</span>;
+                    : <span className="text-[var(--ink-muted)]">Cleared</span>;
                 },
               },
               { key: "status", header: "Status", cell: (s) => <StatusBadge tone={saleStatusTone(s.status)}>{s.status}</StatusBadge> },

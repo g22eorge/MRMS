@@ -26,7 +26,9 @@ import { RowCheckbox } from "./RowCheckbox";
 import { QuotationCreateDialog, QuotationCreateProvider, QuotationNewButton } from "./QuotationCreateDialog";
 import { DataTable, TablePagination, type DataTableColumn } from "@/components/ui/DataTable";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
+import { enumLabel } from "@/lib/labels";
+import { DocListToolbar } from "../invoices/DocListToolbar";
 import { QuoteFollowUpButton, QuoteFollowUpBulkButton, ExpireStaleDraftsButton } from "@/components/documents/QuotationFollowUpForms";
 import { DEFAULT_DRAFT_STALE_DAYS } from "@/lib/commercial/quote-followups";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -36,7 +38,6 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { clientDisplayName } from "@/lib/client-name";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 const QUOTATION_STATUS_TONES: Record<string, BadgeTone> = {
@@ -109,6 +110,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const statusCount = (s: string) => byStatus[s]?._count?._all ?? 0;
   const statusValue = (s: string) => byStatus[s]?._sum?.totalAmount ?? 0;
   const openQuoteValue = statusValue("DRAFT") + statusValue("SENT");
+  const allStatusesCount = statusGroups.reduce((sum, g) => sum + g._count._all, 0);
 
   // Restored with the follow-up controls below. The bulk button needs the count
   // of quotes awaiting a reply, which statusCount already has; the expiry
@@ -127,7 +129,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       quoteNumber: q.quoteNumber,
       client: clientName,
       status: q.status,
-      statusBadge: <StatusBadge tone={toneFor(QUOTATION_STATUS_TONES, q.status)}>{q.status === "DRAFT" ? "Draft" : q.status === "SENT" ? "Pending" : q.status === "ACCEPTED" ? "Accepted" : q.status === "REJECTED" ? "Rejected" : q.status}</StatusBadge>,
+      statusLabel: q.status === "SENT" ? "Pending" : enumLabel(q.status),
+      statusBadge: <StatusBadge tone={toneFor(QUOTATION_STATUS_TONES, q.status)}>{q.status === "SENT" ? "Pending" : enumLabel(q.status)}</StatusBadge>,
       amount: formatMoney(q.totalAmount, currency),
       validUntil: q.validUntil ? formatEATDate(q.validUntil) : "—",
       created: q.createdAt ? formatEATDate(q.createdAt) : "—",
@@ -216,52 +219,49 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     <QuotationPreviewProvider>
       <QuotationCreateProvider>
       <section className="space-y-4">
-        <PageHeader
-          actions={
-canCreate && <QuotationNewButton className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-bold" />
-          }
-          kpis={[
-            { label: "Quotations", value: totalItems, sub: "all statuses" },
+        <StatCards
+          cards={[
+            // Summed over every status (search only), as the label says.
+            { label: "Quotations", value: allStatusesCount, sub: "all statuses" },
             { label: "Open Value", value: formatMoney(openQuoteValue, orgCurrency), sub: "draft + pending", tone: "accent" },
             { label: "Pending", value: statusCount("SENT"), sub: "awaiting reply", tone: statusCount("SENT") > 0 ? "warn" : "neutral" },
             { label: "Accepted", value: statusCount("ACCEPTED"), sub: "won", tone: "good" },
           ]}
         />
 
-        {/* Search + Status toolbar — mirrors invoice */}
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-          <form method="GET" action="/documents/quotations" className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { key: "all", label: "All" },
-                { key: "DRAFT", label: "Draft" },
-                { key: "SENT", label: "Pending" },
-                { key: "ACCEPTED", label: "Accepted" },
-                { key: "REJECTED", label: "Rejected" },
-              ].map((s) => (
-                <SubmitButton bare key={s.key}
-
- name="status"
- value={s.key}
- className={`rounded-full px-3 py-1 text-[0.8125rem] font-semibold transition ${
- statusFilter === s.key
- ? "bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/40"
- : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
- }`}>
-                  {s.label}
-                </SubmitButton>
-              ))}
-            </div>
-            <label className="sr-only" htmlFor="qt-search">Search quotations</label>
-            <input
-              id="qt-search"
-              name="q"
-              defaultValue={q}
-              placeholder="#, customer, amount…"
-              className="ml-auto h-8 w-56 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
+        {(() => {
+          const size = pageSize !== PAGE_SIZE ? String(pageSize) : "";
+          const href = (status: string, query: string) => {
+            const p = new URLSearchParams();
+            if (status !== "ALL") p.set("status", status);
+            if (query) p.set("q", query);
+            if (size) p.set("size", size);
+            const qs = p.toString();
+            return qs ? `/documents/quotations?${qs}` : "/documents/quotations";
+          };
+          const TABS = [
+            { key: "ALL", label: "All", count: allStatusesCount },
+            { key: "DRAFT", label: "Draft", count: statusCount("DRAFT") },
+            { key: "SENT", label: "Pending", count: statusCount("SENT") },
+            { key: "ACCEPTED", label: "Accepted", count: statusCount("ACCEPTED") },
+            { key: "REJECTED", label: "Rejected", count: statusCount("REJECTED") },
+            { key: "EXPIRED", label: "Expired", count: statusCount("EXPIRED") },
+          ];
+          return (
+            <DocListToolbar
+              action="/documents/quotations"
+              q={q}
+              hidden={{ status: statusFilter !== "ALL" ? statusFilter : "", size }}
+              clearHref={href(statusFilter, "")}
+              label="Search quotations"
+              placeholder="Search quote #, customer or job #"
+              phonePlaceholder="Search quotations"
+              tabs={TABS.map((t) => ({ ...t, href: href(t.key, q), active: statusFilter === t.key }))}
+              primary={canCreate ? <QuotationNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}
+              phonePrimary={canCreate ? <QuotationNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}
             />
-</form>
-          </div>
+          );
+        })()}
 
       {/* Restored. "Quote follow-up nudges + draft expiry policy" shipped whole
           — engine, server actions, tests, documentation — and then a cleanup
@@ -292,12 +292,15 @@ canCreate && <QuotationNewButton className="btn-premium rounded-lg px-4 py-2 tex
       type QuotationRow = (typeof rows)[number];
       const columns: DataTableColumn<QuotationRow>[] = [
         { key: "select", header: "", className: "w-8", cell: (row: QuotationRow) => <RowCheckbox quotationId={row.id} /> },
-        { key: "quoteNumber", header: "Quote #", className: "w-[150px]", cell: (row: QuotationRow) => (
-          <Link href={`/documents/quotations/${row.id}`} className="mono font-semibold text-[var(--accent)] hover:underline truncate whitespace-nowrap">{row.quoteNumber}</Link>
+        // Customer first and bold; the quote number quiet under it.
+        { key: "client", header: "Customer", className: "min-w-[220px]", cell: (row: QuotationRow) => (
+          <Link href={`/documents/quotations/${row.id}`} className="group/link block min-w-0">
+            <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
+            <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.quoteNumber}</span>
+          </Link>
         )},
-        { key: "client", header: "Client", className: "min-w-[200px]", cell: (row: QuotationRow) => <span className="font-medium text-[var(--ink)] truncate">{row.client}</span> },
         { key: "status", header: "Status", className: "w-[100px]", cell: (row: QuotationRow) => row.statusBadge },
-        { key: "amount", header: "Amount", align: "right", className: "w-[100px]", cell: (row: QuotationRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}</span> },
+        { key: "amount", header: "Amount", align: "right", className: "w-[120px]", cell: (row: QuotationRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}</span> },
         { key: "validUntil", header: "Valid Until", className: "w-[130px]", cell: (row: QuotationRow) => <span className="whitespace-nowrap">{row.validUntil}</span> },
         { key: "created", header: "Created", className: "w-[130px]", cell: (row: QuotationRow) => <span className="whitespace-nowrap">{row.created}</span> },
       ];
@@ -352,24 +355,28 @@ canCreate && <QuotationNewButton className="btn-premium rounded-lg px-4 py-2 tex
           empty="No quotations found."
           columns={columns}
           actions={actions}
+          // Phone row: customer and amount, then number, status and date.
+          // No checkbox: bulk work is a desktop task.
           renderMobileCard={(row: QuotationRow) => (
-            <div className="px-4 py-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <RowCheckbox quotationId={row.id} />
-                  <Link href={`/documents/quotations/${row.id}`} className="mono truncate text-xs font-semibold text-[var(--accent)] hover:underline">{row.quoteNumber}</Link>
-                  {row.statusBadge}
+            <div className="relative">
+              <Link href={`/documents/quotations/${row.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
+                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}</p>
                 </div>
-                {actions(row)}
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem]">
-                <span className="font-medium text-[var(--ink)]">{row.client}</span>
-                <span className="font-bold tabular-nums text-[var(--ink)]">{row.amount}</span>
-              </div>
-              <div className="mt-0.5 flex flex-wrap gap-x-3 text-[0.75rem] text-[var(--ink-muted)]">
-                <span>Created {row.created}</span>
-                {row.validUntil !== "—" ? <span>Valid until {row.validUntil}</span> : null}
-              </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
+                  <p className="truncate text-[var(--ink-muted)]">
+                    {row.quoteNumber} · {row.validUntil !== "—" ? `valid until ${row.validUntil}` : row.created}
+                  </p>
+                  <p className={`shrink-0 font-semibold ${
+                    row.status === "ACCEPTED" ? "text-emerald-400"
+                      : row.status === "REJECTED" ? "text-red-400"
+                      : row.status === "SENT" ? "text-amber-400"
+                      : "text-[var(--ink-muted)]"
+                  }`}>{row.statusLabel}</p>
+                </div>
+              </Link>
+              <div className="absolute right-2 top-1/2 -translate-y-1/2">{actions(row)}</div>
             </div>
           )}
         />

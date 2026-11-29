@@ -19,8 +19,6 @@ import {
   loadOpenExpenseTotals,
   loadOverdueInvoiceTotals,
 } from "@/lib/finance/reconciliation";
-import { Button } from "@/components/ui/Button";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCards } from "@/components/ui/StatCards";
 import { CashFlowChart } from "@/components/finance/CashFlowChart";
 
@@ -220,12 +218,26 @@ export default async function FinancePage({
         </div>
       </div>
 
-      {/* ══ DESKTOP HEADER ══ */}
-      <div className="hidden lg:block">
-        <PageHeader
-          description={`Cash position for ${now.toLocaleDateString("en-UG", { month: "long", year: "numeric" })}`}
-          actions={<Button href="/finance/reports/pl" variant="secondary" size="sm">P&amp;L →</Button>}
-        />
+      {/* ══ DESKTOP HEADER: period on the left, related pages as one quiet line ══ */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <p className="hidden text-[0.8125rem] text-[var(--ink-muted)] lg:block">
+          Cash position for {now.toLocaleDateString("en-UG", { month: "long", year: "numeric" })}
+        </p>
+        <nav aria-label="Finance pages" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-[var(--ink-muted)]">
+          {([
+            { label: "Collections", href: "/payout-followups" },
+            { label: "Payables", href: "/payables" },
+            { label: "Expenses", href: "/finance/expenses" },
+            { label: "Invoices", href: "/documents/invoices" },
+            { label: "P&L", href: "/finance/reports/pl" },
+            { label: "Balance sheet", href: "/finance/reports/balance-sheet" },
+            { label: "Journal", href: "/finance/journal" },
+          ] as const).map(({ label, href }) => (
+            <Link key={href} href={href} className="whitespace-nowrap font-medium underline-offset-2 transition hover:text-[var(--ink)] hover:underline">
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
 
       {/* ══ DESKTOP: KPI cards ══ */}
@@ -237,7 +249,6 @@ export default async function FinancePage({
             label: "Money in this month",
             value: formatMoney(revTotal, currency),
             sub: revPctStr ?? "collections received",
-            tone: "good",
             muted: revTotal === 0,
           },
           {
@@ -245,7 +256,6 @@ export default async function FinancePage({
             label: "Money out this month",
             value: formatMoney(expTotal, currency),
             sub: `${formatMoneyCompact(payoutsThisMonth, currency)} tech payouts`,
-            tone: "crit",
             muted: expTotal === 0,
           },
           {
@@ -253,24 +263,21 @@ export default async function FinancePage({
             label: "Net this month",
             value: formatMoney(netMtd, currency),
             sub: netMtd >= 0 ? "positive cash flow" : "cash flow negative",
-            tone: netMtd >= 0 ? "good" : "crit",
             muted: netMtd === 0,
           },
           {
             key: "receivables",
-            label: "Accounts Receivable",
+            label: "Accounts receivable",
             value: formatMoney(receivables.total, currency),
             sub: `${receivables.invoiceCount + receivables.saleCount} open invoices`,
-            tone: "warn",
             muted: receivables.total === 0,
             href: "/documents/invoices",
           },
           {
             key: "payables",
-            label: "Accounts Payable",
+            label: "Accounts payable",
             value: formatMoney(payablesBase, currency),
             sub: "bills + open expenses + tech",
-            tone: payablesBase > 0 ? "warn" : undefined,
             muted: payablesBase === 0,
             href: "/payables",
           },
@@ -279,13 +286,13 @@ export default async function FinancePage({
 
       {/* ── Needs action ── */}
       {attentionItems.length > 0 ? (
-        <section aria-label="Needs action" className="overflow-hidden rounded-xl border border-amber-500/25 bg-amber-500/[0.06]">
-          <p className="px-4 pt-2.5 text-[0.6875rem] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+        <section aria-label="Needs action" className="dc-card overflow-hidden">
+          <p className="px-4 pt-2.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
             Needs action
           </p>
-          <div className="mt-1 divide-y divide-amber-500/15">
+          <div className="mt-1 divide-y divide-[var(--line)]">
             {attentionItems.map((item) => (
-              <Link key={item.label} href={item.href} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition active:bg-amber-500/10 hover:bg-amber-500/5">
+              <Link key={item.label} href={item.href} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-[var(--panel-strong)]">
                 <span className={`mt-0 h-1.5 w-1.5 shrink-0 rounded-full ${item.tone === "red" ? "bg-red-500" : "bg-amber-500"}`} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.label}</span>
@@ -297,27 +304,8 @@ export default async function FinancePage({
           </div>
         </section>
       ) : (
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3">
-          <p className="text-[0.8125rem] font-semibold text-emerald-700 dark:text-emerald-400">All clear — nothing overdue or owed.</p>
-        </div>
+        <p className="text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">All clear: nothing overdue or owed.</p>
       )}
-
-      {/* ── Go to ── */}
-      <div className="flex flex-wrap gap-2">
-        {([
-          { label: "Collections", href: "/payout-followups" },
-          { label: "Payables", href: "/payables" },
-          { label: "Expenses", href: "/finance/expenses" },
-          { label: "Invoices", href: "/documents/invoices" },
-          { label: "P&L", href: "/finance/reports/pl" },
-          { label: "Balance Sheet", href: "/finance/reports/balance-sheet" },
-          { label: "Journal", href: "/finance/journal" },
-        ] as const).map(({ label, href }) => (
-          <Link key={href} href={href} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-            {label} →
-          </Link>
-        ))}
-      </div>
 
       {/* ── Collection mix ── */}
       {revTotal > 0 && channels.length > 0 ? (

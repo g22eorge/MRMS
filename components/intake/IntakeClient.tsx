@@ -14,15 +14,17 @@ import {
 } from "@/app/(app)/intake/actions";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataTable } from "@/components/ui/DataTable";
+import { StatusBadge as SharedStatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
+import { RowActionsMenu, MenuActionButton } from "@/components/shared/RowActionsMenu";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 /* ── helpers ── */
-const STATUS_META: Record<string, { label: string; cls: string }> = {
-  PENDING_INTAKE:       { label: "Pending",       cls: "bg-[var(--panel-strong)] text-[var(--ink)]" },
-  PENDING_FRONT_DESK:   { label: "Pending",       cls: "bg-[var(--panel-strong)] text-[var(--ink)]" },
-  APPROVED:         { label: "Approved",       cls: "bg-[var(--accent)] text-white" },
-  REJECTED:         { label: "Rejected",       cls: "bg-[#0b0b0b] text-white/90 border border-white/10" },
-  CONVERTED_TO_JOB: { label: "Converted",     cls: "bg-[#0b0b0b] text-white/90 border border-white/10" },
+const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
+  PENDING_INTAKE:     { label: "Pending",   tone: "warning" },
+  PENDING_FRONT_DESK: { label: "Pending",   tone: "warning" },
+  APPROVED:           { label: "Approved",  tone: "accent" },
+  REJECTED:           { label: "Rejected",  tone: "neutral" },
+  CONVERTED_TO_JOB:   { label: "Converted", tone: "success" },
 };
 
 const HANDOVER_LABEL: Record<string, string> = {
@@ -46,12 +48,8 @@ function fmt(d: Date | string) {
 
 /* ── status badge ── */
 function StatusBadge({ status }: { status: string }) {
-  const meta = STATUS_META[status] ?? { label: status, cls: "bg-[var(--panel-strong)] text-[var(--ink-muted)]" };
-  return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.cls}`}>
-      {meta.label}
-    </span>
-  );
+  const meta = STATUS_META[status];
+  return <SharedStatusBadge tone={meta?.tone ?? "neutral"}>{meta?.label ?? status}</SharedStatusBadge>;
 }
 
 /* ── detail row ── */
@@ -433,8 +431,8 @@ function RowActions({
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
-  function act(status: string, e: React.MouseEvent) {
-    e.stopPropagation();
+  function act(status: string, e?: React.MouseEvent) {
+    e?.stopPropagation();
     startTransition(async () => {
       try {
         const res = await setRepairRequestStatusAction({ id: req.id, status: status as RepairRequestStatus });
@@ -455,75 +453,61 @@ function RowActions({
     });
   }
 
+  const isPending = req.requestStatus === "PENDING_FRONT_DESK" || req.requestStatus === "PENDING_INTAKE";
+  const isApproved = req.requestStatus === "APPROVED";
+  const jobHref = req.requestStatus === "CONVERTED_TO_JOB" && req.linkedJobId ? `/jobs/${req.linkedJobId}` : null;
+  const hasMenu = canManageIntake || isAdmin;
+  // Menu buttons are type="submit"; a client form action runs the handler.
+  const run = (fn: () => void) => () => {
+    document.dispatchEvent(new Event("row-menu:close-all"));
+    fn();
+  };
+
   return (
-    <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
-      {canManageIntake && (req.requestStatus === "PENDING_FRONT_DESK" || req.requestStatus === "PENDING_INTAKE") && (
-        <>
-          <button
-            disabled={pending}
-            onClick={(e) => act("APPROVED", e)}
-            title="Approve"
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold bg-[var(--accent)]/20 text-[var(--accent)] border border-[var(--accent)]/30 hover:bg-[var(--accent)]/30 disabled:opacity-40 transition-colors"
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Approve
-          </button>
-          <button
-            disabled={pending}
-            onClick={(e) => act("REJECTED", e)}
-            title="Reject"
-            className="inline-flex items-center gap-1 rounded-md border border-red-400/30 bg-red-500/5 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-40 transition-colors dark:text-red-400"
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            Reject
-          </button>
-        </>
-      )}
-      {canManageIntake && req.requestStatus === "APPROVED" && (
+    <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+      {canManageIntake && isPending ? (
         <button
+          type="button"
+          disabled={pending}
+          onClick={(e) => act("APPROVED", e)}
+          className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline disabled:opacity-40"
+        >
+          Approve
+        </button>
+      ) : canManageIntake && isApproved ? (
+        <button
+          type="button"
           disabled={pending}
           onClick={(e) => act("CONVERTED_TO_JOB", e)}
-          title="Convert to Job"
-          className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold bg-[var(--panel-strong)] text-[var(--ink-muted)] border border-[var(--line)] hover:bg-[var(--panel-strong)] disabled:opacity-40 transition-colors"
+          className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline disabled:opacity-40"
         >
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-          Convert to Job
+          Convert to job
         </button>
-      )}
-      {req.requestStatus === "CONVERTED_TO_JOB" && req.linkedJobId && (
-        <a
-          href={`/jobs/${req.linkedJobId}`}
-          onClick={(e) => e.stopPropagation()}
-          title="Open Job"
-          className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold bg-[var(--panel-strong)] text-[var(--ink-muted)] border border-[var(--line)] hover:bg-[var(--panel-strong)] transition-colors"
-        >
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          Open Job
+      ) : jobHref ? (
+        <a href={jobHref} className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+          Open job
         </a>
-      )}
-      {canManageIntake ? (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onEdit();
-          }}
-          title="Edit"
-          className="inline-flex items-center rounded-md p-1.5 text-[var(--ink-muted)] hover:bg-[var(--panel-strong)] hover:text-[var(--ink)] transition-colors"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
-        </button>
       ) : null}
-      {isAdmin ? (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          title="Delete"
-          className="inline-flex items-center rounded-md p-1.5 text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
-        </button>
+      {hasMenu ? (
+        <RowActionsMenu label={`Actions for ${req.requestNumber}`}>
+          <div className="p-1">
+            {canManageIntake && isPending ? (
+              <form action={run(() => act("REJECTED"))}>
+                <MenuActionButton icon="close" tone="danger">Reject</MenuActionButton>
+              </form>
+            ) : null}
+            {canManageIntake ? (
+              <form action={run(onEdit)}>
+                <MenuActionButton icon="edit">Edit details</MenuActionButton>
+              </form>
+            ) : null}
+            {isAdmin ? (
+              <form action={run(onDelete)} className="mt-1 border-t border-[var(--line)] pt-1">
+                <MenuActionButton icon="delete" tone="danger">Delete request</MenuActionButton>
+              </form>
+            ) : null}
+          </div>
+        </RowActionsMenu>
       ) : null}
     </div>
   );
@@ -562,15 +546,14 @@ function MobileCard({
     >
       <span className={`absolute inset-y-0 left-0 w-[5px] ${requestStripClass(req.requestStatus)}`} aria-hidden="true" />
       <div className="px-4 py-3 pl-6">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]/50">{req.requestNumber}</span>
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{req.customerName}</p>
           <StatusBadge status={req.requestStatus} />
         </div>
-        <p className="truncate text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{req.customerName}</p>
         <div className="mt-1 flex items-center gap-1 text-[0.8125rem] text-[var(--ink-muted)]">
           <span className="truncate font-medium">{device}</span>
           <span className="shrink-0 opacity-40">·</span>
-          <span className="shrink-0">{HANDOVER_LABEL[req.handoverMethod] ?? req.handoverMethod}</span>
+          <span className="mono shrink-0">{req.requestNumber}</span>
           <span className="shrink-0 opacity-40">·</span>
           <span className="shrink-0">{fmt(req.createdAt)}</span>
         </div>
@@ -595,6 +578,7 @@ export function IntakeClient({
   const [requests, setRequests] = useState(initialRequests);
   const [selected, setSelected]   = useState<RepairRequest | null>(null);
   const [filter, setFilter]       = useState<string>("ALL");
+  const [query, setQuery]         = useState("");
   const [loading, startLoading] = useTransition();
   const [drawerMode, setDrawerMode] = useState<"view" | "edit">("view");
   const [pendingDelete, setPendingDelete] = useState<RepairRequest | null>(null);
@@ -654,7 +638,7 @@ export function IntakeClient({
     return acc;
   }, {});
 
-  const filtered =
+  const byStatus =
     filter === "ALL"
       ? requests
       : filter === "PENDING_FRONT_DESK"
@@ -662,6 +646,13 @@ export function IntakeClient({
         // requests aren't orphaned now that the separate Legacy tab is gone.
         ? requests.filter((r) => r.requestStatus === "PENDING_FRONT_DESK" || r.requestStatus === "PENDING_INTAKE")
         : requests.filter((r) => r.requestStatus === filter);
+  const needle = query.trim().toLowerCase();
+  const filtered = needle
+    ? byStatus.filter((r) =>
+        [r.requestNumber, r.customerName, r.phone, r.email, r.brand, r.model, r.serialNumber, r.problemDescription]
+          .some((v) => v?.toLowerCase().includes(needle)),
+      )
+    : byStatus;
 
   const tabs = [
     { key: "ALL",              label: "All" },
@@ -672,11 +663,6 @@ export function IntakeClient({
   ];
 
   const pendingCount = (counts["PENDING_FRONT_DESK"] ?? 0) + (counts["PENDING_INTAKE"] ?? 0);
-  const brief = filter !== "ALL"
-    ? `Showing ${STATUS_META[filter]?.label ?? filter} requests. Tap a card or row to open the full detail and take action.`
-    : pendingCount > 0
-      ? `${pendingCount} request${pendingCount !== 1 ? "s" : ""} awaiting review. Approve to queue for conversion, reject to close, or convert an approved request directly to a job.`
-      : "All incoming website repair requests appear here. Review each submission, approve or reject, then convert approved requests to jobs.";
 
   return (
     <div className="calm-scope">
@@ -692,57 +678,69 @@ export function IntakeClient({
           setPendingDelete(null);
         }}
       />
-      {/* brief */}
-      <details className="dc-card mb-4 p-3" open={pendingCount > 0}>
-        <summary className="list-none">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Intake Brief</p>
-            <span className="text-[0.8125rem] text-[var(--ink-muted)]">Expand</span>
+      {/* Toolbar: search, refresh on the right, then underline status tabs. */}
+      <div className="dc-card mb-3">
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <div className="relative w-full max-w-sm">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search requests"
+              placeholder="Search client, phone, device or REQ #"
+              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
+            />
           </div>
-        </summary>
-        <p className="mt-2 border-t border-[var(--line)] pt-2 text-xs text-[var(--ink-muted)] [overflow-wrap:anywhere]">{brief}</p>
-      </details>
-
-      {/* filter tabs */}
-      <div className="mb-4 flex items-center gap-2">
-        <div className="-mx-1 min-w-0 flex-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-          <div className="flex w-max items-center gap-1.5">
-        {tabs.map((tab) => {
-          const count = tab.key === "ALL" ? requests.length : (counts[tab.key] ?? 0);
-          const active = filter === tab.key;
-          return (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {pendingCount > 0 ? (
+              <span className="hidden text-[0.75rem] text-amber-700 dark:text-amber-400 sm:inline">
+                {pendingCount} waiting for review
+              </span>
+            ) : null}
             <button
-              key={tab.key}
-              onClick={() => setFilter(tab.key)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition
-                ${active
-                  ? "bg-[var(--accent)] text-black"
-                  : "bg-[var(--panel)] text-[var(--ink-muted)] shadow-sm hover:text-[var(--ink)]"
-                }`}
+              type="button"
+              onClick={refresh}
+              disabled={loading}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-40"
+              aria-label="Refresh requests"
+              title="Refresh"
             >
-              {tab.label}
-              {count > 0 && (
-                <span className={`rounded-full px-1.5 py-0.5 text-[0.8125rem] font-bold ${active ? "bg-black/10" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
-                  {count}
-                </span>
-              )}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
             </button>
-          );
-        })}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={loading}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] hover:bg-[var(--panel)] disabled:opacity-40"
-          aria-label="Refresh requests"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-            <polyline points="21 3 21 9 15 9" />
-          </svg>
-        </button>
+        <nav aria-label="Filter by status" className="mt-2 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2 [scrollbar-width:none]">
+          {tabs.map((tab) => {
+            const count = tab.key === "ALL" ? requests.length : tab.key === "PENDING_FRONT_DESK" ? pendingCount : (counts[tab.key] ?? 0);
+            const active = filter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key)}
+                aria-pressed={active}
+                className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+                  active
+                    ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {tab.label}
+                {count > 0 ? (
+                  <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>
+                    {count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       <DataTable
@@ -750,8 +748,8 @@ export function IntakeClient({
         getRowKey={(req) => req.id}
         frameless
         className="dc-card overflow-hidden"
-        empty="No requests in this category."
-        onRowClick={(req) => setSelected(req)}
+        empty={needle ? "No requests match that search." : filter === "ALL" ? "No repair requests yet. Requests sent from your website form appear here." : "No requests in this category."}
+        onRowClick={(req) => { setDrawerMode("view"); setSelected(req); }}
         rowClassName={() => "group cursor-pointer"}
         renderMobileCard={(req) => (
           <MobileCard
@@ -772,32 +770,28 @@ export function IntakeClient({
         )}
         columns={[
           {
-            key: "requestNumber",
-            header: "Request #",
-            className: "mono font-semibold text-[var(--ink)] whitespace-nowrap",
-            cell: (req) => req.requestNumber,
-          },
-          {
             key: "customer",
-            header: "Customer",
-            className: "whitespace-nowrap",
+            header: "Client / device",
             cell: (req) => (
-              <>
-                <div className="font-medium text-[var(--ink)]">{req.customerName}</div>
-                <div className="text-[0.75rem] text-[var(--ink-muted)] md:hidden">{req.phone}</div>
-              </>
+              <div className="min-w-0 max-w-[22rem]">
+                <div className="truncate font-semibold text-[var(--ink)]">
+                  {req.customerName}
+                  <span className="font-normal text-[var(--ink-muted)]"> · {[req.brand, req.model].filter(Boolean).join(" ") || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}</span>
+                </div>
+                <div className="truncate text-[0.75rem] text-[var(--ink-muted)]">
+                  <span className="mono">{req.requestNumber}</span>
+                  {req.phone ? <> · {req.phone}</> : null}
+                </div>
+              </div>
             ),
           },
           {
-            key: "device",
-            header: "Device",
+            key: "issue",
+            header: "Problem",
             headerClassName: "hidden md:table-cell",
-            className: "hidden whitespace-nowrap md:table-cell",
+            className: "hidden md:table-cell",
             cell: (req) => (
-              <>
-                <div className="max-w-[16rem] truncate font-medium text-[var(--ink)]">{req.brand}{req.model && <span className="text-[var(--ink-muted)]"> {req.model}</span>}</div>
-                <div className="max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]">{req.problemDescription || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}</div>
-              </>
+              <div className="max-w-[18rem] truncate text-[0.8125rem] text-[var(--ink-muted)]">{req.problemDescription || "—"}</div>
             ),
           },
           {
@@ -824,7 +818,7 @@ export function IntakeClient({
           },
           {
             key: "actions",
-            header: "Actions",
+            header: "",
             align: "right",
             headerClassName: "hidden lg:table-cell",
             className: "hidden whitespace-nowrap lg:table-cell",

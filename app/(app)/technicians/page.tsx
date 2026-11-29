@@ -18,6 +18,9 @@ import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { StatCards } from "@/components/ui/StatCards";
 import { icontains } from "@/lib/db/search";
+import { STUCK_AFTER_DAYS, needFilterWhere } from "@/lib/dashboard/needs-action-filters";
+
+const STUCK_WORK_STATUSES = new Set<string>(ACTIVE_JOB_STATUSES.filter((s) => s !== "READY_FOR_PICKUP"));
 
 function deviceName(brand?: string | null, model?: string | null) {
   const b = brand && brand !== "Unknown" ? brand : "";
@@ -68,11 +71,12 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+// Coloured text, not a badge: the status badge is the one badge per row.
 function priorityBand(overdue: boolean, ready: boolean, ageDays: number) {
-  if (overdue) return { label: "Attention", tone: "bg-[#0b0b0b] text-white/90 border-white/10" };
-  if (ready) return { label: "High", tone: "bg-[var(--accent)] text-black border-[var(--accent)]" };
-  if (ageDays >= 2) return { label: "Medium", tone: "bg-[var(--accent)]/20 text-[var(--accent)] border-[var(--accent)]/30" };
-  return { label: "Normal", tone: "bg-[var(--panel-strong)] text-[var(--ink)] border-[var(--line)]" };
+  if (overdue) return { label: "Overdue", tone: "font-semibold text-red-600 dark:text-red-400" };
+  if (ready) return { label: "Ready to finish", tone: "font-semibold text-emerald-700 dark:text-emerald-400" };
+  if (ageDays >= 2) return { label: "Medium", tone: "text-amber-700 dark:text-amber-400" };
+  return { label: "Normal", tone: "text-[var(--ink-muted)]" };
 }
 
 function shortText(value: string | null, max = 78) {
@@ -180,7 +184,11 @@ export default async function TechniciansPage({
     const etaMinutes = job.timelineMaxMinutes ?? job.timelineMinMinutes ?? null;
     const etaProgress = etaMinutes ? clamp((elapsedMinutes / etaMinutes) * 100, 0, 180) : null;
     const ready = job.status === "IN_REPAIR" && job.clientApproved === true;
-    const overdue = ready && ageDays >= 3;
+    // The shared rule (lib/dashboard/needs-action-filters): in active work for
+    // more than a week. This page had its own ("approved, in repair, 3 days")
+    // and showed 0 overdue while Jobs and the dashboard showed 22.
+    const overdue = STUCK_WORK_STATUSES.has(job.status as string)
+      && Date.now() - job.receivedAt.getTime() > STUCK_AFTER_DAYS * 86_400_000;
     const priority = priorityBand(overdue, ready, ageDays);
     return {
       ...job,
@@ -221,12 +229,7 @@ export default async function TechniciansPage({
     where: { ...jobWhere, status: "IN_REPAIR" },
   }).catch(() => 0);
   const overdueCount = await prisma.job.count({
-    where: {
-      ...jobWhere,
-      status: "IN_REPAIR",
-      clientApproved: true,
-      receivedAt: { lte: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) },
-    },
+    where: { AND: [jobWhere, needFilterWhere("stuck")] },
   }).catch(() => 0);
   const awaitingApprovalCount = await prisma.job.count({
     where: { ...jobWhere, status: "AWAITING_APPROVAL" },
@@ -270,19 +273,12 @@ export default async function TechniciansPage({
   const boardReturnTo = routeWith({});
   const _hasActiveFilters = Boolean(filters.q || filters.status || filters.ready);
   const quickActions = [
-    { href: routeWith({ ready: "1", status: "" }), label: "Ready", count: readyCount, active: filters.ready === "1" },
-    { href: routeWith({ status: "IN_REPAIR", ready: "" }), label: "In Repair", count: inRepairCount, active: filters.status === "IN_REPAIR" && filters.ready !== "1" },
-    { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: "Approval", count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
+    { href: routeWith({ ready: "1", status: "" }), label: "Ready to finish", count: readyCount, active: filters.ready === "1" },
+    { href: routeWith({ status: "IN_REPAIR", ready: "" }), label: "In repair", count: inRepairCount, active: filters.status === "IN_REPAIR" && filters.ready !== "1" },
+    { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: "Awaiting approval", count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
   ];
   return (
-    <ListPageLayout
-      topBar={<ServiceHubNav />}
-      header={{
-        title: "Technicians",
-        description: "Active assignments and repair board",
-        actions: <Link href="/settings/users" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Manage staff →</Link>,
-      }}
-    >
+    <ListPageLayout topBar={<ServiceHubNav />}>
       {/* ── Mobile KPI strip ── */}
       <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] lg:hidden">
         {([
@@ -305,7 +301,7 @@ export default async function TechniciansPage({
           { key: "techs", label: "Total technicians", value: totalTechs, sub: `${internalCount} internal · ${externalCount} external`, muted: totalTechs === 0 },
           { key: "active", label: "Active jobs", value: assignedCount, sub: "in the queue now", tone: "accent", muted: assignedCount === 0 },
           { key: "ready", label: "Ready to complete", value: readyCount, sub: "approved, awaiting handover", tone: "good", muted: readyCount === 0 },
-          { key: "overdue", label: "Overdue", value: overdueCount, sub: `${assignedThisMonth} assigned this month`, tone: "crit", muted: overdueCount === 0 },
+          { key: "overdue", label: "Overdue", value: overdueCount, sub: `assigned jobs over ${STUCK_AFTER_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
         ]}
       />
 
@@ -339,11 +335,11 @@ export default async function TechniciansPage({
                   </div>
                 </div>
                 {/* Status badges */}
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {tech.inRepair > 0 && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-sky-600 dark:text-sky-400">{tech.inRepair} repair</span>}
-                  {tech.awaiting > 0 && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-amber-600 dark:text-amber-400">{tech.awaiting} approval</span>}
-                  {tech.ready > 0 && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-emerald-600 dark:text-emerald-400">{tech.ready} ready</span>}
-                  {tech.overdue > 0 && <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-red-500">{tech.overdue} overdue</span>}
+                <div className="flex shrink-0 items-center gap-3">
+                  {tech.inRepair > 0 && <span className="text-[0.75rem] text-[var(--ink-muted)]">{tech.inRepair} in repair</span>}
+                  {tech.awaiting > 0 && <span className="text-[0.75rem] text-amber-700 dark:text-amber-400">{tech.awaiting} awaiting approval</span>}
+                  {tech.ready > 0 && <span className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">{tech.ready} ready</span>}
+                  {tech.overdue > 0 && <span className="text-[0.75rem] font-semibold text-red-600 dark:text-red-400">{tech.overdue} overdue</span>}
                 </div>
               </div>
             ))}
@@ -351,108 +347,81 @@ export default async function TechniciansPage({
         </div>
       )}
 
-      {/* Filter + Quick Actions — unified panel */}
-      <section className="dc-card overflow-hidden">
-        {(() => {
-          function statusHref(nextStatus: string) {
-            const params = new URLSearchParams();
-            const q = (filters.q ?? "").trim();
-            const ready = (filters.ready ?? "").trim();
-            if (q) params.set("q", q);
-            if (ready) params.set("ready", ready);
-            if (nextStatus) params.set("status", nextStatus);
-            const query = params.toString();
-            return query ? `/technicians?${query}` : "/technicians";
-          }
-
-          const activeStatus = filters.status && (UI_JOB_STATUSES as readonly string[]).includes(filters.status)
-            ? filters.status
-            : "";
-
-          return (
-            <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/35 px-3 py-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-                <Link
-                  href={statusHref("")}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold transition ${
-                    activeStatus
-                      ? "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:border-[var(--accent)]/30"
-                      : "border-[var(--accent)] bg-[var(--accent)] text-black"
-                  }`}
-                >
-                  All
-                </Link>
-                {UI_JOB_STATUSES.map((status) => {
-                  const active = activeStatus === status;
-                  return (
-                    <Link
-                      key={status}
-                      href={statusHref(status)}
-                      className={`shrink-0 rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold transition ${
-                        active
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-black"
-                          : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:border-[var(--accent)]/30"
-                      }`}
-                    >
-                      {statusOptionLabel[status]}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-        {/* Search + quick chips + action — single compact row */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-3 py-2">
-          <form className="flex min-w-0 flex-1 gap-1.5">
-            {/* Everything the reader has already narrowed by has to ride along,
-                or submitting a search silently widens the list back out. Only
-                status was carried, so the Ready chip and a dismissed spotlight
-                were both lost the moment anyone typed. */}
+      {/* Toolbar: search and links, then underline tabs; rare statuses under More. */}
+      <section className="dc-card">
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+          <form method="GET" action="/technicians" className="relative w-full max-w-sm">
+            {/* Everything already narrowed by rides along, or a search widens the list back out. */}
             {filters.status && <input type="hidden" name="status" value={filters.status} />}
             {filters.ready && <input type="hidden" name="ready" value={filters.ready} />}
             {filters.dismiss && <input type="hidden" name="dismiss" value={filters.dismiss} />}
             {filters.size && <input type="hidden" name="size" value={filters.size} />}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
             <input
               name="q"
               defaultValue={filters.q}
-              placeholder="Search job # or device…"
-              className="h-8 flex-1 min-w-[140px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+              aria-label="Search jobs"
+              placeholder="Search job # or device"
+              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
-            <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</button>
-            {filters.q && <Link href="/technicians" className="flex h-8 items-center rounded-lg border border-[var(--line)] px-3 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>}
           </form>
-          <div className="flex flex-wrap gap-1.5">
-            {quickActions.map((action) => (
-              <Link
-                key={action.label}
-                href={action.href}
-                className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${action.active ? "border-[var(--accent)] bg-[var(--accent)] text-black" : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)] hover:border-[var(--accent)]/30"}`}
-              >
-                {action.label} <span className={action.active ? "opacity-80" : "text-[var(--ink-muted)]"}>({action.count})</span>
-              </Link>
-            ))}
+          {filters.q ? (
+            <Link href={routeWith({ q: "" })} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          ) : null}
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            <Link
+              href={user.role === "TECHNICIAN_EXTERNAL" ? "/technicians/payouts" : `/jobs?status=IN_REPAIR&returnTo=${encodeURIComponent(boardReturnTo)}`}
+              className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              {user.role === "TECHNICIAN_EXTERNAL" ? "My payouts →" : "Timeline notes →"}
+            </Link>
+            <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">All jobs →</Link>
           </div>
-          <Link
-            href={user.role === "TECHNICIAN_EXTERNAL" ? "/technicians/payouts" : `/jobs?status=IN_REPAIR&returnTo=${encodeURIComponent(boardReturnTo)}`}
-            className="btn-premium-secondary shrink-0 rounded-lg px-3 py-1.5 text-xs"
-          >
-            {user.role === "TECHNICIAN_EXTERNAL" ? "My Payouts →" : "Timeline Notes →"}
-          </Link>
         </div>
+        {(() => {
+          const activeStatus = filters.status && (UI_JOB_STATUSES as readonly string[]).includes(filters.status) ? filters.status : "";
+          const readyActive = filters.ready === "1";
+          const tab = (active: boolean) =>
+            `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+              active
+                ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            }`;
+          const bubble = (n: number, active: boolean) =>
+            n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
+          const allActive = !activeStatus && !readyActive;
+          const rest = UI_JOB_STATUSES.filter((st) => st !== "IN_REPAIR" && st !== "AWAITING_APPROVAL");
+          const restActive = rest.find((st) => st === activeStatus);
+          return (
+            <nav aria-label="Filter by status" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
+              <Link href={routeWith({ status: "", ready: "" })} className={tab(allActive)}>All active {allActive ? bubble(total, true) : null}</Link>
+              {quickActions.map((action) => (
+                <Link key={action.label} href={action.href} className={tab(action.active)}>
+                  {action.label} {bubble(action.count, action.active)}
+                </Link>
+              ))}
+              <details className="group relative">
+                <summary className={`${tab(Boolean(restActive))} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+                  {restActive ? statusOptionLabel[restActive] : "More"}
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
+                </summary>
+                <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+                  {rest.map((st) => (
+                    <Link key={st} href={routeWith({ status: st, ready: "" })} className={`flex items-center rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${activeStatus === st ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                      {statusOptionLabel[st]}
+                    </Link>
+                  ))}
+                </div>
+              </details>
+            </nav>
+          );
+        })()}
       </section>
-
 
       {/* Work Queue */}
       <section className="dc-card overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-xs text-[var(--ink-muted)]">
-            <span className="font-bold text-[var(--ink)]">{total}</span> jobs
-          </p>
-          <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">All Jobs →</Link>
-        </div>
-
         <DataTable
           frameless
           rows={pageRows}
@@ -467,60 +436,26 @@ export default async function TechniciansPage({
             ) : null;
           }}
           renderMobileCard={(job) => {
-            const strip = statusStripClass(job.status);
             const isSpotlight = spotlightJobIds.has(job.id);
+            const device = deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType as keyof typeof deviceLabel] ?? job.deviceType;
             return (
-              <div
-                className={`relative px-4 py-3.5 transition-colors hover:bg-[var(--panel-strong)]/30 ${isSpotlight ? "bg-[var(--accent)]/[0.04]" : "bg-[var(--panel)]"}`}
+              <Link
+                href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
+                className={`relative block px-4 py-3 pl-5 transition-colors active:bg-[var(--panel-strong)]/50 ${isSpotlight ? "bg-[var(--accent)]/[0.04]" : "bg-[var(--panel)]"}`}
               >
-                <span className={`absolute inset-y-0 left-0 w-[3px] rounded-r ${isSpotlight ? "bg-[var(--accent)]" : strip}`} aria-hidden="true" />
-                <div className="flex items-start justify-between gap-3 pl-2">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isSpotlight && <svg viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3 shrink-0 text-[var(--accent)]" aria-label="Priority" role="img"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>}
-                      <Link href={`/jobs/${job.id}`} className="mono text-[0.8125rem] font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
-                      <JobStatusBadge status={job.status} />
-                      <span className={`rounded-full border px-2 py-0.5 text-[0.75rem] font-semibold ${job.priority.tone}`}>
-                        {job.priority.label}
-                      </span>
-                    </div>
-                    <p className="font-medium text-[var(--ink)]">{deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType as keyof typeof deviceLabel] ?? job.deviceType}</p>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--ink-muted)]">
-                      <span>{job.assignedTo?.name ?? "Unassigned"}</span>
-                      <span>{formatEATDate(job.receivedAt)}</span>
-                      <span>{job.ageDays}d old</span>
-                      {job.repairTimeline ? <span className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2 py-0.5 text-[var(--accent)]">ETA {job.repairTimeline}</span> : null}
-                      {job.overdue ? <span className="rounded-full bg-black px-2 py-0.5 text-white text-[0.75rem]">Overdue</span> : null}
-                    </div>
-                    {typeof job.etaProgress === "number" ? (
-                      <div className="h-1 rounded-full bg-[var(--line)]">
-                        <div className={`h-1 rounded-full ${job.etaProgress >= 100 ? "bg-[var(--accent)]" : "bg-[var(--ink)]"}`} style={{ width: `${Math.min(job.etaProgress, 100)}%` }} />
-                      </div>
-                    ) : null}
-                    {job.timelineNote ? (
-                      <p className="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[0.8125rem] text-amber-700 dark:text-amber-400">
-                        Delay: {shortText(job.timelineNote, 88)}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                    <Link
-                      href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
-                      className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:bg-[var(--accent)]/6 hover:text-[var(--accent)]"
-                    >
-                      Open
-                    </Link>
-                    {job.status === "IN_REPAIR" || job.status === "READY_FOR_PICKUP" ? (
-                      <Link
-                        href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
-                        className="btn-premium inline-flex min-h-[44px] items-center rounded-xl px-4 py-2 text-[0.8125rem] font-bold text-white"
-                      >
-                        Complete
-                      </Link>
-                    ) : null}
-                  </div>
+                <span className={`absolute inset-y-0 left-0 w-[3px] ${isSpotlight ? "bg-[var(--accent)]" : statusStripClass(job.status)}`} aria-hidden="true" />
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-[0.9375rem] font-bold text-[var(--ink)]">{device}</p>
+                  <JobStatusBadge status={job.status} />
                 </div>
-              </div>
+                <p className="mt-0.5 truncate text-[0.8125rem] text-[var(--ink-muted)]">
+                  <span className="mono">{job.jobNumber}</span>
+                  {" · "}{job.assignedTo?.name ?? "Unassigned"}
+                  {" · "}{job.ageDays}d
+                  {job.overdue ? <span className="font-semibold text-red-600 dark:text-red-400"> · Overdue</span> : null}
+                  {job.timelineNote ? <span className="text-amber-700 dark:text-amber-400"> · Delay: {shortText(job.timelineNote, 40)}</span> : null}
+                </p>
+              </Link>
             );
           }}
           columns={[
@@ -536,25 +471,21 @@ export default async function TechniciansPage({
               ),
             },
             {
-              key: "jobNumber",
-              header: "Job #",
-              cell: (job) => (
-                <div className="flex items-center gap-1.5">
-                  {spotlightJobIds.has(job.id) && <svg viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3 shrink-0 text-[var(--accent)]" aria-label="Priority" role="img"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>}
-                  <Link
-                    href={`/jobs/${job.id}?returnTo=${encodeURIComponent(dismissSpotlightReturnTo(job.id))}`}
-                    className="mono block font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]"
-                  >
-                    {job.jobNumber}
-                  </Link>
-                </div>
-              ),
-            },
-            {
               key: "device",
               header: "Device",
               cell: (job) => (
-                <p className="max-w-[16rem] truncate font-semibold text-[var(--ink)]">{deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType as keyof typeof deviceLabel] ?? job.deviceType}</p>
+                <div className="min-w-0 max-w-[18rem]">
+                  <Link
+                    href={`/jobs/${job.id}?returnTo=${encodeURIComponent(dismissSpotlightReturnTo(job.id))}`}
+                    className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]"
+                  >
+                    {deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType as keyof typeof deviceLabel] ?? job.deviceType}
+                  </Link>
+                  <p className="flex items-center gap-1 text-[0.75rem] text-[var(--ink-muted)]">
+                    {spotlightJobIds.has(job.id) && <svg viewBox="0 0 24 24" fill="currentColor" className="h-2.5 w-2.5 shrink-0 text-[var(--accent)]" aria-label="Priority" role="img"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>}
+                    <span className="mono">{job.jobNumber}</span>
+                  </p>
+                </div>
               ),
             },
             {
@@ -595,35 +526,27 @@ export default async function TechniciansPage({
               key: "priority",
               header: "Priority",
               cell: (job) => (
-                <>
-                  <span className={`inline-flex rounded-full border px-2 py-0.5 text-[0.75rem] font-semibold ${job.priority.tone}`}>
-                    {job.priority.label}
-                  </span>
-                  {job.overdue ? (
-                    <span className="ml-1 inline-flex rounded-full bg-black px-2 py-0.5 text-[0.75rem] font-semibold text-white">Overdue</span>
-                  ) : null}
-                </>
+                <span className={`whitespace-nowrap text-[0.8125rem] ${job.priority.tone}`}>{job.priority.label}</span>
               ),
             },
           ]}
-          actions={(job) => (
-            <>
+          actions={(job) =>
+            job.status === "IN_REPAIR" || job.status === "READY_FOR_PICKUP" ? (
               <Link
                 href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
-                className="whitespace-nowrap rounded-md border border-[var(--line)] px-2.5 py-1 font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent)]/8 hover:text-[var(--accent)]"
+                className="whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline"
+              >
+                Complete →
+              </Link>
+            ) : (
+              <Link
+                href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
+                className="whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 Open
               </Link>
-              {job.status === "IN_REPAIR" || job.status === "READY_FOR_PICKUP" ? (
-                <Link
-                  href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
-                  className="btn-premium whitespace-nowrap rounded-lg px-3 py-1.5 font-semibold text-white"
-                >
-                  Complete
-                </Link>
-              ) : null}
-            </>
-          )}
+            )
+          }
         />
 
         <TablePagination
