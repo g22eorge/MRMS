@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "bun:test";
+
+import { needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
+import { messagingCause } from "@/app/(app)/dashboard/sections/needs-action-data";
+
+describe("needs action: one definition for the row and the list it opens", () => {
+  it("accepts only the known filters", () => {
+    expect(parseNeedFilter("stuck")).toBe("stuck");
+    expect(parseNeedFilter("unpaid")).toBe("unpaid");
+    expect(parseNeedFilter("everything")).toBeNull();
+    expect(parseNeedFilter(undefined)).toBeNull();
+  });
+
+  it("does not count jobs waiting for the customer to collect as stuck", () => {
+    const now = new Date("2026-11-29T12:00:00Z");
+    const where = needFilterWhere("stuck", now) as { status: { in: string[] }; receivedAt: { lt: Date } };
+    expect(where.status.in).not.toContain("READY_FOR_PICKUP");
+    expect(where.status.in).toContain("IN_REPAIR");
+    expect(where.receivedAt.lt.toISOString()).toBe("2026-11-22T12:00:00.000Z");
+  });
+
+  it("counts unassigned work and unpaid completed jobs", () => {
+    expect(needFilterWhere("unassigned")).toMatchObject({ assignedToId: null });
+    expect(needFilterWhere("unpaid")).toEqual({ status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false });
+    expect(needFilterWhere("uncontacted")).toMatchObject({ lastClientContactAt: null });
+  });
+
+  it("is what the job list, its overdue chip and the dashboard use", () => {
+    const jobs = readFileSync("app/(app)/jobs/page.tsx", "utf8");
+    expect(jobs).toContain("...(need ? { AND: [needFilterWhere(need)] } : {})");
+    expect(jobs).toContain('...(filters.overdue === "1" ? needFilterWhere("stuck") : {})');
+    const admin = readFileSync("app/(app)/dashboard/sections/admin-data.ts", "utf8");
+    expect(admin).toContain('needFilterWhere("stuck", today)');
+  });
+
+  it("opens overdue invoices with the same rule it counts them by", () => {
+    const list = readFileSync("app/(app)/documents/invoices/page.tsx", "utf8");
+    expect(list).toContain('agingFilter === "overdue"');
+    expect(list).toContain('i.status === "ISSUED" && i.dueDate');
+    const data = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
+    expect(data).toContain("now.getTime() - inv.dueDate.getTime() >= DAY_MS");
+  });
+});
+
+describe("needs action: failed messages become one cause", () => {
+  it("names the thing to fix", () => {
+    expect(messagingCause("WhatsApp not configured").title).toBe("WhatsApp isn't set up");
+    expect(messagingCause('WhatsApp API error: 400 {"error":{"message":"(#133010) Account not registered"}}').title)
+      .toBe("WhatsApp number isn't registered with Meta");
+    expect(messagingCause('WhatsApp API error: 401 {"error":{"message":"Invalid OAuth access token"}}').title)
+      .toBe("WhatsApp access has expired");
+    expect(messagingCause("The app.eagleinfosolutions.com domain is not verified").title).toBe("Email domain isn't verified");
+    expect(messagingCause(null).title).toBe("Messages are failing to send");
+  });
+
+  it("counts only the last seven days, not every failure ever", () => {
+    const data = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
+    expect(data).toContain("createdAt: { gte: new Date(now.getTime() - MESSAGE_WINDOW_DAYS * DAY_MS) }");
+  });
+});
+
+describe("needs action: the messaging warning can be closed", () => {
+  it("stays closed until something fails after it was closed", async () => {
+    const { alertStaysClosed } = await import("@/app/(app)/dashboard/sections/messaging-alert");
+    expect(alertStaysClosed(1000, 1000)).toBe(true);
+    expect(alertStaysClosed(1000, 999)).toBe(true);
+    expect(alertStaysClosed(1000, 1001)).toBe(false);
+    expect(alertStaysClosed(null, 1000)).toBe(false);
+    expect(alertStaysClosed(Number.NaN, 1000)).toBe(false);
+  });
+
+  it("is read on the server, so a closed warning never flashes on load", () => {
+    const admin = readFileSync("app/(app)/dashboard/sections/AdminDashboard.tsx", "utf8");
+    expect(admin).toContain("(await cookies()).get(ALERT_DISMISS_COOKIE)");
+    const data = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
+    expect(data).toContain("alertStaysClosed(params.alertDismissedAt, latestFailureAt)");
+  });
+});

@@ -1,12 +1,23 @@
 /**
- * MobileHomeDashboard — Moniepoint / Revolut Business-style mobile home.
+ * MobileHomeDashboard: the admin home screen below the lg breakpoint.
  *
- * ONE primary metric front-and-centre (total revenue today — repairs + POS).
- * Secondary strip: 3 live counts (Active | Due | Ready).
- * Needs-attention list only when something is urgent.
- * Quick actions = big icon + one word only.
+ * Read top to bottom the way a phone is used:
+ *   1. How is today going? One revenue figure, with the month and what is owed.
+ *   2. The four things people tap most, within thumb reach.
+ *   3. Today's flow of jobs in one quiet line.
+ *   4. What needs doing: the same rows as the desktop "Needs action" card,
+ *      the first few shown and the rest one tap away, so the phone and the
+ *      desktop never disagree about what is waiting.
+ *   5. The last jobs touched.
+ *
+ * Colour is kept for state (red, amber) and the brand accent; counts that are
+ * merely informative stay in ink.
  */
 import Link from "next/link";
+
+import { MessagingAlertBar } from "@/app/(app)/dashboard/sections/MessagingAlertBar";
+import type { NeedRow, NeedsActionData } from "@/app/(app)/dashboard/sections/needs-action-data";
+import { formatMoneyCompact } from "@/lib/currency";
 import { eatHour } from "@/lib/date-eat";
 
 type MobileQuickAction = {
@@ -23,68 +34,99 @@ export type MobileHomeProps = {
   // Today
   receivedToday: number;
   completedToday: number;
-  cashTodayValue: number;       // from invoice payments
-  cashYesterdayValue: number;
-  salesTodayValue: number;      // from POS
-  revenueTodayValue: number;    // cashToday + salesToday
+  cashTodayValue: number;       // repairs collected today
+  cashYesterdayValue: number;   // everything collected yesterday
+  salesTodayValue: number;      // products (POS) today
+  revenueTodayValue: number;    // everything collected today
 
-  // Status counts
-  inRepairCount: number;
+  activeJobsCount: number;
   readyForPickupCount: number;
-  awaitingApprovalCount: number;
-  receivedCount: number;
-  activeJobsCount?: number;
-
-  // Urgency
-  overdueCount: number;
-  completedUnpaidCount: number;
 
   // Month / financial
   revenueMtd: number;
   outstandingValue: number;
 
   currency: string;
+  needsAction: NeedsActionData;
   quickActions?: MobileQuickAction[];
   recentJobs?: { id: string; device: string; statusLabel: string; dot: string; ago: string }[];
   /**
-   * False for a business without the repair module: the job counts, the
-   * "needs action" row and the recent jobs are left out, and the money figures
-   * stand on their own. Defaults to true.
+   * False for a business without the repair module: job counts and recent
+   * jobs are left out and the money figures stand on their own.
    */
   showRepairs?: boolean;
 };
 
-function hero(v: number, currency: string) {
-  if (v >= 1_000_000) return `${currency} ${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1_000)     return `${currency} ${(v / 1_000).toFixed(1)}K`;
-  return `${currency} ${v.toLocaleString()}`;
-}
-function compact(v: number, currency: string) {
-  if (v >= 1_000_000) return `${currency} ${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000)     return `${currency} ${Math.round(v / 1_000)}K`;
-  return `${currency} ${v.toLocaleString()}`;
-}
+/** Rows shown before "Show more". */
+const NEEDS_VISIBLE = 4;
+
+const SEV_BAR: Record<NeedRow["sev"], string> = {
+  crit: "bg-red-400",
+  warn: "bg-amber-400",
+  info: "bg-[var(--line)]",
+};
+const SEV_TEXT: Record<NeedRow["sev"], string> = {
+  crit: "text-red-400",
+  warn: "text-amber-400",
+  info: "text-[var(--ink)]",
+};
+
 function pct(cur: number, prev: number) {
   if (prev === 0) return null;
   return Math.round(((cur - prev) / prev) * 100);
 }
 
+function NeedLink({ row, currency }: { row: NeedRow; currency: string }) {
+  return (
+    <Link href={row.href} className="flex items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)]">
+      <span className={`h-8 w-[3px] shrink-0 rounded-full ${SEV_BAR[row.sev]}`} aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{row.label}</span>
+        <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">{row.sub}</span>
+      </span>
+      <span className={`shrink-0 font-bold tabular-nums ${SEV_TEXT[row.sev]} ${row.amount ? "text-[0.875rem]" : "text-[1rem]"}`}>
+        {row.amount ? formatMoneyCompact(row.amount, currency) : row.count}
+      </span>
+    </Link>
+  );
+}
+
 export function MobileHomeDashboard(p: MobileHomeProps) {
   const hour = eatHour();
-  const greeting = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = p.userName.split(" ")[0];
   const revPct = pct(p.revenueTodayValue, p.cashYesterdayValue);
-  const activeJobs = p.activeJobsCount ?? (p.receivedCount + p.inRepairCount + p.awaitingApprovalCount);
   const quickActions = p.quickActions ?? [];
   const showRepairs = p.showRepairs ?? true;
 
-  return (
-    <div className="lg:hidden -mx-4 px-4 space-y-4 pb-4">
+  // The top row of each group first, then the second of each, and so on, so the
+  // few rows visible on a phone cover customers, money, stock and sales rather
+  // than four rows from the first group.
+  const liveGroups = p.needsAction.groups.map((g) => g.rows.filter((r) => r.count > 0));
+  const depth = Math.max(0, ...liveGroups.map((r) => r.length));
+  const rows = Array.from({ length: depth }, (_, i) => liveGroups.flatMap((g) => (g[i] ? [g[i]] : []))).flat();
+  const shown = rows.slice(0, NEEDS_VISIBLE);
+  const more = rows.slice(NEEDS_VISIBLE);
+  const needsNote = showRepairs
+    ? p.needsAction.jobsNeedingAction > 0 ? `${p.needsAction.jobsNeedingAction} ${p.needsAction.jobsNeedingAction === 1 ? "job" : "jobs"}` : null
+    : rows.length > 0 ? `${rows.length} to do` : null;
 
-      {/* ── Greeting ──────────────────────────────────────────────── */}
+  const flow = showRepairs
+    ? [
+        { label: "Active", value: p.activeJobsCount, href: "/jobs" },
+        { label: "Ready", value: p.readyForPickupCount, href: "/jobs?status=READY_FOR_PICKUP" },
+        { label: "In today", value: p.receivedToday, href: "/jobs" },
+        { label: "Done today", value: p.completedToday, href: "/jobs?status=COMPLETED" },
+      ]
+    : [];
+
+  return (
+    <div className="lg:hidden -mx-4 space-y-4 px-4 pb-4">
+
+      {/* ── Greeting ── */}
       <div className="pt-1">
-        <p className="text-[1.3125rem] font-black text-[var(--ink)] leading-tight">
-          Good {greeting}, {firstName}
+        <p className="text-[1.25rem] font-bold leading-tight tracking-[-0.01em] text-[var(--ink)]">
+          {greeting}, {firstName}
         </p>
         <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
           {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Kampala" })}
@@ -92,135 +134,114 @@ export function MobileHomeDashboard(p: MobileHomeProps) {
         </p>
       </div>
 
-      {/* ── Hero: total revenue today (repairs + POS) ─────────────── */}
-      <div className="rounded-xl bg-[var(--panel)] px-5 py-4 text-center">
-        <p className="text-[0.75rem] font-medium text-[var(--ink-muted)]">
-          Revenue Today
-        </p>
-        <p className="mt-1 text-[1.75rem] font-black leading-none tracking-tight text-[var(--ink)]">
-          {hero(p.revenueTodayValue, p.currency)}
-        </p>
-        {/* Gradient underline */}
-        <div className="mx-auto mt-2 h-[3px] w-24 rounded-full bg-gradient-to-r from-[var(--accent)] to-emerald-400 opacity-80" aria-hidden />
-        {/* Breakdown chips */}
-        <div className="mt-3 flex items-center justify-center gap-3">
-          {showRepairs ? (
-            <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[0.75rem] font-bold text-emerald-500">
-              Repairs {compact(p.cashTodayValue, p.currency)}
+      {/* ── Today's money ── */}
+      <Link href="/documents/receipts" className="block rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 pb-3 pt-4 active:bg-[var(--panel-strong)]">
+        <div className="flex items-center justify-between">
+          <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">Revenue today</p>
+          {revPct !== null ? (
+            <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${revPct >= 0 ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
+              {revPct >= 0 ? "↑" : "↓"} {Math.abs(revPct)}% vs yesterday
             </span>
           ) : null}
-          {(p.salesTodayValue > 0 || !showRepairs) && (
-            <span className="rounded-full bg-[var(--accent)]/10 px-2.5 py-0.5 text-[0.75rem] font-bold text-[var(--accent)]">
-              Sales {compact(p.salesTodayValue, p.currency)}
-            </span>
-          )}
         </div>
-        {revPct !== null && (
-          <p className={`mt-2 text-[0.75rem] font-bold ${revPct >= 0 ? "text-emerald-500" : "text-red-400"}`}>
-            {revPct >= 0 ? "↑" : "↓"} {Math.abs(revPct)}% vs yesterday
-          </p>
-        )}
-      </div>
-
-      {/* ── Secondary strip: Active | Due | Ready (Due alone without repairs) ── */}
-      <div className={`grid ${showRepairs ? "grid-cols-3" : "grid-cols-1"} divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]`}>
-        {showRepairs ? (
-          <Link href="/jobs" className="flex flex-col items-center gap-0.5 py-4 active:bg-[var(--panel-strong)]">
-            <span className={`text-[1.375rem] font-black leading-none ${activeJobs > 0 ? "text-sky-400" : "text-[var(--ink-muted)]/25"}`}>
-              {activeJobs}
-            </span>
-            <span className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Active</span>
-          </Link>
-        ) : null}
-        <Link href="/documents/invoices?status=ISSUED" className="flex flex-col items-center gap-0.5 py-4 active:bg-[var(--panel-strong)]">
-          <span className={`text-[1.125rem] font-black leading-none ${p.outstandingValue > 0 ? "text-amber-400" : "text-[var(--ink-muted)]/25"}`}>
-            {compact(p.outstandingValue, p.currency)}
-          </span>
-          <span className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Due</span>
-        </Link>
-        {showRepairs ? (
-          <Link href="/jobs?status=READY_FOR_PICKUP" className="flex flex-col items-center gap-0.5 py-4 active:bg-[var(--panel-strong)]">
-            <span className={`text-[1.375rem] font-black leading-none ${p.readyForPickupCount > 0 ? "text-[var(--accent)]" : "text-[var(--ink-muted)]/25"}`}>
-              {p.readyForPickupCount}
-            </span>
-            <span className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Ready</span>
-          </Link>
-        ) : null}
-      </div>
-
-      {/* ── Needs action — 3 hero numbers, colour-coded by urgency ──── */}
-      {showRepairs ? (
-      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-        <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-sm font-semibold text-[var(--ink)]">Needs action</p>
+        <p className="mt-1.5 text-[2rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--accent)]">
+          {formatMoneyCompact(p.revenueTodayValue, p.currency)}
+        </p>
+        <p className="mt-1.5 text-[0.75rem] text-[var(--ink-muted)]">
+          {showRepairs ? <>Repairs {formatMoneyCompact(p.cashTodayValue, p.currency)} · </> : null}
+          Products {formatMoneyCompact(p.salesTodayValue, p.currency)}
+        </p>
+        <div className="mt-3 grid grid-cols-2 border-t border-[var(--line)] pt-3">
+          <div>
+            <p className="text-[0.6875rem] text-[var(--ink-muted)]">This month</p>
+            <p className="text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(p.revenueMtd, p.currency)}</p>
+          </div>
+          <div className="border-l border-[var(--line)] pl-4">
+            <p className="text-[0.6875rem] text-[var(--ink-muted)]">Owed to you</p>
+            <p className={`text-[0.9375rem] font-bold tabular-nums ${p.outstandingValue > 0 ? "text-amber-400" : "text-[var(--ink)]"}`}>
+              {formatMoneyCompact(p.outstandingValue, p.currency)}
+            </p>
+          </div>
         </div>
-        <div className="grid grid-cols-3 divide-x divide-[var(--line)]">
-          {/* Awaiting approval */}
-          <Link href="/jobs?status=AWAITING_APPROVAL"
-            className={`flex flex-col items-center gap-1 px-2 py-4 text-center transition active:bg-[var(--panel-strong)] ${p.awaitingApprovalCount > 0 ? "bg-[var(--accent)]/6" : ""}`}>
-            <p className={`text-[1.625rem] font-black leading-none tabular-nums ${p.awaitingApprovalCount > 0 ? "text-[var(--accent)]" : "text-[var(--ink-muted)]/30"}`}>
-              {p.awaitingApprovalCount}
-            </p>
-            <p className="mt-1 whitespace-pre-line text-[0.75rem] leading-tight text-[var(--ink-muted)]">{"Awaiting\napproval"}</p>
-          </Link>
-          {/* Ready for pickup */}
-          <Link href="/jobs?status=READY_FOR_PICKUP"
-            className={`flex flex-col items-center gap-1 px-2 py-4 text-center transition active:bg-[var(--panel-strong)] ${p.readyForPickupCount > 0 ? "bg-emerald-500/6" : ""}`}>
-            <p className={`text-[1.625rem] font-black leading-none tabular-nums ${p.readyForPickupCount > 0 ? "text-emerald-500" : "text-[var(--ink-muted)]/30"}`}>
-              {p.readyForPickupCount}
-            </p>
-            <p className="mt-1 whitespace-pre-line text-[0.75rem] leading-tight text-[var(--ink-muted)]">{"Ready for\npickup"}</p>
-          </Link>
-          {/* Overdue */}
-          <Link href="/jobs?overdue=1"
-            className={`flex flex-col items-center gap-1 px-2 py-4 text-center transition active:bg-[var(--panel-strong)] ${p.overdueCount > 0 ? "bg-red-500/6" : ""}`}>
-            <p className={`text-[1.625rem] font-black leading-none tabular-nums ${p.overdueCount > 0 ? "text-red-500" : "text-[var(--ink-muted)]/30"}`}>
-              {p.overdueCount}
-            </p>
-            <p className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">Overdue</p>
-          </Link>
-        </div>
-        {/* Money alert — a tinted bar, no arrow (the whole row taps through) */}
-        {(p.completedUnpaidCount > 0) && (
-          <Link href="/jobs?status=COMPLETED"
-            className="flex items-center gap-2.5 border-t border-[var(--line)] bg-red-500/6 px-4 py-2.5 active:bg-red-500/12">
-            <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-red-500/15 px-1.5 text-[0.75rem] font-black tabular-nums text-red-400">
-              {p.completedUnpaidCount}
-            </span>
-            <span className="text-[0.8125rem] font-medium text-[var(--ink)]">completed &amp; unpaid — collect payment</span>
-          </Link>
-        )}
-      </div>
-      ) : null}
+      </Link>
 
-      {/* ── Quick actions ─────────────────────────────────────────── */}
+      {/* ── Quick actions, within thumb reach ── */}
       {quickActions.length > 0 ? (
-        <div className="grid grid-cols-4 gap-3">
+        <div className={`grid gap-2 ${quickActions.length >= 4 ? "grid-cols-4" : quickActions.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {quickActions.map((a) => (
-          <Link key={a.href} href={a.href} className="flex flex-col items-center gap-2">
-            <span className={`flex h-14 w-14 items-center justify-center rounded-xl ${a.bg}`}>
-              {a.icon}
-            </span>
-            <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{a.label}</span>
-          </Link>
+            <Link key={a.href} href={a.href} className="flex flex-col items-center gap-1.5 rounded-xl py-1 active:opacity-70">
+              <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${a.bg}`}>{a.icon}</span>
+              <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{a.label}</span>
+            </Link>
           ))}
         </div>
       ) : null}
 
-      {/* ── Recent activity — last few jobs, each taps through ────────── */}
+      {/* ── Today's flow of jobs ── */}
+      {flow.length > 0 ? (
+        <div className="grid grid-cols-4 divide-x divide-[var(--line)] rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+          {flow.map((f) => (
+            <Link key={f.label} href={f.href} className="flex flex-col items-center py-3 active:bg-[var(--panel-strong)]">
+              <span className={`text-[1.125rem] font-bold leading-none tabular-nums ${f.value > 0 ? "text-[var(--ink)]" : "text-[var(--ink-muted)]/40"}`}>{f.value}</span>
+              <span className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">{f.label}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+
+      {/* ── Messaging warning (closable) ── */}
+      {p.needsAction.alert ? <MessagingAlertBar alert={p.needsAction.alert} variant="mobile" /> : null}
+
+      {/* ── Needs action ── */}
+      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+        <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-2.5">
+          <p className="text-[0.875rem] font-semibold text-[var(--ink)]">Needs action</p>
+          {rows.length === 0 ? (
+            <span className="text-[0.75rem] font-semibold text-emerald-400">all clear</span>
+          ) : needsNote ? (
+            <span className="text-[0.75rem] font-semibold text-amber-400">{needsNote}</span>
+          ) : null}
+        </div>
+        {rows.length === 0 ? (
+          <p className="px-4 py-4 text-[0.8125rem] text-[var(--ink-muted)]">Nothing is waiting on you.</p>
+        ) : (
+          <div className="divide-y divide-[var(--line)]">
+            {shown.map((row) => <NeedLink key={row.key} row={row} currency={p.currency} />)}
+            {more.length > 0 ? (
+              // No JavaScript needed to expand: the rest sit in a <details>.
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-center gap-1.5 px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--accent)] active:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">Show {more.length} more</span>
+                  <span className="hidden group-open:inline">Show less</span>
+                  <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="transition group-open:rotate-180">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </summary>
+                <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+                  {more.map((row) => <NeedLink key={row.key} row={row} currency={p.currency} />)}
+                </div>
+              </details>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {/* ── Recent jobs ── */}
       {showRepairs && (p.recentJobs?.length ?? 0) > 0 ? (
         <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-sm font-semibold text-[var(--ink)]">Recent</p>
+          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
+            <p className="text-[0.875rem] font-semibold text-[var(--ink)]">Recent jobs</p>
+            <Link href="/jobs" className="text-[0.75rem] font-semibold text-[var(--accent)]">All jobs</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">
             {p.recentJobs!.map((j) => (
-              <Link key={j.id} href={`/jobs/${j.id}`}
-                className="flex items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)]">
+              <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)]">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${j.dot}`} aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-[0.875rem] font-medium text-[var(--ink)]">{j.device}</span>
-                <span className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{j.statusLabel}</span>
-                <span className="shrink-0 text-[0.75rem] tabular-nums text-[var(--ink-muted)]/60">{j.ago}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{j.device || "Unnamed device"}</span>
+                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{j.statusLabel}</span>
+                </span>
+                <span className="shrink-0 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{j.ago}</span>
               </Link>
             ))}
           </div>

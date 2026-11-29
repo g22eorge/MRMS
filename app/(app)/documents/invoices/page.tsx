@@ -458,6 +458,9 @@ export default async function InvoicesPage({
   const filtered = (() => {
     // Text search is applied in the DB query above (where.OR); only aging is JS.
     const base = withAging;
+    // Every invoice past its due date and still owed: what the dashboard's
+    // "Overdue invoices" row counts and opens.
+    if (agingFilter === "overdue") return base.filter((i) => i.status === "ISSUED" && i.dueDate && !i.isPaid && i.daysOverdue >= 1);
     if (agingFilter === "current") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue <= 0);
     if (agingFilter === "1-30") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 1 && i.daysOverdue <= 30);
     if (agingFilter === "31-60") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 31 && i.daysOverdue <= 60);

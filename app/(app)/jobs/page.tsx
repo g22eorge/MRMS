@@ -22,6 +22,7 @@ import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/li
 import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
 import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
+import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
 type SearchParams = {
   status?: string;
   pricing?: string;
@@ -39,6 +40,8 @@ type SearchParams = {
   view?: string;
   adv?: string;
   overdue?: string;
+  /** A "Needs action" row from the dashboard: stuck, unassigned, uncontacted, unpaid. */
+  need?: string;
   mine?: string;
   error?: string;
 };
@@ -147,7 +150,11 @@ export default async function JobsPage({
   // Mobile gets a large batch for continuous scroll; desktop uses pages
   const pageSize = parsePageSize(filters.size);
   const sort = filters.sort === "job_number_desc" ? "job_number_desc" : "received_desc";
-  const orderBy = sort === "job_number_desc" ? { jobNumber: "desc" as const } : { receivedAt: "desc" as const };
+  const need = parseNeedFilter(filters.need);
+  // Stuck jobs read oldest first: the one waiting longest is the one to act on.
+  const orderBy = sort === "job_number_desc"
+    ? { jobNumber: "desc" as const }
+    : need === "stuck" ? { receivedAt: "asc" as const } : { receivedAt: "desc" as const };
   const internalCanSearchAll =
     user.role === "TECHNICIAN_INTERNAL"
     && (can.searchJobs(user) || can.approveInvoices(user));
@@ -214,14 +221,14 @@ export default async function JobsPage({
           },
         }
       : {}),
-    ...(filters.overdue === "1"
-      ? {
-          receivedAt: { lte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-          status: { notIn: filterSupportedJobStatuses(["COMPLETED", "CLOSED", "DELIVERED"]) as JobStatus[] },
-        }
-      : {}),
+    // "Overdue" is the dashboard's "Stuck over 7 days": one definition, so the
+    // chip, the tile and the dashboard row show the same number.
+    ...(filters.overdue === "1" ? needFilterWhere("stuck") : {}),
     ...assignedScopeFilter,
     ...roleScopeFilter,
+    // Last, and as an AND, so it narrows whatever else is set rather than
+    // overwriting a status or assignee condition with its own.
+    ...(need ? { AND: [needFilterWhere(need)] } : {}),
   };
 
   const where =
@@ -364,18 +371,9 @@ export default async function JobsPage({
   const allJobsCount = [...dbStatusCountMap.values()].reduce((sum, n) => sum + n, 0);
 
   // Attention counts — aggregate counts only (no rows), scoped to org + role.
-  const overdueThreshold = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [overdueCount, completedUnpaidCount] = await Promise.all([
-    prisma.job.count({
-      where: {
-        orgId, ...roleScopeFilter,
-        receivedAt: { lte: overdueThreshold },
-        status: { notIn: filterSupportedJobStatuses(["COMPLETED", "CLOSED", "DELIVERED"]) as JobStatus[] },
-      },
-    }).catch(() => 0),
-    prisma.job.count({
-      where: { orgId, ...roleScopeFilter, status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false },
-    }).catch(() => 0),
+    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("stuck")] } }).catch(() => 0),
+    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("unpaid")] } }).catch(() => 0),
   ]);
 
   const isBoard = filters.view === "board";
@@ -527,7 +525,7 @@ export default async function JobsPage({
   const returnTo = returnToQuery ? `/jobs?${returnToQuery}` : "/jobs";
 
   const hasAdvancedFilters = Boolean(filters.deviceType || filters.repairPath || filters.pricing || filters.from || filters.to || sort === "job_number_desc");
-  const hasAnyFilter = Boolean(filters.q || filters.status || filters.overdue || hasAdvancedFilters);
+  const hasAnyFilter = Boolean(filters.q || filters.status || filters.overdue || need || hasAdvancedFilters);
   const showAdv = filters.adv === "1" || hasAdvancedFilters;
 
   const ctrlClass = "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/15";
@@ -575,6 +573,25 @@ export default async function JobsPage({
         <Link href="/jobs/new" className="hidden" aria-label="New Job" />
       ) : null}
 
+      {/* A dashboard "Needs action" row, named, at every width. */}
+      {need ? (
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3.5 py-2.5 text-[0.8125rem]">
+          <span className="text-[var(--ink)]">
+            Showing: <span className="font-semibold">{NEED_FILTER_LABEL[need]}</span>
+            <span className="text-[var(--ink-muted)]"> · {total ?? 0} {(total ?? 0) === 1 ? "job" : "jobs"}</span>
+          </span>
+          <Link
+            href={(() => {
+              const p = new URLSearchParams(Object.fromEntries(Object.entries(preserved).filter(([k]) => k !== "need" && k !== "page")));
+              const qs = p.toString();
+              return qs ? `/jobs?${qs}` : "/jobs";
+            })()}
+            className="shrink-0 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline"
+          >
+            Clear
+          </Link>
+        </div>
+      ) : null}
       {/* ═══ MOBILE header + chips ═══════════════════════════════════════ */}
       <div className="lg:hidden -mx-4 px-4">
 
@@ -649,7 +666,7 @@ export default async function JobsPage({
           // so a shop with 34 jobs looked like it had 20, with no way to clear it.
           const isOverdue = filters.overdue === "1";
           const KEY_CHIPS = [
-            { href: statusChipHref(""),                  label: "All",      count: allJobsCount || (total ?? 0),                   active: !statusValue && !isMine && !isOverdue },
+            { href: statusChipHref(""),                  label: "All",      count: allJobsCount || (total ?? 0),                   active: !statusValue && !isMine && !isOverdue && !need },
             { href: mineHref,                            label: "Mine",     count: null,                                           active: isMine                  },
             { href: overdueChipHref,                     label: "Overdue",  count: overdueCount,                                   active: isOverdue               },
             { href: statusChipHref("AWAITING_APPROVAL"), label: "Awaiting", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0,  active: statusValue === "AWAITING_APPROVAL" },

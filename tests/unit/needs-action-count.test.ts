@@ -4,82 +4,59 @@ import { readFileSync } from "node:fs";
 /**
  * The headline on the admin dashboard's "Needs action" card.
  *
- * It read "119 open", and the owner asked whether that was supposed to be
- * there. The card is: it is the first thing an administrator looks at, and it
- * carries a deliberate "Start here" cue. The number was not.
- *
- * Seven rows feed it, five of which are Job queries that overlap by
- * construction. A job sitting in AWAITING_APPROVAL, received eight days ago and
- * never contacted, satisfies three of them at once — awaiting approval, overdue,
- * and no client update — so summing the rows counted the same piece of work
- * three times. The rows were each correct; the total was a number nobody could
- * reconcile against their own book, which is worse than showing no total.
+ * It once read "119 open", then "352 open": the job rows overlap by
+ * construction (a job awaiting approval, eight days old and never contacted
+ * satisfies three of them), and the failed-message count added every failure
+ * ever recorded. The headline now counts each job once, and failed messages
+ * are a warning with their cause rather than part of a total.
  */
 
-const DATA = readFileSync("app/(app)/dashboard/sections/admin-data.ts", "utf8");
+const DATA = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
+const CARD = readFileSync("app/(app)/dashboard/sections/NeedsActionCard.tsx", "utf8");
 const VIEW = readFileSync("app/(app)/dashboard/sections/AdminDashboard.tsx", "utf8");
 
-describe("the total is a distinct count, not a sum of overlapping rows", () => {
-  it("no longer adds the row counts together", () => {
+describe("the headline counts each job once", () => {
+  it("is one distinct query over every job row, not a sum of rows", () => {
+    expect(DATA).toContain(
+      'OR: [stuck, unassigned, uncontacted, unpaid, { status: "AWAITING_APPROVAL" }, { status: "READY_FOR_PICKUP" }]',
+    );
     expect(VIEW).not.toContain("needs.reduce((s, n) => s + n.count, 0)");
+    expect(VIEW).not.toContain("jobsNeedingActionCount + failedOutboxCount");
   });
 
-  it("counts jobs once, then adds only the two tables that cannot overlap", () => {
-    // Failed messages are OutboundMessage rows and the intake queue is its own
-    // table, so neither can double up with a job or with each other.
-    expect(VIEW).toContain("jobsNeedingActionCount + failedOutboxCount + intakePendingCount");
+  it("is shown as jobs, with messages kept out of it", () => {
+    expect(CARD).toContain("data.jobsNeedingAction");
+    expect(DATA).not.toContain("jobsNeedingAction + ");
   });
 });
 
-describe("the distinct query covers exactly the five job rows", () => {
-  // Bounded from the comment forward — "payoutDueJobs" also appears earlier in
-  // the destructuring list, so a plain indexOf for it slices backwards and
-  // yields nothing, which would pass every assertion below vacuously.
-  const start = DATA.indexOf("How many JOBS need attention");
-  const query = DATA.slice(start, DATA.indexOf("payoutDueJobs", start));
-
-  it("is one query with an OR, not five counts", () => {
-    expect(query).toContain("OR: [");
-  });
-
-  it("includes every job-based row shown on the card", () => {
-    for (const condition of [
-      '{ status: "AWAITING_APPROVAL" }',
-      '{ status: "READY_FOR_PICKUP" }',
-      'clientBill: { gt: 0 }, clientPaid: false',   // completed & unpaid
-      "receivedAt: { lt: new Date(today.getTime() - 7 * 86_400_000) }", // overdue
-      "lastClientContactAt: null",                  // no client update
-    ]) {
-      expect(query).toContain(condition);
-    }
-  });
-
-  it("keeps the org filter, so the total is never cross-tenant", () => {
+describe("every query is scoped to the organisation", () => {
+  it("passes orgId to each model it reads", () => {
     // A dashboard number that quietly spans organisations is the worst kind of
     // wrong on a multi-tenant product.
-    expect(query).toContain("...orgFilter");
+    const reads = DATA.match(/prisma\.\w+\.(count|findMany|findFirst)\(\{[^]*?where: \{[^}]*/g) ?? [];
+    expect(reads.length).toBeGreaterThan(10);
+    for (const read of reads) expect(read).toContain("orgId");
+    expect(DATA).toContain('WHERE "orgId" = ${orgId}');
   });
 
-  it("falls back to zero rather than breaking the dashboard", () => {
-    expect(query).toContain("catch(() => 0)");
+  it("queries nothing without an organisation", () => {
+    expect(DATA).toContain("if (!orgId) return { alert: null, groups: [], jobsNeedingAction: 0 };");
   });
 });
 
-describe("the individual rows are untouched", () => {
-  it("still shows all seven, with their own counts", () => {
-    // Each row was accurate and useful; only their sum was wrong. Collapsing
-    // them into the distinct figure would have removed the detail that tells
-    // someone where to start.
+describe("the rows", () => {
+  it("covers customers waiting, money in, money out and stock, and sales", () => {
     for (const label of [
-      "Overdue jobs", "Failed messages", "Completed & unpaid",
-      "Awaiting approval", "No client update", "Ready — nudge pickup", "Intake queue",
+      "Stuck over", "No technician", "Client never updated", "Quote not answered", "Warranty claims",
+      "Complaints", "Intake queue", "Completed, unpaid", "Overdue invoices", "Accepted, not invoiced",
+      "Ready, not collected", "Supplier bills to pay", "Parts to reorder", "Lead follow-ups due",
     ]) {
-      expect(VIEW).toContain(label);
+      expect(DATA).toContain(label);
     }
   });
 
-  it("still sinks empty rows and marks where to start", () => {
-    expect(VIEW).toContain("needsSorted");
-    expect(VIEW).toContain("startHereLabel");
+  it("folds rows with nothing to do into one line instead of a wall of zeros", () => {
+    expect(CARD).toContain("Also clear: ");
   });
 });

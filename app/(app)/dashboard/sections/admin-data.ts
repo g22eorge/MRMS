@@ -1,11 +1,12 @@
 import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { loadCashCollectionsByChannelWide, loadReceivablesTotal } from "@/lib/finance/reconciliation";
-import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, JobStatus, normalizeJobStatus } from "@/lib/job-status";
+import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { getOrgModules } from "@/lib/module-access";
+import { needFilterWhere } from "@/lib/dashboard/needs-action-filters";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear } from "./data";
 import { statusLabel } from "./shared";
@@ -66,9 +67,7 @@ export async function loadAdminDashboardData(
     receivedMtdCount,
     expensesToday,
     overdueJobsCount,
-    jobsNoClientUpdateCount,
     completedUnpaidCount,
-    jobsNeedingActionCount,
     payoutDueJobs,
     // Sales funnel
     leadFunnel,
@@ -86,8 +85,6 @@ export async function loadAdminDashboardData(
     techPayoutByTech,
     // Intake queue
     intakePendingCount,
-    // Comms health
-    failedOutboxByStatus,
     // Inventory: out-of-stock
     outOfStockCount,
     // Cash collections — single wide MTD fetch, sliced in memory (2 queries not 6)
@@ -130,36 +127,9 @@ export async function loadAdminDashboardData(
     prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: mtdStart, lte: today } } }),
 
     prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
-    prisma.job.count({ where: { ...orgFilter, status: { in: filterSupportedJobStatuses(ACTIVE_JOB_STATUSES) as JobStatus[] }, receivedAt: { lt: new Date(today.getTime() - 7 * 86_400_000) } } }).catch(() => 0),
-    prisma.job.count({ where: { ...orgFilter, status: { in: filterSupportedJobStatuses(ACTIVE_STATUSES_EXPECTING_CONTACT) as JobStatus[] }, lastClientContactAt: null } }).catch(() => 0),
+    // Same definition as the Needs action "Stuck" row and the job list's overdue chip.
+    prisma.job.count({ where: { ...orgFilter, ...needFilterWhere("stuck", today) } }).catch(() => 0),
     prisma.job.count({ where: { ...orgFilter, status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
-
-    // How many JOBS need attention, counted once each.
-    //
-    // The five job rows in "Needs action" overlap heavily by construction: a
-    // job awaiting approval, eight days old and never contacted, satisfies
-    // three of them at once. Summing the row counts therefore produced a
-    // headline that could be several times the real amount of work — 119 on a
-    // book that held far fewer jobs than that. The rows are right; the total
-    // was not, and a number nobody can reconcile is worse than no number.
-    prisma.job.count({
-      where: {
-        ...orgFilter,
-        OR: [
-          { status: "AWAITING_APPROVAL" },
-          { status: "READY_FOR_PICKUP" },
-          { status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false },
-          {
-            status: { in: filterSupportedJobStatuses(ACTIVE_JOB_STATUSES) as JobStatus[] },
-            receivedAt: { lt: new Date(today.getTime() - 7 * 86_400_000) },
-          },
-          {
-            status: { in: filterSupportedJobStatuses(ACTIVE_STATUSES_EXPECTING_CONTACT) as JobStatus[] },
-            lastClientContactAt: null,
-          },
-        ],
-      },
-    }).catch(() => 0),
 
     prisma.job.findMany({ where: { ...orgFilter, repairPath: "EXTERNAL", status: { in: ["COMPLETED", "DELIVERED"] }, externalPaid: false }, select: { id: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; externalTechFee: number | null; externalTechBill: number | null }[]),
 
@@ -190,12 +160,6 @@ export async function loadAdminDashboardData(
     prisma.job.findMany({ where: { ...orgFilter, repairPath: "EXTERNAL", status: { in: filterSupportedJobStatuses(["COMPLETED", "DELIVERED"]) as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
     prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
-    // Failed / dead outbox messages — split by status so the UI can label them honestly
-    prisma.outboundMessage.groupBy({
-      by: ["status"],
-      where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), status: { in: ["FAILED", "DEAD"] as never[] } },
-      _count: { _all: true },
-    }).catch(() => [] as { status: string; _count: { _all: number } }[]),
     // Out-of-stock active parts
     prisma.part.count({ where: { ...orgFilter, isActive: true, qtyOnHand: { lte: 0 } } }).catch(() => 0),
     // Cash collections — single wide MTD fetch, sliced into today/yesterday/MTD in memory (2 queries not 6)
@@ -218,17 +182,6 @@ export async function loadAdminDashboardData(
       ? prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }).then(o => o?.name ?? null).catch(() => null)
       : Promise.resolve(null as string | null),
   ]);
-
-  // Comms health: split failed vs dead so the dashboard matches the Outbox tabs
-  const failedMsgCount = failedOutboxByStatus.find((r) => r.status === "FAILED")?._count._all ?? 0;
-  const deadMsgCount   = failedOutboxByStatus.find((r) => r.status === "DEAD")?._count._all ?? 0;
-  const failedOutboxCount = failedMsgCount + deadMsgCount;
-  const failedOutboxLabel =
-    failedMsgCount > 0 && deadMsgCount > 0
-      ? `${failedMsgCount} failed · ${deadMsgCount} dead`
-      : failedMsgCount > 0
-        ? `${failedMsgCount} failed`
-        : `${deadMsgCount} dead`;
 
   // Unpack wide collections result
   const collectionsMtd       = collectionsWide.mtd;
@@ -358,11 +311,7 @@ export async function loadAdminDashboardData(
     // Needs action
     awaitingApprovalCount,
     overdueJobsCount,
-    jobsNoClientUpdateCount,
     completedUnpaidCount,
-    jobsNeedingActionCount,
-    failedOutboxCount,
-    failedOutboxLabel,
     // Pipeline
     statusCount,
     statusData,
@@ -370,6 +319,8 @@ export async function loadAdminDashboardData(
     activeJobsCount,
     readyForPickupCount,
     conversionRate,
+    receivedMtdCount,
+    completedMtdCount: completedMtdJobs,
     // Revenue channels
     repairsMtd,
     productsMtd,

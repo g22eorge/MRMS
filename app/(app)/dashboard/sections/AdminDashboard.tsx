@@ -1,18 +1,29 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 
 import { KpiCard } from "@/components/insights/severity";
 import React from "react";
 
 import { MobileHomeDashboard } from "@/components/mobile/MobileHomeDashboard";
-import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
-import { formatMoneyCompact } from "@/lib/currency";
+import { formatMoneyCompact, getAppCurrency, normalizeCurrency } from "@/lib/currency";
+import { getOrgModules } from "@/lib/module-access";
 import { routeLabel } from "@/lib/nav/registry";
 import { can } from "@/lib/permissions";
 
 import { loadAdminDashboardData } from "./admin-data";
+import { NeedsActionCard } from "./NeedsActionCard";
+import { ALERT_DISMISS_COOKIE, loadNeedsActionData } from "./needs-action-data";
 import { Card, CardHead, SectionHead, type PermissionUser } from "./shared";
 import { prisma } from "@/lib/prisma";
 import { zoneOrDefault, zonedParts } from "@/lib/zoned-time";
+
+/** Channel colours for the cash split: one hue, three strengths. */
+const CHANNEL_SWATCH = ["bg-[var(--dc-accent)]", "bg-[var(--dc-accent)]/55", "bg-[var(--dc-accent)]/25"];
+
+/** Static classes so Tailwind sees them; Needs action spans every row on the right. */
+const NEEDS_ROW_SPAN: Record<number, string> = { 2: "xl:row-span-2", 3: "xl:row-span-3", 4: "xl:row-span-4" };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** ── Admin dashboard ───────────────────────────────────────────────────── */
 
@@ -31,16 +42,24 @@ export async function AdminDashboard({
     ? await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true, baseCurrency: true } }).catch(() => null)
     : null;
   const zone = zoneOrDefault(orgRow?.timezone ?? null);
-  const data = await loadAdminDashboardData(orgId, zone, orgRow?.baseCurrency ?? null);
+  const needsCurrency = normalizeCurrency(orgRow?.baseCurrency ?? null, getAppCurrency());
+  // The messaging warning the reader closed, if any (see MessagingAlertBar).
+  const closedRaw = Number((await cookies()).get(ALERT_DISMISS_COOKIE)?.value);
+  const alertDismissedAt = Number.isFinite(closedRaw) && closedRaw > 0 ? closedRaw : null;
+  const [data, needsAction] = await Promise.all([
+    loadAdminDashboardData(orgId, zone, orgRow?.baseCurrency ?? null),
+    (orgId ? getOrgModules(orgId).catch(() => new Set(["JOBS", "INVOICING", "POS"]) as Set<string>) : Promise.resolve(new Set<string>()))
+      .then((modules) => loadNeedsActionData({ orgId, baseCurrency: needsCurrency, modules, alertDismissedAt })),
+  ]);
   const {
     currency, orgName, enabledModules, today, recentJobs,
     receivedToday, completedToday,
-    intakePendingCount, cashTodayValue, cashYesterdayValue, salesTodayValue,
+    cashTodayValue, cashYesterdayValue, salesTodayValue,
     expensesTodayValue,
     revenueTodayValue,
-    outstandingValue, outstandingCount, completedUnpaidCount, jobsNeedingActionCount, awaitingApprovalCount,
-    overdueJobsCount, inRepairCount, readyForPickupCount, jobsNoClientUpdateCount,
-    failedOutboxCount, statusCount, statusData, activeJobsCount, conversionRate,
+    outstandingValue, outstandingCount, completedUnpaidCount,
+    readyForPickupCount,
+    statusData, activeJobsCount, receivedMtdCount, completedMtdCount,
     repairsMtd, productsMtd, corporateMtd, totalMtd, revenueTrend,
     totalBankBalance, payablesValue, expensesValue, technicianPayoutsDue,
     leadCountMap, lowStockItems, outOfStockCount, techLeaderboard,
@@ -95,33 +114,6 @@ export async function AdminDashboard({
   const hasSalesCrm = enabledModules.has("SALES");
   const hasInventory = enabledModules.has("INVENTORY");
 
-  // Needs-action items, severity-ordered (critical → warning → info)
-  const needs = [
-    { label: "Overdue jobs", sub: "Long in the queue", count: overdueJobsCount, sev: "crit", href: "/jobs?overdue=1" },
-    { label: "Failed messages", sub: "WhatsApp / email", count: failedOutboxCount, sev: "crit", href: COMMUNICATIONS_ROUTES.outbox },
-    { label: "Completed & unpaid", sub: "Awaiting payment", count: completedUnpaidCount, sev: "warn", href: "/jobs?status=COMPLETED" },
-    { label: "Awaiting approval", sub: "Quotes pending", count: awaitingApprovalCount, sev: "warn", href: "/jobs?status=AWAITING_APPROVAL" },
-    { label: "No client update", sub: "Active, never contacted", count: jobsNoClientUpdateCount, sev: "warn", href: "/jobs" },
-    { label: "Ready — nudge pickup", sub: "No collection yet", count: readyForPickupCount, sev: "info", href: "/jobs?status=READY_FOR_PICKUP" },
-    { label: "Intake queue", sub: "Pending front desk", count: intakePendingCount, sev: "info", href: "/intake" },
-  ] as const;
-  // Not a sum of the rows above. Five of them are job queries that overlap by
-  // construction — one job awaiting approval, eight days old and never
-  // contacted satisfies three at once — so adding them counted the same work
-  // several times over. jobsNeedingActionCount is those five as a single
-  // distinct query; failed messages and the intake queue are different tables
-  // and cannot double up with jobs or each other.
-  const needsOpen = jobsNeedingActionCount + failedOutboxCount + intakePendingCount;
-  // Rows with nothing to do sink to the bottom (stable sort keeps the
-  // severity order above), so the eye lands on real work first instead of a
-  // wall of zeros. The top row then carries a "Start here" cue — on a busy
-  // morning "49 open" alone gives a new user no idea where to begin.
-  const needsSorted = [...needs].sort((a, b) => (a.count === 0 ? 1 : 0) - (b.count === 0 ? 1 : 0));
-  const startHereLabel = needsSorted.find((n) => n.count > 0)?.label ?? null;
-  const sevMark: Record<string, string> = { crit: "bg-[var(--dc-crit)]", warn: "bg-[var(--dc-warn)]", info: "bg-[var(--dc-line)]" };
-  const sevTone = (sev: string, count: number) =>
-    count === 0 ? "text-[var(--dc-ink-3)]" : sev === "crit" ? "text-[var(--dc-crit)]" : sev === "warn" ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]";
-
   // Cash channels
   const channels = [
     { label: "Repairs", value: repairsMtd, href: "/jobs?status=COMPLETED", show: hasJobs },
@@ -138,29 +130,38 @@ export async function AdminDashboard({
     { label: "Bank + cash balance", sub: "across accounts", value: totalBankBalance, tone: "text-[var(--dc-good)]", href: "/finance/bank", show: true },
   ].filter((p) => p.show);
 
-  // Revenue sparkline (YTD monthly)
+  // Revenue by month, year to date. Bars with month names rather than an
+  // unlabelled sparkline, so a month can be read off without opening Reports.
   const rev = revenueTrend.length ? revenueTrend : [{ key: "", revenue: 0, margin: 0 }];
   const maxRev = Math.max(...rev.map((m) => m.revenue), 1);
-  const coords = rev.map((m, i) => {
-    const x = rev.length === 1 ? 0 : Math.round((i / (rev.length - 1)) * 3000) / 10;
-    const y = Math.round((44 - (m.revenue / maxRev) * 34) * 10) / 10;
-    return [x, y] as const;
-  });
-  const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c[0]},${c[1]}`).join(" ");
-  const areaPath = `${linePath} L300,48 L0,48 Z`;
-  const lastPt = coords[coords.length - 1];
   const ytdRevenue = rev.reduce((s, m) => s + (m.revenue || 0), 0);
   const ytdMargin = rev.reduce((s, m) => s + (m.margin || 0), 0);
   const marginPct = ytdRevenue > 0 ? Math.round(ytdMargin / ytdRevenue * 100) : 0;
+  const monthName = (key: string) => MONTHS[Number(key.slice(5, 7)) - 1] ?? "";
+  const thisMonthRev = rev[rev.length - 1]?.revenue ?? 0;
+  const lastMonthRev = rev.length > 1 ? rev[rev.length - 2].revenue : 0;
+  const bestMonth = rev.reduce((best, m) => (m.revenue > best.revenue ? m : best), rev[0]);
+
+  // Share of this month's collections by channel, for the split bar.
+  const channelTotal = channels.reduce((s, c) => s + Math.max(0, c.value), 0);
+
+  // "120% completed" read as an error; completed and received side by side
+  // says the same thing without a percentage that can pass 100.
+  const pipelineNote = receivedMtdCount > 0 || completedMtdCount > 0
+    ? `· ${completedMtdCount} completed, ${receivedMtdCount} received this month`
+    : null;
 
   // Sales funnel snapshot
   const funnel = [
-    { label: "New", value: leadCountMap.get("NEW") ?? 0 },
-    { label: "Qualified", value: leadCountMap.get("QUALIFIED") ?? 0 },
-    { label: "Proposal", value: leadCountMap.get("PROPOSAL_SENT") ?? 0 },
+    { label: "New", status: "NEW", value: leadCountMap.get("NEW") ?? 0 },
+    { label: "Qualified", status: "QUALIFIED", value: leadCountMap.get("QUALIFIED") ?? 0 },
+    { label: "Proposal", status: "PROPOSAL_SENT", value: leadCountMap.get("PROPOSAL_SENT") ?? 0 },
   ] as const;
   const wonCount = leadCountMap.get("WON") ?? 0;
   const lostCount = leadCountMap.get("LOST") ?? 0;
+
+  // Rows on the right of the bottom grid; Needs action spans all of them.
+  const rightRows = 2 + (hasJobs ? 1 : 0) + (hasSalesCrm || hasInventory ? 1 : 0);
 
   const hotStages = new Set(["AWAITING_APPROVAL", "READY_FOR_PICKUP"]);
 
@@ -173,12 +174,8 @@ export async function AdminDashboard({
         orgName={orgName ?? "Duuka ProMax"}
         receivedToday={receivedToday}
         completedToday={completedToday}
-        inRepairCount={inRepairCount}
+        activeJobsCount={activeJobsCount}
         readyForPickupCount={readyForPickupCount}
-        awaitingApprovalCount={awaitingApprovalCount}
-        receivedCount={statusCount.get("RECEIVED") ?? 0}
-        overdueCount={overdueJobsCount}
-        completedUnpaidCount={completedUnpaidCount}
         cashTodayValue={cashTodayValue}
         cashYesterdayValue={cashYesterdayValue}
         salesTodayValue={salesTodayValue}
@@ -186,6 +183,7 @@ export async function AdminDashboard({
         outstandingValue={outstandingValue}
         revenueMtd={totalMtd}
         currency={currency}
+        needsAction={needsAction}
         quickActions={quickActions}
         recentJobs={recentJobs}
         showRepairs={hasJobs}
@@ -273,7 +271,7 @@ export async function AdminDashboard({
             title="Repair pipeline"
             href="/jobs"
             hrefLabel={`${routeLabel("/jobs")} →`}
-            note={conversionRate > 0 ? <span className="text-[0.6875rem] text-[var(--dc-ink-3)]">· {conversionRate}% completed this month</span> : undefined}
+            note={pipelineNote ? <span className="text-[0.6875rem] text-[var(--dc-ink-3)]">{pipelineNote}</span> : undefined}
           />
           <Card className="grid grid-cols-8 gap-1 p-2">
             {statusData.map((s) => {
@@ -289,145 +287,114 @@ export async function AdminDashboard({
         </section>
         ) : null}
 
-        {/* ── Three calm zones (two without the repair module) ── */}
-        <div className={`grid items-start gap-4 ${hasJobs ? "grid-cols-3" : "grid-cols-2"}`}>
+        {/* ── Work on the left, the business on the right ──
+            Needs action is the longest card and the first thing to read, so it
+            takes the left column at full height. The right two columns pair
+            cards of similar weight on shared rows, and the grid stretches both
+            sides to the same bottom edge instead of leaving one column ragged. */}
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
 
-          {/* Zone 1 — Needs action */}
-          {hasJobs ? (
+          {/* Below xl the columns are too narrow for three; Needs action goes
+              full width on top and splits its own groups into two columns. */}
+          <div className={`col-span-2 flex flex-col xl:col-span-1 ${NEEDS_ROW_SPAN[rightRows] ?? ""}`}>
+            <NeedsActionCard data={needsAction} currency={currency} showJobCount={hasJobs} className="flex-1" />
+          </div>
+
+          {/* Row 1 — cash in and the overall position */}
+          <Card className="flex flex-col p-5">
+            <CardHead title="Cash this month" href="/finance" hrefLabel="Finance →" />
+            <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.03em] text-[var(--dc-ink-3)]">Collected</p>
+            <p className="mt-1 text-[1.6875rem] font-bold leading-none tracking-[-0.025em] tabular-nums text-[var(--dc-accent-2)]">{formatMoneyCompact(totalMtd, currency)}</p>
+            <p className="mt-1.5 text-[0.6875rem] text-[var(--dc-ink-3)]">
+              Today {formatMoneyCompact(revenueTodayValue, currency)} · yesterday {formatMoneyCompact(cashYesterdayValue, currency)}
+            </p>
+            <div className="mt-auto pt-4">
+            {channelTotal > 0 ? (
+              <div className="mb-3 flex h-2 overflow-hidden rounded-full bg-[var(--dc-panel-2)]" aria-hidden>
+                {channels.map((c, i) => (
+                  <span key={c.label} className={CHANNEL_SWATCH[i]} style={{ width: `${(Math.max(0, c.value) / channelTotal) * 100}%` }} />
+                ))}
+              </div>
+            ) : null}
+            <div className={`grid gap-2 ${channels.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+              {channels.map((c, i) => (
+                <Link key={c.label} href={c.href} className="min-w-0 rounded-[11px] bg-[var(--dc-panel-2)] px-2.5 py-2.5 transition hover:opacity-80">
+                  <p className="flex items-center gap-1.5 truncate text-[0.65625rem] text-[var(--dc-ink-3)]">
+                    <span className={`h-1.5 w-1.5 rounded-full ${CHANNEL_SWATCH[i]}`} aria-hidden />
+                    {c.label}
+                  </p>
+                  <p className="mt-0.5 whitespace-nowrap text-[0.8125rem] font-bold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(c.value, currency)}</p>
+                  <p className="text-[0.625rem] tabular-nums text-[var(--dc-ink-3)]">{channelTotal > 0 ? `${Math.round((Math.max(0, c.value) / channelTotal) * 100)}%` : "—"}</p>
+                </Link>
+              ))}
+            </div>
+            </div>
+          </Card>
+
           <Card className="p-5">
-            <CardHead
-              title="Needs action"
-              href="/jobs"
-              hrefLabel={`${routeLabel("/jobs")} →`}
-              note={<span className={`text-[0.65625rem] font-semibold ${needsOpen > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-good)]"}`}>{needsOpen > 0 ? `${needsOpen} open` : "all clear"}</span>}
-            />
+            <CardHead title="Position" href="/reports" hrefLabel={`${routeLabel("/reports")} →`} />
             <div className="space-y-0.5">
-              {needsSorted.map((n) => (
-                <Link
-                  key={n.label}
-                  href={n.href}
-                  className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-[var(--dc-panel-2)]"
-                >
-                  <span className={`h-9 w-[3px] shrink-0 rounded-full ${n.count === 0 ? "bg-[var(--dc-line)]" : sevMark[n.sev]}`} />
+              {position.map((p) => (
+                <Link key={p.label} href={p.href} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--dc-panel-2)]">
                   <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 text-[0.8125rem] text-[var(--dc-ink)]">
-                      {n.label}
-                      {n.label === startHereLabel ? (
-                        <span className="rounded-full bg-[var(--dc-accent)]/15 px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--dc-accent-2)]">
-                          Start here
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-[0.6875rem] text-[var(--dc-ink-3)]">{n.count === 0 ? "Nothing pending" : n.sub}</p>
+                    <p className="text-[0.78125rem] text-[var(--dc-ink)]">{p.label}</p>
+                    {p.sub ? <p className="text-[0.6875rem] text-[var(--dc-ink-3)]">{p.sub}</p> : null}
                   </div>
-                  <p className={`ml-auto text-[0.9375rem] font-bold tabular-nums ${sevTone(n.sev, n.count)}`}>{n.count}</p>
+                  <p className={`ml-auto text-[0.875rem] font-bold tabular-nums ${p.tone}`}>{formatMoneyCompact(p.value, currency)}</p>
                 </Link>
               ))}
             </div>
           </Card>
-          ) : null}
 
-          {/* Zone 2 — Money */}
-          <div className="space-y-4">
-            <Card className="p-5">
-              <CardHead title="Cash this month" href="/finance" hrefLabel="Finance →" />
-              <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.03em] text-[var(--dc-ink-3)]">Collected</p>
-              <p className="mt-1 text-[1.6875rem] font-bold leading-none tracking-[-0.025em] tabular-nums text-[var(--dc-accent-2)]">{formatMoneyCompact(totalMtd, currency)}</p>
-              <div className={`mt-4 grid gap-2 ${channels.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-                {channels.map((c) => (
-                  <Link key={c.label} href={c.href} className="rounded-[11px] bg-[var(--dc-panel-2)] px-3 py-2.5 transition hover:opacity-80">
-                    <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{c.label}</p>
-                    <p className="mt-0.5 text-[0.875rem] font-bold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(c.value, currency)}</p>
-                  </Link>
-                ))}
-              </div>
-            </Card>
-            <Card className="p-5">
-              <CardHead title="Position" href="/reports" hrefLabel={`${routeLabel("/reports")} →`} />
-              <div className="space-y-0.5">
-                {position.map((p) => (
-                  <Link key={p.label} href={p.href} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--dc-panel-2)]">
-                    <div className="min-w-0">
-                      <p className="text-[0.78125rem] text-[var(--dc-ink)]">{p.label}</p>
-                      {p.sub ? <p className="text-[0.6875rem] text-[var(--dc-ink-3)]">{p.sub}</p> : null}
-                    </div>
-                    <p className={`ml-auto text-[0.875rem] font-bold tabular-nums ${p.tone}`}>{formatMoneyCompact(p.value, currency)}</p>
-                  </Link>
-                ))}
-              </div>
-            </Card>
-          </div>
-
-          {/* Zone 3 — Operations */}
-          <div className="space-y-4">
-            <Card className="p-5">
-              <CardHead
-                title="Revenue trend"
-                href="/reports"
-                hrefLabel={`${routeLabel("/reports")} →`}
-                note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">margin {marginPct}%</span>}
-              />
-              <div className="flex items-baseline gap-2">
+          {/* Row 2 — revenue by month, across both columns */}
+          <Card className="col-span-2 p-5">
+            <CardHead
+              title="Revenue by month"
+              href="/reports"
+              hrefLabel={`${routeLabel("/reports")} →`}
+              note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">margin {marginPct}%</span>}
+            />
+            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+              <p className="flex items-baseline gap-2">
                 <span className="text-[1.375rem] font-bold tracking-[-0.02em] tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(ytdRevenue, currency)}</span>
                 <span className="text-[0.71875rem] text-[var(--dc-ink-3)]">year to date</span>
-              </div>
-              {ytdRevenue > 0 ? (
-                <svg className="mt-2.5 block h-12 w-full" viewBox="0 0 300 48" preserveAspectRatio="none" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="admin-rev-grad" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0" stopColor="var(--dc-accent)" stopOpacity="0.24" />
-                      <stop offset="1" stopColor="var(--dc-accent)" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path d={areaPath} fill="url(#admin-rev-grad)" />
-                  <path d={linePath} fill="none" stroke="var(--dc-accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-                  <circle cx={lastPt[0]} cy={lastPt[1]} r="3" fill="var(--dc-accent)" />
-                </svg>
-              ) : (
-                <p className="mt-3 rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No revenue yet this year.</p>
-              )}
-            </Card>
-
-            {hasSalesCrm || hasInventory ? (
-            <Card className="p-5">
-              {hasSalesCrm ? (
-                <CardHead title="Sales & stock" href="/sales/leads" hrefLabel={`${routeLabel("/sales/leads")} →`} />
-              ) : (
-                <CardHead title="Stock" href="/inventory" hrefLabel={`${routeLabel("/inventory")} →`} />
-              )}
-              {hasSalesCrm ? (
-              <div className="flex items-center">
-                {funnel.map((f, i) => (
-                  <React.Fragment key={f.label}>
-                    <Link href="/sales/leads" className="flex flex-1 flex-col items-center rounded-lg py-1.5 transition hover:bg-[var(--dc-panel-2)]">
-                      <span className="text-[1.0625rem] font-bold tabular-nums text-[var(--dc-ink)]">{f.value}</span>
-                      <span className="text-[0.625rem] text-[var(--dc-ink-3)]">{f.label}</span>
-                    </Link>
-                    {i < funnel.length - 1 ? <span className="px-1 text-[var(--dc-ink-3)]">›</span> : null}
-                  </React.Fragment>
-                ))}
-              </div>
+              </p>
+              {rev.length > 1 ? (
+                <p className="text-[0.71875rem] text-[var(--dc-ink-3)]">
+                  {monthName(rev[rev.length - 1].key)} so far <b className="font-semibold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(thisMonthRev, currency)}</b>
+                  {" · "}{monthName(rev[rev.length - 2].key)} <b className="font-semibold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(lastMonthRev, currency)}</b>
+                  {bestMonth.revenue > 0 ? <>{" · "}best {monthName(bestMonth.key)}</> : null}
+                </p>
               ) : null}
-              <div className={`flex items-center gap-4 text-[0.75rem] text-[var(--dc-ink-2)] ${hasSalesCrm ? "mt-3 border-t border-[var(--dc-line)] pt-3" : ""}`}>
-                {hasSalesCrm ? (
-                  <>
-                    <Link href="/sales/leads?status=WON" className="transition hover:opacity-80"><b className="font-bold text-[var(--dc-good)]">{wonCount}</b> won</Link>
-                    <Link href="/sales/leads?status=LOST" className="transition hover:opacity-80"><b className="font-bold text-[var(--dc-crit)]">{lostCount}</b> lost</Link>
-                  </>
-                ) : null}
-                {hasInventory ? (
-                <Link href="/inventory?filter=low" className={`transition hover:opacity-80 ${hasSalesCrm ? "ml-auto" : ""}`}>
-                  Low stock <b className={`font-bold ${lowStockItems.length > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]"}`}>{lowStockItems.length}</b>
-                  {" · "}out <b className={`font-bold ${outOfStockCount > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]"}`}>{outOfStockCount}</b>
-                </Link>
-                ) : null}
+            </div>
+            {ytdRevenue > 0 ? (
+              <div className="mt-4 flex h-32 items-end gap-1.5">
+                {rev.map((m, i) => {
+                  const current = i === rev.length - 1;
+                  const pct = Math.max(2, Math.round((m.revenue / maxRev) * 100));
+                  return (
+                    <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}`}>
+                      <span className={`text-[0.5625rem] tabular-nums ${current ? "font-semibold text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
+                        {m.revenue > 0 ? formatMoneyCompact(m.revenue, currency).replace(`${currency} `, "") : ""}
+                      </span>
+                      <span
+                        className={`w-full max-w-[44px] rounded-t-[4px] ${current ? "bg-[var(--dc-accent)]" : "bg-[var(--dc-accent)]/35"}`}
+                        style={{ height: `${pct}%` }}
+                      />
+                      <span className={`text-[0.625rem] ${current ? "font-semibold text-[var(--dc-ink)]" : "text-[var(--dc-ink-3)]"}`}>{monthName(m.key)}</span>
+                    </div>
+                  );
+                })}
               </div>
-            </Card>
-            ) : null}
+            ) : (
+              <p className="mt-3 rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No revenue yet this year.</p>
+            )}
+          </Card>
 
-            {hasJobs ? (
+          {/* Row 3 — people and recent work */}
+          {hasJobs ? (
             <Card className="p-5">
-              <CardHead title="Top technicians" href="/technicians" hrefLabel="Leaderboard →" />
+              <CardHead title="Top technicians" href="/technicians" hrefLabel="Leaderboard →" note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">this month</span>} />
               {techLeaderboard.length === 0 ? (
                 <p className="rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No completed jobs this month.</p>
               ) : (
@@ -439,7 +406,7 @@ export async function AdminDashboard({
                         <span className="w-4 text-center text-[0.75rem] font-bold text-[var(--dc-ink-3)]">{i + 1}</span>
                         <div className="min-w-0">
                           <p className="truncate text-[0.78125rem] font-semibold text-[var(--dc-ink)]">{tech.name}</p>
-                          {avg ? <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{avg}</p> : null}
+                          <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{[avg, tech.pending > 0 ? `${tech.pending} in hand` : null].filter(Boolean).join(" · ")}</p>
                         </div>
                         <p className="ml-auto text-[0.8125rem] font-bold tabular-nums text-[var(--dc-ink)]">{tech.count} <span className="text-[0.65625rem] font-normal text-[var(--dc-ink-3)]">done</span></p>
                       </div>
@@ -448,8 +415,63 @@ export async function AdminDashboard({
                 </div>
               )}
             </Card>
-            ) : null}
-          </div>
+          ) : null}
+
+          {hasJobs ? (
+            <Card className="p-5">
+              <CardHead title="Recent jobs" href="/jobs" hrefLabel={`${routeLabel("/jobs")} →`} note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">last updated</span>} />
+              {recentJobs.length === 0 ? (
+                <p className="rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No jobs yet.</p>
+              ) : (
+                <div className="space-y-0.5">
+                  {recentJobs.map((j) => (
+                    <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-[var(--dc-panel-2)]">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${j.dot}`} aria-hidden />
+                      <div className="min-w-0">
+                        <p className="truncate text-[0.78125rem] font-semibold text-[var(--dc-ink)]">{j.device || "Unnamed device"}</p>
+                        <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{j.statusLabel}</p>
+                      </div>
+                      <p className="ml-auto shrink-0 text-[0.6875rem] tabular-nums text-[var(--dc-ink-3)]">{j.ago}</p>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </Card>
+          ) : null}
+
+          {/* Row 4 — sales funnel and stock on one line */}
+          {hasSalesCrm || hasInventory ? (
+            <Card className="col-span-2 flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+              <Link
+                href={hasSalesCrm ? "/sales/leads" : "/inventory"}
+                className="text-[0.8125rem] font-semibold text-[var(--dc-ink)] transition hover:opacity-80"
+              >
+                {hasSalesCrm && hasInventory ? "Sales & stock" : hasSalesCrm ? "Sales" : "Stock"}
+              </Link>
+              {hasSalesCrm ? (
+                <div className="flex items-center gap-1">
+                  {funnel.map((f, i) => (
+                    <React.Fragment key={f.label}>
+                      <Link href={`/sales/leads?status=${f.status}`} className="flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition hover:bg-[var(--dc-panel-2)]">
+                        <span className="text-[0.9375rem] font-bold tabular-nums text-[var(--dc-ink)]">{f.value}</span>
+                        <span className="text-[0.6875rem] text-[var(--dc-ink-3)]">{f.label}</span>
+                      </Link>
+                      {i < funnel.length - 1 ? <span className="text-[var(--dc-ink-3)]">›</span> : null}
+                    </React.Fragment>
+                  ))}
+                  <span className="mx-2 h-4 w-px bg-[var(--dc-line)]" aria-hidden />
+                  <Link href="/sales/leads?status=WON" className="rounded-lg px-2 py-1 text-[0.75rem] text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)]"><b className="font-bold text-[var(--dc-good)]">{wonCount}</b> won</Link>
+                  <Link href="/sales/leads?status=LOST" className="rounded-lg px-2 py-1 text-[0.75rem] text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)]"><b className="font-bold text-[var(--dc-crit)]">{lostCount}</b> lost</Link>
+                </div>
+              ) : null}
+              {hasInventory ? (
+                <Link href="/inventory?stock=low" className="ml-auto rounded-lg px-2 py-1 text-[0.75rem] text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)]">
+                  Low stock <b className={`font-bold ${lowStockItems.length > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]"}`}>{lowStockItems.length}</b>
+                  {" · "}out <b className={`font-bold ${outOfStockCount > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]"}`}>{outOfStockCount}</b>
+                </Link>
+              ) : null}
+            </Card>
+          ) : null}
 
         </div>
       </div>
