@@ -11,6 +11,7 @@
  * add a CHECK to an existing table, so both columns are nullable and the
  * invariant is asserted in application code at the point of creation.
  */
+import { printedCustomerName } from "@/lib/documents/printed-customer";
 import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 
 export type ParentClient = {
@@ -31,6 +32,8 @@ type SaleParent = {
 
 type InvoiceParent = {
   invoiceNumber: string;
+  /** Name an admin set to print on the invoice; also used on its credit notes. */
+  customerName?: string | null;
   client?: ParentClient;
   // A repair invoice often carries no client of its own — the customer is on
   // the job it was raised from.
@@ -62,7 +65,7 @@ export function creditNoteParent(creditNote: {
       reference: invoice.invoiceNumber,
       label: `Invoice: ${invoice.invoiceNumber}`,
       client,
-      clientName: clientDisplayName(client, "No customer"),
+      clientName: printedCustomerName(invoice.customerName, clientDisplayName(client, "No customer")),
     };
   }
 

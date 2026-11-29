@@ -1,3 +1,6 @@
+import { flash, flashError } from "@/lib/flash";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { clientDisplayName } from "@/lib/client-name";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import type { InvoiceType } from "@prisma/client";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
@@ -83,6 +86,7 @@ export default async function InvoiceDetailPage({
       dueDate: true,
       subject: true,
       notes: true,
+      customerName: true,
       client: {
         select: {
           id: true,
@@ -111,6 +115,8 @@ export default async function InvoiceDetailPage({
           discountAmount: true,
           taxAmount: true,
           lineTotal: true,
+          sourceType: true,
+          sourceId: true,
         },
         orderBy: { createdAt: "asc" },
       },
@@ -259,6 +265,7 @@ export default async function InvoiceDetailPage({
   }) : [];
   const editInitialData = isEdit ? {
     clientId: invoice.client?.id ?? "",
+    customerName: invoice.customerName ?? "",
     invoiceType: invoice.invoiceType ?? "SERVICE",
     subject: invoice.subject ?? "",
     issueDate: invoice.issuedAt ? eatDateKey(new Date(invoice.issuedAt)) : "",
@@ -268,12 +275,19 @@ export default async function InvoiceDetailPage({
     taxEnabled: taxTotal > 0,
     taxRate: subtotal > 0 ? Number(((taxTotal / subtotal) * 100).toFixed(2)) : 0,
     taxLabel: "VAT",
-    lines: invoice.lines.map((l) => ({
-      description: l.description,
-      quantity: l.quantity,
-      unitPrice: l.unitPrice,
-      discount: l.discountAmount ?? 0,
-    })),
+    // Lines come back as they were saved: with their product (so a re-save
+    // does not hand the stock back) and with the discount as the percentage
+    // the form edits (it was given the amount, and read it as a percent).
+    lines: invoice.lines.map((l) => {
+      const gross = l.quantity * l.unitPrice;
+      return {
+        partId: l.sourceType === "Part" ? l.sourceId : null,
+        description: l.description,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        discount: gross > 0 && l.discountAmount > 0 ? Number(((l.discountAmount / gross) * 100).toFixed(8)) : 0,
+      };
+    }),
   } : undefined;
   const canOverrideDiscountEdit = isEdit ? can.overrideDiscount(user) : false;
   // ---- End edit dialog data ----
@@ -651,12 +665,21 @@ export default async function InvoiceDetailPage({
             const fdId = String(fd.get("invoiceId") ?? "").trim();
             if (!fdId) return;
 
-            // Tenant + status guard: only edit this org's non-finalized invoices.
+            // Tenant + status guard. A void invoice is never edited; a paid one
+            // may still change its header (name, subject, notes, dates), but
+            // not its lines (see below). This used to return silently.
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
-              select: { id: true, status: true, currency: true },
+              select: { id: true, status: true, currency: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true },
             });
-            if (!target || target.status === "VOID" || target.status === "PAID") return;
+            if (!target) redirect(flashError("/documents/invoices", "Invoice not found."));
+            if (target.status === "VOID") redirect(flashError(`/documents/invoices/${fdId}`, "A void invoice cannot be edited."));
+
+            // Customer name printed on the invoice: admins only, and only this
+            // field; it never moves the invoice to another client.
+            const nameField = user.role === "ADMIN" && fd.has("customerName")
+              ? (String(fd.get("customerName") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null)
+              : undefined;
 
             const taxApplicable = String(fd.get("taxApplicable") ?? "") === "1";
             const requestedTaxRate = Number(String(fd.get("taxRate") ?? "0").trim());
@@ -702,6 +725,75 @@ export default async function InvoiceDetailPage({
             const newSubtotal = roundMoney(items.reduce((s, i) => s + i.lineTotal, 0), currency);
             const newTax = roundMoney(lineTaxes.reduce((sum, tax) => sum + tax, 0), currency);
             const totalAmount = roundMoney(newSubtotal + newTax, currency);
+            // Lines and total unchanged: save the header only. The lines, the
+            // stock and the payments are left exactly as they are, so changing
+            // the name (or subject, notes, dates) never rebuilds the invoice.
+            const savedLines = await prisma.invoiceLine.findMany({
+              where: { invoiceId: fdId, orgId },
+              select: { description: true, quantity: true, unitPrice: true, discountAmount: true, sourceType: true, sourceId: true },
+              orderBy: { createdAt: "asc" },
+            });
+            const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+            // The form drops blank rows before saving, so a saved blank line
+            // (no description) is compared the same way rather than read as a
+            // change. On the header-only path it stays exactly as saved.
+            const comparableLines = savedLines.filter((line) => line.description && line.quantity > 0);
+            const linesUnchanged =
+              comparableLines.length === items.length &&
+              comparableLines.every((line, i) => {
+                const item = items[i];
+                return (
+                  line.description === item.description &&
+                  near(line.quantity, item.quantity) &&
+                  near(line.unitPrice, item.unitPrice) &&
+                  near(line.discountAmount ?? 0, item.discountAmount) &&
+                  (line.sourceType === "Part" ? line.sourceId : null) === (item.partId ?? null)
+                );
+              }) &&
+              near(target.totalAmount, totalAmount);
+            const requestedHeaderClientId = String(fd.get("clientId") ?? "").trim() || null;
+            const headerClientId = requestedHeaderClientId
+              ? (await prisma.client.findFirst({ where: { id: requestedHeaderClientId, orgId }, select: { id: true } }))?.id ?? null
+              : null;
+            const clientChanged = Boolean(headerClientId) && headerClientId !== target.clientId;
+
+            if (linesUnchanged) {
+              if (target.status === "PAID" && clientChanged) {
+                redirect(flashError(`/documents/invoices/${fdId}`, "A paid invoice cannot move to another client. Change the name on the invoice instead."));
+              }
+              await prisma.invoice.update({
+                where: { id: fdId },
+                data: {
+                  subject: String(fd.get("subject") ?? "").trim() || null,
+                  notes: String(fd.get("notes") ?? "").trim() || null,
+                  ...(String(fd.get("issueDate") ?? "").trim() ? { issuedAt: new Date(String(fd.get("issueDate"))) } : {}),
+                  dueDate: fd.get("dueDate") ? new Date(String(fd.get("dueDate"))) : null,
+                  invoiceType: ((): InvoiceType => {
+                    const t = String(fd.get("invoiceType") ?? "SERVICE").trim();
+                    return (["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"] as const).includes(t as InvoiceType) ? (t as InvoiceType) : "SERVICE";
+                  })(),
+                  ...(clientChanged ? { clientId: headerClientId } : {}),
+                  ...(nameField !== undefined ? { customerName: nameField } : {}),
+                },
+              });
+              if (nameField !== undefined && (target.customerName ?? null) !== nameField) {
+                await writeSystemAuditEvent({
+                  orgId, actorUserId: user.id, entityType: "Invoice", entityId: fdId,
+                  action: "DOCUMENT_CUSTOMER_NAME_CHANGED",
+                  summary: `${target.invoiceNumber}: name on invoice ${target.customerName ? `"${target.customerName}"` : "(client's name)"} → ${nameField ? `"${nameField}"` : "(client's name)"}`,
+                });
+              }
+              revalidatePath("/documents/invoices/" + fdId);
+              revalidatePath("/documents/invoices");
+              redirect(flash(`/documents/invoices/${fdId}`, "Invoice saved"));
+            }
+
+            // Lines changed. A paid invoice's lines stay as paid: corrections go
+            // through a credit note.
+            if (target.status === "PAID") {
+              redirect(flashError(`/documents/invoices/${fdId}`, "A paid invoice's lines cannot be changed. Issue a credit note instead."));
+            }
+
             // Stock check up front (friendly message); the in-txn guarded
             // write below covers the race. Old lines are read before the
             // transaction — they only change inside an edit save.
@@ -771,6 +863,7 @@ export default async function InvoiceDetailPage({
                     return (["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"] as const).includes(t as InvoiceType) ? (t as InvoiceType) : "SERVICE";
                   })(),
                   ...(clientId ? { clientId } : {}),
+                  ...(nameField !== undefined ? { customerName: nameField } : {}),
                   totalAmount,
                   lines: {
                     create: items.map((item, index) => ({
@@ -821,6 +914,8 @@ export default async function InvoiceDetailPage({
           }}
           editInvoiceId={invoice.id}
           editInitialData={editInitialData}
+          canRenameCustomer={user.role === "ADMIN"}
+          customerNamePlaceholder={clientDisplayName(invoice.client, "Client's name")}
         />
       )}
     </>

@@ -10,6 +10,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { DeliveryNoteDocument } from "@/lib/pdf/DeliveryNoteDocument";
 import { EagleInfoDocument, type EagleInfoLineItem } from "@/lib/pdf/EagleInfoDocument";
 import { compactText, resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
+import { hasCustomerNameOverride, printedCustomerName } from "@/lib/documents/printed-customer";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { defaultQuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
 import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
@@ -39,6 +40,7 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
       orgId: true,
       invoiceNumber: true,
       invoiceType: true,
+      customerName: true,
       subject: true,
       issuedAt: true,
       dueDate: true,
@@ -118,10 +120,12 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
     repairId: invoice.jobId ?? "—",
     preparedByName: "Office",
     preparedByRole: "System",
-    clientName: client?.fullName ?? "—",
+    // An admin-set name replaces the client's name and organisation on the
+    // page; the client record itself is untouched.
+    clientName: printedCustomerName(invoice.customerName, client?.fullName ?? "—"),
     clientPhone: client?.phone ?? "",
     clientEmail: client?.email ?? "",
-    clientOrganization: client?.organization ?? "",
+    clientOrganization: hasCustomerNameOverride(invoice.customerName) ? "" : client?.organization ?? "",
     deviceType: invoice.invoiceType,
     deviceLabel: compactText(invoice.subject ?? invoice.invoiceType, 60),
     serialOrImei: "",
@@ -247,8 +251,8 @@ export async function renderQuotationPdf(
     termsLabel: "Valid Until:",
     terms: formatEATDocDate(validUntil),
     dueDate: null,
-    clientName: clientDisplayName(recipient, "Client"),
-    clientAttn: clientContactName(recipient),
+    clientName: printedCustomerName(quotation.customerName, clientDisplayName(recipient, "Client")),
+    clientAttn: hasCustomerNameOverride(quotation.customerName) ? null : clientContactName(recipient),
     clientEmail: recipient?.email ?? null,
     clientPhone: recipient?.phone ?? null,
     clientLocation,
@@ -307,6 +311,7 @@ export async function renderDeliveryNotePdf(orgId: string, id: string): Promise<
       invoice: {
         select: {
           invoiceNumber: true,
+          customerName: true,
           // invoice.client as well as invoice.job.client: an invoice raised
           // without a job — a straight sale of goods — carries its customer
           // directly, and reading only the job's prints "Delivered To —"
@@ -354,7 +359,10 @@ export async function renderDeliveryNotePdf(orgId: string, id: string): Promise<
   const sourceRef = note.invoice?.invoiceNumber
     ? `${note.invoice.invoiceNumber}${note.invoice.job ? ` / ${note.invoice.job.jobNumber}` : ""}`
     : (note.sale?.invoiceNumber ?? note.sale?.saleNumber ?? "-");
-  const clientName = clientDisplayName(note.invoice?.job?.client ?? note.invoice?.client ?? note.sale?.client, "-");
+  const clientName = printedCustomerName(
+    note.invoice?.customerName,
+    clientDisplayName(note.invoice?.job?.client ?? note.invoice?.client ?? note.sale?.client, "-"),
+  );
   const clientAddress = (note.invoice?.job?.client as any)?.address
     ?? (note.invoice?.client as any)?.address
     ?? (note.sale?.client as any)?.address

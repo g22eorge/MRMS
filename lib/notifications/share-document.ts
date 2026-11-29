@@ -265,6 +265,7 @@ async function renderReceiptPDF(
     invoice: {
       id: string;
       invoiceNumber: string;
+      customerName?: string | null;
       totalAmount: number;
       paidAmount: number | null;
       lines: { description: string; quantity: number; unitPrice: number; lineTotal: number; taxAmount: number | null }[];
@@ -293,11 +294,12 @@ async function renderReceiptPDF(
         : payment.invoice?.invoiceNumber
           ? `Invoice ${payment.invoice.invoiceNumber}`
           : "Payment";
-    const clientName = payment.invoice?.job?.client?.fullName
+    const clientName = payment.invoice?.customerName?.trim()
+      || (payment.invoice?.job?.client?.fullName
       ?? payment.invoice?.client?.fullName
       ?? payment.sale?.client?.fullName
-      ?? null;
-    const clientOrganization = payment.invoice?.job?.client?.organization
+      ?? null);
+    const clientOrganization = payment.invoice?.customerName?.trim() ? null : payment.invoice?.job?.client?.organization
       ?? payment.invoice?.client?.organization
       ?? payment.sale?.client?.organization
       ?? null;
@@ -664,6 +666,7 @@ const invoiceClientSelect = {
 
 const linkedInvoiceSelect = {
   invoiceNumber: true,
+  customerName: true,
   job: {
     select: {
       id: true,
@@ -707,7 +710,7 @@ export async function shareReceiptDocument(params: {
       },
       invoice: {
         select: {
-          id: true, invoiceNumber: true, totalAmount: true, paidAmount: true,
+          id: true, invoiceNumber: true, customerName: true, totalAmount: true, paidAmount: true,
           lines: {
             select: { description: true, quantity: true, unitPrice: true, lineTotal: true, taxAmount: true },
             orderBy: { createdAt: "asc" },

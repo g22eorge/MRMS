@@ -1,3 +1,4 @@
+import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { getCurrentUserRole } from "@/lib/session";
@@ -374,6 +375,7 @@ export default async function InvoicesPage({
     invoiceNumber: string;
     invoiceType: string;
     subject: string | null;
+    customerName: string | null;
     issuedAt: Date;
     dueDate: Date | null;
     currency: string | null;
@@ -398,6 +400,7 @@ export default async function InvoicesPage({
     select: {
       id: true,
       invoiceNumber: true,
+      customerName: true,
       invoiceType: true,
       subject: true,
       issuedAt: true,
@@ -703,7 +706,7 @@ export default async function InvoicesPage({
               // result set while the footer counted a page of it. On a book of
               // any size the list ignored both the page and the chosen size.
               const rows = pageRows.map((inv) => {
-                const clientName = clientDisplayName(inv.job?.client ?? inv.client, "—");
+                const clientName = printedCustomerName(inv.customerName, clientDisplayName(inv.job?.client ?? inv.client, "—"));
                 const invoiceCurrency = normalizeCurrency(inv.currency ?? orgCurrency, "UGX");
                 const isOverdue = !inv.isPaid && !inv.isVoid && inv.daysOverdue > 0;
                 const statusLabel = inv.isPaid

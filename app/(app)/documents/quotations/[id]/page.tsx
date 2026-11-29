@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 
 /* Edit handled via ?edit=1 inline form */
 
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { clientDisplayName } from "@/lib/client-name";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
@@ -78,6 +80,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       taxLabel: true,
       createdAt: true,
       convertedToInvoiceId: true,
+      customerName: true,
       client: { select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true } },
       job: { select: { id: true, jobNumber: true, brand: true, model: true, serialOrImei: true } },
       items: { select: { id: true, partId: true, description: true, quantity: true, unitPrice: true, discount: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
@@ -103,7 +106,10 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   // Governance: a quotation is only editable while it is still a DRAFT and has
   // not been converted to an invoice. Once sent/accepted/converted it is locked.
   const canEdit = quotation.status === "DRAFT" && !quotation.convertedToInvoiceId;
-  const isEdit = sp?.edit === "1" && canEdit;
+  // Admins can change the customer name printed on any quotation that is not
+  // void, sent or converted included; everything else stays draft-only.
+  const canRenameCustomer = user.role === "ADMIN" && quotation.status !== "VOID";
+  const isEdit = sp?.edit === "1" && (canEdit || canRenameCustomer);
   // Only needed while editing, and only active stock is offerable.
   const parts = isEdit
     ? await prisma.part.findMany({
@@ -188,7 +194,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       )}
       {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
       <Link href={`/api/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
-      {canEdit ? <Link href={`/documents/quotations/${quotation.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link> : null}
+      {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${quotation.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link> : null}
     </>
   );
 
@@ -255,6 +261,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
             <div className={`${cardClass} px-4 py-3`}>
               <QuotationStages status={quotation.status} converted={!!quotation.convertedToInvoiceId} />
             </div>
+
             <div className={cardClass}>
               <div className={cardHeadClass}>Line Items{isEdit && quotation.status === "DRAFT" ? " · editing" : ""}</div>
               {isEdit && quotation.status === "DRAFT" ? (
@@ -391,9 +398,25 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                   const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
                   assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
                   if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
+                  // Customer name printed on the quotation: admins only, this one
+                  // field, and never a move to another client.
+                  if (actor.role === "ADMIN" && fd.has("customerName")) {
+                    const nextName = String(fd.get("customerName") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null;
+                    const before = await prisma.quotation.findFirst({ where: { id, orgId: actorOrg }, select: { customerName: true, quoteNumber: true, status: true } });
+                    if (before && before.status !== "VOID" && (before.customerName ?? null) !== nextName) {
+                      await prisma.quotation.updateMany({ where: { id, orgId: actorOrg }, data: { customerName: nextName } });
+                      await writeSystemAuditEvent({
+                        orgId: actorOrg, actorUserId: actor.id, entityType: "Quotation", entityId: id,
+                        action: "DOCUMENT_CUSTOMER_NAME_CHANGED",
+                        summary: `${before.quoteNumber}: name on quotation ${before.customerName ? `"${before.customerName}"` : "(client's name)"} → ${nextName ? `"${nextName}"` : "(client's name)"}`,
+                      });
+                    }
+                  }
                   const issueDateRaw = String(fd.get("issueDate") ?? "").trim();
                   const validUntilRaw = String(fd.get("validUntil") ?? "").trim();
-                  await prisma.quotation.updateMany({
+                  // Dates and notes only exist on the form for a draft; the DRAFT
+                  // guard below keeps a sent quotation's details as sent.
+                  if (fd.has("issueDate")) await prisma.quotation.updateMany({
                     where: { id, orgId: actorOrg, status: "DRAFT", convertedToInvoiceId: null },
                     data: {
                       issueDate: issueDateRaw ? new Date(issueDateRaw) : null,
@@ -441,6 +464,20 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 className={cardClass}
               >
                 <div className={cardHeadClass}>Edit quotation</div>
+                {canRenameCustomer ? (
+                  <div className="px-4 pt-4">
+                    <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Customer name on quotation</p>
+                    <input
+                      name="customerName"
+                      maxLength={120}
+                      defaultValue={quotation.customerName ?? ""}
+                      placeholder={clientDisplayName(quotation.client ?? null, "Client's name")}
+                      className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
+                    />
+                    <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Changes only the name printed. Leave empty to print the client&apos;s name.</p>
+                  </div>
+                ) : null}
+                {canEdit ? (<>
                 <div className="grid grid-cols-1 gap-3 p-4 min-[600px]:grid-cols-2">
                   <div>
                     <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Issue Date</p>
@@ -455,6 +492,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                   <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Notes</p>
                   <textarea name="notes" defaultValue={quotation.notes ?? ""} rows={4} className="w-full resize-y rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50" />
                 </div>
+                </>) : null}
                 <div className="flex items-center gap-2 border-t border-[var(--line)] px-4 py-3">
                   <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-bold">Save changes</SubmitButton>
                   <Link href={`/documents/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Cancel</Link>

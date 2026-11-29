@@ -49,6 +49,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       invoice: {
         select: {
           invoiceNumber: true,
+          customerName: true,
           client: { select: { fullName: true, phone: true, email: true, organization: true, address: true, accountNumber: true } },
           job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, email: true, organization: true, address: true, accountNumber: true } } } },
         },

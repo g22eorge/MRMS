@@ -58,7 +58,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       // for every one of them.
           invoice: {
             select: {
-              id: true, invoiceNumber: true, totalAmount: true, paidAmount: true,
+              id: true, invoiceNumber: true, customerName: true, totalAmount: true, paidAmount: true,
               currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
               client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
               lines: {
@@ -92,11 +92,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         ? `Invoice ${payment.invoice.invoiceNumber}`
         : "Payment";
 
-  const clientName = payment.invoice?.job?.client?.fullName
+  // An admin-set name on the invoice is what its receipts print too.
+  const clientName = payment.invoice?.customerName?.trim()
+    || (payment.invoice?.job?.client?.fullName
     ?? payment.invoice?.client?.fullName
     ?? payment.sale?.client?.fullName
-    ?? null;
-  const clientOrganization = payment.invoice?.job?.client?.organization
+    ?? null);
+  const clientOrganization = payment.invoice?.customerName?.trim() ? null : payment.invoice?.job?.client?.organization
     ?? payment.invoice?.client?.organization
     ?? payment.sale?.client?.organization
     ?? null;

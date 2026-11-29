@@ -769,6 +769,9 @@ model Invoice {
   jobId    String? @unique
   job      Job?    @relation(fields: [jobId], references: [id], onDelete: Cascade)
   clientId String?
+  /// Name printed as the customer on this document, set by an admin without
+  /// changing the linked client, lines or totals. Null prints the client's name.
+  customerName String?
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   invoiceType InvoiceType @default(REPAIR)
@@ -3074,6 +3077,9 @@ model Quotation {
   leadId   String?
   lead     Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
   clientId String?
+  /// Name printed as the customer on this document, set by an admin without
+  /// changing the linked client, lines or totals. Null prints the client's name.
+  customerName String?
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
   jobId    String?
   job      Job?    @relation("JobQuotation", fields: [jobId], references: [id], onDelete: SetNull)

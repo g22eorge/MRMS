@@ -1,3 +1,4 @@
+import { printedCustomerName } from "@/lib/documents/printed-customer";
 import { createElement } from "react";
 import { amountInWords } from "@/lib/amount-in-words";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -112,6 +113,11 @@ export async function generateQuotationBuffer(
     }
   }
 
+  // The name an admin may have set on this job's latest quotation.
+  const printedOverride = (await prisma.quotation
+    .findFirst({ where: { jobId: job.id, orgId: job.orgId }, orderBy: { createdAt: "desc" }, select: { customerName: true } })
+    .catch(() => null))?.customerName ?? null;
+
   const docElement = createElement(QuoteDoc as never, {
     companyName: branding.companyName,
     companyTagline: branding.companyTagline ?? "",
@@ -129,10 +135,12 @@ export async function generateQuotationBuffer(
     repairId: job.jobNumber,
     preparedByName: staffName,
     preparedByRole: staffRole,
-    clientName: job.client.fullName,
+    // An admin-set name on the job's document replaces the client's name and
+    // organisation on the page; the client record is untouched.
+    clientName: printedCustomerName(printedOverride, job.client.fullName),
     clientPhone: job.client.phone,
     clientEmail: compactText(job.client.email, 36),
-    clientOrganization: compactText(job.client.organization, 40),
+    clientOrganization: printedOverride?.trim() ? "" : compactText(job.client.organization, 40),
     clientAddress: compactText(job.client.address, 60),
     clientAccountNumber: job.client.accountNumber ?? null,
     deviceType: prettyEnum(job.deviceType),

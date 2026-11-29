@@ -59,6 +59,7 @@ type Props = {
   jobs?: JobOption[];
   initialData?: {
     clientId?: string;
+    customerName?: string;
     invoiceType?: string;
     subject?: string;
     issueDate?: string;
@@ -68,6 +69,7 @@ type Props = {
     taxRate?: number;
     taxLabel?: string;
     lines?: Array<{
+      partId?: string | null;
       description?: string;
       quantity?: number;
       unitPrice?: number;
@@ -76,6 +78,9 @@ type Props = {
   };
   submitLabel?: string;
   editInvoiceId?: string;
+  /** Admins editing an invoice may change the customer name printed on it. */
+  canRenameCustomer?: boolean;
+  customerNamePlaceholder?: string;
 };
 
 export function CreateStandaloneInvoiceForm({
@@ -91,6 +96,8 @@ export function CreateStandaloneInvoiceForm({
   initialData,
   editInvoiceId,
   submitLabel = "Create Invoice",
+  canRenameCustomer,
+  customerNamePlaceholder,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
   const customer = useCustomerPicker(clients);
@@ -299,6 +306,19 @@ export function CreateStandaloneInvoiceForm({
           ))}
         </select>
         <input name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+        {editInvoiceId && canRenameCustomer ? (
+          <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+            Customer name on invoice
+            <input
+              name="customerName"
+              maxLength={120}
+              defaultValue={initialData?.customerName ?? ""}
+              placeholder={customerNamePlaceholder || "Client's name"}
+              className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+            />
+            <span>Changes only the name printed. Leave empty to print the client&apos;s name.</span>
+          </label>
+        ) : null}
         <input name="notes" placeholder="Notes or payment terms" defaultValue={initialData?.notes ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
               </div>
             </div>

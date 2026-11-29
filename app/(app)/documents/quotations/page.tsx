@@ -1,3 +1,4 @@
+import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
 import { redirect } from "next/navigation";
@@ -88,6 +89,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       select: {
         id: true,
         quoteNumber: true,
+        customerName: true,
         status: true,
         currency: true,
         totalAmount: true,
@@ -119,7 +121,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   const rows = quotations.map((q) => {
     const currency = normalizeCurrency(orgCurrency, normalizeCurrency(q.currency, "UGX"));
-    const clientName = clientDisplayName(q.client, "—");
+    const clientName = printedCustomerName(q.customerName, clientDisplayName(q.client, "—"));
     return {
       id: q.id,
       quoteNumber: q.quoteNumber,

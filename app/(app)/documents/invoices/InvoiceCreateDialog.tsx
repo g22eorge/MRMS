@@ -59,8 +59,13 @@ type Props = {
   defaultTaxLabel: string;
   action: (formData: FormData) => Promise<void>;
   editInvoiceId?: string;
+  /** Admins may change the customer name printed on the invoice. */
+  canRenameCustomer?: boolean;
+  /** What prints when no name is set: the client's own name. */
+  customerNamePlaceholder?: string;
   editInitialData?: {
     clientId?: string;
+    customerName?: string;
     invoiceType?: string;
     subject?: string;
     dueDate?: string;
@@ -69,6 +74,7 @@ type Props = {
     taxRate?: number;
     taxLabel?: string;
     lines?: Array<{
+      partId?: string | null;
       description?: string;
       quantity?: number;
       unitPrice?: number;
@@ -91,6 +97,8 @@ export function InvoiceCreateDialog({
   action,
   editInvoiceId,
   editInitialData,
+  canRenameCustomer,
+  customerNamePlaceholder,
 }: Props) {
   const [open, setOpen] = useState(Boolean(editInvoiceId));
 
@@ -145,6 +153,8 @@ export function InvoiceCreateDialog({
         defaultTaxLabel={defaultTaxLabel}
         initialData={editInitialData}
         editInvoiceId={editInvoiceId}
+        canRenameCustomer={canRenameCustomer}
+        customerNamePlaceholder={customerNamePlaceholder}
         submitLabel={editInvoiceId ? "Save changes" : "Create Invoice"}
       />
           </div>
