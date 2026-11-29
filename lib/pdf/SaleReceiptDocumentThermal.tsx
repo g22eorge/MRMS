@@ -8,6 +8,8 @@ import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
+import { receiptSettlement } from "@/lib/pdf/receipt-settlement";
+import type { CreditedRow } from "@/lib/commercial/amount-owed";
 import { saleCustomerName } from "@/lib/client-name";
 
 type Branding = {
@@ -23,6 +25,8 @@ type Sale = {
   branch: { name: string } | null;
   client: { fullName: string; phone: string | null; organization?: string | null; address?: string | null; accountNumber?: string | null } | null;
   subtotal: number; discountAmount: number; vatAmount: number; totalAmount: number; paidAmount: number;
+  /** Select these so the balance reflects returns; see lib/pdf/receipt-settlement. */
+  exchangeRateToBase?: number | null; creditNotes?: CreditedRow[] | null;
   items: Array<{ id: string; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
   payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date }>;
 };
@@ -58,8 +62,9 @@ const s = StyleSheet.create({
   farewell:  { textAlign: "center", fontSize: 7.8, color: "#888" },
 });
 
-export function SaleReceiptDocumentThermal({ sale, branding }: { sale: Sale; branding: Branding }) {
+export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {
   const currency = normalizeCurrency(sale.currency, getAppCurrency());
+  const settle = receiptSettlement(sale, currency, baseCurrency);
   return (
     <Document title={`Receipt ${sale.saleNumber}`}>
       {/* 80mm width × generous height for variable-length receipts */}
@@ -109,6 +114,10 @@ export function SaleReceiptDocumentThermal({ sale, branding }: { sale: Sale; bra
         {sale.vatAmount > 0       ? <View style={s.totalRow}><Text style={s.totalLbl}>VAT</Text><Text style={s.totalVal}>{formatMoney(sale.vatAmount, currency)}</Text></View>           : null}
         <View style={s.dashedDiv} />
         <View style={s.grandRow}><Text style={s.grandLbl}>TOTAL</Text><Text style={s.grandVal}>{formatMoney(sale.totalAmount, currency)}</Text></View>
+        {settle.rows.map((r) => (
+          <View style={s.totalRow} key={r.label}><Text style={s.totalLbl}>{r.label}</Text><Text style={s.totalVal}>{r.value}</Text></View>
+        ))}
+        <View style={s.totalRow}><Text style={s.totalLbl}>{settle.closing.label}</Text>{settle.closing.value ? <Text style={s.totalVal}>{settle.closing.value}</Text> : null}</View>
 
         {/* ── Payments ── */}
         {sale.payments.length > 0 ? (

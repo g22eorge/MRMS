@@ -7,6 +7,8 @@ import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
+import { receiptSettlement } from "@/lib/pdf/receipt-settlement";
+import type { CreditedRow } from "@/lib/commercial/amount-owed";
 import { amountInWords } from "@/lib/amount-in-words";
 import { saleCustomerName } from "@/lib/client-name";
 
@@ -23,6 +25,8 @@ type Sale = {
   branch: { name: string } | null;
   client: { fullName: string; phone: string | null; organization?: string | null; address?: string | null; accountNumber?: string | null } | null;
   subtotal: number; discountAmount: number; vatAmount: number; totalAmount: number; paidAmount: number;
+  /** Select these so the balance reflects returns; see lib/pdf/receipt-settlement. */
+  exchangeRateToBase?: number | null; creditNotes?: CreditedRow[] | null;
   items: Array<{ id: string; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
   payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date }>;
 };
@@ -93,8 +97,9 @@ const s = StyleSheet.create({
   footer: { marginHorizontal: 28, borderTop: `1 solid ${LINE}`, paddingTop: 5, fontSize: 8, color: LITE, textAlign: "center", marginBottom: 12 },
 });
 
-export function SaleReceiptDocumentBranded({ sale, branding }: { sale: Sale; branding: Branding }) {
+export function SaleReceiptDocumentBranded({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {
   const currency = normalizeCurrency(sale.currency, getAppCurrency());
+  const settle = receiptSettlement(sale, currency, baseCurrency);
   return (
     <Document title={`Receipt ${sale.saleNumber}`}>
       <Page size="A4" style={s.page}>
@@ -124,7 +129,7 @@ export function SaleReceiptDocumentBranded({ sale, branding }: { sale: Sale; bra
           {sale.client?.accountNumber ? <View style={s.metaItem}><Text style={s.metaLbl}>Account</Text><Text style={s.metaVal}>{sale.client.accountNumber}</Text></View> : null}
           {sale.branch ? <View style={s.metaItem}><Text style={s.metaLbl}>Branch</Text><Text style={s.metaVal}>{sale.branch.name}</Text></View> : null}
           <View style={s.metaItem}><Text style={s.metaLbl}>Status</Text><Text style={s.metaVal}>{sale.status}</Text></View>
-          <View style={s.metaItem}><Text style={s.metaLbl}>Total Paid</Text><Text style={s.metaVal}>{formatMoney(sale.paidAmount, currency)}</Text></View>
+          <View style={s.metaItem}><Text style={s.metaLbl}>Total Paid</Text><Text style={s.metaVal}>{formatMoney(settle.paid, currency)}</Text></View>
         </View>
 
         <View style={s.body}>
@@ -154,8 +159,12 @@ export function SaleReceiptDocumentBranded({ sale, branding }: { sale: Sale; bra
             {sale.discountAmount > 0 ? <View style={s.totalRow}><Text style={s.totalLbl}>Discount</Text><Text style={s.totalVal}>-{formatMoney(sale.discountAmount, currency)}</Text></View> : null}
             {sale.vatAmount > 0 ? <View style={s.totalRow}><Text style={s.totalLbl}>VAT</Text><Text style={s.totalVal}>{formatMoney(sale.vatAmount, currency)}</Text></View> : null}
             <View style={s.grandRow}><Text style={s.grandLbl}>TOTAL</Text><Text style={s.grandVal}>{formatMoney(sale.totalAmount, currency)}</Text></View>
-            {sale.paidAmount > 0 ? (
-              <Text style={s.words}>{amountInWords(sale.paidAmount, currency)}</Text>
+            {settle.rows.map((r) => (
+              <View style={s.totalRow} key={r.label}><Text style={s.totalLbl}>{r.label}</Text><Text style={s.totalVal}>{r.value}</Text></View>
+            ))}
+            <View style={s.totalRow}><Text style={s.totalLbl}>{settle.closing.label}</Text>{settle.closing.value ? <Text style={s.totalVal}>{settle.closing.value}</Text> : null}</View>
+            {settle.paid > 0 ? (
+              <Text style={s.words}>{amountInWords(settle.paid, currency)}</Text>
             ) : null}
           </View>
 
