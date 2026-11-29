@@ -275,6 +275,9 @@ export default async function PosPage({
   const segmentHref = (next: Segment) => filterHref(next);
 
   /** Money for the tight mobile stat strip — currency code lives in the header line. */
+  // The till's own day is the desk's business; the month's takings and average
+  // sale are business-wide figures for managers and finance.
+  const showBusinessTotals = can.viewAccountsSummary(user);
   const compactAmount = (value: number) => formatMoneyCompact(value, currency).replace(`${currency} `, "");
 
   function canDelete(s: (typeof sales)[number]) {
@@ -361,13 +364,16 @@ export default async function PosPage({
             </div>
 
             {/* Compact 4-number stat row */}
-            <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
-              {([
+            <div className={`grid ${showBusinessTotals ? "grid-cols-4" : "grid-cols-2"} divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]`}>
+              {(showBusinessTotals ? [
                 { label: "Today", value: compactAmount(kpiTodayTotal) },
                 { label: "Month", value: compactAmount(kpiMonthTotal) },
                 { label: "Sales", value: String(kpiMonthCount) },
                 { label: "Avg", value: compactAmount(kpiAvgSale) },
-              ] as const).map(({ label, value }) => (
+              ] : [
+                { label: "Today", value: compactAmount(kpiTodayTotal) },
+                { label: "Sales", value: String(kpiMonthCount) },
+              ]).map(({ label, value }) => (
                 <div key={label} className="min-w-0 px-1.5 py-3 text-center">
                   <p className="truncate text-[1.0625rem] font-black leading-none tabular-nums text-[var(--ink)]">{value}</p>
                   <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
@@ -419,7 +425,7 @@ export default async function PosPage({
     >
       {/* ══ DESKTOP: KPI cards ══ */}
       <StatCards
-        columns={4}
+        columns={showBusinessTotals ? 4 : 2}
         cards={[
           {
             key: "today",
@@ -430,7 +436,7 @@ export default async function PosPage({
             active: segment === "today",
             href: segmentHref("today"),
           },
-          {
+          ...(showBusinessTotals ? [{
             key: "month",
             label: "This month",
             value: formatMoneyCompact(kpiMonthTotal, currency),
@@ -438,7 +444,7 @@ export default async function PosPage({
             muted: kpiMonthTotal === 0,
             active: segment === "month",
             href: segmentHref("month"),
-          },
+          }] : []),
           {
             key: "count",
             label: "Sales this month",
@@ -446,13 +452,13 @@ export default async function PosPage({
             sub: "this month",
             muted: kpiMonthCount === 0,
           },
-          {
+          ...(showBusinessTotals ? [{
             key: "avg",
             label: "Avg sale value",
             value: formatMoneyCompact(kpiAvgSale, currency),
             sub: "per transaction",
             muted: kpiAvgSale === 0,
-          },
+          }] : []),
         ]}
       />
 

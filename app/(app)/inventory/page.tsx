@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 
 import { Prisma } from "@prisma/client";
 
-import { DataTable, TablePagination } from "@/components/ui/DataTable";
+import { DataTable, TablePagination, type DataTableColumn } from "@/components/ui/DataTable";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
 import { formatMoney } from "@/lib/currency";
 import { partShortView } from "@/lib/part-display";
@@ -61,6 +61,10 @@ export default async function InventoryPage({
   const pageSize = parsePageSize(params.size);
 
   const canManage = can.manageInventory(user);
+  // Costs and stock value are buying information. Technicians who only look
+  // stock up see quantities; the procurement tabs redirect them anyway.
+  const canSeeCost = canManage || can.viewFinancials(user);
+  const tabs = canManage ? INVENTORY_TABS : INVENTORY_TABS.filter((t) => t.href === "/inventory");
 
   // The stock filter (low = qtyOnHand <= reorderLevel) is a column-to-column
   // comparison Prisma's `where` can't express, and the KPI row previously loaded
@@ -174,7 +178,7 @@ export default async function InventoryPage({
   return (
     <div className="space-y-4">
 
-      <HubTabs items={INVENTORY_TABS} />
+      {tabs.length > 1 ? <HubTabs items={tabs} /> : null}
 
       <StatCards
         cards={[
@@ -189,7 +193,7 @@ export default async function InventoryPage({
             key: "low",
             label: "Low stock",
             value: lowStockCount,
-            sub: `${outOfStockCount} out · ${formatMoney(workingCapitalAtRisk)} reorder gap`,
+            sub: canSeeCost ? `${outOfStockCount} out · ${formatMoney(workingCapitalAtRisk)} reorder gap` : `${outOfStockCount} out of stock`,
             tone: "warn",
             muted: lowStockCount === 0,
             active: statusFilter === "active" && stockFilter === "low",
@@ -202,13 +206,13 @@ export default async function InventoryPage({
             sub: `${totalAvailable} available of ${totalOnHand}`,
             muted: totalReserved === 0,
           },
-          {
+          ...(canSeeCost ? [{
             key: "value",
             label: "Stock value",
             value: formatMoney(totalValue),
             sub: `${stockAccuracyRisk} policy issue${stockAccuracyRisk === 1 ? "" : "s"}`,
             muted: totalValue === 0,
-          },
+          }] : []),
         ]}
       />
 
@@ -310,7 +314,7 @@ export default async function InventoryPage({
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                   <p className="min-w-0 truncate text-[var(--ink-muted)]">
-                    {[part.manufacturer, part.unitCost != null ? formatMoney(part.unitCost) : null].filter(Boolean).join(" · ") || "—"}
+                    {[part.manufacturer, canSeeCost && part.unitCost != null ? formatMoney(part.unitCost) : null].filter(Boolean).join(" · ") || "—"}
                   </p>
                   <p className={`shrink-0 font-semibold ${!part.isActive ? "text-[var(--ink-muted)]" : isOut ? "text-red-500" : isLow ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink-muted)]"}`}>{stockText}</p>
                 </div>
@@ -348,14 +352,14 @@ export default async function InventoryPage({
               headerClassName: "hidden md:table-cell",
               cell: (part) => part.manufacturer ?? "—",
             },
-            {
+            ...(canSeeCost ? [{
               key: "unitCost",
               header: "Unit Cost",
               align: "right",
               className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink-muted)] lg:table-cell",
               headerClassName: "hidden lg:table-cell",
               cell: (part) => (part.unitCost != null ? formatMoney(part.unitCost) : "—"),
-            },
+            }] as DataTableColumn<InventoryRow>[] : []),
             {
               key: "onHand",
               header: "On Hand",
@@ -389,14 +393,14 @@ export default async function InventoryPage({
                 return <span className={available <= 0 ? "text-red-500" : "text-[var(--ink)]"}>{available}</span>;
               },
             },
-            {
+            ...(canSeeCost ? [{
               key: "value",
               header: "Value",
               align: "right",
               className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink)] xl:table-cell",
               headerClassName: "hidden xl:table-cell",
               cell: (part) => formatMoney((part.unitCost ?? 0) * part.qtyOnHand),
-            },
+            }] as DataTableColumn<InventoryRow>[] : []),
             {
               key: "reorder",
               header: "Reorder",

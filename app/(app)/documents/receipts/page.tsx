@@ -604,11 +604,14 @@ export default async function ReceiptsPage({
     <section className="space-y-4">
       <FormErrorBanner message={params.error} />
       <StatCards
-        columns={4}
+        columns={can.viewAccountsSummary(user) ? 4 : 2}
         cards={[
           { label: "Receipts", value: receiptsTotal, sub: `this month: ${thisMonth.length}` },
-          { label: "Total Amount", value: formatMoney(totalAmountBase, baseCurrency) },
-          { label: "This Month", value: formatMoney(thisMonthAmountBase, baseCurrency) },
+          // Business-wide takings are for managers and finance, not the desk.
+          ...(can.viewAccountsSummary(user) ? [
+            { label: "Total Amount", value: formatMoney(totalAmountBase, baseCurrency) },
+            { label: "This Month", value: formatMoney(thisMonthAmountBase, baseCurrency) },
+          ] : []),
           { label: "Cash", value: cashPaymentsCount, sub: "paid in cash" },
         ]}
       />

@@ -11,6 +11,7 @@
 export const dynamic = "force-dynamic";
 
 import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { requireOrgSession } from "@/lib/org-context";
 import { getOrgModules } from "@/lib/module-access";
 import { routeLabel } from "@/lib/nav/registry";
@@ -53,7 +54,9 @@ export default async function MorePage() {
   const role = (...roles: string[]) => roles.includes(user.role);
 
   // Finance + collections visibility mirrors the page guards.
-  const canFinance = can.viewFinancials(perm) && ok("INVOICING");
+  // The finance layout turns away roles outside the finance hub, so offering
+  // them these links only leads back to the dashboard.
+  const canFinance = can.viewFinancials(perm) && canAccessFinanceHub(user.role) && ok("INVOICING");
   const canAccountantFinance = canFinance && role("ADMIN", "MANAGER", "FINANCE");
   const canCollect = (can.reviewExternalBills(perm) || can.approveInvoices(perm)) && ok("JOBS");
   const canDocs = can.viewFinancials(perm) && ok("INVOICING");

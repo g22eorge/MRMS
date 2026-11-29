@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { StatCards, type StatCard } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
@@ -51,6 +51,8 @@ export default async function PartDetailPage({
   const error = typeof sp.error === "string" ? sp.error : null;
   const saved = sp.saved === "1";
   const canManage = can.manageInventory(user);
+  // Buying cost and stock value are for managers and finance, not the bench.
+  const canSeeCost = canManage || can.viewFinancials(user);
   // Read-first: details show as a clean summary; ?edit=1 opens the edit form.
   const editMode = canManage && sp.edit === "1";
 
@@ -97,7 +99,7 @@ export default async function PartDetailPage({
     { key: "onhand", label: "On Hand", value: part.qtyOnHand, tone: isOut ? "crit" : isLow ? "warn" : "neutral" },
     { key: "reserved", label: "Reserved", value: part.qtyReserved, tone: "neutral" },
     { key: "available", label: "Available", value: available, tone: available <= 0 ? "crit" : "good" },
-    { key: "value", label: "Stock Value", value: formatMoney(stockValue), tone: "accent" },
+    ...(canSeeCost ? [{ key: "value", label: "Stock Value", value: formatMoney(stockValue), tone: "accent" } as StatCard] : []),
   ];
   const kpiToneText: Record<string, string> = {
     neutral: "text-[var(--ink)]", crit: "text-[var(--dc-crit)]", warn: "text-[var(--dc-warn)]", good: "text-[var(--dc-good)]", accent: "text-[var(--dc-accent-2)]",
@@ -171,7 +173,7 @@ export default async function PartDetailPage({
       {part.manufacturer ? <p className="-mt-2 px-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{part.manufacturer}</p> : null}
 
       {/* ── KPI band — compact strip on mobile, shared StatCards on desktop ── */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:hidden">
+      <div className={`grid grid-cols-2 gap-2 ${kpiCards.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"} lg:hidden`}>
         {kpiCards.map((c) => (
           <div key={c.key} className="dc-card px-4 py-3">
             <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{c.label}</p>
@@ -249,14 +251,14 @@ export default async function PartDetailPage({
                   className: "font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap",
                   cell: (txn) => txn.balance,
                 },
-                {
+                ...(canSeeCost ? [{
                   key: "cost",
                   header: "Unit cost",
                   align: "right",
                   className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink-muted)] sm:table-cell",
                   headerClassName: "hidden sm:table-cell",
                   cell: (txn) => txn.unitCost != null ? formatMoney(txn.unitCost) : <span className="text-[var(--ink-muted)]/30">—</span>,
-                },
+                }] as DataTableColumn<(typeof txnsDisplay)[number]>[] : []),
                 {
                   key: "reference",
                   header: "Reference",
@@ -326,7 +328,7 @@ export default async function PartDetailPage({
                   {[
                     ["Manufacturer",  part.manufacturer || "—"],
                     ["Category",      part.category || "—"],
-                    ["Cost / unit",   part.unitCost != null ? formatMoney(part.unitCost) : "—"],
+                    ...(canSeeCost ? [["Cost / unit", part.unitCost != null ? formatMoney(part.unitCost) : "—"]] : []),
                     ["Selling price", part.sellingPrice != null ? formatMoney(part.sellingPrice) : "—"],
                     ["Tax",           part.taxable ? `${part.taxRate ?? 0}% VAT` : "Not taxable"],
                     ["Reorder point", String(part.reorderLevel)],

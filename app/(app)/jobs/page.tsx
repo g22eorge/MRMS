@@ -181,9 +181,15 @@ export default async function JobsPage({
     : JOB_SORTS[sort];
   // The column a header click sorted by, for its arrow; none for the default.
   const [sortKey, sortDir] = sort === "received_desc" ? [null, "desc" as const] : splitSort(sort);
+  // The same rule as the job page (jobs/[id]/page.tsx), so every row a
+  // technician sees is one they can open. This used can.searchJobs, which is
+  // true for every in-house role: technicians got the whole organisation's
+  // list, with client names and phones, and most rows then refused to open.
   const internalCanSearchAll =
     user.role === "TECHNICIAN_INTERNAL"
-    && (can.searchJobs(user) || can.approveInvoices(user));
+    && (user.permissions.includes("can_view_external_updates")
+      || user.permissions.includes("can_view_external_quotes")
+      || can.approveInvoices(user));
 
   const assignedScopeFilter =
     filters.assignedToId === "unassigned"
@@ -775,7 +781,10 @@ export default async function JobsPage({
             { key: "overdue", label: "Overdue", count: overdueCount, sub: "past promised date", tone: "crit", href: overdueChipHref },
             { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, sub: "quotes pending", tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
             { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, sub: "nudge the client", tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
-            { key: "unpaid", label: "Completed · unpaid", count: completedUnpaidCount, sub: "awaiting payment", tone: "accent", href: statusChipHref("COMPLETED") },
+            // Money: only for roles that can act on it.
+            ...(can.viewFinancials(user)
+              ? [{ key: "unpaid", label: "Completed · unpaid", count: completedUnpaidCount, sub: "awaiting payment", tone: "accent" as const, href: statusChipHref("COMPLETED") }]
+              : []),
           ]}
         />
       ) : null}
