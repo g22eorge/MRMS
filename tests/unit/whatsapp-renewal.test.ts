@@ -128,6 +128,22 @@ describe("a recipient-level failure is not dressed up as a renewal", () => {
     expect(r.status).toBe("ok");
     expect(r.headline).toBeNull();
   });
+
+  it("also recognises it from the error text when the row has no code", async () => {
+    configured = true;
+    healthOk = true;
+    // Shared PDFs saved only the error text.
+    outboxRows = [
+      {
+        status: "DEAD",
+        lastErrorCode: null,
+        lastError: 'Media upload failed: 400 {"error":{"message":"(#133010) Account not registered","code":133010}}',
+        lastAttemptAt: new Date(),
+      },
+    ];
+    const r = await assessWhatsAppRenewal("org_1");
+    expect(r.status).toBe("ok");
+  });
 });
 
 describe("a failed health check is reported even when nothing has failed yet", () => {

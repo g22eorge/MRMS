@@ -73,3 +73,34 @@ test("the same row sends once the number is registered again", async () => {
   expect(row.status).toBe("SENT");
   expect(row.lastErrorCode).toBeNull();
 });
+
+test("a shared PDF the outbox can't rebuild is closed with its original error", async () => {
+  let called = false;
+  sendResult = { success: true, messageId: "should-not-send" };
+  const row = await db.outboundMessage.create({
+    data: {
+      channel: "WHATSAPP",
+      status: "FAILED",
+      type: "JOB_STATUS_UPDATE",
+      to: "+256700000103",
+      body: "Invoice INV-1",
+      templateKey: "WHATSAPP_PDF_DOCUMENT",
+      templateVars: null,
+      provider: "meta",
+      jobId: null,
+      orgId,
+      attemptCount: 1,
+      lastError: "Media upload failed: 400 (#133010) Account not registered",
+      nextAttemptAt: new Date(Date.now() - 1000),
+    },
+    select: { id: true },
+  });
+  const res = await deliverOutboundMessage(row.id);
+  called = "sent" in res;
+
+  const after = await db.outboundMessage.findUniqueOrThrow({ where: { id: row.id } });
+  expect(called).toBe(false);
+  expect(after.status).toBe("DEAD");
+  expect(after.lastError).toContain("133010");
+  expect(after.lastError).not.toContain("Missing jobId");
+});

@@ -11,6 +11,7 @@ import { renderDeliveryNotePdf, renderInvoicePdf, renderQuotationPdf } from "@/l
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { getWhatsAppConfigForOrg, sendWhatsAppDocument, uploadWhatsAppMedia } from "@/lib/notifications/whatsapp";
 import { sendEmail } from "@/lib/notifications/email";
+import { whatsappErrorCode } from "@/lib/notifications/meta-error";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
@@ -145,6 +146,7 @@ async function sendDocumentAsPDF(params: {
 
   let success = false;
   let error = "";
+  let errorCode: string | undefined;
   if (isWhatsApp) {
     const cfg = await getWhatsAppConfigForOrg(params.orgId);
     if (!cfg) {
@@ -157,6 +159,7 @@ async function sendDocumentAsPDF(params: {
         const send = await sendWhatsAppDocument(to, upload.mediaId, filename, params.caption, cfg);
         success = send.success;
         error = send.error ?? "";
+        errorCode = send.errorCode;
       }
     }
   } else {
@@ -170,11 +173,16 @@ async function sendDocumentAsPDF(params: {
     error = sent.error ?? "";
   }
 
+  // The PDF was built in memory and is not stored, so the outbox cannot send
+  // this row again: a failure is final (DEAD), and the person resends from the
+  // document. Left FAILED, the retry job picked it up, could not rebuild the
+  // PDF, and replaced the real error with "Missing jobId".
   if (rowId) {
     await prisma.outboundMessage.update({
       where: { id: rowId },
       data: {
-        status: success ? "SENT" : "FAILED",
+        status: success ? "SENT" : "DEAD",
+        lastErrorCode: success ? null : isWhatsApp ? whatsappErrorCode(errorCode, error) : "EMAIL_ERROR",
         lastError: error || null,
         sentAt: success ? new Date() : null,
         attemptCount: 1,

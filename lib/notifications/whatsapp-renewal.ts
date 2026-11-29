@@ -8,6 +8,7 @@
  * tell, in the system, that the WhatsApp connection needs attention (payment,
  * verification, token) rather than discovering it weeks later from a client.
  */
+import { metaErrorCodeFromText } from "@/lib/notifications/meta-error";
 import { prisma } from "@/lib/prisma";
 import {
   whatsappConfigSummaryForOrg,
@@ -46,7 +47,12 @@ const NON_RENEWAL_CODES = new Set(["132000", "131030", "131026", "131042"]);
  * these failures are left out of the banner; the outbox still lists them and
  * retries them once the number is registered.
  */
-const NUMBER_NOT_REGISTERED = "API_ERROR_133010";
+const NUMBER_NOT_REGISTERED = "133010";
+
+function isNumberNotRegistered(row: { lastErrorCode: string | null; lastError: string | null }): boolean {
+  return (row.lastErrorCode ?? "").replace(/^API_ERROR_/, "") === NUMBER_NOT_REGISTERED
+    || metaErrorCodeFromText(row.lastError) === NUMBER_NOT_REGISTERED;
+}
 
 function renewalHint(
   metaCodes: string[],
@@ -128,7 +134,7 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
     .catch(() => []);
 
   const failed = recent.filter(
-    (r) => (r.status === "FAILED" || r.status === "DEAD") && r.lastErrorCode !== NUMBER_NOT_REGISTERED,
+    (r) => (r.status === "FAILED" || r.status === "DEAD") && !isNumberNotRegistered(r),
   );
   const latestFailureAt = failed[0]?.lastAttemptAt ?? null;
   const sampleError = failed.find((r) => r.lastError)?.lastError ?? null;

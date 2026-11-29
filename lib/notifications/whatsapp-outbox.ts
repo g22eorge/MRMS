@@ -14,6 +14,7 @@ import {
   deliverEmailPdfDocument,
   isWhatsAppPdfDocumentRow,
   isEmailPdfDocumentRow,
+  parseWhatsAppDocumentVars,
 } from "@/lib/notifications/whatsapp-document-outbox";
 import { RepairRequestAlertEmail } from "@/emails/RepairRequestAlertEmail";
 import { isMissingTableError } from "@/lib/db-errors";
@@ -280,6 +281,24 @@ export async function deliverOutboundMessage(id: string) {
   });
 
   if (locked.count !== 1) return { ok: true, skipped: true } satisfies DeliveryResult;
+
+  // A PDF row the outbox cannot rebuild (a document shared from its page: no
+  // job link, no build instructions) can never succeed here. Close it and keep
+  // the error from the original send rather than replacing it.
+  if (
+    (isWhatsAppPdfDocumentRow(row) || isEmailPdfDocumentRow(row))
+    && (!row.jobId || !parseWhatsAppDocumentVars(row.templateVars))
+  ) {
+    await prisma.outboundMessage.update({
+      where: { id },
+      data: {
+        status: "DEAD",
+        lastError: row.lastError ?? "This PDF can't be resent from the outbox; send it again from the document.",
+        lockedAt: null,
+      },
+    });
+    return { ok: true, skipped: true } satisfies DeliveryResult;
+  }
 
   const attempt = row.attemptCount + 1;
 
