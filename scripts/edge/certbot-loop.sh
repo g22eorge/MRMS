@@ -18,7 +18,26 @@
 # route here, which is exactly what HTTP-01 is about to check.
 set -eu
 
+# Hostnames of the commercial product beyond app.eagleinfosolutions.com, from
+# COMMERCIAL_APP_URL and COMMERCIAL_APP_ALIASES (see lib/commercial-domain.ts).
+# Only plain hostnames survive; anything starting "care." is the shop's, not
+# the commercial product's, and is dropped.
+commercial_extra_hosts() {
+  printf '%s,%s' "${COMMERCIAL_APP_URL:-}" "${COMMERCIAL_APP_ALIASES:-}" \
+    | tr ', ' '\n\n' \
+    | sed -e 's#^[a-zA-Z]*://##' -e 's#[/:].*$##' \
+    | tr 'A-Z' 'a-z' \
+    | grep -E '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+    | grep -v '^care\.' \
+    | grep -vxF 'app.eagleinfosolutions.com' \
+    | sort -u || true
+}
+
 DOMAINS="$(printf '%s' "${EDGE_DOMAINS:-care.eagleinfosolutions.com app.eagleinfosolutions.com eagleinfosolutions.com www.eagleinfosolutions.com}" | tr ',' ' ')"
+# A commercial domain gets its certificate without also being added to EDGE_DOMAINS.
+for extra in $(commercial_extra_hosts); do
+  case " $DOMAINS " in *" $extra "*) ;; *) DOMAINS="$DOMAINS $extra" ;; esac
+done
 WEBROOT=/edge/acme
 PUBLISH=/edge/certs
 # nginx:alpine runs its workers as uid/gid 101. The key is read at handshake

@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getSession } from "@/lib/session";
+import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { RepairRequestForm } from "@/components/public/RepairRequestForm";
 import { AppLogoDark } from "@/components/ui/AppLogo";
 
@@ -13,8 +14,7 @@ import { AppLogoDark } from "@/components/ui/AppLogo";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const host = (await headers()).get("host")?.toLowerCase() ?? "";
-  if (host.startsWith("app.eagleinfosolutions.com")) {
+  if (isCommercialHost((await headers()).get("host"))) {
     return {
       title: "Duuka ProMax — Business Management Software",
       description:
@@ -703,7 +703,7 @@ function DuukaSaasLanding() {
  * Duuka ProMax pitch as well — nine module cards and a five-tier price table —
  * which meant a customer with a cracked screen scrolled through enterprise
  * software pricing, and a business owner scrolled past a repair form. The
- * software has its own landing on app.eagleinfosolutions.com
+ * software has its own landing on the commercial domain
  * (`DuukaSaasLanding` below); here it gets one line in the footer.
  *
  * Visual language is the shopfront rather than a SaaS template: Barlow
@@ -713,8 +713,7 @@ function DuukaSaasLanding() {
 export default async function Page() {
   const session = await getSession();
   if (session?.user) redirect("/dashboard");
-  const host = (await headers()).get("host")?.toLowerCase() ?? "";
-  const isSaasLanding = host.startsWith("app.eagleinfosolutions.com");
+  const isSaasLanding = isCommercialHost((await headers()).get("host"));
 
   if (isSaasLanding) return <DuukaSaasLanding />;
 
@@ -864,7 +863,7 @@ export default async function Page() {
           <p>© {new Date().getFullYear()} Eagle Info Solutions · Kampala</p>
           <p>
             Repairs here are tracked in{" "}
-            <a href="https://app.eagleinfosolutions.com" className="text-[#DCD2BD] underline underline-offset-4">
+            <a href={commercialOrigin()} className="text-[#DCD2BD] underline underline-offset-4">
               Duuka ProMax
             </a>
             , our own system. Runs a shop like this? Ask us.

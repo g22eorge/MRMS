@@ -329,6 +329,10 @@ services:
     entrypoint: ["sh", "/scripts/certbot-loop.sh"]
     environment:
       EDGE_DOMAINS: ${EDGE_DOMAINS:-care.eagleinfosolutions.com app.eagleinfosolutions.com eagleinfosolutions.com www.eagleinfosolutions.com}
+      # Any further commercial domain (lib/commercial-domain.ts) is added to
+      # EDGE_DOMAINS by the loop, so moving the product needs only these.
+      COMMERCIAL_APP_URL: ${COMMERCIAL_APP_URL:-}
+      COMMERCIAL_APP_ALIASES: ${COMMERCIAL_APP_ALIASES:-}
       CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}
     volumes:
       # Account key and renewal state. Losing it only means re-registering.

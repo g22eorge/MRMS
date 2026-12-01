@@ -6,16 +6,17 @@ import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
 import { notifyRepairRequestReceived } from "@/lib/notifications";
+import { commercialOrigin, commercialOrigins } from "@/lib/commercial-domain";
 
 const EIS_ORG_ID = "org_eis_01";
 
 const ALLOWED_ORIGINS = new Set([
-  process.env.ALLOWED_ORIGIN_1 || "https://app.eagleinfosolutions.com",
-  process.env.ALLOWED_ORIGIN_2 || "https://www.eagleinfosolutions.com",
+  process.env.ALLOWED_ORIGIN_1,
+  process.env.ALLOWED_ORIGIN_2,
   "https://eagleinfosolutions.com",
   "https://care.eagleinfosolutions.com",
-  "https://app.eagleinfosolutions.com",
   "https://www.eagleinfosolutions.com",
+  ...commercialOrigins(),
 ].filter(Boolean));
 
 function getCorsHeaders(origin: string | null) {
@@ -24,7 +25,7 @@ function getCorsHeaders(origin: string | null) {
   const allowedOrigin =
     origin && (ALLOWED_ORIGINS.has(origin) || isDev)
       ? origin
-      : "https://app.eagleinfosolutions.com";
+      : commercialOrigin();
 
   return {
     "Access-Control-Allow-Origin": allowedOrigin,

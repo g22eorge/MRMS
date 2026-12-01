@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { isCommercialHost } from "@/lib/commercial-domain";
+
 /**
  * `/repair` is the public "book a repair" URL: it is in the sitemap, and
  * `/repair-request` forwards here.
@@ -14,8 +16,7 @@ import { redirect } from "next/navigation";
  * and carries no form; there the company site is still the best answer.
  */
 export default async function RepairRedirect() {
-  const host = (await headers()).get("host")?.toLowerCase() ?? "";
-  if (host.startsWith("app.eagleinfosolutions.com")) {
+  if (isCommercialHost((await headers()).get("host"))) {
     redirect(process.env.NEXT_PUBLIC_COMPANY_SITE_URL || "/");
   }
   redirect("/#book");

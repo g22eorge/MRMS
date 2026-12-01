@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/app/(auth)/login/login-form";
 import { AppLogoDark } from "@/components/ui/AppLogo";
+import { commercialHost, commercialOrigin } from "@/lib/commercial-domain";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -119,12 +120,12 @@ export default async function LoginPage() {
           <div className="relative flex items-center justify-between">
             <p className="text-[0.8125rem] text-white/60">© {new Date().getFullYear()} Duuka ProMax</p>
             <a
-              href="https://app.eagleinfosolutions.com"
+              href={commercialOrigin()}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[0.8125rem] text-[#C9A227]/50 hover:text-[#C9A227] transition-colors"
             >
-              app.eagleinfosolutions.com →
+              {commercialHost()} →
             </a>
           </div>
         </section>

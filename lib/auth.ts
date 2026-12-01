@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { twoFactor } from "better-auth/plugins";
 
+import { commercialOrigins } from "@/lib/commercial-domain";
 import { prisma } from "@/lib/prisma";
 
 function normalizeOrigin(value: string | undefined) {
@@ -18,7 +19,7 @@ function normalizeOrigin(value: string | undefined) {
 function collectTrustedOrigins() {
   const hardcoded = [
     "https://care.eagleinfosolutions.com",   // main (single-tenant)
-    "https://app.eagleinfosolutions.com",    // commercial (multi-tenant)
+    ...commercialOrigins(),                  // commercial (multi-tenant), lib/commercial-domain.ts
     "https://mrms-f8wt.vercel.app",         // commercial Vercel deployment
     "https://mrms-eight.vercel.app",
     "https://mrms-apga.vercel.app",         // commercial Vercel deployment (apga)

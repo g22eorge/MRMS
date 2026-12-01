@@ -241,6 +241,33 @@ matter: a row the target lacks, a foreign key the target has cleared while the
 record it pointed at is still there, and a money or quantity field that
 differs. Timestamps differ in format between the two and are not a finding.
 
+## Moving the commercial product to its own domain
+
+Care (care.eagleinfosolutions.com) is Eagle Info's own shop and does not move.
+The commercial product, Duuka ProMax, can be served on any domain that does not
+start with `care.`. Everything that used to hard-code
+`app.eagleinfosolutions.com` reads `lib/commercial-domain.ts` instead: the
+landing page choice, `/repair`, the login page link, the auth trusted origins,
+and the repair-request CORS list.
+
+1. Point the new domain's DNS (A record) at the server.
+2. In the server's `.env`, set `COMMERCIAL_APP_URL=https://<new domain>`. To
+   keep a `www.` name as well, add it to `COMMERCIAL_APP_ALIASES`
+   (comma-separated). `app.eagleinfosolutions.com` always keeps working.
+3. Deploy (`workflow_dispatch` is enough; no code change is needed).
+   - `app-commercial` picks up the new `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`.
+   - `scripts/edge/install-nginx-conf.sh` installs `deploy/edge/app.conf` with
+     the new names added to `server_name` and their certificate paths, and
+     `nginx -t` checks it before the reload.
+   - The `certbot` service adds the new names to `EDGE_DOMAINS` and issues their
+     certificates once DNS points at the server. Until then only the new name's
+     HTTPS handshakes fail.
+4. Outside this repo: update the Pesapal IPN and callback URLs and any Meta
+   webhook that point at the old domain, and verify the new domain with the
+   email provider before changing `EMAIL_FROM` / `RESEND_ALERTS_FROM`.
+
+Sessions are per domain, so people sign in again on the new one.
+
 ## Releasing a change
 
 **In production, a push to `main` is the release.** `.github/workflows/deploy.yml`
