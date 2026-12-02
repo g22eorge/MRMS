@@ -109,8 +109,13 @@ export async function POST(request: NextRequest) {
 
   const result = await sendCustomWhatsAppMessage(to, message);
 
+  // The outbox is per organisation. A platform admin with no organisation of
+  // their own still gets the result; there is just no org to file it under.
+  if (!user.orgId) return NextResponse.json({ ok: result.success, outboxId: null, ...result });
+
   const row = await prisma.outboundMessage.create({
     data: {
+      orgId: user.orgId,
       channel: "WHATSAPP",
       status: result.success ? "SENT" : "FAILED",
       type: "ADMIN_TEST",

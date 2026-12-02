@@ -240,7 +240,7 @@ async function main() {
     const job = createdJobs[j.n];
     if (!job) continue;
     const _ex = await prisma.auditLog.findFirst({ where: { jobId: job.id, action: "JOB_CREATED" } });
-    if (!_ex) await prisma.auditLog.create({ data: { jobId: job.id, userId: adminId, action: "JOB_CREATED", detail: JSON.stringify({ seeded: true }) } });
+    if (!_ex) await prisma.auditLog.create({ data: { jobId: job.id, orgId, userId: adminId, action: "JOB_CREATED", detail: JSON.stringify({ seeded: true }) } });
   }
 
   // ── Complaints ────────────────────────────────────────────────────────────

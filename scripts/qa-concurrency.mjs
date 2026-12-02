@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 try {
   const seedJob = await prisma.job.findFirst({
     orderBy: { updatedAt: "desc" },
-    select: { id: true },
+    select: { id: true, orgId: true },
   });
   if (!seedJob) {
     console.log("OK: no job found; skipping concurrency test (seed not present).");
@@ -31,6 +31,7 @@ try {
       prisma.auditLog.create({
         data: {
           jobId: seedJob.id,
+          orgId: seedJob.orgId,
           userId: auditUser.id,
           action: "QA_CONCURRENCY_A",
           detail: marker,
@@ -39,6 +40,7 @@ try {
       prisma.auditLog.create({
         data: {
           jobId: seedJob.id,
+          orgId: seedJob.orgId,
           userId: auditUser.id,
           action: "QA_CONCURRENCY_B",
           detail: marker,

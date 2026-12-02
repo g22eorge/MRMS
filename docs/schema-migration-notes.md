@@ -57,13 +57,9 @@ max on first use per (type, year), so numbering continues seamlessly. No backfil
   ```sql
   SELECT orgId, code, COUNT(*) c FROM Department GROUP BY orgId, code HAVING c > 1;
   ```
-- **Backfill:** legacy departments have `orgId = NULL`. The app shows them transitionally
-  (org's own + nulls), but you should assign them:
-  ```bash
-  DATABASE_URL=... node scripts/backfill-department-org.mjs <careOrgId> --dry-run
-  DATABASE_URL=... node scripts/backfill-department-org.mjs <careOrgId>
-  ```
-  For single-tenant care, pass the care org id (all departments belong to it).
+- **Backfill:** superseded. `orgId` is required since migration
+  `20261202150000_require_org_on_business_records`, which refuses to run while any
+  department has no organisation.
 
 ## 5. `Receipt` relations (H14) — DONE (adds FK constraints on existing columns)
 
@@ -87,9 +83,8 @@ stock-ledger row can be org-scoped, valued, and traced to its causing document.
 Populated at the goods-received, adjust, stock-count, and transfer write paths.
 
 - Additive nullable columns → no existing-row conflict.
-- Backfill: `bun run scripts/backfill-stock-txn-org.ts` sets `orgId` from `part.orgId`
-  for pre-existing rows (idempotent — only touches rows where `orgId IS NULL`).
-- Production: apply the column adds, then run the backfill.
+- `orgId` is required since migration `20261202150000_require_org_on_business_records`,
+  which fills any missing value from the row's part first.
 
 ## 7. `SaleStatus` adds `PARTIALLY_RETURNED` / `RETURNED` (M10) — SAFE (enum values)
 

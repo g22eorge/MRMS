@@ -125,7 +125,7 @@ type DocumentDeliveryResult = {
 
 export async function deliverWhatsAppPdfDocument(row: {
   id: string;
-  orgId: string | null;
+  orgId: string;
   jobId: string | null;
   to: string;
   templateVars: string | null;
@@ -198,7 +198,7 @@ export async function deliverWhatsAppPdfDocument(row: {
  */
 export async function deliverEmailPdfDocument(row: {
   id: string;
-  orgId: string | null;
+  orgId: string;
   jobId: string | null;
   to: string;
   subject: string | null;

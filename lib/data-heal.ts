@@ -88,42 +88,6 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     take: limit,
   });
 
-  // Stock-ledger hygiene: older PartStockTransaction rows predate the nullable
-  // orgId column (and a few write paths used to omit it), leaving movements
-  // unscoped. Derive orgId from the owning Part — the authoritative parent — so
-  // org-scoped ledger queries see a complete picture. Idempotent; safe to repeat.
-  // (Mirrors scripts/backfill-stock-txn-org.ts, but runnable in production via
-  // the admin data-heal endpoint.)
-  // NB: runs BEFORE the no-job-candidates early return below, otherwise it would
-  // be skipped on any org whose jobs need no device-field healing.
-  let stockTxnOrgIdFixed = 0;
-  let stockTxnMissingOrgId = 0;
-  try {
-    const unscoped = await prisma.partStockTransaction.findMany({
-      where: { orgId: null },
-      select: { id: true, partId: true },
-      take: limit,
-    });
-    stockTxnMissingOrgId = unscoped.length;
-
-    if (!dryRun && unscoped.length > 0) {
-      const partIds = [...new Set(unscoped.map((row) => row.partId))];
-      const parts = await prisma.part.findMany({
-        where: { id: { in: partIds } },
-        select: { id: true, orgId: true },
-      });
-      const partOrg = new Map(parts.map((p) => [p.id, p.orgId ?? null]));
-      for (const row of unscoped) {
-        const orgId = partOrg.get(row.partId);
-        if (!orgId) continue;
-        await prisma.partStockTransaction.update({ where: { id: row.id }, data: { orgId } });
-        stockTxnOrgIdFixed++;
-      }
-    }
-  } catch {
-    // Legacy deployments whose Prisma client predates the column: skip silently.
-  }
-
   // Paid-in-full invoices stranded as ISSUED (balance 0, still listed as
   // collectable). Rewrites used to persist totals without recomputing paid
   // state; re-syncing flips them PAID and mirrors the job to paid.
@@ -260,8 +224,6 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
       pending: 0,
       auditLogsCreated,
       jobsMissingAuditLogs: dryRun ? jobsWithoutAudit.length : 0,
-      stockTxnMissingOrgId,
-      stockTxnOrgIdFixed,
       invoicesResynced,
       resyncedInvoiceNumbers: resyncedNumbers.slice(0, 50),
       documentNumbers,
@@ -341,6 +303,7 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
       await prisma.auditLog.create({
         data: {
           jobId: job.id,
+          orgId: job.orgId,
           userId: actorUserId,
           action: "DATA_HEAL_JOB_DEVICE_FIELDS",
           detail: JSON.stringify({
@@ -365,8 +328,6 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     pending,
     auditLogsCreated,
     jobsMissingAuditLogs: dryRun ? jobsWithoutAudit.length : 0,
-    stockTxnMissingOrgId,
-    stockTxnOrgIdFixed,
     invoicesResynced,
     resyncedInvoiceNumbers: resyncedNumbers.slice(0, 50),
     documentNumbers,
