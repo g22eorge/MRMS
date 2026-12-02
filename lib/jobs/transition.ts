@@ -1,0 +1,222 @@
+import type { JobStatus, Role } from "@prisma/client";
+
+import { prisma } from "@/lib/prisma";
+import { sanitizeOptionalText } from "@/lib/sanitize";
+import { checkJobMove } from "@/lib/jobs/lifecycle";
+import { issueJobInvoice } from "@/lib/commercial/job-invoice";
+import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
+import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
+import { notifyStatusChange } from "@/lib/notifications";
+import { clientDisplayName } from "@/lib/client-name";
+
+/**
+ * What a job status change does (issue #9). lib/jobs/lifecycle.ts says which
+ * moves exist and who may make them; this module carries a move out:
+ *
+ * - the fields a move sets: approval on leaving AWAITING_APPROVAL, the
+ *   completed / closed / delivered dates, who received the device and how,
+ *   a zero bill for a job finished with nothing to charge, and a drafted
+ *   repair log on first completion;
+ * - what follows it: the PAID zero invoice for a no-charge close, using up
+ *   the parts and issuing the invoice on completion, the client's status
+ *   message and the status history row.
+ *
+ * Every status change goes through here, so each one gets the same effects.
+ * Server-only; lifecycle.ts stays safe for client components.
+ */
+
+/** The job as it was before the move. */
+export type JobBeforeMove = {
+  id: string;
+  status: JobStatus;
+  clientBill: number | null;
+  workDone?: string | null;
+  diagnosisNotes?: string | null;
+  externalDiagnosis?: string | null;
+};
+
+/** What the person making the move said about it. */
+export type MoveFacts = {
+  workflowReason?: string | null;
+  deliveryMethod?: "PICKUP" | "DELIVERY" | "COURIER" | null;
+  deliveredTo?: string | null;
+  /** A repair log typed with the move; a typed log is never replaced by the draft. */
+  workDone?: string | null;
+  /** A bill set in the same save, if any. */
+  clientBill?: number;
+};
+
+const HANDOVER: JobStatus[] = ["DELIVERED", "COMPLETED", "CLOSED"];
+
+/**
+ * The fields a move from `job.status` to `to` sets, to save in the same update
+ * as anything else the form changed. Async only for the repair-log draft.
+ */
+export async function jobTransitionFields(
+  orgId: string,
+  job: JobBeforeMove,
+  to: JobStatus,
+  facts: MoveFacts = {},
+): Promise<Record<string, unknown>> {
+  const data: Record<string, unknown> = { status: to };
+  const now = new Date();
+
+  if (job.status === "AWAITING_APPROVAL") {
+    data.clientApproved = to === "IN_REPAIR";
+    data.approvalDate = now;
+  }
+  if (to === "COMPLETED") data.completedAt = now;
+  if (to === "CLOSED") data.closedAt = now;
+  if (to === "DELIVERED") data.deliveredAt = now;
+
+  // Finished with nothing to charge (including an unrepairable job with no
+  // bill): record a zero bill. The job is then issued a PAID zero invoice and
+  // reads client-paid (ADR-006). A bill already on record is kept and stays
+  // owed until paid or credited.
+  if (to === "COMPLETED" || to === "CLOSED") {
+    const bill = typeof facts.clientBill === "number" ? facts.clientBill : job.clientBill;
+    if (bill === null || bill === 0) data.clientBill = 0;
+  }
+
+  if (HANDOVER.includes(to)) {
+    if (facts.deliveryMethod) data.deliveryMethod = facts.deliveryMethod;
+    const deliveredTo = sanitizeOptionalText(facts.deliveredTo ?? undefined);
+    if (deliveredTo) data.deliveredTo = deliveredTo;
+  }
+
+  // Draft the repair log on first completion when nobody wrote one: the fault
+  // found and the parts fitted, still editable afterwards. Never replaces a
+  // typed log.
+  if (
+    to === "COMPLETED" &&
+    job.status !== "COMPLETED" &&
+    !sanitizeOptionalText(facts.workDone ?? undefined) &&
+    !sanitizeOptionalText(job.workDone ?? undefined)
+  ) {
+    const draft = await draftRepairLog(job.id, job).catch(() => null);
+    if (draft) data.workDone = draft;
+  }
+  return data;
+}
+
+/**
+ * What follows a move once it is saved. Best-effort throughout: a failure here
+ * is logged and never undoes the status change, which is already committed.
+ */
+export async function afterJobTransition(input: {
+  orgId: string;
+  jobId: string;
+  jobNumber: string;
+  from: JobStatus;
+  to: JobStatus;
+  actorUserId: string;
+  /** False when the person moving it may not see client details (external technicians). */
+  mayNameClient: boolean;
+}): Promise<void> {
+  const { orgId, jobId, from, to, actorUserId } = input;
+  if (from === to) return;
+
+  if (to === "CLOSED") {
+    const saved = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { clientBill: true } });
+    if (saved?.clientBill === 0) {
+      await issueJobInvoice({ orgId, jobId, actorUserId }).catch((error) => {
+        console.error("[jobs] zero invoice on no-charge close failed", error);
+      });
+    }
+  }
+
+  if (to === "COMPLETED") {
+    // Idempotent: re-entering COMPLETED never consumes twice.
+    await consumeRepairPartsForJob({ orgId, jobId, userId: actorUserId }).catch((error) => {
+      console.error("[jobs] repair parts consumption failed", error);
+    });
+    // A zero bill gets a PAID zero invoice, so collections and delivery
+    // notes cover it too.
+    await issueJobInvoice({ orgId, jobId, actorUserId }).catch((error) => {
+      console.error("[jobs] auto-invoice on completion failed", error);
+    });
+  }
+
+  try {
+    const clientName = input.mayNameClient
+      ? clientDisplayName(
+          (await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { client: { select: { fullName: true, organization: true } } } }))
+            ?.client ?? null,
+          "Client",
+        )
+      : "Client";
+    await notifyStatusChange(orgId, jobId, from, to, input.jobNumber, clientName);
+  } catch (error) {
+    console.error("[jobs] status change notifications failed (the move is committed)", { jobId, error });
+  }
+  // The repair timeline the client portal and staff see.
+  await writeJobStatusHistory({ orgId, jobId, fromStatus: from, toStatus: to, changedById: actorUserId });
+}
+
+export type TransitionJobResult = { ok: true; from: JobStatus; to: JobStatus } | { ok: false; error: string };
+
+/**
+ * Move a job to `to`: check the move is allowed for this user, save it with its
+ * fields, and carry out what follows. For callers that change only the status
+ * (the one-time external assignment); the job form, which saves other fields
+ * in the same update, uses jobTransitionFields and afterJobTransition.
+ */
+export async function transitionJob(input: {
+  orgId: string;
+  jobId: string;
+  to: JobStatus;
+  actor: { id: string; role: Role; permissions?: string[] };
+  facts?: MoveFacts;
+}): Promise<TransitionJobResult> {
+  const { orgId, jobId, to, actor } = input;
+  const job = await prisma.job.findFirst({
+    where: { id: jobId, orgId },
+    select: { id: true, jobNumber: true, status: true, clientBill: true, workDone: true, diagnosisNotes: true, externalDiagnosis: true },
+  });
+  if (!job) return { ok: false, error: "Job not found" };
+  if (job.status === to) return { ok: true, from: job.status, to };
+
+  const refusal = checkJobMove(job.status, to, actor);
+  if (refusal === "INVALID_TRANSITION") return { ok: false, error: "Invalid status transition" };
+  if (refusal === "FORBIDDEN") return { ok: false, error: "You do not have permission for this status change" };
+
+  const data = await jobTransitionFields(orgId, job, to, input.facts);
+  await prisma.job.updateMany({ where: { id: jobId, orgId }, data });
+  await prisma.auditLog.create({
+    data: {
+      orgId,
+      jobId,
+      userId: actor.id,
+      action: "STATUS_CHANGED",
+      detail: JSON.stringify({ requestedStatus: to, fromStatus: job.status, toStatus: to }),
+    },
+  });
+  await afterJobTransition({
+    orgId,
+    jobId,
+    jobNumber: job.jobNumber,
+    from: job.status,
+    to,
+    actorUserId: actor.id,
+    mayNameClient: actor.role !== "TECHNICIAN_EXTERNAL",
+  });
+  return { ok: true, from: job.status, to };
+}
+
+async function draftRepairLog(
+  jobId: string,
+  diagnosis: { diagnosisNotes?: string | null; externalDiagnosis?: string | null },
+): Promise<string | null> {
+  const fitted = await prisma.partReservation.findMany({
+    where: { jobId, status: "CONSUMED" },
+    select: { quantity: true, part: { select: { name: true } } },
+  });
+  const parts = fitted.map((l) => `${l.part?.name ?? "Part"}${l.quantity > 1 ? ` (x${l.quantity})` : ""}`).filter(Boolean);
+  const fault =
+    sanitizeOptionalText(diagnosis.externalDiagnosis ?? undefined) ?? sanitizeOptionalText(diagnosis.diagnosisNotes ?? undefined);
+  const sentences: string[] = [];
+  if (fault) sentences.push(`Fault found: ${fault}.`);
+  sentences.push(parts.length > 0 ? `Parts fitted: ${parts.join(", ")}.` : "No parts recorded as fitted.");
+  const draft = sentences.join(" ").trim();
+  return draft.length > 0 ? draft.slice(0, 1000) : null;
+}

@@ -20,7 +20,6 @@ import { sanitizeOptionalText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import {
-  notifyStatusChange,
   notifyJobAssigned,
   notifyTimelineUpdate,
   notifyDelayNote,
@@ -38,14 +37,12 @@ import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { postRefund } from "@/lib/accounting/post";
 import { recordTechnicianPayout } from "@/lib/commercial/technician-payouts";
-import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
-import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
 import { formatMoney, isSupportedCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { sumCreditedBase } from "@/lib/commercial/amount-owed";
 
-import { clientDisplayName } from "@/lib/client-name";
 import { checkJobMove } from "@/lib/jobs/lifecycle";
+import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
 const workflowReasonValues = [
   "NONE",
   "PARTS_PENDING",
@@ -131,33 +128,6 @@ const updateSchema = z.object({
   ),
   deliveredTo: z.string().optional(),
 });
-
-// Compose a repair-log draft from recorded facts (diagnosis + fitted parts)
-// for completions saved with an empty log. Best-effort: returns null when
-// there is nothing to say.
-async function buildCompletionWorkDraft(
-  orgId: string,
-  jobId: string,
-  diagnosis: { diagnosisNotes: string | null; externalDiagnosis: string | null },
-): Promise<string | null> {
-  const fitted = await prisma.partReservation
-    .findMany({
-      where: { jobId, status: "CONSUMED" },
-      select: { quantity: true, part: { select: { name: true } } },
-    })
-    .catch(() => []);
-  const parts = fitted
-    .map((l) => `${l.part?.name ?? "Part"}${l.quantity > 1 ? ` (x${l.quantity})` : ""}`)
-    .filter(Boolean);
-  const fault = sanitizeOptionalText(diagnosis.externalDiagnosis) ?? sanitizeOptionalText(diagnosis.diagnosisNotes);
-  const sentences: string[] = [];
-  if (fault) sentences.push(`Fault found: ${fault}.`);
-  sentences.push(
-    parts.length > 0 ? `Parts fitted: ${parts.join(", ")}.` : "No parts recorded as fitted.",
-  );
-  const draft = sentences.join(" ").trim();
-  return draft.length > 0 ? draft.slice(0, 1000) : null;
-}
 
 // Strip commas and currency prefixes so "50,000" or "UGX 50,000" parses correctly
 function parseAmount(value: unknown): number {
@@ -414,7 +384,6 @@ export async function updateJobAction(formData: FormData) {
   }
 
   const data: Record<string, unknown> = {};
-  let closesWithNoCharge = false;
   const timeline = buildTimeline(payload);
 
   if (user.role === "TECHNICIAN_EXTERNAL") {
@@ -430,9 +399,6 @@ export async function updateJobAction(formData: FormData) {
     data.timelineConfidence = payload.timelineConfidence;
     data.timelineNote = sanitizeOptionalText(payload.timelineNote) || undefined;
     data.externalTechBill = payload.externalTechBill;
-    if (payload.nextStatus === JobStatus.AWAITING_APPROVAL || payload.nextStatus === JobStatus.RETURNED_FROM_EXTERNAL) {
-      data.status = payload.nextStatus;
-    }
   } else {
     if (hasDiagnosisNotesField) {
       data.diagnosisNotes = sanitizeOptionalText(payload.diagnosisNotes) || null;
@@ -549,65 +515,22 @@ export async function updateJobAction(formData: FormData) {
         data.lastClientContactAt = new Date();
       }
     }
-    data.status = payload.nextStatus;
-    if (existing.status === JobStatus.AWAITING_APPROVAL && payload.nextStatus) {
-      data.clientApproved = payload.nextStatus === JobStatus.IN_REPAIR;
-      data.approvalDate = new Date();
-    }
-    data.completedAt = payload.nextStatus === JobStatus.COMPLETED ? new Date() : undefined;
-    const isUnresolvedNoChargeClose =
-      payload.nextStatus === JobStatus.CLOSED && payload.workflowReason === "UNREPAIRABLE";
+  }
 
-    if (isUnresolvedNoChargeClose && existing.clientBill === null) {
-      // Unrepairable with no bill on record: nothing to charge. A bill already
-      // on record is kept; it stays owed until paid or credited.
-      data.clientBill = 0;
-    }
-
-    // Finished with nothing to charge: record that as a zero bill. The job is
-    // then issued a PAID zero invoice after the update (completion issues one
-    // anyway), and the payment sync marks it client-paid (ADR-006), so it
-    // leaves the collection queues the same way a paid job does.
-    if (payload.nextStatus === JobStatus.COMPLETED || payload.nextStatus === JobStatus.CLOSED) {
-      const incomingBill = typeof data.clientBill === "number" ? data.clientBill : undefined;
-      const finalBill = incomingBill !== undefined ? incomingBill : existing.clientBill;
-      if (finalBill === null || finalBill === 0) {
-        data.clientBill = 0;
-        closesWithNoCharge = payload.nextStatus === JobStatus.CLOSED;
-      }
-    }
-    // Delivery fields are captured at handover: DELIVERED, COMPLETED, CLOSED.
-    data.deliveredAt = payload.nextStatus === JobStatus.DELIVERED ? new Date() : undefined;
-    const isHandoverTransition =
-      payload.nextStatus === JobStatus.DELIVERED ||
-      payload.nextStatus === JobStatus.COMPLETED ||
-      payload.nextStatus === JobStatus.CLOSED;
-    if (isHandoverTransition && payload.deliveryMethod) {
-      data.deliveryMethod = payload.deliveryMethod;
-    }
-    if (isHandoverTransition && payload.deliveredTo) {
-      data.deliveredTo = sanitizeOptionalText(payload.deliveredTo) || null;
-    }
-    data.closedAt =
-      payload.nextStatus === JobStatus.CLOSED
-        ? new Date()
-        : undefined;
-
-    // Auto-draft the repair log on first completion when the tech left it
-    // empty: diagnosis + fitted parts, still editable afterwards. Never
-    // overwrites a typed log.
-    if (
-      payload.nextStatus === JobStatus.COMPLETED &&
-      existing.status !== JobStatus.COMPLETED &&
-      !sanitizeOptionalText(payload.workDone) &&
-      !sanitizeOptionalText((existing as { workDone?: string | null }).workDone)
-    ) {
-      const draft = await buildCompletionWorkDraft(orgId, payload.jobId, {
-        diagnosisNotes: (existing as { diagnosisNotes?: string | null }).diagnosisNotes ?? null,
-        externalDiagnosis: (existing as { externalDiagnosis?: string | null }).externalDiagnosis ?? null,
-      }).catch(() => null);
-      if (draft) data.workDone = draft;
-    }
+  // A status change sets its own fields (lib/jobs/transition.ts), saved in the
+  // same update as the rest of the form.
+  const moving = payload.nextStatus !== undefined && payload.nextStatus !== existing.status;
+  if (moving) {
+    Object.assign(
+      data,
+      await jobTransitionFields(orgId, existing, payload.nextStatus!, {
+        workflowReason: payload.workflowReason,
+        deliveryMethod: payload.deliveryMethod,
+        deliveredTo: payload.deliveredTo,
+        workDone: payload.workDone,
+        clientBill: typeof data.clientBill === "number" ? data.clientBill : undefined,
+      }),
+    );
   }
 
   const updated = await prisma.job.update({
@@ -625,26 +548,17 @@ export async function updateJobAction(formData: FormData) {
     },
   });
 
-  // On completion, decrement stock for the parts on the accepted quotation.
-  // Best-effort + idempotent: a stock-write failure must not block the repair
-  // from completing, and re-entering COMPLETED never double-consumes.
-  // A no-charge close gets its PAID zero invoice, as a completion does below.
-  if (closesWithNoCharge && existing.status !== JobStatus.CLOSED) {
-    await issueJobInvoice({ orgId, jobId: payload.jobId, actorUserId: session.user.id }).catch((error) => {
-      console.error("[jobs] zero invoice on no-charge close failed", error);
-    });
-  }
-
-  if (payload.nextStatus === JobStatus.COMPLETED && existing.status !== JobStatus.COMPLETED) {
-    await consumeRepairPartsForJob({ orgId, jobId: payload.jobId, userId: session.user.id }).catch((error) => {
-      console.error("[jobs] repair parts consumption failed", error);
-    });
-
-    // Auto-invoice on completion (idempotent, best-effort). Zero-bill
-    // completions get a PAID 0 invoice so collections and delivery notes
-    // still cover them.
-    await issueJobInvoice({ orgId, jobId: payload.jobId, actorUserId: session.user.id }).catch((error) => {
-      console.error("[jobs] auto-invoice on completion failed", error);
+  // What follows the move: invoices, parts, the client's message and the
+  // status history (lib/jobs/transition.ts). Best-effort; the save stands.
+  if (moving) {
+    await afterJobTransition({
+      orgId,
+      jobId: payload.jobId,
+      jobNumber: updated.jobNumber,
+      from: existing.status,
+      to: payload.nextStatus!,
+      actorUserId: session.user.id,
+      mayNameClient: user.role !== "TECHNICIAN_EXTERNAL",
     });
   }
 
@@ -705,26 +619,6 @@ export async function updateJobAction(formData: FormData) {
   // Best-effort: a notify throw (provider, template, prefs) must never turn
   // a committed write into an error response, nor skip the history row.
   try {
-    if (existing.status !== job.status) {
-      const clientName =
-        user.role === "TECHNICIAN_EXTERNAL"
-          ? "Client"
-          : clientDisplayName((await prisma.job.findUnique({
-              where: { id: job.id, orgId },
-              select: { client: { select: { fullName: true, organization: true } } },
-            }))?.client ?? null, "Client");
-      await notifyStatusChange(orgId, job.id, existing.status, job.status, job.jobNumber, clientName);
-      // Record the transition so the client portal (and staff) can show a real
-      // repair timeline. Additive + best-effort — never blocks the status change.
-      await writeJobStatusHistory({
-        orgId,
-        jobId: job.id,
-        fromStatus: existing.status,
-        toStatus: job.status,
-        changedById: user.id,
-      });
-    }
-
     if (existing.assignedToId !== job.assignedToId && job.assignedToId) {
       await notifyJobAssigned(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, job.assignedToId);
     }
@@ -1179,10 +1073,13 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
     externalDiagnosis: sanitizeOptionalText(payload.instructions) || undefined,
   };
 
-  if (nextStatus) {
-    jobUpdate.status = nextStatus;
-  } else if (existing.status === JobStatus.DIAGNOSING) {
-    jobUpdate.status = JobStatus.REFERRED;
+  // The status this save moves the job to, if any. Checked up front with the
+  // same rules as every other status change, so a refused move saves nothing.
+  const moveTo = nextStatus ?? (existing.status === JobStatus.DIAGNOSING ? JobStatus.REFERRED : undefined);
+  if (moveTo && moveTo !== existing.status) {
+    const refusal = checkJobMove(existing.status, moveTo, permissionUser);
+    if (refusal === "INVALID_TRANSITION") return { error: "Invalid status transition" };
+    if (refusal === "FORBIDDEN") return { error: "You do not have permission for this status change" };
   }
 
   try {
@@ -1206,6 +1103,19 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
   } catch (error) {
     console.error("[updateOneTimeExternalAssignment] save failed", { jobId: payload.jobId, error });
     return { error: "Failed to save one-time external assignment" };
+  }
+
+  // The status change goes through the lifecycle like any other: its fields,
+  // the client's status message and the history row (issue #9). It used to be
+  // written straight onto the job with none of those.
+  if (moveTo && moveTo !== existing.status) {
+    const moved = await transitionJob({
+      orgId,
+      jobId: payload.jobId,
+      to: moveTo,
+      actor: { id: session.user.id, role: user.role, permissions: user.permissions },
+    });
+    if (!moved.ok) return { error: moved.error };
   }
 
   revalidatePath(`/jobs/${payload.jobId}`);
