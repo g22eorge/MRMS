@@ -144,6 +144,11 @@ export async function healDocumentNumbers(
       if (job?.invoiceNumber !== clash.invoiceNumber) return null;
 
       const next = await nextDocumentNumber(tx, "INV", "invoice", clash.orgId, clash.invoiceIssuedAt ?? new Date());
+      // The one writer of Job.invoiceNumber besides issueJobInvoice
+      // (lib/commercial/job-invoice.ts): it renumbers a legacy number stamped
+      // on a job that never had its own Invoice (issue #11) and that clashes
+      // with another invoice. A job whose invoice exists carries that
+      // invoice's number and never reaches here.
       await tx.job.update({ where: { id: clash.jobId }, data: { invoiceNumber: next } });
       await tx.auditLog.create({
         data: {

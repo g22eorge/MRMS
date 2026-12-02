@@ -123,77 +123,10 @@ export async function nextAvailableInvoiceNumber(tx: Tx, orgId: string, preferre
   return candidate2;
 }
 
-function repairDescription(job: {
-  jobNumber: string;
-  brand: string;
-  model: string;
-  issueDescription: string;
-  diagnosisNotes: string | null;
-  recommendedRepair: string | null;
-  partsNeeded: string | null;
-}) {
-  const details = [job.recommendedRepair, job.partsNeeded, job.diagnosisNotes, job.issueDescription]
-    .filter(Boolean)
-    .join(" | ");
-  return `Repair for ${job.jobNumber} - ${job.brand} ${job.model}${details ? `: ${details}` : ""}`;
-}
-
-export async function ensureQuotationFromJob(tx: Tx, params: { orgId: string; jobId: string; userId: string; currency: string }) {
-  const existing = await tx.quotation.findFirst({
-    where: { orgId: params.orgId, jobId: params.jobId },
-    include: { items: true },
-  });
-  if (existing) return existing;
-
-  const job = await tx.job.findFirst({
-    where: { id: params.jobId, orgId: params.orgId },
-    select: {
-      id: true,
-      jobNumber: true,
-      clientId: true,
-      brand: true,
-      model: true,
-      issueDescription: true,
-      diagnosisNotes: true,
-      recommendedRepair: true,
-      partsNeeded: true,
-      clientBill: true,
-    },
-  });
-  if (!job) return null;
-
-  const totalAmount = job.clientBill ?? 0;
-  const quoteNumber = await nextDocumentNumber(tx, "EST", "quotation", params.orgId);
-  return tx.quotation.create({
-    data: {
-      orgId: params.orgId,
-      quoteNumber,
-      status: "DRAFT",
-      currency: params.currency,
-      clientId: job.clientId,
-      jobId: job.id,
-      subtotal: totalAmount,
-      totalAmount,
-      notes: `Converted from job card ${job.jobNumber}`,
-      validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      createdById: params.userId,
-      items: {
-        create: [{
-          description: repairDescription(job),
-          quantity: 1,
-          unitPrice: totalAmount,
-          lineTotal: totalAmount,
-        }],
-      },
-    },
-    include: { items: true },
-  });
-}
-
 export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string; quotationId: string; currency: string }) {
   const quotation = await tx.quotation.findFirst({
     where: { id: params.quotationId, orgId: params.orgId },
-    include: { items: true, job: { select: { id: true, jobNumber: true } } },
+    include: { items: true },
   });
   if (!quotation) return null;
 
@@ -207,12 +140,16 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
     if (existing) return existing;
   }
 
+  // A repair job's invoice is issued only by issueJobInvoice
+  // (lib/commercial/job-invoice.ts, ADR-006): a repair quote is a job-level
+  // document, not a Quotation. A Quotation linked to a job (none are created
+  // any more) links to the job's invoice if it has one, and is otherwise not
+  // converted here.
   if (quotation.jobId) {
     const existing = await tx.invoice.findFirst({ where: { jobId: quotation.jobId, orgId: params.orgId } });
-    if (existing) {
-      await tx.quotation.update({ where: { id: quotation.id }, data: { convertedToInvoiceId: existing.id } });
-      return existing;
-    }
+    if (!existing) return null;
+    await tx.quotation.update({ where: { id: quotation.id }, data: { convertedToInvoiceId: existing.id } });
+    return existing;
   }
 
   const invoiceNumber = await nextAvailableInvoiceNumber(tx, params.orgId);
@@ -224,7 +161,7 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
   // "QuotationItem" with no costAtSale, and the COGS query only looks at
   // sourceType "Part" — so every quotation-converted sale reported zero cost
   // and therefore a 100% gross margin, with not even the live-cost fallback
-  // applying. Repair invoices all come through here.
+  // applying.
   const quotedPartIds = [...new Set(quotation.items.map((i) => i.partId).filter((id): id is string => Boolean(id)))];
   const quotedParts = quotedPartIds.length
     ? await tx.part.findMany({
@@ -236,10 +173,9 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
   const invoice = await tx.invoice.create({
     data: {
       orgId: params.orgId,
-      jobId: quotation.jobId,
       clientId: quotation.clientId,
-      invoiceType: quotation.jobId ? "REPAIR" : "SERVICE",
-      subject: quotation.job ? `Repair invoice for ${quotation.job.jobNumber}` : `Invoice from quotation ${quotation.quoteNumber}`,
+      invoiceType: "SERVICE",
+      subject: `Invoice from quotation ${quotation.quoteNumber}`,
       invoiceNumber,
       currency: quotation.currency || params.currency,
       // The quote's rate, not today's. An invoice raised from a quote agreed at
@@ -294,12 +230,6 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
   });
 
   await tx.quotation.update({ where: { id: quotation.id }, data: { convertedToInvoiceId: invoice.id } });
-  if (quotation.jobId) {
-    await tx.job.updateMany({
-      where: { id: quotation.jobId, orgId: params.orgId },
-      data: { invoiceNumber, invoiceIssuedAt: new Date() },
-    });
-  }
   return invoice;
 }
 

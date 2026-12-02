@@ -6,12 +6,10 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { flash } from "@/lib/flash";
-import { revalidatePath } from "next/cache";
 
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 import { CopyButton } from "@/components/shared/CopyButton";
-import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuSection, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable } from "@/components/ui/DataTable";
@@ -21,9 +19,6 @@ import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { formatEATDate } from "@/lib/date-eat";
 import { normalizeJobStatus } from "@/lib/job-status";
-import { assertOrgCanMutate } from "@/lib/org-write";
-import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { ensureQuotationFromJob } from "@/lib/commercial/document-workflow";
 
 import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -85,33 +80,6 @@ export default async function JobCardsPage({
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-
-  async function convertJobCardToQuotationAction(formData: FormData) {
-    "use server";
-    const { user, orgId, org } = await requireOrgSession();
-    // A bare return told the caller nothing: the row menu's Convert to
-    // Quotation showed for TECH_MANAGER and TECHNICIAN_INTERNAL, the action
-    // stopped here, the page revalidated, and the user saw no quotation, no
-    // error and no toast — a button that looked ordinary and did nothing.
-    if (!(["ADMIN", "OPS", "MANAGER", "SALES", "FINANCE"].includes(user.role) || can.viewFinancials(user))) {
-      redirect(flash("/documents/job-cards", "You do not have permission to convert a job card to a quotation."));
-    }
-    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
-
-    const jobId = String(formData.get("jobId") ?? "").trim();
-    if (!jobId) return;
-
-    const quotation = await prisma.$transaction(async (tx) => {
-      const quotation = await ensureQuotationFromJob(tx, { orgId, jobId, userId: user.id, currency: org.baseCurrency });
-      return quotation ? { id: quotation.id, quoteNumber: quotation.quoteNumber } : null;
-    });
-    if (quotation) {
-      await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Quotation", entityId: quotation.id, action: "JOB_CARD_CONVERTED_TO_QUOTATION", summary: `Job card converted to quotation ${quotation.quoteNumber}` });
-    }
-
-    revalidatePath("/documents/job-cards");
-    revalidatePath("/documents/quotations");
-  }
 
   const where = {
     orgId,
@@ -351,12 +319,6 @@ export default async function JobCardsPage({
                 <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
                   Download Job Card PDF
                 </MenuActionLink>
-                <form action={convertJobCardToQuotationAction} className="px-3 py-1.5">
-                  <input type="hidden" name="jobId" value={job.id} />
-                  <MenuActionButton icon="quote" tone="accent">
-                    Convert to Quotation
-                  </MenuActionButton>
-                </form>
                 <MenuActionLink href={`https://wa.me/${waPhone}?text=${waText}`} external icon="whatsapp" tone="success">
                   Send via WhatsApp
                 </MenuActionLink>

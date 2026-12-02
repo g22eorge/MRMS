@@ -127,52 +127,32 @@ async function expectPdf(page: Page, path: string) {
   expect(result.bytes).toBeGreaterThan(1000);
 }
 
-/**
- * Open the single result row's overflow menu and take an action from it.
- *
- * Row menus are labelled with the record they belong to — "Quotation
- * EIS/QT/2026/0011", "Invoice …" — so matching a fixed name like "Quotation
- * actions" breaks whenever the label is reworded. This finds the menu by
- * position within the filtered list instead, and matches the action by the
- * business words on it, which are the part that does not drift.
- */
-async function convertFromRowMenu(page: Page, action: string) {
-  const menu = page.getByRole("button", { name: /actions|^(Job card|Quotation|Invoice) / }).first();
-  await expect(menu).toBeVisible();
-  // Settle the row into view BEFORE opening. The menu is fixed-positioned from a
-  // rect captured at open time and closes on any scroll, so if the item lands
-  // off-screen Playwright scrolls to reach it and the menu shuts underneath.
-  await menu.scrollIntoViewIfNeeded();
-  await menu.click();
-  const item = page.getByRole("button", { name: action });
-  await expect(item).toBeVisible();
-  await item.click();
-}
-
 test("document lifecycle generates job card, quote, invoice, receipt, and delivery note", async ({ page }) => {
   const { org, user, job } = await seedLifecycleFixture();
   await login(page, user.email);
 
+  // The PDF checks fetch from inside the page, so open one first.
   await page.goto("/documents/job-cards?q=E2E-DOC-LIFE-0001");
-  await convertFromRowMenu(page, "Convert to Quotation");
-  await expect.poll(async () => prisma.quotation.count({ where: { orgId: org.id, jobId: job.id } })).toBe(1);
 
-  // A quotation converted from a job card is created DRAFT, and the app only
-  // offers "Convert to Invoice" once it is SENT or ACCEPTED — you do not invoice
-  // a quote the customer has never seen. That gate is the app behaving
-  // correctly, so the test moves the quote along rather than asserting past it.
-  await prisma.quotation.updateMany({
-    where: { orgId: org.id, jobId: job.id },
-    data: { status: "SENT", sentAt: new Date() },
-  });
-
-  await page.goto("/documents/quotations?q=E2E-DOC-LIFE-0001");
-  await convertFromRowMenu(page, "Convert to Invoice");
-  await expect.poll(async () => prisma.invoice.count({ where: { orgId: org.id, jobId: job.id } })).toBe(1);
-
+  // A repair quote is a job-level document (ADR-006): its PDF comes from the
+  // job, and no Quotation record is made for it. Downloading the job invoice
+  // issues it (issueJobInvoice), which is what creates the Invoice record.
   await expectPdf(page, `/api/jobs/${job.id}/job-card`);
   await expectPdf(page, `/api/jobs/${job.id}/quotation`);
+  expect(await prisma.invoice.count({ where: { orgId: org.id, jobId: job.id } })).toBe(0);
   await expectPdf(page, `/api/jobs/${job.id}/invoice`);
+  expect(await prisma.invoice.count({ where: { orgId: org.id, jobId: job.id } })).toBe(1);
+  expect(await prisma.quotation.count({ where: { orgId: org.id, jobId: job.id } })).toBe(0);
+  // Downloading again re-renders the same invoice; it does not issue another.
+  await expectPdf(page, `/api/jobs/${job.id}/invoice`);
+  expect(await prisma.invoice.count({ where: { orgId: org.id, jobId: job.id } })).toBe(1);
+
+  // The job card list no longer offers to turn a job into a Quotation.
+  await page.reload();
+  const menu = page.getByRole("button", { name: /actions|^Job card / }).first();
+  await menu.scrollIntoViewIfNeeded();
+  await menu.click();
+  await expect(page.getByRole("button", { name: "Convert to Quotation" })).toHaveCount(0);
 
   // Payment and handover are recorded directly: this test is about the document
   // chain holding together, and the UI for taking a payment has its own specs.
@@ -181,7 +161,6 @@ test("document lifecycle generates job card, quote, invoice, receipt, and delive
     data: { orgId: org.id, invoiceId: invoice.id, amount: invoice.totalAmount, currency: invoice.currency, method: "CASH", reference: "E2E-LIFECYCLE-PAYMENT", createdById: user.id },
   });
   await prisma.invoice.update({ where: { id: invoice.id }, data: { paidAmount: invoice.totalAmount, paidAt: new Date(), status: "PAID" } });
-  await prisma.job.update({ where: { id: job.id }, data: { clientPaid: true, clientPaidAt: new Date(), clientPaidById: user.id, clientPaymentRef: payment.reference } });
   await expectPdf(page, `/api/payments/${payment.id}/receipt`);
 
   const deliveryNote = await prisma.deliveryNote.create({
