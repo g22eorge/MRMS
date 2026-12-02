@@ -2,7 +2,7 @@
 
 This file is the operating guide for AI agents and developers working in this repo. It describes the current system, the desired production behavior, and the checks to run when troubleshooting reliability, security, tenant isolation, and performance.
 
-Last updated: 2026-11-23 (deploy pipeline shortened to about 6 minutes; forced password change after an admin reset).
+Last updated: 2026-12-02 (agent skills section; unused models dropped; orgId required on business tables).
 
 ## Current System State
 
@@ -448,6 +448,56 @@ Container will not start or reports unhealthy:
 - Preserve user/other-agent changes.
 - Keep comments useful and sparse.
 - Use ASCII in docs/code unless the file already requires Unicode.
+
+## Agent Skills (Matt Pocock / SuperMatt)
+
+The owner uses Matt Pocock's agent skills, through the SuperMatt plugin, to
+plan, review and restructure this codebase. Install one of the two plugins, not
+both: they share skill names (`code-review`, `tdd`, ...), and with both
+installed it is unclear which one runs.
+
+The skills are generic. This file wins wherever they disagree with it.
+
+- **Commits, pushes and PRs.** `commit`, `pr`, `ship-pr`, `orchestrate` and any
+  skill that ends in a commit follow the Branch Policy above. Commit or push
+  only when the owner asks, and remember that pushing `main` deploys to
+  production. Never push `commercial`.
+- **One source of rules.** If a setup skill (`setup-supermatt-skills` and the
+  like) wants to write a context file, decision records or its own agent
+  instructions, put that content in this file or under `docs/`
+  (`docs/decisions/` for ADRs), not in a second parallel set of rules.
+- **Tests.** `tdd` and `improve-tests` run unit tests with `bun run test:unit`
+  (or `bun test <single-file>`), never bare `bun test tests/unit`. See Required
+  Verification Before Commit.
+- **Schema.** A change proposed by `domain-modeling`, `improve-architecture` or
+  `refactor` reaches the database only as a migration in `prisma/migrations/`.
+  Never `prisma db push`. A migration that drops or tightens anything must
+  first check the data and stop if it would lose or orphan rows (see
+  `20261202120000_drop_unused_models` and
+  `20261202150000_require_org_on_business_records`).
+- **Data.** The development database holds production data. No skill seeds it,
+  resets it or writes test fixtures into it; use the scratch database on 5434.
+- **Invariants.** A refactor keeps the Core Security Invariants: `orgId`
+  scoping, server-side role checks, external-tech privacy, the append-only
+  audit log and the Decimal boundary in `lib/prisma.ts`.
+- **Verification.** A skill's own "done" is not enough. Finish with the checks
+  in Required Verification Before Commit, and browser verification for UI.
+
+Which skill for which job:
+
+| Work | Skills |
+| --- | --- |
+| Larger change touching several areas (e.g. making `Job` read invoice, payment, quotation and payout details from those records) | `grill-me`, then `to-spec`, `to-tickets`, `implement-spec` |
+| Data model questions (enums for free-text status fields, overlapping models) | `domain-modeling` |
+| Structure (`PosSession` vs `CashierShift`, `AuditLog` vs `SystemAuditEvent`, file layout) | `improve-architecture`, `improve-file-structure` |
+| Simplifying existing code without changing behaviour | `refactor` |
+| A bug, especially a production one | `diagnosing-bugs` |
+| New behaviour or a fix that needs a test | `tdd` |
+| Before asking to push `main` | `code-review` |
+
+Work one area at a time. The schema has 114 models across jobs, documents,
+finance, inventory and messaging, and a whole-codebase pass produces shallow
+findings.
 
 ## High-Risk Areas
 
