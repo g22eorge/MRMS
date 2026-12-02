@@ -2,7 +2,7 @@
 
 This file is the operating guide for AI agents and developers working in this repo. It describes the current system, the desired production behavior, and the checks to run when troubleshooting reliability, security, tenant isolation, and performance.
 
-Last updated: 2026-12-02 (agent skills section; unused models dropped; orgId required on business tables).
+Last updated: 2026-12-02 (agent skills: both plugins installed, SuperMatt preferred; unused models dropped; orgId required on business tables).
 
 ## Current System State
 
@@ -449,12 +449,18 @@ Container will not start or reports unhealthy:
 - Keep comments useful and sparse.
 - Use ASCII in docs/code unless the file already requires Unicode.
 
-## Agent Skills (Matt Pocock / SuperMatt)
+## Agent Skills (SuperMatt and Skills For Real Engineers)
 
-The owner uses Matt Pocock's agent skills, through the SuperMatt plugin, to
-plan, review and restructure this codebase. Install one of the two plugins, not
-both: they share skill names (`code-review`, `tdd`, ...), and with both
-installed it is unclear which one runs.
+The owner uses Matt Pocock's agent skills to plan, review and restructure this
+codebase. Two plugins are installed: **SuperMatt** and **Skills For Real
+Engineers**. They share about twenty skill names (`code-review`, `tdd`,
+`domain-modeling`, `grill-me`, `to-spec`, `implement-spec`,
+`diagnosing-bugs`, ...), so always name the plugin when invoking one:
+
+- Where both have the skill, use **SuperMatt's**.
+- Use Skills For Real Engineers only for what SuperMatt lacks:
+  `setup-ts-deep-modules`, `teach`, `writing-for-agents`, `claude-handoff`,
+  `migrate-to-shoehorn`, `scaffold-exercises`.
 
 The skills are generic. This file wins wherever they disagree with it.
 
