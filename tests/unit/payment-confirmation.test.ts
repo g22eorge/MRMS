@@ -26,6 +26,7 @@ mock.module("@/lib/prisma", () => ({
   },
 }));
 mock.module("@/lib/notifications/whatsapp-outbox", () => ({
+  cancelScheduledMessages: async () => 0,
   sendMessage: () => sendResult(),
 }));
 

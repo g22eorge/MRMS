@@ -18,7 +18,7 @@ import { JobStatus, OutboundMessageType } from "@prisma/client";
 import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
-import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { cancelScheduledMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
 
 export async function getCommunicationPolicyForStatus(orgId: string, status: JobStatus) {
   try {
@@ -330,20 +330,13 @@ export async function sendClientPaymentConfirmation(input: {
   }
 }
 
-export async function cancelReadyForPickupNudges(jobId: string, scope: "WHATSAPP" | "EMAIL" | "BOTH") {
+export async function cancelReadyForPickupNudges(orgId: string, jobId: string, scope: "WHATSAPP" | "EMAIL" | "BOTH") {
   try {
-    await prisma.outboundMessage.updateMany({
-      where: {
-        jobId,
-        channel: scope === "BOTH" ? { in: ["WHATSAPP", "EMAIL"] } : scope,
-        status: { in: ["PENDING", "FAILED"] },
-        type: { in: [OutboundMessageType.READY_FOR_PICKUP_NUDGE_1, OutboundMessageType.READY_FOR_PICKUP_NUDGE_2] },
-      },
-      data: {
-        status: "DEAD",
-        nextAttemptAt: new Date(0),
-        lockedAt: null,
-      },
+    await cancelScheduledMessages({
+      orgId,
+      jobId,
+      channels: scope === "BOTH" ? ["WHATSAPP", "EMAIL"] : [scope],
+      types: [OutboundMessageType.READY_FOR_PICKUP_NUDGE_1, OutboundMessageType.READY_FOR_PICKUP_NUDGE_2],
     });
   } catch (error) {
     // Best-effort: a nudge left in place still names a job that has moved on,
@@ -374,7 +367,7 @@ export async function scheduleReadyForPickupNudges(input: {
   if (!client?.phone) return;
 
   // De-dupe: remove any existing pending/failed nudges for this job.
-  await cancelReadyForPickupNudges(input.jobId, "WHATSAPP");
+  await cancelReadyForPickupNudges(input.orgId, input.jobId, "WHATSAPP");
 
   // Nudges always use the dedicated nudge templates.
   const key1 = input.templateKey ? input.templateKey : OutboundMessageType.READY_FOR_PICKUP_NUDGE_1;
@@ -523,7 +516,7 @@ export async function scheduleReadyForPickupEmailNudges(input: {
   if (!client?.email) return;
 
   // De-dupe: remove any existing pending/failed nudges for this job.
-  await cancelReadyForPickupNudges(input.jobId, "EMAIL");
+  await cancelReadyForPickupNudges(input.orgId, input.jobId, "EMAIL");
 
   const baseKey = input.templateKey ?? OutboundMessageType.READY_FOR_PICKUP_NUDGE_1;
   const key1 = baseKey;

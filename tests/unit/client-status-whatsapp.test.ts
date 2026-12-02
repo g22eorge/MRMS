@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 
 const sent: Array<{ to: string; type: string; jobId?: string }> = [];
 mock.module("@/lib/notifications/whatsapp-outbox", () => ({
+  cancelScheduledMessages: async () => 0,
   sendMessage: async (input: { to: string; type: string; jobId?: string }) => {
     sent.push({ to: input.to, type: input.type, jobId: input.jobId });
     return { outboxId: "ob_test", status: "SENT" };

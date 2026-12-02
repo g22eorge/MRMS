@@ -543,3 +543,66 @@ export async function retryDueOutboundMessages(limit = 25, opts?: { orgId?: stri
 
   return { ok: true, processed: due.length, sent, failed };
 }
+
+/**
+ * Record a delivery receipt from the provider (the WhatsApp webhook's status
+ * callbacks: sent, delivered, read, failed). It describes what happened after
+ * the provider accepted the message and does not affect retrying. Returns how
+ * many messages carried that provider id.
+ */
+export async function recordProviderDeliveryStatus(update: {
+  providerMessageId: string;
+  status: string;
+  at: Date | null;
+  errorCode: string | null;
+  error: string | null;
+}): Promise<number> {
+  const result = await prisma.outboundMessage.updateMany({
+    where: { providerMessageId: update.providerMessageId },
+    data: {
+      providerDeliveryStatus: update.status,
+      providerDeliveryAt: update.at ?? undefined,
+      providerDeliveryErrorCode: update.errorCode ?? undefined,
+      providerDeliveryError: update.error ?? undefined,
+    },
+  });
+  return result.count;
+}
+
+/**
+ * Discard a message from the outbox page: it is closed (DEAD) and never
+ * retried. Only within the org, and never a message already sent. Returns
+ * whether a message was discarded.
+ */
+export async function discardMessage(orgId: string, id: string): Promise<boolean> {
+  const result = await prisma.outboundMessage.updateMany({
+    where: { id, orgId, status: { not: "SENT" } },
+    data: { status: "DEAD", nextAttemptAt: new Date(0), lockedAt: null },
+  });
+  return result.count > 0;
+}
+
+/**
+ * Cancel messages that are waiting to go out (scheduled or due for a retry)
+ * but are no longer wanted, such as ready-for-pickup nudges once the job has
+ * moved on. Sent and already-closed messages are left alone. Returns how many
+ * were cancelled.
+ */
+export async function cancelScheduledMessages(filter: {
+  orgId: string;
+  jobId: string;
+  types: OutboundMessageType[];
+  channels: Array<"WHATSAPP" | "EMAIL">;
+}): Promise<number> {
+  const result = await prisma.outboundMessage.updateMany({
+    where: {
+      orgId: filter.orgId,
+      jobId: filter.jobId,
+      channel: { in: filter.channels },
+      type: { in: filter.types },
+      status: { in: ["PENDING", "FAILED"] },
+    },
+    data: { status: "DEAD", nextAttemptAt: new Date(0), lockedAt: null },
+  });
+  return result.count;
+}

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeUgPhone } from "@/lib/phone";
 import { findOrgIdByWhatsAppPhoneNumberId } from "@/lib/org-whatsapp-config";
+import { recordProviderDeliveryStatus } from "@/lib/notifications/whatsapp-outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -211,18 +212,9 @@ export async function POST(request: NextRequest) {
 
   // Process delivery status updates
   const deliveryResults = await Promise.all(
-    statusUpdates.map(async (s) => {
-      const res = await prisma.outboundMessage.updateMany({
-        where: { providerMessageId: s.id },
-        data: {
-          providerDeliveryStatus: s.status,
-          providerDeliveryAt: s.at ?? undefined,
-          providerDeliveryErrorCode: s.errorCode ?? undefined,
-          providerDeliveryError: s.error ?? undefined,
-        },
-      });
-      return res.count;
-    }),
+    statusUpdates.map((s) =>
+      recordProviderDeliveryStatus({ providerMessageId: s.id, status: s.status, at: s.at, errorCode: s.errorCode, error: s.error }),
+    ),
   );
 
   // Process inbound messages (best-effort — don't fail the webhook on errors)

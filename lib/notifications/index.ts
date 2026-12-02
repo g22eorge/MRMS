@@ -49,7 +49,7 @@ export async function notifyStatusChange(
 ) {
   // Best-effort: cancel READY_FOR_PICKUP nudges when the status changes away.
   if (oldStatus === JobStatus.READY_FOR_PICKUP && newStatus !== JobStatus.READY_FOR_PICKUP) {
-    await cancelReadyForPickupNudges(jobId, "BOTH");
+    await cancelReadyForPickupNudges(orgId, jobId, "BOTH");
   }
 
   const title = "Status Changed";

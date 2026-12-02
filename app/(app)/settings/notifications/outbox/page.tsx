@@ -12,7 +12,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { revalidateCommunicationsOutbox } from "@/lib/communications/revalidate";
-import { deliverOutboundMessageForOrg, getOutboxRetryLimit, retryDueOutboundMessages } from "@/lib/notifications/whatsapp-outbox";
+import { deliverOutboundMessageForOrg, discardMessage, getOutboxRetryLimit, retryDueOutboundMessages } from "@/lib/notifications/whatsapp-outbox";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
@@ -196,10 +196,7 @@ export default async function OutboxPage({
     if (!(user.role === "ADMIN" || user.role === "OPS")) redirect("/dashboard");
     const id = String(formData.get("id") ?? "");
     if (!id) return;
-    await prisma.outboundMessage.updateMany({
-      where: { id, orgId },
-      data: { status: "DEAD", nextAttemptAt: new Date(0), lockedAt: null },
-    });
+    await discardMessage(orgId, id);
     revalidateCommunicationsOutbox();
   }
 
