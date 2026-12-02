@@ -449,7 +449,35 @@ Container will not start or reports unhealthy:
 - Keep comments useful and sparse.
 - Use ASCII in docs/code unless the file already requires Unicode.
 
-## Agent Skills (SuperMatt and Skills For Real Engineers)
+## Agent skills
+
+Per-repo configuration for SuperMatt and Skills For Real Engineers, written by
+following `setup-supermatt-skills`. Both setup skills look for this heading and
+update it in place; keep the name.
+
+### Issue tracker
+
+GitHub Issues on `g22eorge/MRMS`, through the `gh` CLI; external PRs are not
+triaged as requests. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The seven default labels (`bug`, `enhancement`, `needs-triage`, `needs-info`,
+`ready-for-agent`, `ready-for-human`, `wontfix`), all present on the repo. See
+`docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the root (created lazily) and ADRs in
+`docs/decisions/`. See `docs/agents/domain.md`.
+
+### External peers
+
+`host-only`: `code-review` and `jury` start no external CLI. Switch `mode` to
+`auto` to let them call the installed `claude` CLI, which costs extra usage. See
+`docs/agents/cross-model.json`.
+
+### Which plugin, and the rules
 
 The owner uses Matt Pocock's agent skills to plan, review and restructure this
 codebase. Two plugins are installed: **SuperMatt** and **Skills For Real
