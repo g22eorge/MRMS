@@ -4,22 +4,21 @@
  * so messages go out once the number is registered again. It used to be
  * marked DEAD on the first attempt as "client not on WhatsApp".
  */
-import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 
-import * as realWhatsApp from "@/lib/notifications/whatsapp";
+import { setMessageProvidersForTests } from "@/lib/notifications/providers";
 
 let sendResult: { success: boolean; messageId?: string; error?: string; errorCode?: string } = { success: false };
 
-mock.module("@/lib/notifications/whatsapp", () => ({
-  ...realWhatsApp,
-  getWhatsAppConfigForOrg: async () => ({
+const restoreProviders = setMessageProvidersForTests({
+  whatsappConfigFor: async () => ({
     businessNumber: "+256700000000",
     provider: "meta",
     accessToken: "test-token-value",
     phoneNumberId: "123456789",
   }),
-  sendCustomWhatsAppMessage: async () => sendResult,
-}));
+  sendWhatsAppText: async () => sendResult,
+});
 
 const { deliverOutboundMessage, sendMessage } = await import("@/lib/notifications/whatsapp-outbox");
 const { setupTestDb, teardownTestDb, createOrg } = await import("./helpers");
@@ -32,7 +31,10 @@ beforeAll(async () => {
   db = await setupTestDb();
   orgId = (await createOrg(db, "wa-133010")).id;
 });
-afterAll(teardownTestDb);
+afterAll(async () => {
+  restoreProviders();
+  await teardownTestDb();
+});
 
 /** A PENDING row that is due now, not yet attempted. */
 async function newRow(to: string) {

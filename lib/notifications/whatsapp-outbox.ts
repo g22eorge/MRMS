@@ -2,15 +2,8 @@ import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
 import { prisma } from "@/lib/prisma";
-import { sendEmail, emailIsConfigured } from "@/lib/notifications/email";
-import {
-  getWhatsAppConfigForOrg,
-  sendCustomWhatsAppMessage,
-  sendWhatsAppDocument,
-  sendWhatsAppTemplateMessage,
-  uploadWhatsAppMedia,
-  whatsappHealthCheck,
-} from "@/lib/notifications/whatsapp";
+import { whatsappHealthCheck } from "@/lib/notifications/whatsapp";
+import { messageProviders } from "@/lib/notifications/providers";
 import {
   WHATSAPP_PDF_DOCUMENT_KEY,
   deliverWhatsAppPdfDocument,
@@ -188,23 +181,17 @@ async function sendFileNow(
   const filename = safePdfFilename(file.filename);
   let sent: { success: boolean; messageId?: string; error?: string; errorCode?: string };
   if (input.channel === "EMAIL") {
-    const email = await sendEmail({
+    sent = await messageProviders().sendEmail({
       to,
       subject: input.subject,
       text: input.body,
       attachments: [{ filename, content: file.content }],
     });
-    sent = email.success ? { success: true, messageId: email.messageId } : { success: false, error: email.error };
   } else {
-    const cfg = await getWhatsAppConfigForOrg(input.orgId);
-    if (!cfg) {
-      sent = { success: false, error: "WhatsApp not configured", errorCode: "NOT_CONFIGURED" };
-    } else {
-      const upload = await uploadWhatsAppMedia(file.content, filename, "application/pdf", cfg);
-      sent = upload.ok
-        ? await sendWhatsAppDocument(to, upload.mediaId, filename, input.body, cfg)
-        : { success: false, error: upload.error };
-    }
+    const cfg = await messageProviders().whatsappConfigFor(input.orgId);
+    sent = cfg
+      ? await messageProviders().sendWhatsAppPdf(to, { filename, content: file.content }, input.body, cfg)
+      : { success: false, error: "WhatsApp not configured", errorCode: "NOT_CONFIGURED" };
   }
 
   await prisma.outboundMessage
@@ -275,7 +262,7 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
   if (row.nextAttemptAt && row.nextAttemptAt > new Date()) return { ok: true, deferred: true } satisfies DeliveryResult;
 
   // Config check first (avoid spinning retries when not configured)
-  const whatsappCfg = row.channel === "WHATSAPP" ? await getWhatsAppConfigForOrg(row.orgId ?? undefined) : null;
+  const whatsappCfg = row.channel === "WHATSAPP" ? await messageProviders().whatsappConfigFor(row.orgId ?? undefined) : null;
 
   if (row.channel === "WHATSAPP" && !whatsappCfg) {
     const attempts = row.attemptCount + 1;
@@ -294,7 +281,7 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
     return { ok: false, error: "WhatsApp not configured" } satisfies DeliveryResult;
   }
 
-  if (row.channel === "EMAIL" && !emailIsConfigured()) {
+  if (row.channel === "EMAIL" && !messageProviders().emailConfigured()) {
     const attempts = row.attemptCount + 1;
     await prisma.outboundMessage.update({
       where: { id },
@@ -351,14 +338,14 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
         ? await deliverEmailPdfDocument(row)
         : row.channel === "WHATSAPP"
           ? row.metaTemplateName
-            ? await sendWhatsAppTemplateMessage(
+            ? await messageProviders().sendWhatsAppTemplate(
                 row.to,
                 row.metaTemplateName,
                 row.metaTemplateLanguage ?? "en",
                 safeJsonArray(row.metaTemplateVars),
                 whatsappCfg ?? undefined,
               )
-            : await sendCustomWhatsAppMessage(row.to, row.body, whatsappCfg ?? undefined)
+            : await messageProviders().sendWhatsAppText(row.to, row.body, whatsappCfg ?? undefined)
           : await deliverEmail(row);
 
   if (result.success) {
@@ -480,17 +467,17 @@ async function deliverEmail(row: {
         intakeUrl,
       });
 
-      return sendEmail({ to, subject, text, react, from });
+      return messageProviders().sendEmail({ to, subject, text, react, from });
     }
   }
 
   // New format stores subject separately; legacy stores "Subject\n\nBody" inside body.
   if (row.subject) {
-    return sendEmail({ to, subject: row.subject, text: row.body, from });
+    return messageProviders().sendEmail({ to, subject: row.subject, text: row.body, from });
   }
 
   const legacySubject = row.body.split("\n")[0] ?? "MRMS Notification";
-  return sendEmail({ to, subject: legacySubject, text: row.body, from });
+  return messageProviders().sendEmail({ to, subject: legacySubject, text: row.body, from });
 }
 
 export async function retryDueWhatsApp(limit = 25) {

@@ -8,44 +8,40 @@
  */
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 
-import * as realWhatsApp from "@/lib/notifications/whatsapp";
-import * as realEmail from "@/lib/notifications/email";
 import * as realJobCard from "@/lib/pdf/generate-job-card";
+import { setMessageProvidersForTests } from "@/lib/notifications/providers";
 
 let uploadResult: { ok: true; mediaId: string } | { ok: false; error: string } = { ok: true, mediaId: "media.1" };
 const uploads: Array<{ content: Buffer; filename: string }> = [];
 let docResult: { success: boolean; messageId?: string; error?: string; errorCode?: string } = { success: true, messageId: "wamid.doc" };
 const docSends: Array<{ to: string; filename: string; caption: string }> = [];
-let emailResult: { success: true; messageId: string } | { success: false; error: string } = { success: true, messageId: "email.doc" };
+let emailResult: { success: boolean; messageId?: string; error?: string } = { success: true, messageId: "email.doc" };
 const emails: Array<{ subject: string; attachments?: Array<{ filename: string; content: Buffer }> }> = [];
 
-mock.module("@/lib/notifications/whatsapp", () => ({
-  ...realWhatsApp,
-  getWhatsAppConfigForOrg: async () => ({
+// An in-memory provider adapter: the upload and the send are recorded, not
+// sent anywhere.
+const restoreProviders = setMessageProvidersForTests({
+  whatsappConfigFor: async () => ({
     businessNumber: "+256700000000",
     provider: "meta",
     accessToken: "test-token-value",
     phoneNumberId: "123456789",
   }),
-  uploadWhatsAppMedia: async (content: Buffer, filename: string) => {
-    uploads.push({ content, filename });
-    return uploadResult;
-  },
-  sendWhatsAppDocument: async (to: string, _mediaId: string, filename: string, caption: string) => {
-    docSends.push({ to, filename, caption });
+  sendWhatsAppPdf: async (to, file, caption) => {
+    uploads.push({ content: file.content, filename: file.filename });
+    if (!uploadResult.ok) return { success: false, error: uploadResult.error };
+    docSends.push({ to, filename: file.filename, caption });
     return docResult;
   },
-}));
-
-mock.module("@/lib/notifications/email", () => ({
-  ...realEmail,
-  emailIsConfigured: () => true,
-  sendEmail: async (input: { subject: string; attachments?: Array<{ filename: string; content: Buffer }> }) => {
+  emailConfigured: () => true,
+  sendEmail: async (input) => {
     emails.push(input);
     return emailResult;
   },
-}));
+});
 
+// The job card PDF generator is not a provider; it is stubbed so the test
+// does not render a real PDF.
 mock.module("@/lib/pdf/generate-job-card", () => ({
   ...realJobCard,
   generateJobCardBuffer: async () => ({ ok: true, buffer: Buffer.from("%PDF-job-card"), filename: "job-card.pdf" }),
@@ -68,7 +64,10 @@ beforeAll(async () => {
   if (!job) throw new Error("could not create a test job");
   jobId = job.id;
 });
-afterAll(teardownTestDb);
+afterAll(async () => {
+  restoreProviders();
+  await teardownTestDb();
+});
 
 const pdf = Buffer.from("%PDF-receipt");
 

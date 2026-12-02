@@ -4,12 +4,7 @@ import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
-import {
-  getWhatsAppConfigForOrg,
-  sendWhatsAppDocument,
-  uploadWhatsAppMedia,
-} from "@/lib/notifications/whatsapp";
-import { sendEmail } from "@/lib/notifications/email";
+import { messageProviders } from "@/lib/notifications/providers";
 import { prisma } from "@/lib/prisma";
 
 export const WHATSAPP_PDF_DOCUMENT_KEY = "WHATSAPP_PDF_DOCUMENT";
@@ -137,25 +132,14 @@ export async function deliverWhatsAppPdfDocument(row: {
     return { success: false, error: generated.error };
   }
 
-  const cfg = await getWhatsAppConfigForOrg(row.orgId ?? undefined);
+  const cfg = await messageProviders().whatsappConfigFor(row.orgId ?? undefined);
   if (!cfg) {
     return { success: false, error: "WhatsApp not configured", errorCode: "NOT_CONFIGURED" };
   }
 
-  const upload = await uploadWhatsAppMedia(
-    generated.buffer,
-    safePdfFilename(vars.filename || generated.filename),
-    "application/pdf",
-    cfg,
-  );
-  if (!upload.ok) {
-    return { success: false, error: upload.error };
-  }
-
-  const send = await sendWhatsAppDocument(
+  const send = await messageProviders().sendWhatsAppPdf(
     row.to,
-    upload.mediaId,
-    safePdfFilename(vars.filename || generated.filename),
+    { filename: safePdfFilename(vars.filename || generated.filename), content: generated.buffer },
     vars.caption,
     cfg,
   );
@@ -211,7 +195,7 @@ export async function deliverEmailPdfDocument(row: {
     return { success: false, error: generated.error };
   }
 
-  const sent = await sendEmail({
+  const sent = await messageProviders().sendEmail({
     to: row.to,
     subject: row.subject || vars.caption,
     text: row.body || vars.caption,

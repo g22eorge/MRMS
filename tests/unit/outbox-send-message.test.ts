@@ -6,41 +6,35 @@
  * deliver themselves, and two of them (quote follow-ups, invoice reminders)
  * only queued, so their messages waited for the next morning's retry sweep.
  */
-import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 
-import * as realWhatsApp from "@/lib/notifications/whatsapp";
-import * as realEmail from "@/lib/notifications/email";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { setMessageProvidersForTests } from "@/lib/notifications/providers";
+import { setupTestDb, teardownTestDb, createOrg } from "./helpers";
 
 let waResult: { success: boolean; messageId?: string; error?: string; errorCode?: string } = { success: true, messageId: "wamid.ok" };
 let waCalls = 0;
-let emailResult: { success: true; messageId: string } | { success: false; error: string } = { success: true, messageId: "email.ok" };
+let emailResult: { success: boolean; messageId?: string; error?: string } = { success: true, messageId: "email.ok" };
 let emailCalls = 0;
 
-mock.module("@/lib/notifications/whatsapp", () => ({
-  ...realWhatsApp,
-  getWhatsAppConfigForOrg: async () => ({
+// An in-memory provider adapter: no network, no process-wide module mocks.
+const restoreProviders = setMessageProvidersForTests({
+  whatsappConfigFor: async () => ({
     businessNumber: "+256700000000",
     provider: "meta",
     accessToken: "test-token-value",
     phoneNumberId: "123456789",
   }),
-  sendCustomWhatsAppMessage: async () => {
+  sendWhatsAppText: async () => {
     waCalls += 1;
     return waResult;
   },
-}));
-
-mock.module("@/lib/notifications/email", () => ({
-  ...realEmail,
-  emailIsConfigured: () => true,
+  emailConfigured: () => true,
   sendEmail: async () => {
     emailCalls += 1;
     return emailResult;
   },
-}));
-
-const { sendMessage } = await import("@/lib/notifications/whatsapp-outbox");
-const { setupTestDb, teardownTestDb, createOrg } = await import("./helpers");
+});
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -50,7 +44,10 @@ beforeAll(async () => {
   db = await setupTestDb();
   orgId = (await createOrg(db, "outbox-send")).id;
 });
-afterAll(teardownTestDb);
+afterAll(async () => {
+  restoreProviders();
+  await teardownTestDb();
+});
 
 test("a WhatsApp message is written and delivered at once", async () => {
   waResult = { success: true, messageId: "wamid.1" };

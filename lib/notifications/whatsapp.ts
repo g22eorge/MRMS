@@ -35,7 +35,7 @@ async function sendRenderedWhatsApp(
   return result;
 }
 
-interface WhatsAppConfig {
+export interface WhatsAppConfig {
   businessNumber: string;
   provider: string;
   accessToken: string;
