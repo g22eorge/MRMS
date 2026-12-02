@@ -151,7 +151,7 @@ async function renderInvoicePDF(
     const result = await renderInvoicePdf(orgId, invoice.id);
     return result.ok ? result.buffer : null;
   }
-  const result = await generateInvoiceBuffer(invoice.job.id, staff.name, staff.role, staff.userId, orgId);
+  const result = await generateInvoiceBuffer(invoice.job.id, staff.name, staff.role, orgId);
   return result.ok ? result.buffer : null;
 }
 

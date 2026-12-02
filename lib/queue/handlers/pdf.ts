@@ -47,8 +47,12 @@ async function renderPdf(
     }
 
     case Jobs.PDF_INVOICE: {
+      // A queued download issues the invoice, like a direct one.
+      const { issueJobInvoiceForDocument } = await import("@/lib/commercial/job-invoice");
+      const issued = await issueJobInvoiceForDocument({ orgId, jobId: recordId, actorUserId: requestedBy });
+      if (!issued.ok) throw new Error(issued.error);
       const { generateInvoiceBuffer } = await import("@/lib/pdf/generate-invoice");
-      const result = await generateInvoiceBuffer(recordId, staff.name, staff.role, requestedBy, orgId);
+      const result = await generateInvoiceBuffer(recordId, staff.name, staff.role, orgId);
       if (!result.ok) throw new Error(result.error);
       return { buffer: result.buffer, filename: result.filename };
     }

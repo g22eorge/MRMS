@@ -32,8 +32,9 @@ import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
+import { issueJobInvoice, issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
-import { nextAvailableInvoiceNumber, createReceiptForPayment } from "@/lib/commercial/document-workflow";
+import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { postRefund, postTechnicianPayout } from "@/lib/accounting/post";
 import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
@@ -41,7 +42,6 @@ import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
 import { formatMoney, isSupportedCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { sumCreditedBase } from "@/lib/commercial/amount-owed";
-import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 
 import { clientDisplayName } from "@/lib/client-name";
 import { checkJobMove } from "@/lib/jobs/lifecycle";
@@ -670,12 +670,10 @@ export async function updateJobAction(formData: FormData) {
       console.error("[jobs] repair parts consumption failed", error);
     });
 
-    // Auto-invoice on completion (idempotent upsert, best-effort). Zero-bill
+    // Auto-invoice on completion (idempotent, best-effort). Zero-bill
     // completions get a PAID 0 invoice so collections and delivery notes
     // still cover them.
-    await generateInvoiceBuffer(payload.jobId, user.name ?? "System", user.role, session.user.id, orgId, {
-      persistInvoiceRecord: true,
-    }).catch((error) => {
+    await issueJobInvoice({ orgId, jobId: payload.jobId, actorUserId: session.user.id }).catch((error) => {
       console.error("[jobs] auto-invoice on completion failed", error);
     });
   }
@@ -851,79 +849,14 @@ export async function recordClientPaymentAction(formData: FormData) {
   const reference = (payload.reference ?? "").trim();
   const note = sanitizeOptionalText(payload.note) || null;
 
-  // Ensure invoice exists (upsert by jobId). Reuse the job's already-stamped
-  // invoice number when present; otherwise nextAvailableInvoiceNumber mints a
-  // clean org-scoped number (EIS/INV/YYYY/SEQ) below.
-  const issuedAt = job.invoiceIssuedAt ?? new Date();
-  const invoiceNumber = job.invoiceNumber?.trim() || undefined;
-
-  // Ensure the FX column + cash-basis ledger tables exist before opening the
-  // transaction; a missing column/table would otherwise abort the whole payment
-  // (SQLite rolls back the transaction on the first failed statement).
-
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const existingInvoice = await tx.invoice.findFirst({
-        where: { orgId, jobId: job.id },
-        select: { id: true, invoiceNumber: true },
-      });
-      const safeInvoiceNumber = await nextAvailableInvoiceNumber(
-        tx,
-        orgId,
-        existingInvoice?.invoiceNumber ?? invoiceNumber,
-        existingInvoice?.id,
-      );
-      // clientId must be carried over from the job: the client statement and
-      // every receivables view query invoices by clientId, so an invoice without
-      // it is invisible on the client's account no matter what it is worth.
-      const invoice = existingInvoice
-        ? await tx.invoice.update({
-            where: { id: existingInvoice.id },
-            data: {
-              invoiceNumber: safeInvoiceNumber,
-              issuedAt,
-              currency: baseCurrency,
-              totalAmount,
-              ...(job.clientId ? { clientId: job.clientId } : {}),
-            },
-            select: { id: true, totalAmount: true },
-          })
-        : await tx.invoice.create({
-            data: {
-              orgId,
-              jobId: job.id,
-              clientId: job.clientId,
-              invoiceNumber: safeInvoiceNumber,
-              issuedAt,
-              currency: baseCurrency,
-              totalAmount,
-              paidAmount: 0,
-              status: "ISSUED",
-            },
-            select: { id: true, totalAmount: true },
-          });
-
-      // Itemise the repair. Without lines the invoice is a bare total: it can't
-      // be credited line by line, and the PDF prints a subtotal nothing accounts
-      // for. Regenerated each time because clientBill can change before the job
-      // closes; the lines always sum back to the same total.
-      await syncJobInvoiceLines(tx, {
-        orgId,
-        invoiceId: invoice.id,
-        job,
-        clientBill: totalAmount,
-        currency: baseCurrency,
-      });
-
-      if (job.invoiceNumber !== safeInvoiceNumber || !job.invoiceIssuedAt) {
-        await tx.job.updateMany({
-          where: { id: job.id, orgId },
-          data: {
-            invoiceNumber: safeInvoiceNumber,
-            invoiceIssuedAt: issuedAt,
-          },
-        });
-      }
+      // The payment goes on the job's invoice, issued here if it does not exist
+      // yet (lib/commercial/job-invoice.ts), in this same transaction.
+      const issued = await issueJobInvoice({ orgId, jobId: job.id, actorUserId: session.user.id }, tx);
+      if (!issued.ok) throw new Error(issued.error);
+      const invoice = { id: issued.invoiceId, totalAmount };
+      const safeInvoiceNumber = issued.invoiceNumber;
 
       const [existingPayments, existingRefunds, existingCredits] = await Promise.all([
         tx.payment.findMany({
@@ -1038,16 +971,6 @@ export async function recordClientPaymentAction(formData: FormData) {
         baseCurrency,
         actorUserId: session.user.id,
         clientPaymentRef: reference || null,
-      });
-
-      await tx.job.updateMany({
-        where: { id: job.id, orgId },
-        data: {
-          // Use the collision-checked number, not the raw derived one, so the
-          // job's invoiceNumber (a @unique column) always matches its invoice.
-          invoiceNumber: safeInvoiceNumber,
-          invoiceIssuedAt: issuedAt,
-        },
       });
 
       await tx.auditLog.create({
@@ -1527,9 +1450,7 @@ export async function issueJobInvoiceAction(
     return { success: false, error: "Not authorised" };
   }
 
-  const result = await generateInvoiceBuffer(jobId, user.name, user.role, user.id, orgId, {
-    persistInvoiceRecord: true,
-  });
+  const result = await issueJobInvoiceForDocument({ orgId, jobId, actorUserId: user.id });
   if (!result.ok) return { success: false, error: result.error };
 
   revalidatePath(`/jobs/${jobId}`);
@@ -1609,7 +1530,11 @@ export async function sendInvoiceViaWhatsAppAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
-  const result = await generateInvoiceBuffer(jobId, user.name, user.role, user.id, orgId);
+  // A sent invoice is an issued one: it must reach receivables and the
+  // client's statement (ADR-006).
+  const issued = await issueJobInvoiceForDocument({ orgId, jobId, actorUserId: user.id });
+  if (!issued.ok) return { success: false, error: issued.error };
+  const result = await generateInvoiceBuffer(jobId, user.name, user.role, orgId);
   if (!result.ok) return { success: false, error: result.error };
   return sendPdfViaWhatsApp({
     jobId, userId: user.id, orgId,
@@ -1715,7 +1640,11 @@ export async function sendInvoiceViaEmailAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
-  const result = await generateInvoiceBuffer(jobId, user.name, user.role, user.id, orgId);
+  // A sent invoice is an issued one: it must reach receivables and the
+  // client's statement (ADR-006).
+  const issued = await issueJobInvoiceForDocument({ orgId, jobId, actorUserId: user.id });
+  if (!issued.ok) return { success: false, error: issued.error };
+  const result = await generateInvoiceBuffer(jobId, user.name, user.role, orgId);
   if (!result.ok) return { success: false, error: result.error };
   const clientEmail = await jobClientEmail(jobId, orgId);
   if (!clientEmail) return { success: false, error: "This client has no email address on file." };

@@ -52,9 +52,17 @@ answers.
    TechnicianPayout, then drop the columns with a checked migration.
 
 ## Decision
-OPEN. Awaiting owner decision on the four questions above. Recommendation:
-option 2, reached through option 1 (single writer first, columns dropped once
-nothing reads them).
+Questions 1 to 3 and the overall option: OPEN. Recommendation: option 2,
+reached through option 1 (single writer first, columns dropped once nothing
+reads them).
+
+Question 4, decided by the owner 2026-12-02: **sending a job invoice issues
+it.** Downloading already did. Sending by WhatsApp or email now creates the
+Invoice record first, so a sent invoice is always in receivables and on the
+client's statement. The PDF renderer never writes; `issueJobInvoice` in
+`lib/commercial/job-invoice.ts` is the one place a job's Invoice is created
+or updated (issue #12). The 23 jobs already carrying a number with no
+Invoice record are left untouched and belong to issue #11.
 
 ## Consequences
 - Tracked in the GitHub issues for job billing facts and for moving invoice
@@ -66,4 +74,4 @@ nothing reads them).
 2026-12-02
 
 ## Status
-PROPOSED (decision open).
+PROPOSED. Question 4 accepted by owner 2026-12-02; questions 1 to 3 open.

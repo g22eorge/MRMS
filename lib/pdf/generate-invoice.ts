@@ -8,34 +8,27 @@ import { getClientBill } from "@/lib/billing";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
-import { nextAvailableInvoiceNumber } from "@/lib/commercial/document-workflow";
 import { canGenerateInvoiceForStatus, deriveDocNumberFromJob } from "@/lib/documents";
 import { compactText, compactListText, prettyEnum, resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import type { PdfLineItem } from "@/lib/pdf/pdf-line-items";
 import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
-import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
-import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 
 export type GenerateInvoiceResult =
   | { ok: true; buffer: Buffer; filename: string; invoiceNumber: string; clientPhone: string }
   | { ok: false; error: string };
 
-export type GenerateInvoiceOptions = {
-  /** HTTP download: create/update Invoice row with org-scoped numbering */
-  persistInvoiceRecord?: boolean;
-  /** Skip all DB writes (read-only re-download of an existing invoice) */
-  skipPersist?: boolean;
-};
-
+/**
+ * Render a job's invoice PDF. Reads only; it never issues an invoice or
+ * allocates a number. Run issueJobInvoice first when the PDF is going to the
+ * customer.
+ */
 export async function generateInvoiceBuffer(
   jobId: string,
   staffName: string,
   staffRole: string,
-  staffUserId?: string,
   expectedOrgId?: string,
-  options: GenerateInvoiceOptions = {},
 ): Promise<GenerateInvoiceResult> {
   const job = await prisma.job.findUnique({
     where: expectedOrgId ? { id: jobId, orgId: expectedOrgId } : { id: jobId },
@@ -68,6 +61,8 @@ export async function generateInvoiceBuffer(
   const invoiceRecord = await prisma.invoice.findUnique({
     where: { jobId: job.id },
     select: {
+      invoiceNumber: true,
+      issuedAt: true,
       invoiceType: true,
       paidAmount: true,
       creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
@@ -120,7 +115,8 @@ export async function generateInvoiceBuffer(
     invType === "SERVICE"     ? "SERVICE" :
     invType === "CONTRACT"    ? "CONTRACT" :
     "REPAIR";
-  const issuedAtDate = new Date();
+  // The date it was issued, not today: a re-download must not re-date it.
+  const issuedAtDate = invoiceRecord?.issuedAt ?? job.invoiceIssuedAt ?? new Date();
   const dueDate = new Date(issuedAtDate);
   dueDate.setDate(dueDate.getDate() + branding.quoteValidityDays);
   const paymentTerms = branding.termsText ? `Net ${branding.quoteValidityDays} days` : "Due on receipt";
@@ -130,162 +126,13 @@ export async function generateInvoiceBuffer(
   // derivation of it — otherwise the invoice cites a quote number that was
   // never on any quote.
   const quotationNumber = job.quotationNumber?.trim() || deriveDocNumberFromJob(job.jobNumber, "QT");
-  // Only a number this job has already been issued may be reused. A number
-  // derived from the job number must never reach the allocator: job numbering
-  // has changed shape four times, and deriving from it is what put four
-  // different formats into the invoice book. Jobs still open from the dash era
-  // would keep minting fresh legacy invoices today. Without a stored
-  // number the invoice takes the next TAG/INV/YYYY/MM/NNN from the monthly
-  // DocumentSequence counter, which is what standalone invoices have always done.
-  const storedInvoiceNumber = job.invoiceNumber?.trim() || null;
-  // Read-only workspaces render without persisting, so there is no allocation
-  // to show; the derived number stands in on a PDF that is never issued.
-  const unpersistedInvoiceNumber = storedInvoiceNumber ?? deriveDocNumberFromJob(job.jobNumber, "INV");
-  let invoiceNumber = unpersistedInvoiceNumber;
-  const invoiceTotal = clientBill;
-
-  if (options.skipPersist) {
-    invoiceNumber = unpersistedInvoiceNumber;
-  } else if (options.persistInvoiceRecord && orgId) {
-    try {
-      invoiceNumber = await prisma.$transaction(async (tx) => {
-        const existingInvoice = await tx.invoice.findFirst({
-          where: { orgId, jobId: job.id },
-          select: { id: true, invoiceNumber: true },
-        });
-        const safeInvoiceNumber = await nextAvailableInvoiceNumber(
-          tx,
-          orgId,
-          existingInvoice?.invoiceNumber ?? storedInvoiceNumber,
-          existingInvoice?.id,
-        );
-
-        if (existingInvoice) {
-          await tx.invoice.update({
-            where: { id: existingInvoice.id },
-            data: {
-              invoiceNumber: safeInvoiceNumber,
-              issuedAt: issuedAtDate,
-              totalAmount: invoiceTotal,
-              status: invoiceTotal <= 0 ? "PAID" : "ISSUED",
-              ...(job.client?.id ? { clientId: job.client.id } : {}),
-            },
-          });
-        } else {
-          await tx.invoice.create({
-            data: {
-              orgId,
-              jobId: job.id,
-              // Without clientId the invoice never appears on the client's
-              // statement or in receivables, however much it is worth.
-              clientId: job.client?.id ?? null,
-              invoiceNumber: safeInvoiceNumber,
-              issuedAt: issuedAtDate,
-              totalAmount: invoiceTotal,
-              status: invoiceTotal <= 0 ? "PAID" : "ISSUED",
-            },
-          });
-        }
-
-        // Itemise the repair on whichever invoice row we just wrote, so the
-        // line-item block and the subtotal the PDF prints describe the same
-        // money — and so the invoice can be credited line by line.
-        const persisted = await tx.invoice.findFirst({
-          where: { orgId, jobId: job.id },
-          select: { id: true },
-        });
-        if (persisted) {
-          await syncJobInvoiceLines(tx, {
-            orgId,
-            invoiceId: persisted.id,
-            job,
-            clientBill: invoiceTotal,
-            currency,
-          });
-          // Rewriting the total must not strand a paid invoice as ISSUED:
-          // recompute paid state from the payments so a covered invoice
-          // leaves the collectables list (and the job mirrors paid).
-          await syncInvoicePaymentState(tx, {
-            orgId,
-            invoiceId: persisted.id,
-            baseCurrency: org?.baseCurrency ?? currency,
-          });
-        }
-
-        await tx.job.update({
-          where: { id: job.id },
-          data: {
-            invoiceIssuedAt: issuedAtDate,
-            invoiceNumber: safeInvoiceNumber,
-          },
-        });
-
-        return safeInvoiceNumber;
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to persist invoice record";
-      return { ok: false, error: message };
-    }
-
-    if (staffUserId) {
-      await prisma.auditLog.create({
-        data: {
-          jobId: job.id,
-          userId: staffUserId,
-          action: "INVOICE_GENERATED",
-          detail: JSON.stringify({ invoiceNumber }),
-          orgId: job.orgId,
-        },
-      }).catch(() => null);
-    }
-  } else if (staffUserId) {
-    // Renders and sends a PDF without creating an Invoice row — but it still
-    // stamps the number onto the job, so the number has to be a real one.
-    // Stamping a job-derived number here is what seeded Job.invoiceNumber with
-    // the dash-era formats that the persist path above then faithfully reused;
-    // the WhatsApp send, the PDF queue and the plain download all land here.
-    // Allocating burns a sequence number without an Invoice row, which is the
-    // right trade: the number is printed and sent, so it is genuinely spent.
-    try {
-      invoiceNumber = await prisma.$transaction(async (tx) => {
-        // If this job already has an Invoice row, that row's number is the
-        // invoice's number. Without excluding it, the allocator saw the job's
-        // own invoice holding the stored number, called it taken, and minted
-        // another on every WhatsApp send or download: the job then carried a
-        // number its invoice did not, and one was burned each time.
-        const ownInvoice = orgId
-          ? await tx.invoice.findFirst({
-              where: { orgId, jobId: job.id },
-              select: { id: true, invoiceNumber: true },
-            })
-          : null;
-        const allocated = orgId
-          ? await nextAvailableInvoiceNumber(
-              tx,
-              orgId,
-              ownInvoice?.invoiceNumber ?? storedInvoiceNumber,
-              ownInvoice?.id,
-            )
-          : unpersistedInvoiceNumber;
-        await tx.job.update({
-          where: { id: job.id },
-          data: { invoiceIssuedAt: issuedAtDate, invoiceNumber: allocated },
-        });
-        await tx.auditLog.create({
-          data: {
-            jobId: job.id,
-            userId: staffUserId,
-            action: "INVOICE_GENERATED",
-            detail: JSON.stringify({ invoiceNumber: allocated }),
-            orgId: job.orgId,
-          },
-        });
-        return allocated;
-      });
-    } catch {
-      invoiceNumber = unpersistedInvoiceNumber;
-    }
-  }
+  // The number this invoice was issued under. Rendering never issues: that is
+  // issueJobInvoice (lib/commercial/job-invoice.ts), which callers run first
+  // when the PDF is going to the customer. A job with no invoice yet prints a
+  // number derived from the job, on a PDF that is not an issued invoice (the
+  // read-only workspace preview, the client portal before issue).
+  const invoiceNumber =
+    invoiceRecord?.invoiceNumber ?? (job.invoiceNumber?.trim() || deriveDocNumberFromJob(job.jobNumber, "INV"));
 
   // The name an admin may have set on this job's invoice.
   const printedOverride = (await prisma.invoice

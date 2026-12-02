@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ jobId: stri
   if (!job.invoice) return pdfGenerationErrorResponse("No invoice has been issued for this repair yet.", 404);
 
   // Read-only: never persist an invoice record from the portal.
-  const result = await generateInvoiceBuffer(jobId, session.org.name, "Portal", undefined, session.org.id);
+  const result = await generateInvoiceBuffer(jobId, session.org.name, "Portal", session.org.id);
   if (!result.ok) return pdfGenerationErrorResponse(result.error, 404);
   return pdfAttachmentResponse(result.buffer, result.filename, inline);
 }

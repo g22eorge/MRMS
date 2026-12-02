@@ -78,13 +78,8 @@ async function generateDocumentBuffer(
       return { ok: true, buffer: result.buffer, filename: result.filename };
     }
     case "invoice": {
-      const result = await generateInvoiceBuffer(
-        jobId,
-        vars.staffName,
-        vars.staffRole,
-        vars.staffUserId,
-        expectedOrgId,
-      );
+      // Rendering only: the send that queued this row issued the invoice.
+      const result = await generateInvoiceBuffer(jobId, vars.staffName, vars.staffRole, expectedOrgId);
       if (!result.ok) return result;
       return { ok: true, buffer: result.buffer, filename: result.filename };
     }
