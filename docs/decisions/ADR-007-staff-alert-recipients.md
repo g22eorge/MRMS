@@ -28,15 +28,30 @@ personal setting decides whether a client hears about their repair.
    with staff preferences affecting staff alerts only?
 
 ## Decision
-OPEN. Awaiting owner decision. AGENTS.md currently describes the staff-preference
-fallback as desired behaviour; changing it means updating that section too.
+1. **Staff alerts** go to active ADMIN, MANAGER and OPS users, each filtered
+   by their own notification preferences. One list, `ALERT_STAFF_ROLES`
+   (done in `49ae244a`).
+2. **Client WhatsApp updates** (status changes and approval requests) are an
+   organisation setting, `Organization.clientStatusWhatsApp`, on by default,
+   on Settings > Notifications > WhatsApp. Off sends none of them, whatever a
+   `CommunicationPolicy` says. On, a policy that enables WhatsApp for a status
+   picks the template and the ready-for-pickup nudges, and the built-in
+   update is used otherwise. Staff preferences no longer affect clients, and
+   the personal "WhatsApp Alerts" toggle is removed.
 
 ## Consequences
-- Tracked in the GitHub issue for splitting `lib/notifications/index.ts`.
-- The answer becomes the single recipient rule a staff-alerts module owns.
+- Migration `20261202200000_org_client_status_whatsapp` adds the column with
+  a default of true. Every org in the imported data had at least one alert
+  user with WhatsApp alerts on (the old condition), so no client stops or
+  starts receiving messages when it deploys.
+- `NotificationPreferences.whatsappEnabled` is no longer read. The column is
+  kept for now; dropping it is a later, checked migration.
+- `tests/unit/client-status-whatsapp.test.ts` guards the rule.
+- AGENTS.md (Job Status And Desired Messaging Behavior) is updated to match.
+- The staff-alerts module split in issue #14 owns rule 1.
 
 ## Date
 2026-12-02
 
 ## Status
-PROPOSED (decision open).
+ACCEPTED by owner 2026-12-02.

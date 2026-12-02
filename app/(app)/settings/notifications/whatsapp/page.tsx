@@ -7,6 +7,8 @@ import { assessWhatsAppRenewal } from "@/lib/notifications/whatsapp-renewal";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { WhatsAppConfigForm } from "@/components/settings/WhatsAppConfigForm";
 import { WhatsAppTestPanel } from "@/components/settings/WhatsAppTestPanel";
+import { ClientWhatsAppSwitch } from "@/components/settings/ClientWhatsAppSwitch";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +16,11 @@ export default async function WhatsAppSettingsPage() {
   const { user, orgId } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect(COMMUNICATIONS_ROUTES.outbox);
 
-  const [currentConfig, summary, renewal] = await Promise.all([
+  const [currentConfig, summary, renewal, orgFlags] = await Promise.all([
     getOrgWhatsAppConfig(orgId),
     whatsappConfigSummaryForOrg(orgId),
     assessWhatsAppRenewal(orgId),
+    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true } }),
   ]);
   const health = summary.configured ? await whatsappHealthCheckForOrg(orgId) : null;
 
@@ -107,6 +110,8 @@ export default async function WhatsAppSettingsPage() {
           </div>
         )}
       </div>
+
+      <ClientWhatsAppSwitch enabled={orgFlags?.clientStatusWhatsApp ?? true} />
 
       {/* Send test — only if connected */}
       {summary.configured ? (

@@ -183,7 +183,6 @@ export async function updateUserPreferences(
     notifyPayoutGenerated?: boolean;
     notifyTimelineUpdated?: boolean;
     notifyDelayNote?: boolean;
-    whatsappEnabled?: boolean;
     emailEnabled?: boolean;
     notifyStockAlert?: boolean;
     notifyJobCreated?: boolean;
@@ -238,10 +237,12 @@ export async function notifyStatusChange(
     });
   }
 
-  // If the status policy enables WhatsApp, use that policy's template.
-  // Otherwise, preserve the preference-gated client status update through the outbox
-  // so every triggered client status message is visible in the job thread.
-  if (policy?.whatsappEnabled) {
+  // The org decides whether clients get WhatsApp status updates (ADR-007). A
+  // policy that enables WhatsApp for this status picks the template and the
+  // ready-for-pickup nudges; otherwise the built-in update goes out. Either
+  // way it goes through the outbox, so the job's Messages tab shows it.
+  const clientWhatsApp = await clientStatusWhatsAppEnabled(orgId);
+  if (clientWhatsApp && policy?.whatsappEnabled) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus, newStatus, templateKey: policy.templateKey ?? null });
     if (newStatus === JobStatus.READY_FOR_PICKUP) {
       await scheduleReadyForPickupNudges({
@@ -253,7 +254,7 @@ export async function notifyStatusChange(
         templateKey: policy.templateKey ?? null,
       });
     }
-  } else if (prefs.some((p) => p.whatsappEnabled)) {
+  } else if (clientWhatsApp) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus, newStatus, templateKey: null });
   }
 
@@ -288,6 +289,20 @@ async function getCommunicationPolicyForStatus(orgId: string, status: JobStatus)
   } catch {
     // If the table isn't migrated yet, silently fall back.
     return null;
+  }
+}
+
+/**
+ * Whether the org sends clients WhatsApp status and approval updates
+ * (ADR-007). Fail-open on a lookup error, like the tracking-link flag: an
+ * explicit false is the only off switch.
+ */
+export async function clientStatusWhatsAppEnabled(orgId: string): Promise<boolean> {
+  try {
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true } });
+    return org?.clientStatusWhatsApp ?? true;
+  } catch {
+    return true;
   }
 }
 
@@ -846,7 +861,7 @@ export async function notifyApprovalNeeded(
     select: { phone: true, fullName: true },
   });
 
-  if (client?.phone && prefs.some((p) => p.whatsappEnabled)) {
+  if (client?.phone && (await clientStatusWhatsAppEnabled(orgId))) {
     // Routed through the outbox (not a direct send) so the attempt is
     // linked to the job and visible in its Messages tab either way.
     await sendMessage({
@@ -871,7 +886,6 @@ async function getUserPreferencesForRoles(
   if (users.length === 0) {
     return [] as Array<{
       userId: string;
-      whatsappEnabled: boolean;
       notifyStatusChange: boolean;
       notifyApprovalNeeded: boolean;
       notifyEstimateSubmitted: boolean;
@@ -884,7 +898,6 @@ async function getUserPreferencesForRoles(
     where: { userId: { in: users.map((u) => u.id) } },
     select: {
       userId: true,
-      whatsappEnabled: true,
       notifyStatusChange: true,
       notifyApprovalNeeded: true,
       notifyEstimateSubmitted: true,
@@ -897,7 +910,6 @@ async function getUserPreferencesForRoles(
   return users.map((u) =>
     prefMap.get(u.id) ?? {
       userId: u.id,
-      whatsappEnabled: true,
       notifyStatusChange: true,
       notifyApprovalNeeded: true,
       notifyEstimateSubmitted: true,

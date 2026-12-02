@@ -9,7 +9,6 @@ import {
 } from "@/app/(app)/settings/notifications/actions";
 
 type Prefs = {
-  whatsappEnabled: boolean;
   notifyStatusChange: boolean;
   notifyApprovalNeeded: boolean;
   notifyJobAssigned: boolean;
@@ -67,15 +66,6 @@ export function NotificationPrefsForm({ prefs }: { prefs: Prefs }) {
       <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3 py-2">
         <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">Alert Scope</p>
         <p className="mt-1 text-sm text-[var(--ink)]">These switches control which notifications are generated for you.</p>
-      </div>
-
-      <div className="grid gap-2">
-        <Toggle
-          name="whatsappEnabled"
-          label="WhatsApp Alerts"
-          hint="Allow WhatsApp messages for client-facing events (when configured)."
-          defaultChecked={prefs.whatsappEnabled}
-        />
       </div>
 
       {/* Jobs & Repairs */}

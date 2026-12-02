@@ -8,7 +8,6 @@ import { updateUserPreferences } from "@/lib/notifications";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 const schema = z.object({
-  whatsappEnabled: z.enum(["on"]).optional(),
   notifyStatusChange: z.enum(["on"]).optional(),
   notifyApprovalNeeded: z.enum(["on"]).optional(),
   notifyJobAssigned: z.enum(["on"]).optional(),
@@ -50,7 +49,6 @@ export async function updateNotificationPrefsAction(
 
   try {
     await updateUserPreferences(session.user.id, {
-      whatsappEnabled: asBool(parsed.data.whatsappEnabled),
       notifyStatusChange: asBool(parsed.data.notifyStatusChange),
       notifyApprovalNeeded: asBool(parsed.data.notifyApprovalNeeded),
       notifyJobAssigned: asBool(parsed.data.notifyJobAssigned),

@@ -76,6 +76,14 @@ model Organization {
   // rather than every org opting in (SPEC-001).
   trackingLinksEnabled Boolean @default(true)
 
+  // Client comms: send clients a WhatsApp when their job changes status, and
+  // when a quote needs their approval. Default ON. Off means none of these go
+  // out, whatever a CommunicationPolicy says; on, a policy that enables
+  // WhatsApp for a status picks the template, and the built-in message is
+  // used otherwise. Staff notification preferences used to decide this
+  // instead (ADR-007).
+  clientStatusWhatsApp Boolean @default(true)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

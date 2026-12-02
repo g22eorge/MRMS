@@ -7,6 +7,7 @@ import { getOrgWhatsAppConfig, saveOrgWhatsAppConfig, deleteOrgWhatsAppConfig } 
 import { prisma } from "@/lib/prisma";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 export type SendTestResult =
   | { ok: true; messageId: string; to: string; from: string }
@@ -134,4 +135,34 @@ export async function saveATConfigAction(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Save failed" };
   }
+}
+
+/**
+ * Whether clients get WhatsApp updates when their job changes status or a
+ * quote needs their approval (ADR-007). An org setting, ADMIN only.
+ */
+export async function setClientStatusWhatsAppAction(
+  _prev: { ok: boolean; error?: string } | null,
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string }> {
+  const { user, orgId, org } = await requireOrgSession();
+  if (user.role !== "ADMIN") return { ok: false, error: "Forbidden" };
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+
+  const enabled = formData.get("clientStatusWhatsApp") === "on";
+  const before = await prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true } });
+  await prisma.organization.update({ where: { id: orgId }, data: { clientStatusWhatsApp: enabled } });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "CLIENT_STATUS_WHATSAPP_SET",
+    summary: enabled ? "Client WhatsApp status updates turned on" : "Client WhatsApp status updates turned off",
+    before: { clientStatusWhatsApp: before?.clientStatusWhatsApp ?? null },
+    after: { clientStatusWhatsApp: enabled },
+  }).catch(() => null);
+
+  revalidateCommunicationsWhatsapp();
+  return { ok: true };
 }

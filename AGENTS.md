@@ -115,7 +115,7 @@ Desired behavior:
 
 - Dashboard notification is created for ADMIN/OPS users whose preferences allow status-change notifications.
 - Client WhatsApp/email messages use `CommunicationPolicy` when enabled for the new status.
-- If WhatsApp policy is not enabled, a preference-gated fallback WhatsApp status update should still enqueue through `OutboundMessage` so the job Messages tab shows the attempt.
+- Whether clients get WhatsApp status updates at all is the org setting `Organization.clientStatusWhatsApp` (Settings > Notifications > WhatsApp, on by default; ADR-007). Staff notification preferences do not affect clients. Where no `CommunicationPolicy` enables WhatsApp for the status, the built-in update still goes through `OutboundMessage` so the job Messages tab shows the attempt.
 - Ready-for-pickup nudges are scheduled only when configured and should be cancelled when a job leaves `READY_FOR_PICKUP`.
 - Status-triggered outbound messages must be linked to `jobId` and `orgId`.
 
@@ -123,7 +123,7 @@ Troubleshooting missing status messages:
 
 1. Confirm the status actually changed in the DB, not just in the form state.
 2. Confirm `notifyStatusChange` ran from `app/(app)/jobs/[id]/actions.ts`.
-3. Check `NotificationPreferences.whatsappEnabled` for ADMIN/OPS users in the org.
+3. Check `Organization.clientStatusWhatsApp` for the org (Settings > Notifications > WhatsApp).
 4. Check `CommunicationPolicy` for the target status if expecting a template-specific send.
 5. Check `OutboundMessage` rows for the job:
 
