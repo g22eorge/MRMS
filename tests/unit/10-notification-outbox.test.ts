@@ -1,12 +1,15 @@
 /**
  * Group 10 — Notification outbox (tests 111–116)
  *
- * Verifies that enqueueWhatsAppMessage and enqueueEmailMessage write
- * OutboundMessage rows to the database with correct fields.
+ * Verifies that sendMessage writes OutboundMessage rows to the database with
+ * the correct fields. Each is scheduled for later, so none is delivered.
  */
 
 import { test, expect, beforeAll, afterAll } from "bun:test";
-import { enqueueWhatsAppMessage, enqueueEmailMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+
+// Scheduled for later, so the rows stay PENDING and nothing is delivered.
+const LATER = () => new Date(Date.now() + 60 * 60 * 1000);
 import { setupTestDb, teardownTestDb, createOrg, type PrismaClient } from "./helpers";
 
 let db: PrismaClient;
@@ -22,10 +25,12 @@ afterAll(teardownTestDb);
 
 // ── Test 111 ──────────────────────────────────────────────────────────────────
 
-test("111: enqueueWhatsAppMessage creates an OutboundMessage row with PENDING status", async () => {
+test("111: sendMessage over WhatsApp creates an OutboundMessage row with PENDING status", async () => {
   const before = await db.outboundMessage.count({ where: { orgId } });
 
-  await enqueueWhatsAppMessage({
+  await sendMessage({
+    channel: "WHATSAPP",
+    sendAt: LATER(),
     orgId,
     to: "+254700000001",
     body: "Test notification body",
@@ -46,8 +51,10 @@ test("111: enqueueWhatsAppMessage creates an OutboundMessage row with PENDING st
 
 // ── Test 112 ──────────────────────────────────────────────────────────────────
 
-test("112: enqueueWhatsAppMessage sets channel to WHATSAPP", async () => {
-  await enqueueWhatsAppMessage({
+test("112: sendMessage over WhatsApp sets channel to WHATSAPP", async () => {
+  await sendMessage({
+    channel: "WHATSAPP",
+    sendAt: LATER(),
     orgId,
     to: "+254700000002",
     body: "Channel check",
@@ -63,15 +70,16 @@ test("112: enqueueWhatsAppMessage sets channel to WHATSAPP", async () => {
 
 // ── Test 113 ──────────────────────────────────────────────────────────────────
 
-test("113: enqueueWhatsAppMessage with nextAttemptAt schedules for the future", async () => {
+test("113: sendMessage with sendAt schedules for the future", async () => {
   const future = new Date(Date.now() + 60_000);
 
-  await enqueueWhatsAppMessage({
+  await sendMessage({
+    channel: "WHATSAPP",
     orgId,
     to: "+254700000003",
     body: "Scheduled message",
     type: "ADMIN_TEST",
-    nextAttemptAt: future,
+    sendAt: future,
   });
 
   const row = await db.outboundMessage.findFirst({
@@ -84,10 +92,12 @@ test("113: enqueueWhatsAppMessage with nextAttemptAt schedules for the future", 
 
 // ── Test 114 ──────────────────────────────────────────────────────────────────
 
-test("114: enqueueEmailMessage creates an OutboundMessage row with EMAIL channel", async () => {
+test("114: sendMessage over email creates an OutboundMessage row with EMAIL channel", async () => {
   const before = await db.outboundMessage.count({ where: { orgId } });
 
-  await enqueueEmailMessage({
+  await sendMessage({
+    channel: "EMAIL",
+    sendAt: LATER(),
     orgId,
     to: "test-recipient@example.invalid",
     subject: "Test email subject",
@@ -109,8 +119,10 @@ test("114: enqueueEmailMessage creates an OutboundMessage row with EMAIL channel
 
 // ── Test 115 ──────────────────────────────────────────────────────────────────
 
-test("115: enqueueEmailMessage stores the subject in templateKey field", async () => {
-  await enqueueEmailMessage({
+test("115: sendMessage over email stores the subject", async () => {
+  await sendMessage({
+    channel: "EMAIL",
+    sendAt: LATER(),
     orgId,
     to: "subject-check@example.invalid",
     subject: "My Important Subject",
@@ -128,12 +140,12 @@ test("115: enqueueEmailMessage stores the subject in templateKey field", async (
 
 // ── Test 116 ──────────────────────────────────────────────────────────────────
 
-test("116: multiple enqueueWhatsAppMessage calls produce independent rows", async () => {
+test("116: multiple sendMessage calls produce independent rows", async () => {
   const recipients = ["+254711000001", "+254711000002", "+254711000003"];
 
   await Promise.all(
     recipients.map((to) =>
-      enqueueWhatsAppMessage({ orgId, to, body: `Message to ${to}`, type: "ADMIN_TEST" }),
+      sendMessage({ channel: "WHATSAPP", orgId, to, body: `Message to ${to}`, type: "ADMIN_TEST", sendAt: LATER() }),
     ),
   );
 

@@ -162,3 +162,22 @@ test("an email failure is reported with the provider's error", async () => {
   expect(result.status).toBe("FAILED");
   expect(result.error).toContain("Resend rejected");
 });
+
+test("a preview is written for the outbox page and never sent", async () => {
+  const before = waCalls;
+  const result = await sendMessage({
+    channel: "WHATSAPP",
+    orgId,
+    to: "+256700000205",
+    body: "Invoice INV-1 is due today",
+    type: "INVOICE_REMINDER",
+    reminderStage: "DUE",
+    preview: true,
+  });
+
+  expect(result.status).toBe("PREVIEW");
+  expect(waCalls).toBe(before);
+  const row = await db.outboundMessage.findUniqueOrThrow({ where: { id: result.outboxId } });
+  expect(row.status).toBe("PREVIEW");
+  expect(row.attemptCount).toBe(0);
+});

@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidateCommunicationsWhatsapp } from "@/lib/communications/revalidate";
-import { getWhatsAppConfigForOrg, sendWhatsAppTemplateMessage } from "@/lib/notifications/whatsapp";
+import { getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { getOrgWhatsAppConfig, saveOrgWhatsAppConfig, deleteOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { prisma } from "@/lib/prisma";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -25,32 +26,25 @@ export async function sendTestWhatsAppAction(
   const to = (formData.get("to") as string | null)?.trim() ?? "";
   if (!to) return { ok: false, error: "Recipient number is required." };
 
-  const result = await sendWhatsAppTemplateMessage(to, "hello_world", "en_US", [], whatsappCfg);
-
-  await prisma.outboundMessage.create({
-    data: {
-      channel: "WHATSAPP",
-      status: result.success ? "SENT" : "FAILED",
-      type: "ADMIN_TEST",
-      to,
-      body: "hello_world template",
-      provider: "meta",
-      providerMessageId: result.messageId ?? null,
-      sentAt: result.success ? new Date() : null,
-      attemptCount: 1,
-      lastAttemptAt: new Date(),
-      nextAttemptAt: new Date(0),
-      lastErrorCode: result.success ? null : result.errorCode ? `API_ERROR_${result.errorCode}` : "WHATSAPP_ERROR",
-      lastError: result.success ? null : (result.error ?? "Unknown error"),
-      orgId,
-    },
-    select: { id: true },
+  // A test is not retried: a failure is closed DEAD rather than left for the
+  // retry sweep to send later, when nobody is watching for it.
+  const result = await sendMessage({
+    channel: "WHATSAPP",
+    orgId,
+    to,
+    body: "hello_world template",
+    type: "ADMIN_TEST",
+    provider: "meta",
+    metaTemplateName: "hello_world",
+    metaTemplateLanguage: "en_US",
+    onFailure: "dead",
   });
 
   revalidateCommunicationsWhatsapp();
 
-  if (!result.success) return { ok: false, error: result.error ?? "Send failed." };
-  return { ok: true, messageId: result.messageId!, to, from: whatsappCfg.businessNumber };
+  if (result.status !== "SENT") return { ok: false, error: result.error ?? "Send failed." };
+  const row = await prisma.outboundMessage.findUnique({ where: { id: result.outboxId }, select: { providerMessageId: true } });
+  return { ok: true, messageId: row?.providerMessageId ?? "", to, from: whatsappCfg.businessNumber };
 }
 
 export async function saveWhatsAppConfigAction(

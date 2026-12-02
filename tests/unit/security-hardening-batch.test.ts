@@ -94,10 +94,12 @@ describe("public repair-request intake", () => {
     expect(s).toMatch(/if \(!org \|\| !org\.isActive\) \{\s*return NextResponse\.json\(\{ success: false, error: "Shop not found" \}, \{ status: 404/);
   });
   it("outbox rows carry the org", () => {
-    const wa = s.slice(s.indexOf("enqueueWhatsAppMessage({"));
-    expect(wa.slice(0, wa.indexOf("})"))).toContain("orgId: resolvedOrgId");
-    const em = s.slice(s.indexOf("enqueueEmailMessage({"));
-    expect(em.slice(0, em.indexOf("})"))).toContain("orgId: resolvedOrgId");
+    const wa = s.slice(s.indexOf('channel: "WHATSAPP"'));
+    expect(s.indexOf('channel: "WHATSAPP"')).toBeGreaterThan(-1);
+    expect(wa.slice(0, wa.indexOf("}"))).toContain("orgId: resolvedOrgId");
+    const em = s.slice(s.indexOf('channel: "EMAIL"'));
+    expect(s.indexOf('channel: "EMAIL"')).toBeGreaterThan(-1);
+    expect(em.slice(0, em.indexOf("}, \"Email\")"))).toContain("orgId: resolvedOrgId");
   });
   it("the staff alert email is for Eagle only", () => {
     expect(s).toContain("resolvedOrgId === EIS_ORG_ID ? process.env.REPAIR_REQUEST_ALERT_EMAIL : undefined");

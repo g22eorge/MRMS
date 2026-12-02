@@ -1,4 +1,4 @@
-import { Prisma, type OutboundMessageType } from "@prisma/client";
+import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
 import { prisma } from "@/lib/prisma";
@@ -23,7 +23,6 @@ import {
 import { whatsappErrorCode } from "@/lib/notifications/meta-error";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { RepairRequestAlertEmail } from "@/emails/RepairRequestAlertEmail";
-import { isMissingTableError } from "@/lib/db-errors";
 
 const MAX_ATTEMPTS = 8;
 const LOCK_TTL_MS = 2 * 60 * 1000;
@@ -58,15 +57,11 @@ function computeNextAttempt(attemptCount: number) {
   return new Date(Date.now() + seconds * 1000);
 }
 
-function supportsOutbox() {
-  return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "OutboundMessage"));
-}
-
-export async function enqueueWhatsAppMessage(input: {
+type SendCommon = {
   orgId: string;
-  to: string;
-  body: string;
   type: OutboundMessageType;
+  /** The WhatsApp text, or the email body. With an attachment, its caption. */
+  body: string;
   repairRequestId?: string;
   jobId?: string;
   /** Set by payment reminders so a chase can be traced to what it chases. */
@@ -75,152 +70,9 @@ export async function enqueueWhatsAppMessage(input: {
   clientId?: string;
   /** Which rung of the reminder ladder; the dedupe key with invoiceId. */
   reminderStage?: string;
-  provider?: string;
-  nextAttemptAt?: Date;
   templateKey?: string;
+  /** JSON of the variables the body was rendered from, for the outbox page. */
   templateVars?: string;
-  metaTemplateName?: string | null;
-  metaTemplateLanguage?: string | null;
-  metaTemplateVars?: string | null;
-}) {
-  if (!supportsOutbox()) {
-    // Old Prisma client in this runtime: fall back to best-effort direct send.
-    // If this was meant to be scheduled for the future, skip instead of sending early.
-    if (input.nextAttemptAt && input.nextAttemptAt.getTime() > Date.now()) {
-      return { queued: false, sent: false, deferred: true, error: "Outbox not supported for scheduled messages" };
-    }
-
-    const cfg = await getWhatsAppConfigForOrg(input.orgId);
-    // No config for this org means not set up, never "use another account":
-    // the send functions fall back to the env account when given none.
-    if (!cfg) return { queued: false, sent: false, error: "WhatsApp not configured" };
-    const direct = await sendCustomWhatsAppMessage(input.to, input.body, cfg);
-    return {
-      queued: false,
-      sent: direct.success,
-      messageId: direct.messageId,
-      error: direct.error,
-      errorCode: direct.errorCode,
-    };
-  }
-
-  const row = await prisma.outboundMessage
-    .create({
-      data: {
-        channel: "WHATSAPP",
-        status: "PENDING",
-        type: input.type,
-        to: input.to,
-        subject: null,
-        body: input.body,
-        templateKey: input.templateKey,
-        templateVars: input.templateVars,
-        metaTemplateName: input.metaTemplateName ?? null,
-        metaTemplateLanguage: input.metaTemplateLanguage ?? null,
-        metaTemplateVars: input.metaTemplateVars ?? null,
-        provider: input.provider,
-        repairRequestId: input.repairRequestId,
-        jobId: input.jobId,
-        invoiceId: input.invoiceId,
-        clientId: input.clientId,
-        reminderStage: input.reminderStage,
-        orgId: input.orgId,
-        nextAttemptAt: input.nextAttemptAt ?? new Date(),
-      },
-      select: { id: true },
-    })
-    .catch(async (error) => {
-      // If the outbox table hasn't been deployed yet, fall back to best-effort send.
-      const message = error instanceof Error ? error.message : String(error);
-      if (isMissingTableError(error) || message.toLowerCase().includes("outboundmessage")) {
-        const cfg = await getWhatsAppConfigForOrg(input.orgId);
-        if (!cfg) return { id: "", direct: { success: false, error: "WhatsApp not configured" } } as const;
-        const direct = input.metaTemplateName
-          ? await sendWhatsAppTemplateMessage(
-              input.to,
-              input.metaTemplateName,
-              input.metaTemplateLanguage ?? "en",
-              safeJsonArray(input.metaTemplateVars),
-              cfg ?? undefined,
-            )
-          : await sendCustomWhatsAppMessage(input.to, input.body, cfg ?? undefined);
-        return { id: "", direct } as const;
-      }
-      throw error;
-    });
-
-  if (!row.id) {
-    const direct = (row as { direct?: { success: boolean; messageId?: string; error?: string; errorCode?: string } }).direct;
-    return {
-      queued: false,
-      sent: Boolean(direct?.success),
-      messageId: direct?.messageId,
-      error: direct?.error,
-      errorCode: direct?.errorCode,
-    };
-  }
-
-  return { queued: true, outboxId: row.id };
-}
-
-export async function enqueueEmailMessage(input: {
-  orgId: string;
-  to: string | string[];
-  subject: string;
-  body: string;
-  type: OutboundMessageType;
-  repairRequestId?: string;
-  jobId?: string;
-  invoiceId?: string;
-  clientId?: string;
-  reminderStage?: string;
-  nextAttemptAt?: Date;
-  templateKey?: string;
-  templateVars?: string;
-}) {
-  if (!supportsOutbox()) {
-    if (input.nextAttemptAt && input.nextAttemptAt.getTime() > Date.now()) {
-      return { queued: false, sent: false, deferred: true, error: "Outbox not supported for scheduled messages" };
-    }
-    const direct = await sendEmail({ to: input.to, subject: input.subject, text: input.body });
-    return {
-      queued: false,
-      sent: direct.success,
-      messageId: direct.success ? direct.messageId : undefined,
-      error: direct.success ? undefined : direct.error,
-    };
-  }
-
-  const toValue = Array.isArray(input.to) ? input.to.join(",") : input.to;
-  const row = await prisma.outboundMessage.create({
-    data: {
-      channel: "EMAIL",
-      status: "PENDING",
-      type: input.type,
-      to: toValue,
-      subject: input.subject,
-      body: input.body,
-      templateKey: input.templateKey,
-      templateVars: input.templateVars,
-      nextAttemptAt: input.nextAttemptAt ?? new Date(),
-      repairRequestId: input.repairRequestId,
-      jobId: input.jobId,
-      invoiceId: input.invoiceId,
-      clientId: input.clientId,
-      reminderStage: input.reminderStage,
-      orgId: input.orgId,
-      provider: "resend",
-    },
-    select: { id: true },
-  });
-
-  return { queued: true, outboxId: row.id };
-}
-
-type WhatsAppEnqueueInput = Parameters<typeof enqueueWhatsAppMessage>[0];
-type EmailEnqueueInput = Parameters<typeof enqueueEmailMessage>[0];
-
-type SendOptions = {
   /** Deliver at this time instead of now (nudges, scheduled reminders). */
   sendAt?: Date;
   /**
@@ -229,6 +81,11 @@ type SendOptions = {
    * that retry by themselves and must not have the sweep send it as well.
    */
   onFailure?: "retry" | "dead";
+  /**
+   * Write the row as PREVIEW and send nothing: what a dry run would have
+   * sent, readable on the outbox page. The retry sweep never picks it up.
+   */
+  preview?: boolean;
   /**
    * A PDF to send with the message. The WhatsApp body or the email subject
    * and body go with it as its caption.
@@ -241,17 +98,26 @@ type SendOptions = {
 };
 
 export type SendMessageInput =
-  | ({ channel: "WHATSAPP" } & Omit<WhatsAppEnqueueInput, "nextAttemptAt"> & SendOptions)
-  | ({ channel: "EMAIL" } & Omit<EmailEnqueueInput, "nextAttemptAt"> & SendOptions);
+  | ({
+      channel: "WHATSAPP";
+      to: string;
+      provider?: string;
+      /** Send as this Meta-approved template instead of free-form text. */
+      metaTemplateName?: string | null;
+      metaTemplateLanguage?: string | null;
+      /** JSON array of the template's positional parameter values. */
+      metaTemplateVars?: string | null;
+    } & SendCommon)
+  | ({ channel: "EMAIL"; to: string | string[]; subject: string } & SendCommon);
 
 /**
  * SENT: the provider accepted it. QUEUED: the row is waiting (scheduled, or
  * another worker holds it). FAILED: not sent; `error` says why, and the row
- * keeps the error for the outbox page.
+ * keeps the error for the outbox page. PREVIEW: written, never sent.
  */
 export type SendMessageResult = {
-  outboxId: string | null;
-  status: "SENT" | "QUEUED" | "FAILED";
+  outboxId: string;
+  status: "SENT" | "QUEUED" | "FAILED" | "PREVIEW";
   error?: string;
 };
 
@@ -264,75 +130,67 @@ export type SendMessageResult = {
  * thrown; a failure to write the row is thrown.
  */
 export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
-  if (input.attachment) return sendWithAttachment(input);
+  const file = input.attachment && "file" in input.attachment ? input.attachment.file : null;
+  const rebuild = input.attachment && "rebuildFromJob" in input.attachment ? input.attachment.rebuildFromJob : null;
+  if (rebuild && !input.jobId) throw new Error("A job document needs the jobId it is rebuilt from");
+  if (file && input.sendAt) throw new Error("An in-memory file is sent now; it cannot be scheduled");
 
-  const { channel, sendAt, onFailure = "retry", ...fields } = input;
-  const queued =
-    channel === "EMAIL"
-      ? await enqueueEmailMessage({ ...(fields as Omit<EmailEnqueueInput, "nextAttemptAt">), nextAttemptAt: sendAt })
-      : await enqueueWhatsAppMessage({ ...(fields as Omit<WhatsAppEnqueueInput, "nextAttemptAt">), nextAttemptAt: sendAt });
-
-  if (!("outboxId" in queued) || !queued.outboxId) {
-    // No row was written; the enqueue already tried a direct send (or
-    // declined to send a scheduled message early).
-    if ("deferred" in queued && queued.deferred) return { outboxId: null, status: "QUEUED", error: queued.error };
-    return queued.sent
-      ? { outboxId: null, status: "SENT" }
-      : { outboxId: null, status: "FAILED", error: queued.error ?? "Send failed" };
-  }
-
-  return deliverWrittenRow(queued.outboxId, sendAt, onFailure);
+  const outboxId = await writeRow(input, { file: Boolean(file), rebuild });
+  if (input.preview) return { outboxId, status: "PREVIEW" };
+  if (file) return sendFileNow(outboxId, input, file);
+  return deliverWrittenRow(outboxId, input.sendAt, input.onFailure ?? "retry");
 }
 
-async function sendWithAttachment(input: SendMessageInput): Promise<SendMessageResult> {
-  const attachment = input.attachment!;
+async function writeRow(
+  input: SendMessageInput,
+  attachment: { file: boolean; rebuild: WhatsAppDocumentVars | null },
+): Promise<string> {
   const isEmail = input.channel === "EMAIL";
-  const to = Array.isArray(input.to) ? input.to.join(",") : input.to;
-  const subject = input.channel === "EMAIL" ? input.subject : null;
-  const rebuild = "rebuildFromJob" in attachment ? attachment.rebuildFromJob : null;
-
-  if (rebuild && !input.jobId) throw new Error("A job document needs the jobId it is rebuilt from");
-  if (!rebuild && input.sendAt) throw new Error("An in-memory file is sent now; it cannot be scheduled");
-
+  const hasAttachment = attachment.file || Boolean(attachment.rebuild);
   const row = await prisma.outboundMessage.create({
     data: {
       channel: input.channel,
-      status: "PENDING",
+      status: input.preview ? "PREVIEW" : "PENDING",
       type: input.type,
-      to,
-      subject,
+      to: Array.isArray(input.to) ? input.to.join(",") : input.to,
+      subject: input.channel === "EMAIL" ? input.subject : null,
       body: input.body,
-      templateKey: WHATSAPP_PDF_DOCUMENT_KEY,
       // A job document carries its build instructions so the retry sweep can
       // rebuild it; an in-memory file has none, and the sweep closes such rows.
-      templateVars: rebuild ? JSON.stringify(rebuild) : null,
-      provider: isEmail ? "resend" : "meta",
+      templateKey: hasAttachment ? WHATSAPP_PDF_DOCUMENT_KEY : input.templateKey,
+      templateVars: hasAttachment ? (attachment.rebuild ? JSON.stringify(attachment.rebuild) : null) : input.templateVars,
+      metaTemplateName: input.channel === "WHATSAPP" ? (input.metaTemplateName ?? null) : null,
+      metaTemplateLanguage: input.channel === "WHATSAPP" ? (input.metaTemplateLanguage ?? null) : null,
+      metaTemplateVars: input.channel === "WHATSAPP" ? (input.metaTemplateVars ?? null) : null,
+      provider: isEmail ? "resend" : (input.provider ?? (hasAttachment ? "meta" : undefined)),
+      repairRequestId: input.repairRequestId,
       jobId: input.jobId,
       invoiceId: input.invoiceId,
       clientId: input.clientId,
       reminderStage: input.reminderStage,
       orgId: input.orgId,
       nextAttemptAt: input.sendAt ?? new Date(),
-      // Held while the file is sent below, so the sweep cannot take the row.
-      lockedAt: rebuild ? null : new Date(),
+      // Held while an in-memory file is sent, so the sweep cannot take the row.
+      lockedAt: attachment.file ? new Date() : null,
     },
     select: { id: true },
   });
+  return row.id;
+}
 
-  if (rebuild) {
-    const { attachment: _attachment, ...rest } = input;
-    void _attachment;
-    // The row is written; delivery is the ordinary path, which rebuilds the PDF.
-    return deliverWrittenRow(row.id, rest.sendAt, rest.onFailure ?? "retry");
-  }
-
-  const file = (attachment as { file: { filename: string; content: Buffer } }).file;
+async function sendFileNow(
+  outboxId: string,
+  input: SendMessageInput,
+  file: { filename: string; content: Buffer },
+): Promise<SendMessageResult> {
+  const isEmail = input.channel === "EMAIL";
+  const to = Array.isArray(input.to) ? input.to.join(",") : input.to;
   const filename = safePdfFilename(file.filename);
   let sent: { success: boolean; messageId?: string; error?: string; errorCode?: string };
-  if (isEmail) {
+  if (input.channel === "EMAIL") {
     const email = await sendEmail({
       to,
-      subject: subject ?? "",
+      subject: input.subject,
       text: input.body,
       attachments: [{ filename, content: file.content }],
     });
@@ -351,7 +209,7 @@ async function sendWithAttachment(input: SendMessageInput): Promise<SendMessageR
 
   await prisma.outboundMessage
     .update({
-      where: { id: row.id },
+      where: { id: outboxId },
       data: {
         status: sent.success ? "SENT" : "DEAD",
         providerMessageId: sent.messageId ?? null,
@@ -366,8 +224,8 @@ async function sendWithAttachment(input: SendMessageInput): Promise<SendMessageR
     .catch(() => null);
 
   return sent.success
-    ? { outboxId: row.id, status: "SENT" }
-    : { outboxId: row.id, status: "FAILED", error: sent.error ?? "Send failed" };
+    ? { outboxId, status: "SENT" }
+    : { outboxId, status: "FAILED", error: sent.error ?? "Send failed" };
 }
 
 /** Deliver a row already written, unless it is scheduled for later. */
@@ -397,7 +255,6 @@ async function deliverWrittenRow(
 }
 
 export async function deliverOutboundMessage(id: string): Promise<DeliveryResult> {
-  if (!supportsOutbox()) return { ok: false, error: "Outbox not supported in this runtime" };
 
   const row = await prisma.outboundMessage.findUnique({
     where: { id },
@@ -550,7 +407,6 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
 }
 
 export async function deliverOutboundMessageForOrg(id: string, orgId: string) {
-  if (!supportsOutbox()) return { ok: false, error: "Outbox not supported in this runtime" };
   const row = await prisma.outboundMessage.findUnique({ where: { id }, select: { id: true, orgId: true } });
   if (!row || row.orgId !== orgId) return { ok: false, error: "Not found" };
   return deliverOutboundMessage(id);
@@ -638,10 +494,6 @@ async function deliverEmail(row: {
 }
 
 export async function retryDueWhatsApp(limit = 25) {
-  if (!supportsOutbox()) {
-    return { ok: false, error: "Outbox not supported in this runtime" };
-  }
-
   const lockCutoff = new Date(Date.now() - LOCK_TTL_MS);
   const due = await prisma.outboundMessage.findMany({
     where: {
@@ -668,10 +520,6 @@ export async function retryDueWhatsApp(limit = 25) {
 }
 
 export async function retryDueOutboundMessages(limit = 25, opts?: { orgId?: string }) {
-  if (!supportsOutbox()) {
-    return { ok: false, error: "Outbox not supported in this runtime" };
-  }
-
   const lockCutoff = new Date(Date.now() - LOCK_TTL_MS);
   const due = await prisma.outboundMessage.findMany({
     where: {

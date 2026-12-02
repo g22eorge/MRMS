@@ -21,7 +21,7 @@ mock.module("@/lib/notifications/whatsapp", () => ({
   sendCustomWhatsAppMessage: async () => sendResult,
 }));
 
-const { deliverOutboundMessage, enqueueWhatsAppMessage } = await import("@/lib/notifications/whatsapp-outbox");
+const { deliverOutboundMessage, sendMessage } = await import("@/lib/notifications/whatsapp-outbox");
 const { setupTestDb, teardownTestDb, createOrg } = await import("./helpers");
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
@@ -34,10 +34,19 @@ beforeAll(async () => {
 });
 afterAll(teardownTestDb);
 
+/** A PENDING row that is due now, not yet attempted. */
 async function newRow(to: string) {
-  await enqueueWhatsAppMessage({ orgId, to, body: "Your device is ready", type: "ADMIN_TEST" });
-  const row = await db.outboundMessage.findFirst({ where: { orgId, to }, orderBy: { createdAt: "desc" } });
-  return row!.id;
+  // Written for later so sendMessage does not deliver it; then made due.
+  const { outboxId } = await sendMessage({
+    channel: "WHATSAPP",
+    orgId,
+    to,
+    body: "Your device is ready",
+    type: "ADMIN_TEST",
+    sendAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+  await db.outboundMessage.update({ where: { id: outboxId }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+  return outboxId;
 }
 
 test("an Account-not-registered error is kept for retry, not marked dead", async () => {

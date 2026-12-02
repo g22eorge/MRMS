@@ -107,6 +107,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Message too long" }, { status: 400 });
   }
 
+  // Deliberately not sendMessage: this tests the platform's own WhatsApp
+  // account (the environment credentials), not an organisation's, and a
+  // platform admin may have no organisation at all. The row written below is
+  // a record of the test, already closed, never something to deliver.
   const result = await sendCustomWhatsAppMessage(to, message);
 
   // The outbox is per organisation. A platform admin with no organisation of

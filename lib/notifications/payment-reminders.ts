@@ -311,19 +311,12 @@ export async function runPaymentReminders(params: {
       // promises the outbox can be read for a fortnight before the feature is
       // allowed to speak, and a summary in a cron response is not that.
       if (dryRun) {
-        await prisma.outboundMessage.create({
-          data: {
-            orgId: params.orgId,
-            invoiceId: invoice.id,
-            reminderStage: stage.key,
-            type: OutboundMessageType.INVOICE_REMINDER,
-            channel: channel === "whatsapp" ? "WHATSAPP" : "EMAIL",
-            status: "PREVIEW",
-            to: channel === "whatsapp" ? invoice.client.phone! : invoice.client.email!,
-            subject: channel === "email" ? `Invoice ${invoice.invoiceNumber} — ${formatMoney(balance, currency)}` : null,
-            body,
-          },
-        });
+        const preview = { orgId: params.orgId, invoiceId: invoice.id, reminderStage: stage.key, type: OutboundMessageType.INVOICE_REMINDER, body, preview: true };
+        await sendMessage(
+          channel === "whatsapp"
+            ? { channel: "WHATSAPP", ...preview, to: invoice.client.phone! }
+            : { channel: "EMAIL", ...preview, to: invoice.client.email!, subject: `Invoice ${invoice.invoiceNumber} — ${formatMoney(balance, currency)}` },
+        );
         push("dry-run");
         continue;
       }
@@ -382,19 +375,19 @@ export async function runPaymentReminders(params: {
 
     if (dryRun) {
       const statement = await getClientStatement(params.orgId, clientId, org.baseCurrency);
-      await prisma.outboundMessage.create({
-        data: {
-          orgId: params.orgId,
-          clientId,
-          reminderStage: period,
-          type: OutboundMessageType.INVOICE_REMINDER,
-          channel: channel === "whatsapp" ? "WHATSAPP" : "EMAIL",
-          status: "PREVIEW",
-          to: channel === "whatsapp" ? client.phone! : client.email!,
-          subject: channel === "email" ? `Statement of account — ${formatMoney(statement.totals.outstanding, statement.currency)}` : null,
-          body: `Statement of account for ${client.fullName}: ${statement.lines.length} document(s), ${formatMoney(statement.totals.outstanding, statement.currency)} outstanding.`,
-        },
-      });
+      const preview = {
+        orgId: params.orgId,
+        clientId,
+        reminderStage: period,
+        type: OutboundMessageType.INVOICE_REMINDER,
+        body: `Statement of account for ${client.fullName}: ${statement.lines.length} document(s), ${formatMoney(statement.totals.outstanding, statement.currency)} outstanding.`,
+        preview: true,
+      };
+      await sendMessage(
+        channel === "whatsapp"
+          ? { channel: "WHATSAPP", ...preview, to: client.phone! }
+          : { channel: "EMAIL", ...preview, to: client.email!, subject: `Statement of account — ${formatMoney(statement.totals.outstanding, statement.currency)}` },
+      );
       results.push({ invoiceId: clientId, invoiceNumber: triggeredBy, stage: period, action: "dry-run" });
       continue;
     }

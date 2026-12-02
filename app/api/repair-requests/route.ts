@@ -4,7 +4,7 @@ import { createRepairRequest } from "@/lib/repairs/request";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
-import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage, type SendMessageInput, type SendMessageResult } from "@/lib/notifications/whatsapp-outbox";
 import { notifyRepairRequestReceived } from "@/lib/notifications";
 import { commercialOrigin, commercialOrigins } from "@/lib/commercial-domain";
 
@@ -156,11 +156,18 @@ function buildSharedFields(body: Record<string, unknown>, ip: string) {
   };
 }
 
-async function deliverInline(outboxId: string) {
-  await Promise.race([
-    deliverOutboundMessage(outboxId),
-    new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
-  ]);
+/**
+ * Send through the outbox, but answer the public form within 2.5s. A slower
+ * send carries on after the response; its outbox row records how it ended.
+ * Resolves "timeout" when the cap is hit, null when the row could not be
+ * written.
+ */
+async function sendWithin(input: SendMessageInput, label: string): Promise<SendMessageResult | "timeout" | null> {
+  const sending = sendMessage(input).catch((err) => {
+    console.error(`[RepairRequest] ${label} send failed:`, err);
+    return null;
+  });
+  return Promise.race([sending, new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 2500))]);
 }
 
 export async function POST(request: NextRequest) {
@@ -311,24 +318,21 @@ export async function POST(request: NextRequest) {
     let confirmation: "queued" | "sent" | "skipped" = "skipped";
     let outboxId: string | undefined;
 
-    const enqueueResult = await enqueueWhatsAppMessage({
+    const whatsappResult = await sendWithin({
+      channel: "WHATSAPP",
       to: shared.phone,
       body: whatsappMessage,
       type: "REPAIR_REQUEST_CONFIRMATION",
       repairRequestId: results[0].requestId,
       provider: "meta",
       orgId: resolvedOrgId,
-    }).catch((err) => {
-      console.error("[RepairRequest] WhatsApp enqueue failed:", err);
-      return null;
-    });
+    }, "WhatsApp");
 
-    if (enqueueResult && "outboxId" in enqueueResult && enqueueResult.outboxId) {
+    // "queued" means the confirmation is in the outbox, whether or not it has
+    // been delivered yet; the outbox row says how delivery went.
+    if (whatsappResult) {
       confirmation = "queued";
-      outboxId = enqueueResult.outboxId;
-      await deliverInline(enqueueResult.outboxId);
-    } else if (enqueueResult && "sent" in enqueueResult && enqueueResult.sent) {
-      confirmation = "sent";
+      if (whatsappResult !== "timeout") outboxId = whatsappResult.outboxId;
     }
 
     // ── Email alert for staff ────────────────────────────────────────────────
@@ -353,7 +357,8 @@ export async function POST(request: NextRequest) {
         deviceDetails,
       ].join("\n");
 
-      const emailResult = await enqueueEmailMessage({
+      await sendWithin({
+        channel: "EMAIL",
         to: alertTo,
         subject,
         body: details,
@@ -362,14 +367,7 @@ export async function POST(request: NextRequest) {
         // which already lists all devices. Single device gets the rich HTML template.
         repairRequestId: isBatch ? undefined : results[0].requestId,
         orgId: resolvedOrgId,
-      }).catch((err) => {
-        console.error("[RepairRequest] Email enqueue failed:", err);
-        return null;
-      });
-
-      if (emailResult && "outboxId" in emailResult && emailResult.outboxId) {
-        await deliverInline(emailResult.outboxId);
-      }
+      }, "Email");
     }
 
     // ── Bell notifications for ADMIN/MANAGER ────────────────────────────────
