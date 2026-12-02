@@ -39,6 +39,6 @@ const env = {
   ...(distDir ? { NEXT_DIST_DIR: distDir } : {}),
 };
 
-run("bunx", ["prisma", "generate"], { env });
+run("./node_modules/.bin/prisma", ["generate"], { env });
 run("node", ["scripts/assert-prisma-models.mjs"], { env });
 run("next", ["build", "--webpack"], { env });
