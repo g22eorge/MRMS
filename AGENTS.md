@@ -173,7 +173,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 114 models, 59 enums.
+- `prisma/schema.prisma`: source of model truth. 113 models, 59 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -529,7 +529,7 @@ Which skill for which job:
 | New behaviour or a fix that needs a test | `tdd` |
 | Before asking to push `main` | `code-review` |
 
-Work one area at a time. The schema has 114 models across jobs, documents,
+Work one area at a time. The schema has 113 models across jobs, documents,
 finance, inventory and messaging, and a whole-codebase pass produces shallow
 findings.
 

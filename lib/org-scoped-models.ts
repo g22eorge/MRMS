@@ -28,7 +28,6 @@ export const ORG_SCOPED_MODELS = new Set([
   "CommunicationPolicy",
   "CommunicationTemplate",
   "Complaint",
-  "Conversation",
   "CreditNote",
   "CustomerConsent",
   "DeliveryNote",

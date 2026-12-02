@@ -695,76 +695,10 @@ export async function updateJobAction(formData: FormData) {
     }
   }
 
-  let updated;
-  try {
-    updated = await prisma.job.update({
-      where: { id: payload.jobId, orgId },
-      data,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    const legacyClientBillField = message.includes("Unknown argument `clientBill`");
-    const legacyExternalBillField = message.includes("Unknown argument `externalTechBill`");
-    if (
-      message.includes("Unknown argument `timelineMinMinutes`") ||
-      message.includes("Unknown argument `timelineMaxMinutes`") ||
-      message.includes("Unknown argument `timelineConfidence`") ||
-      message.includes("Unknown argument `timelineNote`") ||
-      legacyClientBillField ||
-      legacyExternalBillField ||
-      message.includes("Unknown argument `recommendationOption`") ||
-      message.includes("Unknown argument `communicationStatus`") ||
-      message.includes("Unknown argument `clientConversationNote`") ||
-      message.includes("Unknown argument `lastClientContactAt`")
-      || message.includes("Unknown argument `vatApplicable`")
-      || message.includes("Unknown argument `statusNote`")
-      || message.includes("Unknown argument `workflowReason`")
-      || message.includes("Unknown argument `clientPaid`")
-      || message.includes("Unknown argument `clientPaymentRef`")
-    ) {
-      const fallbackData = { ...data } as Record<string, unknown>;
-      delete fallbackData.timelineMinMinutes;
-      delete fallbackData.timelineMaxMinutes;
-      delete fallbackData.timelineConfidence;
-      delete fallbackData.timelineNote;
-
-      if (legacyClientBillField && "clientBill" in fallbackData) {
-        fallbackData.finalCost = fallbackData.clientBill;
-        delete fallbackData.clientBill;
-      }
-      if (legacyExternalBillField && "externalTechBill" in fallbackData) {
-        fallbackData.costEstimate = fallbackData.externalTechBill;
-        delete fallbackData.externalTechBill;
-      }
-      delete fallbackData.recommendationOption;
-      delete fallbackData.communicationStatus;
-      delete fallbackData.clientConversationNote;
-      delete fallbackData.lastClientContactAt;
-      delete fallbackData.vatApplicable;
-      delete fallbackData.statusNote;
-      delete fallbackData.workflowReason;
-      delete fallbackData.deliveredAt;
-      delete fallbackData.deliveryMethod;
-      delete fallbackData.deliveredTo;
-      delete fallbackData.clientPaid;
-      delete fallbackData.clientPaidAt;
-      delete fallbackData.clientPaidById;
-      delete fallbackData.clientPaymentRef;
-
-      updated = await (prisma.job as unknown as {
-        update: (args: { where: { id: string; orgId: string }; data: Record<string, unknown> }) => Promise<{
-          id: string;
-        }>;
-      }).update({
-        // Keep org scoping on the fallback path too — dropping it would allow a
-        // cross-tenant write on a drifted DB.
-        where: { id: payload.jobId, orgId },
-        data: fallbackData,
-      });
-    } else {
-      throw error;
-    }
-  }
+  const updated = await prisma.job.update({
+    where: { id: payload.jobId, orgId },
+    data,
+  });
 
   await prisma.auditLog.create({
     data: {

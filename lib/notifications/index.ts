@@ -7,6 +7,15 @@ import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
 
+/**
+ * Staff who receive operational alerts (status changes, approvals, payments,
+ * new jobs, payouts, stock). This used to be written twice, differently:
+ * status alerts went to ADMIN + OPS while payment, new-job, payout and stock
+ * alerts went to ADMIN + MANAGER, so OPS users never saw a payment come in.
+ * Each user's notification preferences still decide what they actually get.
+ */
+const ALERT_STAFF_ROLES = ["ADMIN", "MANAGER", "OPS"] as const;
+
 interface CreateNotificationParams {
   orgId: string;
   type: NotificationType;
@@ -207,7 +216,7 @@ export async function notifyStatusChange(
     await cancelReadyForPickupNudges(jobId, "BOTH");
   }
 
-  const prefs = await getUserPreferencesForRoles(orgId, ["ADMIN", "OPS"]);
+  const prefs = await getUserPreferencesForRoles(orgId, [...ALERT_STAFF_ROLES]);
   const targetRoles = prefs.filter((p) => p.notifyStatusChange).map((p) => p.userId);
   const title = "Status Changed";
   const message = `Job ${jobNumber} (${clientName}) status changed from ${oldStatus.replaceAll("_", " ")} to ${newStatus.replaceAll("_", " ")}`;
@@ -821,7 +830,7 @@ export async function notifyApprovalNeeded(
   clientName: string,
   costEstimate: number
 ) {
-  const prefs = await getUserPreferencesForRoles(orgId, ["ADMIN", "OPS"]);
+  const prefs = await getUserPreferencesForRoles(orgId, [...ALERT_STAFF_ROLES]);
   const targetRoles = prefs.filter((p) => p.notifyApprovalNeeded).map((p) => p.userId);
   const title = "Approval Needed";
   const message = `Job ${jobNumber} (${clientName}) requires approval. Estimated cost: ${formatMoney(costEstimate)}`;
@@ -860,7 +869,7 @@ export async function notifyApprovalNeeded(
 
 async function getUserPreferencesForRoles(
   orgId: string,
-  roles: Array<"ADMIN" | "OPS" | "TECHNICIAN_INTERNAL" | "TECHNICIAN_EXTERNAL" | "FRONT_DESK">,
+  roles: Array<"ADMIN" | "MANAGER" | "OPS" | "TECHNICIAN_INTERNAL" | "TECHNICIAN_EXTERNAL" | "FRONT_DESK">,
 ) {
   const users = await prisma.user.findMany({
     where: { orgId, role: { in: roles }, isActive: true },
@@ -932,7 +941,7 @@ export async function notifyEstimateSubmitted(
   deviceInfo: string,
   estimatedCost: number
 ) {
-  const prefs = await getUserPreferencesForRoles(orgId, ["ADMIN", "OPS"]);
+  const prefs = await getUserPreferencesForRoles(orgId, [...ALERT_STAFF_ROLES]);
   const targets = prefs.filter((p) => p.notifyEstimateSubmitted).map((p) => p.userId);
   const title = "Estimate Submitted";
   const message = `External tech submitted estimate for job ${jobNumber} (${deviceInfo}) - ${formatMoney(estimatedCost)}`;
@@ -959,7 +968,7 @@ export async function notifyTimelineUpdate(
   deviceInfo: string,
   newTimeline: string
 ) {
-  const prefs = await getUserPreferencesForRoles(orgId, ["ADMIN", "OPS"]);
+  const prefs = await getUserPreferencesForRoles(orgId, [...ALERT_STAFF_ROLES]);
   const targets = prefs.filter((p) => p.notifyTimelineUpdated).map((p) => p.userId);
   const title = "Timeline Updated";
   const message = `Job ${jobNumber} (${deviceInfo}) timeline updated: ${newTimeline}`;
@@ -986,7 +995,7 @@ export async function notifyDelayNote(
   deviceInfo: string,
   note: string
 ) {
-  const prefs = await getUserPreferencesForRoles(orgId, ["ADMIN", "OPS"]);
+  const prefs = await getUserPreferencesForRoles(orgId, [...ALERT_STAFF_ROLES]);
   const targets = prefs.filter((p) => p.notifyDelayNote).map((p) => p.userId);
   const title = "Delay Note Added";
   const message = `Job ${jobNumber} (${deviceInfo}) delay: ${note}`;
@@ -1046,9 +1055,9 @@ export async function notifyStockAlert({
   });
   if (lastAlert?.type === alertType) return;
 
-  // Find ADMIN/MANAGER users whose preferences allow stock alerts
+  // Alert staff whose preferences allow stock alerts
   const users = await prisma.user.findMany({
-    where: { orgId, role: { in: ["ADMIN", "MANAGER"] }, isActive: true },
+    where: { orgId, role: { in: [...ALERT_STAFF_ROLES] }, isActive: true },
     select: {
       id: true,
       notificationPreferences: { select: { notifyStockAlert: true } },
@@ -1097,7 +1106,7 @@ async function notifyAdmins({
   prefField: string;
 }) {
   const users = await prisma.user.findMany({
-    where: { orgId, role: { in: ["ADMIN", "MANAGER"] }, isActive: true },
+    where: { orgId, role: { in: [...ALERT_STAFF_ROLES] }, isActive: true },
     select: { id: true, notificationPreferences: true },
   });
   const eligible = users.filter((u) => {

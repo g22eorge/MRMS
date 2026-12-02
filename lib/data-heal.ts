@@ -11,23 +11,11 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
   const dryRun = options.dryRun === true;
   const limit = options.limit ?? 250;
 
-  // 1) Normalize legacy statuses (external workflow reduction)
-  // - assignment -> REFERRED
-  // - external-progress -> IN_REPAIR
-  if (!dryRun) {
-    try {
-      await prisma.job.updateMany({
-        where: { status: { in: ["PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL"] } },
-        data: { status: "REFERRED" },
-      });
-      await prisma.job.updateMany({
-        where: { status: { in: ["IN_EXTERNAL_REPAIR", "WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL"] } },
-        data: { status: "IN_REPAIR" },
-      });
-    } catch {
-      // If the DB is behind schema (no REFERRED yet), skip silently.
-    }
-  }
+  // Job statuses are not normalised here. This used to fold the external and
+  // waiting-for-parts statuses into IN_REPAIR / REFERRED every night, a leftover
+  // from when those statuses were retired. They are live choices again (see the
+  // transition table in app/(app)/jobs/[id]/actions.ts), so the nightly run was
+  // silently undoing staff status changes with no history row or notification.
 
   const jobsWithoutAudit = await prisma.job.findMany({
     where: { auditLogs: { none: {} } },

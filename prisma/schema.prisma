@@ -2595,25 +2595,6 @@ model CashierShift {
   @@index([cashierId, openedAt])
 }
 
-model Conversation {
-  id              String    @id @default(cuid())
-  orgId           String
-  channel         String
-  clientId        String?
-  jobId           String?
-  repairRequestId String?
-  assignedToId    String?
-  status          String    @default("OPEN")
-  subject         String?
-  lastMessageAt   DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@index([orgId, status, lastMessageAt])
-  @@index([clientId])
-  @@index([jobId])
-}
-
 // ── COMPLAINTS (ISO 10002:2018) ───────────────────────────────────────────────
 
 enum ComplaintStatus {

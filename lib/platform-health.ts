@@ -29,7 +29,6 @@ export async function getPlatformHealthSummary() {
       platformTableExists("SystemAuditEvent"),
       platformTableExists("OrgFeatureEntitlement"),
       platformTableExists("OrgUsageSnapshot"),
-      platformTableExists("Conversation"),
       platformTableExists("InvoiceLine"),
     ]),
   ]);
@@ -70,7 +69,6 @@ export async function getPlatformHealthChecks() {
       systemAuditEvent: await platformTableExists("SystemAuditEvent"),
       orgFeatureEntitlement: await platformTableExists("OrgFeatureEntitlement"),
       orgUsageSnapshot: await platformTableExists("OrgUsageSnapshot"),
-      conversation: await platformTableExists("Conversation"),
       invoiceLine: await platformTableExists("InvoiceLine"),
     };
     return { ok: Object.values(detail).every(Boolean), detail };

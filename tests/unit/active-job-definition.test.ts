@@ -23,11 +23,17 @@ import { ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, JOB_STATUSES } 
  */
 
 describe("the canonical list is the whole of open work", () => {
-  it("holds the seven statuses a job passes through before it is finished", () => {
-    expect([...ACTIVE_JOB_STATUSES]).toEqual([
-      "RECEIVED", "DIAGNOSING", "REFERRED", "IN_EXTERNAL_REPAIR",
-      "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP",
-    ]);
+  it("is every stored status except the three finished ones", () => {
+    const finished = ["DELIVERED", "COMPLETED", "CLOSED"];
+    expect([...ACTIVE_JOB_STATUSES].sort()).toEqual(
+      JOB_STATUSES.filter((s) => !finished.includes(s)).sort(),
+    );
+  });
+
+  it("includes waiting for parts and the external stages, which Data Heal used to fold away", () => {
+    for (const s of ["WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL", "PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL"]) {
+      expect(ACTIVE_JOB_STATUSES as readonly string[]).toContain(s);
+    }
   });
 
   it("includes external repair, which is what the portal was dropping", () => {

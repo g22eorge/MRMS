@@ -40,15 +40,21 @@ export const UI_JOB_STATUSES = [
  * stalled, the definition had.
  *
  * Deliberately excludes DELIVERED, COMPLETED and CLOSED: those are finished,
- * whatever remains to be invoiced. The legacy external-assignment states are
- * excluded too, since normalizeJobStatus folds them into IN_EXTERNAL_REPAIR
- * before anything counts them.
+ * whatever remains to be invoiced. Every other status is open work, the
+ * external and waiting-for-parts ones included: they are live choices in the
+ * job status table. They used to be left out because a nightly Data Heal step
+ * folded them into IN_REPAIR / REFERRED; with that step gone, leaving them out
+ * would drop those jobs from every dashboard count and from the client portal.
  */
 export const ACTIVE_JOB_STATUSES = [
   "RECEIVED",
   "DIAGNOSING",
   "REFERRED",
+  "PENDING_EXTERNAL_ASSIGNMENT",
+  "ASSIGNED_ONE_TIME_EXTERNAL",
   "IN_EXTERNAL_REPAIR",
+  "RETURNED_FROM_EXTERNAL",
+  "WAITING_FOR_PARTS",
   "AWAITING_APPROVAL",
   "IN_REPAIR",
   "READY_FOR_PICKUP",
