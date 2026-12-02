@@ -82,7 +82,7 @@ export default async function RecurringExpensesPage({
 
     if (!description) fail("Give the schedule a description (e.g. Shop rent).");
     if (!Number.isFinite(amount) || amount <= 0) fail("Enter an amount greater than zero.");
-    if (!isRecurringFrequency(freqRaw)) fail("Pick a valid frequency.");
+    const frequency = isRecurringFrequency(freqRaw) ? freqRaw : fail("Pick a valid frequency.");
     const nextDueAt = startRaw ? new Date(`${startRaw}T12:00:00.000Z`) : new Date();
     if (Number.isNaN(nextDueAt.getTime())) fail("Enter a valid start date.");
     if (supplierId) {
@@ -98,7 +98,7 @@ export default async function RecurringExpensesPage({
         amount,
         currency: org.baseCurrency ?? "UGX",
         supplierId,
-        frequency: freqRaw,
+        frequency,
         nextDueAt,
         autoIssue,
         notes,

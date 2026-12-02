@@ -1,5 +1,6 @@
 "use server";
 
+import { AnnouncementLevel } from "@prisma/client";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -8,7 +9,7 @@ import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { ANNOUNCEMENTS_TAG } from "@/lib/announcements";
 
-const LEVELS = ["INFO", "WARNING", "CRITICAL"];
+const LEVELS = Object.values(AnnouncementLevel);
 
 export async function createAnnouncementAction(formData: FormData) {
   const admin = await requirePlatformAdmin();
@@ -16,7 +17,7 @@ export async function createAnnouncementAction(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const body = String(formData.get("body") ?? "").trim();
   const levelRaw = String(formData.get("level") ?? "INFO").trim().toUpperCase();
-  const level = LEVELS.includes(levelRaw) ? levelRaw : "INFO";
+  const level = LEVELS.find((l) => l === levelRaw) ?? AnnouncementLevel.INFO;
   const startsAtRaw = String(formData.get("startsAt") ?? "").trim();
   const endsAtRaw = String(formData.get("endsAt") ?? "").trim();
   if (!title || !body) {

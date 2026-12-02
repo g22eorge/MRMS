@@ -826,7 +826,7 @@ model Payment {
 
   amount     Decimal @db.Decimal(18, 2)
   method     PaymentMethod @default(CASH)
-  kind       String        @default("PAYMENT")
+  kind       PaymentKind   @default(PAYMENT)
   reference  String?
   receivedAt DateTime      @default(now())
 
@@ -841,6 +841,17 @@ model Payment {
   @@index([orgId, kind, receivedAt])
   @@index([invoiceId])
   @@index([saleId])
+}
+
+/// How a payment was recorded. REFUND rows hold a positive amount and are
+/// negated when read; every other kind is money coming in.
+enum PaymentKind {
+  PAYMENT
+  DEPOSIT
+  PARTIAL
+  BALANCE
+  REFUND
+  ADJUSTMENT
 }
 
 model TechnicianPayout {
@@ -1182,7 +1193,7 @@ model PartStockTransaction {
   orgId       String 
   locationId  String?
   unitCost    Decimal? @db.Decimal(18, 2) // cost per unit at the time of the movement
-  sourceType  String? // GRN | PO | ADJUSTMENT | TRANSFER | SALE | REPAIR | CREDIT_NOTE
+  sourceType  StockSourceType?
   sourceId    String? // id of the causing document
   jobId       String?
   job         Job?                 @relation(fields: [jobId], references: [id], onDelete: SetNull)
@@ -1196,6 +1207,14 @@ model PartStockTransaction {
   @@index([orgId, createdAt])
   @@index([jobId])
   @@index([saleId])
+}
+
+/// What a stock movement came from; sourceId points at that record.
+enum StockSourceType {
+  GRN
+  ADJUSTMENT
+  TRANSFER
+  STOCK_COUNT
 }
 
 model OneTimeExternalTechAssignment {
@@ -1235,7 +1254,7 @@ model Photo {
   // see as "CLIENT". orgId scopes the serving/ownership checks; storageKey lets
   // us delete the blob when the row is removed.
   orgId        String 
-  visibility   String   @default("INTERNAL")
+  visibility   ContentVisibility @default(INTERNAL)
   storageKey   String?
   mimeType     String?
   uploadedById String?
@@ -1244,6 +1263,12 @@ model Photo {
   @@index([jobId, uploadedAt])
   @@index([jobId, visibility])
   @@index([orgId])
+}
+
+/// Whether the client sees a photo or assessment in the portal and PDFs.
+enum ContentVisibility {
+  INTERNAL
+  CLIENT
 }
 
 model AuditLog {
@@ -2220,7 +2245,7 @@ model DiagnosisReport {
   orgId           String
   jobId           String
   authorId        String?
-  visibility      String   @default("INTERNAL")
+  visibility      ContentVisibility @default(INTERNAL)
   summary         String
   findings        String?
   recommendedWork String?
@@ -2247,7 +2272,7 @@ model WarrantyClaim {
   originalJob   Job          @relation("WarrantyClaimOriginalJob", fields: [originalJobId], references: [id], onDelete: Cascade)
   warrantyJobId String?
   warrantyJob   Job?         @relation("WarrantyClaimWarrantyJob", fields: [warrantyJobId], references: [id], onDelete: SetNull)
-  status        String       @default("OPEN")
+  status        WarrantyClaimStatus @default(OPEN)
   reason        String
   resolution    String?
   openedAt      DateTime     @default(now())
@@ -2256,6 +2281,12 @@ model WarrantyClaim {
   @@index([orgId, status, openedAt])
   @@index([originalJobId])
   @@index([warrantyJobId])
+}
+
+enum WarrantyClaimStatus {
+  OPEN
+  RESOLVED
+  REJECTED
 }
 
 model StockLocation {
@@ -2372,7 +2403,7 @@ model InvoiceLine {
   org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   invoiceId      String
   invoice        Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  sourceType     String?
+  sourceType     InvoiceLineSource?
   sourceId       String?
   description    String
   quantity       Decimal @db.Decimal(18, 3)    @default(1)
@@ -2389,6 +2420,15 @@ model InvoiceLine {
 
   @@index([orgId, invoiceId])
   @@index([sourceType, sourceId])
+}
+
+/// What an invoice line was built from; sourceId points at that record.
+/// The values are stored exactly as the code has always written them.
+enum InvoiceLineSource {
+  Part
+  Custom
+  QuotationItem
+  Quotation
 }
 
 model TaxRate {
@@ -2454,7 +2494,7 @@ model RecurringInvoice {
   client             Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
   subject            String
   invoiceType        InvoiceType  @default(SERVICE)
-  frequency          String // WEEKLY | MONTHLY | QUARTERLY | ANNUAL
+  frequency          RecurringFrequency
   nextDueAt          DateTime
   lastIssuedAt       DateTime?
   currency           String       @default("UGX")
@@ -2503,7 +2543,7 @@ model RecurringExpense {
   currency    String          @default("UGX")
   supplierId  String?
   supplier    Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  frequency   String // WEEKLY | MONTHLY | MONTH_END | QUARTERLY | ANNUAL
+  frequency   RecurringFrequency
   nextDueAt   DateTime
   lastIssuedAt DateTime?
   isActive     Boolean         @default(true)
@@ -2516,6 +2556,16 @@ model RecurringExpense {
 
   @@index([orgId, isActive, nextDueAt])
   @@index([supplierId])
+}
+
+/// Shared by recurring invoices and recurring expenses. Recurring invoices
+/// do not offer MONTH_END.
+enum RecurringFrequency {
+  WEEKLY
+  MONTHLY
+  MONTH_END
+  QUARTERLY
+  ANNUAL
 }
 
 // Part-payments against an expense. Same shape as SupplierPayment: each row
@@ -2815,12 +2865,23 @@ model LeadActivity {
   lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   userId    String
   user      User     @relation("LeadActivityBy", fields: [userId], references: [id], onDelete: Cascade)
-  type      String
+  type      LeadActivityType
   note      String
   createdAt DateTime @default(now())
 
   @@index([leadId, createdAt])
   @@index([userId, createdAt])
+}
+
+/// NOTE, CALL, EMAIL and MEETING are logged by staff on the lead page;
+/// STATUS_CHANGE and CONVERSION are written by the sales actions.
+enum LeadActivityType {
+  NOTE
+  CALL
+  EMAIL
+  MEETING
+  STATUS_CHANGE
+  CONVERSION
 }
 
 enum QuotationStatus {
@@ -3263,7 +3324,7 @@ model SystemAnnouncement {
   id          String    @id @default(cuid())
   title       String
   body        String
-  level       String    @default("INFO") // INFO | WARNING | CRITICAL
+  level       AnnouncementLevel @default(INFO)
   isActive    Boolean   @default(true)
   startsAt    DateTime?
   endsAt      DateTime?
@@ -3272,6 +3333,12 @@ model SystemAnnouncement {
   updatedAt   DateTime  @updatedAt
 
   @@index([isActive, startsAt, endsAt])
+}
+
+enum AnnouncementLevel {
+  INFO
+  WARNING
+  CRITICAL
 }
 
 // ── Corporate Client Portal (Phase 4) ───────────────────────────────────────
@@ -3361,7 +3428,7 @@ model RepairMessage {
   orgId      String
   jobId      String
   clientId   String?
-  authorType String // STAFF | CUSTOMER
+  authorType RepairMessageAuthor
   authorId   String? // staff userId or portalUserId
   authorName String
   body       String
@@ -3369,6 +3436,11 @@ model RepairMessage {
 
   @@index([jobId, createdAt])
   @@index([orgId, jobId])
+}
+
+enum RepairMessageAuthor {
+  STAFF
+  CUSTOMER
 }
 
 /// Per-org control of automatic payment reminders.

@@ -1,7 +1,9 @@
+import { PaymentKind, type Prisma } from "@prisma/client";
+
 /**
  * Which Payment rows count as money coming in.
  *
- * Payment.kind is free text with a "PAYMENT" default, and a deposit, a partial
+ * Payment.kind is the PaymentKind enum with a PAYMENT default, and a deposit, a partial
  * or a closing balance is recorded under its own kind — DEPOSIT, PARTIAL,
  * BALANCE, ADJUSTMENT — while a refund is stored as REFUND with a positive
  * amount and negated at read time.
@@ -15,7 +17,7 @@
  * The rule is not "kind is PAYMENT", it is "kind is not REFUND", and writing it
  * that way means a kind invented later is counted rather than silently dropped.
  */
-export const INCOMING_PAYMENT: { kind: { not: string } } = { kind: { not: "REFUND" } };
+export const INCOMING_PAYMENT = { kind: { not: PaymentKind.REFUND } } satisfies Prisma.PaymentWhereInput;
 
 /** The mirror of the above: money paid back out. */
-export const OUTGOING_PAYMENT: { kind: string } = { kind: "REFUND" };
+export const OUTGOING_PAYMENT = { kind: PaymentKind.REFUND } satisfies Prisma.PaymentWhereInput;

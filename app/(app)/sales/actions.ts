@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { LeadSource, LeadStatus, QuotationStatus } from "@prisma/client";
+import { LeadActivityType, LeadSource, LeadStatus, QuotationStatus } from "@prisma/client";
 
 import { computeLinesVat } from "@/lib/commercial/vat";
 import { normalizeCurrency, roundMoney } from "@/lib/currency";
@@ -255,10 +255,20 @@ export async function advanceLeadStageAction(formData: FormData) {
   await updateLeadStatus(leadId, newStatus, undefined, reason);
 }
 
+/** The kinds staff log by hand. STATUS_CHANGE and CONVERSION are written by the actions above. */
+const LOGGABLE_ACTIVITY_TYPES: readonly LeadActivityType[] = [
+  LeadActivityType.NOTE,
+  LeadActivityType.CALL,
+  LeadActivityType.EMAIL,
+  LeadActivityType.MEETING,
+];
+
 export async function addLeadActivity(
   leadId: string,
   activity: { type: string; note: string },
 ) {
+  const type = LOGGABLE_ACTIVITY_TYPES.find((t) => t === activity.type);
+  if (!type) throw new Error("Pick a valid activity type");
   const { user, orgId, org } = await requireOrgSession();
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createLeads(user)) {
@@ -279,7 +289,7 @@ export async function addLeadActivity(
     data: {
       leadId,
       userId: user.id,
-      type: activity.type,
+      type,
       note: sanitizeText(activity.note),
     },
   });
