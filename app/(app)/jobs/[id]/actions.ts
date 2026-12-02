@@ -36,7 +36,8 @@ import { issueJobInvoice, issueJobInvoiceForDocument } from "@/lib/commercial/jo
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
-import { postRefund, postTechnicianPayout } from "@/lib/accounting/post";
+import { postRefund } from "@/lib/accounting/post";
+import { recordTechnicianPayout } from "@/lib/commercial/technician-payouts";
 import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
@@ -78,7 +79,6 @@ const updateSchema = z.object({
     z.coerce.number().optional(),
   ),
   vatApplicable: z.enum(["true", "false"]).optional(),
-  externalPaid: z.enum(["true", "false"]).optional(),
   externalPaymentRef: z.string().optional(),
   clientPaid: z.enum(["true", "false"]).optional(),
   clientPaymentRef: z.string().optional(),
@@ -299,7 +299,6 @@ export async function updateJobAction(formData: FormData) {
     clientPaid: true,
     vatApplicable: true,
     externalTechFee: true,
-    externalPaid: true,
     externalPaymentRef: true,
     // workflow + comms
     communicationStatus: true,
@@ -402,7 +401,6 @@ export async function updateJobAction(formData: FormData) {
 
   const payoutChangeRequested =
     payload.externalTechFee !== undefined ||
-    payload.externalPaid !== undefined ||
     payload.externalPaymentRef !== undefined;
   const canManagePayouts = user.role === "ADMIN" || can.reviewExternalBills(permissionUser);
 
@@ -527,15 +525,8 @@ export async function updateJobAction(formData: FormData) {
         data.externalPaymentRef = sanitizeOptionalText(payload.externalPaymentRef) || null;
       }
 
-      if (payload.externalPaid !== undefined) {
-        const isPaid = payload.externalPaid === "true";
-        data.externalPaid = isPaid;
-        data.externalPaidAt = isPaid ? new Date() : null;
-        data.externalPaidById = isPaid ? session.user.id : null;
-        if (!isPaid) {
-          data.externalPaymentRef = null;
-        }
-      }
+      // externalPaid is not set here: a technician is paid by recording a
+      // payout (lib/commercial/technician-payouts.ts, ADR-006).
     }
     if (clientPaymentChangeRequested && can.approveInvoices(permissionUser)) {
       if (payload.clientPaid !== undefined) {
@@ -1062,40 +1053,18 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
       if (dupPayout) {
         return;
       }
-      const payout = await tx.technicianPayout.create({
-        data: {
-          orgId,
-          jobId: job.id,
-          amount: payload.amount,
-          method: safeMethod,
-          reference: sanitizeOptionalText(payload.reference) || null,
-          note: sanitizeOptionalText(payload.note) || null,
-          recordedById: session.user.id,
-        },
-        select: { id: true },
-      });
-
-      // Cash-basis ledger: cash physically leaves the till, so debit the expense
-      // and credit Cash (idempotent on the payout id).
-      await postTechnicianPayout(tx, {
+      // The payout, its ledger posting and the paid flag (ADR-006).
+      const recorded = await recordTechnicianPayout(tx, {
         orgId,
-        userId: session.user.id,
+        jobId: job.id,
         amount: payload.amount,
         method: safeMethod,
-        reference: `techpay:${payout.id}`,
-        description: `Technician payout · ${job.jobNumber}`,
+        actorUserId: session.user.id,
+        reference: sanitizeOptionalText(payload.reference) || null,
+        note: sanitizeOptionalText(payload.note) || null,
       });
-
-      const paidTotal = alreadyPaid + payload.amount;
-      const isSettled = technicianCost > 0 && paidTotal >= technicianCost;
-      await tx.job.updateMany({
-        where: { id: job.id, orgId },
-        data: {
-          externalPaid: isSettled,
-          externalPaidAt: isSettled ? new Date() : null,
-          externalPaidById: isSettled ? session.user.id : null,
-        },
-      });
+      if (!recorded.ok) throw new Error(recorded.error);
+      const paidTotal = recorded.paidTotal;
       await tx.auditLog.create({
         data: {
           orgId,

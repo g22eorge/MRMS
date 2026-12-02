@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { revalidatePath } from "next/cache";
 
-import { postTechnicianPayout, postSupplierPayment } from "@/lib/accounting/post";
+import { postSupplierPayment } from "@/lib/accounting/post";
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoney, getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { can } from "@/lib/permissions";
@@ -17,6 +17,7 @@ import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { findRecentDuplicate } from "@/lib/dedup";
+import { payRemainingTechnicianCost } from "@/lib/commercial/technician-payouts";
 import { flash, flashError } from "@/lib/flash";
 
 // ── Mark external tech payout as paid ───────────────────────────────────────
@@ -34,66 +35,34 @@ export async function markExternalTechPaid(formData: FormData) {
   const jobId = String(formData.get("jobId") ?? "").trim();
   if (!jobId) return;
 
-  const job = await prisma.job.findFirst({
-    where: { id: jobId, orgId },
-    select: { id: true, externalTechFee: true, externalTechBill: true },
-  });
-  if (!job) return;
-
-  const payoutDue = resolveTechCost(job.externalTechFee, job.externalTechBill);
-  const existingPayouts = await prisma.technicianPayout
-    .findMany({ where: { orgId, jobId: job.id }, select: { amount: true } })
-    .catch(() => []);
-  const alreadyPaid = existingPayouts.reduce((sum, payout) => sum + payout.amount, 0);
-  const remaining = Math.max(0, payoutDue - alreadyPaid);
-
-  // Ledger post inside the txn depends on the C5 accounting tables.
-  await prisma.$transaction(async (tx) => {
-    if (remaining > 0) {
-      const payout = await tx.technicianPayout.create({
+  // Pays what is left of the technician cost and marks the technician paid
+  // (lib/commercial/technician-payouts.ts, ADR-006). With no cost set there is
+  // nothing to prove payment against, so it refuses rather than set the flag.
+  const result = await prisma.$transaction(async (tx) => {
+    const paid = await payRemainingTechnicianCost(tx, {
+      orgId,
+      jobId,
+      method: "CASH",
+      actorUserId: user.id,
+      note: "Marked paid from finance payout follow-up",
+      description: "Technician payout (finance follow-up)",
+    });
+    if (paid.ok) {
+      await tx.auditLog.create({
         data: {
           orgId,
-          jobId: job.id,
-          amount: remaining,
-          method: "CASH",
-          note: "Marked paid from finance payout follow-up",
-          recordedById: user.id,
-        },
-        select: { id: true },
-      }).catch(() => null);
-
-      // Cash-basis ledger: debit the expense, credit Cash (idempotent on payout id).
-      if (payout) {
-        await postTechnicianPayout(tx, {
-          orgId,
+          jobId,
           userId: user.id,
-          amount: remaining,
-          method: "CASH",
-          reference: `techpay:${payout.id}`,
-          description: "Technician payout (finance follow-up)",
-        });
-      }
+          action: "EXTERNAL_TECH_PAYOUT_MARKED",
+          detail: JSON.stringify({ markedAt: new Date().toISOString(), amount: paid.amount }),
+        },
+      });
     }
-
-    await tx.job.updateMany({
-      where: { id: jobId, orgId },
-      data: {
-        externalPaid: true,
-        externalPaidAt: new Date(),
-        externalPaidById: user.id,
-      },
-    });
-
-    await tx.auditLog.create({
-      data: {
-        orgId,
-        jobId,
-        userId: user.id,
-        action: "EXTERNAL_TECH_PAYOUT_MARKED",
-        detail: JSON.stringify({ markedAt: new Date().toISOString(), amount: remaining, payoutDue, alreadyPaid }),
-      },
-    }).catch(() => {});
+    return paid;
   });
+  if (!result.ok) {
+    redirect(flashError("/payout-followups", result.error));
+  }
 
   revalidatePath("/payout-followups");
   revalidatePath("/payables");
@@ -433,23 +402,17 @@ export async function payBucketAction(formData: FormData) {
         if (!job) throw new Error("Job gone.");
         const due = resolveTechCost(job.externalTechFee, job.externalTechBill);
         const paid = (await getTechnicianPayoutTotalsByJobIds([job.id], orgId)).get(job.id)?.paidAmount ?? 0;
-        const remaining = Math.max(0, due - paid);
-        if (!(remaining > 0)) continue;
+        if (!(due - paid > 0)) continue;
         await prisma.$transaction(async (tx) => {
-          const { postTechnicianPayout } = await import("@/lib/accounting/post");
-          const payout = await tx.technicianPayout.create({
-            data: { orgId, jobId: job.id, amount: remaining, method: "CASH", note: "Bulk pay from Payables", recordedById: user.id },
-            select: { id: true },
-          });
-          await postTechnicianPayout(tx, {
-            orgId, userId: user.id, amount: remaining, method: "CASH",
-            reference: `techpay:${payout.id}`,
+          const result = await payRemainingTechnicianCost(tx, {
+            orgId,
+            jobId: job.id,
+            method: "CASH",
+            actorUserId: user.id,
+            note: "Bulk pay from Payables",
             description: `Technician payout ${job.jobNumber} (bulk)`,
           });
-          await tx.job.updateMany({
-            where: { id: job.id, orgId },
-            data: { externalPaid: true, externalPaidAt: new Date(), externalPaidById: user.id },
-          });
+          if (!result.ok) throw new Error(result.error);
         });
       }
       cleared += 1;

@@ -52,17 +52,25 @@ answers.
    TechnicianPayout, then drop the columns with a checked migration.
 
 ## Decision
-Questions 1 to 3 and the overall option: OPEN. Recommendation: option 2,
-reached through option 1 (single writer first, columns dropped once nothing
-reads them).
+Decided by the owner 2026-12-02.
 
-Question 4, decided by the owner 2026-12-02: **sending a job invoice issues
-it.** Downloading already did. Sending by WhatsApp or email now creates the
-Invoice record first, so a sent invoice is always in receivables and on the
-client's statement. The PDF renderer never writes; `issueJobInvoice` in
-`lib/commercial/job-invoice.ts` is the one place a job's Invoice is created
-or updated (issue #12). The 23 jobs already carrying a number with no
-Invoice record are left untouched and belong to issue #11.
+1. **A repair job's quotation is a job-level document, the repair quote.**
+   `Job.quotationNumber` and `Job.quotedAt` are its rightful home, not copies
+   of a Quotation. `Quotation` stays the sales and standalone quote. The two
+   are named apart in `GLOSSARY.md`. Nothing to migrate.
+2. **"Client paid" follows the job's Invoice.** A job is paid when its Invoice
+   is paid (or it has nothing to charge, which issues a PAID zero invoice).
+   No manual flag: `Job.clientPaid` is written only by the payment sync.
+3. **A technician is paid only by recording a payout.** The TechnicianPayout
+   records are the proof; `Job.externalPaid` is written only when payouts are
+   recorded, and only true once they cover the technician cost. The 32 jobs
+   already flagged paid with no payout record keep their flag as history: no
+   payout rows or ledger postings are created for them.
+4. **Sending a job invoice issues it** (issue #12, done in `86d32cf5`).
+   `issueJobInvoice` is the one place a job's Invoice is created or updated.
+
+Overall: option 1 now (one writer per cached column), option 2 (derive on
+read, drop the columns) later, once nothing reads them.
 
 ## Consequences
 - Tracked in the GitHub issues for job billing facts and for moving invoice
@@ -74,4 +82,4 @@ Invoice record are left untouched and belong to issue #11.
 2026-12-02
 
 ## Status
-PROPOSED. Question 4 accepted by owner 2026-12-02; questions 1 to 3 open.
+ACCEPTED by owner 2026-12-02.
