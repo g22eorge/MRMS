@@ -39,18 +39,27 @@ definition applies.
    and `RETURNED_FROM_EXTERNAL`.
 
 ## Decision
-OPEN. Awaiting owner decision. Whichever option wins, a status change made by
-maintenance code must write `JobStatusHistory` and must not run cross-org
-without saying so.
+Option 1: all five statuses are live. A status change made by maintenance code
+must write `JobStatusHistory` and must not run cross-org without saying so.
 
 ## Consequences
-- Tracked in the GitHub issues for the data-heal remap and for the job
-  lifecycle module.
-- The chosen set becomes the single list the lifecycle module owns; the
-  hard-coded lists in about 40 files then read from it.
+- Done in `49ae244a`: data-heal no longer remaps statuses, and
+  `ACTIVE_JOB_STATUSES` counts every status except DELIVERED, COMPLETED and
+  CLOSED, so these jobs stay on dashboards and the client portal.
+  `tests/unit/data-heal-statuses.test.ts` guards the first,
+  `tests/unit/active-job-definition.test.ts` the second.
+- `normalizeJobStatus` still folds the five into REFERRED / IN_REPAIR for
+  display. It is a display grouping only and must not be used to write a
+  status.
+- Jobs already reset by earlier nightly runs are not restored: there is no
+  record of which status each would hold now. Five are visible in the imported
+  development data (last history row WAITING_FOR_PARTS or
+  RETURNED_FROM_EXTERNAL, current status IN_REPAIR).
+- This set becomes the single list the job lifecycle module (issue #9) owns;
+  the hard-coded lists in about 40 files then read from it.
 
 ## Date
 2026-12-02
 
 ## Status
-PROPOSED (decision open).
+ACCEPTED by owner 2026-12-02.
