@@ -112,6 +112,24 @@ export default async function DataHealPage({
             <p className="mt-1 text-xs text-[var(--ink-muted)]">Run Heal Now flips these to paid and drops them from Collections.</p>
           </div>
         ) : null}
+        {(preview.noChargeJobsInvoiced ?? []).length > 0 ? (
+          <div className="border-b border-[var(--line)] px-4 py-3">
+            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-emerald-600">
+              No-charge jobs without an invoice ({preview.noChargeJobsInvoiced.length})
+            </p>
+            <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">{preview.noChargeJobsInvoiced.join(", ")}</p>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">Run Heal Now issues each a PAID zero invoice, as new no-charge jobs get. Nothing is sent to the client.</p>
+          </div>
+        ) : null}
+        {(preview.paidJobsRecorded ?? []).length > 0 ? (
+          <div className="border-b border-[var(--line)] px-4 py-3">
+            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-emerald-600">
+              Jobs marked paid by hand, with no invoice ({preview.paidJobsRecorded.length})
+            </p>
+            <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">{preview.paidJobsRecorded.join(", ")}</p>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">Run Heal Now issues each invoice and records the payment on the date it was marked paid, with its receipt and ledger entry.</p>
+          </div>
+        ) : null}
         <DataTable
           frameless
           dense

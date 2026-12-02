@@ -59,6 +59,57 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     console.error("[data-heal] document number heal failed:", error);
   }
 
+  // Old job billing records brought in line with ADR-006, as the owner
+  // decided (issue #11, slice 4). Both rules can only match jobs from before
+  // it: new no-charge jobs are issued a zero invoice when they finish, and
+  // nothing can mark a job client-paid by hand any more. Both are idempotent.
+  //
+  // 1. A finished job with nothing to charge and no invoice gets a PAID zero
+  //    invoice, so it leaves the unpaid lists.
+  // 2. A job marked client-paid by hand, with a bill and no invoice, gets its
+  //    invoice issued and the payment recorded on the date it was marked paid.
+  const { invoiceNoChargeJob, recordLegacyClientPayment } = await import("@/lib/commercial/job-invoice");
+  const noChargeJobs = await prisma.job.findMany({
+    where: { status: { in: ["COMPLETED", "CLOSED"] }, OR: [{ clientBill: null }, { clientBill: 0 }], invoice: { is: null } },
+    select: { id: true, orgId: true, jobNumber: true },
+    orderBy: { completedAt: "asc" },
+    take: limit,
+  });
+  const paidJobsWithoutInvoice = await prisma.job.findMany({
+    where: { clientPaid: true, clientBill: { gt: 0 }, invoice: { is: null } },
+    select: { id: true, orgId: true, jobNumber: true },
+    orderBy: { completedAt: "asc" },
+    take: limit,
+  });
+  const noChargeJobsInvoiced: string[] = [];
+  const paidJobsRecorded: string[] = [];
+  for (const job of noChargeJobs) {
+    if (dryRun) {
+      noChargeJobsInvoiced.push(job.jobNumber);
+      continue;
+    }
+    const done = await prisma
+      .$transaction((tx) => invoiceNoChargeJob(tx, { orgId: job.orgId, jobId: job.id, actorUserId: options.actorUserId ?? null }))
+      .catch((error) => {
+        console.error("[data-heal] zero invoice for no-charge job failed", { jobNumber: job.jobNumber, error });
+        return null;
+      });
+    if (done?.ok) noChargeJobsInvoiced.push(job.jobNumber);
+  }
+  for (const job of paidJobsWithoutInvoice) {
+    if (dryRun) {
+      paidJobsRecorded.push(job.jobNumber);
+      continue;
+    }
+    const done = await prisma
+      .$transaction((tx) => recordLegacyClientPayment(tx, { orgId: job.orgId, jobId: job.id }))
+      .catch((error) => {
+        console.error("[data-heal] recording a hand-marked paid job failed", { jobNumber: job.jobNumber, error });
+        return null;
+      });
+    if (done?.ok) paidJobsRecorded.push(job.jobNumber);
+  }
+
   const candidates = await prisma.job.findMany({
     where: {
       OR: [{ brand: "Unknown" }, { model: "Unknown" }, { deviceType: "OTHER" }],
@@ -214,6 +265,8 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
       jobsMissingAuditLogs: dryRun ? jobsWithoutAudit.length : 0,
       invoicesResynced,
       resyncedInvoiceNumbers: resyncedNumbers.slice(0, 50),
+      noChargeJobsInvoiced: noChargeJobsInvoiced.slice(0, 50),
+      paidJobsRecorded: paidJobsRecorded.slice(0, 50),
       documentNumbers,
       complaintsLinked: 0,
       complaintsAmbiguous: 0,
@@ -318,6 +371,8 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     jobsMissingAuditLogs: dryRun ? jobsWithoutAudit.length : 0,
     invoicesResynced,
     resyncedInvoiceNumbers: resyncedNumbers.slice(0, 50),
+    noChargeJobsInvoiced: noChargeJobsInvoiced.slice(0, 50),
+    paidJobsRecorded: paidJobsRecorded.slice(0, 50),
     documentNumbers,
     complaintsLinked,
     complaintsAmbiguous,

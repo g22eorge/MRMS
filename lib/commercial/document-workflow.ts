@@ -233,7 +233,7 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
   return invoice;
 }
 
-export async function createReceiptForPayment(tx: Tx, params: { orgId: string; paymentId: string; invoiceId?: string | null; saleId?: string | null; clientId?: string | null; amount: number; currency: string; issuedById?: string | null; method?: string | null }) {
+export async function createReceiptForPayment(tx: Tx, params: { orgId: string; paymentId: string; invoiceId?: string | null; saleId?: string | null; clientId?: string | null; amount: number; currency: string; issuedById?: string | null; method?: string | null; /** When the money was received, for a payment recorded after the fact. Defaults to now. */ date?: Date }) {
   const receipt = await (async () => {
     const existing = await tx.receipt.findFirst({ where: { orgId: params.orgId, paymentId: params.paymentId } });
     if (existing) return existing;
@@ -250,6 +250,7 @@ export async function createReceiptForPayment(tx: Tx, params: { orgId: string; p
           amount: params.amount,
           currency: params.currency,
           issuedById: params.issuedById ?? null,
+          ...(params.date ? { issuedAt: params.date } : {}),
         },
       });
     } catch (err) {
@@ -286,6 +287,7 @@ export async function createReceiptForPayment(tx: Tx, params: { orgId: string; p
       orgId: params.orgId,
       userId: params.issuedById,
       amount: baseAmount,
+      date: params.date,
       method,
       reference: `pay:${params.paymentId}`,
       description: `Payment received (receipt ${receipt.receiptNumber})`,

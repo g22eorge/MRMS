@@ -1,5 +1,5 @@
 import { prisma, type TxClient } from "@/lib/prisma";
-import { nextAvailableInvoiceNumber } from "@/lib/commercial/document-workflow";
+import { createReceiptForPayment, nextAvailableInvoiceNumber } from "@/lib/commercial/document-workflow";
 import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { normalizeCurrency } from "@/lib/currency";
@@ -150,4 +150,85 @@ export async function issueJobInvoiceForDocument(input: {
     return { ok: false, error: "Invoice can only be generated after repair reaches pickup/completion stage" };
   }
   return issueJobInvoice(input);
+}
+
+/**
+ * Bring an old no-charge job in line with ADR-006: a finished job with nothing
+ * to charge gets a PAID zero invoice, as new no-charge jobs now do, and the
+ * payment sync then reads it client-paid. Records a missing bill as zero.
+ * Idempotent. Run by data-heal (issue #11, slice 4).
+ */
+export async function invoiceNoChargeJob(
+  tx: TxClient,
+  input: { orgId: string; jobId: string; actorUserId?: string | null },
+): Promise<IssueJobInvoiceResult> {
+  const job = await tx.job.findFirst({ where: { id: input.jobId, orgId: input.orgId }, select: { clientBill: true } });
+  if (!job) return { ok: false, error: "Job not found" };
+  if (typeof job.clientBill === "number" && job.clientBill !== 0) return { ok: false, error: "Job has a bill" };
+  if (job.clientBill === null) {
+    await tx.job.updateMany({ where: { id: input.jobId, orgId: input.orgId }, data: { clientBill: 0 } });
+  }
+  return issueJobInvoice(input, tx);
+}
+
+/**
+ * Record properly an old job marked client-paid by hand, before ADR-006
+ * removed that flag: issue its invoice (under the number already on the job)
+ * and record the payment for the bill on the date it was marked paid, with
+ * its receipt and ledger posting on that date. The owner chose this over
+ * leaving the flag as history (issue #11, slice 4).
+ *
+ * The method was never recorded, so the payment says OTHER. The journal
+ * author is whoever marked the job paid, else whoever created the job.
+ * Idempotent: a job whose invoice already has a payment is left alone.
+ */
+export async function recordLegacyClientPayment(
+  tx: TxClient,
+  input: { orgId: string; jobId: string },
+): Promise<IssueJobInvoiceResult> {
+  const { orgId, jobId } = input;
+  const job = await tx.job.findFirst({
+    where: { id: jobId, orgId },
+    select: { clientBill: true, clientPaid: true, clientPaidAt: true, clientPaidById: true, completedAt: true, createdById: true, clientId: true, clientPaymentRef: true },
+  });
+  if (!job) return { ok: false, error: "Job not found" };
+  const bill = typeof job.clientBill === "number" ? job.clientBill : 0;
+  if (!job.clientPaid || !(bill > 0)) return { ok: false, error: "Job is not a paid job with a bill" };
+
+  const author = job.clientPaidById ?? job.createdById ?? null;
+  const issued = await issueJobInvoice({ orgId, jobId, actorUserId: author }, tx);
+  if (!issued.ok) return issued;
+  if ((await tx.payment.count({ where: { orgId, invoiceId: issued.invoiceId } })) > 0) return issued;
+
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  const currency = normalizeCurrency(org?.baseCurrency, "UGX");
+  const paidOn = job.clientPaidAt ?? job.completedAt ?? new Date();
+  const payment = await tx.payment.create({
+    data: {
+      orgId,
+      invoiceId: issued.invoiceId,
+      amount: bill,
+      currency,
+      method: "OTHER",
+      kind: "PAYMENT",
+      reference: job.clientPaymentRef ?? null,
+      note: "Recorded after the fact: this job was marked paid by hand before payments were required (issue #11).",
+      receivedAt: paidOn,
+      createdById: author,
+    },
+    select: { id: true },
+  });
+  await createReceiptForPayment(tx, {
+    orgId,
+    paymentId: payment.id,
+    invoiceId: issued.invoiceId,
+    clientId: job.clientId ?? null,
+    amount: bill,
+    currency,
+    issuedById: author,
+    method: "OTHER",
+    date: paidOn,
+  });
+  await syncInvoicePaymentState(tx, { orgId, invoiceId: issued.invoiceId, baseCurrency: currency, actorUserId: author });
+  return issued;
 }
