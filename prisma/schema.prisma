@@ -135,7 +135,6 @@ model Organization {
   // real DB FK (Cascade, matching Invoice/Payment/Sale) instead of app-only scoping.
   receipts                Receipt[]
   invoiceLines            InvoiceLine[]
-  paymentAllocations      PaymentAllocation[]
   partLocationStocks      PartLocationStock[]
 
   @@index([slug])
@@ -226,7 +225,6 @@ model User {
   partReservations          PartReservation[]        @relation("PartReservedBy")
   deliveryNotesCreated      DeliveryNote[]           @relation("DeliveryNoteCreatedBy")
   stockTransactions         PartStockTransaction[]   @relation("StockTxnBy")
-  attachmentsUploaded       InvoiceAttachment[]      @relation("InvoiceAttachmentUploadedBy")
   paymentsCreated           Payment[]                @relation("PaymentCreatedBy")
   technicianPayoutsRecorded TechnicianPayout[]       @relation("TechnicianPayoutRecordedBy")
   refundsCreated            Refund[]
@@ -801,7 +799,6 @@ model Invoice {
   deliveryNotes    DeliveryNote[]
   outboundMessages OutboundMessage[]
   creditNotes      CreditNote[]
-  attachments      InvoiceAttachment[]
   receipts         Receipt[]
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
@@ -811,24 +808,6 @@ model Invoice {
   @@index([orgId, invoiceType])
   @@index([orgId, createdAt])
   @@index([clientId])
-}
-
-model InvoiceAttachment {
-  id           String   @id @default(cuid())
-  orgId        String
-  invoiceId    String
-  fileName     String
-  filePath     String
-  fileSize     Int
-  mimeType     String?
-  uploadedById String?
-  uploadedAt   DateTime @default(now())
-
-  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  uploadedBy User?   @relation("InvoiceAttachmentUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
-
-  @@index([orgId])
-  @@index([invoiceId])
 }
 
 model Payment {
@@ -854,7 +833,6 @@ model Payment {
   createdById String?
   createdBy   User?               @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   receipts    Receipt[]
-  allocations PaymentAllocation[]
 
   note      String?
   createdAt DateTime @default(now())
@@ -2207,20 +2185,6 @@ model ClientMergeRecord {
   @@index([targetClientId])
 }
 
-model DeviceSpecification {
-  id        String   @id @default(cuid())
-  orgId     String
-  deviceId  String
-  key       String
-  value     String
-  source    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([deviceId, key])
-  @@index([orgId, key])
-}
-
 model JobAssignmentHistory {
   id             String    @id @default(cuid())
   orgId          String
@@ -2267,62 +2231,6 @@ model DiagnosisReport {
   @@index([orgId, jobId, createdAt])
 }
 
-model RepairTask {
-  id           String    @id @default(cuid())
-  orgId        String
-  jobId        String
-  title        String
-  description  String?
-  status       String    @default("PENDING")
-  priority     String    @default("NORMAL")
-  assignedToId String?
-  dueAt        DateTime?
-  completedAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  @@index([orgId, jobId, status])
-  @@index([assignedToId, status, dueAt])
-}
-
-model CustomerApproval {
-  id                 String    @id @default(cuid())
-  orgId              String
-  jobId              String
-  approvalType       String
-  status             String    @default("PENDING")
-  amount             Decimal? @db.Decimal(18, 2)
-  currency           String?
-  /// Units of base currency per 1 unit of `currency`, snapshotted when the row
-  /// was written. Null means the row is already in base currency. Never look up
-  /// a live rate at render time: an old document would change value every time
-  /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
-  requestedById      String?
-  respondedByName    String?
-  responseNote       String?
-  requestedAt        DateTime  @default(now())
-  respondedAt        DateTime?
-
-  @@index([orgId, jobId, status])
-  @@index([orgId, requestedAt])
-}
-
-model QualityCheck {
-  id            String    @id @default(cuid())
-  orgId         String
-  jobId         String
-  checkedById   String?
-  status        String    @default("PENDING")
-  checklistJson String?
-  notes         String?
-  checkedAt     DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  @@index([orgId, jobId, status])
-}
-
 /// A warranty claim against a completed repair.
 ///
 /// The two job links are deliberately different shapes. `originalJob` is the
@@ -2348,19 +2256,6 @@ model WarrantyClaim {
   @@index([orgId, status, openedAt])
   @@index([originalJobId])
   @@index([warrantyJobId])
-}
-
-model InventoryCategory {
-  id        String   @id @default(cuid())
-  orgId     String
-  name      String
-  parentId  String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([orgId, name])
-  @@index([orgId, isActive])
 }
 
 model StockLocation {
@@ -2469,22 +2364,6 @@ model SupplierPrice {
 
   @@index([orgId, supplierId, validFrom])
   @@index([partId, validFrom])
-}
-
-model ReorderRule {
-  id                  String   @id @default(cuid())
-  orgId               String
-  partId              String
-  locationId          String?
-  minQty              Int      @default(0)
-  targetQty           Int      @default(0)
-  preferredSupplierId String?
-  isActive            Boolean  @default(true)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
-
-  @@unique([partId, locationId])
-  @@index([orgId, isActive])
 }
 
 model InvoiceLine {
@@ -2662,20 +2541,6 @@ model ExpensePayment {
   @@index([expenseId])
 }
 
-model DocumentTaxLine {
-  id            String   @id @default(cuid())
-  orgId         String
-  documentType  String
-  documentId    String
-  taxLabel      String
-  taxRate       Decimal @db.Decimal(12, 6)
-  taxableAmount Decimal @db.Decimal(18, 2)
-  taxAmount     Decimal @db.Decimal(18, 2)
-  createdAt     DateTime @default(now())
-
-  @@index([orgId, documentType, documentId])
-}
-
 model Receipt {
   id                 String       @id @default(cuid())
   orgId              String
@@ -2710,24 +2575,6 @@ model Receipt {
   @@index([clientId])
   @@index([saleId])
   @@index([invoiceId])
-}
-
-model PaymentAllocation {
-  id          String       @id @default(cuid())
-  orgId       String
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  paymentId   String
-  // L10: real FK so allocations die with their payment instead of orphaning.
-  // (targetType/targetId stays polymorphic by design.)
-  payment     Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  targetType  String
-  targetId    String
-  amount      Decimal @db.Decimal(18, 2)
-  allocatedAt DateTime @default(now())
-  note        String?
-
-  @@index([orgId, paymentId])
-  @@index([targetType, targetId])
 }
 
 model CashierShift {
@@ -2765,63 +2612,6 @@ model Conversation {
   @@index([orgId, status, lastMessageAt])
   @@index([clientId])
   @@index([jobId])
-}
-
-model ConversationMessage {
-  id                String    @id @default(cuid())
-  orgId             String
-  conversationId    String
-  direction         String
-  channel           String
-  sender            String?
-  recipient         String?
-  body              String?
-  outboundMessageId String?
-  inboundMessageId  String?
-  providerMessageId String?
-  sentAt            DateTime?
-  receivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-
-  @@index([orgId, conversationId, createdAt])
-  @@index([providerMessageId])
-}
-
-model CommunicationTemplateVersion {
-  id          String    @id @default(cuid())
-  orgId       String?
-  templateId  String
-  version     Int
-  status      String    @default("DRAFT")
-  subject     String?
-  body        String
-  variables   String?
-  approvedAt  DateTime?
-  createdById String?
-  createdAt   DateTime  @default(now())
-
-  @@unique([templateId, version])
-  @@index([orgId, status])
-}
-
-model FileAsset {
-  id           String    @id @default(cuid())
-  orgId        String
-  ownerType    String
-  ownerId      String
-  url          String
-  storageKey   String?
-  fileName     String?
-  mimeType     String?
-  sizeBytes    Int?
-  label        String?
-  visibility   String    @default("INTERNAL")
-  uploadedById String?
-  deletedAt    DateTime?
-  createdAt    DateTime  @default(now())
-
-  @@index([orgId, ownerType, ownerId])
-  @@index([storageKey])
 }
 
 // ── COMPLAINTS (ISO 10002:2018) ───────────────────────────────────────────────

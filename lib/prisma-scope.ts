@@ -14,9 +14,8 @@
  *
  * What this does automatically:
  *   1. Injects `where: { orgId }` into findMany / findFirst / count / aggregate / groupBy.
- *   2. Injects `where: { deletedAt: null }` for soft-delete models.
- *   3. Post-validates findUnique results to ensure the record belongs to the org.
- *   4. Blocks mutations (create/update/delete) that would touch a different org's records.
+ *   2. Post-validates findUnique results to ensure the record belongs to the org.
+ *   3. Blocks mutations (create/update/delete) that would touch a different org's records.
  *
  * Implementation note:
  *   Prisma 6 removed $use middleware in favour of $extends query extensions.
@@ -24,7 +23,7 @@
  *   wrapper — no new DB connection is created.
  */
 
-import { ORG_SCOPED_MODELS, SOFT_DELETE_MODELS } from "@/lib/org-scoped-models";
+import { ORG_SCOPED_MODELS } from "@/lib/org-scoped-models";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 
@@ -57,12 +56,6 @@ function injectOrgId(
     // Respect existing orgId filter (don't override sub-queries that already specify it).
     if (!("orgId" in base)) {
       base.orgId = orgId;
-    }
-  }
-
-  if (SOFT_DELETE_MODELS.has(model)) {
-    if (!("deletedAt" in base)) {
-      base.deletedAt = null;
     }
   }
 

@@ -173,7 +173,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 126 models, 59 enums.
+- `prisma/schema.prisma`: source of model truth. 114 models, 59 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -189,7 +189,7 @@ Important files:
 
 ### Money is `Decimal` in the database and `number` in the application
 
-93 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
+107 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
 quantities `(18,3)`). Two Prisma extensions in `lib/prisma.ts` convert them to
 `number` at the boundary: a `result` extension for model reads — which changes
 the *declared type* as well as the value — and a `query` extension for

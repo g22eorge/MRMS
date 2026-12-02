@@ -7,8 +7,8 @@ import { Prisma } from "@prisma/client";
  * Maps every `Decimal` column to `number` at the Prisma boundary.
  *
  * Money is stored as exact `numeric` in Postgres (see
- * docs/pg-migration/numeric-classification.json: 113 columns across
- * 47 models) while the application reads and writes plain numbers. A
+ * docs/pg-migration/numeric-classification.json: 107 columns across
+ * 44 models) while the application reads and writes plain numbers. A
  * `result` extension is what makes those two facts consistent: it changes the
  * field's declared type as well as its value, so TypeScript and the runtime
  * agree. Without it the generated types promise `Decimal` while the code —
@@ -110,45 +110,11 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         },
       },
     },
-    customerApproval: {
-      amount: {
-        needs: { amount: true },
-        compute(r) {
-          return r.amount === null || r.amount === undefined ? null : Number(r.amount);
-        },
-      },
-      exchangeRateToBase: {
-        needs: { exchangeRateToBase: true },
-        compute(r) {
-          return r.exchangeRateToBase === null || r.exchangeRateToBase === undefined ? null : Number(r.exchangeRateToBase);
-        },
-      },
-    },
     documentBrandingSettings: {
       vatRatePercent: {
         needs: { vatRatePercent: true },
         compute(r) {
           return Number(r.vatRatePercent);
-        },
-      },
-    },
-    documentTaxLine: {
-      taxableAmount: {
-        needs: { taxableAmount: true },
-        compute(r) {
-          return Number(r.taxableAmount);
-        },
-      },
-      taxAmount: {
-        needs: { taxAmount: true },
-        compute(r) {
-          return Number(r.taxAmount);
-        },
-      },
-      taxRate: {
-        needs: { taxRate: true },
-        compute(r) {
-          return Number(r.taxRate);
         },
       },
     },
@@ -403,14 +369,6 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         needs: { exchangeRateToBase: true },
         compute(r) {
           return r.exchangeRateToBase === null || r.exchangeRateToBase === undefined ? null : Number(r.exchangeRateToBase);
-        },
-      },
-    },
-    paymentAllocation: {
-      amount: {
-        needs: { amount: true },
-        compute(r) {
-          return Number(r.amount);
         },
       },
     },

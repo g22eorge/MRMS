@@ -141,54 +141,9 @@
       "native": "@db.Decimal(18, 2)"
     },
     {
-      "model": "CustomerApproval",
-      "field": "amount",
-      "column": "amount",
-      "optional": true,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "CustomerApproval",
-      "field": "exchangeRateToBase",
-      "column": "exchangeRateToBase",
-      "optional": true,
-      "class": "rate",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(12, 6)"
-    },
-    {
       "model": "DocumentBrandingSettings",
       "field": "vatRatePercent",
       "column": "vatRatePercent",
-      "optional": false,
-      "class": "rate",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(12, 6)"
-    },
-    {
-      "model": "DocumentTaxLine",
-      "field": "taxableAmount",
-      "column": "taxableAmount",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "DocumentTaxLine",
-      "field": "taxAmount",
-      "column": "taxAmount",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "DocumentTaxLine",
-      "field": "taxRate",
-      "column": "taxRate",
       "optional": false,
       "class": "rate",
       "targetType": "Decimal",
@@ -562,15 +517,6 @@
       "class": "rate",
       "targetType": "Decimal",
       "native": "@db.Decimal(12, 6)"
-    },
-    {
-      "model": "PaymentAllocation",
-      "field": "amount",
-      "column": "amount",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
     },
     {
       "model": "PaymentReminderSettings",
