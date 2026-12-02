@@ -12,7 +12,6 @@ import { getRedisConnection } from "./redis";
 import { QUEUE_NAME, Jobs } from "./jobs";
 import { handlePdfJob } from "./handlers/pdf";
 import { handleSlaEscalate, handleSlaRepairOverdue, handleSlaPoOverdue } from "./handlers/sla";
-import { handleApprovalReminder } from "./handlers/approval-reminder";
 import { handleLandedCostRecalc } from "./handlers/landed-cost";
 import { registerFallbackHandler } from "./index";
 
@@ -28,8 +27,6 @@ registerFallbackHandler(Jobs.PDF_SUPPLIER_STATEMENT, handlePdfJob);
 registerFallbackHandler(Jobs.SLA_APPROVAL_ESCALATE, handleSlaEscalate);
 registerFallbackHandler(Jobs.SLA_REPAIR_OVERDUE, handleSlaRepairOverdue);
 registerFallbackHandler(Jobs.SLA_PO_OVERDUE, handleSlaPoOverdue);
-registerFallbackHandler(Jobs.APPROVAL_REMINDER, handleApprovalReminder);
-registerFallbackHandler(Jobs.APPROVAL_FINAL_NOTICE, handleApprovalReminder);
 registerFallbackHandler(Jobs.LANDED_COST_RECALC, handleLandedCostRecalc);
 
 // Only spin up a BullMQ Worker when Redis is configured.
@@ -65,11 +62,6 @@ const worker = new Worker(
         return handleSlaRepairOverdue(job.data);
       case Jobs.SLA_PO_OVERDUE:
         return handleSlaPoOverdue(job.data);
-
-      // Approvals
-      case Jobs.APPROVAL_REMINDER:
-      case Jobs.APPROVAL_FINAL_NOTICE:
-        return handleApprovalReminder(job.data);
 
       // Landed cost
       case Jobs.LANDED_COST_RECALC:

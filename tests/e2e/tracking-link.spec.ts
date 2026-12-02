@@ -79,10 +79,12 @@ async function seedFixture() {
     create: { orgId: org.id, name: "Tracking Link Admin", email: "tracking-link-admin@example.invalid", role: "ADMIN", isActive: true, emailVerified: true },
   });
   await ensureAccount(user.id);
+  // Client WhatsApp status updates follow the org's setting (ADR-007),
+  // on by default; staff preferences no longer decide them.
   await prisma.notificationPreferences.upsert({
     where: { userId: user.id },
-    update: { whatsappEnabled: true, notifyStatusChange: true },
-    create: { userId: user.id, whatsappEnabled: true, notifyStatusChange: true },
+    update: { notifyStatusChange: true },
+    create: { userId: user.id, notifyStatusChange: true },
   });
   const client = await prisma.client.upsert({
     where: { phone_orgId: { phone: "08025550006", orgId: org.id } },

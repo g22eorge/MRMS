@@ -23,10 +23,6 @@ export const Jobs = {
   SLA_REPAIR_OVERDUE:      "sla:repair-overdue",
   SLA_PO_OVERDUE:          "sla:po-overdue",
 
-  // Approval reminders
-  APPROVAL_REMINDER:       "approval:reminder",
-  APPROVAL_FINAL_NOTICE:   "approval:final-notice",
-
   // Landed cost
   LANDED_COST_RECALC:      "landed-cost:recalculate",
   LANDED_COST_ALLOCATE:    "landed-cost:allocate",
@@ -66,17 +62,6 @@ export interface SlaPoOverduePayload {
   poId: string;
   poNumber: string;
   supplierId: string;
-}
-
-export interface ApprovalReminderPayload {
-  orgId: string;
-  approvalRequestId: string;
-  approverUserId: string;
-  module: string;
-  documentNumber: string;
-  amount?: number;
-  currency?: string;
-  isFinalNotice?: boolean;
 }
 
 export interface LandedCostRecalcPayload {

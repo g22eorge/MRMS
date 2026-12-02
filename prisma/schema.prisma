@@ -1486,7 +1486,6 @@ model NotificationPreferences {
   notifyFieldVisit        Boolean @default(true)
   notifyCreditNote        Boolean @default(true)
 
-  whatsappEnabled Boolean @default(true)
   emailEnabled    Boolean @default(false)
 
   createdAt DateTime @default(now())

@@ -102,7 +102,6 @@ export async function POST() {
       notifyPayoutGenerated: true,
       notifyTimelineUpdated: true,
       notifyDelayNote: true,
-      whatsappEnabled: true,
       // Leave email off by default until configured
       emailEnabled: false,
     },

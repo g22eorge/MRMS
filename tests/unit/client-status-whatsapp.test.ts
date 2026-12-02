@@ -26,9 +26,9 @@ beforeAll(async () => {
   db = await setupTestDb();
   orgId = (await createOrg(db, "client-status-wa")).id;
   const admin = await createUser(db, orgId, { role: "ADMIN" });
-  // The one alert user has WhatsApp alerts off for themselves. Under the old
-  // rule that alone stopped every client status message.
-  await db.notificationPreferences.create({ data: { userId: admin.id, whatsappEnabled: false } });
+  // Staff preferences have no WhatsApp switch any more (ADR-007): saved
+  // preferences of any shape do not affect what clients receive.
+  await db.notificationPreferences.create({ data: { userId: admin.id, notifyStatusChange: false } });
   const job = await createTestJob(db, orgId, admin.id);
   if (!job) throw new Error("could not create a test job");
   jobId = job.id;
