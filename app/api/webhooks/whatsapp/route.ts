@@ -67,7 +67,7 @@ type MetaWebhookPayload = {
   }>;
 };
 
-async function handleInboundMessage(msg: MetaMessage, orgId: string | null): Promise<void> {
+async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<void> {
   const wamid = typeof msg.id === "string" ? msg.id : null;
   const rawFrom = typeof msg.from === "string" ? msg.from : null;
   const ts = typeof msg.timestamp === "string" ? Number(msg.timestamp) : null;
@@ -100,23 +100,21 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string | null): Pro
   // the same instance — could file an inbound message against the wrong org's
   // client and job, and show it to that org's staff. With no orderBy, which
   // tenant won was arbitrary.
-  const client = orgId
-    ? await prisma.client.findFirst({
-        where: {
-          orgId,
-          OR: [
-            { phone: from },
-            { phone: `+${from}` },
-            { phone: rawFrom },
-          ],
-        },
-        select: { id: true },
-      })
-    : null;
+  const client = await prisma.client.findFirst({
+    where: {
+      orgId,
+      OR: [
+        { phone: from },
+        { phone: `+${from}` },
+        { phone: rawFrom },
+      ],
+    },
+    select: { id: true },
+  });
 
   // Find the most recent non-terminal job for this client
   let jobId: string | null = null;
-  if (client && orgId) {
+  if (client) {
     const activeJob = await prisma.job.findFirst({
       where: {
         orgId,
@@ -229,6 +227,7 @@ export async function POST(request: NextRequest) {
 
   // Process inbound messages (best-effort — don't fail the webhook on errors)
   let inboundStored = 0;
+  let inboundUnmatched = 0;
   const orgIdByPhoneNumberId = new Map<string, string | null>();
   for (const { msg, phoneNumberId } of inboundMessages) {
     try {
@@ -238,6 +237,15 @@ export async function POST(request: NextRequest) {
           orgIdByPhoneNumberId.set(phoneNumberId, await findOrgIdByWhatsAppPhoneNumberId(phoneNumberId));
         }
         orgId = orgIdByPhoneNumberId.get(phoneNumberId) ?? null;
+      }
+      // A message on a number no organisation owns is not stored (issue #16):
+      // no org's staff could see it, and it holds a client's number and text.
+      // Log the business number ID only, so a misconfigured number can be
+      // found without writing the client's details to the log.
+      if (!orgId) {
+        inboundUnmatched++;
+        console.warn(`[WhatsApp webhook] inbound message on phone_number_id ${phoneNumberId ?? "(none)"} matches no organisation; not stored`);
+        continue;
       }
       await handleInboundMessage(msg, orgId);
       inboundStored++;
@@ -250,5 +258,6 @@ export async function POST(request: NextRequest) {
     ok: true,
     deliveryUpdated: deliveryResults.reduce((a, b) => a + b, 0),
     inboundStored,
+    inboundUnmatched,
   });
 }

@@ -1602,8 +1602,11 @@ model InboundMessage {
   client   Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
   jobId    String?
   job      Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
-  orgId    String?
-  org      Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  // Required: a message on a business number that matches no organisation is
+  // not stored (ADR-007's sibling decision on issue #16), since no org's staff
+  // could ever see it and it holds a client's number and text.
+  orgId    String
+  org      Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   isRead Boolean   @default(false)
   readAt DateTime?
