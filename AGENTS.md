@@ -258,9 +258,9 @@ the data sits in 5433 untouched. That has already cost one debugging session.
 If the data looks missing, check the port before checking the data.
 
 The development database holds **imported production data**, not seed data. Its
-users are the real ones — `admin@eagle.tech`, `kakande@eagle.tech`,
-`g22eorge@gmail.com`, all on org `org_eis_01`, all carrying production password
-hashes. The seed accounts (`admin@eagle.test` / `password123`, note the TLD)
+users are the real staff accounts, on org `org_eis_01`, with their real sign-in
+details; ask the owner which account to use rather than guessing. The seed
+accounts (`admin@eagle.test` / `password123`, note the TLD)
 exist only in a database that has had `bun run seed` run against it, which the
 development one has not. Offering seed credentials for it sends someone to a
 login screen that will never accept them.
