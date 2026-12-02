@@ -80,8 +80,6 @@ const updateSchema = z.object({
   ),
   vatApplicable: z.enum(["true", "false"]).optional(),
   externalPaymentRef: z.string().optional(),
-  clientPaid: z.enum(["true", "false"]).optional(),
-  clientPaymentRef: z.string().optional(),
   // Selects in the workflow form submit "" for "Not set". A raw nativeEnum
   // rejected that empty string, so the WHOLE workflow save failed ("Invalid
   // option") whenever recommendation/communication were left unset — another
@@ -404,9 +402,6 @@ export async function updateJobAction(formData: FormData) {
     payload.externalPaymentRef !== undefined;
   const canManagePayouts = user.role === "ADMIN" || can.reviewExternalBills(permissionUser);
 
-  const clientPaymentChangeRequested =
-    payload.clientPaid !== undefined || payload.clientPaymentRef !== undefined;
-
   const adminFinancialChangeRequested =
     payload.clientBill !== undefined || payload.vatApplicable !== undefined;
 
@@ -414,15 +409,12 @@ export async function updateJobAction(formData: FormData) {
     return { error: "Only authorized invoice approvers can update client billing controls." };
   }
 
-  if (clientPaymentChangeRequested && !can.approveInvoices(permissionUser)) {
-    return { error: "Only authorized users can record client payment status." };
-  }
-
   if (payoutChangeRequested && !canManagePayouts) {
     return { error: "Only authorized finance users can update payout controls." };
   }
 
   const data: Record<string, unknown> = {};
+  let closesWithNoCharge = false;
   const timeline = buildTimeline(payload);
 
   if (user.role === "TECHNICIAN_EXTERNAL") {
@@ -528,17 +520,8 @@ export async function updateJobAction(formData: FormData) {
       // externalPaid is not set here: a technician is paid by recording a
       // payout (lib/commercial/technician-payouts.ts, ADR-006).
     }
-    if (clientPaymentChangeRequested && can.approveInvoices(permissionUser)) {
-      if (payload.clientPaid !== undefined) {
-        const isPaid = payload.clientPaid === "true";
-        data.clientPaid = isPaid;
-        data.clientPaidAt = isPaid ? new Date() : null;
-        data.clientPaidById = isPaid ? session.user.id : null;
-      }
-      if (payload.clientPaymentRef !== undefined) {
-        data.clientPaymentRef = sanitizeOptionalText(payload.clientPaymentRef) || null;
-      }
-    }
+    // clientPaid is not set here: it follows the job's invoice, written by the
+    // payment sync (lib/commercial/payment-sync.ts, ADR-006).
     if (user.role === "ADMIN" || user.role === "OPS" || can.assignJobs(permissionUser)) {
       if (payload.recommendationOption !== undefined) {
         data.recommendationOption = payload.recommendationOption;
@@ -575,33 +558,22 @@ export async function updateJobAction(formData: FormData) {
     const isUnresolvedNoChargeClose =
       payload.nextStatus === JobStatus.CLOSED && payload.workflowReason === "UNREPAIRABLE";
 
-    if (isUnresolvedNoChargeClose) {
-      // Settle the job without destroying a bill already on record.
-      const priorBill =
-        typeof (existing as { clientBill?: number | null }).clientBill === "number"
-          ? (existing as { clientBill?: number | null }).clientBill
-          : null;
-      if (priorBill === null) {
-        data.clientBill = 0;
-      }
-      data.clientPaid = true;
-      data.clientPaidAt = new Date();
-      data.clientPaidById = session.user.id;
+    if (isUnresolvedNoChargeClose && existing.clientBill === null) {
+      // Unrepairable with no bill on record: nothing to charge. A bill already
+      // on record is kept; it stays owed until paid or credited.
+      data.clientBill = 0;
     }
 
+    // Finished with nothing to charge: record that as a zero bill. The job is
+    // then issued a PAID zero invoice after the update (completion issues one
+    // anyway), and the payment sync marks it client-paid (ADR-006), so it
+    // leaves the collection queues the same way a paid job does.
     if (payload.nextStatus === JobStatus.COMPLETED || payload.nextStatus === JobStatus.CLOSED) {
-      // Determine the bill that will be in effect after this update.
       const incomingBill = typeof data.clientBill === "number" ? data.clientBill : undefined;
-      const priorBill =
-        typeof (existing as { clientBill?: number | null }).clientBill === "number"
-          ? (existing as { clientBill?: number | null }).clientBill
-          : null;
-      const finalBill = incomingBill !== undefined ? incomingBill : priorBill;
-      // No charge — mark client payment settled so the job is excluded from collection queues.
+      const finalBill = incomingBill !== undefined ? incomingBill : existing.clientBill;
       if (finalBill === null || finalBill === 0) {
-        data.clientPaid = true;
-        data.clientPaidAt = new Date();
-        data.clientPaidById = session.user.id;
+        data.clientBill = 0;
+        closesWithNoCharge = payload.nextStatus === JobStatus.CLOSED;
       }
     }
     // Delivery fields are captured at handover: DELIVERED, COMPLETED, CLOSED.
@@ -656,6 +628,13 @@ export async function updateJobAction(formData: FormData) {
   // On completion, decrement stock for the parts on the accepted quotation.
   // Best-effort + idempotent: a stock-write failure must not block the repair
   // from completing, and re-entering COMPLETED never double-consumes.
+  // A no-charge close gets its PAID zero invoice, as a completion does below.
+  if (closesWithNoCharge && existing.status !== JobStatus.CLOSED) {
+    await issueJobInvoice({ orgId, jobId: payload.jobId, actorUserId: session.user.id }).catch((error) => {
+      console.error("[jobs] zero invoice on no-charge close failed", error);
+    });
+  }
+
   if (payload.nextStatus === JobStatus.COMPLETED && existing.status !== JobStatus.COMPLETED) {
     await consumeRepairPartsForJob({ orgId, jobId: payload.jobId, userId: session.user.id }).catch((error) => {
       console.error("[jobs] repair parts consumption failed", error);

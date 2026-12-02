@@ -188,7 +188,10 @@ export async function syncInvoicePaymentState(
   // reads PAID: InvoiceStatus has no CREDITED state, and every receivables,
   // overdue and reminder query keys off ISSUED, which is the state that has to
   // stop applying.
-  const isPaid = totalBase > 0 && roundMoney(paidAmount + creditedBase, params.baseCurrency) >= totalBase;
+  // Nothing owed counts as paid: a zero invoice (a no-charge job) is settled,
+  // and its job is client-paid (ADR-006). It used to read unpaid, so a
+  // no-charge job lost its paid flag the moment its zero invoice was issued.
+  const isPaid = totalBase <= 0 || roundMoney(paidAmount + creditedBase, params.baseCurrency) >= totalBase;
   const paidAt = isPaid ? new Date() : null;
   const status = invoice.totalAmount <= 0 ? "PAID" : isPaid ? "PAID" : "ISSUED";
 
