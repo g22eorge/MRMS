@@ -227,7 +227,11 @@ export function DocumentSourcePicker({
               id={`${name}-listbox`}
               role="listbox"
               style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
-              className="z-[60] overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
+              // Above the shared Modal and the preview drawers (z-[10000]): the
+              // picker opens inside the receipt and credit-note dialogs, and at
+              // z-[60] its list sat behind them. Below the idle-logout warning
+              // (z-[10050]), which must cover everything.
+              className="z-[10010] overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
             >
               {flat.length === 0 ? (
                 <p className="px-3 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">{emptyLabel}</p>

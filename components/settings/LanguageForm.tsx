@@ -42,6 +42,7 @@ export function LanguageForm({
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
       <select
         name="locale"
+        aria-label="Business language"
         defaultValue={current}
         disabled={pending}
         className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-[0.8125rem] text-[var(--ink)]"

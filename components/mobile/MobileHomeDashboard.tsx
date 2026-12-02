@@ -18,7 +18,6 @@ import Link from "next/link";
 import { MessagingAlertBar } from "@/app/(app)/dashboard/sections/MessagingAlertBar";
 import type { NeedRow, NeedsActionData } from "@/app/(app)/dashboard/sections/needs-action-data";
 import { formatMoneyCompact } from "@/lib/currency";
-import { eatHour } from "@/lib/date-eat";
 
 type MobileQuickAction = {
   href: string;
@@ -47,6 +46,13 @@ export type MobileHomeProps = {
   outstandingValue: number;
 
   currency: string;
+  /**
+   * "Good morning" and so on, worked out by the dashboard in the org's own
+   * timezone so this screen and the desktop one always agree. It used to be
+   * computed here in East Africa Time, which disagreed with the desktop
+   * greeting for any org in another timezone.
+   */
+  greeting: string;
   needsAction: NeedsActionData;
   quickActions?: MobileQuickAction[];
   recentJobs?: { id: string; device: string; statusLabel: string; dot: string; ago: string }[];
@@ -92,8 +98,7 @@ function NeedLink({ row, currency }: { row: NeedRow; currency: string }) {
 }
 
 export function MobileHomeDashboard(p: MobileHomeProps) {
-  const hour = eatHour();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting = p.greeting;
   const firstName = p.userName.split(" ")[0];
   const revPct = pct(p.revenueTodayValue, p.cashYesterdayValue);
   const quickActions = p.quickActions ?? [];

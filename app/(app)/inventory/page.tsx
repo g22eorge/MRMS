@@ -251,7 +251,7 @@ export default async function InventoryPage({
             Low {lowStockCount > 0 ? <span className="rounded-full bg-amber-500/10 px-1.5 text-[0.6875rem] tabular-nums text-amber-600 dark:text-amber-400">{lowStockCount}</span> : null}
           </Link>
           <Link href={tabHref("active", "out")} className={tabClass(statusFilter === "active" && stockFilter === "out")}>
-            Out of stock {outOfStockCount > 0 ? <span className="rounded-full bg-red-500/10 px-1.5 text-[0.6875rem] tabular-nums text-red-500">{outOfStockCount}</span> : null}
+            Out of stock {outOfStockCount > 0 ? <span className="rounded-full bg-red-600 px-1.5 text-[0.6875rem] tabular-nums text-white">{outOfStockCount}</span> : null}
           </Link>
           <details className="group relative">
             <summary className={`${tabClass(statusFilter !== "active")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>

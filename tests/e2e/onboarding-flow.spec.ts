@@ -19,6 +19,11 @@ const SLUG = "e2e-onboard-shop";
 const EMAIL = "e2e-onboarding-flow@example.invalid";
 const PASSWORD = "Onboard123!";
 
+// Onboarding stores the browser's timezone on the org. A zone eleven hours
+// from East Africa Time means the two greetings checked below always fall in
+// different parts of the day if either one ignores the org's timezone.
+test.use({ timezoneId: "America/Los_Angeles" });
+
 test.beforeAll(async () => {
   await destroyE2eOrg(prisma, SLUG).catch(() => undefined);
   await prisma.user.deleteMany({ where: { email: EMAIL } });
@@ -47,7 +52,14 @@ test("register → workspace → dashboard with no error page", async ({ page })
 
   // The reported failure showed the global error page instead.
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
-  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
+  // The desktop greeting is the visible one at this viewport. The mobile home
+  // screen renders its own (hidden by CSS); both must name the same time of
+  // day, which they did not when the mobile one was fixed to East Africa Time
+  // and the desktop one followed the org's timezone.
+  await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+  const greetings = await page.getByText(/Good (morning|afternoon|evening)/).allTextContents();
+  const timesOfDay = new Set(greetings.map((g) => g.match(/Good (morning|afternoon|evening)/)?.[1]));
+  expect(timesOfDay.size, `greetings disagree: ${greetings.join(" | ")}`).toBe(1);
 
   // Workspace fully provisioned.
   const org = await prisma.organization.findUniqueOrThrow({ where: { slug: SLUG } });

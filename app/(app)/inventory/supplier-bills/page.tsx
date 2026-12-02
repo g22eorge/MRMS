@@ -207,7 +207,7 @@ export default async function SupplierBillsPage({
             </details>
             <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
             <Link href={filterHref({ status: "overdue" })} className={`${tabClass(statusFilter === "overdue")} ${statusFilter === "overdue" ? "" : "hover:!text-red-500"}`}>
-              Overdue {overdueCount > 0 ? <span className="rounded-full bg-red-500/10 px-1.5 text-[0.6875rem] tabular-nums text-red-500">{overdueCount}</span> : null}
+              Overdue {overdueCount > 0 ? <span className="rounded-full bg-red-600 px-1.5 text-[0.6875rem] tabular-nums text-white">{overdueCount}</span> : null}
             </Link>
           </nav>
         </div>

@@ -183,6 +183,7 @@ export async function AdminDashboard({
         outstandingValue={outstandingValue}
         revenueMtd={totalMtd}
         currency={currency}
+        greeting={greeting}
         needsAction={needsAction}
         quickActions={quickActions}
         recentJobs={recentJobs}

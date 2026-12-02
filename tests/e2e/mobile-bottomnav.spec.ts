@@ -162,7 +162,9 @@ test.describe("Mobile bottom navigation at 390×844", () => {
     await expect(moreLink).toBeVisible();
     await moreLink.click();
     await page.waitForURL("**/more**", { timeout: 10000 });
-    await expect(page.getByText("Business")).toBeVisible();
+    // "Business" is both a hub section and, folded under "All pages", a group
+    // heading; the hub section is the first and the one on screen.
+    await expect(page.getByText("Business", { exact: true }).first()).toBeVisible();
   });
 
   test("job detail mobile action bar hides while editing fields", async ({ page }) => {

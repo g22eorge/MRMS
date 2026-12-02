@@ -144,7 +144,7 @@ test("receipts: the source-picker dropdown is not clipped by the modal panel", a
   await page.goto("/documents/receipts");
   await page.waitForLoadState("networkidle");
 
-  await page.getByRole("button", { name: "+ Receipt" }).click();
+  await page.getByRole("button", { name: "+ New Receipt" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 
