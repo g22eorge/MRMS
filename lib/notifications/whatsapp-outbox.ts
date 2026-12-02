@@ -6,16 +6,22 @@ import { sendEmail, emailIsConfigured } from "@/lib/notifications/email";
 import {
   getWhatsAppConfigForOrg,
   sendCustomWhatsAppMessage,
+  sendWhatsAppDocument,
   sendWhatsAppTemplateMessage,
+  uploadWhatsAppMedia,
   whatsappHealthCheck,
 } from "@/lib/notifications/whatsapp";
 import {
+  WHATSAPP_PDF_DOCUMENT_KEY,
   deliverWhatsAppPdfDocument,
   deliverEmailPdfDocument,
   isWhatsAppPdfDocumentRow,
   isEmailPdfDocumentRow,
   parseWhatsAppDocumentVars,
+  type WhatsAppDocumentVars,
 } from "@/lib/notifications/whatsapp-document-outbox";
+import { whatsappErrorCode } from "@/lib/notifications/meta-error";
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { RepairRequestAlertEmail } from "@/emails/RepairRequestAlertEmail";
 import { isMissingTableError } from "@/lib/db-errors";
 
@@ -223,6 +229,15 @@ type SendOptions = {
    * that retry by themselves and must not have the sweep send it as well.
    */
   onFailure?: "retry" | "dead";
+  /**
+   * A PDF to send with the message. The WhatsApp body or the email subject
+   * and body go with it as its caption.
+   * - rebuildFromJob: a job document, rebuilt from the job each time it is
+   *   delivered, so a failure stays retryable. Needs jobId.
+   * - file: a PDF built in memory. It is not stored, so it is sent once, now,
+   *   and a failure is final (the row is closed DEAD). No sendAt.
+   */
+  attachment?: { rebuildFromJob: WhatsAppDocumentVars } | { file: { filename: string; content: Buffer } };
 };
 
 export type SendMessageInput =
@@ -249,6 +264,8 @@ export type SendMessageResult = {
  * thrown; a failure to write the row is thrown.
  */
 export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
+  if (input.attachment) return sendWithAttachment(input);
+
   const { channel, sendAt, onFailure = "retry", ...fields } = input;
   const queued =
     channel === "EMAIL"
@@ -264,7 +281,101 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       : { outboxId: null, status: "FAILED", error: queued.error ?? "Send failed" };
   }
 
-  const outboxId = queued.outboxId;
+  return deliverWrittenRow(queued.outboxId, sendAt, onFailure);
+}
+
+async function sendWithAttachment(input: SendMessageInput): Promise<SendMessageResult> {
+  const attachment = input.attachment!;
+  const isEmail = input.channel === "EMAIL";
+  const to = Array.isArray(input.to) ? input.to.join(",") : input.to;
+  const subject = input.channel === "EMAIL" ? input.subject : null;
+  const rebuild = "rebuildFromJob" in attachment ? attachment.rebuildFromJob : null;
+
+  if (rebuild && !input.jobId) throw new Error("A job document needs the jobId it is rebuilt from");
+  if (!rebuild && input.sendAt) throw new Error("An in-memory file is sent now; it cannot be scheduled");
+
+  const row = await prisma.outboundMessage.create({
+    data: {
+      channel: input.channel,
+      status: "PENDING",
+      type: input.type,
+      to,
+      subject,
+      body: input.body,
+      templateKey: WHATSAPP_PDF_DOCUMENT_KEY,
+      // A job document carries its build instructions so the retry sweep can
+      // rebuild it; an in-memory file has none, and the sweep closes such rows.
+      templateVars: rebuild ? JSON.stringify(rebuild) : null,
+      provider: isEmail ? "resend" : "meta",
+      jobId: input.jobId,
+      invoiceId: input.invoiceId,
+      clientId: input.clientId,
+      reminderStage: input.reminderStage,
+      orgId: input.orgId,
+      nextAttemptAt: input.sendAt ?? new Date(),
+      // Held while the file is sent below, so the sweep cannot take the row.
+      lockedAt: rebuild ? null : new Date(),
+    },
+    select: { id: true },
+  });
+
+  if (rebuild) {
+    const { attachment: _attachment, ...rest } = input;
+    void _attachment;
+    // The row is written; delivery is the ordinary path, which rebuilds the PDF.
+    return deliverWrittenRow(row.id, rest.sendAt, rest.onFailure ?? "retry");
+  }
+
+  const file = (attachment as { file: { filename: string; content: Buffer } }).file;
+  const filename = safePdfFilename(file.filename);
+  let sent: { success: boolean; messageId?: string; error?: string; errorCode?: string };
+  if (isEmail) {
+    const email = await sendEmail({
+      to,
+      subject: subject ?? "",
+      text: input.body,
+      attachments: [{ filename, content: file.content }],
+    });
+    sent = email.success ? { success: true, messageId: email.messageId } : { success: false, error: email.error };
+  } else {
+    const cfg = await getWhatsAppConfigForOrg(input.orgId);
+    if (!cfg) {
+      sent = { success: false, error: "WhatsApp not configured", errorCode: "NOT_CONFIGURED" };
+    } else {
+      const upload = await uploadWhatsAppMedia(file.content, filename, "application/pdf", cfg);
+      sent = upload.ok
+        ? await sendWhatsAppDocument(to, upload.mediaId, filename, input.body, cfg)
+        : { success: false, error: upload.error };
+    }
+  }
+
+  await prisma.outboundMessage
+    .update({
+      where: { id: row.id },
+      data: {
+        status: sent.success ? "SENT" : "DEAD",
+        providerMessageId: sent.messageId ?? null,
+        sentAt: sent.success ? new Date() : null,
+        lastErrorCode: sent.success ? null : isEmail ? "EMAIL_ERROR" : whatsappErrorCode(sent.errorCode, sent.error),
+        lastError: sent.success ? null : (sent.error ?? "Send failed").slice(0, 500),
+        attemptCount: 1,
+        lastAttemptAt: new Date(),
+        lockedAt: null,
+      },
+    })
+    .catch(() => null);
+
+  return sent.success
+    ? { outboxId: row.id, status: "SENT" }
+    : { outboxId: row.id, status: "FAILED", error: sent.error ?? "Send failed" };
+}
+
+/** Deliver a row already written, unless it is scheduled for later. */
+async function deliverWrittenRow(
+  outboxId: string,
+  sendAt: Date | undefined,
+  onFailure: "retry" | "dead",
+): Promise<SendMessageResult> {
   if (sendAt && sendAt.getTime() > Date.now()) return { outboxId, status: "QUEUED" };
 
   const delivery = await deliverOutboundMessage(outboxId).catch(

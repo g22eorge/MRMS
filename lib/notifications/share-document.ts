@@ -8,10 +8,6 @@ import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { renderDeliveryNotePdf, renderInvoicePdf, renderQuotationPdf } from "@/lib/pdf/document-renderers";
-import { safePdfFilename } from "@/lib/pdf/pdf-response";
-import { getWhatsAppConfigForOrg, sendWhatsAppDocument, uploadWhatsAppMedia } from "@/lib/notifications/whatsapp";
-import { sendEmail } from "@/lib/notifications/email";
-import { whatsappErrorCode } from "@/lib/notifications/meta-error";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
@@ -83,8 +79,6 @@ export async function customerPortalLink(orgId: string, recipient: Pick<Document
   return account ? portalDocumentsUrl() : null;
 }
 
-const WHATSAPP_PDF_DOCUMENT_KEY = "WHATSAPP_PDF_DOCUMENT";
-
 const DEFAULT_BRANDING = {
   companyName: "",
   companyTagline: null as string | null,
@@ -101,9 +95,9 @@ const DEFAULT_BRANDING = {
 
 /**
  * Send a pre-rendered PDF buffer as a WhatsApp document or email attachment.
- * Creates an outbox row before provider delivery (per outbox convention), then
- * attempts immediate delivery. Falls back to direct send if the outbox table
- * is not yet deployed.
+ * The outbox writes the row and sends the file once: the PDF is built in
+ * memory and not stored, so a failure is final and the person resends from
+ * the document.
  */
 async function sendDocumentAsPDF(params: {
   orgId: string;
@@ -114,85 +108,21 @@ async function sendDocumentAsPDF(params: {
   caption: string;
   jobId?: string | null;
 }): Promise<boolean> {
-  const isWhatsApp = params.channel === "whatsapp";
-  const to = isWhatsApp ? params.recipient.phone : params.recipient.email;
+  const to = params.channel === "whatsapp" ? params.recipient.phone : params.recipient.email;
   if (!to) return false;
-  const filename = safePdfFilename(params.filename);
-
-  // Create outbox row before provider delivery
-  let rowId: string | null = null;
-  try {
-    const row = await prisma.outboundMessage.create({
-      data: {
-        channel: isWhatsApp ? "WHATSAPP" : "EMAIL",
-        status: "PENDING",
-        type: OutboundMessageType.JOB_STATUS_UPDATE,
-        to,
-        subject: isWhatsApp ? null : params.caption,
-        body: params.caption,
-        templateKey: WHATSAPP_PDF_DOCUMENT_KEY,
-        templateVars: null,
-        provider: isWhatsApp ? "meta" : "resend",
-        jobId: params.jobId ?? null,
-        orgId: params.orgId,
-        nextAttemptAt: new Date(),
-      },
-      select: { id: true },
-    });
-    rowId = row.id;
-  } catch {
-    // Outbox table may not exist; proceed with direct send
-  }
-
-  let success = false;
-  let error = "";
-  let errorCode: string | undefined;
-  if (isWhatsApp) {
-    const cfg = await getWhatsAppConfigForOrg(params.orgId);
-    if (!cfg) {
-      error = "WhatsApp not configured";
-    } else {
-      const upload = await uploadWhatsAppMedia(params.buffer, filename, "application/pdf", cfg);
-      if (!upload.ok) {
-        error = upload.error;
-      } else {
-        const send = await sendWhatsAppDocument(to, upload.mediaId, filename, params.caption, cfg);
-        success = send.success;
-        error = send.error ?? "";
-        errorCode = send.errorCode;
-      }
-    }
-  } else {
-    const sent = await sendEmail({
-      to,
-      subject: params.caption,
-      text: params.caption,
-      attachments: [{ filename: filename, content: params.buffer }],
-    });
-    success = sent.success;
-    error = sent.error ?? "";
-  }
-
-  // The PDF was built in memory and is not stored, so the outbox cannot send
-  // this row again: a failure is final (DEAD), and the person resends from the
-  // document. Left FAILED, the retry job picked it up, could not rebuild the
-  // PDF, and replaced the real error with "Missing jobId".
-  if (rowId) {
-    await prisma.outboundMessage.update({
-      where: { id: rowId },
-      data: {
-        status: success ? "SENT" : "DEAD",
-        lastErrorCode: success ? null : isWhatsApp ? whatsappErrorCode(errorCode, error) : "EMAIL_ERROR",
-        lastError: error || null,
-        sentAt: success ? new Date() : null,
-        attemptCount: 1,
-        lastAttemptAt: new Date(),
-        lockedAt: null,
-      },
-    }).catch(() => null);
-  }
-
-  return success;
+  const common = {
+    orgId: params.orgId,
+    to,
+    type: OutboundMessageType.JOB_STATUS_UPDATE,
+    jobId: params.jobId ?? undefined,
+    attachment: { file: { filename: params.filename, content: params.buffer } },
+  };
+  const result = await sendMessage(
+    params.channel === "whatsapp"
+      ? { channel: "WHATSAPP", ...common, body: params.caption }
+      : { channel: "EMAIL", ...common, subject: params.caption, body: params.caption },
+  ).catch(() => null);
+  return result?.status === "SENT";
 }
 
 /** Resolve the staff name/role/userId for PDF branding and audit stamping. */

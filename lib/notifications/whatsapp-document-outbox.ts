@@ -1,5 +1,4 @@
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
-import { OutboundMessageType } from "@prisma/client";
 
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
@@ -12,7 +11,6 @@ import {
 } from "@/lib/notifications/whatsapp";
 import { sendEmail } from "@/lib/notifications/email";
 import { prisma } from "@/lib/prisma";
-import { isMissingTableError } from "@/lib/db-errors";
 
 export const WHATSAPP_PDF_DOCUMENT_KEY = "WHATSAPP_PDF_DOCUMENT";
 
@@ -243,119 +241,4 @@ export async function deliverEmailPdfDocument(row: {
   }
 
   return { success: true, messageId: sent.messageId };
-}
-
-export async function enqueueWhatsAppDocument(input: {
-  orgId: string;
-  to: string;
-  body: string;
-  jobId: string;
-  type?: OutboundMessageType;
-  document: WhatsAppDocumentVars;
-}) {
-  const templateVars = JSON.stringify(input.document);
-
-  const row = await prisma.outboundMessage
-    .create({
-      data: {
-        channel: "WHATSAPP",
-        status: "PENDING",
-        type: input.type ?? "STAFF_REPLY",
-        to: input.to,
-        subject: null,
-        body: input.body,
-        templateKey: WHATSAPP_PDF_DOCUMENT_KEY,
-        templateVars,
-        provider: "meta",
-        jobId: input.jobId,
-        orgId: input.orgId,
-        nextAttemptAt: new Date(),
-      },
-      select: { id: true },
-    })
-    .catch(async (error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      if (isMissingTableError(error) || message.toLowerCase().includes("outboundmessage")) {
-        const direct = await deliverWhatsAppPdfDocument({
-          id: "",
-          orgId: input.orgId,
-          jobId: input.jobId,
-          to: input.to,
-          templateVars,
-        });
-        return { id: "", direct } as const;
-      }
-      throw error;
-    });
-
-  if (!row?.id) {
-    const direct = (row as { direct?: DocumentDeliveryResult } | null)?.direct;
-    return {
-      queued: false,
-      sent: Boolean(direct?.success),
-      messageId: direct?.messageId,
-      error: direct?.error,
-    };
-  }
-
-  return { queued: true, outboxId: row.id };
-}
-
-export async function enqueueEmailDocument(input: {
-  orgId: string;
-  to: string;
-  subject: string;
-  body: string;
-  jobId: string;
-  type?: OutboundMessageType;
-  document: WhatsAppDocumentVars;
-}) {
-  const templateVars = JSON.stringify(input.document);
-
-  const row = await prisma.outboundMessage
-    .create({
-      data: {
-        channel: "EMAIL",
-        status: "PENDING",
-        type: input.type ?? "STAFF_REPLY",
-        to: input.to,
-        subject: input.subject,
-        body: input.body,
-        templateKey: WHATSAPP_PDF_DOCUMENT_KEY,
-        templateVars,
-        provider: "resend",
-        jobId: input.jobId,
-        orgId: input.orgId,
-        nextAttemptAt: new Date(),
-      },
-      select: { id: true },
-    })
-    .catch(async (error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      if (isMissingTableError(error) || message.toLowerCase().includes("outboundmessage")) {
-        const direct = await deliverEmailPdfDocument({
-          id: "",
-          orgId: input.orgId,
-          jobId: input.jobId,
-          to: input.to,
-          subject: input.subject,
-          body: input.body,
-          templateVars,
-        });
-        return { id: "", direct } as const;
-      }
-      throw error;
-    });
-
-  if (!row?.id) {
-    const direct = (row as { direct?: DocumentDeliveryResult } | null)?.direct;
-    return {
-      queued: false,
-      sent: Boolean(direct?.success),
-      messageId: direct?.messageId,
-      error: direct?.error,
-    };
-  }
-
-  return { queued: true, outboxId: row.id };
 }

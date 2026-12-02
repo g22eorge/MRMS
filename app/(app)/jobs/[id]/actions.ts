@@ -30,8 +30,8 @@ import {
   notifyPaymentReceived,
   notifyPayoutGenerated,
 } from "@/lib/notifications";
-import { deliverOutboundMessage, sendMessage } from "@/lib/notifications/whatsapp-outbox";
-import { enqueueWhatsAppDocument, enqueueEmailDocument, type WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
@@ -1485,12 +1485,14 @@ async function sendPdfViaWhatsApp(opts: {
   auditDetail: Record<string, string>;
   orgId: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const enqueued = await enqueueWhatsAppDocument({
+  const sent = await sendMessage({
+    channel: "WHATSAPP",
     orgId: opts.orgId,
     to: opts.clientPhone,
     body: opts.outboxBody,
+    type: "STAFF_REPLY",
     jobId: opts.jobId,
-    document: {
+    attachment: { rebuildFromJob: {
       documentKind: opts.documentKind,
       filename: opts.filename,
       caption: opts.caption,
@@ -1500,33 +1502,13 @@ async function sendPdfViaWhatsApp(opts: {
       stampQuotedAt: opts.stampQuotedAt,
       auditAction: opts.auditAction,
       auditDetail: opts.auditDetail,
-    },
+    } },
   });
 
-  if (!enqueued.outboxId) {
-    if ("sent" in enqueued && enqueued.sent) {
-      revalidatePath(`/jobs/${opts.jobId}`);
-      return { success: true };
-    }
-    return { success: false, error: enqueued.error ?? "Failed to queue WhatsApp document" };
-  }
-
-  const delivery = await deliverOutboundMessage(enqueued.outboxId);
-  if (delivery.ok && "sent" in delivery && delivery.sent) {
-    revalidatePath(`/jobs/${opts.jobId}`);
-    return { success: true };
-  }
-
-  const outboxRow = await prisma.outboundMessage.findUnique({
-    where: { id: enqueued.outboxId },
-    select: { lastError: true },
-  }).catch(() => null);
-
   revalidatePath(`/jobs/${opts.jobId}`);
-  return {
-    success: false,
-    error: outboxRow?.lastError ?? ("error" in delivery ? delivery.error : undefined) ?? "Document send failed",
-  };
+  return sent.status === "SENT"
+    ? { success: true }
+    : { success: false, error: sent.error ?? (sent.status === "QUEUED" ? "Queued; it will be retried" : "Document send failed") };
 }
 
 /** Email sibling of {@link sendPdfViaWhatsApp}: the PDF is attached to the email. */
@@ -1545,13 +1527,15 @@ async function sendPdfViaEmail(opts: {
   auditDetail: Record<string, string>;
   orgId: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const enqueued = await enqueueEmailDocument({
+  const sent = await sendMessage({
+    channel: "EMAIL",
     orgId: opts.orgId,
     to: opts.clientEmail,
     subject: opts.subject,
     body: opts.emailBody,
+    type: "STAFF_REPLY",
     jobId: opts.jobId,
-    document: {
+    attachment: { rebuildFromJob: {
       documentKind: opts.documentKind,
       filename: opts.filename,
       caption: opts.subject,
@@ -1561,33 +1545,13 @@ async function sendPdfViaEmail(opts: {
       stampQuotedAt: opts.stampQuotedAt,
       auditAction: opts.auditAction,
       auditDetail: opts.auditDetail,
-    },
+    } },
   });
 
-  if (!enqueued.outboxId) {
-    if ("sent" in enqueued && enqueued.sent) {
-      revalidatePath(`/jobs/${opts.jobId}`);
-      return { success: true };
-    }
-    return { success: false, error: enqueued.error ?? "Failed to queue email document" };
-  }
-
-  const delivery = await deliverOutboundMessage(enqueued.outboxId);
-  if (delivery.ok && "sent" in delivery && delivery.sent) {
-    revalidatePath(`/jobs/${opts.jobId}`);
-    return { success: true };
-  }
-
-  const outboxRow = await prisma.outboundMessage.findUnique({
-    where: { id: enqueued.outboxId },
-    select: { lastError: true },
-  }).catch(() => null);
-
   revalidatePath(`/jobs/${opts.jobId}`);
-  return {
-    success: false,
-    error: outboxRow?.lastError ?? ("error" in delivery ? delivery.error : undefined) ?? "Document send failed",
-  };
+  return sent.status === "SENT"
+    ? { success: true }
+    : { success: false, error: sent.error ?? (sent.status === "QUEUED" ? "Queued; it will be retried" : "Document send failed") };
 }
 
 /** Fetch the job's client email for an email send; returns "" when absent. */
