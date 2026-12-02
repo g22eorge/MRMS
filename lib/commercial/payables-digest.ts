@@ -1,6 +1,7 @@
 import type { Role } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { alertUsers } from "@/lib/notifications/staff-alerts";
 import { resolveTechCost } from "@/lib/billing";
 import { rowToBase } from "@/lib/currency";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -114,9 +115,7 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
       select: { id: true },
     }).catch(() => null);
     if (already) continue;
-    await prisma.notification.create({
-      data: { orgId, userId: u.id, type: "PAYABLE_DUE", title, message, channel: "DASHBOARD" },
-    }).catch(() => {});
+    await alertUsers(orgId, [u.id], { type: "PAYABLE_DUE", title, message }).catch(() => 0);
     outcome.digestTo += 1;
   }
   outcome.digestSent = outcome.digestTo > 0;

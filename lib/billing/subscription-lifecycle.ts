@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { TRIAL_REMINDER_DAYS } from "@/lib/billing-access";
 import { sendTrialExpiryWarning, sendPaymentFailedAlert } from "@/lib/email";
-import { createNotificationsForRole } from "@/lib/notifications";
+import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 const DAY_MS = 86_400_000;
@@ -41,12 +41,10 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     });
     if (already) continue;
 
-    await createNotificationsForRole({
-      orgId: org.id,
+    await alertStaff(org.id, {
       type: "BILLING",
       title: `Trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`,
       message: `Your free trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}. Subscribe to keep full access to your workspace.`,
-      roles: ["ADMIN", "OPS"],
     }).catch(() => {});
 
     const admins = await prisma.user.findMany({
@@ -79,12 +77,10 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
       data: { billingStatus: "PAST_DUE" },
     });
 
-    await createNotificationsForRole({
-      orgId: org.id,
+    await alertStaff(org.id, {
       type: "BILLING",
       title: "Payment overdue",
       message: "Your subscription renewal is overdue. The workspace is read-only until billing is restored.",
-      roles: ["ADMIN", "OPS"],
     }).catch(() => {});
 
     const admins = await prisma.user.findMany({

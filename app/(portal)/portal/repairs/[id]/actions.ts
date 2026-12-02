@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requirePortalSession } from "@/lib/portal-auth";
-import { createNotificationsForRole } from "@/lib/notifications";
+import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 /** Back to the repair page with a message the page shows in a banner. */
@@ -47,13 +47,11 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
   });
   if (!accepted) backWithError(jobId, "This quotation has already been decided.");
 
-  await createNotificationsForRole({
-    orgId: org.id,
+  await alertStaff(org.id, {
     type: "QUOTATION_ACCEPTED",
     title: "Quotation approved by client",
     message: `${portalUser.name} approved ${quotation.quoteNumber} in the client portal.`,
     jobId: quotation.jobId ?? undefined,
-    roles: ["ADMIN", "OPS"],
   }).catch(() => {});
 
   // Best-effort audit: the approval already committed above, so a failing audit
@@ -110,13 +108,11 @@ export async function postRepairMessageAction(formData: FormData): Promise<void>
     },
   });
 
-  await createNotificationsForRole({
-    orgId: org.id,
+  await alertStaff(org.id, {
     type: "PORTAL_MESSAGE",
     title: "New message from a client",
     message: `${portalUser.name} left a message on ${job.jobNumber}.`,
     jobId: job.id,
-    roles: ["ADMIN", "OPS"],
   }).catch(() => {});
 
   revalidatePath(`/portal/repairs/${job.id}`);

@@ -6,6 +6,7 @@
  * first-reminder window. The job is scheduled by the approval engine after
  * creating the ApprovalRequest; escalation (SLA breach) is a separate job.
  */
+import { alertUsers } from "@/lib/notifications/staff-alerts";
 import { prisma } from "@/lib/prisma";
 import type { ApprovalReminderPayload } from "../jobs";
 
@@ -32,7 +33,7 @@ async function sendEmail(to: string, subject: string, body: string): Promise<voi
 
 export async function handleApprovalReminder(data: unknown): Promise<void> {
   const {
-    orgId: _orgId,
+    orgId,
     approvalRequestId,
     approverUserId,
     module,
@@ -45,8 +46,8 @@ export async function handleApprovalReminder(data: unknown): Promise<void> {
   // Fetch the approver's email from the DB.
   let approverEmail: string | null = null;
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: approverUserId },
+    const user = await prisma.user.findFirst({
+      where: { id: approverUserId, orgId },
       select: { email: true, name: true },
     });
     approverEmail = user?.email ?? null;
@@ -74,20 +75,12 @@ export async function handleApprovalReminder(data: unknown): Promise<void> {
 
   await sendEmail(approverEmail, subject, body);
 
-  // Write a notification record (best-effort — schema may not have approval types).
-  try {
-    await prisma.notification.create({
-      data: {
-        userId: approverUserId,
-        type: "APPROVAL_NEEDED",
-        title: subject,
-        message: body,
-        isRead: false,
-      } as Parameters<typeof prisma.notification.create>[0]["data"],
-    });
-  } catch {
-    // Non-fatal — email is sent regardless.
-  }
+  // The bell notification. It was written without orgId, which the table
+  // requires, so it always failed and the catch hid it. Best-effort: the
+  // email above is the reminder.
+  await alertUsers(orgId, [approverUserId], { type: "APPROVAL_NEEDED", title: subject, message: body }).catch((err) => {
+    console.warn("[approval-reminder] bell notification failed:", err);
+  });
 
   console.info(`[approval-reminder] sent ${isFinalNotice ? "final notice" : "reminder"} to ${approverEmail}`);
 }
