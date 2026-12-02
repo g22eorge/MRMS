@@ -1,6 +1,7 @@
 import type { Role } from "@prisma/client";
 
-import { canTransitionJobStatus, type JobStatus } from "@/lib/job-status";
+import type { JobStatus } from "@/lib/job-status";
+import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { can } from "@/lib/permissions";
 
 /**
@@ -50,7 +51,7 @@ export function quickMoveFor(
   if (user.role === "TECHNICIAN_EXTERNAL") return null;
   const move = MOVES.find((m) => m.from === job.status);
   if (!move) return null;
-  if (!canTransitionJobStatus(user, move.to)) return null;
+  if (checkJobMove(move.from, move.to, user) !== null) return null;
   if (move.to === "DIAGNOSING" && !can.editDiagnosis(user)) return null;
   // Collecting with money still owed is a payment first: open the job.
   if (move.to === "COMPLETED" && !nothingOwed(job)) return null;

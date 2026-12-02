@@ -21,7 +21,8 @@ import { PhotoUploader } from "@/components/shared/PhotoUploader";
 import { resolveTechCost } from "@/lib/billing";
 import { formatEATDateTime, formatElapsedHours, eatDateKey } from "@/lib/date-eat";
 import { canGenerateInvoiceForStatus, canGenerateQuotationForStatus } from "@/lib/documents";
-import { JobStatus, normalizeJobStatus, canTransitionJobStatus, jobStageIndex, primaryNextStatus } from "@/lib/job-status";
+import { JobStatus, normalizeJobStatus, jobStageIndex, primaryNextStatus } from "@/lib/job-status";
+import { nextJobStatuses } from "@/lib/jobs/lifecycle";
 import { shouldOpenJobCompletionFlow } from "@/lib/jobs/completion-flow";
 import type { JobDocumentTimelineEntry } from "@/lib/jobs/job-document-timeline-shared";
 import { can } from "@/lib/permissions";
@@ -782,29 +783,10 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     return true;
   });
 
-  const allowedStatusTransitions: Partial<Record<JobStatus, JobStatus[]>> = {
-    RECEIVED: ["DIAGNOSING"],
-    DIAGNOSING: ["REFERRED", "IN_REPAIR"],
-    REFERRED: ["PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL", "IN_EXTERNAL_REPAIR", "AWAITING_APPROVAL"],
-    PENDING_EXTERNAL_ASSIGNMENT: ["ASSIGNED_ONE_TIME_EXTERNAL", "IN_EXTERNAL_REPAIR", "AWAITING_APPROVAL"],
-    ASSIGNED_ONE_TIME_EXTERNAL: ["IN_EXTERNAL_REPAIR", "AWAITING_APPROVAL"],
-    IN_EXTERNAL_REPAIR: ["RETURNED_FROM_EXTERNAL", "AWAITING_APPROVAL"],
-    RETURNED_FROM_EXTERNAL: ["AWAITING_APPROVAL", "IN_REPAIR"],
-    AWAITING_APPROVAL: ["IN_REPAIR", "CLOSED"],
-    IN_REPAIR: ["WAITING_FOR_PARTS", "READY_FOR_PICKUP", "COMPLETED", "CLOSED"],
-    WAITING_FOR_PARTS: ["IN_REPAIR", "CLOSED"],
-    READY_FOR_PICKUP: ["DELIVERED", "COMPLETED", "CLOSED"],
-    DELIVERED: ["COMPLETED"],
-    COMPLETED: [],
-    CLOSED: [],
-  };
-
   const statusKey = normalizeJobStatus(job.status);
-  const allStatusActions = allowedStatusTransitions[job.status] ?? allowedStatusTransitions[statusKey] ?? [];
-  // Offer only what the server will accept for this role — unfiltered buttons
-  // that always answered "You do not have permission" were a recurring
-  // dead-end (e.g. internal tech → approval, OPS → start diagnosis).
-  const statusActions = allStatusActions.filter((s) => canTransitionJobStatus(permissionUser, s));
+  // Offer only what the server will accept for this role: the same lifecycle
+  // module decides both, so every button shown is a move the server takes.
+  const statusActions = nextJobStatuses(job.status, permissionUser);
   // The big button follows the happy path (IN_REPAIR → READY_FOR_PICKUP, not
   // the WAITING_FOR_PARTS side branch that leads the raw list), so repeated
   // presses walk the job to completion. Alternates still list everything.

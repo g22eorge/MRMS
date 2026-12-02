@@ -47,7 +47,7 @@ import { sumCreditedBase } from "@/lib/commercial/amount-owed";
 import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 
 import { clientDisplayName } from "@/lib/client-name";
-import { canTransitionJobStatus } from "@/lib/job-status";
+import { checkJobMove } from "@/lib/jobs/lifecycle";
 const workflowReasonValues = [
   "NONE",
   "PARTS_PENDING",
@@ -366,30 +366,14 @@ export async function updateJobAction(formData: FormData) {
     }
   }
 
-  const transitions: Partial<Record<JobStatus, JobStatus[]>> = {
-    RECEIVED: [JobStatus.DIAGNOSING],
-    DIAGNOSING: [JobStatus.REFERRED, JobStatus.IN_REPAIR],
-    REFERRED: [JobStatus.PENDING_EXTERNAL_ASSIGNMENT, JobStatus.ASSIGNED_ONE_TIME_EXTERNAL, JobStatus.IN_EXTERNAL_REPAIR, JobStatus.AWAITING_APPROVAL],
-    PENDING_EXTERNAL_ASSIGNMENT: [JobStatus.ASSIGNED_ONE_TIME_EXTERNAL, JobStatus.IN_EXTERNAL_REPAIR, JobStatus.AWAITING_APPROVAL],
-    ASSIGNED_ONE_TIME_EXTERNAL: [JobStatus.IN_EXTERNAL_REPAIR, JobStatus.AWAITING_APPROVAL],
-    IN_EXTERNAL_REPAIR: [JobStatus.RETURNED_FROM_EXTERNAL, JobStatus.AWAITING_APPROVAL],
-    WAITING_FOR_PARTS: [JobStatus.IN_REPAIR, JobStatus.CLOSED],
-    RETURNED_FROM_EXTERNAL: [JobStatus.AWAITING_APPROVAL, JobStatus.IN_REPAIR],
-    AWAITING_APPROVAL: [JobStatus.IN_REPAIR, JobStatus.CLOSED],
-    IN_REPAIR: [JobStatus.WAITING_FOR_PARTS, JobStatus.READY_FOR_PICKUP, JobStatus.COMPLETED, JobStatus.CLOSED],
-    READY_FOR_PICKUP: [JobStatus.DELIVERED, JobStatus.COMPLETED, JobStatus.CLOSED],
-    DELIVERED: [JobStatus.COMPLETED],
-  };
-
   if (payload.nextStatus) {
-    const allowedForStatus = transitions[existing.status] ?? [];
-    if (!allowedForStatus.includes(payload.nextStatus)) {
+    const refusal = checkJobMove(existing.status, payload.nextStatus, permissionUser);
+    if (refusal === "INVALID_TRANSITION") {
       return { error: "Invalid status transition" };
     }
-  }
-
-  if (payload.nextStatus && !canTransitionJobStatus(permissionUser, payload.nextStatus)) {
-    return { error: "You do not have permission for this status change" };
+    if (refusal === "FORBIDDEN") {
+      return { error: "You do not have permission for this status change" };
+    }
   }
 
   if (payload.nextStatus === JobStatus.COMPLETED) {
