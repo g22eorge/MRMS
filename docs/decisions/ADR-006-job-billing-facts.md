@@ -72,6 +72,24 @@ Decided by the owner 2026-12-02.
 Overall: option 1 now (one writer per cached column), option 2 (derive on
 read, drop the columns) later, once nothing reads them.
 
+### Slice 5 (2026-12-03): reads stay on the columns, for now
+
+The owner approved switching reads to the records while keeping the columns.
+On doing it, each switch either changed nothing or undid an owner decision:
+
+- `clientPaid` is written only by the payment sync, from the invoice, so
+  reading the invoice gives the same answer with an extra join on every list
+  and dashboard.
+- `externalPaid` carries the 32 pre-ADR flags the owner chose to keep as
+  history; reading payout records would hide them.
+- `invoiceNumber` carries the 18 numbers awaiting the owner's check with the
+  shop; reading the Invoice would hide them before that decision.
+
+So slice 5 enforces the invariant that makes the columns safe to read
+instead: one writer per fact, guarded by
+`tests/unit/job-billing-fact-writers.test.ts`. Revisit switching reads (and
+option 2) once the 18 jobs are resolved.
+
 ## Consequences
 - Tracked in the GitHub issues for job billing facts and for moving invoice
   issuing out of the PDF renderer.
