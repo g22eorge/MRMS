@@ -84,17 +84,6 @@ type JobWithoutClient = Row<typeof prisma.job, {
   oneTimeExternalAssignment?: { technicianName: string } | null;
 };
 
-const supportsOneTimeExternal = Boolean(
-  Prisma.dmmf.datamodel.models
-    .find((model) => model.name === "Job")
-    ?.fields.some((field) => field.name === "oneTimeExternalAssignment"),
-);
-const supportsServiceType = Boolean(
-  Prisma.dmmf.datamodel.models
-    .find((model) => model.name === "Job")
-    ?.fields.some((field) => field.name === "serviceType"),
-);
-
 /**
  * Orders the job list can take, by URL value. Column headers in the table
  * link to these; "received_desc" (newest first) is the default. Age runs the
@@ -202,7 +191,7 @@ export default async function JobsPage({
     ["SALES", "SALES_CORPORATE", "SALES_RETAIL"].includes(user.role)
       ? {
           OR: [{ assignedToId: session.user.id }, { createdById: session.user.id }],
-          ...(supportsServiceType ? { serviceType: { in: ["SOFTWARE", "BOTH"] } } : {}),
+          serviceType: { in: ["SOFTWARE", "BOTH"] },
         }
       : {};
 
@@ -302,83 +291,26 @@ export default async function JobsPage({
         };
 
   const externalTechRole = user.role === "TECHNICIAN_EXTERNAL";
-  const roleAwareSelect = externalTechRole ? jobListSelectExternalTech : jobListSelect;
-  const selectWithOneTime = supportsOneTimeExternal
-    ? { ...roleAwareSelect, oneTimeExternalAssignment: { select: { technicianName: true } } }
-    : roleAwareSelect;
+  const listSelect = {
+    ...(externalTechRole ? jobListSelectExternalTech : jobListSelect),
+    oneTimeExternalAssignment: { select: { technicianName: true } },
+  };
 
-  let jobs: Array<JobWithClient | JobWithoutClient> = [];
-  let total = 0;
-
-  try {
-    const jobsResult = await prisma.job.findMany({
+  // No fallback: a failed list query is an error page, not a reload with no
+  // select. That reload returned every Job column, pricing included, even to
+  // an external technician, and looked up clients, assignees and devices with
+  // no org filter.
+  const [jobsResult, total] = await Promise.all([
+    prisma.job.findMany({
       where,
-      select: selectWithOneTime,
+      select: listSelect,
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-    });
-
-    const totalResult = await prisma.job.count({ where });
-    jobs = jobsResult as Array<JobWithClient | JobWithoutClient>;
-    total = totalResult;
-  } catch (error) {
-    console.error("[jobs] failed to load jobs list", error);
-    const bareJobs = await prisma.job.findMany({
-      where,
-      orderBy,
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-    });
-
-    const canLoadClientRows = user.role !== "TECHNICIAN_EXTERNAL";
-    const clientIds = canLoadClientRows
-      ? Array.from(
-          new Set(bareJobs.map((job) => job.clientId).filter((id): id is string => Boolean(id))),
-        )
-      : [];
-    const assigneeIds = Array.from(
-      new Set(bareJobs.map((job) => job.assignedToId).filter((id): id is string => Boolean(id))),
-    );
-    const deviceIds = Array.from(
-      new Set(bareJobs.map((job) => job.deviceId).filter((id): id is string => Boolean(id))),
-    );
-
-    const [clientRows, assigneeRows, deviceRows] = await Promise.all([
-      canLoadClientRows
-        ? prisma.client.findMany({
-            where: { id: { in: clientIds } },
-            select: { id: true, fullName: true, phone: true, organization: true },
-          })
-        : Promise.resolve([]),
-      prisma.user.findMany({
-        where: { id: { in: assigneeIds } },
-        select: { id: true, name: true },
-      }),
-      prisma.device.findMany({
-        where: { id: { in: deviceIds } },
-        select: { id: true, deviceType: true, brand: true, model: true },
-      }),
-    ]);
-
-    const clientMap = new Map(clientRows.map((client) => [client.id, client]));
-    const assigneeMap = new Map(assigneeRows.map((assignee) => [assignee.id, assignee]));
-    const deviceMap = new Map(deviceRows.map((device) => [device.id, device]));
-
-    jobs = bareJobs.map((job) => ({
-      ...job,
-      ...(canLoadClientRows ? { client: clientMap.get(job.clientId) } : {}),
-      assignedTo: job.assignedToId ? assigneeMap.get(job.assignedToId) : null,
-      device: job.deviceId ? deviceMap.get(job.deviceId) : undefined,
-      oneTimeExternalAssignment: null,
-    })) as Array<JobWithClient | JobWithoutClient>;
-
-    try {
-      total = await prisma.job.count({ where });
-    } catch {
-      total = bareJobs.length;
-    }
-  }
+    }),
+    prisma.job.count({ where }),
+  ]);
+  const jobs = jobsResult as Array<JobWithClient | JobWithoutClient>;
 
   // Status counts for mobile chip labels
   const statusCountsRaw = await prisma.job.groupBy({
@@ -422,7 +354,7 @@ export default async function JobsPage({
           "IN_EXTERNAL_REPAIR", "WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL",
         ]) as JobStatus[]);
     const boardWhere = { ...where, status: { in: boardActiveDbStatuses } };
-    const rawBoard = await prisma.job.findMany({ where: boardWhere, select: selectWithOneTime, orderBy: { receivedAt: "desc" }, take: 200 });
+    const rawBoard = await prisma.job.findMany({ where: boardWhere, select: listSelect, orderBy: { receivedAt: "desc" }, take: 200 });
     const fallbackFields = (j: (typeof rawBoard)[0]) => j as typeof j & { deviceType?: string; brand?: string | null; model?: string | null };
     boardRows = rawBoard.map((job) => ({
       id: job.id,

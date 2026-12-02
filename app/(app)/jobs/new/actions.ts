@@ -234,48 +234,35 @@ export async function createJobAction(
       }
 
     // Device info is written to both the Device relation and denormalized Job fields.
-    // Device relation is the canonical source when deviceId is set; denormalized fields
-    // are kept in sync as a fallback for environments where the Device table is absent.
+    // The Device relation is the canonical source; the Job fields are kept in sync for
+    // the screens that read the job directly.
     let deviceId: string | null = null;
-    try {
-      // Reuse the existing Device for a returning unit (same org + serial/IMEI) so
-      // repair history accumulates on one record instead of spawning a new Device
-      // every visit. Only dedup when a serial/IMEI was actually captured.
-      const existingDevice = serial
-        ? await prisma.device.findFirst({ where: { orgId, serialOrImei: serial }, select: { id: true } })
-        : null;
-      const deviceData = {
-        clientId: clientId,
-        deviceType: device.deviceType,
-        brand: sanitizeText(device.brand),
-        model: sanitizeText(device.model),
-        accessories: sanitizeOptionalText(device.accessories),
-        physicalNotes: sanitizeOptionalText(device.physicalNotes),
-      };
-      if (existingDevice) {
-        await prisma.device.updateMany({ where: { id: existingDevice.id, orgId }, data: deviceData });
-        deviceId = existingDevice.id;
-      } else {
-        const createdDevice = await prisma.device.create({
-          data: { orgId, serialOrImei: serial, ...deviceData },
-          select: { id: true },
-        });
-        deviceId = createdDevice.id;
-      }
-    } catch (error) {
-      // If Device table isn't migrated in a given environment, fall back to legacy Job-only storage.
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        (error.code === "P2021" || error.code === "P2022")
-      ) {
-        deviceId = null;
-      } else {
-        throw error;
-      }
+    // Reuse the existing Device for a returning unit (same org + serial/IMEI) so
+    // repair history accumulates on one record instead of spawning a new Device
+    // every visit. Only dedup when a serial/IMEI was actually captured.
+    const existingDevice = serial
+      ? await prisma.device.findFirst({ where: { orgId, serialOrImei: serial }, select: { id: true } })
+      : null;
+    const deviceData = {
+      clientId: clientId,
+      deviceType: device.deviceType,
+      brand: sanitizeText(device.brand),
+      model: sanitizeText(device.model),
+      accessories: sanitizeOptionalText(device.accessories),
+      physicalNotes: sanitizeOptionalText(device.physicalNotes),
+    };
+    if (existingDevice) {
+      await prisma.device.updateMany({ where: { id: existingDevice.id, orgId }, data: deviceData });
+      deviceId = existingDevice.id;
+    } else {
+      const createdDevice = await prisma.device.create({
+        data: { orgId, serialOrImei: serial, ...deviceData },
+        select: { id: true },
+      });
+      deviceId = createdDevice.id;
     }
 
     let job: { id: string; jobNumber: string } | null = null;
-    let includeSoftwareFields = true;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const jobNumber = await generateJobNumber(orgId);
       try {
@@ -324,42 +311,17 @@ export async function createJobAction(
             accessories: sanitizeOptionalText(device.accessories),
             physicalNotes: sanitizeOptionalText(device.physicalNotes),
             issueDescription: sanitizeText(device.issueDescription),
-            ...(includeSoftwareFields && serviceType !== "HARDWARE" ? { repairPath: "IN_HOUSE" } : {}),
-            ...(includeSoftwareFields ? softwareFields : {}),
+            ...(serviceType !== "HARDWARE" ? { repairPath: "IN_HOUSE" } : {}),
+            ...softwareFields,
             receivedAt,
           },
           select: { id: true, jobNumber: true },
         });
         break;
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError) {
-          if (error.code === "P2002") {
-            continue;
-          }
-          // deviceId column missing in some environments
-          if (error.code === "P2022") {
-            // serviceType/software columns may not be migrated yet.
-            // Drop them and retry.
-            const message = error.message || "";
-            if (
-              message.includes("serviceType") ||
-              message.includes("softwareOsInstall") ||
-              message.includes("softwareDriversUpdates") ||
-              message.includes("softwareDataBackupRestore") ||
-              message.includes("softwareAccountSetup") ||
-              message.includes("softwarePerformanceTune") ||
-              message.includes("softwareThirdPartyApps") ||
-              message.includes("softwareRequestedNotes") ||
-              message.includes("softwareLicenseAttested") ||
-              message.includes("softwareInstallerSource") ||
-              message.includes("softwareInstallerSourceNote")
-            ) {
-              includeSoftwareFields = false;
-              continue;
-            }
-            deviceId = null;
-            continue;
-          }
+        // A job-number collision with a concurrent intake: take the next number.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          continue;
         }
         throw error;
       }

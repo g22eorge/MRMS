@@ -5,7 +5,6 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import { Role } from "@prisma/client";
-import { Prisma } from "@prisma/client";
 
 import { ExternalTechJobView } from "@/components/jobs/ExternalTechJobView";
 import { JobDetailTabs } from "@/components/jobs/JobDetailTabs";
@@ -114,12 +113,6 @@ export default async function JobDetailPage({
     );
   }
 
-  const supportsOneTimeExternal = Boolean(
-    Prisma.dmmf.datamodel.models
-      .find((model) => model.name === "Job")
-      ?.fields.some((field) => field.name === "oneTimeExternalAssignment"),
-  );
-
   const canSeeMessages = ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
 
   const includeBase = {
@@ -131,13 +124,7 @@ export default async function JobDetailPage({
     },
   } as const;
 
-  const includeWithOneTime = supportsOneTimeExternal
-    ? ({ ...includeBase, oneTimeExternalAssignment: true } as const)
-    : includeBase;
-
-  const job = await prisma.job
-    .findFirst({ where, include: includeWithOneTime })
-    .catch(() => prisma.job.findFirst({ where, include: includeBase }));
+  const job = await prisma.job.findFirst({ where, include: { ...includeBase, oneTimeExternalAssignment: true } });
 
   if (!job) {
     notFound();
@@ -250,10 +237,6 @@ export default async function JobDetailPage({
     externalTechBill: getExternalTechBill(job),
     clientBill: getClientBill(job),
   };
-
-  if (!("oneTimeExternalAssignment" in jobWithBilling)) {
-    (jobWithBilling as typeof jobWithBilling & { oneTimeExternalAssignment?: null }).oneTimeExternalAssignment = null;
-  }
 
   // Device history: show other jobs for the same device when available.
   // We avoid exposing any client info here; this is only rendered for non-external roles.

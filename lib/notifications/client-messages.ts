@@ -13,27 +13,24 @@
  * needs.
  */
 import { prisma } from "@/lib/prisma";
-import { JobStatus, OutboundMessageType, Prisma } from "@prisma/client";
+import { JobStatus, OutboundMessageType } from "@prisma/client";
 
 import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 
-function supportsCommunicationPolicy() {
-  return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationPolicy"));
-}
-
 export async function getCommunicationPolicyForStatus(orgId: string, status: JobStatus) {
-  if (!supportsCommunicationPolicy()) return null;
   try {
     const normalized = normalizeJobStatus(status as unknown as LegacyJobStatus);
     return (
       (await prisma.communicationPolicy.findFirst({ where: { orgId, status: normalized as JobStatus } })) ??
       (await prisma.communicationPolicy.findFirst({ where: { orgId: null, status: normalized as JobStatus } }))
     );
-  } catch {
-    // If the table isn't migrated yet, silently fall back.
+  } catch (error) {
+    // A failed lookup must not stop the status update: the built-in message is
+    // used instead. Logged, so a real fault is not mistaken for "no policy".
+    console.error("[client-messages] communication policy lookup failed; using the built-in update", { orgId, status, error });
     return null;
   }
 }
@@ -348,8 +345,10 @@ export async function cancelReadyForPickupNudges(jobId: string, scope: "WHATSAPP
         lockedAt: null,
       },
     });
-  } catch {
-    // Ignore: table may not exist yet.
+  } catch (error) {
+    // Best-effort: a nudge left in place still names a job that has moved on,
+    // so this is logged rather than ignored.
+    console.error("[client-messages] could not cancel ready-for-pickup nudges", { jobId, error });
   }
 }
 

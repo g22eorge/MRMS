@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 
 import { formatMoney, getAppCurrency } from "@/lib/currency";
 import { formatEATDate } from "@/lib/date-eat";
-import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds, hasJobPayoutColumns } from "@/lib/payouts";
+import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { DataTable } from "@/components/ui/DataTable";
@@ -94,7 +94,6 @@ export default async function TechnicianPayoutsPage({
     orderBy: sort === "oldest" ? { receivedAt: "asc" } : { receivedAt: "desc" },
   });
 
-  const payoutColumnsReady = await hasJobPayoutColumns();
   const payouts = await getJobPayoutsByIds(jobs.map((job) => job.id), orgId);
   const payoutTotals = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId);
 
@@ -158,11 +157,6 @@ export default async function TechnicianPayoutsPage({
       }}
       filters={
         <>
-          {!payoutColumnsReady ? (
-            <div className="rounded-xl border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-4 py-3 text-sm text-[var(--accent)]">
-              Payouts need the latest database update.
-            </div>
-          ) : null}
           <div className="dc-card space-y-2.5 p-3">
           <div className="flex flex-wrap gap-1.5">
             {[

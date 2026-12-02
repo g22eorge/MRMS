@@ -1,10 +1,6 @@
-import { Prisma, type CommunicationTemplate, type OutboundMessageChannel } from "@prisma/client";
+import type { CommunicationTemplate, OutboundMessageChannel } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-
-function supportsTemplates() {
-  return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationTemplate"));
-}
 
 export function extractTemplateVariables(text: string): string[] {
   const set = new Set<string>();
@@ -29,15 +25,16 @@ export async function getCommunicationTemplate(
   key: string,
   channel: OutboundMessageChannel,
 ): Promise<CommunicationTemplate | null> {
-  if (!supportsTemplates()) return null;
   try {
     // Prefer org-scoped templates; fall back to global defaults (orgId = null).
     return (
       (await prisma.communicationTemplate.findFirst({ where: { orgId, key, channel } })) ??
       (await prisma.communicationTemplate.findFirst({ where: { orgId: null, key, channel } }))
     );
-  } catch {
-    // If the table isn't migrated yet, silently fall back.
+  } catch (error) {
+    // A failed lookup must not stop the message: the caller's built-in text
+    // is used instead. Logged, so a real fault is not mistaken for "no template".
+    console.error("[templates] template lookup failed; using the built-in text", { orgId, key, channel, error });
     return null;
   }
 }

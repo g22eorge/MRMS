@@ -3,7 +3,6 @@
 import {
   CommunicationStatus,
   JobStatus,
-  Prisma,
   RecommendationOption,
   RepairPath,
   Role,
@@ -14,11 +13,9 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
-import { isMissingTableError } from "@/lib/db-errors";
 import { resolveTechCost } from "@/lib/billing";
 import { jobBillBelowCost } from "@/lib/commercial/margin-guard";
 import { can } from "@/lib/permissions";
-import { hasJobPayoutColumns } from "@/lib/payouts";
 import { sanitizeOptionalText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -291,9 +288,7 @@ export async function updateJobAction(formData: FormData) {
   }
 
   const payload = parsed.data;
-  // Select explicitly to avoid runtime failures if some newer columns (e.g. deviceId)
-  // are not yet present in a given environment.
-  const selectExistingBase = {
+  const selectExisting = {
     id: true,
     updatedAt: true,
     status: true,
@@ -323,34 +318,17 @@ export async function updateJobAction(formData: FormData) {
     // approval fields (used by status transitions)
     clientApproved: true,
     approvalDate: true,
+    serviceType: true,
   } as const;
 
-  const existing = await prisma.job
-    .findUnique({
-      where: { id: payload.jobId, orgId },
-      select: {
-        ...selectExistingBase,
-        serviceType: true,
-      },
-    })
-    .catch((error) => {
-      const message = error instanceof Error ? error.message : "";
-      if (message.includes("serviceType")) {
-        return prisma.job.findUnique({
-          where: { id: payload.jobId, orgId },
-          select: selectExistingBase,
-        }) as unknown as Promise<(typeof selectExistingBase & { id: string }) | null>;
-      }
-      throw error;
-    });
+  const existing = await prisma.job.findUnique({
+    where: { id: payload.jobId, orgId },
+    select: selectExisting,
+  });
   if (!existing) {
     return { error: "Job not found" };
   }
-
-  const existingServiceType =
-    "serviceType" in existing && typeof (existing as { serviceType?: string }).serviceType === "string"
-      ? ((existing as { serviceType?: string }).serviceType as string)
-      : "HARDWARE";
+  const existingServiceType = existing.serviceType;
 
   if (payload.expectedUpdatedAt) {
     const expectedDate = new Date(payload.expectedUpdatedAt);
@@ -444,16 +422,6 @@ export async function updateJobAction(formData: FormData) {
 
   if (payoutChangeRequested && !canManagePayouts) {
     return { error: "Only authorized finance users can update payout controls." };
-  }
-
-  if (payoutChangeRequested && canManagePayouts) {
-    const payoutColumnsReady = await hasJobPayoutColumns();
-    if (!payoutColumnsReady) {
-      return {
-        error:
-          "Payout fields are not available in this environment yet. Run latest Prisma migration and restart the app.",
-      };
-    }
   }
 
   const data: Record<string, unknown> = {};
@@ -1254,16 +1222,6 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
     return { error: "Forbidden" };
   }
 
-  const supportsOneTimeExternal = Boolean(
-    Prisma.dmmf.datamodel.models
-      .find((model) => model.name === "Job")
-      ?.fields.some((field) => field.name === "oneTimeExternalAssignment"),
-  );
-
-  if (!supportsOneTimeExternal) {
-    return { error: "One-time external assignments are not available (Prisma client is out of date). Restart and run prisma generate." };
-  }
-
   const parsed = oneTimeExternalSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid data" };
@@ -1279,32 +1237,16 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
     JobStatus.AWAITING_APPROVAL,
   ]);
 
-  const existing = await prisma.job
-    .findUnique({
-      where: { id: payload.jobId, orgId },
-      select: { id: true, updatedAt: true, status: true, serviceType: true },
-    })
-    .catch((error) => {
-      const message = error instanceof Error ? error.message : "";
-      if (message.includes("serviceType")) {
-        return prisma.job.findUnique({
-          where: { id: payload.jobId, orgId },
-          select: { id: true, updatedAt: true, status: true },
-        }) as unknown as Promise<({ id: string; updatedAt: Date; status: JobStatus } & { serviceType?: string }) | null>;
-      }
-      throw error;
-    });
+  const existing = await prisma.job.findUnique({
+    where: { id: payload.jobId, orgId },
+    select: { id: true, updatedAt: true, status: true, serviceType: true },
+  });
 
   if (!existing) {
     return { error: "Job not found" };
   }
 
-  const existingServiceType =
-    "serviceType" in existing && typeof (existing as { serviceType?: string }).serviceType === "string"
-      ? ((existing as { serviceType?: string }).serviceType as string)
-      : "HARDWARE";
-
-  if (existingServiceType !== "HARDWARE") {
+  if (existing.serviceType !== "HARDWARE") {
     return { error: "Software jobs cannot be outsourced to one-time external technicians." };
   }
 
@@ -1391,13 +1333,7 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
       }),
     ]);
   } catch (error) {
-    // The table is in the datamodel and arrives with the migrations, so "not yet
-    // deployed" is only reachable if migrations genuinely have not run. The old
-    // condition also matched any error merely mentioning the model — an ordinary
-    // constraint violation reported itself as an undeployed schema.
-    if (isMissingTableError(error)) {
-      return { error: "One-time external assignments are not yet deployed to this database. Apply the latest schema changes and try again." };
-    }
+    console.error("[updateOneTimeExternalAssignment] save failed", { jobId: payload.jobId, error });
     return { error: "Failed to save one-time external assignment" };
   }
 
@@ -1421,14 +1357,10 @@ export async function markMessagesReadAction(jobId: string): Promise<void> {
   const job = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { id: true } });
   if (!job) return;
 
-  try {
-    await prisma.inboundMessage.updateMany({
-      where: { jobId, orgId, isRead: false },
-      data: { isRead: true, readAt: new Date() },
-    });
-  } catch {
-    // inboundMessage table may not exist yet on older deployments — safe to ignore
-  }
+  await prisma.inboundMessage.updateMany({
+    where: { jobId, orgId, isRead: false },
+    data: { isRead: true, readAt: new Date() },
+  });
 
   revalidatePath(`/jobs/${jobId}`);
 }
