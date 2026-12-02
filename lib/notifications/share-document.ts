@@ -6,7 +6,7 @@ import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { getClientStatement } from "@/lib/commercial/statements";
-import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { renderDeliveryNotePdf, renderInvoicePdf, renderQuotationPdf } from "@/lib/pdf/document-renderers";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { getWhatsAppConfigForOrg, sendWhatsAppDocument, uploadWhatsAppMedia } from "@/lib/notifications/whatsapp";
@@ -618,23 +618,12 @@ async function dispatchDocumentShare(params: {
 }): Promise<boolean> {
   const messageType = params.type ?? OutboundMessageType.JOB_STATUS_UPDATE;
 
-  // Enqueue then deliver. Enqueueing alone only writes a PENDING row, and the
-  // retry sweep is a daily job — so every Send button in the documents area was
-  // reporting success while the message waited until the next morning. The
-  // notification triggers have always done both; this path had only ever done
-  // the first half.
-  const attempt = async (queued: unknown) => {
-    if (queued && typeof queued === "object" && "outboxId" in queued) {
-      const id = (queued as { outboxId?: string }).outboxId;
-      // A provider failure is not a failure of the share: the row carries the
-      // error and the sweep will retry it.
-      if (id) await deliverOutboundMessage(id).catch(() => null);
-    }
-  };
-
+  // sendMessage writes the row and delivers it now. A provider failure is not
+  // a failure of the share: the row carries the error and the sweep retries it.
   if (params.channel === "whatsapp") {
     if (!params.recipient.phone) return false;
-    const queued = await enqueueWhatsAppMessage({
+    await sendMessage({
+      channel: "WHATSAPP",
       orgId: params.orgId,
       jobId: params.jobId ?? undefined,
       clientId: params.clientId ?? undefined,
@@ -646,12 +635,12 @@ async function dispatchDocumentShare(params: {
       metaTemplateLanguage: params.metaTemplateLanguage ?? null,
       metaTemplateVars: params.metaTemplateVars ?? null,
     });
-    await attempt(queued);
     return true;
   }
 
   if (!params.recipient.email) return false;
-  const queued = await enqueueEmailMessage({
+  await sendMessage({
+    channel: "EMAIL",
     orgId: params.orgId,
     jobId: params.jobId ?? undefined,
     clientId: params.clientId ?? undefined,
@@ -661,7 +650,6 @@ async function dispatchDocumentShare(params: {
     body: params.emailBody,
     type: messageType,
   });
-  await attempt(queued);
   return true;
 }
 

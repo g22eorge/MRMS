@@ -211,7 +211,81 @@ export async function enqueueEmailMessage(input: {
   return { queued: true, outboxId: row.id };
 }
 
-export async function deliverOutboundMessage(id: string) {
+type WhatsAppEnqueueInput = Parameters<typeof enqueueWhatsAppMessage>[0];
+type EmailEnqueueInput = Parameters<typeof enqueueEmailMessage>[0];
+
+type SendOptions = {
+  /** Deliver at this time instead of now (nudges, scheduled reminders). */
+  sendAt?: Date;
+  /**
+   * What a failed immediate delivery leaves behind. "retry" (the default)
+   * keeps the row FAILED for the retry sweep; "dead" closes it, for senders
+   * that retry by themselves and must not have the sweep send it as well.
+   */
+  onFailure?: "retry" | "dead";
+};
+
+export type SendMessageInput =
+  | ({ channel: "WHATSAPP" } & Omit<WhatsAppEnqueueInput, "nextAttemptAt"> & SendOptions)
+  | ({ channel: "EMAIL" } & Omit<EmailEnqueueInput, "nextAttemptAt"> & SendOptions);
+
+/**
+ * SENT: the provider accepted it. QUEUED: the row is waiting (scheduled, or
+ * another worker holds it). FAILED: not sent; `error` says why, and the row
+ * keeps the error for the outbox page.
+ */
+export type SendMessageResult = {
+  outboxId: string | null;
+  status: "SENT" | "QUEUED" | "FAILED";
+  error?: string;
+};
+
+/**
+ * Send a client WhatsApp or email through the outbox.
+ *
+ * Writes the OutboundMessage row first, so every attempt is visible on the
+ * outbox page and the job's Messages tab, then delivers it straight away
+ * unless `sendAt` is in the future. A provider failure is returned, never
+ * thrown; a failure to write the row is thrown.
+ */
+export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
+  const { channel, sendAt, onFailure = "retry", ...fields } = input;
+  const queued =
+    channel === "EMAIL"
+      ? await enqueueEmailMessage({ ...(fields as Omit<EmailEnqueueInput, "nextAttemptAt">), nextAttemptAt: sendAt })
+      : await enqueueWhatsAppMessage({ ...(fields as Omit<WhatsAppEnqueueInput, "nextAttemptAt">), nextAttemptAt: sendAt });
+
+  if (!("outboxId" in queued) || !queued.outboxId) {
+    // No row was written; the enqueue already tried a direct send (or
+    // declined to send a scheduled message early).
+    if ("deferred" in queued && queued.deferred) return { outboxId: null, status: "QUEUED", error: queued.error };
+    return queued.sent
+      ? { outboxId: null, status: "SENT" }
+      : { outboxId: null, status: "FAILED", error: queued.error ?? "Send failed" };
+  }
+
+  const outboxId = queued.outboxId;
+  if (sendAt && sendAt.getTime() > Date.now()) return { outboxId, status: "QUEUED" };
+
+  const delivery = await deliverOutboundMessage(outboxId).catch(
+    (error): DeliveryResult => ({ ok: false, error: error instanceof Error ? error.message : String(error) }),
+  );
+  if (delivery.ok) {
+    return "sent" in delivery && delivery.sent ? { outboxId, status: "SENT" } : { outboxId, status: "QUEUED" };
+  }
+
+  if (onFailure === "dead") {
+    await prisma.outboundMessage
+      .updateMany({
+        where: { id: outboxId, status: { in: ["PENDING", "FAILED"] } },
+        data: { status: "DEAD", lockedAt: null },
+      })
+      .catch(() => null);
+  }
+  return { outboxId, status: "FAILED", error: delivery.error };
+}
+
+export async function deliverOutboundMessage(id: string): Promise<DeliveryResult> {
   if (!supportsOutbox()) return { ok: false, error: "Outbox not supported in this runtime" };
 
   const row = await prisma.outboundMessage.findUnique({

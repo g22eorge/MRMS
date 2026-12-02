@@ -37,7 +37,7 @@ describe("invoice list KPI", () => {
 describe("campaign send", () => {
   const src = read("app/api/campaigns/[id]/send/route.ts");
   it("checks the delivery result before marking a contact SENT", () => {
-    const check = src.indexOf("if (!delivery.ok)");
+    const check = src.indexOf('if (sent.status === "FAILED")');
     const sent = src.indexOf(`data: { status: "SENT"`);
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(sent);

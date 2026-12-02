@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { enqueueEmailMessage, enqueueWhatsAppMessage, deliverOutboundMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { apiModuleDenied } from "@/lib/module-access";
 
 /**
@@ -103,28 +103,17 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     }
 
     try {
-      const row = campaignType === "EMAIL"
-        ? await enqueueEmailMessage({
-            orgId, to, subject: campaignSubject, body, type: "CAMPAIGN_MESSAGE",
-          })
-        : await enqueueWhatsAppMessage({ orgId, to, body, type: "CAMPAIGN_MESSAGE" });
-
-      // enqueue returns outboxId only when a row was written; without the
-      // outbox schema it has already sent directly and there is nothing to
-      // deliver a second time.
-      if ("outboxId" in row && row.outboxId) {
-        const delivery = await deliverOutboundMessage(row.outboxId);
-        if (!delivery.ok) {
-          // Not sent: the contact stays PENDING (the schema has no FAILED
-          // contact status) so the next Send tries again. The outbox row is
-          // closed as DEAD, keeping its error visible, so the retry cron cannot
-          // also deliver it and send the customer the message twice.
-          await prisma.outboundMessage.updateMany({
-            where: { id: row.outboxId, orgId, status: { in: ["PENDING", "FAILED"] } },
-            data: { status: "DEAD", lockedAt: null },
-          });
-          return { outcome: "failed" as const, note: `${name}: ${delivery.error}` };
-        }
+      // Not sent: the contact stays PENDING (the schema has no FAILED contact
+      // status) so the next Send tries again. onFailure "dead" closes the outbox
+      // row, keeping its error visible, so the retry sweep cannot also deliver
+      // it and send the customer the message twice.
+      const sent = await sendMessage(
+        campaignType === "EMAIL"
+          ? { channel: "EMAIL", orgId, to, subject: campaignSubject, body, type: "CAMPAIGN_MESSAGE", onFailure: "dead" }
+          : { channel: "WHATSAPP", orgId, to, body, type: "CAMPAIGN_MESSAGE", onFailure: "dead" },
+      );
+      if (sent.status === "FAILED") {
+        return { outcome: "failed" as const, note: `${name}: ${sent.error ?? "Send failed"}` };
       }
       await prisma.campaignContact.update({
         where: { id: contact.id },

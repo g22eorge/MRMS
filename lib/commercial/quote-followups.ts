@@ -7,7 +7,7 @@ import {
   resolveLinkedDocumentRecipient,
   type DocumentRecipient,
 } from "@/lib/notifications/share-document";
-import { enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
 
 export const DEFAULT_DRAFT_STALE_DAYS = 30;
@@ -106,7 +106,8 @@ async function dispatchQuoteFollowUp(params: {
 
   let channel: "whatsapp" | "email" | null = null;
   if (params.recipient.phone) {
-    await enqueueWhatsAppMessage({
+    await sendMessage({
+      channel: "WHATSAPP",
       orgId: params.orgId,
       jobId: params.jobId ?? undefined,
       to: params.recipient.phone,
@@ -115,7 +116,8 @@ async function dispatchQuoteFollowUp(params: {
     });
     channel = "whatsapp";
   } else if (params.recipient.email) {
-    await enqueueEmailMessage({
+    await sendMessage({
+      channel: "EMAIL",
       orgId: params.orgId,
       jobId: params.jobId ?? undefined,
       to: params.recipient.email,

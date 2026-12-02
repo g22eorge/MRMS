@@ -30,7 +30,7 @@ import {
   notifyPaymentReceived,
   notifyPayoutGenerated,
 } from "@/lib/notifications";
-import { deliverOutboundMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { deliverOutboundMessage, sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { enqueueWhatsAppDocument, enqueueEmailDocument, type WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
@@ -1457,17 +1457,14 @@ export async function sendManualReplyAction(
     return { success: false, error: "No client phone number on this job" };
   }
 
-  const result = await enqueueWhatsAppMessage({
+  await sendMessage({
+    channel: "WHATSAPP",
     orgId,
     to: job.client.phone,
     body: trimmed,
     type: "STAFF_REPLY",
     jobId,
   });
-
-  if ("outboxId" in result && result.outboxId) {
-    await deliverOutboundMessage(result.outboxId);
-  }
 
   revalidatePath(`/jobs/${jobId}`);
   return { success: true };

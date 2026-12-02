@@ -7,7 +7,7 @@ import {
   customerPortalLink,
   resolveLinkedDocumentRecipient,
 } from "@/lib/notifications/share-document";
-import { enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
 
 export type OverdueAgingBucket = "1-30" | "31-60" | "61+" | "all";
@@ -179,7 +179,8 @@ export async function dispatchOverdueInvoiceReminder(
 
   let channel: "whatsapp" | "email" | null = null;
   if (recipient.phone) {
-    await enqueueWhatsAppMessage({
+    await sendMessage({
+      channel: "WHATSAPP",
       orgId,
       jobId: invoice.job?.id,
       to: recipient.phone,
@@ -188,7 +189,8 @@ export async function dispatchOverdueInvoiceReminder(
     });
     channel = "whatsapp";
   } else if (recipient.email) {
-    await enqueueEmailMessage({
+    await sendMessage({
+      channel: "EMAIL",
       orgId,
       jobId: invoice.job?.id,
       to: recipient.email,

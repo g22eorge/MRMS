@@ -14,8 +14,7 @@ const errSpy = mock((...a: unknown[]) => { logs.push(`ERROR ${a.map(String).join
 const warnSpy = mock((...a: unknown[]) => { logs.push(`WARN ${a.map(String).join(" ")}`); });
 
 let clientResult: () => Promise<unknown>;
-let enqueueResult: () => Promise<unknown>;
-let deliverResult: () => Promise<unknown>;
+let sendResult: () => Promise<unknown>;
 
 mock.module("@/lib/prisma", () => ({
   prisma: {
@@ -27,9 +26,7 @@ mock.module("@/lib/prisma", () => ({
   },
 }));
 mock.module("@/lib/notifications/whatsapp-outbox", () => ({
-  enqueueWhatsAppMessage: () => enqueueResult(),
-  deliverOutboundMessage: () => deliverResult(),
-  enqueueEmailMessage: async () => ({ queued: false }),
+  sendMessage: () => sendResult(),
 }));
 
 beforeEach(() => {
@@ -37,8 +34,7 @@ beforeEach(() => {
   console.error = errSpy as never;
   console.warn = warnSpy as never;
   clientResult = async () => ({ phone: "+256772000000", fullName: "Amina Yusuf" });
-  enqueueResult = async () => ({ queued: true, outboxId: "ob_1" });
-  deliverResult = async () => ({ ok: true });
+  sendResult = async () => ({ outboxId: "ob_1", status: "SENT" });
 });
 
 async function load() {
@@ -65,14 +61,14 @@ describe("a confirmation that cannot be sent still leaves a trace", () => {
   it("logs loudly when nothing was queued, because there is no outbox row to find", async () => {
     // The outbox makes a failed message visible — but only once a row exists.
     // A throw during enqueue leaves nothing at all to inspect.
-    enqueueResult = async () => { throw new Error("outbox unavailable"); };
+    sendResult = async () => { throw new Error("outbox unavailable"); };
     const { notifyPaymentReceived } = await load();
     await notifyPaymentReceived(ARGS);
     expect(logs.some((l) => l.startsWith("ERROR") && l.includes("no outbox row exists"))).toBe(true);
   });
 
   it("logs a delivery failure only as a warning, since the row records the reason", async () => {
-    deliverResult = async () => { throw new Error("provider 500"); };
+    sendResult = async () => ({ outboxId: "ob_1", status: "FAILED", error: "provider 500" });
     const { notifyPaymentReceived } = await load();
     await notifyPaymentReceived(ARGS);
     expect(logs.some((l) => l.startsWith("WARN") && l.includes("outbox row carries the reason"))).toBe(true);
@@ -84,8 +80,7 @@ describe("the confirmation never breaks the payment", () => {
     // The whole reason the catches exist. A customer's payment must be recorded
     // even if telling them about it is impossible.
     clientResult = async () => { throw new Error("db down"); };
-    enqueueResult = async () => { throw new Error("outbox down"); };
-    deliverResult = async () => { throw new Error("provider down"); };
+    sendResult = async () => { throw new Error("outbox down"); };
     const { notifyPaymentReceived } = await load();
     await expect(notifyPaymentReceived(ARGS)).resolves.toBeUndefined();
   });

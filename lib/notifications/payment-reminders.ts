@@ -8,7 +8,7 @@ import { formatEATDocDate } from "@/lib/date-eat";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { shareStatementDocument } from "@/lib/notifications/share-document";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
-import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import {
   REMINDER_LADDER,
   effectiveDueDate,
@@ -328,25 +328,20 @@ export async function runPaymentReminders(params: {
         continue;
       }
 
-      // Enqueue then deliver, which is the house pattern every other sender
-      // follows. Enqueueing alone only writes a PENDING row; nothing sends it
-      // until the retry sweep runs, and that is a daily job — a reminder saying
-      // "due today" would have arrived tomorrow.
-      const enqueued =
-        channel === "whatsapp"
-          ? await enqueueWhatsAppMessage({ ...common, to: invoice.client.phone!, body: rendered.body || body })
-          : await enqueueEmailMessage({
-              ...common,
-              to: invoice.client.email!,
-              subject: rendered.subject ?? `Invoice ${invoice.invoiceNumber} — ${formatMoney(balance, currency)}`,
-              body: rendered.body || body,
-            });
-
-      if (enqueued && "outboxId" in enqueued && enqueued.outboxId) {
-        // A failure here is not a failure of the run: the row is written, carries
-        // its error, and the retry sweep will take it. Throwing would abandon
-        // every invoice after this one in the loop.
-        await deliverOutboundMessage(enqueued.outboxId).catch(() => null);
+      // Written and delivered now: a reminder saying "due today" must not wait
+      // for the daily retry sweep. A delivery failure is returned, not thrown,
+      // so one bad send does not abandon the invoices after it; the row keeps
+      // the error and the sweep retries it.
+      if (channel === "whatsapp") {
+        await sendMessage({ channel: "WHATSAPP", ...common, to: invoice.client.phone!, body: rendered.body || body });
+      } else {
+        await sendMessage({
+          channel: "EMAIL",
+          ...common,
+          to: invoice.client.email!,
+          subject: rendered.subject ?? `Invoice ${invoice.invoiceNumber} — ${formatMoney(balance, currency)}`,
+          body: rendered.body || body,
+        });
       }
       push("queued");
     } catch (error) {

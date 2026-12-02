@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/currency";
 import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
-import { deliverOutboundMessage, enqueueEmailMessage, enqueueWhatsAppMessage } from "@/lib/notifications/whatsapp-outbox";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 
 /**
  * Staff who receive operational alerts (status changes, approvals, payments,
@@ -452,7 +452,8 @@ async function sendClientWhatsAppForStatusChange(input: {
 
   const body = appendClientLinks(rendered.body, complaintUrl, reviewUrl, trackingUrl);
 
-  const enqueueResult = await enqueueWhatsAppMessage({
+  await sendMessage({
+    channel: "WHATSAPP",
     orgId: input.orgId,
     to: client.phone,
     body,
@@ -465,10 +466,6 @@ async function sendClientWhatsAppForStatusChange(input: {
     metaTemplateLanguage: rendered.metaLanguageCode,
     metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
   }).catch(() => null);
-
-  if (enqueueResult && "outboxId" in enqueueResult && enqueueResult.outboxId) {
-    await deliverOutboundMessage(enqueueResult.outboxId).catch(() => null);
-  }
 }
 
 /**
@@ -505,7 +502,8 @@ export async function notifyClientJobCreated(input: {
 
   const body = appendClientLinks(rendered.body, "", "", trackingUrl);
 
-  const enqueueResult = await enqueueWhatsAppMessage({
+  await sendMessage({
+    channel: "WHATSAPP",
     orgId: input.orgId,
     to: input.phone,
     body,
@@ -518,10 +516,6 @@ export async function notifyClientJobCreated(input: {
     metaTemplateLanguage: rendered.metaLanguageCode,
     metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
   }).catch(() => null);
-
-  if (enqueueResult && "outboxId" in enqueueResult && enqueueResult.outboxId) {
-    await deliverOutboundMessage(enqueueResult.outboxId).catch(() => null);
-  }
 }
 
 /**
@@ -559,7 +553,10 @@ async function sendClientPaymentConfirmation(input: {
   // at all rather than a FAILED one, and the customer is never told their
   // payment landed. The send still must not break the payment, so the failure
   // is logged rather than rethrown.
-  const enqueueResult = await enqueueWhatsAppMessage({
+  // A delivery failure is returned, not thrown: the row records the reason and
+  // the retry sweep will take it, so it is only a warning here.
+  const sent = await sendMessage({
+    channel: "WHATSAPP",
     orgId: input.orgId,
     to: client.phone,
     body,
@@ -570,14 +567,8 @@ async function sendClientPaymentConfirmation(input: {
     console.error(`[payment-confirmation] job ${input.jobNumber}: nothing was queued, so no outbox row exists to inspect:`, err);
     return null;
   });
-
-  if (enqueueResult && "outboxId" in enqueueResult && enqueueResult.outboxId) {
-    // Safe to swallow: the row is written, so a delivery failure is already
-    // recorded on it as lastError and the retry cron will sweep it.
-    await deliverOutboundMessage(enqueueResult.outboxId).catch((err) => {
-      console.warn(`[payment-confirmation] job ${input.jobNumber}: delivery attempt failed; the outbox row carries the reason:`, err);
-      return null;
-    });
+  if (sent?.status === "FAILED") {
+    console.warn(`[payment-confirmation] job ${input.jobNumber}: delivery attempt failed; the outbox row carries the reason:`, sent.error);
   }
 }
 
@@ -644,14 +635,15 @@ async function scheduleReadyForPickupNudges(input: {
 
   if (n1) {
     const rendered = await makeRendered(key1);
-    await enqueueWhatsAppMessage({
+    await sendMessage({
+      channel: "WHATSAPP",
       orgId: input.orgId,
       to: client.phone,
       body: rendered.body,
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_1,
       jobId: input.jobId,
       provider: "meta",
-      nextAttemptAt: new Date(Date.now() + n1 * 60 * 60 * 1000),
+      sendAt: new Date(Date.now() + n1 * 60 * 60 * 1000),
       templateKey: key1,
       templateVars: JSON.stringify(nudgeVars),
       metaTemplateName: rendered.metaTemplateName,
@@ -662,14 +654,15 @@ async function scheduleReadyForPickupNudges(input: {
 
   if (n2) {
     const rendered = await makeRendered(key2);
-    await enqueueWhatsAppMessage({
+    await sendMessage({
+      channel: "WHATSAPP",
       orgId: input.orgId,
       to: client.phone,
       body: rendered.body,
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_2,
       jobId: input.jobId,
       provider: "meta",
-      nextAttemptAt: new Date(Date.now() + n2 * 60 * 60 * 1000),
+      sendAt: new Date(Date.now() + n2 * 60 * 60 * 1000),
       templateKey: key2,
       templateVars: JSON.stringify(nudgeVars),
       metaTemplateName: rendered.metaTemplateName,
@@ -735,7 +728,8 @@ async function sendClientEmailForStatusChange(input: {
 
   const body = appendClientLinks(rendered.body, complaintUrl, reviewUrl, trackingUrl);
 
-  const enqueueResult = await enqueueEmailMessage({
+  await sendMessage({
+    channel: "EMAIL",
     orgId: input.orgId,
     to: client.email,
     subject: rendered.subject ?? fallbackSubject,
@@ -745,10 +739,6 @@ async function sendClientEmailForStatusChange(input: {
     templateKey,
     templateVars: JSON.stringify(vars),
   }).catch(() => null);
-
-  if (enqueueResult && "outboxId" in enqueueResult && enqueueResult.outboxId) {
-    await deliverOutboundMessage(enqueueResult.outboxId).catch(() => null);
-  }
 }
 
 async function scheduleReadyForPickupEmailNudges(input: {
@@ -794,14 +784,15 @@ async function scheduleReadyForPickupEmailNudges(input: {
 
   if (n1) {
     const msg = await makeEmail(key1);
-    await enqueueEmailMessage({
+    await sendMessage({
+      channel: "EMAIL",
       orgId: input.orgId,
       to: client.email,
       subject: msg.subject,
       body: msg.body,
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_1,
       jobId: input.jobId,
-      nextAttemptAt: new Date(Date.now() + n1 * 60 * 60 * 1000),
+      sendAt: new Date(Date.now() + n1 * 60 * 60 * 1000),
       templateKey: key1,
       templateVars: JSON.stringify({ customerName: client.fullName, jobNumber: input.jobNumber }),
     }).catch(() => null);
@@ -809,14 +800,15 @@ async function scheduleReadyForPickupEmailNudges(input: {
 
   if (n2) {
     const msg = await makeEmail(key2);
-    await enqueueEmailMessage({
+    await sendMessage({
+      channel: "EMAIL",
       orgId: input.orgId,
       to: client.email,
       subject: msg.subject,
       body: msg.body,
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_2,
       jobId: input.jobId,
-      nextAttemptAt: new Date(Date.now() + n2 * 60 * 60 * 1000),
+      sendAt: new Date(Date.now() + n2 * 60 * 60 * 1000),
       templateKey: key2,
       templateVars: JSON.stringify({ customerName: client.fullName, jobNumber: input.jobNumber }),
     }).catch(() => null);
@@ -857,7 +849,8 @@ export async function notifyApprovalNeeded(
   if (client?.phone && prefs.some((p) => p.whatsappEnabled)) {
     // Routed through the outbox (not a direct send) so the attempt is
     // linked to the job and visible in its Messages tab either way.
-    await enqueueWhatsAppMessage({
+    await sendMessage({
+      channel: "WHATSAPP",
       orgId,
       to: client.phone,
       body: `Hi ${client.fullName}, your repair for job ${jobNumber} is ready. Estimated cost: ${formatMoney(costEstimate)}. Please confirm to proceed. - Your Repair Team`,
@@ -1195,7 +1188,8 @@ export async function notifyWarrantyClaim(input: {
         ? `Hi ${name}, your warranty claim on job ${input.jobNumber} has been settled.${outcome ? ` ${outcome}` : ""} — Your Repair Team`
         : `Hi ${name}, we've reviewed your warranty claim on job ${input.jobNumber} and we're not able to cover this one.${outcome ? ` ${outcome}` : ""} Please get in touch if you'd like to talk it through. — Your Repair Team`;
 
-  const enqueueResult = await enqueueWhatsAppMessage({
+  await sendMessage({
+    channel: "WHATSAPP",
     orgId: input.orgId,
     to: client.phone,
     body,
@@ -1203,10 +1197,6 @@ export async function notifyWarrantyClaim(input: {
     jobId: input.jobId,
     provider: "meta",
   }).catch(() => null);
-
-  if (enqueueResult && "outboxId" in enqueueResult && enqueueResult.outboxId) {
-    await deliverOutboundMessage(enqueueResult.outboxId).catch(() => null);
-  }
 }
 
 // ---------------------------------------------------------------------------
