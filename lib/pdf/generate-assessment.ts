@@ -7,6 +7,7 @@ import { formatEATDocDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { resolvePdfLogo, compactText, prettyEnum } from "@/lib/pdf/pdf-utils";
 import { AssessmentReportDocument, type ScopeRow, type CostRow } from "@/lib/pdf/AssessmentReportDocument";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 export type GenerateAssessmentResult =
   | { ok: true; buffer: Buffer; filename: string }
@@ -58,7 +59,7 @@ function clampParas(items: string[], maxChars: number): string[] {
  * customer present, so a job waiting to be collected has been repaired but not
  * yet tested, and still reads in the future.
  */
-const HANDED_OVER_STATUSES = new Set(["DELIVERED", "COMPLETED", "CLOSED"]);
+const HANDED_OVER_STATUSES = new Set<string>(FINISHED_JOB_STATUSES);
 
 function standingWarrantyNote(status: string | null | undefined): string {
   const handedOver = HANDED_OVER_STATUSES.has(String(status ?? ""));

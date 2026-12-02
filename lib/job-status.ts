@@ -175,12 +175,23 @@ export function normalizeJobStatus(status: JobStatus): UiJobStatus {
   return "DIAGNOSING";
 }
 
+/**
+ * A finished job: the device has been handed back or the job closed. Every
+ * other status is open work. Read lists of "open" or "finished" jobs from
+ * here rather than retyping them (issue #9): two that left DELIVERED out
+ * counted delivered jobs as still open.
+ */
+export const FINISHED_JOB_STATUSES = ["DELIVERED", "COMPLETED", "CLOSED"] as const satisfies readonly JobStatus[];
+
+/** A job whose repair was done and handed over: finished, but not closed without completion. */
+export const COMPLETED_JOB_STATUSES = ["COMPLETED", "DELIVERED"] as const satisfies readonly JobStatus[];
+
 export function isOpenJobStatus(status: JobStatus | string) {
-  return !["COMPLETED", "CLOSED", "DELIVERED"].includes(status);
+  return !(FINISHED_JOB_STATUSES as readonly string[]).includes(status);
 }
 
 export function isCompletedJobStatus(status: JobStatus | string) {
-  return status === "COMPLETED" || status === "DELIVERED";
+  return (COMPLETED_JOB_STATUSES as readonly string[]).includes(status);
 }
 
 /**

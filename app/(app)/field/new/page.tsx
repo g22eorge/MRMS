@@ -9,6 +9,7 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { ScheduleVisitForm } from "./ScheduleVisitForm";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 const VISIT_TYPES = ["COLLECTION", "DELIVERY", "ONSITE_REPAIR", "ASSESSMENT", "FOLLOWUP"] as const;
 type VisitType = (typeof VISIT_TYPES)[number];
@@ -46,7 +47,7 @@ export default async function ScheduleVisitPage({
     prisma.job.findMany({
       where: {
         status: {
-          notIn: ["COMPLETED", "CLOSED"],
+          notIn: [...FINISHED_JOB_STATUSES],
         },
         orgId,
       },

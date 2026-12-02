@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { JobTable, JobRow } from "@/components/jobs/JobTable";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
 import { JobBoardView } from "@/components/jobs/JobBoardView";
-import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
+import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -220,13 +220,13 @@ export default async function JobsPage({
           repairPath: "EXTERNAL" as const,
           clientBill: { not: null },
           externalPaid: false,
-          status: { in: ["DELIVERED", "COMPLETED"] as JobStatus[] },
+          status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] },
         }
       : payoutFilter === "paid"
         ? {
             repairPath: "EXTERNAL" as const,
             externalPaid: true,
-            status: { in: ["DELIVERED", "COMPLETED"] as JobStatus[] },
+            status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] },
           }
         : {}),
     ...(filters.deviceType ? { device: { deviceType: filters.deviceType as never } } : {}),

@@ -8,6 +8,7 @@ import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
 import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
 import { notifyStatusChange } from "@/lib/notifications";
 import { clientDisplayName } from "@/lib/client-name";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 /**
  * What a job status change does (issue #9). lib/jobs/lifecycle.ts says which
@@ -46,7 +47,7 @@ export type MoveFacts = {
   clientBill?: number;
 };
 
-const HANDOVER: JobStatus[] = ["DELIVERED", "COMPLETED", "CLOSED"];
+const HANDOVER: readonly JobStatus[] = FINISHED_JOB_STATUSES;
 
 /**
  * The fields a move from `job.status` to `to` sets, to save in the same update

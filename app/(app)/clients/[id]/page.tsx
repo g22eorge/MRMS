@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import { SearchToggle } from "@/components/shared/SearchToggle";
 import { JobStatusBadge, statusStripClass } from "@/components/jobs/JobStatusBadge";
-import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
+import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
@@ -271,7 +271,7 @@ export default async function ClientDetailPage({
     revalidatePath(`/clients/${id}`);
   }
 
-  const DONE_STATUSES = ["COMPLETED", "CLOSED", "DELIVERED"];
+  const DONE_STATUSES = [...FINISHED_JOB_STATUSES];
 
   // Counted across every job of this client, not from `client.jobs` — that list
   // is capped at 25 and honours the page's status/search filters, so deriving

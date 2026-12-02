@@ -32,7 +32,7 @@ import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 
 import { formatMoney } from "@/lib/currency";
 import { formatEATDate, formatElapsedHours } from "@/lib/date-eat";
-import { JobStatus } from "@/lib/job-status";
+import { JobStatus, isOpenJobStatus } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 
@@ -509,7 +509,7 @@ export function JobTable({
 
           // Compute age days for "X days remaining" badge
           const ageDays = Math.floor((Date.now() - job.receivedAt.getTime()) / 86_400_000);
-          const isActive = !["COMPLETED", "CLOSED", "DELIVERED"].includes(job.status);
+          const isActive = isOpenJobStatus(job.status);
 
           const name = deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType] ?? job.deviceType;
           // The device type is already implied by the device name ("Samsung

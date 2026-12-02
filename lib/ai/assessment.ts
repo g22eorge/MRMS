@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
 import { getAnthropicApiKey } from "@/lib/platform-settings";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 export type AssessmentDraft = {
   summary: string;
@@ -31,7 +32,7 @@ export type AssessmentJobInput = {
  * at READY_FOR_PICKUP has been repaired but not yet tested in front of the
  * customer, and still reads in the future.
  */
-const HANDED_OVER_STATUSES = new Set(["DELIVERED", "COMPLETED", "CLOSED"]);
+const HANDED_OVER_STATUSES = new Set<string>(FINISHED_JOB_STATUSES);
 
 // Structured-output schema: guarantees Claude returns exactly the four
 // string fields the report expects, so no fence-stripping / lenient parsing.

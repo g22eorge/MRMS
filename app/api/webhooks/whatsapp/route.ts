@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizeUgPhone } from "@/lib/phone";
 import { findOrgIdByWhatsAppPhoneNumberId } from "@/lib/org-whatsapp-config";
 import { recordProviderDeliveryStatus } from "@/lib/notifications/whatsapp-outbox";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 export const dynamic = "force-dynamic";
 
@@ -120,7 +121,7 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
       where: {
         orgId,
         clientId: client.id,
-        status: { notIn: ["COMPLETED", "CLOSED", "DELIVERED"] },
+        status: { notIn: [...FINISHED_JOB_STATUSES] },
       },
       orderBy: { updatedAt: "desc" },
       select: { id: true },

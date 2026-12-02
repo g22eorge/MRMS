@@ -26,6 +26,7 @@ import { IdleLogout } from "@/components/shared/IdleLogout";
 import Link from "next/link";
 import { ConnectionGuard } from "@/components/layout/ConnectionGuard";
 import { PageTranslator } from "@/components/layout/PageTranslator";
+import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 
 export default async function AppLayout({
   children,
@@ -75,7 +76,7 @@ export default async function AppLayout({
     repairPath: "EXTERNAL" as const,
     clientBill: { not: null },
     externalPaid: false,
-    status: { in: ["DELIVERED", "COMPLETED"] },
+    status: { in: [...COMPLETED_JOB_STATUSES] },
   };
 
   const receivedWhere: Prisma.JobWhereInput =

@@ -11,6 +11,7 @@ import { formatEATTime } from "@/lib/date-eat";
 import { formatMoneyCompact, getAppCurrency } from "@/lib/currency";
 import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 const ACTIVE_VISIT_STATUSES = ["SCHEDULED", "EN_ROUTE", "ARRIVED"] as const;
 const OPEN_COMPLAINT_STATUSES = ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] as const;
@@ -55,7 +56,7 @@ export default async function ServiceHubPage() {
     todaysVisits,
     openComplaints,
   ] = await Promise.all([
-    db.job.count({ where: { orgId, status: { notIn: ["COMPLETED", "CLOSED"] } } }).catch(() => null),
+    db.job.count({ where: { orgId, status: { notIn: [...FINISHED_JOB_STATUSES] } } }).catch(() => null),
     db.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } }).catch(() => null),
     db.fieldVisit.count({ where: visitsTodayWhere }).catch(() => null),
     db.complaint.count({ where: openComplaintsWhere }).catch(() => null),
