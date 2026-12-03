@@ -116,3 +116,17 @@ describe("procurement documents use the org's own name and currency", () => {
     expect(docs).toContain("org.baseCurrency");
   });
 });
+
+describe("request to purchase order", () => {
+  it("takes a PO number only after the request has been claimed", () => {
+    const src = read("app/(app)/inventory/purchase-requests/actions.ts");
+    const fn = src.slice(src.indexOf("export async function convertPurchaseRequestToPoAction"));
+    const claim = fn.indexOf('data: { status: "CONVERTED"');
+    const refused = fn.indexOf("if (claimed.count === 0) throw new ConvertRefused");
+    const number = fn.indexOf('nextUniversalNumber(orgId, "PO")');
+    expect(claim).toBeGreaterThan(-1);
+    expect(refused).toBeGreaterThan(claim);
+    // A refused double submit never reaches the counter.
+    expect(number).toBeGreaterThan(refused);
+  });
+});

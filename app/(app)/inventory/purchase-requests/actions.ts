@@ -197,11 +197,6 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
   const hasZeroCost = request.items.some((item) => !item.estimatedUnitCost || item.estimatedUnitCost <= 0);
   const poStatus = hasZeroCost ? "DRAFT" : "ORDERED";
 
-  // Universal PO numbering, allocated before the write transaction (a counter
-  // tx inside the outer tx would deadlock Turso's single connection).
-  // A typed reference still wins when given.
-  const poReference = reference ?? (await nextUniversalNumber(orgId, "PO"));
-
   let po: { id: string };
   try {
     po = await prisma.$transaction(async (tx) => {
@@ -211,6 +206,11 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
         data: { status: "CONVERTED", supplierId, convertedAt: new Date() },
       });
       if (claimed.count === 0) throw new ConvertRefused("This request has already been converted or is no longer approved");
+      // The number is taken only once the claim has succeeded, so a refused
+      // double submit does not use one up. The counter commits by itself (it
+      // runs on its own connection), which is what keeps numbers unique. A
+      // typed reference still wins when given.
+      const poReference = reference ?? (await nextUniversalNumber(orgId, "PO"));
       const created = await tx.purchaseOrder.create({
         data: {
           orgId,
