@@ -22,7 +22,7 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 - [x] **Stock adjustments ignore locations.** `app/(app)/inventory/actions.ts:190-208` (and opening quantity on create) change the part total only, so the stock cannot be transferred and removals overstate the location. Require a location and use `lib/inventory-service.ts`. **Done 2026-12-03 (#18, ADR-008):** adjustments go through `lib/inventory/stock.ts` at the default location.
 - [ ] **Staff portal replies do not notify the customer.** The customer only sees a reply if they happen to log in. Send a "you have a reply" WhatsApp/email.
 - [ ] **Day boundaries ignore each org's time zone outside the admin dashboard.** Finance, reports, other dashboards and exports use server time (Kampala). Fine for Uganda; wrong for a commercial org elsewhere.
-- [ ] **Concurrency gaps.** `app/api/invoices/add-payment/route.ts` checks the overpay limit outside its transaction; campaign send has only a client-side guard against two tabs messaging the same contacts.
+- [x] **Concurrency gaps.** **Done 2026-12-03:** the invoice is locked and re-measured inside the payment transaction; campaign contacts are claimed before sending. `app/api/invoices/add-payment/route.ts` checks the overpay limit outside its transaction; campaign send has only a client-side guard against two tabs messaging the same contacts.
 
 ## Low
 

@@ -15,6 +15,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiModuleDenied } from "@/lib/module-access";
 
+/** Thrown inside the transaction when the invoice no longer owes this much. */
+class Overpayment extends Error {}
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -98,6 +101,19 @@ export async function POST(request: Request) {
         kind: "PAYMENT",
       });
       if (dup) return;
+
+      // The check above read the invoice outside this transaction, so two
+      // payments sent together could both pass it. Lock the invoice row and
+      // measure what is owed again: the second payment waits here, sees the
+      // first one's total, and is refused.
+      await tx.$queryRaw`SELECT "id" FROM "Invoice" WHERE "id" = ${invoiceId} AND "orgId" = ${orgId} FOR UPDATE`;
+      const locked = await tx.invoice.findFirst({
+        where: { id: invoiceId, orgId },
+        select: { totalAmount: true, paidAmount: true, status: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
+      });
+      if (!locked || locked.status === "VOID") throw new Overpayment();
+      if (roundMoney(baseAmount, baseCurrency) > documentOwed(locked, baseCurrency, exchangeRateToBase).base.owed) throw new Overpayment();
+
       const payment = await tx.payment.create({
         data: {
           orgId: orgId,
@@ -135,6 +151,7 @@ export async function POST(request: Request) {
 
     return Response.json({ ok: true, redirect: `/documents/invoices/${invoiceId}` });
   } catch (err) {
+    if (err instanceof Overpayment) return new Response("Overpayment", { status: 400 });
     console.error("Payment failed:", err);
     return new Response("Failed to process payment", { status: 500 });
   }

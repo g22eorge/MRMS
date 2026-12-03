@@ -102,6 +102,17 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       return { outcome: "skipped" as const, note: `${name}: no ${campaignType === "EMAIL" ? "email address" : "phone number"} on record` };
     }
 
+    // Claim the contact before sending. Two Send clicks (two tabs, or an
+    // impatient second click) read the same PENDING list; only the one whose
+    // claim lands goes on to message the customer.
+    const claimed = await prisma.campaignContact.updateMany({
+      where: { id: contact.id, orgId, status: "PENDING" },
+      data: { status: "SENT", sentAt: new Date() },
+    });
+    if (claimed.count === 0) return { outcome: "taken" as const };
+    const unclaim = () =>
+      prisma.campaignContact.updateMany({ where: { id: contact.id, orgId, status: "SENT" }, data: { status: "PENDING", sentAt: null } }).catch(() => null);
+
     try {
       // Not sent: the contact stays PENDING (the schema has no FAILED contact
       // status) so the next Send tries again. onFailure "dead" closes the outbox
@@ -113,14 +124,12 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
           : { channel: "WHATSAPP", orgId, to, body, type: "CAMPAIGN_MESSAGE", onFailure: "dead" },
       );
       if (sent.status === "FAILED") {
+        await unclaim();
         return { outcome: "failed" as const, note: `${name}: ${sent.error ?? "Send failed"}` };
       }
-      await prisma.campaignContact.update({
-        where: { id: contact.id },
-        data: { status: "SENT", sentAt: new Date() },
-      });
       return { outcome: "sent" as const };
     } catch (err) {
+      await unclaim();
       // One unreachable contact must not abandon the rest of the list.
       return { outcome: "failed" as const, note: `${name}: ${err instanceof Error ? err.message : String(err)}` };
     }
@@ -131,6 +140,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     for (const r of results) {
       if (r.status === "fulfilled") {
         if (r.value.outcome === "sent") sent += 1;
+        else if (r.value.outcome === "taken") continue; // another Send request is handling it
         else if (r.value.outcome === "skipped") { skipped += 1; if (r.value.note) note(r.value.note); }
         else { failed += 1; if (r.value.note) note(r.value.note); }
       } else {
