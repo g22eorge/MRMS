@@ -40,6 +40,7 @@ enum OrgBillingStatus {
 }
 
 model Organization {
+  subscriptionPayments SubscriptionPayment[]
   id       String  @id @default(cuid())
   name     String
   slug     String  @unique
@@ -3568,6 +3569,25 @@ model BillingEvent {
 
   @@index([orgId, createdAt])
   @@index([status, event])
+}
+
+/// One row per subscription payment that extended an organisation's plan.
+///
+/// The tracking id is unique, so a transaction can extend a plan once however
+/// many times its callback or notification is replayed. The period it bought is
+/// kept so a later reversal can take exactly that period back.
+model SubscriptionPayment {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orderTrackingId String       @unique
+  plan            String
+  periodStart     DateTime
+  periodEnd       DateTime
+  appliedAt       DateTime     @default(now())
+  reversedAt      DateTime?
+
+  @@index([orgId, appliedAt])
 }
 
 /// Shared fixed-window rate-limit counters.

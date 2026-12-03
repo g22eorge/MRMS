@@ -68,22 +68,14 @@ describe("the callback records why it refused", () => {
 });
 
 describe("the guard that makes double delivery safe", () => {
-  it("is evaluated inside the UPDATE, not only in the read before it", () => {
-    // The callback and the webhook genuinely race: both can read a null
-    // flwSubscriptionId before either writes. A read-then-write check would
-    // let both through.
-    expect(SHARED).toContain("updateMany");
-    expect(SHARED).toContain("{ flwSubscriptionId: { not: orderTrackingId } }");
-    expect(SHARED).toContain("count === 0");
-  });
-
-  it("treats a null subscription id as not-yet-applied", () => {
-    // SQL: NOT (NULL = 'x') is NULL, not true — so a bare `not` filter would
-    // exclude the never-paid organisation and refuse every first payment.
-    expect(SHARED).toContain("{ flwSubscriptionId: null }");
-  });
-
-  it("keys on the transaction, so next month's payment still extends", () => {
-    expect(SHARED).toContain("org.flwSubscriptionId === orderTrackingId");
+  it("is a unique row per tracking id, claimed in the same transaction as the extension", () => {
+    // The callback and the webhook genuinely race, and an earlier payment's
+    // callback can be reopened after a later one. A single "last tracking id"
+    // column cannot remember more than one payment.
+    expect(SHARED).toContain("$transaction");
+    expect(SHARED).toContain("FOR UPDATE");
+    expect(SHARED).toContain("subscriptionPayment.createMany");
+    expect(SHARED).toContain("skipDuplicates: true");
+    expect(SHARED).toContain("claim.count === 0");
   });
 });

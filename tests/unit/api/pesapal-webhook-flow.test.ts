@@ -26,6 +26,7 @@ let org: OrgRow;
 let updates: Array<Record<string, unknown>>;
 let billingRows: string[];
 let billingIds: Set<string>;
+let appliedPayments: Map<string, { id: string; orgId: string; orderTrackingId: string; periodStart: Date; periodEnd: Date; reversedAt: Date | null }>;
 
 mock.module("@/lib/prisma", () => ({
   prisma: {
@@ -67,9 +68,30 @@ mock.module("@/lib/prisma", () => ({
         return { id: where.id };
       },
     },
+    // One row per tracking id, unique: the claim that makes applying once-only.
+    subscriptionPayment: {
+      createMany: async ({ data }: { data: Array<{ orderTrackingId: string; periodStart: Date; periodEnd: Date; orgId: string }> }) => {
+        const row = data[0];
+        if (appliedPayments.has(row.orderTrackingId)) return { count: 0 };
+        appliedPayments.set(row.orderTrackingId, { ...row, id: row.orderTrackingId, reversedAt: null });
+        return { count: 1 };
+      },
+      findUnique: async ({ where }: { where: { orderTrackingId: string } }) => appliedPayments.get(where.orderTrackingId) ?? null,
+      updateMany: async ({ where }: { where: { id: string } }) => {
+        const row = appliedPayments.get(where.id);
+        if (!row || row.reversedAt) return { count: 0 };
+        row.reversedAt = new Date();
+        return { count: 1 };
+      },
+    },
+    systemAuditEvent: { create: async () => ({}) },
     $executeRaw: async () => 1,
     $executeRawUnsafe: async () => 1,
     $queryRaw: async () => [],
+    $transaction: async (fn: (tx: unknown) => unknown) => {
+      const { prisma } = await import("@/lib/prisma");
+      return fn(prisma);
+    },
   },
 }));
 
@@ -118,6 +140,7 @@ beforeEach(() => {
   updates = [];
   billingRows = [];
   billingIds = new Set();
+  appliedPayments = new Map();
   tx = {
     payment_method: "MPESA", amount: 99_900, created_date: "2026-08-30T00:00:00Z",
     confirmation_code: "CONF-1", payment_status_description: "Completed",
@@ -270,5 +293,43 @@ describe("one payment grants one month, however many times it is delivered", () 
       await GET(notification("track-month-2"));
       expect((org.planRenewsAt as Date).getTime()).toBeGreaterThan(afterFirst);
     })();
+  });
+});
+
+describe("an earlier payment cannot be replayed after a later one", () => {
+  it("does not extend when last month's notification is delivered again", async () => {
+    await GET(notification("track-month-1"));
+    await GET(notification("track-month-2"));
+    const afterBoth = (org.planRenewsAt as Date).getTime();
+
+    // "Already applied" used to be one slot holding the last tracking id, so
+    // alternating two paid transactions extended the plan every time.
+    await GET(notification("track-month-1"));
+    await GET(notification("track-month-2"));
+    await GET(notification("track-month-1"));
+    expect((org.planRenewsAt as Date).getTime()).toBe(afterBoth);
+  });
+});
+
+describe("a reversed payment gives back the period it bought", () => {
+  it("moves the renewal date back once, however often the reversal arrives", async () => {
+    await GET(notification("track-month-1"));
+    const afterFirst = (org.planRenewsAt as Date).getTime();
+    await GET(notification("track-month-2"));
+
+    tx.payment_status_description = "Reversed";
+    await GET(notification("track-month-2"));
+    expect((org.planRenewsAt as Date).getTime()).toBe(afterFirst);
+
+    await GET(notification("track-month-2"));
+    expect((org.planRenewsAt as Date).getTime()).toBe(afterFirst);
+  });
+
+  it("changes nothing for a payment that was never applied", async () => {
+    await GET(notification("track-month-1"));
+    const before = (org.planRenewsAt as Date).getTime();
+    tx.payment_status_description = "Reversed";
+    await GET(notification("track-unknown"));
+    expect((org.planRenewsAt as Date).getTime()).toBe(before);
   });
 });

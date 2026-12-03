@@ -75,7 +75,15 @@ export type Application =
   | { applied: false; alreadyApplied: true; orgName: string }
   | { applied: false; alreadyApplied?: false; reason: string };
 
-/** Extend the subscription, exactly once per transaction. */
+/**
+ * Extend the subscription, exactly once per transaction.
+ *
+ * "Once" is a unique row per tracking id in SubscriptionPayment, claimed in the
+ * same database transaction as the extension, with the organisation row locked
+ * so the callback and the notification queue behind one another. The claim
+ * used to be the organisation's single "last tracking id" column, which only
+ * remembers the most recent payment.
+ */
 export async function applyPaymentToOrg(params: {
   orgId: string;
   plan: string;
@@ -84,39 +92,72 @@ export async function applyPaymentToOrg(params: {
   const { orgId, plan, orderTrackingId } = params;
 
   const prisma = await getPrisma();
-  const org = await prisma.organization.findUnique({
-    where: { id: orgId },
-    select: { id: true, name: true, planRenewsAt: true, flwSubscriptionId: true },
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${orgId} FOR UPDATE`;
+    const org = await tx.organization.findUnique({
+      where: { id: orgId },
+      select: { id: true, name: true, planRenewsAt: true },
+    });
+    // Paid for an organisation that no longer exists — money in, nothing to
+    // credit it to, and previously no record that it happened.
+    if (!org) return { applied: false, reason: "organisation-not-found" } as const;
+
+    const now = new Date();
+    const periodStart = org.planRenewsAt && org.planRenewsAt > now ? org.planRenewsAt : now;
+    const renewsAt = addOneMonth(periodStart);
+
+    const claim = await tx.subscriptionPayment.createMany({
+      data: [{ orgId, orderTrackingId, plan, periodStart, periodEnd: renewsAt }],
+      skipDuplicates: true,
+    });
+    if (claim.count === 0) return { applied: false, alreadyApplied: true, orgName: org.name } as const;
+
+    await tx.organization.update({
+      where: { id: orgId },
+      data: {
+        plan: plan as OrgPlan,
+        billingStatus: "ACTIVE",
+        planRenewsAt: renewsAt,
+        planCancelledAt: null,
+        flwSubscriptionId: orderTrackingId,
+      },
+    });
+    return { applied: true, orgName: org.name, renewsAt } as const;
   });
-  // Paid for an organisation that no longer exists — money in, nothing to
-  // credit it to, and previously no record that it happened.
-  if (!org) return { applied: false, reason: "organisation-not-found" };
+}
 
-  if (org.flwSubscriptionId === orderTrackingId) {
-    return { applied: false, alreadyApplied: true, orgName: org.name };
-  }
+export type Reversal =
+  | { reversed: true; orgId: string; orgName: string; renewsAt: Date | null }
+  /** Never applied here, or already taken back: nothing to do. */
+  | { reversed: false };
 
-  const baseDate = org.planRenewsAt && org.planRenewsAt > new Date() ? org.planRenewsAt : new Date();
-  const renewsAt = addOneMonth(baseDate);
+/**
+ * The provider reversed a payment it had completed: take back the period that
+ * payment bought, once. The renewal date moves back by that period; the
+ * lifecycle sweep then treats the organisation like any other past its date.
+ */
+export async function reverseSubscriptionPayment(orderTrackingId: string): Promise<Reversal> {
+  const prisma = await getPrisma();
+  return prisma.$transaction(async (tx) => {
+    const payment = await tx.subscriptionPayment.findUnique({ where: { orderTrackingId } });
+    if (!payment || payment.reversedAt) return { reversed: false } as const;
 
-  // The guard is in the WHERE clause rather than only in the read above,
-  // because the callback and the webhook genuinely race: both can read a null
-  // flwSubscriptionId before either writes. Evaluated inside the UPDATE, the
-  // loser of that race matches no rows and applies nothing.
-  const { count } = await prisma.organization.updateMany({
-    where: {
-      id: orgId,
-      OR: [{ flwSubscriptionId: null }, { flwSubscriptionId: { not: orderTrackingId } }],
-    },
-    data: {
-      plan: plan as OrgPlan,
-      billingStatus: "ACTIVE",
-      planRenewsAt: renewsAt,
-      planCancelledAt: null,
-      flwSubscriptionId: orderTrackingId,
-    },
+    await tx.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${payment.orgId} FOR UPDATE`;
+    const claim = await tx.subscriptionPayment.updateMany({
+      where: { id: payment.id, reversedAt: null },
+      data: { reversedAt: new Date() },
+    });
+    if (claim.count === 0) return { reversed: false } as const;
+
+    const org = await tx.organization.findUnique({
+      where: { id: payment.orgId },
+      select: { name: true, planRenewsAt: true },
+    });
+    if (!org) return { reversed: false } as const;
+
+    const bought = payment.periodEnd.getTime() - payment.periodStart.getTime();
+    const renewsAt = org.planRenewsAt ? new Date(org.planRenewsAt.getTime() - bought) : null;
+    await tx.organization.update({ where: { id: payment.orgId }, data: { planRenewsAt: renewsAt } });
+    return { reversed: true, orgId: payment.orgId, orgName: org.name, renewsAt } as const;
   });
-
-  if (count === 0) return { applied: false, alreadyApplied: true, orgName: org.name };
-  return { applied: true, orgName: org.name, renewsAt };
 }
