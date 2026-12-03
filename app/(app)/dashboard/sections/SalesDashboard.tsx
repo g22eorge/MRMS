@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-import { getClientBill } from "@/lib/billing";
 import { formatMoneyCompact } from "@/lib/currency";
+import { loadMoneyReceivedByStaff, type MoneyReceived } from "@/lib/finance/staff-revenue";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -19,38 +19,25 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
   const orgFilter = orgId ? { orgId } : {};
 
   const [
-    completedJobsMtd,
+    wonMtd,
     allJobsMtd,
     prevMonthJobCount,
-    paidSalesMtd,
-    paidInvoicesMtd,
+    received,
     awaitingApproval,
     readyPickup,
     quotedJobs,
-    salesMtdByStaff,
-    jobsMtdByStaff,
     teamTarget,
     myTarget,
     revenueTrend,
   ] = await Promise.all([
-    // Completed jobs MTD for repair revenue
-    prisma.job.findMany({
-      where: { ...orgFilter, status: "COMPLETED", completedAt: { gte: mtdStart } },
-      select: { id: true, clientBill: true, externalTechBill: true, createdById: true, createdBy: { select: { id: true, name: true } } },
-    }),
+    prisma.job.count({ where: { ...orgFilter, status: "COMPLETED", completedAt: { gte: mtdStart } } }),
     // All jobs received MTD for funnel stats
     prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: mtdStart } } }),
     prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: prevMonthStart, lte: prevMonthEnd } } }),
-    // POS sales paid MTD
-    prisma.sale.findMany({
-      where: { ...orgFilter, status: "PAID", paidAt: { gte: mtdStart } },
-      select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } },
-    }),
-    // Invoice payments MTD
-    prisma.invoice.findMany({
-      where: { ...orgFilter, status: "PAID", paidAt: { gte: mtdStart } },
-      select: { totalAmount: true, job: { select: { createdById: true, createdBy: { select: { id: true, name: true } } } } },
-    }),
+    // Revenue is money received this month (lib/finance/staff-revenue.ts).
+    orgId
+      ? loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: mtdStart } })
+      : Promise.resolve<MoneyReceived>({ repairs: 0, pos: 0, otherInvoices: 0, total: 0, salesPaidOn: 0, invoicesPaidOn: 0, staff: [] }),
     prisma.job.count({ where: { ...orgFilter, status: "AWAITING_APPROVAL" } }),
     prisma.job.count({ where: { ...orgFilter, status: "READY_FOR_PICKUP" } }),
     prisma.job.findMany({
@@ -58,18 +45,6 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
       select: { id: true, jobNumber: true, clientBill: true, client: { select: { fullName: true, organization: true } }, receivedAt: true },
       orderBy: { receivedAt: "asc" },
       take: 8,
-    }),
-    // POS sales per staff this month
-    prisma.sale.groupBy({
-      by: ["createdById"],
-      where: { ...orgFilter, status: "PAID", paidAt: { gte: mtdStart }, createdById: { not: null } },
-      _sum: { totalAmount: true },
-      _count: { id: true },
-    }),
-    // Jobs created per staff this month (for repair revenue attribution)
-    prisma.job.findMany({
-      where: { ...orgFilter, status: "COMPLETED", completedAt: { gte: mtdStart }, createdById: { not: undefined } },
-      select: { createdById: true, createdBy: { select: { name: true } }, clientBill: true },
     }),
     // Team target for current month
     prisma.salesTarget.findFirst({ where: { ...orgFilter, userId: null, period } }).catch(() => null),
@@ -79,61 +54,37 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
     loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency),
   ]);
 
-  // ── Revenue aggregation ─────────────────────────────────────────────────
-  const repairRevenueMtd = completedJobsMtd.reduce((s, j) => s + (getClientBill(j) ?? 0), 0);
-  const posRevenueMtd    = paidSalesMtd.reduce((s, r) => s + r.totalAmount, 0);
-  const invoiceRevenueMtd = paidInvoicesMtd.reduce((s, i) => s + i.totalAmount, 0);
-  const totalRevenueMtd  = repairRevenueMtd + posRevenueMtd + invoiceRevenueMtd;
+  const repairRevenueMtd = received.repairs;
+  const posRevenueMtd = received.pos;
+  const invoiceRevenueMtd = received.otherInvoices;
+  const totalRevenueMtd = received.total;
   const teamTargetRevenue = teamTarget?.targetRevenue ?? 0;
   const targetPct = teamTargetRevenue > 0 ? Math.round((totalRevenueMtd / teamTargetRevenue) * 100) : null;
   const myTargetRevenue = myTarget?.targetRevenue ?? 0;
 
   // ── Per-staff performance ────────────────────────────────────────────────
-  // Build a map: staffId → { name, repairRev, posRev, totalRev, jobCount, saleCount }
-  const staffMap = new Map<string, SalesStaffRow>();
-
-  for (const j of jobsMtdByStaff) {
-    if (!j.createdById || !j.createdBy) continue;
-    const e = staffMap.get(j.createdById) ?? { name: j.createdBy.name, repairRev: 0, posRev: 0, totalRev: 0, jobCount: 0, saleCount: 0, target: 0 };
-    e.repairRev += getClientBill(j) ?? 0;
-    e.jobCount  += 1;
-    e.totalRev   = e.repairRev + e.posRev;
-    staffMap.set(j.createdById, e);
-  }
-  for (const s of salesMtdByStaff) {
-    if (!s.createdById) continue;
-    // Need name — find from paidSalesMtd
-    const saleRecord = paidSalesMtd.find(r => r.createdById === s.createdById);
-    const name = saleRecord?.createdBy?.name ?? s.createdById;
-    const e = staffMap.get(s.createdById) ?? { name, repairRev: 0, posRev: 0, totalRev: 0, jobCount: 0, saleCount: 0, target: 0 };
-    e.posRev   += s._sum.totalAmount ?? 0;
-    e.saleCount += s._count.id;
-    e.totalRev  = e.repairRev + e.posRev;
-    staffMap.set(s.createdById, e);
-  }
-  // Fetch individual targets for all staff in map
-  const staffIds = [...staffMap.keys()];
-  if (staffIds.length > 0) {
-    const indivTargets = await prisma.salesTarget.findMany({
-      where: { ...orgFilter, userId: { in: staffIds }, period },
-      select: { userId: true, targetRevenue: true },
-    }).catch(() => [] as { userId: string | null; targetRevenue: number }[]);
-    for (const t of indivTargets) {
-      if (!t.userId) continue;
-      const e = staffMap.get(t.userId);
-      if (e) { e.target = t.targetRevenue; staffMap.set(t.userId, e); }
-    }
-  }
-
-  const staffRows = [...staffMap.values()].sort((a, b) => b.totalRev - a.totalRev);
-  const wonMtd = completedJobsMtd.length;
+  const targets = received.staff.length
+    ? await prisma.salesTarget
+        .findMany({ where: { ...orgFilter, userId: { in: received.staff.map((row) => row.userId) }, period }, select: { userId: true, targetRevenue: true } })
+        .catch(() => [] as { userId: string | null; targetRevenue: number }[])
+    : [];
+  const targetOf = new Map(targets.map((t) => [t.userId, t.targetRevenue]));
+  const staffRows: SalesStaffRow[] = received.staff.map((row) => ({
+    name: row.name,
+    repairRev: row.repairs,
+    posRev: row.pos,
+    totalRev: row.total,
+    jobCount: row.jobs,
+    saleCount: row.sales,
+    target: targetOf.get(row.userId) ?? 0,
+  }));
   const conversionRate = allJobsMtd > 0 ? Math.round((wonMtd / allJobsMtd) * 100) : 0;
 
   return (
     <div className="space-y-4">
       <DashboardHero
         title="Sales Performance"
-        summary={`${formatMoneyCompact(totalRevenueMtd, currency)} total revenue MTD${teamTargetRevenue > 0 ? ` · ${targetPct}% of target` : ""} · ${awaitingApproval} awaiting approval`}
+        summary={`${formatMoneyCompact(totalRevenueMtd, currency)} received MTD${teamTargetRevenue > 0 ? ` · ${targetPct}% of target` : ""} · ${awaitingApproval} awaiting approval`}
         primaryHref="/jobs/new"
         primaryLabel={routeLabel("/jobs/new")}
         secondaryHref="/jobs?status=AWAITING_APPROVAL"
@@ -166,9 +117,9 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
       {/* ── 4 KPI tiles ── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { label: "Total Revenue MTD",  val: formatMoneyCompact(totalRevenueMtd, currency),   sub: teamTargetRevenue > 0 ? `${targetPct}% of ${formatMoneyCompact(teamTargetRevenue, currency)} target` : "all channels",      href: "/reports",                                      color: "text-[var(--accent)]" },
-          { label: "Repair Revenue",     val: formatMoneyCompact(repairRevenueMtd, currency),  sub: `${wonMtd} completed jobs`,                                                                                                    href: "/jobs?status=COMPLETED",                        color: "text-sky-600" },
-          { label: "POS + Invoices",     val: formatMoneyCompact(posRevenueMtd + invoiceRevenueMtd, currency), sub: `${paidSalesMtd.length} sales · ${paidInvoicesMtd.length} invoices`,                                          href: "/documents/invoices",                           color: "text-[var(--accent)]" },
+          { label: "Received MTD",      val: formatMoneyCompact(totalRevenueMtd, currency),   sub: teamTargetRevenue > 0 ? `${targetPct}% of ${formatMoneyCompact(teamTargetRevenue, currency)} target` : "all channels",      href: "/reports",                                      color: "text-[var(--accent)]" },
+          { label: "Repair Revenue",     val: formatMoneyCompact(repairRevenueMtd, currency),  sub: `paid on repairs · ${wonMtd} jobs completed`,                                                                                                    href: "/jobs?status=COMPLETED",                        color: "text-sky-600" },
+          { label: "POS + Other Invoices", val: formatMoneyCompact(posRevenueMtd + invoiceRevenueMtd, currency), sub: `${received.salesPaidOn} sales paid`,                                          href: "/documents/invoices",                           color: "text-[var(--accent)]" },
           { label: "Conversion Rate",    val: `${conversionRate}%`,                            sub: `${wonMtd} won vs ${prevMonthJobCount} last month`,                                                                             href: "/jobs?status=COMPLETED,READY_FOR_PICKUP",       color: conversionRate >= 50 ? "text-emerald-600" : "text-amber-600" },
         ].map(t => (
           <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">
@@ -190,8 +141,8 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
         invoiceRevenueMtd={invoiceRevenueMtd}
         totalRevenueMtd={totalRevenueMtd}
         wonMtd={wonMtd}
-        salesCount={paidSalesMtd.length}
-        invoicesCount={paidInvoicesMtd.length}
+        salesCount={received.salesPaidOn}
+        invoicesCount={received.invoicesPaidOn}
         quotedJobs={quotedJobs}
         readyPickup={readyPickup}
       />

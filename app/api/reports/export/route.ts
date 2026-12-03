@@ -8,6 +8,7 @@ import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { getJobPayoutsByIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
+import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
 import { clientDisplayName } from "@/lib/client-name";
 import { JOB_STATUSES, isOpenJobStatus } from "@/lib/job-status";
 import { eatDateKey } from "@/lib/date-eat";
@@ -556,45 +557,25 @@ export async function GET(req: NextRequest) {
   // ── Staff Sales Performance ────────────────────────────────────────────────
   if (type === "staff-sales") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"));
-    const [completedJobs, posSales, invoicesPaid, targets] = await Promise.all([
-      prisma.job.findMany({ where: { orgId, status: "COMPLETED", completedAt: { gte: month.start, lte: month.end } }, select: { clientBill: true, createdById: true, createdBy: { select: { id: true, name: true } } } }),
-      prisma.sale.findMany({ where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } }, select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } } }),
-      prisma.invoice.findMany({ where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } }, select: { totalAmount: true, job: { select: { createdById: true, createdBy: { select: { id: true, name: true } } } } } }),
+    // Revenue is money received in the month (lib/finance/staff-revenue.ts).
+    const [received, targets] = await Promise.all([
+      loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: month.start, end: month.end } }),
       prisma.salesTarget.findMany({ where: { orgId, period: month.label, userId: { not: null } } }),
     ]);
-    const map = new Map<string, { name: string; repairRev: number; posRev: number; invoiceRev: number; target: number }>();
-    for (const j of completedJobs) {
-      if (!j.createdById || !j.createdBy) continue;
-      const e = map.get(j.createdById) ?? { name: j.createdBy.name, repairRev: 0, posRev: 0, invoiceRev: 0, target: 0 };
-      e.repairRev += getClientBill(j) ?? 0; map.set(j.createdById, e);
-    }
-    for (const s of posSales) {
-      if (!s.createdById || !s.createdBy) continue;
-      const e = map.get(s.createdById) ?? { name: s.createdBy.name, repairRev: 0, posRev: 0, invoiceRev: 0, target: 0 };
-      e.posRev += s.totalAmount; map.set(s.createdById, e);
-    }
-    for (const inv of invoicesPaid) {
-      if (!inv.job?.createdById || !inv.job?.createdBy) continue;
-      const e = map.get(inv.job.createdById) ?? { name: inv.job.createdBy.name, repairRev: 0, posRev: 0, invoiceRev: 0, target: 0 };
-      e.invoiceRev += inv.totalAmount; map.set(inv.job.createdById, e);
-    }
-    for (const t of targets) {
-      if (!t.userId) continue;
-      const e = map.get(t.userId); if (e) { e.target = t.targetRevenue; map.set(t.userId, e); }
-    }
-    const rows = [...map.values()].sort((a, b) => (b.repairRev + b.posRev + b.invoiceRev) - (a.repairRev + a.posRev + a.invoiceRev)).map((s) => {
-      const total = s.repairRev + s.posRev + s.invoiceRev;
+    const targetOf = new Map(targets.map((t) => [t.userId, t.targetRevenue]));
+    const rows = received.staff.map((s) => {
+      const target = targetOf.get(s.userId) ?? 0;
       return {
         exportedAt,
         month: month.label,
         currency,
         name: s.name,
-        repairRevenue: s.repairRev.toFixed(2),
-        posRevenue: s.posRev.toFixed(2),
-        invoiceRevenue: s.invoiceRev.toFixed(2),
-        totalRevenue: total.toFixed(2),
-        target: s.target > 0 ? s.target.toFixed(2) : "",
-        targetPct: s.target > 0 ? Math.round((total / s.target) * 100) + "%" : "",
+        repairRevenue: s.repairs.toFixed(2),
+        posRevenue: s.pos.toFixed(2),
+        invoiceRevenue: s.otherInvoices.toFixed(2),
+        totalRevenue: s.total.toFixed(2),
+        target: target > 0 ? target.toFixed(2) : "",
+        targetPct: target > 0 ? Math.round((s.total / target) * 100) + "%" : "",
       };
     });
     const csv = toCsv(rows, ["exportedAt", "month", "currency", "name", "repairRevenue", "posRevenue", "invoiceRevenue", "totalRevenue", "target", "targetPct"]);

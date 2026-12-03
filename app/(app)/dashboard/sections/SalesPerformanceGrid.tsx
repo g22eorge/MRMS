@@ -106,11 +106,11 @@ export function SalesPerformanceGrid({
       <div className="space-y-3">
         {/* Revenue by channel */}
         <section className="dc-card px-3 py-2.5">
-          <p className="mb-3 text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Revenue by Channel MTD</p>
+          <p className="mb-3 text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Money Received by Channel MTD</p>
           {[
-            { label: "Repair Jobs",       amount: repairRevenueMtd,                    color: "bg-sky-500",    textColor: "text-sky-600",    count: `${wonMtd} completed` },
+            { label: "Repairs",           amount: repairRevenueMtd,                    color: "bg-sky-500",    textColor: "text-sky-600",    count: `${wonMtd} jobs completed` },
             { label: "POS Sales",         amount: posRevenueMtd,                       color: "bg-[var(--accent)]", textColor: "text-[var(--accent)]", count: `${salesCount} sales` },
-            { label: "Invoice Payments",  amount: invoiceRevenueMtd,                   color: "bg-emerald-500",textColor: "text-emerald-600",count: `${invoicesCount} invoices` },
+            { label: "Other Invoices",    amount: invoiceRevenueMtd,                   color: "bg-emerald-500",textColor: "text-emerald-600",count: `${invoicesCount} invoices paid on, repairs included` },
           ].map(ch => {
             const pct = totalRevenueMtd > 0 ? Math.round((ch.amount / totalRevenueMtd) * 100) : 0;
             return (
