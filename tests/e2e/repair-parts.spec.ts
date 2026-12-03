@@ -147,7 +147,8 @@ test("repair parts move inventory while free-text boxes stay notes-only", async 
   const locStock = await prisma.partLocationStock.findUniqueOrThrow({
     where: { partId_locationId: { partId: part.id, locationId: location.id } },
   });
-  expect(locStock.qtyOnHand).toBe(8);
+  // A plain client returns the quantity as a Decimal, as two lines up.
+  expect(Number(locStock.qtyOnHand)).toBe(8);
   await expect
     .poll(async () => prisma.partStockTransaction.count({ where: { jobId: job.id, partId: part.id } }))
     .toBeGreaterThan(0);
