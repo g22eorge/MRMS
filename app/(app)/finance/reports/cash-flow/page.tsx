@@ -42,8 +42,8 @@ function pctChange(curr: number, prior: number): string | null {
 async function loadRefundsOut(orgId: string, from: Date, to: Date) {
   const select = { amount: true, currency: true, exchangeRateToBase: true } as const;
   const [refunds, refundPayments] = await Promise.all([
-    prisma.refund.findMany({ where: { orgId, refundedAt: { gte: from, lte: to } }, select }).catch(() => []),
-    prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: from, lte: to } }, select }).catch(() => []),
+    prisma.refund.findMany({ where: { orgId, refundedAt: { gte: from, lte: to } }, select }),
+    prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: from, lte: to } }, select }),
   ]);
   return [...refunds, ...refundPayments];
 }
@@ -103,44 +103,44 @@ export default async function CashFlowPage({
     prisma.payment.findMany({
       where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: { amount: true, currency: true, exchangeRateToBase: true, method: true },
-    }).catch(() => []),
+    }),
     prisma.payment.findMany({
       where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: { amount: true, currency: true, exchangeRateToBase: true, method: true },
-    }).catch(() => []),
+    }),
     db.expense.findMany({
       where: { paidAt: { gte: from, lte: to } },
       select: { amount: true, currency: true, exchangeRateToBase: true, category: true },
-    }).catch(() => []),
+    }),
     prisma.supplierPayment.findMany({
       where: { orgId, paidAt: { gte: from, lte: to } },
       select: { amount: true, currency: true, exchangeRateToBase: true, feeAmount: true },
-    }).catch(() => []),
+    }),
     prisma.bankTransaction.aggregate({
       where: { orgId, type: "CREDIT", date: { gte: from, lte: to } },
       _sum: { amount: true },
-    }).catch(() => ({ _sum: { amount: null } })),
+    }),
     prisma.bankTransaction.aggregate({
       where: { orgId, type: "DEBIT", date: { gte: from, lte: to } },
       _sum: { amount: true },
-    }).catch(() => ({ _sum: { amount: null } })),
+    }),
     prisma.payment.findMany({
       where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
-    }).catch(() => []),
+    }),
     prisma.payment.findMany({
       where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
-    }).catch(() => []),
+    }),
     db.expense.findMany({
       where: { paidAt: { gte: priorFrom, lte: priorTo } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
-    }).catch(() => []),
+    }),
     prisma.supplierPayment.findMany({
       where: { orgId, paidAt: { gte: priorFrom, lte: priorTo } },
       select: { amount: true, currency: true, exchangeRateToBase: true, feeAmount: true },
-    }).catch(() => []),
-    db.bankAccount.count().catch(() => 0),
+    }),
+    db.bankAccount.count(),
     loadRefundsOut(orgId, from, to),
     loadRefundsOut(orgId, priorFrom, priorTo),
   ]);

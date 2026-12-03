@@ -4,7 +4,6 @@ import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
 import { JobStatus } from "@/lib/job-status";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -18,7 +17,7 @@ export async function TechFieldDashboard({ userId, orgId }: { userId: string; or
       where: {
         assignedToId: userId,
         status: {
-          in: filterSupportedJobStatuses(["RECEIVED", "DIAGNOSING", "IN_REPAIR"]) as JobStatus[],
+          in: ["RECEIVED", "DIAGNOSING", "IN_REPAIR"] as JobStatus[],
         },
       },
     }),

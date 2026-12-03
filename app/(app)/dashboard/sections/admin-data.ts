@@ -2,7 +2,6 @@ import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { loadCashCollectionsByChannelWide, loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { getOrgModules } from "@/lib/module-access";
@@ -150,14 +149,14 @@ export async function loadAdminDashboardData(
     // Tech pending jobs — groupBy to get counts without loading every job row
     prisma.job.groupBy({
       by: ["assignedToId"],
-      where: { ...orgFilter, status: { in: filterSupportedJobStatuses(ACTIVE_JOB_STATUSES) as JobStatus[] }, assignedToId: { not: null } },
+      where: { ...orgFilter, status: { in: [...ACTIVE_JOB_STATUSES] }, assignedToId: { not: null } },
       _count: { assignedToId: true },
     }).catch(() => [] as { assignedToId: string | null; _count: { assignedToId: number } }[]),
 
     prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
     prisma.job.count({ where: { ...orgFilter, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
     prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
-    prisma.job.findMany({ where: { ...orgFilter, repairPath: "EXTERNAL", status: { in: filterSupportedJobStatuses([...COMPLETED_JOB_STATUSES]) as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
+    prisma.job.findMany({ where: { ...orgFilter, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
     prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
     // Out-of-stock active parts

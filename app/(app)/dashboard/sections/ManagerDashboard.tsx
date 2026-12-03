@@ -4,7 +4,6 @@ import Link from "next/link";
 import { formatMoneyCompact } from "@/lib/currency";
 import { calendarDateIn, monthLabel, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -33,7 +32,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
     prisma.job.findMany({
       where: {
         orgId: org,
-        status: { in: filterSupportedJobStatuses(["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"]) as JobStatus[] },
+        status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] },
         receivedAt: { lt: threeDaysAgo },
       },
       select: { id: true, jobNumber: true, status: true, receivedAt: true, device: { select: { brand: true, model: true } } },
@@ -41,7 +40,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
       take: 8,
     }).catch(async () => {
       const fb = await prisma.job.findMany({
-        where: { orgId: org, status: { in: filterSupportedJobStatuses(["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"]) as JobStatus[] }, receivedAt: { lt: threeDaysAgo } },
+        where: { orgId: org, status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] }, receivedAt: { lt: threeDaysAgo } },
         select: { id: true, jobNumber: true, status: true, receivedAt: true },
         orderBy: { receivedAt: "asc" }, take: 8,
       });
@@ -50,7 +49,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
     prisma.job.findMany({
       where: {
         orgId: org,
-        status: { in: filterSupportedJobStatuses(["DIAGNOSING", "IN_REPAIR", "REFERRED", "AWAITING_APPROVAL", "READY_FOR_PICKUP"]) as JobStatus[] },
+        status: { in: ["DIAGNOSING", "IN_REPAIR", "REFERRED", "AWAITING_APPROVAL", "READY_FOR_PICKUP"] as JobStatus[] },
         assignedToId: { not: null },
       },
       select: { assignedTo: { select: { id: true, name: true, role: true } } },
@@ -58,7 +57,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
     prisma.job.count({
       where: {
         orgId: org,
-        status: { in: filterSupportedJobStatuses(["RECEIVED", "DIAGNOSING", "REFERRED", "IN_REPAIR"]) as JobStatus[] },
+        status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "IN_REPAIR"] as JobStatus[] },
         assignedToId: null,
       },
     }),

@@ -7,7 +7,6 @@ import { z } from "zod";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { normalizePhoneForStorage } from "@/lib/phone";
 import { requireOrgSession } from "@/lib/org-context";
@@ -182,7 +181,7 @@ export async function createJobAction(
       return { error: "Invalid received date." };
     }
 
-    const openStatuses = filterSupportedJobStatuses([
+    const openStatuses = [
       "RECEIVED",
       "DIAGNOSING",
       "REFERRED",
@@ -192,7 +191,7 @@ export async function createJobAction(
       "AWAITING_APPROVAL",
       "IN_REPAIR",
       "READY_FOR_PICKUP",
-    ]) as JobStatus[];
+    ] as JobStatus[];
 
     const createdJobs: Array<{ id: string; jobNumber: string }> = [];
 

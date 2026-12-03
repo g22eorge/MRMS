@@ -118,12 +118,10 @@ async function nextEntryNumber(tx: Tx, orgId: string, at: Date): Promise<string>
  * transaction holds the connection deadlocks it.
  */
 async function ledgerCurrency(tx: Tx, orgId: string): Promise<string> {
-  try {
-    const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
-    return normalizeCurrency(org?.baseCurrency, "UGX");
-  } catch {
-    return "UGX";
-  }
+  // A failed read fails the posting: guessing a currency would round the
+  // entry to the wrong minor unit.
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  return normalizeCurrency(org?.baseCurrency, "UGX");
 }
 
 type PostLine = { code: CoreAccountCode | string; debit?: number; credit?: number; memo?: string };
@@ -241,6 +239,131 @@ export async function reverseJournalEntry(
     },
     select: { id: true },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Manual entries (issue #32)
+// ---------------------------------------------------------------------------
+
+/**
+ * References the system writes when it posts a money event. An entry carrying
+ * one belongs to that payment, refund, expense or payout: it is corrected by
+ * correcting the record, never by hand, and a manual entry may not borrow one
+ * (the posting's duplicate check would then skip the real event).
+ */
+const SYSTEM_REFERENCE = /^(pay|refund|expense|expensepay|supplier-pay|supplier-fee|techpay|journal-void|bank):/i;
+
+export function isSystemEntryReference(reference: string | null | undefined): boolean {
+  return Boolean(reference && SYSTEM_REFERENCE.test(reference.trim()));
+}
+
+export type ManualEntryLine = { accountId: string; debit: number; credit: number; description?: string | null };
+
+export type CreateManualEntryResult =
+  | { status: "CREATED"; id: string; entryNumber: string; totalAmount: number }
+  | { status: "TOO_FEW_LINES" }
+  | { status: "NOT_BALANCED"; totalDebit: number; totalCredit: number }
+  /** A line names an account that is not this organisation's. */
+  | { status: "UNKNOWN_ACCOUNT" }
+  | { status: "RESERVED_REFERENCE" };
+
+/** A hand-written entry, saved as a draft. */
+export async function createManualEntry(
+  tx: Tx,
+  input: { orgId: string; userId: string; date: Date; description: string; reference?: string | null; lines: ManualEntryLine[] },
+): Promise<CreateManualEntryResult> {
+  const { orgId } = input;
+  if (isSystemEntryReference(input.reference)) return { status: "RESERVED_REFERENCE" };
+
+  const currency = await ledgerCurrency(tx, orgId);
+  const lines = input.lines
+    .map((l) => ({
+      accountId: l.accountId,
+      debit: roundMoney(Math.max(0, l.debit || 0), currency),
+      credit: roundMoney(Math.max(0, l.credit || 0), currency),
+      description: l.description?.trim() || null,
+    }))
+    .filter((l) => l.debit > 0 || l.credit > 0);
+  if (lines.length < 2) return { status: "TOO_FEW_LINES" };
+
+  const totalDebit = roundMoney(lines.reduce((sum, l) => sum + l.debit, 0), currency);
+  const totalCredit = roundMoney(lines.reduce((sum, l) => sum + l.credit, 0), currency);
+  if (Math.abs(totalDebit - totalCredit) > 10 ** -currencyDecimals(currency) / 2) {
+    return { status: "NOT_BALANCED", totalDebit, totalCredit };
+  }
+
+  const accountIds = [...new Set(lines.map((l) => l.accountId))];
+  const owned = await tx.chartOfAccount.count({ where: { orgId, id: { in: accountIds } } });
+  if (owned !== accountIds.length) return { status: "UNKNOWN_ACCOUNT" };
+
+  const entryNumber = await nextEntryNumber(tx, orgId, input.date);
+  const entry = await tx.journalEntry.create({
+    data: {
+      orgId,
+      entryNumber,
+      date: input.date,
+      description: input.description,
+      reference: input.reference?.trim() || null,
+      status: "DRAFT",
+      totalAmount: totalDebit,
+      createdById: input.userId,
+      lines: { create: lines },
+    },
+    select: { id: true },
+  });
+  return { status: "CREATED", id: entry.id, entryNumber, totalAmount: totalDebit };
+}
+
+export type VoidManualEntryResult =
+  | { status: "VOIDED"; entryNumber: string }
+  /** No posted entry with this id in the organisation (or already voided). */
+  | { status: "NOT_FOUND" }
+  /** Written by a payment, refund, expense or payout. */
+  | { status: "SYSTEM_ENTRY" };
+
+/**
+ * Void a posted manual entry and post the entry that reverses it, so the
+ * amount does not vanish from the reports while the books say otherwise.
+ */
+export async function voidManualEntry(
+  tx: Tx,
+  input: { orgId: string; userId: string; entryId: string },
+): Promise<VoidManualEntryResult> {
+  const { orgId } = input;
+  const entry = await tx.journalEntry.findFirst({
+    where: { id: input.entryId, orgId, status: "POSTED" },
+    select: {
+      id: true, entryNumber: true, description: true, reference: true, totalAmount: true,
+      lines: { select: { accountId: true, debit: true, credit: true, description: true } },
+    },
+  });
+  if (!entry) return { status: "NOT_FOUND" };
+  if (isSystemEntryReference(entry.reference)) return { status: "SYSTEM_ENTRY" };
+
+  // Claimed by the update: of two voids at once, one finds the entry posted.
+  const claimed = await tx.journalEntry.updateMany({ where: { id: entry.id, orgId, status: "POSTED" }, data: { status: "VOID" } });
+  if (!claimed.count) return { status: "NOT_FOUND" };
+
+  const reversalRef = `journal-void:${entry.id}`;
+  const already = await tx.journalEntry.findFirst({ where: { orgId, reference: reversalRef }, select: { id: true } });
+  if (!already && entry.lines.length > 0) {
+    const now = new Date();
+    await tx.journalEntry.create({
+      data: {
+        orgId,
+        entryNumber: await nextEntryNumber(tx, orgId, now),
+        date: now,
+        description: `Reversal — void of ${entry.entryNumber} (${entry.description})`.slice(0, 500),
+        reference: reversalRef,
+        status: "POSTED",
+        postedAt: now,
+        totalAmount: entry.totalAmount,
+        createdById: input.userId,
+        lines: { create: entry.lines.map((l) => ({ accountId: l.accountId, debit: l.credit, credit: l.debit, description: l.description })) },
+      },
+    });
+  }
+  return { status: "VOIDED", entryNumber: entry.entryNumber };
 }
 
 // ---------------------------------------------------------------------------

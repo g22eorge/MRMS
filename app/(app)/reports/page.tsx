@@ -17,7 +17,6 @@ import { formatEATMonthLabel } from "@/lib/date-eat";
 import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
 import { loadBilledTotals, loadCashCollectionsByChannel, loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -130,14 +129,12 @@ async function loadCogsForRange(orgId: string, start: Date, end?: Date): Promise
           sale: { orgId, status: { in: ["PAID", "PARTIALLY_RETURNED", "RETURNED"] }, paidAt: paidWindow },
         },
         select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } } },
-      })
-      .catch(() => [] as Array<{ quantity: number; saleUomFactor: number | null; costAtSale: number | null; part: { unitCost: number | null; saleUomFactor: number | null } | null }>),
+      }),
     prisma.invoiceLine
       .findMany({
         where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: "PAID", paidAt: paidWindow } },
         select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true },
-      })
-      .catch(() => [] as Array<{ quantity: number; saleUomFactor: number | null; costAtSale: number | null; sourceId: string | null }>),
+      }),
   ]);
 
   let cogs = 0;
@@ -153,8 +150,7 @@ async function loadCogsForRange(orgId: string, start: Date, end?: Date): Promise
   const liveCostById = new Map<string, { unitCost: number | null; saleUomFactor: number | null }>();
   if (missingCostPartIds.length) {
     const parts = await prisma.part
-      .findMany({ where: { id: { in: missingCostPartIds }, orgId }, select: { id: true, unitCost: true, saleUomFactor: true } })
-      .catch(() => [] as Array<{ id: string; unitCost: number | null; saleUomFactor: number | null }>);
+      .findMany({ where: { id: { in: missingCostPartIds }, orgId }, select: { id: true, unitCost: true, saleUomFactor: true } });
     for (const p of parts) liveCostById.set(p.id, { unitCost: p.unitCost, saleUomFactor: p.saleUomFactor });
   }
   for (const l of invoiceLines) {
@@ -170,8 +166,7 @@ async function loadCogsForRange(orgId: string, start: Date, end?: Date): Promise
     .findMany({
       where: { partId: { not: null }, creditNote: { orgId, issuedAt: paidWindow } },
       select: { quantity: true, saleUomFactor: true, part: { select: { unitCost: true, saleUomFactor: true } } },
-    })
-    .catch(() => [] as Array<{ quantity: number; saleUomFactor: number | null; part: { unitCost: number | null; saleUomFactor: number | null } | null }>);
+    });
   for (const r of returnedItems) {
     const factor = r.saleUomFactor ?? r.part?.saleUomFactor ?? 1;
     cogs -= r.quantity * factor * (r.part?.unitCost ?? 0);
@@ -298,7 +293,7 @@ export default async function ReportsPage({
     prisma.job.findMany({
       where: {
         orgId,
-        status: { in: filterSupportedJobStatuses([...OPEN_JOB_STATUSES]) as JobStatus[] },
+        status: { in: [...OPEN_JOB_STATUSES] as JobStatus[] },
       },
       select: { id: true, jobNumber: true, status: true, receivedAt: true, updatedAt: true },
     }),
@@ -360,30 +355,25 @@ export default async function ReportsPage({
       .findMany({
         where: { orgId, status: "PAID", paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
         select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } },
-      })
-      .catch(() => [] as Array<{ totalAmount: number; createdById: string | null; createdBy: { id: string; name: string } | null }>),
-    prisma.salesTarget.findMany({ where: { orgId, period: selectedMonthString } }).catch(() => [] as Array<{ userId: string | null; targetRevenue: number; period: string }>),
+      }),
+    prisma.salesTarget.findMany({ where: { orgId, period: selectedMonthString } }),
     prisma.lead
-      .groupBy({ by: ["status"], where: { orgId }, _count: { status: true } })
-      .catch(() => [] as Array<{ status: string; _count: { status: number } }>),
+      .groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
     prisma.part
       .findMany({
         where: { orgId, isActive: true, reorderLevel: { gt: 0 } },
         select: { name: true, sku: true, qtyOnHand: true, reorderLevel: true, unitCost: true },
-      })
-      .catch(() => [] as Array<{ name: string; sku: string | null; qtyOnHand: number; reorderLevel: number; unitCost: number | null }>),
+      }),
     prisma.supplierBill
       .aggregate({
         where: { orgId, status: { in: ["POSTED", "PART_PAID"] } },
         _sum: { totalAmount: true, paidAmount: true },
-      })
-      .catch(() => ({ _sum: { totalAmount: null as number | null, paidAmount: null as number | null } })),
+      }),
     prisma.expense
       .findMany({
         where: { orgId, paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
         select: { amount: true, currency: true, exchangeRateToBase: true },
-      })
-      .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>),
+      }),
   ]);
 
   // Refunds taken from the job Billing tab are REFUND-kind Payment rows, not
@@ -392,27 +382,24 @@ export default async function ReportsPage({
     .findMany({
       where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
-    })
-    .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>);
+    });
 
   const refunds = await prisma.refund
     .findMany({
       where: { orgId, refundedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       select: { amount: true, currency: true, exchangeRateToBase: true },
-    })
-    .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>);
+    });
 
   const [collectionsByChannel, billedByChannel] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency: org.baseCurrency, range: selectedRange }).catch(() => ({ repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 })),
-    loadBilledTotals({ orgId, range: selectedRange }).catch(() => ({ repairs: 0, products: 0, corporate: 0, total: 0 })),
+    loadCashCollectionsByChannel({ orgId, baseCurrency: org.baseCurrency, range: selectedRange }),
+    loadBilledTotals({ orgId, range: selectedRange }),
   ]);
 
   const [receivables, newClientsCount, quotationsByStatus] = await Promise.all([
-    loadReceivablesTotal(orgId, org.baseCurrency).catch(() => ({ invoiceBalance: 0, saleBalance: 0, total: 0, invoiceCount: 0, saleCount: 0 })),
-    prisma.client.count({ where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } } }).catch(() => 0),
+    loadReceivablesTotal(orgId, org.baseCurrency),
+    prisma.client.count({ where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } } }),
     prisma.quotation
-      .groupBy({ by: ["status"], where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } }, _count: { status: true } })
-      .catch(() => [] as Array<{ status: string; _count: { status: number } }>),
+      .groupBy({ by: ["status"], where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } }, _count: { status: true } }),
   ]);
 
   // YTD range = Jan 1 current year to today
@@ -427,20 +414,15 @@ export default async function ReportsPage({
     ytdExternalPaidJobs,
     sparklinePaymentsRaw,
   ] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart } })
-      .catch(() => ({ repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 })),
-    prisma.expense.findMany({ where: { orgId, paidAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } })
-      .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>),
+    loadCashCollectionsByChannel({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart } }),
+    prisma.expense.findMany({ where: { orgId, paidAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
     Promise.all([
       prisma.refund.findMany({ where: { orgId, refundedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
       prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
     ])
-      .then(([rows, refundPaymentRows]) => [...rows, ...refundPaymentRows])
-      .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null }>),
-    prisma.job.findMany({ where: { orgId, externalPaid: true, externalPaidAt: { gte: ytdStart } }, select: { externalTechFee: true, externalTechBill: true } })
-      .catch(() => [] as Array<{ externalTechFee: number | null; externalTechBill: number | null }>),
-    prisma.payment.findMany({ where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } })
-      .catch(() => [] as Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null; receivedAt: Date | null }>),
+      .then(([rows, refundPaymentRows]) => [...rows, ...refundPaymentRows]),
+    prisma.job.findMany({ where: { orgId, externalPaid: true, externalPaidAt: { gte: ytdStart } }, select: { externalTechFee: true, externalTechBill: true } }),
+    prisma.payment.findMany({ where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
   ]);
 
   // Repeat client rate — needs unique client IDs from period first (sequential)
@@ -450,7 +432,7 @@ export default async function ReportsPage({
         by: ["clientId"],
         where: { orgId, clientId: { in: uniquePeriodClientIds }, receivedAt: { lt: selectedRange.start } },
         _count: { clientId: true },
-      }).catch(() => [] as Array<{ clientId: string | null; _count: { clientId: number } }>)
+      })
     : [];
 
   // ─── COMPUTE ────────────────────────────────────────────────────────────────
@@ -723,8 +705,7 @@ export default async function ReportsPage({
   // Value ALL active stock — the low-stock list is filtered to reorderLevel > 0,
   // so reducing over it silently omitted every part without a reorder level.
   const stockValueRows = await prisma.part
-    .findMany({ where: { orgId, isActive: true }, select: { qtyOnHand: true, unitCost: true } })
-    .catch(() => [] as Array<{ qtyOnHand: number; unitCost: number | null }>);
+    .findMany({ where: { orgId, isActive: true }, select: { qtyOnHand: true, unitCost: true } });
   const totalStockValue = stockValueRows.reduce((s, p) => s + p.qtyOnHand * (p.unitCost ?? 0), 0);
   const payablesOutstanding =
     (supplierBillsAgg._sum.totalAmount ?? 0) - (supplierBillsAgg._sum.paidAmount ?? 0);

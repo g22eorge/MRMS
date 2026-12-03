@@ -9,7 +9,6 @@ import { JobTable, JobRow } from "@/components/jobs/JobTable";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
 import { JobBoardView } from "@/components/jobs/JobBoardView";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { can } from "@/lib/permissions";
@@ -156,7 +155,7 @@ export default async function JobsPage({
       )
     : [];
 
-  const dbStatuses = filterSupportedJobStatuses(dbStatusesRaw) as JobStatus[];
+  const dbStatuses = dbStatusesRaw as JobStatus[];
   const pricingFilter = filters.pricing === "needs" || filters.pricing === "priced" ? filters.pricing : "";
   const payoutFilter = filters.payout === "due" || filters.payout === "paid" ? filters.payout : "";
   const page = Math.max(Number(filters.page ?? "1") || 1, 1);
@@ -347,12 +346,12 @@ export default async function JobsPage({
   if (isBoard) {
     const boardActiveDbStatuses = uiStatuses.length
       ? dbStatuses
-      : (filterSupportedJobStatuses([
+      : ([
           "RECEIVED", "DIAGNOSING", "REFERRED",
           "PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL",
           "AWAITING_APPROVAL", "IN_REPAIR",
           "IN_EXTERNAL_REPAIR", "WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL",
-        ]) as JobStatus[]);
+        ] as JobStatus[]);
     const boardWhere = { ...where, status: { in: boardActiveDbStatuses } };
     const rawBoard = await prisma.job.findMany({ where: boardWhere, select: listSelect, orderBy: { receivedAt: "desc" }, take: 200 });
     const fallbackFields = (j: (typeof rawBoard)[0]) => j as typeof j & { deviceType?: string; brand?: string | null; model?: string | null };

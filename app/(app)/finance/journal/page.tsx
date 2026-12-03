@@ -10,7 +10,7 @@ import { getCurrentUserRole } from "@/lib/session";
 
 import { orgDb } from "@/lib/db";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
-import { maxNumberSequence } from "@/lib/commercial/org-number";
+import { createManualEntry, isSystemEntryReference, voidManualEntry } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { RowActionsMenu, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -95,7 +95,6 @@ export default async function JournalPage({
     // decides who may see the screen.
     if (!canAccessAccountantFinance(_u.role)) return { error: "You do not have access to the journal." };
     assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
-    const db = orgDb(_u.orgId);
 
     const description = (fd.get("description") as string)?.trim();
     const dateStr     = fd.get("date") as string;
@@ -115,33 +114,24 @@ export default async function JournalPage({
       const desc   = ((fd.get(`lines[${i}][description]`) as string) || "").trim();
       if (debit > 0 || credit > 0) lines.push({ accountId, debit, credit, description: desc });
     }
-    if (lines.length < 2) return { error: "At least 2 lines are required." };
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return { error: "Choose a date for this entry." };
 
-    const totalDebit  = lines.reduce((s, l) => s + l.debit, 0);
-    const totalCredit = lines.reduce((s, l) => s + l.credit, 0);
-    if (Math.abs(totalDebit - totalCredit) > 0.01)
-      return { error: `Entry is not balanced — debits ${totalDebit.toFixed(2)} ≠ credits ${totalCredit.toFixed(2)}.` };
+    // Accounts checked against the organisation, the number from the shared
+    // allocator, system references refused: lib/accounting/post.ts.
+    const created = await prisma.$transaction((tx) =>
+      createManualEntry(tx, { orgId: _u.orgId as string, userId: _u.id, date, description, reference, lines }),
+    );
+    if (created.status === "TOO_FEW_LINES") return { error: "At least 2 lines are required." };
+    if (created.status === "NOT_BALANCED")
+      return { error: `Entry is not balanced — debits ${created.totalDebit.toFixed(2)} ≠ credits ${created.totalCredit.toFixed(2)}.` };
+    if (created.status === "UNKNOWN_ACCOUNT") return { error: "One of the accounts is not in your chart of accounts. Reload and try again." };
+    if (created.status === "RESERVED_REFERENCE")
+      return { error: "That reference is used by the system for payments and refunds. Choose another reference." };
+    const entry = { id: created.id };
+    const entryNumber = created.entryNumber;
+    const totalDebit = created.totalAmount;
 
-    // Per-year sequence (was a lifetime count, so year-stamped numbers desynced).
-    const entryYear   = new Date(dateStr).getFullYear();
-    const inner       = `JE-${entryYear}-`;
-    const existingNumbers = await db.journalEntry.findMany({ where: { entryNumber: { contains: inner , mode: "insensitive" as const} }, select: { entryNumber: true } });
-    const entryNumber = `${inner}${String(maxNumberSequence(inner, existingNumbers.map((e) => e.entryNumber)) + 1).padStart(4, "0")}`;
-
-    const entry = await db.journalEntry.create({
-      data: {
-        orgId: _u.orgId,
-        entryNumber,
-        date: new Date(dateStr),
-        description,
-        reference,
-        status: "DRAFT",
-        totalAmount: totalDebit,
-        createdById: _u.id,
-        lines: { create: lines },
-      },
-      select: { id: true },
-    });
     await writeSystemAuditEvent({
       orgId: _u.orgId,
       actorUserId: _u.id,
@@ -182,78 +172,14 @@ export default async function JournalPage({
     if (!_u.orgId) return;
     if (!canAccessAccountantFinance(_u.role)) return;
     assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
-    const _db = orgDb(_u.orgId);
     const id = fd.get("id") as string;
-    // Voiding a POSTED entry must post a reversing entry, or the voided amount
-    // silently vanishes from every POSTED-filtered aggregate (P&L, balance
-    // sheet, trial balance) while the cash reality is unchanged. Every other
-    // money-delete path does this; the journal void did not.
-    // Reversal numbers allocate read-max: retry the whole void on collision.
-    let voidedNumber: string | null = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      try {
-        voidedNumber = await _db.$transaction(async (tx) => {
-          const entry = await tx.journalEntry.findFirst({
-            where: { id, orgId: _u.orgId as string, status: "POSTED" },
-            select: {
-              id: true, entryNumber: true, description: true, totalAmount: true,
-              lines: { select: { accountId: true, debit: true, credit: true, description: true } },
-            },
-          });
-          if (!entry) return null;
-          const reversalRef = `journal-void:${entry.id}`;
-          const already = await tx.journalEntry.findFirst({
-            where: { orgId: _u.orgId as string, reference: reversalRef },
-            select: { id: true },
-          });
-          await tx.journalEntry.updateMany({
-            where: { id: entry.id, orgId: _u.orgId as string, status: "POSTED" },
-            data: { status: "VOID" },
-          }).then((r) => {
-            // A concurrent void won the race: it posts the reversal, not us.
-            if (!r.count) throw new Error("__void_raced__");
-          });
-          if (!already && entry.lines.length > 0) {
-            const reversalYear = new Date().getFullYear();
-            const inner = `JE-${reversalYear}-`;
-            const existingNumbers = await tx.journalEntry.findMany({
-              where: { orgId: _u.orgId as string, entryNumber: { contains: inner , mode: "insensitive" as const} },
-              select: { entryNumber: true },
-            });
-            const reversalNumber = `${inner}${String(maxNumberSequence(inner, existingNumbers.map((e) => e.entryNumber)) + 1).padStart(4, "0")}`;
-            await tx.journalEntry.create({
-              data: {
-                orgId: _u.orgId as string,
-                entryNumber: reversalNumber,
-                date: new Date(),
-                description: `Reversal — void of ${entry.entryNumber} (${entry.description})`.slice(0, 500),
-                reference: reversalRef,
-                status: "POSTED",
-                postedAt: new Date(),
-                totalAmount: entry.totalAmount,
-                createdById: _u.id,
-                lines: {
-                  create: entry.lines.map((l) => ({
-                    accountId: l.accountId,
-                    debit: l.credit,
-                    credit: l.debit,
-                    description: l.description,
-                  })),
-                },
-              },
-            });
-          }
-          return entry.entryNumber;
-        });
-        break;
-      } catch (error) {
-        // Benign race: the concurrent void committed first and owns the
-        // reversal + audit. Surface success, not an error page.
-        if (error instanceof Error && error.message === "__void_raced__") break;
-        const dupe = error instanceof Error && "code" in error && (error as { code?: string }).code === "P2002";
-        if (!dupe || attempt >= 2) throw error;
-      }
-    }
+    // A posted entry is voided with a reversing entry, and an entry written
+    // by a payment, refund, expense or payout is refused: voiding it would
+    // leave that record with no ledger entry (lib/accounting/post.ts).
+    const result = await prisma.$transaction((tx) =>
+      voidManualEntry(tx, { orgId: _u.orgId as string, userId: _u.id, entryId: id }),
+    );
+    const voidedNumber = result.status === "VOIDED" ? result.entryNumber : null;
     if (voidedNumber) {
       await writeSystemAuditEvent({
         orgId: _u.orgId,
@@ -584,7 +510,7 @@ export default async function JournalPage({
                           </SubmitButton>
                         </form>
                       )}
-                      {entry.status === "POSTED" && (
+                      {entry.status === "POSTED" && !isSystemEntryReference(entry.reference) && (
                         <form action={voidEntry}>
                           <input type="hidden" name="id" value={entry.id} />
                           <SubmitButton bare className="w-full px-3 py-1.5 text-left text-sm hover:bg-[var(--panel)]">

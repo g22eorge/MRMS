@@ -11,7 +11,6 @@ import { Prisma, JobStatus, InvoiceStatus } from "@prisma/client";
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -39,7 +38,7 @@ type SearchParams = {
 };
 
 const PAGE_SIZE = 20;
-const TERMINAL = filterSupportedJobStatuses(["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"]) as JobStatus[];
+const TERMINAL = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as JobStatus[];
 const UNPAID_INV_STATUSES = ["ISSUED"] as InvoiceStatus[];
 
 function buildJobSearch(q?: string): Prisma.JobWhereInput {

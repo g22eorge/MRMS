@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
 import { ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, type JobStatus } from "@/lib/job-status";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 
 /**
  * The job conditions behind the dashboard's "Needs action" rows.
@@ -39,17 +38,17 @@ export function needFilterWhere(need: NeedFilter, now: Date = new Date()): Prism
   switch (need) {
     case "stuck":
       return {
-        status: { in: filterSupportedJobStatuses(WORK_STATUSES) as JobStatus[] },
+        status: { in: WORK_STATUSES as JobStatus[] },
         receivedAt: { lt: new Date(now.getTime() - STUCK_AFTER_DAYS * DAY_MS) },
       };
     case "unassigned":
       return {
-        status: { in: filterSupportedJobStatuses(WORK_STATUSES) as JobStatus[] },
+        status: { in: WORK_STATUSES as JobStatus[] },
         assignedToId: null,
       };
     case "uncontacted":
       return {
-        status: { in: filterSupportedJobStatuses(ACTIVE_STATUSES_EXPECTING_CONTACT) as JobStatus[] },
+        status: { in: ACTIVE_STATUSES_EXPECTING_CONTACT as JobStatus[] },
         lastClientContactAt: null,
       };
     case "unpaid":

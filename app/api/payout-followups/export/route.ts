@@ -6,7 +6,6 @@ import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
 import type { JobStatus, InvoiceStatus, SupplierBillStatus } from "@prisma/client";
@@ -15,7 +14,7 @@ import { apiModuleDenied } from "@/lib/module-access";
 
 export const dynamic = "force-dynamic";
 
-const TERMINAL = filterSupportedJobStatuses(["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"]) as JobStatus[];
+const TERMINAL = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as JobStatus[];
 const UNPAID_BILL_STATUSES = ["POSTED", "PART_PAID"] as SupplierBillStatus[];
 const MAX_ROWS = 2000;
 

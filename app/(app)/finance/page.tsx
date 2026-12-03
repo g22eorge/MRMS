@@ -9,7 +9,6 @@ import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
-import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import {
   loadCashCollectionRows,
   bucketCashCollections,
@@ -88,7 +87,7 @@ export default async function FinancePage({
     loadOpenExpenseTotals({ orgId, baseCurrency: currency }).catch(() => ({ total: 0, count: 0 })),
     loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now }).catch(() => ({ total: 0, count: 0 })),
     db.job.findMany({
-      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: filterSupportedJobStatuses(["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"]) } },
+      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] } },
       select: { id: true, externalTechFee: true, externalTechBill: true },
     }).catch(() => []),
   ]);
