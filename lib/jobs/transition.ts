@@ -5,7 +5,7 @@ import { sanitizeOptionalText } from "@/lib/sanitize";
 import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { issueJobInvoice } from "@/lib/commercial/job-invoice";
 import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
-import { consumeRepairPartsForJob } from "@/lib/inventory/consume-repair-parts";
+import { releaseHeldPartsForFinishedJob } from "@/lib/inventory/job-parts";
 import { notifyStatusChange } from "@/lib/notifications";
 import { clientDisplayName } from "@/lib/client-name";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
@@ -18,9 +18,9 @@ import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
  *   completed / closed / delivered dates, who received the device and how,
  *   a zero bill for a job finished with nothing to charge, and a drafted
  *   repair log on first completion;
- * - what follows it: the PAID zero invoice for a no-charge close, using up
- *   the parts and issuing the invoice on completion, the client's status
- *   message and the status history row.
+ * - what follows it: the PAID zero invoice for a no-charge close, the invoice
+ *   on completion, releasing parts still held when a job finishes, the
+ *   client's status message and the status history row.
  *
  * Every status change goes through here, so each one gets the same effects.
  * Server-only; lifecycle.ts stays safe for client components.
@@ -127,16 +127,18 @@ export async function afterJobTransition(input: {
   }
 
   if (to === "COMPLETED") {
-    // Idempotent: re-entering COMPLETED never consumes twice.
-    await consumeRepairPartsForJob({ orgId, jobId, userId: actorUserId }).catch((error) => {
-      console.error("[jobs] repair parts consumption failed", error);
-    });
     // A zero bill gets a PAID zero invoice, so collections and delivery
     // notes cover it too.
     await issueJobInvoice({ orgId, jobId, actorUserId }).catch((error) => {
       console.error("[jobs] auto-invoice on completion failed", error);
     });
   }
+
+  // A finished job stops holding parts: anything reserved and not marked as
+  // fitted goes back to available stock.
+  await releaseHeldPartsForFinishedJob(orgId, jobId, to).catch((error) => {
+    console.error("[jobs] releasing held parts on finish failed", error);
+  });
 
   try {
     const clientName = input.mayNameClient

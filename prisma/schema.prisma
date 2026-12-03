@@ -1175,6 +1175,9 @@ model PartReservation {
   partId           String
   part             Part                  @relation(fields: [partId], references: [id], onDelete: Restrict)
   quantity         Int
+  /// Where the part is held, and where it leaves stock from when fitted. Null
+  /// only on reservations settled before locations were recorded.
+  locationId       String?
   status           PartReservationStatus @default(RESERVED)
   unitCostSnapshot Decimal? @db.Decimal(18, 2)
   reservedById     String?

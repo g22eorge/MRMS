@@ -12,7 +12,7 @@
 
 import { test, expect, beforeAll, afterAll } from "bun:test";
 import { can } from "@/lib/permissions";
-import { receiveStock, getLocationBalance } from "@/lib/inventory-service";
+import { moveStock } from "@/lib/inventory/stock";
 import {
   setupTestDb,
   teardownTestDb,
@@ -61,15 +61,12 @@ test("43: can.approveInvoices returns true for ADMIN role", () => {
 test("44: creating a Part directly does NOT change another part's location balance", async () => {
   const sentinel = await createPart(db, orgId, { qty: 0 });
 
-  await receiveStock({
-    partId: sentinel.id,
-    locationId,
-    quantity: 5,
-    ctx: { orgId, performedById: adminUserId },
-  });
+  await db.$transaction((tx) => moveStock(tx, { orgId, partId: sentinel.id, change: 5, locationId, userId: adminUserId }));
+  const balance = async () =>
+    (await db.partLocationStock.findUnique({ where: { partId_locationId: { partId: sentinel.id, locationId } }, select: { qtyOnHand: true } }))?.qtyOnHand ?? 0;
 
-  const before = await getLocationBalance(sentinel.id, locationId);
-  expect(before.qtyOnHand).toBe(5);
+  const before = await balance();
+  expect(before).toBe(5);
 
   // Simulate a "PO received" event by inserting a Part row directly — no inventory call.
   await db.part.create({
@@ -82,6 +79,5 @@ test("44: creating a Part directly does NOT change another part's location balan
   });
 
   // The sentinel part's location balance must be completely unaffected.
-  const after = await getLocationBalance(sentinel.id, locationId);
-  expect(after.qtyOnHand).toBe(before.qtyOnHand);
+  expect(await balance()).toBe(before);
 });

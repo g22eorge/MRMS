@@ -414,7 +414,8 @@ export default async function JobDetailPage({
   const [stockLocation, availableParts, jobPartLines] = await Promise.all([
     prisma.stockLocation.findFirst({
       where: { orgId, isActive: true },
-      orderBy: { createdAt: "asc" },
+      // The default location (ADR-008); the oldest until one is flagged.
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
       select: { id: true, name: true },
     }),
     prisma.part.findMany({
