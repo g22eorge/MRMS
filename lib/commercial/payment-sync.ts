@@ -139,6 +139,28 @@ export async function sumInvoicePaidAmount(
 }
 
 /**
+ * When a document was settled: the date of the last money received on it.
+ *
+ * The sync runs whenever anything about a document's payments is looked at
+ * again (a PDF download, a send, a receipt edit), so "now" is the wrong answer:
+ * it moved an old invoice's paid date to today and its cost and VAT into the
+ * wrong month (issue #23). A document settled without a payment (a zero
+ * invoice, one fully credited) keeps the date it already has, and takes today
+ * only the first time.
+ */
+async function settledAt(
+  tx: Tx,
+  params: { orgId: string; where: { invoiceId: string } | { saleId: string }; current: Date | null },
+): Promise<Date> {
+  const last = await tx.payment.findFirst({
+    where: { orgId: params.orgId, ...params.where, kind: { not: "REFUND" } },
+    orderBy: { receivedAt: "desc" },
+    select: { receivedAt: true },
+  });
+  return last?.receivedAt ?? params.current ?? new Date();
+}
+
+/**
  * Recompute invoice paidAmount/status from linked payments and mirror paid state on the job.
  * Call after every payment create/update/delete on an invoice.
  */
@@ -155,7 +177,7 @@ export async function syncInvoicePaymentState(
 ): Promise<InvoicePaymentSyncResult> {
   const invoice = await tx.invoice.findFirst({
     where: { id: params.invoiceId, orgId: params.orgId },
-    select: { id: true, totalAmount: true, currency: true, exchangeRateToBase: true, jobId: true, status: true },
+    select: { id: true, totalAmount: true, currency: true, exchangeRateToBase: true, jobId: true, status: true, paidAt: true },
   });
 
   if (!invoice) {
@@ -192,7 +214,7 @@ export async function syncInvoicePaymentState(
   // and its job is client-paid (ADR-006). It used to read unpaid, so a
   // no-charge job lost its paid flag the moment its zero invoice was issued.
   const isPaid = totalBase <= 0 || roundMoney(paidAmount + creditedBase, params.baseCurrency) >= totalBase;
-  const paidAt = isPaid ? new Date() : null;
+  const paidAt = isPaid ? await settledAt(tx, { orgId: params.orgId, where: { invoiceId: invoice.id }, current: invoice.paidAt }) : null;
   const status = invoice.totalAmount <= 0 ? "PAID" : isPaid ? "PAID" : "ISSUED";
 
   await tx.invoice.updateMany({
@@ -209,8 +231,17 @@ export async function syncInvoicePaymentState(
     } = {
       clientPaid: isPaid,
       clientPaidAt: paidAt,
-      clientPaidById: isPaid ? (params.actorUserId ?? null) : null,
+      clientPaidById: null,
     };
+    if (isPaid) {
+      // Whoever took the payment stays on record: a later look at the invoice
+      // by someone else must not put their name on it.
+      const job = await tx.job.findFirst({
+        where: { id: invoice.jobId, orgId: params.orgId },
+        select: { clientPaid: true, clientPaidById: true },
+      });
+      jobData.clientPaidById = job?.clientPaid && job.clientPaidById ? job.clientPaidById : (params.actorUserId ?? null);
+    }
     if (params.clientPaymentRef !== undefined) {
       jobData.clientPaymentRef = params.clientPaymentRef || null;
     }
@@ -268,7 +299,7 @@ export async function syncSalePaymentState(
 ): Promise<SalePaymentSyncResult> {
   const sale = await tx.sale.findFirst({
     where: { id: params.saleId, orgId: params.orgId },
-    select: { totalAmount: true, currency: true, exchangeRateToBase: true, status: true },
+    select: { totalAmount: true, currency: true, exchangeRateToBase: true, status: true, paidAt: true },
   });
 
   if (!sale) {
@@ -318,7 +349,7 @@ export async function syncSalePaymentState(
     where: { id: params.saleId, orgId: params.orgId },
     data: {
       paidAmount,
-      paidAt: isPaid ? new Date() : null,
+      paidAt: isPaid ? await settledAt(tx, { orgId: params.orgId, where: { saleId: params.saleId }, current: sale.paidAt }) : null,
       status,
     },
   });
