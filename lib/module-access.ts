@@ -22,26 +22,24 @@ export const orgModulesTag = (orgId: string) => `org-modules:${orgId}`;
 function loadOrgModuleList(orgId: string): Promise<OrgModule[]> {
   return unstable_cache(
     async () => {
-      try {
-        // What the business chose is what it gets, on a trial too.
-        //
-        // A trial used to open every module, on the reasoning that a choice
-        // made at signup is a guess and an under-selection is invisible. In
-        // practice it put a repair workflow -- jobs, intake, technicians,
-        // warranty -- in front of a clothes shop that had picked point of sale
-        // and inventory, for the whole of its first month. The answer to
-        // "they might not know what else exists" is the module list in
-        // Settings -> Billing, where an administrator can switch on any module
-        // the plan covers and is told which plan the others need
-        // (setOrgModuleAction), not showing everything to everyone.
-        const grants = await prisma.orgModuleGrant.findMany({ where: { orgId }, select: { module: true } });
-        // No grants at all means an organisation from before modules were
-        // chosen at signup. Unrestricted, so nothing it uses disappears.
-        return grants.length === 0 ? [...ALL_MODULES] : grants.map((g) => g.module);
-      } catch {
-        // Table missing (un-migrated env) — allow all.
-        return [...ALL_MODULES];
-      }
+      // What the business chose is what it gets, on a trial too.
+      //
+      // A trial used to open every module, on the reasoning that a choice
+      // made at signup is a guess and an under-selection is invisible. In
+      // practice it put a repair workflow -- jobs, intake, technicians,
+      // warranty -- in front of a clothes shop that had picked point of sale
+      // and inventory, for the whole of its first month. The answer to
+      // "they might not know what else exists" is the module list in
+      // Settings -> Billing, where an administrator can switch on any module
+      // the plan covers and is told which plan the others need
+      // (setOrgModuleAction), not showing everything to everyone.
+      //
+      // A failed read is an error, not "every module": the page fails and is
+      // retried, and nothing is cached.
+      const grants = await prisma.orgModuleGrant.findMany({ where: { orgId }, select: { module: true } });
+      // No grants at all means an organisation from before modules were
+      // chosen at signup. Unrestricted, so nothing it uses disappears.
+      return grants.length === 0 ? [...ALL_MODULES] : grants.map((g) => g.module);
     },
     ["org-modules", orgId],
     { tags: [orgModulesTag(orgId)], revalidate: 60 },

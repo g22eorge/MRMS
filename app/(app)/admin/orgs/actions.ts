@@ -15,6 +15,9 @@ export async function setOrgModulesAction(formData: FormData) {
   if (!orgId) return;
 
   const granted = ALL_MODULES.filter((module) => formData.get(`module_${module}`) === "1");
+  // An empty selection would read as "every module", the opposite of what
+  // unticking them all asks for. At least one stays.
+  if (granted.length === 0) return;
 
   await prisma.$transaction([
     prisma.orgModuleGrant.deleteMany({ where: { orgId } }),

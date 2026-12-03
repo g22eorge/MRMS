@@ -92,8 +92,7 @@ async function buildOrgSession(
         planRenewsAt: true,
         planCancelledAt: true,
       },
-    })
-    .catch(() => null);
+    });
   const baseCurrency = normalizeCurrency(orgRow?.baseCurrency, getAppCurrency());
   const supportedCurrencies = parseSupportedCurrencies(orgRow?.supportedCurrencies, baseCurrency);
   const access = getOrgAccess(orgRow ? {

@@ -18,6 +18,7 @@ const baseRow = {
   orgId: "org1",
   mustChangePassword: false,
   permissionGrants: [],
+  groupMemberships: [],
 };
 const authHandler = mock(async () => new Response("{}", { status: 200 }));
 
@@ -38,6 +39,8 @@ mock.module("@/lib/rate-limit", () => ({
   checkRateLimit: async () => ({ allowed: true, retryAfterMs: 0 }),
   rateLimitHeaders: () => ({}),
   getClientIp: () => "127.0.0.1",
+  accountSignInPaused: async () => ({ allowed: true, retryAfterMs: 0 }),
+  recordFailedSignIn: async () => undefined,
 }));
 mock.module("better-auth/next-js", () => ({ toNextJsHandler: () => ({ GET: authHandler, POST: authHandler }) }));
 

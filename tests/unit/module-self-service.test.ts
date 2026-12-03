@@ -135,10 +135,13 @@ describe("a trial gets the modules it chose at signup", () => {
     }
   });
 
-  it("still falls back to all modules when the grants table cannot be read", () => {
-    // Pre-existing behaviour, and the safe direction: a broken lookup must not
-    // lock a paying customer out of their own product.
-    expect(SRC).toContain("// Table missing (un-migrated env) — allow all.");
+  it("treats a failed read of the grants as an error, not as every module", () => {
+    // It used to answer "all modules" when the lookup failed, and cache that
+    // for a minute: a database blip opened modules the plan does not include.
+    // When the database cannot be read nothing else on the page works either,
+    // so failing is not a lock-out the old answer was preventing.
+    expect(SRC).not.toContain("allow all");
+    expect(SRC).toContain('A failed read is an error, not "every module"');
   });
 });
 

@@ -16,6 +16,12 @@ export type OrgBillingSnapshot = {
   isActive?: boolean;
 };
 
+/**
+ * Days of full use after a paid plan's renewal date passes without payment.
+ * After that the workspace is read-only until a payment lands.
+ */
+export const RENEWAL_GRACE_DAYS = 7;
+
 export type OrgAccess = {
   isSuspended: boolean;
   reason: "INACTIVE" | "TRIAL_EXPIRED" | "PAST_DUE" | "CANCELLED" | null;
@@ -37,12 +43,22 @@ export function getOrgAccess(org: OrgBillingSnapshot | null): OrgAccess {
     org.trialEndsAt < now;
 
   if (trialExpired) return { isSuspended: true, reason: "TRIAL_EXPIRED" };
-  if (org.billingStatus === "PAST_DUE") return { isSuspended: true, reason: "PAST_DUE" };
+  if (org.billingStatus === "PAST_DUE") {
+    // A missed renewal keeps full use for the grace period, counted from the
+    // renewal date; a past-due organisation with no date has none to count from.
+    const graceEnds = org.planRenewsAt
+      ? new Date(org.planRenewsAt.getTime() + RENEWAL_GRACE_DAYS * 24 * 60 * 60 * 1000)
+      : null;
+    if (!graceEnds || graceEnds < now) return { isSuspended: true, reason: "PAST_DUE" };
+    return { isSuspended: false, reason: null };
+  }
 
-  // Cancelled should remain usable until the period ends. After that we treat it as suspended
-  // (layout may downgrade it separately).
-  if (org.billingStatus === "CANCELLED" && org.planRenewsAt && org.planRenewsAt < now) {
-    return { isSuspended: true, reason: "CANCELLED" };
+  // Cancelled stays usable until the paid period ends. After that it is
+  // read-only until a payment lands: there is no free plan to fall back to,
+  // and nothing else rewrites the organisation's plan when the period ends.
+  if (org.billingStatus === "CANCELLED") {
+    const periodEnds = org.planRenewsAt ?? org.trialEndsAt;
+    if (!periodEnds || periodEnds < now) return { isSuspended: true, reason: "CANCELLED" };
   }
 
   return { isSuspended: false, reason: null };

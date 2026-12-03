@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { TRIAL_REMINDER_DAYS } from "@/lib/billing-access";
+import { RENEWAL_GRACE_DAYS, TRIAL_REMINDER_DAYS } from "@/lib/billing-access";
 import { sendTrialExpiryWarning, sendPaymentFailedAlert } from "@/lib/email";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -72,15 +72,18 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
   });
 
   for (const org of lapsed) {
-    await prisma.organization.update({
-      where: { id: org.id },
+    // Conditional on what was read: a payment landing in between has already
+    // moved the renewal date on, and must not be marked overdue after it.
+    const flipped = await prisma.organization.updateMany({
+      where: { id: org.id, billingStatus: "ACTIVE", planRenewsAt: { lt: now } },
       data: { billingStatus: "PAST_DUE" },
     });
+    if (flipped.count === 0) continue;
 
     await alertStaff(org.id, {
       type: "BILLING",
       title: "Payment overdue",
-      message: "Your subscription renewal is overdue. The workspace is read-only until billing is restored.",
+      message: `Your subscription renewal is overdue. The workspace becomes read-only in ${RENEWAL_GRACE_DAYS} days unless billing is restored.`,
     }).catch(() => {});
 
     const admins = await prisma.user.findMany({
@@ -96,7 +99,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
       entityType: "Organization",
       entityId: org.id,
       action: "BILLING_PAST_DUE",
-      summary: "Renewal lapsed — workspace set to PAST_DUE (read-only)",
+      summary: `Renewal lapsed — workspace set to PAST_DUE (read-only after ${RENEWAL_GRACE_DAYS} days)`,
     });
     result.markedPastDue++;
   }

@@ -62,105 +62,64 @@ export async function requireRole(allowed: Role[]) {
   return { session, role };
 }
 
+/**
+ * The signed-in user as every door reads them: role, organisation, the
+ * temporary-password flag, and their permissions.
+ *
+ * Permissions are the user's own grants plus those of the groups they belong
+ * to in their organisation. There is no fallback read: if this fails the
+ * request fails, because a partial answer would have to guess at the flag and
+ * the permissions, and guessing either way is wrong.
+ */
+export async function loadSessionUser(userId: string) {
+  const row = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      role: true,
+      isActive: true,
+      accessMode: true,
+      name: true,
+      email: true,
+      phone: true,
+      orgId: true,
+      mustChangePassword: true,
+      permissionGrants: { select: { permission: true } },
+      groupMemberships: {
+        select: { group: { select: { orgId: true, permissions: { select: { permission: true } } } } },
+      },
+    },
+  });
+  if (!row) return null;
+
+  const fromGroups = row.groupMemberships
+    .filter((membership) => membership.group.orgId === row.orgId)
+    .flatMap((membership) => membership.group.permissions.map((p) => p.permission));
+  const permissions = [
+    ...new Set(
+      [...row.permissionGrants.map((p) => p.permission), ...fromGroups].filter(
+        (permission): permission is string => typeof permission === "string" && permission.length > 0,
+      ),
+    ),
+  ];
+
+  return {
+    id: row.id,
+    role: normalizeRole(row.role),
+    isActive: row.isActive,
+    accessMode: ((row.accessMode as unknown as "FULL" | "READ_ONLY") ?? "FULL") as "FULL" | "READ_ONLY",
+    name: row.name,
+    email: row.email,
+    phone: row.phone ?? null,
+    orgId: row.orgId ?? null,
+    permissions,
+    mustChangePassword: row.mustChangePassword === true,
+  };
+}
+
 export async function getCurrentUserRole() {
   const session = await requireSession();
-  let user:
-    | {
-        id: string;
-        role: Role;
-        isActive: boolean;
-        accessMode: "FULL" | "READ_ONLY";
-        name: string;
-        email: string;
-        phone: string | null;
-        orgId: string | null;
-        permissions: string[];
-        mustChangePassword: boolean;
-      }
-    | null = null;
-
-  try {
-    const row = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: {
-        id: true,
-        role: true,
-        isActive: true,
-        accessMode: true,
-        name: true,
-        email: true,
-        phone: true,
-        orgId: true,
-        mustChangePassword: true,
-        permissionGrants: { select: { permission: true } },
-      },
-    });
-
-    user = row
-      ? {
-          id: row.id,
-          role: normalizeRole(row.role),
-          isActive: row.isActive,
-          accessMode: (row.accessMode as unknown as "FULL" | "READ_ONLY") ?? "FULL",
-          name: row.name,
-          email: row.email,
-          phone: row.phone ?? null,
-          orgId: row.orgId ?? null,
-          mustChangePassword: row.mustChangePassword === true,
-          permissions: row.permissionGrants
-            .map((p) => p.permission)
-            .filter((permission): permission is string => typeof permission === "string" && permission.length > 0),
-        }
-      : null;
-  } catch {
-    // Fallback for partially migrated DBs (older deployments).
-    //
-    // The raw queries below were written for SQLite and left unquoted, so on
-    // Postgres "orgId" folded to "orgid", failed, and was swallowed: this path
-    // returned a user with no organisation and every page sent them to
-    // /onboarding. It was unreachable until a column was added to the select
-    // above while a server still held the previous client — which is exactly
-    // the moment the fallback exists for.
-    const baseUser = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { id: true, role: true, isActive: true, name: true, email: true },
-    });
-
-    let phone: string | null = null;
-    let orgId: string | null = null;
-    let permissions: string[] = [];
-    let accessMode: "FULL" | "READ_ONLY" = "FULL";
-
-    if (baseUser) {
-      try {
-        const rows = await prisma.$queryRaw<Array<{ phone: string | null; orgId: string | null; accessMode: string | null }>>`
-          SELECT "phone", "orgId", "accessMode" FROM "User" WHERE "id" = ${session.user.id} LIMIT 1
-        `;
-        phone = rows[0]?.phone ?? null;
-        orgId = rows[0]?.orgId ?? null;
-        accessMode = rows[0]?.accessMode === "READ_ONLY" ? "READ_ONLY" : "FULL";
-      } catch {
-        phone = null;
-        orgId = null;
-        accessMode = "FULL";
-      }
-
-      try {
-        const permissionRows = await prisma.$queryRaw<Array<{ permission: string }>>`
-          SELECT "permission" FROM "UserPermission" WHERE "userId" = ${session.user.id}
-        `;
-        permissions = permissionRows
-          .map((row) => row.permission)
-          .filter((p): p is string => typeof p === "string" && p.length > 0);
-      } catch {
-        permissions = [];
-      }
-    }
-
-    user = baseUser
-      ? { ...baseUser, role: normalizeRole(baseUser.role), phone, orgId, permissions, accessMode, mustChangePassword: false }
-      : null;
-  }
+  const user = await loadSessionUser(session.user.id);
 
   if (!user?.isActive) {
     redirect("/login");
@@ -204,77 +163,19 @@ export async function getCurrentUserRoleOptional() {
     return { session: null, user: null as null };
   }
 
-  try {
-    const row = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: {
-        id: true,
-        role: true,
-        isActive: true,
-        accessMode: true,
-        name: true,
-        email: true,
-        phone: true,
-        orgId: true,
-        mustChangePassword: true,
-        permissionGrants: { select: { permission: true } },
-      },
-    });
-
-    // API routes do not redirect: a user who is inactive, or still holds a
-    // password someone else set, is treated as signed out.
-    if (!row?.isActive || row.mustChangePassword) {
-      return { session, user: null as null };
-    }
-
-    const user = {
-      id: row.id,
-      role: normalizeRole(row.role),
-      isActive: row.isActive,
-      accessMode: (row.accessMode as unknown as "FULL" | "READ_ONLY") ?? "FULL",
-      name: row.name,
-      email: row.email,
-      phone: row.phone ?? null,
-      orgId: row.orgId ?? null,
-      permissions: row.permissionGrants
-        .map((p) => p.permission)
-        .filter((p): p is string => typeof p === "string" && p.length > 0),
-    };
-
-    if (!(await isAllowedOptionalDeploymentUser(user))) {
-      return { session, user: null as null };
-    }
-
-    return {
-      session,
-      user,
-    };
-  } catch {
-    const baseUser = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { id: true, role: true, isActive: true, name: true, email: true },
-    });
-
-    if (!baseUser?.isActive) {
-      return { session, user: null as null };
-    }
-
-    const user = {
-      ...baseUser,
-      role: normalizeRole(baseUser.role),
-      phone: null,
-      orgId: null,
-      accessMode: "FULL" as const,
-      permissions: [],
-    };
-
-    if (!(await isAllowedOptionalDeploymentUser(user))) {
-      return { session, user: null as null };
-    }
-
-    return {
-      session,
-      user,
-    };
+  // API routes do not redirect: a user who is inactive, or still holds a
+  // password someone else set, is treated as signed out.
+  const loaded = await loadSessionUser(session.user.id);
+  if (!loaded?.isActive || loaded.mustChangePassword) {
+    return { session, user: null as null };
   }
+
+  const { mustChangePassword: _flag, ...user } = loaded;
+  void _flag;
+
+  if (!(await isAllowedOptionalDeploymentUser(user))) {
+    return { session, user: null as null };
+  }
+
+  return { session, user };
 }

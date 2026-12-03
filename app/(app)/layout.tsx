@@ -40,32 +40,11 @@ export default async function AppLayout({
   const isPlatformAdmin = checkIsPlatformAdmin(user.email);
 
   // ── Billing enforcement ───────────────────────────────────────────────────
+  // One definition of "read-only", the one every write is checked against
+  // (lib/billing-access.ts), so the banner and the refusals always agree.
+  // Nothing here changes the organisation's plan: this is a render.
+  const isSuspended = org.access.isSuspended;
   const now = new Date();
-
-  // If a paid plan was cancelled and the billing period ended, revert to free Starter limits.
-  if (org?.billingStatus === "CANCELLED" && org.planRenewsAt && org.planRenewsAt < now) {
-    // Best-effort downgrade; don't take down the whole app shell.
-    // Avoid touching optional legacy columns during downgrade; some deployed DBs may not have them yet.
-    await prisma.organization
-      .update({
-        where: { id: orgId },
-        data: {
-          plan: "STARTER",
-          billingStatus: "TRIALING",
-          trialEndsAt: null,
-          planRenewsAt: null,
-          planCancelledAt: null,
-        },
-      })
-      .catch(() => {});
-  }
-
-  const trialExpired =
-    org?.billingStatus === "TRIALING" &&
-    org.trialEndsAt != null &&
-    org.trialEndsAt < now;
-  const isPastDue = org?.billingStatus === "PAST_DUE";
-  const isSuspended = trialExpired || isPastDue;
 
   // Read-only mode: allow navigation + downloads. Mutations are blocked server-side.
   // Trial-expiry reminders (14/7/3/1 days) are sent reliably by the

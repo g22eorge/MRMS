@@ -255,7 +255,15 @@ export async function toggleOrgModuleAction(formData: FormData) {
   const orgModule = formData.get("module") as string;
   const currentlyEnabled = formData.get("currentlyEnabled") === "true";
   if (!orgId || !orgModule) return;
-  try {
+  // No grants at all reads as "every module" (organisations from before
+  // modules were chosen), so switching off the last one would switch them all
+  // on. The last one stays.
+  if (currentlyEnabled) {
+    const remaining = await prisma.orgModuleGrant.count({ where: { orgId } });
+    if (remaining <= 1) return;
+  }
+  // A failed write is not audited as a change: the error surfaces instead.
+  {
     if (currentlyEnabled) {
       await prisma.orgModuleGrant.deleteMany({ where: { orgId, module: orgModule as OrgModule } });
     } else {
@@ -265,7 +273,7 @@ export async function toggleOrgModuleAction(formData: FormData) {
         update: {},
       });
     }
-  } catch { /* table may not exist yet */ }
+  }
   // Modules decide which features a customer sees. Turning one off looks to
   // them like the product broke, so the record needs to name which one.
   await writeSystemAuditEvent({
