@@ -26,7 +26,7 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 
 ## Low
 
-- [ ] **Dispatched stock transfers cannot be returned** (`app/(app)/inventory/transfers/actions.ts:112-115`). Add "return to source".
+- [x] **Dispatched stock transfers cannot be returned** (**done 2026-12-03:** "Return to source", `lib/inventory/transfer-return.ts`) (`app/(app)/inventory/transfers/actions.ts:112-115`). Add "return to source".
 - [ ] **Settings that do nothing.** `quoteFormat` in Branding is saved but numbering ignores it (`lib/documents.ts:6` has no callers); ~~`AUDIT_RETENTION_DAYS`~~ (removed 2026-12-03). Wire them up or remove them.
 - [x] **Ad hoc dates remain** (**done 2026-12-03**) on the public status page (`app/status/[...jobNumber]/page.tsx:109`, can show the previous day after 21:00), intake (`components/intake/IntakeClient.tsx:44`) and the job screen (`components/jobs/JobDetailTabs.tsx:994`). Use `lib/date-eat.ts`.
 - [x] **Errors that look like empty data.** **Done 2026-12-03:** intake no longer hides a database error; the payables catches are outside their transactions since the supplier-payment refactor. `app/(app)/intake/page.tsx:20-28` shows an empty queue on a database error; `app/(app)/payout-followups/actions.ts:61,93` catch failures inside a transaction, where a failed statement aborts it anyway.

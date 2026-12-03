@@ -13,6 +13,7 @@ import type { TxClient } from "@/lib/prisma";
 import { notifyStockTransferUpdated } from "@/lib/notifications";
 
 import { flash } from "@/lib/flash";
+import { returnDispatchedTransfer } from "@/lib/inventory/transfer-return";
 import { moveStock } from "@/lib/inventory/stock";
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
@@ -158,6 +159,20 @@ export async function dispatchStockTransferAction(formData: FormData) {
   if (dispatched) {
     notifyStockTransferUpdated({ orgId, transferNumber: dispatched.transferNumber, status: "DISPATCHED", actorName: user.name ?? user.email ?? "Unknown" }).catch(() => {});
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "StockTransfer", entityId: id, action: "STOCK_TRANSFER_DISPATCHED", summary: `${dispatched.transferNumber} dispatched` });
+  }
+  revalidatePath("/inventory/transfers");
+}
+
+/** A dispatched transfer comes back to its source location (lib/inventory/transfer-return.ts). */
+export async function returnStockTransferAction(formData: FormData) {
+  const { orgId, user } = await requireInventoryManager();
+  const id = String(formData.get("id") ?? "").trim();
+  if (!id) return;
+
+  const transferNumber = await returnDispatchedTransfer({ orgId, transferId: id, userId: user.id })
+    .catch(() => redirect("/inventory/transfers?error=Return+failed.+Nothing+was+changed.") as never);
+  if (transferNumber) {
+    await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "StockTransfer", entityId: id, action: "STOCK_TRANSFER_RETURNED", summary: `${transferNumber} returned to source` });
   }
   revalidatePath("/inventory/transfers");
 }

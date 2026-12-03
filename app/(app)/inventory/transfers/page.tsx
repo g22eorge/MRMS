@@ -21,6 +21,7 @@ import {
   createStockTransferAction,
   dispatchStockTransferAction,
   receiveStockTransferAction,
+  returnStockTransferAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -121,6 +122,15 @@ export default async function StockTransfersPage({
             <input type="hidden" name="id" value={transfer.id} />
             <MenuActionButton icon="receipt" tone="success">Receive</MenuActionButton>
           </form>
+        ) : null}
+        {transfer.status === "DISPATCHED" ? (
+          <>
+            <MenuSection label="Did not arrive" />
+            <form action={returnStockTransferAction}>
+              <input type="hidden" name="id" value={transfer.id} />
+              <MenuActionButton icon="close" tone="danger">Return to source</MenuActionButton>
+            </form>
+          </>
         ) : null}
         {canCancel ? (
           <>
