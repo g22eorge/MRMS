@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
 import { ALL_MODULES, recommendPlanForModules } from "@/lib/module-access";
-import { TRIAL_DAYS } from "@/lib/billing-access";
+import { initialSubscription } from "@/lib/billing/subscription";
 import { defaultDocumentCodeForSlug } from "@/lib/commercial/org-number";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { updateBranding } from "@/lib/document-branding";
@@ -73,9 +73,6 @@ export async function createOrganization(
   // This is stored on the org so billing knows what to charge after the trial.
   const recommendedPlan = recommendPlanForModules(modules);
 
-  const trialEndsAt = new Date();
-  trialEndsAt.setDate(trialEndsAt.getDate() + TRIAL_DAYS);
-
   const created = await prisma.$transaction(async (tx) => {
     // Lock the user's row and look again, so two submissions at once cannot
     // each create a business for the same person.
@@ -88,9 +85,7 @@ export async function createOrganization(
       data: {
         name: businessName,
         slug,
-        trialEndsAt,
-        billingStatus: "TRIALING",
-        plan: recommendedPlan,
+        ...initialSubscription(recommendedPlan),
         // The browser's own zone, sent by the form. Anything unrecognised
         // falls back to the default in zoneOrDefault.
         timezone: zoneOrDefault(String(formData.get("timezone") ?? "")),

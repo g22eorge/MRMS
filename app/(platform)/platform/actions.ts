@@ -4,7 +4,8 @@ import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
-import { OrgPlan, OrgModule } from "@prisma/client";
+import { OrgPlan, OrgModule, type OrgBillingStatus } from "@prisma/client";
+import { transitionSubscription } from "@/lib/billing/subscription";
 import { orgModulesTag } from "@/lib/module-access";
 import { hashPassword } from "better-auth/crypto";
 import { setOrgAtSenderId } from "@/lib/org-whatsapp-config";
@@ -21,7 +22,6 @@ import {
 import { revalidatePlatformHome, revalidatePlatformOrg, revalidatePlatformOrgAndHome } from "@/lib/platform/revalidate";
 
 export type PlatformResetState = { error?: string; success?: string };
-import { eatDateKey } from "@/lib/date-eat";
 
 /**
  * Reset an organization's admin (or any user's) password from the platform
@@ -112,27 +112,9 @@ export async function setPlanAction(formData: FormData) {
   const orgId = formData.get("orgId") as string;
   const plan = formData.get("plan") as OrgPlan;
   if (!orgId || !["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"].includes(plan)) return;
-  // Read first: an audit entry that cannot say what the plan WAS only records
-  // that someone touched it, which is the half that does not help later.
-  const before = await prisma.organization.findUnique({
-    where: { id: orgId },
-    select: { name: true, plan: true, billingStatus: true },
-  });
-  const billingStatus = plan === "STARTER" ? "TRIALING" : "ACTIVE";
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { plan, billingStatus },
-  });
-  await writeSystemAuditEvent({
-    orgId,
-    actorUserId: admin.id,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "ORG_PLAN_CHANGED",
-    summary: `Plan set to ${plan} (was ${before?.plan ?? "unknown"}) for ${before?.name ?? orgId}`,
-    before: before ? { plan: before.plan, billingStatus: before.billingStatus } : null,
-    after: { plan, billingStatus },
-  });
+  // The subscription module sets the status that goes with the plan and
+  // records what the plan was and what it became.
+  await transitionSubscription(orgId, { type: "PLAN_SET", plan }, { actorUserId: admin.id });
   revalidatePlatformHome();
 }
 
@@ -169,32 +151,10 @@ export async function extendTrialAction(formData: FormData) {
   const days = parseInt(formData.get("days") as string, 10);
   if (!orgId || isNaN(days) || days <= 0) return;
 
-  const org = await prisma.organization.findUnique({
-    where: { id: orgId },
-    select: { trialEndsAt: true, billingStatus: true },
-  });
-  if (!org) return;
-
-  const base = org.trialEndsAt && org.trialEndsAt > new Date() ? org.trialEndsAt : new Date();
-  const newDate = new Date(base);
-  newDate.setDate(newDate.getDate() + days);
-
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { trialEndsAt: newDate, billingStatus: "TRIALING" },
-  });
-  // Free time given away is a commercial decision, so it gets a record with a
-  // number in it rather than a note that a trial moved.
-  await writeSystemAuditEvent({
-    orgId,
-    actorUserId: admin.id,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "ORG_TRIAL_EXTENDED",
-    summary: `Trial extended by ${days} day${days === 1 ? "" : "s"} to ${eatDateKey(newDate)}`,
-    before: { trialEndsAt: org.trialEndsAt, billingStatus: org.billingStatus },
-    after: { trialEndsAt: newDate, billingStatus: "TRIALING" },
-  });
+  // Free time given away is a commercial decision; the subscription module
+  // records it with the number of days and the new end date. It refuses an
+  // organisation in a paid period, which has no trial to extend.
+  await transitionSubscription(orgId, { type: "TRIAL_EXTENDED", days }, { actorUserId: admin.id });
   revalidatePlatformHome();
 }
 
@@ -295,27 +255,11 @@ export async function setBillingStatusAction(formData: FormData) {
   const orgId = formData.get("orgId") as string;
   const status = formData.get("status") as string;
   if (!orgId || !["TRIALING", "ACTIVE", "PAST_DUE", "CANCELLED"].includes(status)) return;
-  const before = await prisma.organization
-    .findUnique({ where: { id: orgId }, select: { name: true, billingStatus: true } })
-    .catch(() => null);
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { billingStatus: status as never },
-  });
   // Marking an organisation ACTIVE by hand is indistinguishable from a payment
-  // that worked unless someone wrote down that a person did it. That mattered
-  // the moment the Pesapal webhook was found to be failing silently: without
-  // this line, a manual repair and a real payment leave the same trace.
-  await writeSystemAuditEvent({
-    orgId,
-    actorUserId: admin.id,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "ORG_BILLING_STATUS_CHANGED",
-    summary: `Billing status for ${before?.name ?? orgId} set to ${status} (was ${before?.billingStatus ?? "unknown"}) by hand`,
-    before: { billingStatus: before?.billingStatus ?? null },
-    after: { billingStatus: status },
-  });
+  // that worked unless someone wrote down that a person did it; the
+  // subscription module records it, and keeps the dates agreeing with the
+  // status so the nightly check does not undo it.
+  await transitionSubscription(orgId, { type: "STATUS_SET", status: status as OrgBillingStatus }, { actorUserId: admin.id });
   revalidatePlatformOrgAndHome(orgId);
 }
 

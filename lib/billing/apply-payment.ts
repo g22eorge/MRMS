@@ -32,12 +32,6 @@ async function getPrisma() {
   return prisma;
 }
 
-function addOneMonth(from: Date) {
-  const d = new Date(from);
-  d.setMonth(d.getMonth() + 1);
-  return d;
-}
-
 export type Verification =
   | { ok: true; expected: number }
   | { ok: false; reason: string };
@@ -103,26 +97,20 @@ export async function applyPaymentToOrg(params: {
     if (!org) return { applied: false, reason: "organisation-not-found" } as const;
 
     const now = new Date();
-    const periodStart = org.planRenewsAt && org.planRenewsAt > now ? org.planRenewsAt : now;
-    const renewsAt = addOneMonth(periodStart);
+    const { paidPeriod, transitionSubscription } = await import("@/lib/billing/subscription");
+    const period = paidPeriod(org.planRenewsAt, now);
 
     const claim = await tx.subscriptionPayment.createMany({
-      data: [{ orgId, orderTrackingId, plan, periodStart, periodEnd: renewsAt }],
+      data: [{ orgId, orderTrackingId, plan, periodStart: period.start, periodEnd: period.end }],
       skipDuplicates: true,
     });
     if (claim.count === 0) return { applied: false, alreadyApplied: true, orgName: org.name } as const;
 
-    await tx.organization.update({
-      where: { id: orgId },
-      data: {
-        plan: plan as OrgPlan,
-        billingStatus: "ACTIVE",
-        planRenewsAt: renewsAt,
-        planCancelledAt: null,
-        flwSubscriptionId: orderTrackingId,
-      },
-    });
-    return { applied: true, orgName: org.name, renewsAt } as const;
+    // The subscription module owns the organisation's billing fields; with the
+    // same clock it arrives at the period claimed above.
+    const moved = await transitionSubscription(orgId, { type: "PAYMENT_APPLIED", plan: plan as OrgPlan, orderTrackingId }, { tx, now });
+    if (moved.status !== "APPLIED") throw new Error(`payment ${orderTrackingId}: subscription not updated (${moved.status})`);
+    return { applied: true, orgName: org.name, renewsAt: moved.after.planRenewsAt ?? period.end } as const;
   });
 }
 
@@ -149,15 +137,14 @@ export async function reverseSubscriptionPayment(orderTrackingId: string): Promi
     });
     if (claim.count === 0) return { reversed: false } as const;
 
-    const org = await tx.organization.findUnique({
-      where: { id: payment.orgId },
-      select: { name: true, planRenewsAt: true },
-    });
-    if (!org) return { reversed: false } as const;
-
+    const { transitionSubscription } = await import("@/lib/billing/subscription");
     const bought = payment.periodEnd.getTime() - payment.periodStart.getTime();
-    const renewsAt = org.planRenewsAt ? new Date(org.planRenewsAt.getTime() - bought) : null;
-    await tx.organization.update({ where: { id: payment.orgId }, data: { planRenewsAt: renewsAt } });
-    return { reversed: true, orgId: payment.orgId, orgName: org.name, renewsAt } as const;
+    const moved = await transitionSubscription(
+      payment.orgId,
+      { type: "PAYMENT_REVERSED", boughtMs: bought, orderTrackingId },
+      { tx },
+    );
+    if (moved.status !== "APPLIED") return { reversed: false } as const;
+    return { reversed: true, orgId: payment.orgId, orgName: moved.orgName, renewsAt: moved.after.planRenewsAt } as const;
   });
 }

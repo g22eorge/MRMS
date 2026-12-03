@@ -76,9 +76,10 @@ describe("no path acknowledges without recording", () => {
 
   it("still records the successful activation", () => {
     expect(SRC).toContain('event: "charge.completed"');
-    // The stamp moved into the shared applier, which is also where the guard
-    // that stops a redelivery applying it twice now lives.
-    expect(SHARED).toContain("flwSubscriptionId: orderTrackingId");
+    // The shared applier claims the payment, which stops a redelivery applying
+    // it twice; the subscription module stamps the organisation.
+    expect(SHARED).toContain('type: "PAYMENT_APPLIED"');
+    expect(readFileSync("lib/billing/subscription.ts", "utf8")).toContain("flwSubscriptionId: event.orderTrackingId");
   });
 });
 

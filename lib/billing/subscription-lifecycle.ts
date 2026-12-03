@@ -1,3 +1,4 @@
+import { transitionSubscription } from "@/lib/billing/subscription";
 import { prisma } from "@/lib/prisma";
 import { RENEWAL_GRACE_DAYS, TRIAL_REMINDER_DAYS } from "@/lib/billing-access";
 import { sendTrialExpiryWarning, sendPaymentFailedAlert } from "@/lib/email";
@@ -72,13 +73,10 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
   });
 
   for (const org of lapsed) {
-    // Conditional on what was read: a payment landing in between has already
-    // moved the renewal date on, and must not be marked overdue after it.
-    const flipped = await prisma.organization.updateMany({
-      where: { id: org.id, billingStatus: "ACTIVE", planRenewsAt: { lt: now } },
-      data: { billingStatus: "PAST_DUE" },
-    });
-    if (flipped.count === 0) continue;
+    // Decided again under a lock on the organisation: a payment landing in
+    // between has already moved the renewal date on, and is not marked overdue.
+    const lapse = await transitionSubscription(org.id, { type: "RENEWAL_LAPSED" }, { now });
+    if (lapse.status !== "APPLIED") continue;
 
     await alertStaff(org.id, {
       type: "BILLING",
@@ -94,13 +92,6 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
       void sendPaymentFailedAlert(admin.email, admin.name, org.name);
     }
 
-    await writeSystemAuditEvent({
-      orgId: org.id,
-      entityType: "Organization",
-      entityId: org.id,
-      action: "BILLING_PAST_DUE",
-      summary: `Renewal lapsed — workspace set to PAST_DUE (read-only after ${RENEWAL_GRACE_DAYS} days)`,
-    });
     result.markedPastDue++;
   }
 

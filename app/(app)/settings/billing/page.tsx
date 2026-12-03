@@ -3,7 +3,6 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
-import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
@@ -15,6 +14,7 @@ import { can } from "@/lib/permissions";
 import { PLAN_LIMITS, PLAN_LABELS, getLimitsForOrg } from "@/lib/plan-limits";
 import { PlanBanner } from "@/components/shared/PlanBanner";
 import { TRIAL_DAYS } from "@/lib/billing-access";
+import { transitionSubscription } from "@/lib/billing/subscription";
 import { submitOrder, getOrCreateIpnId, buildMerchantRef, CURRENCY } from "@/lib/pesapal";
 import { getEffectivePlanPrice, getEffectivePlanPrices } from "@/lib/plan-prices";
 import { getOrgModules } from "@/lib/module-access";
@@ -32,28 +32,10 @@ async function startGrowthTrial() {
   const { user, orgId } = await requireOrgSession();
   if (!can.manageUsers(user)) redirect("/settings/billing");
 
-  const org = await prisma.organization.findUnique({
-    where: { id: orgId },
-    select: { plan: true, billingStatus: true },
-  });
-
-  // Only available when org is still on Starter (never upgraded) and trial has expired.
-  if (!org || org.plan !== "STARTER") redirect("/settings/billing");
-
-  const trialEndsAt = new Date();
-  trialEndsAt.setDate(trialEndsAt.getDate() + 14);
-
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { plan: "GROWTH", billingStatus: "TRIALING", trialEndsAt },
-  });
-  await writeSystemAuditEvent({
-    orgId,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "GROWTH_TRIAL_STARTED",
-    summary: "14-day Growth trial started by the organisation",
-  });
+  // Only for an organisation still on the free plan; the subscription module
+  // refuses any other, and records the trial when it starts.
+  const started = await transitionSubscription(orgId, { type: "TRIAL_STARTED", plan: "GROWTH", days: 14 }, { actorUserId: user.id });
+  if (started.status !== "APPLIED") redirect("/settings/billing");
 
   revalidatePath("/settings/billing");
   redirect(flash("/dashboard", "Saved"));
@@ -112,18 +94,7 @@ async function cancelPlan() {
   const { user, orgId } = await requireOrgSession();
   if (!can.manageUsers(user)) redirect("/settings/billing");
 
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { billingStatus: "CANCELLED", planCancelledAt: new Date() },
-  });
-  await writeSystemAuditEvent({
-    orgId,
-    actorUserId: user.id,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "SUBSCRIPTION_CANCELLED",
-    summary: "Subscription cancelled by the organisation",
-  });
+  await transitionSubscription(orgId, { type: "CANCELLED" }, { actorUserId: user.id });
 
   revalidatePath("/settings/billing");
 }

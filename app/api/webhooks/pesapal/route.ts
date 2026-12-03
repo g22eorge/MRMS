@@ -12,7 +12,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTransactionStatus, parseMerchantRef, CURRENCY } from "@/lib/pesapal";
 import { verifyPaymentAgainstPlan, applyPaymentToOrg, reverseSubscriptionPayment } from "@/lib/billing/apply-payment";
-import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { OrgPlan } from "@prisma/client";
 import { recordBillingEvent } from "@/lib/billing-events";
 import { sendPaymentConfirmation, sendPaymentFailedAlert } from "@/lib/email";
@@ -144,17 +143,8 @@ export async function GET(req: NextRequest) {
     } else if (tx.payment_status_description === "Failed" || tx.payment_status_description === "Reversed") {
       // A reversal of a payment that had extended the plan takes that period back.
       if (tx.payment_status_description === "Reversed") {
-        const reversal = await reverseSubscriptionPayment(orderTrackingId);
-        if (reversal.reversed) {
-          await writeSystemAuditEvent({
-            orgId,
-            entityType: "Organization",
-            entityId: orgId,
-            action: "SUBSCRIPTION_PAYMENT_REVERSED",
-            summary: "The payment provider reversed a subscription payment; the period it bought was taken back.",
-            after: { orderTrackingId, plan, renewsAt: reversal.renewsAt?.toISOString() ?? null },
-          });
-        }
+        // Taken back once, and recorded, by the subscription module.
+        await reverseSubscriptionPayment(orderTrackingId);
       }
       void recordBillingEvent({
         orgId,
