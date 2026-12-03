@@ -3,10 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
-import { formatMoney, formatMoneyCompact, normalizeCurrency, roundMoney } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma, toClientSafe } from "@/lib/prisma";
-import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -15,9 +14,9 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { issueRefund, refundLimitMessage, RefundOverLimit } from "@/lib/commercial/refunds";
-import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
-import { creditNoteParent, creditValueForReturn } from "@/lib/commercial/credit-note-parent";
-import { creditedSoFar, loadCreditNoteSource, parseCreditNoteSourceKey } from "@/lib/commercial/credit-note-source";
+import { creditNoteRefusalMessage, issueCreditNote, receiveReturnedItems } from "@/lib/commercial/credit-notes";
+import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
+import { parseCreditNoteSourceKey } from "@/lib/commercial/credit-note-source";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { shareCreditNoteDocument } from "@/lib/notifications/share-document";
@@ -35,8 +34,15 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { clientDisplayName } from "@/lib/client-name";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
-import { moveStock } from "@/lib/inventory/stock";
 export const dynamic = "force-dynamic";
+
+/** Units of one parent line being returned; the whole line when the form names no quantity. */
+function returnQuantity(formData: FormData, lineId: string): number | null {
+  const raw = formData.get(`quantity:${lineId}`);
+  if (raw === null || String(raw).trim() === "") return null;
+  const quantity = Number(String(raw).trim());
+  return Number.isFinite(quantity) ? Math.max(0, quantity) : null;
+}
 
 export default async function CreditNotesPage({
   searchParams,
@@ -76,42 +82,11 @@ export default async function CreditNotesPage({
     const note = String(formData.get("note") ?? "").trim();
     if (!creditNoteId) return;
 
-    const cn = await prisma.creditNote.findFirst({ where: { id: creditNoteId, orgId }, select: { id: true, creditNoteNumber: true, saleId: true, invoiceId: true, itemsReceivedBackAt: true } });
-    if (!cn || cn.itemsReceivedBackAt) return;
-
-    await prisma.$transaction(async (tx) => {
-      // Restore returned stock — the POS "received back" path did this but the
-      // Documents path only stamped a timestamp, silently losing inventory (H5).
-      const items = await tx.creditNoteItem.findMany({ where: { creditNoteId }, select: { partId: true, quantity: true, description: true, saleUomFactor: true } });
-      // One lookup for all line parts up front instead of a findFirst per
-      // line while the transaction stays open.
-      const partIds = [...new Set(items.map((it) => it.partId).filter((id): id is string => Boolean(id)))];
-      const parts = partIds.length > 0
-        ? await tx.part.findMany({ where: { id: { in: partIds }, orgId, isActive: true }, select: { id: true, sku: true, name: true } })
-        : [];
-      const partById = new Map(parts.map((p) => [p.id, p]));
-      for (const it of items) {
-        if (!it.partId) continue;
-        const part = partById.get(it.partId);
-        if (!part) continue;
-        const baseQty = Math.abs(it.quantity) * (it.saleUomFactor ?? 1);
-        if (baseQty <= 0) continue;
-        await moveStock(tx, {
-          orgId,
-          partId: part.id,
-          change: baseQty,
-          // Only a sale-sourced return can point the stock movement at a sale;
-          // an invoice-sourced one records the reason instead.
-          saleId: cn.saleId ?? null,
-          reason: `Return (${cn.creditNoteNumber}) ${it.description || part.name}`,
-          userId: user.id,
-        });
-      }
-      await tx.creditNote.update({
-        where: { id: creditNoteId },
-        data: { itemsReceivedBackAt: new Date(), itemsReceivedBackById: user.id, itemsReceivedBackNote: note || null },
-      });
-    });
+    // Claimed before any stock moves, so a double submit restocks once:
+    // lib/commercial/credit-notes.ts.
+    const received = await prisma.$transaction((tx) => receiveReturnedItems(tx, { orgId, userId: user.id, creditNoteId, note }));
+    if (received.status !== "RECEIVED") return;
+    const cn = { creditNoteNumber: received.creditNoteNumber };
     await writeSystemAuditEvent({
       orgId,
       actorUserId: user.id,
@@ -236,107 +211,28 @@ export default async function CreditNotesPage({
       redirect(`/documents/credit-notes?error=${encodeURIComponent("Pick at least one item to return.")}`);
     }
 
-    const parent = await loadCreditNoteSource(prisma, { orgId, kind: source.kind, id: source.id, lineIds: itemIds });
-    if (!parent || parent.lines.length === 0) return;
-    if (!parent.settled) {
-      redirect(
-        `/documents/credit-notes?error=${encodeURIComponent(
-          `${parent.reference} has not been paid, so there is nothing to credit back yet.`,
-        )}`,
-      );
-    }
-    const parentCurrency = normalizeCurrency(parent.currency, org.baseCurrency);
-
-    const items = parent.lines
-      .map((line) => {
-        const requested = Number(String(formData.get(`quantity:${line.id}`) ?? line.quantity).trim());
-        const quantity = Math.max(0, Math.min(line.quantity, Number.isFinite(requested) ? requested : line.quantity));
-        return {
-          partId: line.partId,
-          description: line.description,
-          quantity,
-          unitPrice: line.unitPrice,
-          saleUomFactor: line.saleUomFactor,
-        };
-      })
-      .filter((item) => item.quantity > 0);
-    if (!items.length) return;
-
-    const grossReturned = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
-    const totalAmount = creditValueForReturn({
-      grossReturned,
-      parentSubtotal: parent.subtotal,
-      parentTotal: parent.total,
-      round: (v) => roundMoney(v, parentCurrency),
-    });
-    if (totalAmount <= 0) {
-      redirect(`/documents/credit-notes?error=${encodeURIComponent("Those quantities come to nothing to credit. Check the amounts and try again.")}`);
-    }
-
-    // Cumulative-return cap: existing credit notes for this parent plus this one
-    // must not exceed what the customer was billed.
-    const alreadyCredited = await creditedSoFar(prisma, { orgId, kind: parent.kind, id: parent.id });
-    if (alreadyCredited + totalAmount > parent.total) {
-      const left = Math.max(0, parent.total - alreadyCredited);
-      redirect(
-        `/documents/credit-notes?error=${encodeURIComponent(
-          `${parent.reference} has already been credited down to ${formatMoney(left, parentCurrency)}. Reduce the quantities and try again.`,
-        )}`,
-      );
-    }
-
-    const parentLink = parent.kind === "sale" ? { saleId: parent.id } : { invoiceId: parent.id };
-
-    // Double-submit guard: an identical credit note for this parent landed seconds ago.
-    const dupCn = await findRecentDuplicate(prisma.creditNote, { orgId, ...parentLink, totalAmount });
-    if (dupCn) {
+    // Valuation, the cumulative cap, numbering and the parent's paid state:
+    // lib/commercial/credit-notes.ts.
+    const issued = await prisma.$transaction((tx) =>
+      issueCreditNote(tx, {
+        orgId,
+        userId: user.id,
+        baseCurrency: org.baseCurrency,
+        source,
+        reason,
+        returns: itemIds.map((lineId) => ({ lineId, quantity: returnQuantity(formData, lineId) })),
+      }),
+    );
+    if (issued.status === "DUPLICATE") {
       revalidatePath("/documents/credit-notes");
       redirect(flash("/documents/credit-notes", "Credit note created"));
     }
-
-    let creditNoteNumber = "";
-    let creditNoteId = "";
-    await prisma.$transaction(async (tx) => {
-      creditNoteNumber = await nextDocumentNumber(tx, "CN", "creditNote", orgId);
-      const created = await tx.creditNote.create({
-        data: {
-          orgId,
-          ...parentLink,
-          creditNoteNumber,
-          currency: parentCurrency,
-          totalAmount,
-          reason,
-          createdById: user.id,
-          items: {
-            create: items.map((i) => ({
-              partId: i.partId,
-              description: i.description,
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              lineTotal: i.quantity * i.unitPrice,
-              saleUomFactor: i.saleUomFactor,
-            })),
-          },
-        },
-        select: { id: true },
-      });
-      creditNoteId = created.id;
-      // Re-check the cumulative cap INSIDE the transaction. The aggregate above
-      // runs before the transaction opens, so two credit notes for different
-      // amounts submitted at the same moment both read the same prior total and
-      // both commit. The duplicate guard only catches identical amounts within
-      // ten seconds.
-      const committed = await creditedSoFar(tx, { orgId, kind: parent.kind, id: parent.id });
-      if (committed - parent.total > 0.005) {
-        throw new Error(`${parent.reference} has already been credited in full. Reload and try again.`);
-      }
-      // Reflect the return on a sale (PARTIALLY_RETURNED / RETURNED). Invoices
-      // deliberately have no returned status: the credit note is the record, and
-      // the invoice stays paid because the money genuinely did change hands.
-      if (parent.kind === "sale") {
-        await syncSalePaymentState(tx, { orgId, saleId: parent.id });
-      }
-    });
+    if (issued.status !== "ISSUED") {
+      redirect(`/documents/credit-notes?error=${encodeURIComponent(creditNoteRefusalMessage(issued, formatMoney))}`);
+    }
+    const { creditNoteId, creditNoteNumber, totalAmount } = issued;
+    const parent = { reference: issued.parentReference };
+    const parentCurrency = issued.currency;
     await writeSystemAuditEvent({
       orgId,
       actorUserId: user.id,
@@ -382,131 +278,36 @@ export default async function CreditNotesPage({
       redirect(`/documents/credit-notes?error=${encodeURIComponent("Pick at least one item to return.")}`);
     }
 
-    const parent = await loadCreditNoteSource(prisma, { orgId, kind: source.kind, id: source.id, lineIds: itemIds });
-    if (!parent || parent.lines.length === 0) return;
-    if (!parent.settled) {
-      redirect(
-        `/documents/credit-notes?error=${encodeURIComponent(
-          `${parent.reference} has not been paid, so there is nothing to credit back yet.`,
-        )}`,
-      );
-    }
-    const parentCurrency = normalizeCurrency(parent.currency, org.baseCurrency);
-
-    const items = parent.lines
-      .map((line) => {
-        const requested = Number(String(formData.get(`quantity:${line.id}`) ?? line.quantity).trim());
-        const quantity = Math.max(0, Math.min(line.quantity, Number.isFinite(requested) ? requested : line.quantity));
-        return { partId: line.partId, description: line.description, quantity, unitPrice: line.unitPrice, saleUomFactor: line.saleUomFactor };
-      })
-      .filter((item) => item.quantity > 0);
-    if (!items.length) return;
-
-    const grossReturned = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
-    if (grossReturned <= 0) return;
-
-    const totalAmount = creditValueForReturn({
-      grossReturned,
-      parentSubtotal: parent.subtotal,
-      parentTotal: parent.total,
-      round: (v) => roundMoney(v, parentCurrency),
-    });
-    if (totalAmount <= 0) {
-      redirect(`/documents/credit-notes?error=${encodeURIComponent("Those quantities come to nothing to credit. Check the amounts and try again.")}`);
-    }
-
-    // Same cumulative-return cap as createCreditNoteAction.
-    const alreadyCredited = await creditedSoFar(prisma, { orgId, kind: parent.kind, id: parent.id });
-    if (alreadyCredited + totalAmount > parent.total) {
-      const left = Math.max(0, parent.total - alreadyCredited);
-      redirect(
-        `/documents/credit-notes?error=${encodeURIComponent(
-          `${parent.reference} has already been credited down to ${formatMoney(left, parentCurrency)}. Reduce the quantities and try again.`,
-        )}`,
-      );
-    }
-
-    // FX handling mirrors issueRefundFromCreditNoteAction — a foreign refund must
-    // carry a rate so the ledger posts the base value, not the document amount.
-    const refundCurrency = parentCurrency;
-    const rawRate = String(formData.get("exchangeRateToBase") ?? "").replace(/,/g, "").trim();
-    const exchangeRateToBase = refundCurrency === org.baseCurrency ? null : (rawRate ? Number(rawRate) : null);
-    if (refundCurrency !== org.baseCurrency && (!exchangeRateToBase || !Number.isFinite(exchangeRateToBase) || exchangeRateToBase <= 0)) {
-      redirect(`/documents/credit-notes?error=${encodeURIComponent(`Enter the exchange rate for this ${refundCurrency} refund.`)}`);
-    }
-
     const method = parsePaymentMethod(methodRaw, "CASH");
-    const parentLink = parent.kind === "sale" ? { saleId: parent.id } : { invoiceId: parent.id };
-
-    // Double-submit guard: an identical credit note for this parent landed seconds ago.
-    const dupCn = await findRecentDuplicate(prisma.creditNote, { orgId, ...parentLink, totalAmount });
-    if (dupCn) { revalidatePath("/documents/credit-notes"); redirect("/documents/credit-notes"); }
+    const rawRate = String(formData.get("exchangeRateToBase") ?? "").replace(/,/g, "").trim();
 
     let creditNoteNumber = "";
     let creditNoteId = "";
     let refundId = "";
     let refundedAmount = 0;
+    let totalAmount = 0;
+    let parentCurrency = org.baseCurrency;
+    let parent = { reference: "" };
+    // Thrown to roll the credit note back when the refund cannot be issued.
+    class ReturnRefused extends Error {}
     await prisma.$transaction(async (tx) => {
-      creditNoteNumber = await nextDocumentNumber(tx, "CN", "creditNote", orgId);
-      const cn = await tx.creditNote.create({
-        data: {
-          orgId,
-          ...parentLink,
-          creditNoteNumber,
-          currency: parentCurrency,
-          totalAmount,
-          reason,
-          createdById: user.id,
-          // Items come straight back onto the shelf in this flow.
-          itemsReceivedBackAt: new Date(),
-          itemsReceivedBackById: user.id,
-          items: {
-            create: items.map((i) => ({
-              partId: i.partId,
-              description: i.description,
-              quantity: i.quantity,
-              unitPrice: i.unitPrice,
-              lineTotal: i.quantity * i.unitPrice,
-              saleUomFactor: i.saleUomFactor,
-            })),
-          },
-        },
-        select: { id: true },
+      // The credit note, with the items straight back on the shelf
+      // (lib/commercial/credit-notes.ts).
+      const issued = await issueCreditNote(tx, {
+        orgId,
+        userId: user.id,
+        baseCurrency: org.baseCurrency,
+        source,
+        reason,
+        returns: itemIds.map((lineId) => ({ lineId, quantity: returnQuantity(formData, lineId) })),
+        receivedBack: true,
       });
-      creditNoteId = cn.id;
-
-      // Same in-transaction re-check as createCreditNoteAction: the cap read
-      // before this transaction opened cannot see a concurrent credit note for
-      // a different amount, and both would otherwise commit.
-      const committed = await creditedSoFar(tx, { orgId, kind: parent.kind, id: parent.id });
-      if (committed - parent.total > 0.005) {
-        throw new Error(`${parent.reference} has already been credited in full. Reload and try again.`);
-      }
-
-      // Restock the returned units (mirror markItemsReceivedAction). Only lines
-      // that came from stock carry a partId, so labour on a repair invoice
-      // credits money without touching inventory. One lookup for all line
-      // parts up front instead of a findFirst per line.
-      const restockPartIds = [...new Set(items.map((it) => it.partId).filter((id): id is string => Boolean(id)))];
-      const restockParts = restockPartIds.length > 0
-        ? await tx.part.findMany({ where: { id: { in: restockPartIds }, orgId, isActive: true }, select: { id: true, name: true } })
-        : [];
-      const restockPartById = new Map(restockParts.map((p) => [p.id, p]));
-      for (const it of items) {
-        if (!it.partId) continue;
-        const part = restockPartById.get(it.partId);
-        if (!part) continue;
-        const baseQty = Math.abs(it.quantity) * (it.saleUomFactor ?? 1);
-        if (baseQty <= 0) continue;
-        await moveStock(tx, {
-          orgId,
-          partId: part.id,
-          change: baseQty,
-          saleId: parent.kind === "sale" ? parent.id : null,
-          reason: `Return (${creditNoteNumber}) ${it.description || part.name}`,
-          userId: user.id,
-        });
-      }
+      if (issued.status === "DUPLICATE") throw new ReturnRefused("");
+      if (issued.status !== "ISSUED") throw new ReturnRefused(creditNoteRefusalMessage(issued, formatMoney));
+      ({ creditNoteId, creditNoteNumber, totalAmount } = issued);
+      parentCurrency = issued.currency;
+      parent = { reference: issued.parentReference };
+      const exchangeRateToBase = rawRate ? Number(rawRate) : null;
 
       // Pay back the credited value, up to what may go back (issue #21): on
       // a part-paid document the credit first settles what is still owed, and
@@ -526,16 +327,20 @@ export default async function CreditNotesPage({
         refundId = refunded.refundId;
         refundedAmount = refunded.amount;
       } else if (refunded.status === "OVER_LIMIT") {
-        // Nothing to pay back. The parent's paid state still has to reflect
-        // the new credit note.
-        if (parent.kind === "sale") {
-          await syncSalePaymentState(tx, { orgId, saleId: parent.id });
-        } else {
-          await syncInvoicePaymentState(tx, { orgId, invoiceId: parent.id, baseCurrency: org.baseCurrency, actorUserId: user.id });
-        }
+        // Nothing to pay back; the credit note stands and has already
+        // updated the parent's paid state.
+      } else if (refunded.status === "RATE_REQUIRED") {
+        throw new ReturnRefused(`Enter the exchange rate for this ${refunded.currency} refund.`);
       } else {
-        throw new Error("The refund for this return could not be issued. Reload and try again.");
+        throw new ReturnRefused("The refund for this return could not be issued. Reload and try again.");
       }
+    }).catch((error) => {
+      if (!(error instanceof ReturnRefused)) throw error;
+      if (!error.message) {
+        revalidatePath("/documents/credit-notes");
+        redirect("/documents/credit-notes");
+      }
+      redirect(`/documents/credit-notes?error=${encodeURIComponent(error.message)}`);
     });
 
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "CreditNote", entityId: creditNoteId, action: "CREDIT_NOTE_CREATED", summary: `Credit note ${creditNoteNumber} for ${parent.reference} — returned & refunded (${formatMoney(totalAmount, parentCurrency)})` });

@@ -25,10 +25,11 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { issueRefund, refundLimitMessage, RefundOverLimit } from "@/lib/commercial/refunds";
+import { creditNoteRefusalMessage, issueCreditNote, receiveReturnedItems } from "@/lib/commercial/credit-notes";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { nextDocumentNumber, createReceiptForPayment } from "@/lib/commercial/document-workflow";
+import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { computeLinesVat } from "@/lib/commercial/vat";
@@ -576,8 +577,9 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     // Receipt + C5 ledger post run inside the txn; ensure their schema exists first.
 
     await prisma.$transaction(async (tx) => {
-      // Re-read inside the txn: status, items and paid total must be true at
-      // write time, not page-load time.
+      // Locked, then re-read: status, items and paid total must be true at
+      // write time, and two payments at once must not both fit one balance.
+      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
       const liveSale = await tx.sale.findFirst({
         where: { id: saleId, orgId },
         select: {
@@ -659,109 +661,33 @@ export default async function SalePage({ params, searchParams }: { params: Promi
 
     const reason = String(formData.get("reason") ?? "").trim() || null;
 
-    const existingSale = await prisma.sale.findFirst({
-      where: { id: saleId, orgId },
-      select: { id: true, status: true, saleNumber: true, currency: true, totalAmount: true },
-    });
-    // A partially-returned sale can still receive further credit notes (up to the
-    // cumulative cap below); only OPEN/VOID/fully-RETURNED sales are excluded.
-    if (!existingSale || !["PAID", "PARTIALLY_RETURNED"].includes(existingSale.status)) return;
-
-    const items = await prisma.saleItem.findMany({
-      where: { saleId },
-      select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true, partId: true, saleUomFactor: true },
-      orderBy: { createdAt: "asc" },
-    });
-
-    const picked: Array<{ saleItemId: string; description: string; quantity: number; unitPrice: number; lineTotal: number; partId: string | null; saleUomFactor: number | null }> = [];
-    for (const it of items) {
-      const raw = String(formData.get(`returnQty:${it.id}`) ?? "").trim();
-      if (!raw) continue;
-      const qty = Math.max(0, Math.floor(Number(raw)));
-      if (!Number.isFinite(qty) || qty <= 0) continue;
-      // A typed over-quantity used to be silently dropped, hiding mistakes.
-      // Say so instead.
-      if (qty > it.quantity) posReject(saleId, `Return quantity for "${it.description}" exceeds the ${it.quantity} sold.`);
-      picked.push({
-        saleItemId: it.id,
-        description: it.description,
-        quantity: qty,
-        unitPrice: it.unitPrice,
-        lineTotal: it.unitPrice * qty,
-        partId: it.partId,
-        saleUomFactor: it.saleUomFactor,
-      });
+    const returns: { lineId: string; quantity: number }[] = [];
+    for (const [key, value] of formData.entries()) {
+      if (!key.startsWith("returnQty:")) continue;
+      const qty = Math.max(0, Math.floor(Number(String(value).trim())));
+      if (Number.isFinite(qty) && qty > 0) returns.push({ lineId: key.slice("returnQty:".length), quantity: qty });
     }
-    if (picked.length === 0) posReject(saleId, "Select at least one item to return.");
+    if (returns.length === 0) posReject(saleId, "Select at least one item to return.");
 
-    const currency = normalizeCurrency(existingSale.currency, org.baseCurrency);
-    const totalAmount = picked.reduce((sum, p) => sum + p.lineTotal, 0);
-    if (!Number.isFinite(totalAmount) || totalAmount <= 0) posReject(saleId, "The selected items have no returnable value.");
+    // A return is worth its share of what was actually charged, discount and
+    // tax included, the same as on the credit notes page. Valuation, the
+    // cumulative cap and the sale's returned state: lib/commercial/credit-notes.ts.
+    const result = await prisma.$transaction((tx) =>
+      issueCreditNote(tx, { orgId, userId: session.user.id, baseCurrency: org.baseCurrency, source: { kind: "sale", id: saleId }, reason, returns }),
+    );
+    if (result.status === "NOT_FOUND" || result.status === "NOT_SETTLED") return;
+    if (result.status === "OVER_CREDITED") posReject(saleId, "This return exceeds the value of the sale.");
+    if (result.status === "NOTHING_TO_CREDIT") posReject(saleId, "The selected items have no returnable value.");
+    if (result.status === "QUANTITY_OVER") posReject(saleId, creditNoteRefusalMessage(result, formatMoney));
 
-    // Cumulative-return cap: total value across all credit notes for this sale
-    // must never exceed what was sold (prevents unlimited over-refund).
-    const priorCredited = await prisma.creditNote.aggregate({
-      where: { orgId, saleId },
-      _sum: { totalAmount: true },
-    });
-    if ((priorCredited._sum.totalAmount ?? 0) + totalAmount > existingSale.totalAmount) posReject(saleId, "This return exceeds the value of the sale.");
-
-    const result = await prisma.$transaction(async (tx) => {
-      // Double-submit guard: an identical credit note for this sale landed seconds ago.
-      const dupCn = await findRecentDuplicate(tx.creditNote, { orgId, saleId, totalAmount });
-      if (dupCn) return { id: dupCn.id, creditNoteNumber: dupCn.creditNoteNumber, deduped: true };
-
-      // Re-check the cumulative cap inside the txn: concurrent returns could
-      // otherwise both pass and over-credit.
-      const priorInTx = await tx.creditNote.aggregate({
-        where: { orgId, saleId },
-        _sum: { totalAmount: true },
-      });
-      if ((priorInTx._sum.totalAmount ?? 0) + totalAmount > existingSale.totalAmount) {
-        posReject(saleId, "This return exceeds the value of the sale.");
-      }
-
-      const creditNoteNumber = await nextDocumentNumber(tx, "CN", "creditNote", orgId);
-
-      const created = await tx.creditNote.create({
-        data: {
-          orgId,
-          saleId,
-          creditNoteNumber,
-          currency,
-          totalAmount,
-          reason,
-          createdById: session.user.id,
-        },
-        select: { id: true },
-      });
-
-      await tx.creditNoteItem.createMany({
-        data: picked.map((p) => ({
-          creditNoteId: created.id,
-          partId: p.partId,
-          description: p.description,
-          quantity: p.quantity,
-          unitPrice: p.unitPrice,
-          lineTotal: p.lineTotal,
-          saleUomFactor: p.saleUomFactor,
-        })),
-      });
-
-      // M10: reflect the return on the sale (PARTIALLY_RETURNED / RETURNED).
-      await syncSalePaymentState(tx, { orgId, saleId });
-
-      return { id: created.id, creditNoteNumber, deduped: false };
-    });
-
-    if (!result.deduped) {
+    if (result.status === "ISSUED") {
       await writeSystemAuditEvent({
         orgId,
         actorUserId: user.id,
         entityType: "CreditNote",
-        entityId: result.id,
+        entityId: result.creditNoteId,
         action: "CREDIT_NOTE_CREATED",
-        summary: `Credit note ${result.creditNoteNumber} for sale ${existingSale.saleNumber} (${formatMoney(totalAmount, currency)})`,
+        summary: `Credit note ${result.creditNoteNumber} for sale ${result.parentReference} (${formatMoney(result.totalAmount, result.currency)})`,
       });
     }
 
@@ -779,40 +705,13 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     const note = String(formData.get("note") ?? "").trim() || null;
     if (!saleId || !creditNoteId) return;
 
-    const creditNote = await prisma.creditNote.findFirst({
-      where: { id: creditNoteId, orgId, saleId },
-      select: { id: true, creditNoteNumber: true, itemsReceivedBackAt: true },
-    });
-    if (!creditNote || creditNote.itemsReceivedBackAt) return;
-
-    await prisma.$transaction(async (tx) => {
-      const items = await tx.creditNoteItem.findMany({ where: { creditNoteId }, select: { partId: true, quantity: true, description: true, saleUomFactor: true } });
-
-      // One stock movement per returned line, so the reason keeps naming the
-      // line. Inactive products are not restocked.
-      for (const it of items) {
-        if (!it.partId) continue;
-        const part = await tx.part.findFirst({ where: { id: it.partId, orgId, isActive: true }, select: { id: true, name: true } });
-        const baseQty = Math.abs(it.quantity) * (it.saleUomFactor ?? 1);
-        if (!part || baseQty <= 0) continue;
-        await moveSaleStock(tx, saleId, {
-          orgId,
-          partId: part.id,
-          change: baseQty,
-          reason: `Return (${creditNote.creditNoteNumber}) ${it.description || part.name}`,
-          userId: session.user.id,
-        });
-      }
-
-      await tx.creditNote.updateMany({
-        where: { id: creditNoteId, orgId },
-        data: {
-          itemsReceivedBackAt: new Date(),
-          itemsReceivedBackById: session.user.id,
-          itemsReceivedBackNote: note,
-        },
-      });
-    });
+    // Claimed before any stock moves, so a double submit restocks once:
+    // lib/commercial/credit-notes.ts.
+    const received = await prisma.$transaction((tx) =>
+      receiveReturnedItems(tx, { orgId, userId: session.user.id, creditNoteId, saleId, note }),
+    );
+    if (received.status !== "RECEIVED") return;
+    const creditNote = { creditNoteNumber: received.creditNoteNumber };
 
     await writeSystemAuditEvent({
       orgId,

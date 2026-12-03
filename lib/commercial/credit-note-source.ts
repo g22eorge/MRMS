@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import type { Db as PrismaDb, TxClient } from "@/lib/prisma";
 
 /**
  * Load whatever a credit note is being raised against — a POS sale or an
@@ -51,7 +51,7 @@ export function parseCreditNoteSourceKey(raw: string): { kind: "sale" | "invoice
   return { kind, id };
 }
 
-type Db = Pick<typeof prisma, "sale" | "invoice">;
+type Db = PrismaDb | TxClient;
 
 export async function loadCreditNoteSource(
   db: Db,
@@ -149,7 +149,7 @@ export async function loadCreditNoteSource(
 
 /** Credit notes already raised against this parent, for the cumulative cap. */
 export async function creditedSoFar(
-  db: Pick<typeof prisma, "creditNote">,
+  db: Db,
   params: { orgId: string; kind: "sale" | "invoice"; id: string },
 ): Promise<number> {
   const agg = await db.creditNote.aggregate({
