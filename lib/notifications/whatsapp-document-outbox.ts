@@ -7,6 +7,7 @@ import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { issueJobQuotation } from "@/lib/commercial/job-quotation";
 import { messageProviders } from "@/lib/notifications/providers";
 import { prisma } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 export const WHATSAPP_PDF_DOCUMENT_KEY = "WHATSAPP_PDF_DOCUMENT";
 
@@ -150,17 +151,7 @@ export async function deliverWhatsAppPdfDocument(row: {
   }
 
   if (vars.auditAction && vars.staffUserId) {
-    await prisma.auditLog
-      .create({
-        data: {
-          jobId: row.jobId,
-          userId: vars.staffUserId,
-          action: vars.auditAction,
-          detail: JSON.stringify({ ...vars.auditDetail, messageId: send.messageId }),
-          orgId: row.orgId,
-        },
-      })
-      .catch(() => null);
+    await jobHistoryWrite(prisma, { jobId: row.jobId, userId: vars.staffUserId, action: vars.auditAction, detail: JSON.stringify({ ...vars.auditDetail, messageId: send.messageId }), orgId: row.orgId }).catch(() => null);
   }
 
   return { success: true, messageId: send.messageId };
@@ -204,17 +195,7 @@ export async function deliverEmailPdfDocument(row: {
   }
 
   if (vars.auditAction && vars.staffUserId) {
-    await prisma.auditLog
-      .create({
-        data: {
-          jobId: row.jobId,
-          userId: vars.staffUserId,
-          action: vars.auditAction,
-          detail: JSON.stringify({ ...vars.auditDetail, messageId: sent.messageId, channel: "email" }),
-          orgId: row.orgId,
-        },
-      })
-      .catch(() => null);
+    await jobHistoryWrite(prisma, { jobId: row.jobId, userId: vars.staffUserId, action: vars.auditAction, detail: JSON.stringify({ ...vars.auditDetail, messageId: sent.messageId, channel: "email" }), orgId: row.orgId }).catch(() => null);
   }
 
   return { success: true, messageId: sent.messageId };

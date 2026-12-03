@@ -5,6 +5,7 @@ import { nothingOwed } from "@/lib/jobs/quick-status";
 import { prisma } from "@/lib/prisma";
 
 import { updateJobAction } from "../jobs/[id]/actions";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * What finishing a collection or delivery visit means for its job.
@@ -42,8 +43,7 @@ export async function applyVisitCompletion(params: {
   const signoff = params.signoffName?.trim() || null;
 
   if (visit.type === "COLLECTION") {
-    await prisma.auditLog.create({
-      data: {
+    await jobHistoryWrite(prisma, {
         orgId,
         jobId: job.id,
         userId,
@@ -53,8 +53,7 @@ export async function applyVisitCompletion(params: {
           address: visit.address,
           visitId: visit.id,
         }),
-      },
-    });
+      });
     await prisma.repairRequest.updateMany({
       where: { orgId, linkedJobId: job.id, handoverMethod: "REQUEST_PICKUP", handoverStatus: "PENDING" },
       data: { handoverStatus: "COMPLETED" },
@@ -94,8 +93,7 @@ export async function applyVisitCompletion(params: {
         : "Job marked delivered; payment is still owed.";
   }
 
-  await prisma.auditLog.create({
-    data: {
+  await jobHistoryWrite(prisma, {
       orgId,
       jobId: job.id,
       userId,
@@ -105,6 +103,5 @@ export async function applyVisitCompletion(params: {
         address: visit.address,
         visitId: visit.id,
       }),
-    },
-  });
+    });
 }

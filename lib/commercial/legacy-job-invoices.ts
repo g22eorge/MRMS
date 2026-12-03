@@ -4,6 +4,7 @@ import { issueCreditNote } from "@/lib/commercial/credit-notes";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { issueJobInvoice } from "@/lib/commercial/job-invoice";
 import type { Db, TxClient } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * Jobs awaiting their invoice (issue #11, ADR-006). Before sending an invoice
@@ -117,14 +118,12 @@ export async function resolveJobAwaitingInvoice(
     if (after?.status !== "PAID") throw new JobInvoiceResolutionFailed("The credit note did not cover the whole invoice.");
   }
 
-  await tx.auditLog.create({
-    data: {
+  await jobHistoryWrite(tx, {
       orgId,
       jobId,
       userId,
       action: "JOB_INVOICE_RESOLVED",
       detail: JSON.stringify({ decision, invoiceNumber: issued.invoiceNumber, paidOn: decision === "PAID" ? (input.paidOn ?? job.completedAt ?? null) : null, method: decision === "PAID" ? (input.method ?? "CASH") : null }),
-    },
-  });
+    });
   return { status: "RESOLVED", decision, invoiceNumber: issued.invoiceNumber };
 }

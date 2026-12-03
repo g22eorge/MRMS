@@ -1,6 +1,7 @@
 import { postMissingExpensePaymentEntries } from "@/lib/commercial/expense-payments";
 import { healDocumentNumbers, type DocumentNumberHealResult } from "@/lib/document-number-heal";
 import type { Db } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 type RunDataHealOptions = {
   dryRun?: boolean;
@@ -33,8 +34,7 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
   let auditLogsCreated = 0;
   if (!dryRun) {
     for (const job of jobsWithoutAudit) {
-      await prisma.auditLog.create({
-        data: {
+      await jobHistoryWrite(prisma, {
           orgId: job.orgId,
           jobId: job.id,
           userId: job.createdById,
@@ -44,8 +44,7 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
             backfilled: true,
             reason: "missing initial audit log",
           }),
-        },
-      });
+        });
       auditLogsCreated += 1;
     }
   }
@@ -342,8 +341,7 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     });
 
     if (actorUserId) {
-      await prisma.auditLog.create({
-        data: {
+      await jobHistoryWrite(prisma, {
           jobId: job.id,
           orgId: job.orgId,
           userId: actorUserId,
@@ -353,8 +351,7 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
             to: { brand: nextBrand, model: nextModel, deviceType: nextDeviceType },
             source: "data-heal",
           }),
-        },
-      });
+        });
     }
   }
 

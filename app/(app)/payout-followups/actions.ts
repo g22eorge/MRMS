@@ -16,6 +16,7 @@ import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { payRemainingTechnicianCost } from "@/lib/commercial/technician-payouts";
 import { flash, flashError } from "@/lib/flash";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 // ── Mark external tech payout as paid ───────────────────────────────────────
 
@@ -45,15 +46,13 @@ export async function markExternalTechPaid(formData: FormData) {
       description: "Technician payout (finance follow-up)",
     });
     if (paid.ok) {
-      await tx.auditLog.create({
-        data: {
+      await jobHistoryWrite(tx, {
           orgId,
           jobId,
           userId: user.id,
           action: "EXTERNAL_TECH_PAYOUT_MARKED",
           detail: JSON.stringify({ markedAt: new Date().toISOString(), amount: paid.amount }),
-        },
-      });
+        });
     }
     return paid;
   });

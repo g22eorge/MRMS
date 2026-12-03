@@ -17,6 +17,7 @@ import {
   sendIntakeRejectionNotification,
 } from "@/lib/notifications/whatsapp";
 import { notifyRepairRequestReceived, notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 const listSchema = z.object({
   take: z.coerce.number().int().positive().max(500).optional(),
@@ -121,15 +122,13 @@ export async function updateRepairRequestDetailsAction(formData: FormData) {
     if (Object.keys(jobData).length > 0) {
       await prisma.$transaction([
         prisma.job.update({ where: { id: existing.linkedJobId, orgId }, data: jobData }),
-        prisma.auditLog.create({
-          data: {
+        jobHistoryWrite(prisma, {
             jobId: existing.linkedJobId,
             userId: user.id,
             action: "JOB_SYNCED_FROM_REQUEST",
             detail: JSON.stringify({ requestId: existing.id, fields: Object.keys(jobData) }),
             orgId,
-          },
-        }),
+          }),
       ]);
       revalidatePath(`/jobs/${existing.linkedJobId}`);
       revalidatePath("/jobs");
@@ -243,15 +242,13 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
 
       if (!job) return { error: "Could not allocate job number. Please retry." } as const;
 
-      await prisma.auditLog.create({
-        data: {
+      await jobHistoryWrite(prisma, {
           jobId: job.id,
           userId: session.user.id,
           action: "JOB_CREATED",
           detail: JSON.stringify({ status: "RECEIVED", sourceRequest: req.requestNumber }),
           orgId,
-        },
-      });
+        });
 
       await prisma.repairRequest.update({
         where: { id: req.id },

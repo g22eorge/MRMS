@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 const editSchema = z.object({
   id: z.string().min(1),
@@ -60,8 +61,7 @@ export async function updateJobEditAction(formData: FormData) {
     },
   });
 
-  await prisma.auditLog.create({
-    data: {
+  await jobHistoryWrite(prisma, {
       orgId,
       jobId: parsed.data.id,
       userId: currentUser.id,
@@ -71,8 +71,7 @@ export async function updateJobEditAction(formData: FormData) {
         model: parsed.data.model,
         serialOrImei: parsed.data.serialOrImei,
       }),
-    },
-  });
+    });
 
   revalidatePath(`/jobs/${parsed.data.id}`);
   revalidatePath("/jobs");

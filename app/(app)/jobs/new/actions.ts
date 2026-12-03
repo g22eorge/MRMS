@@ -15,6 +15,7 @@ import { uploadJobImage } from "@/lib/blob-storage";
 import { checkJobLimit } from "@/lib/plan-limits";
 import { rateLimit } from "@/lib/rate-limit";
 import { notifyJobCreated } from "@/lib/notifications";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 const deviceSchema = z
   .object({
@@ -332,15 +333,13 @@ export async function createJobAction(
 
     createdJobs.push(job);
 
-    await prisma.auditLog.create({
-      data: {
+    await jobHistoryWrite(prisma, {
         orgId,
         jobId: job.id,
         userId: session.user.id,
         action: "JOB_CREATED",
         detail: JSON.stringify({ status: "RECEIVED" }),
-      },
-    });
+      });
 
       // Intake "before" photos → Vercel Blob (persistent). Client-visible by
       // default, matching the Photos tab; ADMIN/OPS can hide one afterwards.

@@ -1,5 +1,6 @@
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import type { Db } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * Repairs for document numbering, run as part of Data Heal.
@@ -150,8 +151,7 @@ export async function healDocumentNumbers(
       // with another invoice. A job whose invoice exists carries that
       // invoice's number and never reaches here.
       await tx.job.update({ where: { id: clash.jobId }, data: { invoiceNumber: next } });
-      await tx.auditLog.create({
-        data: {
+      await jobHistoryWrite(tx, {
           orgId: clash.orgId,
           jobId: clash.jobId,
           userId: options.actorUserId ?? clash.createdById,
@@ -162,8 +162,7 @@ export async function healDocumentNumbers(
             reason: "invoice number also held by another invoice",
             source: "data-heal",
           }),
-        },
-      });
+        });
       return next;
     });
 

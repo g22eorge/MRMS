@@ -11,6 +11,7 @@ import { uploadJobImage, deleteBlobObject } from "@/lib/blob-storage";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { apiModuleDenied } from "@/lib/module-access";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 const ALLOWED_LABELS = new Set(["before", "during", "after", "other"]);
 
@@ -92,15 +93,13 @@ export async function POST(req: NextRequest) {
         uploadedById: session.user.id,
       },
     });
-    await prisma.auditLog.create({
-      data: {
+    await jobHistoryWrite(prisma, {
         orgId,
         jobId,
         userId: session.user.id,
         action: "PHOTO_UPLOADED",
         detail: JSON.stringify({ photoId: photo.id, label, visibility }),
-      },
-    }).catch((err) => console.error("[upload] audit log (PHOTO_UPLOADED) failed:", err));
+      }).catch((err) => console.error("[upload] audit log (PHOTO_UPLOADED) failed:", err));
     created.push(photo);
   }
 
@@ -132,9 +131,7 @@ export async function PATCH(req: NextRequest) {
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   await prisma.photo.update({ where: { id }, data: { visibility } });
-  await prisma.auditLog.create({
-    data: { orgId, jobId: photo.jobId, userId: session.user.id, action: "PHOTO_VISIBILITY_CHANGED", detail: JSON.stringify({ photoId: id, visibility }) },
-  }).catch(() => {});
+  await jobHistoryWrite(prisma, { orgId, jobId: photo.jobId, userId: session.user.id, action: "PHOTO_VISIBILITY_CHANGED", detail: JSON.stringify({ photoId: id, visibility }) }).catch(() => {});
 
   return NextResponse.json({ success: true, visibility });
 }
@@ -171,15 +168,13 @@ export async function DELETE(req: NextRequest) {
 
   const isLegacyDisk = photo.url.startsWith("/api/uploads/");
   await prisma.photo.deleteMany({ where: { id, job: { orgId } } });
-  await prisma.auditLog.create({
-    data: {
+  await jobHistoryWrite(prisma, {
       orgId,
       jobId: photo.jobId,
       userId: session.user.id,
       action: "PHOTO_DELETED",
       detail: JSON.stringify({ photoId: id }),
-    },
-  }).catch((err) => console.error("[upload] audit log (PHOTO_DELETED) failed:", err));
+    }).catch((err) => console.error("[upload] audit log (PHOTO_DELETED) failed:", err));
 
   // Remove the stored object: legacy disk file, or the Blob object.
   if (isLegacyDisk) {

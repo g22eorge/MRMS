@@ -4,6 +4,7 @@ import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { normalizeCurrency } from "@/lib/currency";
 import { canGenerateInvoiceForStatus } from "@/lib/documents";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 export type IssueJobInvoiceResult =
   | { ok: true; invoiceId: string; invoiceNumber: string; created: boolean }
@@ -125,9 +126,7 @@ async function issueIn(
   }
 
   if (!existing && actorUserId) {
-    await tx.auditLog.create({
-      data: { orgId, jobId, userId: actorUserId, action: "INVOICE_GENERATED", detail: JSON.stringify({ invoiceNumber }) },
-    });
+    await jobHistoryWrite(tx, { orgId, jobId, userId: actorUserId, action: "INVOICE_GENERATED", detail: JSON.stringify({ invoiceNumber }) });
   }
 
   return { ok: true, invoiceId: invoice.id, invoiceNumber, created: !existing };

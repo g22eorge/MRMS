@@ -1,5 +1,6 @@
 import type { OrgBillingStatus, OrgPlan } from "@prisma/client";
 
+import { recordAudit } from "@/lib/audit/record";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { prisma, type TxClient } from "@/lib/prisma";
 
@@ -183,18 +184,19 @@ export async function transitionSubscription(
         ...(event.type === "PAYMENT_APPLIED" ? { flwSubscriptionId: event.orderTrackingId } : {}),
       },
     });
-    await tx.systemAuditEvent.create({
-      data: {
+    await recordAudit(
+      {
         orgId,
         actorUserId: options.actorUserId ?? null,
         entityType: "Organization",
         entityId: orgId,
         action: ACTION[event.type],
         summary: describe(event, orgName, before, after),
-        beforeJson: JSON.stringify(before),
-        afterJson: JSON.stringify(after),
+        before,
+        after,
       },
-    });
+      tx,
+    );
     return { status: "APPLIED", orgName, before, after };
   };
 

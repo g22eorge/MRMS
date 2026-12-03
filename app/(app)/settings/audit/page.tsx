@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+
+import { auditPage } from "@/lib/audit/read";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -19,7 +22,7 @@ function compactJson(value: string | null) {
 export default async function SettingsAuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ action?: string; page?: string; size?: string; }>;
+  searchParams: Promise<{ action?: string; page?: string; size?: string; source?: string; }>;
 }) {
   const { user, orgId } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect("/settings");
@@ -30,39 +33,20 @@ export default async function SettingsAuditPage({
   const pageSize = parsePageSize(params.size);
   const exportHref = `/api/audit/export${action ? `?action=${encodeURIComponent(action)}` : ""}`;
 
-  const eventsWhere = {
+  // Two parts of one record: the system record, and the history of jobs.
+  const source = params.source === "job" ? ("job" as const) : ("system" as const);
+  // A record that cannot be read is an error, not an empty list that reads as
+  // "nothing happened".
+  const { total: eventsTotal, rows: events, actions: actionOptions } = await auditPage({
     orgId,
+    source,
     ...(action ? { action } : {}),
-  };
-
-  const [eventsTotal, events, actionRows] = await Promise.all([
-    prisma.systemAuditEvent.count({ where: eventsWhere }).catch(() => 0),
-    prisma.systemAuditEvent
-      .findMany({
-        where: eventsWhere,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: {
-          id: true,
-          actorUserId: true,
-          entityType: true,
-          entityId: true,
-          action: true,
-          summary: true,
-          afterJson: true,
-          createdAt: true,
-        },
-      })
-      .catch(() => []),
-    // Filter dropdown must list every action for the org, not just the current page.
-    prisma.systemAuditEvent
-      .findMany({ where: { orgId }, select: { action: true }, distinct: ["action"], orderBy: { action: "asc" } })
-      .catch(() => []),
-  ]);
+    page,
+    pageSize,
+  });
 
   const pageView = paginationView(page, eventsTotal, pageSize);
-  const auditHrefFilters = { action,
+  const auditHrefFilters = { action, source: source === "job" ? "job" : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
   };
   const auditHref = pageHrefBuilder("/settings/audit", auditHrefFilters);
@@ -73,7 +57,6 @@ export default async function SettingsAuditPage({
     ? await prisma.user.findMany({ where: { id: { in: actorIds }, orgId }, select: { id: true, name: true, email: true } }).catch(() => [])
     : [];
   const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
-  const actionOptions = Array.from(new Set(actionRows.map((row) => row.action))).sort();
 
   const fmt = (d: Date) => d.toLocaleString("en-UG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -90,7 +73,21 @@ export default async function SettingsAuditPage({
         </div>
       </div>
 
+      <nav aria-label="Part of the record" className="flex gap-2 text-[0.8125rem]">
+        {([["system", "Settings, billing and documents"], ["job", "Job history"]] as const).map(([key, label]) => (
+          <Link
+            key={key}
+            href={key === "job" ? "/settings/audit?source=job" : "/settings/audit"}
+            aria-current={source === key ? "page" : undefined}
+            className={`rounded-lg border px-3 py-1.5 font-semibold ${source === key ? "border-[var(--accent)] text-[var(--ink)]" : "border-[var(--line)] text-[var(--ink-muted)]"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
       <form className="dc-card px-3 py-2.5">
+        {source === "job" ? <input type="hidden" name="source" value="job" /> : null}
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
           <select name="action" defaultValue={action} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
             <option value="">All actions</option>
@@ -108,7 +105,7 @@ export default async function SettingsAuditPage({
         className="doc-list"
         rows={events}
         getRowKey={(event) => event.id}
-        empty="No audit events yet."
+        empty={source === "job" ? "No job history yet." : "No audit events yet."}
         columns={[
           {
             key: "when",

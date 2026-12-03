@@ -12,6 +12,7 @@
 import { prisma } from "@/lib/prisma";
 import { enqueue } from "../index";
 import { Jobs } from "../jobs";
+import { recordAudit } from "@/lib/audit/record";
 import type {
   SlaEscalatePayload,
   SlaRepairOverduePayload,
@@ -56,19 +57,18 @@ export async function handleSlaEscalate(data: unknown): Promise<void> {
 export async function handleSlaRepairOverdue(data: unknown): Promise<void> {
   const { orgId, jobId, assignedTo, managerId } = data as SlaRepairOverduePayload;
 
-  // Add an audit entry to the job (best-effort — schema shape may vary).
-  try {
-    await prisma.auditLog.create({
-      data: {
-        jobId,
-        userId: managerId,
-        action: "SLA_BREACH",
-        detail: "Repair job SLA breached — escalated to technical manager.",
-      } as Parameters<typeof prisma.auditLog.create>[0]["data"],
-    });
-  } catch {
-    // AuditLog schema may differ — non-fatal.
-  }
+  // The breach goes on the job's history. This write used to leave out the
+  // organisation, which the table requires, and hid the failure: no breach
+  // was ever recorded. A failure now reaches the error log.
+  await recordAudit({
+    orgId,
+    actorUserId: managerId,
+    jobId,
+    entityType: "Job",
+    entityId: jobId,
+    action: "SLA_BREACH",
+    summary: "Repair job SLA breached — escalated to technical manager.",
+  });
 
   // Notify manager.
   await enqueue<NotificationSendPayload>(Jobs.NOTIFICATION_SEND, {

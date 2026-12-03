@@ -1,6 +1,7 @@
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { canGenerateQuotationForStatus } from "@/lib/documents";
 import { prisma, type TxClient } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * Issuing a repair job's quotation (issue #30): the number the customer will
@@ -45,9 +46,7 @@ async function issueIn(
   const quotedAt = job.quotedAt ?? new Date();
   await tx.job.update({ where: { id: job.id }, data: { quotationNumber, quotedAt } });
   if (!job.quotedAt && actorUserId) {
-    await tx.auditLog.create({
-      data: { jobId: job.id, userId: actorUserId, action: "QUOTATION_GENERATED", detail: JSON.stringify({ quotationNumber }), orgId },
-    });
+    await jobHistoryWrite(tx, { jobId: job.id, userId: actorUserId, action: "QUOTATION_GENERATED", detail: JSON.stringify({ quotationNumber }), orgId });
   }
   return { ok: true, quotationNumber, quotedAt, issuedNow: true };
 }

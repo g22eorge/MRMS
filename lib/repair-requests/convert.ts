@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * Turning a public repair request into a job, once.
@@ -79,8 +80,7 @@ export async function convertRepairRequest(input: {
           select: { id: true, jobNumber: true },
         });
 
-        await tx.auditLog.create({
-          data: {
+        await jobHistoryWrite(tx, {
             jobId: job.id,
             userId: actorUserId,
             action: "JOB_CREATED",
@@ -90,8 +90,7 @@ export async function convertRepairRequest(input: {
               ...(nameDiffers ? { submittedName, note: "Name on the request differs from the client on file; client left unchanged." } : {}),
             }),
             orgId,
-          },
-        });
+          });
 
         await tx.repairRequest.updateMany({
           where: { id: requestId, orgId },

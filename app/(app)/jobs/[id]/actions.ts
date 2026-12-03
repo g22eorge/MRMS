@@ -43,6 +43,7 @@ import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/curre
 
 import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
+import { jobHistoryWrite } from "@/lib/audit/record";
 const workflowReasonValues = [
   "NONE",
   "PARTS_PENDING",
@@ -538,15 +539,13 @@ export async function updateJobAction(formData: FormData) {
     data,
   });
 
-  await prisma.auditLog.create({
-    data: {
+  await jobHistoryWrite(prisma, {
       orgId,
       jobId: updated.id,
       userId: session.user.id,
       action: data.status ? "STATUS_CHANGED" : "JOB_UPDATED",
       detail: JSON.stringify({ requestedStatus: payload.nextStatus ?? null, fromStatus: existing.status, toStatus: data.status ?? existing.status }),
-    },
-  });
+    });
 
   // What follows the move: invoices, parts, the client's message and the
   // status history (lib/jobs/transition.ts). Best-effort; the save stands.
@@ -747,15 +746,13 @@ export async function recordClientPaymentAction(formData: FormData) {
         if (refunded.status !== "ISSUED" && refunded.status !== "DUPLICATE") throw new Error("This bill cannot be refunded.");
         const after = await syncInvoicePaymentState(tx, { orgId, invoiceId: invoice.id, baseCurrency, actorUserId: session.user.id });
         if (refunded.status === "ISSUED") {
-          await tx.auditLog.create({
-            data: {
+          await jobHistoryWrite(tx, {
               orgId,
               jobId: job.id,
               userId: session.user.id,
               action: "CLIENT_PAYMENT_RECORDED",
               detail: JSON.stringify({ amount: payload.amount, kind: "REFUND", method: safeMethod, reference: reference || null, paidAmount: after.paidAmount, refundId: refunded.refundId }),
-            },
-          });
+            });
         }
         return { paidAmount: after.paidAmount, isPaid: after.isPaid, invoiceNumber: safeInvoiceNumber, deduped: refunded.status === "DUPLICATE" };
       }
@@ -788,15 +785,13 @@ export async function recordClientPaymentAction(formData: FormData) {
       }
       const { paidAmount, isPaid } = recorded;
 
-      await tx.auditLog.create({
-        data: {
+      await jobHistoryWrite(tx, {
           orgId,
           jobId: job.id,
           userId: session.user.id,
           action: "CLIENT_PAYMENT_RECORDED",
           detail: JSON.stringify({ amount: payload.amount, kind: payload.kind, method: safeMethod, reference: reference || null, paidAmount }),
-        },
-      });
+        });
 
       return { paidAmount, isPaid, invoiceNumber: safeInvoiceNumber, deduped: false };
     });
@@ -889,15 +884,13 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
       });
       if (!recorded.ok) throw new Error(recorded.error);
       const paidTotal = recorded.paidTotal;
-      await tx.auditLog.create({
-        data: {
+      await jobHistoryWrite(tx, {
           orgId,
           jobId: job.id,
           userId: session.user.id,
           action: "TECHNICIAN_PAYOUT_RECORDED",
           detail: JSON.stringify({ amount: payload.amount, method: safeMethod, technicianCost, paidTotal }),
-        },
-      }).catch((err) => console.error("[recordTechnicianPayout] audit log failed:", err));
+        }).catch((err) => console.error("[recordTechnicianPayout] audit log failed:", err));
     });
 
     revalidatePath(`/jobs/${job.id}`);
@@ -1041,15 +1034,13 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
         update: updateAssignmentData,
       }),
       prisma.job.update({ where: { id: payload.jobId, orgId }, data: jobUpdate }),
-      prisma.auditLog.create({
-        data: {
+      jobHistoryWrite(prisma, {
           orgId,
           jobId: payload.jobId,
           userId: session.user.id,
           action: "ONE_TIME_EXTERNAL_UPDATED",
           detail: JSON.stringify({ ...payload, assignedAt: payload.assignedDate }),
-        },
-      }),
+        }),
     ]);
   } catch (error) {
     console.error("[updateOneTimeExternalAssignment] save failed", { jobId: payload.jobId, error });

@@ -7,6 +7,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { compactText, compactListText, prettyEnum, resolvePdfLogo } from "@/lib/pdf/pdf-utils";
 import { JobCardTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 export type GenerateJobCardResult =
   | { ok: true; buffer: Buffer; filename: string; documentNumber: string; clientPhone: string }
@@ -58,14 +59,12 @@ export async function generateJobCardBuffer(
     : undefined;
 
   if (staffUserId && options.logAudit !== false) {
-    await prisma.auditLog.create({
-      data: {
+    await jobHistoryWrite(prisma, {
         jobId: job.id, userId: staffUserId,
         action: "JOB_CARD_GENERATED",
         detail: JSON.stringify({ documentNumber }),
         orgId: job.orgId,
-      },
-    }).catch(() => null);
+      }).catch(() => null);
   }
 
   const docElement = createElement(JobCardDoc as never, {

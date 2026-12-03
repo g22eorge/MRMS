@@ -1,29 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserRoleOptional } from "@/lib/session";
-import { checkIsPlatformAdmin } from "@/lib/platform-admin";
+
+import { auditCsvHeader, auditCsvPages } from "@/lib/audit/read";
 import { eatDateKey } from "@/lib/date-eat";
+import { checkIsPlatformAdmin } from "@/lib/platform-admin";
+import { getCurrentUserRoleOptional } from "@/lib/session";
 
-async function getPrisma() {
-  const { prisma } = await import("@/lib/prisma");
-  return prisma;
-}
+export const dynamic = "force-dynamic";
 
-function csvEscape(value: unknown) {
-  const raw = value === null || value === undefined ? "" : String(value);
-  if (raw.includes(",") || raw.includes("\n") || raw.includes('"')) {
-    return `"${raw.replaceAll('"', '""')}"`;
-  }
-  return raw;
-}
-
-function toCsv(rows: Array<Record<string, unknown>>) {
-  const headers = ["createdAt", "orgId", "actorUserId", "entityType", "entityId", "action", "summary", "beforeJson", "afterJson"];
-  return [
-    headers.join(","),
-    ...rows.map((row) => headers.map((header) => csvEscape(row[header])).join(",")),
-  ].join("\n");
-}
-
+/**
+ * The audit record as a CSV: the system record and job history, to the end.
+ *
+ * The first page is read before the response starts, so a record that cannot
+ * be read answers 500 rather than an empty file that looks like "nothing
+ * happened". A failure further in breaks the download, which the browser
+ * reports; it does not end the file early as if it were complete.
+ */
 export async function GET(req: NextRequest) {
   const { user } = await getCurrentUserRoleOptional();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -42,42 +33,39 @@ export async function GET(req: NextRequest) {
     orgId = user.orgId;
   }
 
-  const prisma = await getPrisma();
-  const events = await prisma.systemAuditEvent
-    .findMany({
-      where: {
-        ...(orgId ? { orgId } : {}),
-        ...(action ? { action } : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      take: 1000,
-      select: {
-        createdAt: true,
-        orgId: true,
-        actorUserId: true,
-        entityType: true,
-        entityId: true,
-        action: true,
-        summary: true,
-        beforeJson: true,
-        afterJson: true,
-      },
-    })
-    .catch(() => []);
+  const pages = auditCsvPages({ orgId, ...(action ? { action } : {}) });
+  let first: IteratorResult<string>;
+  try {
+    first = await pages.next();
+  } catch (error) {
+    console.error("[audit/export] could not read the audit record:", error);
+    return NextResponse.json({ error: "The audit record could not be read. Nothing was exported; try again." }, { status: 500 });
+  }
 
-  const rows = events.map((event) => ({
-    ...event,
-    createdAt: event.createdAt.toISOString(),
-  }));
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(auditCsvHeader + "\n"));
+      if (!first.done) controller.enqueue(encoder.encode(first.value));
+    },
+    async pull(controller) {
+      try {
+        const next = await pages.next();
+        if (next.done) controller.close();
+        else controller.enqueue(encoder.encode(next.value));
+      } catch (error) {
+        console.error("[audit/export] failed part way through:", error);
+        controller.error(error);
+      }
+    },
+  });
 
-  const csv = toCsv(rows);
   const filenameScope = scope === "platform" ? "platform" : "org";
-  const date = eatDateKey();
-
-  return new NextResponse(csv, {
+  return new NextResponse(body, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="audit-${filenameScope}-${date}.csv"`,
+      "content-disposition": `attachment; filename="audit-${filenameScope}-${eatDateKey()}.csv"`,
+      "cache-control": "no-store",
     },
   });
 }

@@ -9,6 +9,7 @@ import { releaseHeldPartsForFinishedJob } from "@/lib/inventory/job-parts";
 import { notifyStatusChange } from "@/lib/notifications";
 import { clientDisplayName } from "@/lib/client-name";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * What a job status change does (issue #9). lib/jobs/lifecycle.ts says which
@@ -185,15 +186,13 @@ export async function transitionJob(input: {
 
   const data = await jobTransitionFields(orgId, job, to, input.facts);
   await prisma.job.updateMany({ where: { id: jobId, orgId }, data });
-  await prisma.auditLog.create({
-    data: {
+  await jobHistoryWrite(prisma, {
       orgId,
       jobId,
       userId: actor.id,
       action: "STATUS_CHANGED",
       detail: JSON.stringify({ requestedStatus: to, fromStatus: job.status, toStatus: to }),
-    },
-  });
+    });
   await afterJobTransition({
     orgId,
     jobId,
