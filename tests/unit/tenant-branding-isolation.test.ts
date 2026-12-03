@@ -52,15 +52,12 @@ describe("a new organisation starts as itself, not as Eagle Info", () => {
 
   it("inherits no address, no telephone numbers and no footer", () => {
     // Blank prints nothing, which is honest. Inherited prints a competitor's
-    // contact details on a document going to that tenant's own customer.
-    for (const field of [
-      'companyAddressLine1: ""',
-      'companyAddressLine2: ""',
-      'companyContacts: ""',
-      'footerText: ""',
-    ]) {
-      expect(ONBOARDING).toContain(field);
-    }
+    // contact details on a document going to that tenant's own customer. The
+    // blanks are the branding module's: every new row starts from them
+    // (behaviour pinned in branding-single-writer.test.ts).
+    expect(ONBOARDING).toContain("await updateBranding(");
+    const WRITER = readFileSync("lib/document-branding.ts", "utf8");
+    expect(WRITER).toContain("data: { ...blank, companyLogoUrl: null, ...data, quotePrefix, id: orgId, orgId }");
   });
 
   it("still derives its own document code, which was already correct", () => {
@@ -81,11 +78,11 @@ describe("the schema defaults are still Eagle Info's, and that is the remaining 
   });
 
   it("has exactly one place that creates a branding row", () => {
-    // If this fails, a new creation path exists and must set the fields above
-    // explicitly, or it reintroduces the leak.
-    const files = [ONBOARDING];
-    const creates = files.join("\n").match(/documentBrandingSettings\.create/g) ?? [];
-    expect(creates.length).toBe(1);
+    // The branding module, which starts every row blank. Onboarding goes
+    // through it rather than creating a row of its own.
+    const WRITER = readFileSync("lib/document-branding.ts", "utf8");
+    expect((WRITER.match(/documentBrandingSettings\.create\(/g) ?? []).length).toBe(1);
+    expect(ONBOARDING).not.toContain("documentBrandingSettings.create");
   });
 });
 
@@ -133,7 +130,7 @@ describe("each organisation has its own logo, stored per organisation", () => {
     // The other order loses the logo entirely if the delete succeeds and the
     // update then fails.
     const upload = BRANDING_PAGE.slice(BRANDING_PAGE.indexOf("async function uploadLogoAction"));
-    const update = upload.indexOf("documentBrandingSettings.update");
+    const update = upload.indexOf("await updateBranding(logoOrgId");
     const del = upload.indexOf("deleteBlobObject(previousKey)");
     expect(update).toBeGreaterThan(-1);
     expect(update).toBeLessThan(del);

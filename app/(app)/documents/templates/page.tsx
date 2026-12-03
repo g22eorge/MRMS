@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { redirect } from "next/navigation";
 
-import { getDocumentBrandingSettings } from "@/lib/document-branding";
+import { getDocumentBrandingSettings, updateBranding } from "@/lib/document-branding";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -112,39 +112,9 @@ export default async function DocumentTemplatesPage() {
 
     const field = KIND_FIELD_MAP[kind];
 
-    // Use raw SQL to stay compatible with both Prisma-delegate and raw table modes.
-    // The document-branding module exposes saveDocumentBrandingSettings but requires
-    // a full settings object. A targeted update is simpler and safer here.
-    try {
-      // Try Prisma delegate first (multi-tenant production path).
-      const delegate = (
-        prisma as unknown as {
-          documentBrandingSettings?: {
-            upsert: (args: {
-              where: { orgId: string };
-              create: Record<string, unknown>;
-              update: Record<string, unknown>;
-            }) => Promise<unknown>;
-          };
-        }
-      ).documentBrandingSettings;
-
-      if (delegate) {
-        await delegate.upsert({
-          where: { orgId: actionOrgId },
-          create: { orgId: actionOrgId, [field]: key },
-          update: { [field]: key },
-        });
-      } else {
-        // Raw SQLite fallback.
-        await prisma.$executeRawUnsafe(
-          `UPDATE "DocumentBrandingSettings" SET "${field}" = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = 'singleton'`,
-          key,
-        );
-      }
-    } catch {
-      // Silently ignore — next page load will show the unchanged state.
-    }
+    // One field, through the one writer. A failure is not hidden: a template
+    // that looks saved and is not prints the wrong document later.
+    await updateBranding(actionOrgId, { [field]: key });
 
     revalidatePath("/documents/templates");
     revalidatePath("/settings/branding");

@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { defaultBranding, getDocumentBrandingSettings, saveDocumentBrandingSettings } from "@/lib/document-branding";
+import { defaultBranding, getDocumentBrandingSettings, saveDocumentBrandingSettings, updateBranding } from "@/lib/document-branding";
 import { documentCodeTakenByAnotherOrg, invalidateOrgNumberConfig } from "@/lib/commercial/org-number";
 import { BankAccountsEditor } from "@/components/settings/BankAccountsEditor";
 import { parsePaymentAccounts, formatPaymentAccounts } from "@/lib/branding-accounts";
@@ -193,18 +193,14 @@ export default async function BrandingPage({
       redirect(`/settings/branding?error=${encodeURIComponent(result.error)}`);
     }
 
-    const existing = await prisma.documentBrandingSettings
-      .findUnique({ where: { orgId: logoOrgId }, select: { companyLogoKey: true } })
-      .catch(() => null);
-    const stored = await prisma.documentBrandingSettings.updateMany({
-      where: { orgId: logoOrgId },
-      data: { companyLogoUrl: result.image.url, companyLogoKey: result.image.key },
-    });
-    if (stored.count === 0) {
+    let previousKey: string | null = null;
+    try {
+      ({ previousLogoKey: previousKey } = await updateBranding(logoOrgId, { companyLogoUrl: result.image.url, companyLogoKey: result.image.key }));
+    } catch (error) {
+      // The file is up but nothing points at it; do not leave it behind.
       void deleteBlobObject(result.image.key);
-      redirect(`/settings/branding?error=${encodeURIComponent("Save your business details first, then add the logo.")}`);
+      throw error;
     }
-    const previousKey = existing?.companyLogoKey ?? null;
     // Only after the row points at the new one, so a failed delete cannot leave
     // the organisation with no logo at all.
     if (previousKey) void deleteBlobObject(previousKey);
@@ -227,14 +223,7 @@ export default async function BrandingPage({
       kind: "GENERAL",
     });
 
-    const existing = await prisma.documentBrandingSettings
-      .findUnique({ where: { orgId: logoOrgId }, select: { companyLogoKey: true } })
-      .catch(() => null);
-    await prisma.documentBrandingSettings.updateMany({
-      where: { orgId: logoOrgId },
-      data: { companyLogoUrl: null, companyLogoKey: null },
-    });
-    const previousKey = existing?.companyLogoKey ?? null;
+    const { previousLogoKey: previousKey } = await updateBranding(logoOrgId, { companyLogoUrl: null, companyLogoKey: null });
     if (previousKey) void deleteBlobObject(previousKey);
 
     revalidatePath("/settings/branding");

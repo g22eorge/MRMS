@@ -1,4 +1,5 @@
-import { prisma } from "@/lib/prisma";
+import { defaultDocumentCodeForSlug } from "@/lib/commercial/org-number";
+import { prisma, type Db, type TxClient } from "@/lib/prisma";
 
 export const defaultBranding = {
   id: "singleton",
@@ -53,7 +54,8 @@ export const defaultBranding = {
 type BrandingSettings = typeof defaultBranding;
 
 /**
- * Reads and writes the per-organisation document branding row.
+ * Reads and writes the per-organisation document branding row. `updateBranding`
+ * is the only writer.
  *
  * This module used to own the table: it ran `CREATE TABLE IF NOT EXISTS` on
  * every call, then inspected `PRAGMA table_info` and issued conditional
@@ -110,91 +112,110 @@ function coerceRow(row: Record<string, unknown>): BrandingSettings {
 
 
 /**
- * Branding for an org, falling back to the legacy `singleton` row and finally
- * to the built-in defaults.
+ * Branding for an organisation.
  *
- * Historically the row id was the literal string `singleton`; per-org rows use
- * the org id as their own id and also set `orgId`. Both shapes are still read so
- * an install that predates multi-tenancy keeps its branding.
+ * A named organisation gets its own row or, when it has none yet, the blank
+ * defaults. It never gets the old shared `singleton` row: that row belongs to
+ * the install that predates organisations, and reading it for another
+ * organisation printed one company's letterhead on another's documents. A read
+ * that fails is an error, not blank branding: a document printed with no
+ * company name because the database blinked is worse than one not printed.
+ *
+ * With no organisation named, the shared row is what there is to read.
  */
 export async function getDocumentBrandingSettings(orgId?: string): Promise<BrandingSettings> {
-  try {
-    const row = orgId
-      ? (await prisma.documentBrandingSettings.findFirst({
-          where: { OR: [{ id: orgId }, { orgId }] },
-        })) ?? (await prisma.documentBrandingSettings.findUnique({ where: { id: SINGLETON_ID } }))
-      : await prisma.documentBrandingSettings.findUnique({ where: { id: SINGLETON_ID } });
+  const row = orgId
+    ? await prisma.documentBrandingSettings.findFirst({ where: { OR: [{ orgId }, { id: orgId }] } })
+    : await prisma.documentBrandingSettings.findUnique({ where: { id: SINGLETON_ID } });
+  return row ? coerceRow(row as unknown as Record<string, unknown>) : defaultBranding;
+}
 
-    if (row) return coerceRow(row as unknown as Record<string, unknown>);
+/** A change to branding: any of the settings, plus the stored logo. */
+export type BrandingPatch = Partial<Omit<BrandingSettings, "id" | "companyLogoUrl">> & {
+  companyLogoUrl?: string | null;
+  companyLogoKey?: string | null;
+};
 
-    // Nothing configured yet: seed the legacy singleton so the settings screen
-    // has a row to edit, and hand back the defaults either way. An upsert
-    // rather than createMany+skipDuplicates, which SQLite does not support.
-    await prisma.documentBrandingSettings.upsert({
-      where: { id: SINGLETON_ID },
-      create: { id: SINGLETON_ID },
-      update: {},
-    });
-    return defaultBranding;
-  } catch {
-    return defaultBranding;
+/** Thrown by `updateBranding` for a value that cannot be stored. `message` is fit to show. */
+export class BrandingRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BrandingRefused";
   }
 }
 
-export async function saveDocumentBrandingSettings(orgId: string, data: BrandingSettings) {
-  // The org id doubles as the row id, so each org owns one row and never
-  // collides with the legacy singleton.
-  const fields = {
-    orgId,
-    companyName: data.companyName,
-    companyTagline: data.companyTagline,
-    companyAddressLine1: data.companyAddressLine1,
-    companyAddressLine2: data.companyAddressLine2,
-    companyContacts: data.companyContacts,
-    companyEmail: data.companyEmail,
-    companyWebsite: data.companyWebsite,
-    companyTaxId: data.companyTaxId,
-    companyLogoUrl: data.companyLogoUrl,
-    documentTitle: data.documentTitle,
-    quotePrefix: data.quotePrefix,
-    quoteValidityDays: data.quoteValidityDays,
-    sequencePadLength: data.sequencePadLength,
-    vatDefaultApplicable: data.vatDefaultApplicable,
-    vatRatePercent: data.vatRatePercent,
-    vatInclusive: data.vatInclusive,
-    vatLabel: data.vatLabel,
-    termsText: data.termsText,
-    footerText: data.footerText,
-    paymentInstructions: data.paymentInstructions,
-    paymentAccounts: data.paymentAccounts,
-    signatureCompanyLabel: data.signatureCompanyLabel,
-    signatureClientLabel: data.signatureClientLabel,
-    primaryColor: data.primaryColor,
-    secondaryColor: data.secondaryColor,
-    accentColor: data.accentColor,
-    backgroundColor: data.backgroundColor,
-    surfaceColor: data.surfaceColor,
-    borderColor: data.borderColor,
-    invoiceTemplateKey: data.invoiceTemplateKey,
-    quotationTemplateKey: data.quotationTemplateKey,
-    jobCardTemplateKey: data.jobCardTemplateKey,
-    receiptTemplateKey: data.receiptTemplateKey,
-  };
+const COLOUR_FIELDS = ["primaryColor", "secondaryColor", "accentColor", "backgroundColor", "surfaceColor", "borderColor"] as const;
+const TEMPLATE_FIELDS = ["invoiceTemplateKey", "quotationTemplateKey", "jobCardTemplateKey", "receiptTemplateKey"] as const;
 
-  // Conflict on orgId, not id. Rows created through Prisma carry a cuid and hold
-  // the org in its own UNIQUE orgId column, so `where: { id: orgId }` matched
-  // nothing and the create then died on the orgId index — branding saves failed
-  // outright for every org whose row this function did not create itself. Main
-  // found this against real data: six of seven rows.
-  // The logo is not this function's to write once the row exists: it is set
-  // and removed by its own actions, and the settings form does not carry it.
-  // Writing it here replaced an uploaded logo with the form's blank on every
-  // save.
-  const { companyLogoUrl: _logo, ...withoutLogo } = fields;
-  void _logo;
-  await prisma.documentBrandingSettings.upsert({
-    where: { orgId },
-    create: { id: orgId, ...fields },
-    update: withoutLogo,
+/** The rules every writer's values must meet, whichever screen they came from. */
+function assertBrandingPatch(patch: BrandingPatch) {
+  for (const field of COLOUR_FIELDS) {
+    const value = patch[field];
+    if (value !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(value)) throw new BrandingRefused(`${field} must be a colour like #1A2B3C.`);
+  }
+  for (const field of TEMPLATE_FIELDS) {
+    const value = patch[field];
+    if (value !== undefined && !/^[a-z0-9_]{1,60}$/.test(value)) throw new BrandingRefused(`${field} is not a template.`);
+  }
+  const inRange = (field: "vatRatePercent" | "quoteValidityDays" | "sequencePadLength", min: number, max: number) => {
+    const value = patch[field];
+    if (value !== undefined && !(Number.isFinite(value) && value >= min && value <= max)) {
+      throw new BrandingRefused(`${field} must be between ${min} and ${max}.`);
+    }
+  };
+  inRange("vatRatePercent", 0, 100);
+  inRange("quoteValidityDays", 1, 365);
+  inRange("sequencePadLength", 1, 12);
+  if (patch.companyName !== undefined && patch.companyName.length > 200) throw new BrandingRefused("The business name is too long.");
+}
+
+/**
+ * The only writer of an organisation's branding.
+ *
+ * Changes the fields in `patch` and no others. An organisation's first write
+ * creates its row from the blank defaults and a document code of its own, never
+ * from the column defaults, which are one particular company's details. Pass
+ * the caller's transaction as `db` to make the write part of it.
+ *
+ * Returns the key of the logo file the row pointed at before, so a caller that
+ * replaced or removed the logo can delete the old file.
+ */
+export async function updateBranding(
+  orgId: string,
+  patch: BrandingPatch,
+  db: Db | TxClient = prisma,
+): Promise<{ previousLogoKey: string | null }> {
+  assertBrandingPatch(patch);
+  const data = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+
+  const existing = await db.documentBrandingSettings.findUnique({ where: { orgId }, select: { companyLogoKey: true } });
+  if (existing) {
+    if (Object.keys(data).length > 0) await db.documentBrandingSettings.update({ where: { orgId }, data });
+    return { previousLogoKey: existing.companyLogoKey ?? null };
+  }
+
+  const { id: _id, ...blank } = defaultBranding;
+  void _id;
+  let quotePrefix = patch.quotePrefix;
+  if (quotePrefix === undefined) {
+    // Document numbers are unique across organisations while their counters
+    // are per organisation, so each needs a code of its own from the start.
+    const org = await db.organization.findUnique({ where: { id: orgId }, select: { slug: true } });
+    quotePrefix = org?.slug ? defaultDocumentCodeForSlug(org.slug) : blank.quotePrefix;
+  }
+  await db.documentBrandingSettings.create({
+    data: { ...blank, companyLogoUrl: null, ...data, quotePrefix, id: orgId, orgId },
   });
+  return { previousLogoKey: null };
+}
+
+/**
+ * Save the settings form: every setting it carries, and not the logo, which
+ * has its own actions and is not on the form.
+ */
+export async function saveDocumentBrandingSettings(orgId: string, data: BrandingSettings) {
+  const { id: _id, companyLogoUrl: _logo, ...settings } = data;
+  void _id;
+  void _logo;
+  await updateBranding(orgId, settings);
 }

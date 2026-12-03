@@ -11,6 +11,7 @@ import { ALL_MODULES, recommendPlanForModules } from "@/lib/module-access";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { defaultDocumentCodeForSlug } from "@/lib/commercial/org-number";
 import { zoneOrDefault } from "@/lib/zoned-time";
+import { updateBranding } from "@/lib/document-branding";
 
 const schema = z.object({
   businessName: z.string().min(2, "Business name must be at least 2 characters").max(100),
@@ -101,38 +102,22 @@ export async function createOrganization(
       data: { orgId: org.id, role: "ADMIN" },
     });
 
-    // Seed default branding settings for this org.
-    //
-    // The document code is set explicitly rather than left to the schema default
-    // of "EIS": document-number columns are globally unique while the counters
-    // are per-org, so every new tenant inheriting the same code meant their
-    // documents composed the same number as an existing tenant's and failed to
-    // write. The slug is globally unique, so deriving from it is collision-free
-    // on day one. The admin can shorten it in Settings -> Branding.
-    await tx.documentBrandingSettings.create({
-      data: {
-        orgId: org.id,
+    // The organisation's branding row. The document code comes from the slug,
+    // which is globally unique: document numbers are unique across tenants
+    // while counters are per tenant, so two must never share a code. The admin
+    // can shorten it in Settings -> Branding.
+    await updateBranding(
+      org.id,
+      {
         quotePrefix: defaultDocumentCodeForSlug(slug),
-
-        // Everything below is set explicitly because the schema defaults are
-        // Eagle Info's own business: its trading name, its address on Bombo
-        // Road, its two telephone numbers and its signature line. Those
-        // defaults are right for care, which is Eagle Info and has one tenant.
-        // On the commercial deployment they meant a new repair shop's first
-        // quotation went to their client showing another company's name,
-        // address and phone numbers — a letterhead belonging to someone else.
-        //
         // A new tenant starts blank apart from its own name. Blank prints
-        // nothing, which is honest; inherited prints a competitor's contact
-        // details, which is not.
+        // nothing, which is honest; another company's contact details on its
+        // first quotation is not. updateBranding starts every new row blank.
         companyName: businessName,
-        companyAddressLine1: "",
-        companyAddressLine2: "",
-        companyContacts: "",
         signatureCompanyLabel: `Signed by: ${businessName}`,
-        footerText: "",
       },
-    });
+      tx,
+    );
 
     // Grant only the modules the client selected.
     await tx.orgModuleGrant.createMany({
