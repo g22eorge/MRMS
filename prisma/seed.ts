@@ -1619,26 +1619,7 @@ async function main() {
 
   console.log(`Expenses seeded (${expensesData.length}).`);
 
-  // ─── POS Session + Sales (5) ───────────────────────────────────────────────
-  const posSession = await prisma.posSession.upsert({
-    where: { id: "pos_sess_eis_01" },
-    update: {},
-    create: {
-      id: "pos_sess_eis_01",
-      orgId: EIS_ORG_ID,
-      operatorId: frontDesk.id,
-      status: "CLOSED",
-      openingFloat: 200000,
-      closingCash: 850000,
-      cashTotal: 650000,
-      mobileTotal: 420000,
-      totalSales: 1070000,
-      salesCount: 5,
-      openedAt: d(3),
-      closedAt: d(3),
-    },
-  });
-
+  // ─── Sales (5) ─────────────────────────────────────────────────────────────
   const salesData = [
     {
       id: "sale_eis_001",
@@ -1703,7 +1684,6 @@ async function main() {
         orgId: EIS_ORG_ID,
         saleNumber: sale.saleNumber,
         clientId: sale.clientId,
-        posSessionId: posSession.id,
         status: "PAID",
         billingMode: "CASH",
         currency: "UGX",

@@ -60,7 +60,6 @@ export const ORG_SCOPED_MODELS = new Set([
   "Photo",
   "PortalUser",
   "PortalUserClient",
-  "PosSession",
   "PurchaseOrder",
   "PurchaseRequest",
   "Quotation",

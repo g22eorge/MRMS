@@ -124,7 +124,6 @@ model Organization {
   moduleGrants            OrgModuleGrant[]
   leads                   Lead[]
   quotations              Quotation[]
-  posSessions             PosSession[]
   fieldVisits             FieldVisit[]
   taxRates                TaxRate[]
   expenses                Expense[]
@@ -246,7 +245,6 @@ model User {
   complaintsAssigned        Complaint[]              @relation("ComplaintAssignee")
   salesTargets              SalesTarget[]            @relation("SalesTargets")
   targetsSet                SalesTarget[]            @relation("TargetSetBy")
-  posSessionsOperated       PosSession[]             @relation("PosSessionOperator")
   leadsCreated              Lead[]                   @relation("LeadCreatedBy")
   leadsAssigned             Lead[]                   @relation("LeadAssignedTo")
   leadActivities            LeadActivity[]           @relation("LeadActivityBy")
@@ -989,8 +987,6 @@ model Sale {
   clientId String?
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
-  posSessionId String?
-  posSession   PosSession? @relation(fields: [posSessionId], references: [id], onDelete: SetNull)
 
   status     SaleStatus @default(OPEN)
   saleNumber String     @unique
@@ -1036,7 +1032,6 @@ model Sale {
   @@index([orgId, status])
   @@index([branchId])
   @@index([clientId])
-  @@index([posSessionId])
 }
 
 model DeliveryNote {
@@ -1765,7 +1760,6 @@ model Branch {
   users        User[]
   jobs         Job[]
   sales        Sale[]
-  posSessions  PosSession[]
   leads        Lead[]
   salesTargets SalesTarget[] @relation("BranchSalesTargets")
   fieldVisits  FieldVisit[]
@@ -2984,39 +2978,6 @@ model QuotationItem {
 
   @@index([quotationId])
   @@index([partId])
-}
-
-enum PosSessionStatus {
-  OPEN
-  CLOSED
-}
-
-model PosSession {
-  id                   String           @id @default(cuid())
-  orgId                String 
-  org                  Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  branchId             String?
-  branch               Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  operatorId           String
-  operator             User             @relation("PosSessionOperator", fields: [operatorId], references: [id], onDelete: Cascade)
-  status               PosSessionStatus @default(OPEN)
-  openingFloat         Decimal @db.Decimal(18, 2)            @default(0)
-  closingCash          Decimal? @db.Decimal(18, 2)
-  cashTotal            Decimal @db.Decimal(18, 2)            @default(0)
-  cardTotal            Decimal @db.Decimal(18, 2)            @default(0)
-  mobileTotal          Decimal @db.Decimal(18, 2)            @default(0)
-  totalSales           Decimal @db.Decimal(18, 2)            @default(0)
-  salesCount           Int              @default(0)
-  actualClosingBalance Decimal? @db.Decimal(18, 2)
-  openedAt             DateTime         @default(now())
-  closedAt             DateTime?
-  notes                String?
-
-  sales Sale[]
-
-  @@index([orgId, status])
-  @@index([operatorId, openedAt])
-  @@index([branchId])
 }
 
 enum FieldVisitType {

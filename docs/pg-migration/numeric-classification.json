@@ -537,69 +537,6 @@
       "native": "@db.Decimal(18, 2)"
     },
     {
-      "model": "PosSession",
-      "field": "actualClosingBalance",
-      "column": "actualClosingBalance",
-      "optional": true,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "PosSession",
-      "field": "cardTotal",
-      "column": "cardTotal",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "PosSession",
-      "field": "cashTotal",
-      "column": "cashTotal",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "PosSession",
-      "field": "closingCash",
-      "column": "closingCash",
-      "optional": true,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "PosSession",
-      "field": "mobileTotal",
-      "column": "mobileTotal",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "PosSession",
-      "field": "openingFloat",
-      "column": "openingFloat",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
-      "model": "PosSession",
-      "field": "totalSales",
-      "column": "totalSales",
-      "optional": false,
-      "class": "money",
-      "targetType": "Decimal",
-      "native": "@db.Decimal(18, 2)"
-    },
-    {
       "model": "PurchaseOrder",
       "field": "exchangeRateToBase",
       "column": "exchangeRateToBase",

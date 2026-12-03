@@ -182,7 +182,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 113 models, 59 enums.
+- `prisma/schema.prisma`: source of model truth. 112 models, 67 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -198,7 +198,7 @@ Important files:
 
 ### Money is `Decimal` in the database and `number` in the application
 
-108 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
+101 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
 quantities `(18,3)`). Two Prisma extensions in `lib/prisma.ts` convert them to
 `number` at the boundary: a `result` extension for model reads — which changes
 the *declared type* as well as the value — and a `query` extension for
@@ -538,7 +538,7 @@ Which skill for which job:
 | New behaviour or a fix that needs a test | `tdd` |
 | Before asking to push `main` | `code-review` |
 
-Work one area at a time. The schema has 113 models across jobs, documents,
+Work one area at a time. The schema has 112 models across jobs, documents,
 finance, inventory and messaging, and a whole-codebase pass produces shallow
 findings.
 

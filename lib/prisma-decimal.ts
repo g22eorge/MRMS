@@ -7,8 +7,8 @@ import { Prisma } from "@prisma/client";
  * Maps every `Decimal` column to `number` at the Prisma boundary.
  *
  * Money is stored as exact `numeric` in Postgres (see
- * docs/pg-migration/numeric-classification.json: 108 columns across
- * 45 models) while the application reads and writes plain numbers. A
+ * docs/pg-migration/numeric-classification.json: 101 columns across
+ * 44 models) while the application reads and writes plain numbers. A
  * `result` extension is what makes those two facts consistent: it changes the
  * field's declared type as well as its value, so TypeScript and the runtime
  * agree. Without it the generated types promise `Decimal` while the code —
@@ -385,50 +385,6 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         needs: { manualReviewAbove: true },
         compute(r) {
           return Number(r.manualReviewAbove);
-        },
-      },
-    },
-    posSession: {
-      actualClosingBalance: {
-        needs: { actualClosingBalance: true },
-        compute(r) {
-          return r.actualClosingBalance === null || r.actualClosingBalance === undefined ? null : Number(r.actualClosingBalance);
-        },
-      },
-      cardTotal: {
-        needs: { cardTotal: true },
-        compute(r) {
-          return Number(r.cardTotal);
-        },
-      },
-      cashTotal: {
-        needs: { cashTotal: true },
-        compute(r) {
-          return Number(r.cashTotal);
-        },
-      },
-      closingCash: {
-        needs: { closingCash: true },
-        compute(r) {
-          return r.closingCash === null || r.closingCash === undefined ? null : Number(r.closingCash);
-        },
-      },
-      mobileTotal: {
-        needs: { mobileTotal: true },
-        compute(r) {
-          return Number(r.mobileTotal);
-        },
-      },
-      openingFloat: {
-        needs: { openingFloat: true },
-        compute(r) {
-          return Number(r.openingFloat);
-        },
-      },
-      totalSales: {
-        needs: { totalSales: true },
-        compute(r) {
-          return Number(r.totalSales);
         },
       },
     },
