@@ -441,8 +441,14 @@ Build fails:
 
 Container will not start or reports unhealthy:
 
-- `docker compose logs migrate` — `app` only starts once migrations succeed, so a
-  failed migration leaves the previous container serving.
+- `docker compose logs migrate` — `app` only starts once migrations succeed.
+  The deploy runs `compose run --rm migrate` before `compose up`, so a failed
+  migration stops the deploy with the previous containers still serving and its
+  output in the deploy log. A bare `compose up` does not give that: it recreates
+  the app containers first, and a migration that then fails leaves nothing
+  serving (both sites were down for 14 minutes on 2026-12-03). After a failed
+  migration, later ones are refused until it is resolved
+  (`prisma migrate resolve --rolled-back <name>`).
 - `/api/health` returns 503 when the database is unreachable; that is what the
   healthcheck keys off.
 - See `docs/deployment.md`.

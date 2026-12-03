@@ -311,9 +311,10 @@ git pull
 docker compose up -d --build
 ```
 
-Either way, `migrate` runs first and `app` only starts if it succeeds, so a failed migration
-leaves the previous container serving rather than starting a new one against a
-schema it does not match. Prisma takes a Postgres advisory lock while migrating,
+Either way, `app` only starts if `migrate` succeeds. Run `docker compose run --rm migrate`
+before `docker compose up` (the deploy workflow does): a bare `up` recreates the app
+containers before it waits on `migrate`, so a migration that fails there leaves nothing
+serving. Run first, a failed migration leaves the previous containers up. Prisma takes a Postgres advisory lock while migrating,
 so concurrent replicas serialise instead of racing.
 
 ## Scheduled jobs

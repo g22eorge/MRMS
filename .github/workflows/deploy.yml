@@ -250,13 +250,6 @@ jobs:
             # 80/443 — eaglestays is live on the same machine.
             $DOCKER compose pull
 
-            # One-off (2026-12-03): 20261203150000_drop_pos_session failed here
-            # and is recorded as failed, which blocks every later migration.
-            # Its SQL ran as one statement batch, so nothing was applied; mark
-            # it rolled back so the corrected file runs. Remove after one
-            # successful deploy.
-            $DOCKER compose run --rm migrate bunx prisma migrate resolve --rolled-back 20261203150000_drop_pos_session || true
-
             # Migrate BEFORE touching the app. `up` recreates the app containers
             # first and only then waits on `migrate`, so a migration that fails
             # inside `up` leaves nothing serving (it did, on 2026-12-03). Run
