@@ -35,7 +35,7 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 ## Environment and performance
 
 - [ ] **The dev container restarts under a long crawl.** Opening 80-odd screens in a row in development grew memory until the app container restarted (three times). Each screen loads fine on its own; this is the dev server compiling every route, not production. Consider a higher memory limit for `mrms-app-dev`, or crawl in batches.
-- [ ] **Slow screens in development:** finance expenses (14 s), accounts (11 s), finance (9 s), technicians payouts (11 s), settings profile (12 s), notification templates (10 s). Most of this is first compile; re-measure on a production build and look for unbounded queries on the slowest.
+- [x] **Slow screens in development:** **Measured 2026-12-03:** once compiled, every listed screen answers in 0.2 to 0.5 s in development (receipts 0.85 s), so the long times were first compiles. One real unbounded read fixed: the chart of accounts summed every journal line in memory and now sums in the database. Still loading slim whole-period rows for currency-converted totals: expenses and receipts. finance expenses (14 s), accounts (11 s), finance (9 s), technicians payouts (11 s), settings profile (12 s), notification templates (10 s). Most of this is first compile; re-measure on a production build and look for unbounded queries on the slowest.
 
 ## Owner actions carried over
 

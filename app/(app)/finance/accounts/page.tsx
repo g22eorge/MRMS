@@ -168,13 +168,16 @@ export default async function ChartOfAccountsPage({
       orderBy: [{ type: "asc" }, { code: "asc" }],
       include: { parent: { select: { code: true, name: true } } },
     }),
-    // All posted lines for running balance
-    prisma.journalLine.findMany({
+    // Posted debits and credits per account, summed by the database: this
+    // used to load every journal line the organisation has ever posted.
+    prisma.journalLine.groupBy({
+      by: ["accountId"],
       where: { journalEntry: { orgId, status: "POSTED" } },
-      select: { accountId: true, debit: true, credit: true },
+      _sum: { debit: true, credit: true },
     }),
-    // This month's lines for activity
-    prisma.journalLine.findMany({
+    // The same for this month's activity.
+    prisma.journalLine.groupBy({
+      by: ["accountId"],
       where: {
         journalEntry: {
           orgId,
@@ -182,7 +185,7 @@ export default async function ChartOfAccountsPage({
           date: { gte: thisMonthStart, lte: thisMonthEnd },
         },
       },
-      select: { accountId: true, debit: true, credit: true },
+      _sum: { debit: true, credit: true },
     }),
   ]);
 
@@ -192,7 +195,9 @@ export default async function ChartOfAccountsPage({
     const acc = accounts.find((a) => a.id === l.accountId);
     if (!acc) continue;
     const isDebitNormal = acc.type === "ASSET" || acc.type === "EXPENSE";
-    const net = isDebitNormal ? l.debit - l.credit : l.credit - l.debit;
+    const debit = l._sum.debit ?? 0;
+    const credit = l._sum.credit ?? 0;
+    const net = isDebitNormal ? debit - credit : credit - debit;
     balanceMap.set(l.accountId, (balanceMap.get(l.accountId) ?? 0) + net);
   }
 
@@ -202,7 +207,9 @@ export default async function ChartOfAccountsPage({
     const acc = accounts.find((a) => a.id === l.accountId);
     if (!acc) continue;
     const isDebitNormal = acc.type === "ASSET" || acc.type === "EXPENSE";
-    const net = isDebitNormal ? l.debit - l.credit : l.credit - l.debit;
+    const debit = l._sum.debit ?? 0;
+    const credit = l._sum.credit ?? 0;
+    const net = isDebitNormal ? debit - credit : credit - debit;
     monthlyMap.set(l.accountId, (monthlyMap.get(l.accountId) ?? 0) + net);
   }
 
