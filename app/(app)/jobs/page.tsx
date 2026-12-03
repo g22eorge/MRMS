@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -404,7 +405,23 @@ export default async function JobsPage({
       );
     }
 
+    // The job's history is kept (its link to the job is cleared by the
+    // database), and the deletion itself is written down.
+    const doomed = await prisma.job.findFirst({
+      where: { id, orgId: deleteOrgId },
+      select: { jobNumber: true, status: true },
+    });
+    if (!doomed) return;
     await prisma.job.delete({ where: { id, orgId: deleteOrgId } });
+    await writeSystemAuditEvent({
+      orgId: deleteOrgId,
+      actorUserId: user.id,
+      entityType: "Job",
+      entityId: id,
+      action: "JOB_DELETED",
+      summary: `Deleted job ${doomed.jobNumber}`,
+      before: { jobNumber: doomed.jobNumber, status: doomed.status },
+    });
     revalidatePath("/jobs");
   }
 

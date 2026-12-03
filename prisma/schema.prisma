@@ -1280,8 +1280,13 @@ enum ContentVisibility {
 
 model AuditLog {
   id        String        @id @default(cuid())
-  jobId     String
-  job       Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// Null once the job itself has been deleted: the history outlives the job.
+  jobId     String?
+  job       Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  /// The job's number, kept on the row so history still says which job it was
+  /// about after the job is gone. Filled by a database trigger on insert
+  /// (migration 20261203200000), so writers do not set it.
+  jobNumber String?
   userId    String
   user      User          @relation(fields: [userId], references: [id])
   action    String
