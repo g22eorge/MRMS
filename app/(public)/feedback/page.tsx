@@ -1,4 +1,7 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { clientIpFrom } from "@/lib/client-ip";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import {
   generateComplaintNumber,
@@ -74,6 +77,17 @@ export default async function FeedbackPage({
     const clientName = String(formData.get("clientName") ?? "").trim();
     const clientPhone = String(formData.get("clientPhone") ?? "").trim();
     const clientEmail = String(formData.get("clientEmail") ?? "").trim();
+
+    // A public form: a few submissions an hour from one address, and no
+    // field longer than a person would type.
+    const ip = clientIpFrom(await headers());
+    const rl = await checkRateLimit(`feedback:${ip}`, { limit: 5, windowMs: 60 * 60_000 });
+    if (!rl.allowed) {
+      redirect(`/feedback?ref=${encodeURIComponent(jobNumber)}&error=Too+many+submissions.+Please+try+again+later.`);
+    }
+    if (description.length > 4000 || expectedResolution.length > 2000 || clientName.length > 120 || clientPhone.length > 30 || clientEmail.length > 200) {
+      redirect(`/feedback?ref=${encodeURIComponent(jobNumber)}&error=One+of+the+fields+is+too+long.`);
+    }
 
     if (!jobNumber || !description || !clientName || !clientPhone) {
       redirect(

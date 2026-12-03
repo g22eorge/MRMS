@@ -1,5 +1,15 @@
-import { notFound } from "next/navigation";
+import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { clientIpFrom } from "@/lib/client-ip";
 import { prisma } from "@/lib/prisma";
+import {
+  phoneTailMatches,
+  STATUS_PASS_MAX_AGE_SECONDS,
+  statusPassCookieName,
+  statusPassIsValid,
+  statusPassValue,
+} from "@/lib/public-status-access";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { Metadata } from "next";
 import { formatEATMediumDate } from "@/lib/date-eat";
 
@@ -70,14 +80,100 @@ export async function generateMetadata({
   };
 }
 
+/** The visitor proves the job is theirs with the last four digits of its phone number. */
+async function unlockStatusAction(formData: FormData) {
+  "use server";
+  const jobNumber = String(formData.get("jobNumber") ?? "").trim();
+  const digits = String(formData.get("digits") ?? "").trim();
+  const path = `/status/${jobNumber.split("/").map(encodeURIComponent).join("/")}`;
+
+  // Four digits is ten thousand guesses: a handful per address, and per job
+  // whatever address they come from.
+  const ip = clientIpFrom(await headers());
+  const byIp = await checkRateLimit(`status-unlock:${ip}`, { limit: 10, windowMs: 15 * 60_000 });
+  const byJob = await checkRateLimit(`status-unlock-job:${jobNumber.toLowerCase()}`, { limit: 10, windowMs: 60 * 60_000 });
+  if (!byIp.allowed || !byJob.allowed) redirect(`${path}?locked=wait`);
+
+  const job = await prisma.job.findUnique({
+    where: { jobNumber },
+    select: { id: true, client: { select: { phone: true } } },
+  });
+  // The same answer for a job that does not exist as for wrong digits.
+  if (!job || !phoneTailMatches(job.client?.phone, digits)) redirect(`${path}?locked=wrong`);
+
+  (await cookies()).set(statusPassCookieName(job.id), statusPassValue(job.id), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/status",
+    maxAge: STATUS_PASS_MAX_AGE_SECONDS,
+  });
+  redirect(path);
+}
+
+function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) {
+  return (
+    <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">
+      <div className="mx-auto max-w-md space-y-5">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-600">Repair Status Tracker</p>
+          <p className="mt-1 text-2xl font-bold tracking-tight text-gray-900">{jobNumber}</p>
+        </div>
+        <form action={unlockStatusAction} className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <input type="hidden" name="jobNumber" value={jobNumber} />
+          <div>
+            <label htmlFor="digits" className="block text-sm font-semibold text-gray-800">
+              Last 4 digits of your phone number
+            </label>
+            <p className="mt-1 text-[0.8125rem] text-gray-500">The number you gave us when you brought the device in.</p>
+            <input
+              id="digits"
+              name="digits"
+              inputMode="numeric"
+              autoComplete="off"
+              pattern="[0-9]{4}"
+              maxLength={4}
+              required
+              className="mt-3 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-lg tracking-[0.4em] text-gray-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200"
+            />
+          </div>
+          {state === "wrong" ? (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[0.8125rem] text-red-700">
+              Those digits do not match this job number. Check both and try again.
+            </p>
+          ) : null}
+          {state === "wait" ? (
+            <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-800">
+              Too many tries. Please wait a while, or contact the shop.
+            </p>
+          ) : null}
+          <button type="submit" className="w-full rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700">
+            Show repair status
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default async function PublicStatusPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ jobNumber: string[] }>;
+  searchParams: Promise<{ locked?: string }>;
 }) {
   // Catch-all segment: slash-form numbers (EIS/2026/0041) arrive as clean path
   // segments and rejoin here, so no %2F encoding is needed in status links.
   const jobNumber = (await params).jobNumber.join("/");
+
+  // Nothing about the job is read, or said to exist, until the visitor has
+  // shown the last four digits of its phone number on this browser.
+  const gate = await prisma.job.findUnique({ where: { jobNumber }, select: { id: true } });
+  const pass = gate ? (await cookies()).get(statusPassCookieName(gate.id))?.value : null;
+  if (!gate || !statusPassIsValid(gate.id, pass)) {
+    return <StatusLock jobNumber={jobNumber} state={(await searchParams).locked ?? ""} />;
+  }
 
   const job = await prisma.job.findUnique({
     where: { jobNumber },
