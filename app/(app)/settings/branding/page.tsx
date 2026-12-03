@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { planIncludes } from "@/lib/plan-limits";
 import { access, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -183,6 +184,10 @@ export default async function BrandingPage({
     // replaced every other tenant's, and on a read-only serverless filesystem
     // the write failed outright. Validation (type, size, magic bytes) lives in
     // uploadOrgLogo alongside the job-photo path.
+    if (!(await planIncludes(logoOrgId, "customBranding"))) {
+      redirect(`/settings/branding?error=${encodeURIComponent("Your own logo on documents is not part of your plan. Upgrade your plan to add it.")}`);
+    }
+
     const result = await uploadOrgLogo(logoOrgId, file);
     if (!result.ok) {
       redirect(`/settings/branding?error=${encodeURIComponent(result.error)}`);
@@ -191,10 +196,14 @@ export default async function BrandingPage({
     const existing = await prisma.documentBrandingSettings
       .findUnique({ where: { orgId: logoOrgId }, select: { companyLogoKey: true } })
       .catch(() => null);
-    await prisma.documentBrandingSettings.update({
+    const stored = await prisma.documentBrandingSettings.updateMany({
       where: { orgId: logoOrgId },
       data: { companyLogoUrl: result.image.url, companyLogoKey: result.image.key },
     });
+    if (stored.count === 0) {
+      void deleteBlobObject(result.image.key);
+      redirect(`/settings/branding?error=${encodeURIComponent("Save your business details first, then add the logo.")}`);
+    }
     const previousKey = existing?.companyLogoKey ?? null;
     // Only after the row points at the new one, so a failed delete cannot leave
     // the organisation with no logo at all.
@@ -221,7 +230,7 @@ export default async function BrandingPage({
     const existing = await prisma.documentBrandingSettings
       .findUnique({ where: { orgId: logoOrgId }, select: { companyLogoKey: true } })
       .catch(() => null);
-    await prisma.documentBrandingSettings.update({
+    await prisma.documentBrandingSettings.updateMany({
       where: { orgId: logoOrgId },
       data: { companyLogoUrl: null, companyLogoKey: null },
     });
@@ -235,10 +244,16 @@ export default async function BrandingPage({
   async function saveBrandingAction(formData: FormData) {
     "use server";
 
-    const { user: currentUser, orgId: saveOrgId } = await requireOrgSession();
+    const { user: currentUser, orgId: saveOrgId, org: saveOrg } = await requireOrgSession();
     if (currentUser.role !== "ADMIN") {
       redirect("/dashboard");
     }
+    assertOrgCanMutate({
+      access: saveOrg.access,
+      userRole: currentUser.role,
+      userAccessMode: currentUser.accessMode,
+      kind: "GENERAL",
+    });
 
     const parsed = brandingSchema.safeParse({
       companyName: String(formData.get("companyName") ?? ""),

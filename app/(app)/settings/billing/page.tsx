@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
@@ -45,6 +46,13 @@ async function startGrowthTrial() {
   await prisma.organization.update({
     where: { id: orgId },
     data: { plan: "GROWTH", billingStatus: "TRIALING", trialEndsAt },
+  });
+  await writeSystemAuditEvent({
+    orgId,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "GROWTH_TRIAL_STARTED",
+    summary: "14-day Growth trial started by the organisation",
   });
 
   revalidatePath("/settings/billing");
@@ -107,6 +115,14 @@ async function cancelPlan() {
   await prisma.organization.update({
     where: { id: orgId },
     data: { billingStatus: "CANCELLED", planCancelledAt: new Date() },
+  });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "SUBSCRIPTION_CANCELLED",
+    summary: "Subscription cancelled by the organisation",
   });
 
   revalidatePath("/settings/billing");

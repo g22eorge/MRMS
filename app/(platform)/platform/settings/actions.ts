@@ -5,12 +5,29 @@ import { registerIpn, getRegisteredIpns, ipnCallbackUrl, ipnSettingKey } from "@
 import { senderIdProblem } from "@/lib/notifications/sms-format";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { revalidatePlatformSettings } from "@/lib/platform/revalidate";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+
+/**
+ * Platform settings are the payment, SMS and AI credentials for every
+ * organisation. Each change is recorded: who, and which settings, never the
+ * values.
+ */
+async function auditSettings(actorUserId: string, action: "PLATFORM_SETTINGS_SAVED" | "PLATFORM_SETTING_CLEARED", names: string[]) {
+  if (names.length === 0) return;
+  await writeSystemAuditEvent({
+    actorUserId,
+    entityType: "PlatformSetting",
+    entityId: names.join(","),
+    action,
+    summary: `${action === "PLATFORM_SETTINGS_SAVED" ? "Saved" : "Cleared"} platform setting${names.length === 1 ? "" : "s"}: ${names.join(", ")}`,
+  });
+}
 
 export async function savePesapalSettingsAction(
   _prev: { ok: boolean; error?: string } | null,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string }> {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
 
   const consumerKey = (formData.get("PESAPAL_CONSUMER_KEY") as string | null)?.trim() ?? "";
   const consumerSecret = (formData.get("PESAPAL_CONSUMER_SECRET") as string | null)?.trim() ?? "";
@@ -18,6 +35,7 @@ export async function savePesapalSettingsAction(
   try {
     if (consumerKey) await setPlatformSetting("PESAPAL_CONSUMER_KEY", consumerKey);
     if (consumerSecret) await setPlatformSetting("PESAPAL_CONSUMER_SECRET", consumerSecret);
+    await auditSettings(admin.id, "PLATFORM_SETTINGS_SAVED", [consumerKey && "PESAPAL_CONSUMER_KEY", consumerSecret && "PESAPAL_CONSUMER_SECRET"].filter((n): n is string => Boolean(n)));
     revalidatePlatformSettings();
     return { ok: true };
   } catch (err) {
@@ -29,7 +47,7 @@ export async function clearPlatformKeyAction(
   _prev: { ok: boolean } | null,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string }> {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
   const key = formData.get("key") as string | null;
   const allowed = [
     "PESAPAL_CONSUMER_KEY",
@@ -48,6 +66,7 @@ export async function clearPlatformKeyAction(
   }
   try {
     await deletePlatformSetting(key);
+    await auditSettings(admin.id, "PLATFORM_SETTING_CLEARED", [key]);
     revalidatePlatformSettings();
     return { ok: true };
   } catch (err) {
@@ -62,7 +81,7 @@ export async function saveAtSettingsAction(
   _prev: { ok: boolean; error?: string } | null,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string }> {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
 
   const apiKey = (formData.get("AT_API_KEY") as string | null)?.trim() ?? "";
   const username = (formData.get("AT_USERNAME") as string | null)?.trim() ?? "";
@@ -83,6 +102,7 @@ export async function saveAtSettingsAction(
     if (apiKey) await setPlatformSetting("AT_API_KEY", apiKey);
     if (username) await setPlatformSetting("AT_USERNAME", username);
     if (senderId && !badSender) await setPlatformSetting("AT_SENDER_ID", senderId);
+    await auditSettings(admin.id, "PLATFORM_SETTINGS_SAVED", [apiKey && "AT_API_KEY", username && "AT_USERNAME", senderId && !badSender && "AT_SENDER_ID"].filter((n): n is string => Boolean(n)));
     revalidatePlatformSettings();
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Save failed" };
@@ -106,7 +126,7 @@ export async function registerIpnAction(
   _prev: { ok: boolean; ipnId?: string; error?: string } | null,
   _formData: FormData,
 ): Promise<{ ok: boolean; ipnId?: string; error?: string }> {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
   try {
     const ipnUrl = ipnCallbackUrl();
 
@@ -115,12 +135,14 @@ export async function registerIpnAction(
     const found = existing.find((i) => i.url === ipnUrl && i.status === "Active");
     if (found) {
       await setPlatformSetting(ipnSettingKey(), found.ipn_id);
+      await auditSettings(admin.id, "PLATFORM_SETTINGS_SAVED", [ipnSettingKey()]);
       revalidatePlatformSettings();
       return { ok: true, ipnId: found.ipn_id };
     }
 
     const ipnId = await registerIpn(ipnUrl);
     await setPlatformSetting(ipnSettingKey(), ipnId);
+    await auditSettings(admin.id, "PLATFORM_SETTINGS_SAVED", [ipnSettingKey()]);
     revalidatePlatformSettings();
     return { ok: true, ipnId };
   } catch (err) {
@@ -134,7 +156,7 @@ export async function saveAnthropicSettingsAction(
   _prev: { ok: boolean; error?: string } | null,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string }> {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
 
   const apiKey = (formData.get("ANTHROPIC_API_KEY") as string | null)?.trim() ?? "";
   const guideModel = (formData.get("ANTHROPIC_GUIDE_MODEL") as string | null)?.trim() ?? "";
@@ -144,6 +166,7 @@ export async function saveAnthropicSettingsAction(
     if (apiKey) await setPlatformSetting("ANTHROPIC_API_KEY", apiKey);
     if (guideModel) await setPlatformSetting("ANTHROPIC_GUIDE_MODEL", guideModel);
     if (copilotModel) await setPlatformSetting("ANTHROPIC_COPILOT_MODEL", copilotModel);
+    await auditSettings(admin.id, "PLATFORM_SETTINGS_SAVED", [apiKey && "ANTHROPIC_API_KEY", guideModel && "ANTHROPIC_GUIDE_MODEL", copilotModel && "ANTHROPIC_COPILOT_MODEL"].filter((n): n is string => Boolean(n)));
     revalidatePlatformSettings();
     return { ok: true };
   } catch (err) {
@@ -155,7 +178,7 @@ export async function clearAnthropicKeyAction(
   _prev: { ok: boolean } | null,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string }> {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
   const key = formData.get("key") as string | null;
   const allowed = [
     "ANTHROPIC_API_KEY",
@@ -167,6 +190,7 @@ export async function clearAnthropicKeyAction(
   }
   try {
     await deletePlatformSetting(key);
+    await auditSettings(admin.id, "PLATFORM_SETTING_CLEARED", [key]);
     revalidatePlatformSettings();
     return { ok: true };
   } catch (err) {

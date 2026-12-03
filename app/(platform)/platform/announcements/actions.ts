@@ -49,11 +49,18 @@ export async function createAnnouncementAction(formData: FormData) {
 }
 
 export async function toggleAnnouncementAction(formData: FormData) {
-  await requirePlatformAdmin();
+  const admin = await requirePlatformAdmin();
   const id = String(formData.get("id") ?? "").trim();
   const isActive = String(formData.get("isActive") ?? "") === "true";
   if (!id) return;
   await prisma.systemAnnouncement.update({ where: { id }, data: { isActive: !isActive } });
+  await writeSystemAuditEvent({
+    actorUserId: admin.id,
+    entityType: "SystemAnnouncement",
+    entityId: id,
+    action: isActive ? "ANNOUNCEMENT_HIDDEN" : "ANNOUNCEMENT_SHOWN",
+    summary: `Announcement ${isActive ? "hidden" : "shown"}`,
+  });
   revalidateTag(ANNOUNCEMENTS_TAG, "max");
   revalidatePath("/platform/announcements");
 }

@@ -186,9 +186,15 @@ export async function saveDocumentBrandingSettings(orgId: string, data: Branding
   // nothing and the create then died on the orgId index — branding saves failed
   // outright for every org whose row this function did not create itself. Main
   // found this against real data: six of seven rows.
+  // The logo is not this function's to write once the row exists: it is set
+  // and removed by its own actions, and the settings form does not carry it.
+  // Writing it here replaced an uploaded logo with the form's blank on every
+  // save.
+  const { companyLogoUrl: _logo, ...withoutLogo } = fields;
+  void _logo;
   await prisma.documentBrandingSettings.upsert({
     where: { orgId },
     create: { id: orgId, ...fields },
-    update: fields,
+    update: withoutLogo,
   });
 }
