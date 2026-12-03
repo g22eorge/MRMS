@@ -218,3 +218,65 @@ export async function claimSeat(tx: TxClient, orgId: string): Promise<LimitCheck
     upgradeTo: UPGRADE_PLAN[plan] ?? null,
   };
 }
+
+// ── The remaining advertised limits ──────────────────────────────────────────
+
+export type CountedLimit = "branches" | "suppliers" | "salesPerMonth" | "purchaseOrdersPerMonth" | "repairRequestsPerMonth";
+
+const COUNTED: Record<
+  CountedLimit,
+  { field: keyof PlanLimits; what: string; monthly: boolean; count: (orgId: string, monthStart: Date) => Promise<number> }
+> = {
+  branches: {
+    field: "maxBranches", what: "branches", monthly: false,
+    count: (orgId) => prisma.branch.count({ where: { orgId } }),
+  },
+  suppliers: {
+    field: "maxSuppliers", what: "suppliers", monthly: false,
+    count: (orgId) => prisma.supplier.count({ where: { orgId, isActive: true } }),
+  },
+  salesPerMonth: {
+    field: "maxSalesPerMonth", what: "sales per month", monthly: true,
+    count: (orgId, monthStart) => prisma.sale.count({ where: { orgId, createdAt: { gte: monthStart } } }),
+  },
+  purchaseOrdersPerMonth: {
+    field: "maxPurchaseOrdersPerMonth", what: "purchase orders per month", monthly: true,
+    count: (orgId, monthStart) => prisma.purchaseOrder.count({ where: { orgId, createdAt: { gte: monthStart } } }),
+  },
+  repairRequestsPerMonth: {
+    field: "maxRepairRequestsPerMonth", what: "repair requests per month", monthly: true,
+    count: (orgId, monthStart) => prisma.repairRequest.count({ where: { orgId, createdAt: { gte: monthStart } } }),
+  },
+};
+
+/**
+ * May this organisation add one more of `kind` under its plan?
+ *
+ * What an organisation already has above a limit stays; it cannot add more.
+ * Unlimited plans (ENTERPRISE) return at once without counting.
+ */
+export async function checkPlanLimit(orgId: string, kind: CountedLimit): Promise<LimitCheckResult> {
+  const limits = await getLimitsForOrg(orgId);
+  const rule = COUNTED[kind];
+  const limit = limits[rule.field] as number;
+  if (limit === Infinity) return { allowed: true };
+
+  const monthStart = rule.monthly ? startOfMonthIn(new Date(), await loadOrgZone(orgId)) : new Date(0);
+  const current = await rule.count(orgId, monthStart);
+  if (current < limit) return { allowed: true };
+
+  return {
+    allowed: false,
+    reason: rule.monthly
+      ? `Your ${PLAN_LABELS[limits.plan]} plan allows up to ${limit} ${rule.what}. You've used ${current} this month. Upgrade your plan to add more.`
+      : `Your ${PLAN_LABELS[limits.plan]} plan allows up to ${limit} ${rule.what}. You've reached the limit. Upgrade your plan to add more.`,
+    limit,
+    current,
+    upgradeTo: UPGRADE_PLAN[limits.plan] ?? null,
+  };
+}
+
+/** Is this plan feature (custom branding, invite links) included for the organisation? */
+export async function planIncludes(orgId: string, feature: "customBranding" | "inviteLinks"): Promise<boolean> {
+  return (await getLimitsForOrg(orgId))[feature];
+}

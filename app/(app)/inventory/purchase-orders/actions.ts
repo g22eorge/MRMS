@@ -1,5 +1,6 @@
 "use server";
 
+import { checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
@@ -205,6 +206,9 @@ export async function createPurchaseOrderAction(
     if (validParts.length !== partIds.length) return { error: "One or more inventory items are inactive or not found" };
   }
 
+  const poLimit = await checkPlanLimit(orgId, "purchaseOrdersPerMonth");
+  if (!poLimit.allowed) return { error: poLimit.reason };
+
   try {
     // Universal PO numbering; a typed reference still wins when given.
     const poReference = reference ?? (await nextUniversalNumber(orgId, "PO"));
@@ -246,6 +250,8 @@ export async function quickCreateSupplierAction(
   const { orgId } = await requireAdmin();
   const clean = String(name ?? "").trim();
   if (clean.length < 2) return { error: "Enter a supplier name (at least 2 characters)" };
+  const supplierLimit = await checkPlanLimit(orgId, "suppliers");
+  if (!supplierLimit.allowed) return { error: supplierLimit.reason };
   try {
     const supplier = await prisma.supplier.create({
       data: { orgId, name: clean, isActive: true },

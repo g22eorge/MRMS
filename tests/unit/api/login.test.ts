@@ -15,6 +15,8 @@ mock.module("@/lib/prisma", () => ({
 mock.module("@/lib/rate-limit", () => ({
   checkRateLimit: mockCheckRateLimit,
   rateLimitHeaders: mock(() => ({})),
+  accountSignInPaused: mock(async () => ({ allowed: true, retryAfterMs: 0 })),
+  recordFailedSignIn: mock(async () => undefined),
 }));
 
 mock.module("@/lib/auth", () => ({

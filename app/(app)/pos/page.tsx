@@ -3,6 +3,7 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { checkPlanLimit } from "@/lib/plan-limits";
 import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -130,6 +131,9 @@ export default async function PosPage({
       totalAmount: 0,
     });
     if (recentEmpty) redirect(`/pos/${recentEmpty.id}`);
+
+    const saleLimit = await checkPlanLimit(_orgId2, "salesPerMonth");
+    if (!saleLimit.allowed) redirect("/pos?error=" + encodeURIComponent(saleLimit.reason));
 
     const saleNumber = await nextSaleNumber(db, _orgId2);
     // Seed VAT intent from the org default so a sale only charges VAT when the

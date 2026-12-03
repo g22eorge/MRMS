@@ -23,7 +23,7 @@ import { inviteSchema, INVITE_TTL_DAYS, type InviteState } from "@/lib/invites";
 import { InvitePanel } from "@/components/settings/InvitePanel";
 import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
-import { checkUserLimit, claimSeat } from "@/lib/plan-limits";
+import { checkUserLimit, claimSeat, planIncludes } from "@/lib/plan-limits";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { rateLimit } from "@/lib/rate-limit";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -846,6 +846,10 @@ export default async function UsersPage({
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
     if (actor.role !== "ADMIN") return { error: "Only admins can invite users." };
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
+
+    if (!(await planIncludes(actorOrgId, "inviteLinks"))) {
+      return { error: "Invite links are not part of your plan. Create the user here instead, or upgrade your plan." };
+    }
 
     const rl = await rateLimit.invite(actorOrgId);
     if (!rl.allowed) return { error: "Too many invites sent recently. Please wait before generating more." };

@@ -1,5 +1,6 @@
 "use server";
 
+import { checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -187,6 +188,8 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
   if (!request) redirect(flashError(requestPath, "Only an approved request can be converted to a purchase order"));
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, isActive: true }, select: { id: true } });
   if (!supplier) redirect(flashError(requestPath, "Supplier not found or inactive"));
+  const poLimit = await checkPlanLimit(orgId, "purchaseOrdersPerMonth");
+  if (!poLimit.allowed) redirect(flashError(requestPath, poLimit.reason));
   if (!(await partsBelongToOrg(orgId, request.items.map((item) => item.partId)))) {
     redirect(flashError(requestPath, "One or more inventory items on this request were not found"));
   }

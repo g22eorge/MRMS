@@ -1,5 +1,6 @@
 "use server";
 
+import { checkPlanLimit } from "@/lib/plan-limits";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -31,6 +32,8 @@ export async function createSupplierAction(formData: FormData): Promise<{ id?: s
   const { orgId } = await requireInventoryManager();
   const name = (formData.get("name") as string).trim();
   if (!name) return { error: "Supplier name is required" };
+  const limit = await checkPlanLimit(orgId, "suppliers");
+  if (!limit.allowed) return { error: limit.reason };
   try {
     const supplier = await prisma.supplier.create({
       data: {

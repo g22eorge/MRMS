@@ -1,3 +1,4 @@
+import { checkPlanLimit } from "@/lib/plan-limits";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -100,6 +101,13 @@ export async function createRepairRequest(
     const resolvedOrgId = input.orgId?.trim() || process.env.DEFAULT_ORG_ID?.trim() || null;
     if (!resolvedOrgId) {
       return { success: false, error: "Missing orgId for repair request. Provide orgId or set DEFAULT_ORG_ID." };
+    }
+
+    // The shop's plan caps how many requests it can take in a month. Said to
+    // the customer plainly, so they call the shop instead of waiting.
+    const limit = await checkPlanLimit(resolvedOrgId, "repairRequestsPerMonth");
+    if (!limit.allowed) {
+      return { success: false, error: "This shop is not taking online repair requests right now. Please contact the shop directly." };
     }
 
     // Request numbers must be human-friendly but also safe under concurrency.

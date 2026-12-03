@@ -1,5 +1,6 @@
 "use server";
 
+import { checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -23,6 +24,9 @@ export async function createBranchAction(
   if (!name) return { error: "Branch name is required" };
 
   const isDefault = formData.get("isDefault") === "1";
+
+  const limit = await checkPlanLimit(orgId, "branches");
+  if (!limit.allowed) return { error: limit.reason };
 
   await prisma.$transaction(async (tx) => {
     if (isDefault) {
