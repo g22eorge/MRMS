@@ -48,7 +48,7 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 
 ## Found while fixing (open)
 
-- [ ] **Invoice list "Outstanding" still counts drafts**, which the dashboard receivables now leave out (`app/(app)/documents/invoices/page.tsx`). Changing it also moves the aging table.
+- [x] **Invoice list "Outstanding" still counts drafts** **Done 2026-12-03 (owner: leave drafts out).**, which the dashboard receivables now leave out (`app/(app)/documents/invoices/page.tsx`). Changing it also moves the aging table.
 - [x] **Env currency still on some dashboards:** **Done 2026-12-03** (also leads, new quotation, targets, sales, technician payouts, payables, service). ExternalTechDashboard, InternalTechDashboard, SalesPosDashboard, TechManagerDashboard, and the supplier-bill message in `app/(app)/payout-followups/actions.ts`, use `getAppCurrency()` instead of the org's base currency.
 - [x] **Purchase order list "Pending" adds up POs in different currencies** **Done 2026-12-03.** (`app/(app)/inventory/purchase-orders/page.tsx:158`). Convert to base first.
 - [ ] **Supplier payment deletion** recomputes the paid amount from an earlier read, not atomically; `createSupplierPaymentAction` still returns silently on a missing bill. A refused double submit on request → PO conversion still uses up a PO number.

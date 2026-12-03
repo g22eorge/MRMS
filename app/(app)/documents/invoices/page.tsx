@@ -446,8 +446,12 @@ export default async function InvoicesPage({
     // menu should say "Voided". A draft with no lines yet has a zero balance for
     // the same arithmetic reason and was labelled paid on the same line.
     const isPaid = !isVoid && inv.totalAmount > 0 && (balance <= 0 || inv.status === "PAID");
+    // Owed means issued and not yet settled. A draft is not owed: the customer
+    // has not been sent it. This is the dashboard's receivables rule, so the
+    // Outstanding figure and the aging buckets here agree with it.
+    const isOwed = !isPaid && !isVoid && inv.status !== "DRAFT";
     let daysOverdue = 0;
-    if (!isPaid && !isVoid) {
+    if (isOwed) {
       const dueOrIssued = inv.dueDate ?? inv.issuedAt;
       daysOverdue = Math.floor((now.getTime() - dueOrIssued.getTime()) / 86400000);
     }
@@ -457,7 +461,7 @@ export default async function InvoicesPage({
     // aging buckets but made this page say 13 overdue where Finance said 4.
     const isOverdue = inv.status === "ISSUED" && Boolean(inv.dueDate) && !isPaid && !isVoid
       && now.getTime() - (inv.dueDate as Date).getTime() >= 86400000;
-    return { ...inv, balance, balanceBase, isPaid, isVoid, daysOverdue, isOverdue };
+    return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue };
   });
 
   // Tab counts for the current search/type, whatever status tab is open.
@@ -486,10 +490,10 @@ export default async function InvoicesPage({
     // Every invoice past its due date and still owed: what the dashboard's
     // "Overdue invoices" row counts and opens.
     if (agingFilter === "overdue") return base.filter((i) => i.isOverdue);
-    if (agingFilter === "current") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue <= 0);
-    if (agingFilter === "1-30") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 1 && i.daysOverdue <= 30);
-    if (agingFilter === "31-60") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 31 && i.daysOverdue <= 60);
-    if (agingFilter === "61+") return base.filter((i) => !i.isVoid && !i.isPaid && i.daysOverdue >= 61);
+    if (agingFilter === "current") return base.filter((i) => i.isOwed && i.daysOverdue <= 0);
+    if (agingFilter === "1-30") return base.filter((i) => i.isOwed && i.daysOverdue >= 1 && i.daysOverdue <= 30);
+    if (agingFilter === "31-60") return base.filter((i) => i.isOwed && i.daysOverdue >= 31 && i.daysOverdue <= 60);
+    if (agingFilter === "61+") return base.filter((i) => i.isOwed && i.daysOverdue >= 61);
     return base;
   })();
 
@@ -560,7 +564,7 @@ export default async function InvoicesPage({
     .catch(() => []);
 
   // ── Aging analysis ────────────────────────────────────────────────────────
-  const outstanding = withAging.filter((i) => !i.isPaid && !i.isVoid);
+  const outstanding = withAging.filter((i) => i.isOwed);
 
   const totalCollected = invoices.filter((i) => i.status !== "VOID").reduce((s, i) => s + i.paidAmount, 0);
   // In base currency, as the KPI is labelled: summing each invoice's own-currency
