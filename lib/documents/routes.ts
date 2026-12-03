@@ -43,42 +43,42 @@ export const DOCUMENTS_NAV: Array<{
     href: DOCUMENTS_ROUTES.quotations,
     label: "Quotations",
     description: "Issue and track customer quotes",
-    roles: ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "SALES", "TECHNICIAN_INTERNAL", "SALES_MANAGER", "SALES_CORPORATE", "SALES_RETAIL"],
+    roles: ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "OPERATIONS_MANAGER", "SALES", "TECHNICIAN_INTERNAL", "SALES_MANAGER", "SALES_CORPORATE", "SALES_RETAIL"],
   },
   {
     key: "invoices",
     href: DOCUMENTS_ROUTES.invoices,
     label: "Invoices",
     description: "Bill customers and collect payment",
-    roles: ["ADMIN", "MANAGER", "OPS", "FINANCE", "SALES_MANAGER", "SALES_CORPORATE", "TECH_MANAGER"],
+    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FINANCE", "SALES_MANAGER", "SALES_CORPORATE", "TECH_MANAGER"],
   },
   {
     key: "delivery_notes",
     href: DOCUMENTS_ROUTES.deliveryNotes,
     label: "Delivery Notes",
     description: "Confirm devices handed back to client",
-    roles: ["ADMIN", "MANAGER", "OPS", "FRONT_DESK", "TECHNICIAN_INTERNAL"],
+    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FRONT_DESK", "TECHNICIAN_INTERNAL"],
   },
   {
     key: "receipts",
     href: DOCUMENTS_ROUTES.receipts,
     label: "Receipts",
     description: "Proof of payment for customers",
-    roles: ["ADMIN", "MANAGER", "OPS", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_RETAIL"],
+    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_RETAIL"],
   },
   {
     key: "credit_notes",
     href: DOCUMENTS_ROUTES.creditNotes,
     label: "Credit Notes",
     description: "Credit a returned POS sale — restocks the items",
-    roles: ["ADMIN", "MANAGER", "OPS", "FINANCE"],
+    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FINANCE"],
   },
   {
     key: "refunds",
     href: DOCUMENTS_ROUTES.refunds,
     label: "Refunds",
     description: "Refund money on an invoice, sale or credit note",
-    roles: ["ADMIN", "MANAGER", "OPS", "FINANCE"],
+    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FINANCE"],
   },
   {
     key: "templates",
@@ -109,7 +109,7 @@ export function canViewJobDocumentTimeline(user: { role: Role; permissions?: str
   return (
     can.viewFinancials(permissionUser) ||
     can.generateJobCards(permissionUser) ||
-    ["ADMIN", "OPS", "TECHNICIAN_INTERNAL", "FRONT_DESK", "SALES", "SALES_MANAGER"].includes(user.role) ||
+    ["ADMIN", "OPS", "OPERATIONS_MANAGER", "TECHNICIAN_INTERNAL", "FRONT_DESK", "SALES", "SALES_MANAGER"].includes(user.role) ||
     can.viewApprovedCost(permissionUser)
   );
 }

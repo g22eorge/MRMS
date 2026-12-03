@@ -6,6 +6,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDate, formatEATTime } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
@@ -24,7 +25,7 @@ const clientSelect = { fullName: true, phone: true, email: true, organization: t
 
 export default async function ReceiptDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const { user } = await getCurrentUserRole();
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+  if (!canOpenPage("/documents/receipts", user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
 
@@ -83,7 +84,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   const receipt = payment.receipts[0] ?? null;
   const client = payment.invoice?.job?.client ?? payment.invoice?.client ?? payment.sale?.client ?? null;
   const isVoid = !!receipt?.voidedAt;
-  const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
+  const canSend = canOpenPage("/documents/receipts", user);
   const canEdit = (can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role)) && !isVoid;
   const isEdit = sp.edit === "1" && canEdit;
   const methodLabel = payment.method.replaceAll("_", " ");
@@ -97,14 +98,14 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   async function sendReceiptWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
-    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!canOpenPage("/documents/receipts", actor)) return;
     const ok = await shareReceiptDocument({ orgId: actorOrg, paymentId: id, channel: "whatsapp" });
     redirect(`/documents/receipts/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
   async function sendReceiptEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
-    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!canOpenPage("/documents/receipts", actor)) return;
     const ok = await shareReceiptDocument({ orgId: actorOrg, paymentId: id, channel: "email" });
     redirect(`/documents/receipts/${id}?sent=${ok ? "email" : "failed"}`);
   }

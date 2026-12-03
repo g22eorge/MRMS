@@ -9,7 +9,7 @@ import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { amountInWords } from "@/lib/amount-in-words";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { requireOrgSession } from "@/lib/org-context";
-import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +24,7 @@ function prettyEnum(value: string) {
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const inline = req.nextUrl.searchParams.get("inline") === "1";
   const { user, orgId, org } = await requireOrgSession();
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
+  if (!canOpenPage("/documents/receipts", user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -8,6 +8,7 @@ import { requireModule, OrgModule } from "@/lib/module-access";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { formatEATDate, formatEATTime } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { DataTable } from "@/components/ui/DataTable";
@@ -27,7 +28,7 @@ const clientSelect = { fullName: true, phone: true, email: true, organization: t
 export default async function DeliveryNoteDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
   await requireModule(OrgModule.INVOICING);
   const { user } = await getCurrentUserRole();
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+  if (!canOpenPage("/documents/delivery-notes", user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
 
@@ -100,7 +101,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   }
 
   const client = note.invoice?.job?.client ?? note.invoice?.client ?? note.sale?.client ?? null;
-  const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
+  const canSend = canOpenPage("/documents/delivery-notes", user);
   const methodLabel = note.deliveryMethod ? note.deliveryMethod.charAt(0) + note.deliveryMethod.slice(1).toLowerCase() : "—";
 
   const source = note.invoice
@@ -112,14 +113,14 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   async function sendDeliveryNoteWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
-    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!canOpenPage("/documents/delivery-notes", actor)) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "whatsapp" });
     redirect(`/documents/delivery-notes/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
   async function sendDeliveryNoteEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
-    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!canOpenPage("/documents/delivery-notes", actor)) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "email" });
     redirect(`/documents/delivery-notes/${id}?sent=${ok ? "email" : "failed"}`);
   }

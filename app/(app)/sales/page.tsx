@@ -11,6 +11,7 @@ import { Prisma, LeadStatus, LeadSource } from "@prisma/client";
 import { getCurrentUserRole } from "@/lib/session";
 
 import { can } from "@/lib/permissions";
+import { canOpenPage, ownSalesWorkOnly } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
 import { formatEATDate } from "@/lib/date-eat";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
@@ -109,7 +110,7 @@ export default async function SalesPage({
 }) {
   const { user } = await getCurrentUserRole();
 
-  if (!can.viewAllSales(user) && !can.createLeads(user)) {
+  if (!canOpenPage("/sales", user)) {
     redirect("/dashboard");
   }
   if (!user.orgId) {
@@ -129,7 +130,7 @@ export default async function SalesPage({
   const tz = await loadOrgZone(user.orgId);
   const thisMonthStart = startOfMonthIn(now, tz);
 
-  const onlyOwn = !can.viewAllSales(user) && can.createLeads(user);
+  const onlyOwn = ownSalesWorkOnly(user);
   const ownLeadAccess: Prisma.LeadWhereInput = onlyOwn
     ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] }
     : {};

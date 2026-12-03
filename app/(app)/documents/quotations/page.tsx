@@ -8,6 +8,7 @@ import type { QuotationStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
+import { canOpenPage, ownQuotationsOnly } from "@/lib/nav/page-access";
 import { orgDb } from "@/lib/db";
 import { sanitizeText } from "@/lib/sanitize";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
@@ -52,7 +53,7 @@ export const dynamic = "force-dynamic";
 
 export default async function QuotationsPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const { user } = await getCurrentUserRole();
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+  if (!canOpenPage("/documents/quotations", user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
 
   const sp = await searchParams;
@@ -65,7 +66,9 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const org = await db.organization.findFirst({ where: { id: user.orgId }, select: { baseCurrency: true } });
   const orgCurrency = org?.baseCurrency ?? "UGX";
 
-  const where: Prisma.QuotationWhereInput = { orgId: user.orgId };
+  // Sales staff and technicians see the quotations they raised; see lib/nav/page-access.
+  const mine = ownQuotationsOnly(user) ? { createdById: user.id } : {};
+  const where: Prisma.QuotationWhereInput = { orgId: user.orgId, ...mine };
   if (statusFilter !== "ALL") where.status = statusFilter as QuotationStatus;
   if (q) {
     where.OR = [
@@ -81,7 +84,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   // KPI band reflects the whole org (all statuses), respecting only the search —
   // so the summary numbers stay stable as you flip the status filter.
-  const kpiWhere: Prisma.QuotationWhereInput = { orgId: user.orgId };
+  const kpiWhere: Prisma.QuotationWhereInput = { orgId: user.orgId, ...mine };
   if (q) kpiWhere.OR = [{ quoteNumber: icontains(q) }, { job: { jobNumber: icontains(q) } }, { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } }];
 
   const [quotations, totalItems, statusGroups] = await Promise.all([
@@ -117,7 +120,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   // button needs stale drafts, which is one indexed count.
   const staleDraftCutoff = new Date(Date.now() - DEFAULT_DRAFT_STALE_DAYS * 86400000);
   const staleDraftCount = await db.quotation
-    .count({ where: { status: "DRAFT", createdAt: { lt: staleDraftCutoff } } })
+    .count({ where: { ...mine, status: "DRAFT", createdAt: { lt: staleDraftCutoff } } })
     .catch(() => 0);
   const followUpContext = { returnTo: "/documents/quotations" };
 
@@ -191,10 +194,14 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     const { user } = await getCurrentUserRole();
     const orgId = user.orgId;
     if (!orgId) return;
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) return;
+    if (!canOpenPage("/documents/quotations", user)) return;
     const quotationId = String(formData.get("quotationId") ?? "").trim();
     const channel = String(formData.get("channel") ?? "") === "email" ? "email" : "whatsapp";
     if (!quotationId) return;
+    if (ownQuotationsOnly(user)) {
+      const own = await prisma.quotation.findFirst({ where: { id: quotationId, orgId, createdById: user.id }, select: { id: true } });
+      if (!own) return;
+    }
     await shareQuotationDocument({ orgId, quotationId, channel });
     revalidatePath("/documents/quotations");
   }

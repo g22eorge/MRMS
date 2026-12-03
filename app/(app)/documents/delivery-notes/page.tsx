@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { type DeliveryMethod, Prisma } from "@prisma/client";
 
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
@@ -56,7 +57,7 @@ export default async function DeliveryNotesPage({
   const methodFilter = sp.method ?? "all";
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
+  if (!canOpenPage("/documents/delivery-notes", user)) {
     redirect("/dashboard");
   }
   await requireModule(OrgModule.INVOICING);
@@ -198,7 +199,7 @@ export default async function DeliveryNotesPage({
   async function shareDeliveryNoteWhatsAppAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) return;
+    if (!canOpenPage("/documents/delivery-notes", user)) return;
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
     if (!deliveryNoteId) return;
@@ -210,7 +211,7 @@ export default async function DeliveryNotesPage({
   async function shareDeliveryNoteEmailAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) return;
+    if (!canOpenPage("/documents/delivery-notes", user)) return;
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
     if (!deliveryNoteId) return;

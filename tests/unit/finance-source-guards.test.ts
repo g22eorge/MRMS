@@ -61,7 +61,7 @@ describe("campaign actions", () => {
       const start = src.indexOf(`async function ${name}(`);
       expect(start).toBeGreaterThan(-1);
       const fn = src.slice(start, src.indexOf("revalidatePath", start));
-      expect(fn).toContain("if (!canManageCampaigns(actor.role))");
+      expect(fn).toContain("if (!canOpenPage(\"/sales/campaigns\", actor))");
       expect(fn).not.toMatch(/orgDb\(user\.orgId\)/);
     });
   }

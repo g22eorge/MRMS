@@ -12,6 +12,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { can } from "@/lib/permissions";
+import { canOpenPage, ownQuotationsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDate, eatDateKey } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
@@ -56,7 +57,7 @@ const EDIT_FORM_ID = "quotation-edit-form";
 
 export default async function QuotationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const { user } = await getCurrentUserRole();
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+  if (!canOpenPage("/documents/quotations", user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
 
@@ -64,7 +65,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   const sp = await searchParams;
 
   const quotation = await prisma.quotation.findFirst({
-    where: { id, orgId },
+    // Sales staff and technicians open only the quotations they raised.
+    where: { id, orgId, ...(ownQuotationsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       quoteNumber: true,
@@ -121,21 +123,23 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     : [];
   const sent = typeof sp?.sent === "string" ? sp.sent : undefined;
   const canDelete = ["ADMIN", "OPS"].includes(user.role);
-  const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
+  const canSend = canOpenPage("/documents/quotations", user);
   // The converter holds the status rule; this only decides whether to offer it.
   const canConvert = can.createInvoices(user) && !convertedInvoice && !isVoid && quotationCanConvert(quotation.status);
 
   async function sendQuotationWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
-    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!canOpenPage("/documents/quotations", actor)) return;
+    if (ownQuotationsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
     redirect(`/documents/quotations/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
   async function sendQuotationEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
-    if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!canOpenPage("/documents/quotations", actor)) return;
+    if (ownQuotationsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
     redirect(`/documents/quotations/${id}?sent=${ok ? "email" : "failed"}`);
   }

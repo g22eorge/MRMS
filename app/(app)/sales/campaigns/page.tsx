@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { CampaignType, CampaignStatus, CampaignContactStatus } from "@prisma/client";
@@ -55,11 +56,6 @@ const CONTACT_STATUS_TONES: Record<string, BadgeTone> = {
 
 const SENT_LIKE: CampaignContactStatus[] = ["SENT", "OPENED", "RESPONDED"];
 
-/** Campaigns are ADMIN/OPS only, for the page and every action on it. */
-function canManageCampaigns(role: string) {
-  return role === "ADMIN" || role === "OPS";
-}
-
 function CampaignTypeIcon({ type, className = "h-4 w-4" }: { type: CampaignType; className?: string }) {
   const cls = `${className} shrink-0`;
   switch (type) {
@@ -94,7 +90,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CampaignsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const { user } = await getCurrentUserRole();
-  if (!canManageCampaigns(user.role)) redirect("/dashboard");
+  if (!canOpenPage("/sales/campaigns", user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
   const db = orgDb(orgId);
@@ -110,7 +106,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
     // A server action is callable on its own; the page's render gate never runs.
-    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
+    if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(actorOrgId);
     const name = fd.get("name") as string;
@@ -134,7 +130,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
     // A server action is callable on its own; the page's render gate never runs.
-    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
+    if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
@@ -152,7 +148,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
     // A server action is callable on its own; the page's render gate never runs.
-    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
+    if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
@@ -174,7 +170,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
     // A server action is callable on its own; the page's render gate never runs.
-    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
+    if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(actorOrgId);
     const campaignId = fd.get("campaignId") as string;
@@ -214,7 +210,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   async function updateContactStatus(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
-    if (!canManageCampaigns(actor.role)) redirect("/dashboard");
+    if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const id = fd.get("id") as string;
     const status = fd.get("status") as CampaignContactStatus;

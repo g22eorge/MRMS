@@ -4,7 +4,7 @@ import { createElement } from "react";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ReceiptTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
@@ -23,7 +23,7 @@ export async function GET(
   const { user, orgId } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "POS");
   if (moduleDenied) return moduleDenied;
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
+  if (!canOpenPage("/pos", user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { formatMoney, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { orgDb } from "@/lib/db";
@@ -48,7 +49,7 @@ export default async function ReceiptsPage({
   const { user, orgId, org } = await requireOrgSession();
   const db = orgDb(orgId);
   const baseCurrency = org.baseCurrency;
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
+  if (!canOpenPage("/documents/receipts", user)) {
     redirect("/dashboard");
   }
   const canVoid = can.voidInvoices(user);
@@ -330,7 +331,7 @@ export default async function ReceiptsPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) return;
+    if (!canOpenPage("/documents/receipts", user)) return;
 
     const paymentId = String(formData.get("paymentId") ?? "").trim();
     if (!paymentId) return;
@@ -342,7 +343,7 @@ export default async function ReceiptsPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) return;
+    if (!canOpenPage("/documents/receipts", user)) return;
 
     const paymentId = String(formData.get("paymentId") ?? "").trim();
     if (!paymentId) return;

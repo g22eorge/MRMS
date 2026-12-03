@@ -19,6 +19,7 @@ import { Prisma } from "@prisma/client";
 import { orgDb } from "@/lib/db";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -59,7 +60,7 @@ export default async function PosPage({
 }) {
   const { user, orgId, org } = await requireOrgSession();
   const db = orgDb(orgId);
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK", "OPERATIONS_MANAGER"].includes(user.role))) {
+  if (!canOpenPage("/pos", user)) {
     redirect("/dashboard");
   }
 
@@ -121,7 +122,7 @@ export default async function PosPage({
     const { user: _u2, orgId: _orgId2, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: _u2.role, userAccessMode: _u2.accessMode, kind: "GENERAL" });
     const db = orgDb(_orgId2);
-    if (!(can.viewFinancials(_u2) || ["ADMIN", "OPS", "FRONT_DESK", "OPERATIONS_MANAGER"].includes(_u2.role))) redirect("/dashboard");
+    if (!canOpenPage("/pos", _u2)) redirect("/dashboard");
 
     // Double-submit guard: a double-tap on "New Sale" would open two empty tills.
     // Reuse the just-created empty draft (nothing is lost — it has no items yet).

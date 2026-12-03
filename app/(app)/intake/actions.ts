@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
@@ -25,7 +26,7 @@ const listSchema = z.object({
 
 export async function listRepairRequestsAction(input?: { take?: number }) {
   const { user, orgId } = await requireOrgSession();
-  if (!can.viewIntake(user)) return { error: "Forbidden" } as const;
+  if (!canOpenPage("/intake", user)) return { error: "Forbidden" } as const;
 
   const parsed = listSchema.safeParse(input ?? {});
   const take = parsed.success ? parsed.data.take ?? 200 : 200;
@@ -41,7 +42,7 @@ export async function listRepairRequestsAction(input?: { take?: number }) {
 
 export async function readRepairRequestAction(id: string) {
   const { user, orgId } = await requireOrgSession();
-  if (!can.viewIntake(user)) return { error: "Forbidden" } as const;
+  if (!canOpenPage("/intake", user)) return { error: "Forbidden" } as const;
 
   const req = await prisma.repairRequest.findFirst({ where: { id, orgId } });
   if (!req) return { error: "Not found" } as const;

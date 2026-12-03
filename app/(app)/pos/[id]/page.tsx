@@ -13,6 +13,7 @@ import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { flashError } from "@/lib/flash";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -133,7 +134,7 @@ async function recalcSaleTotals(
 
 export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
+  if (!canOpenPage("/pos", user)) {
     redirect("/dashboard");
   }
   const canDiscount = can.applyPosDiscount(user);
@@ -286,7 +287,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function updateSaleAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const saleId = String(formData.get("saleId") ?? "").trim();
@@ -366,7 +367,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function updateItemAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const saleId = String(formData.get("saleId") ?? "").trim();
@@ -420,7 +421,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function deleteItemAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const saleId = String(formData.get("saleId") ?? "").trim();
@@ -453,7 +454,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function addItemAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const saleId = String(formData.get("saleId") ?? "").trim();
@@ -549,7 +550,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function addPaymentAction(formData: FormData) {
     "use server";
     const { user, orgId, session, org } = await requireOrgSession();
-    if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) redirect("/dashboard");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
     const saleId = String(formData.get("saleId") ?? "").trim();
