@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 
 const base = process.env.SMOKE_BASE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-const email = process.env.SMOKE_EMAIL ?? "admin@eagle.tech";
-const password = process.env.SMOKE_PASSWORD ?? "Admin123!";
+// No default account: the target holds real staff accounts. Pass one explicitly.
+const email = process.env.SMOKE_EMAIL;
+const password = process.env.SMOKE_PASSWORD;
+if (!email || !password) {
+  console.error("Set SMOKE_EMAIL and SMOKE_PASSWORD to the account to sign in with.");
+  process.exit(1);
+}
 
 function okStatus(status, allowed) {
   return allowed.includes(status);
