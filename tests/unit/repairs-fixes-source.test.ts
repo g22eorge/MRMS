@@ -22,8 +22,11 @@ describe("payout follow-ups", () => {
   const actions = read("app/(app)/payout-followups/actions.ts");
   it("records the payment in the invoice currency with a rate", () => {
     expect(actions).not.toContain("const currency = getAppCurrency();");
-    expect(actions).toContain("normalizeCurrency(invoice.currency, baseCurrency)");
-    expect(actions).toMatch(/currency, exchangeRateToBase, amount: amountRaw/);
+    // The shared recorder works in the invoice's currency at its rate (#27).
+    expect(actions).toContain("recordInvoicePayment(tx, {");
+    const recorder = read("lib/commercial/invoice-payments.ts");
+    expect(recorder).toContain("normalizeCurrency(invoice.currency, baseCurrency)");
+    expect(recorder).toContain("invoice.exchangeRateToBase");
   });
   it("does not fail silently", () => {
     expect(actions).not.toContain('user.role !== "ADMIN") return;');
@@ -105,7 +108,8 @@ describe("job PDFs for internal technicians", () => {
       const src = read(path);
       expect(src).not.toContain("assignedToId: user.id");
       expect(src).toContain("requireOrgSession()");
-      expect(src).toMatch(/\n\s+orgId,\n/);
+      // The org is passed to the lookup or to the renderer on every path.
+      expect(src).toMatch(/\n\s+orgId,\n|generateQuotationBuffer\(id, user\.name, user\.role, orgId\)/);
     });
   }
 });
