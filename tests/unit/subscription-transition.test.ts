@@ -57,6 +57,18 @@ describe("a status set by hand agrees with the dates beside it", () => {
     expect((await read(b)).planRenewsAt).toBeNull();
   });
 
+  test("a paid plan cannot be put on trial by hand without an end date", async () => {
+    const paid = await org({ plan: "GROWTH", billingStatus: "ACTIVE" });
+    const dated = await org({ plan: "GROWTH", billingStatus: "ACTIVE", trialEndsAt: new Date(now.getTime() + 5 * DAY) });
+    const free = await org({ plan: "STARTER", billingStatus: "ACTIVE" });
+
+    const refused = await transitionSubscription(paid, { type: "STATUS_SET", status: "TRIALING" }, { now });
+    expect(refused.status).toBe("REFUSED");
+    expect((await read(paid)).billingStatus).toBe("ACTIVE");
+    expect((await transitionSubscription(dated, { type: "STATUS_SET", status: "TRIALING" }, { now })).status).toBe("APPLIED");
+    expect((await transitionSubscription(free, { type: "STATUS_SET", status: "TRIALING" }, { now })).status).toBe("APPLIED");
+  });
+
   test("cancelling by hand dates the cancellation", async () => {
     const id = await org({ plan: "GROWTH", billingStatus: "ACTIVE", planRenewsAt: new Date(now.getTime() + 5 * DAY) });
     await transitionSubscription(id, { type: "STATUS_SET", status: "CANCELLED" }, { now });

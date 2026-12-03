@@ -72,6 +72,17 @@ describe("getOrgAccess(): billing states", () => {
     expect(access).toEqual({ isSuspended: true, reason: "PAST_DUE" });
   });
 
+  it("a trial of a paid plan with no end date is not a trial: read-only until it pays", () => {
+    for (const plan of ["STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"] as const) {
+      expect(getOrgAccess(org({ plan, billingStatus: "TRIALING", trialEndsAt: null }))).toEqual({ isSuspended: true, reason: "TRIAL_EXPIRED" });
+    }
+    expect(getOrgAccess(org({ billingStatus: "TRIALING", trialEndsAt: at(5) })).isSuspended).toBe(false);
+  });
+
+  it("the free plan has no end date and stays usable", () => {
+    expect(getOrgAccess(org({ plan: "STARTER", billingStatus: "TRIALING", trialEndsAt: null })).isSuspended).toBe(false);
+  });
+
   it("past due with no renewal date has no grace to count", () => {
     expect(getOrgAccess(org({ billingStatus: "PAST_DUE" })).isSuspended).toBe(true);
   });

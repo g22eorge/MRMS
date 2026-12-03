@@ -43,6 +43,11 @@ export function getOrgAccess(org: OrgBillingSnapshot | null): OrgAccess {
     org.trialEndsAt < now;
 
   if (trialExpired) return { isSuspended: true, reason: "TRIAL_EXPIRED" };
+  // Only the free plan runs without an end date. A paid plan "on trial" with no
+  // date would otherwise be that plan free for ever.
+  if (org.billingStatus === "TRIALING" && org.trialEndsAt == null && org.plan !== "STARTER") {
+    return { isSuspended: true, reason: "TRIAL_EXPIRED" };
+  }
   if (org.billingStatus === "PAST_DUE") {
     // A missed renewal keeps full use for the grace period, counted from the
     // renewal date; a past-due organisation with no date has none to count from.

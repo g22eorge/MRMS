@@ -12,6 +12,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { defaultBranding, getDocumentBrandingSettings, saveDocumentBrandingSettings, updateBranding } from "@/lib/document-branding";
+import { documentCodeRefusal, plainFieldProblem } from "@/lib/branding-form";
 import { documentCodeTakenByAnotherOrg, invalidateOrgNumberConfig } from "@/lib/commercial/org-number";
 import { BankAccountsEditor } from "@/components/settings/BankAccountsEditor";
 import { parsePaymentAccounts, formatPaymentAccounts } from "@/lib/branding-accounts";
@@ -54,7 +55,8 @@ const brandingSchema = z.object({
   companyWebsite: z.string().max(200).optional(),
   companyTaxId: z.string().max(40).optional(),
   documentTitle: z.string().min(2).max(60),
-  quotePrefix: z.string().min(2).max(12),
+  // Length is checked by documentCodeRefusal, which lets a workspace keep the code it holds.
+  quotePrefix: z.string().max(60),
   quoteValidityDays: z.coerce.number().int().min(1).max(365),
   sequencePadLength: z.coerce.number().int().min(2).max(8),
   vatDefaultApplicable: z.enum(["true", "false"]),
@@ -293,7 +295,7 @@ export default async function BrandingPage({
       };
       const detail = parsed.error.issues
         .slice(0, 3)
-        .map((i) => `${labels[String(i.path[0])] ?? String(i.path[0])}: ${i.message}`)
+        .map((i) => `${labels[String(i.path[0])] ?? String(i.path[0])}: ${plainFieldProblem(i.message)}`)
         .join("; ");
       redirect(`/settings/branding?error=${encodeURIComponent(detail || "Invalid branding input")}`);
     }
@@ -302,6 +304,8 @@ export default async function BrandingPage({
     // colliding with another's — the number columns are globally unique while
     // the counters are per-org — so two orgs must never share it.
     const wantedCode = sanitizeText(parsed.data.quotePrefix);
+    const codeRefusal = documentCodeRefusal(wantedCode, (await getDocumentBrandingSettings(saveOrgId)).quotePrefix);
+    if (codeRefusal) redirect(`/settings/branding?error=${encodeURIComponent(codeRefusal)}`);
     if (await documentCodeTakenByAnotherOrg(saveOrgId, wantedCode)) {
       redirect(
         `/settings/branding?error=${encodeURIComponent(

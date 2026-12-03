@@ -16,6 +16,9 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyLeadStatus, notifyQuotationStatus } from "@/lib/notifications";
 import { createQuotationRecord, type CreateQuotationInput } from "@/lib/sales/quotation-service";
+import { quotationApprovalRefusal, renewedQuotation } from "@/lib/sales/quotation-expiry";
+import { loadOrgZone } from "@/lib/org-zone";
+import { recordAudit } from "@/lib/audit/record";
 
 import { flash } from "@/lib/flash";
 const createLeadSchema = z.object({
@@ -442,7 +445,7 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
   };
   const quotation = await prisma.quotation.findFirst({
     where: accessWhere,
-    select: { id: true, status: true, convertedToInvoiceId: true, leadId: true, quoteNumber: true, lead: { select: { fullName: true } } },
+    select: { id: true, status: true, validUntil: true, convertedToInvoiceId: true, leadId: true, quoteNumber: true, lead: { select: { fullName: true } } },
   });
   if (!quotation) throw new Error("Quotation not found");
 
@@ -450,17 +453,21 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
   // other (e.g. revert ACCEPTED→DRAFT to edit an approved quote, or re-accept a
   // rejected one). Enforce the allowed transitions here, not just in the UI.
   const ALLOWED_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
-    // Client approval must never be blocked by expiry or a past rejection —
-    // ACCEPTED is reachable from every live status, and VOID stays terminal.
+    // A past rejection does not block approval; expiry does (see below). An
+    // expired quotation is renewed first. VOID stays terminal.
     DRAFT: ["SENT", "ACCEPTED", "REJECTED", "EXPIRED", "VOID"],
     SENT: ["ACCEPTED", "REJECTED", "EXPIRED", "DRAFT", "VOID"],
     ACCEPTED: ["VOID"],
     REJECTED: ["ACCEPTED", "DRAFT", "SENT", "VOID"],
-    EXPIRED: ["ACCEPTED", "DRAFT", "SENT", "VOID"],
+    EXPIRED: ["DRAFT", "SENT", "VOID"],
     VOID: [],
   };
   if (quotation.status === status) return; // idempotent no-op
   if (quotation.convertedToInvoiceId) throw new Error("Quotation has already been converted to an invoice");
+  if (status === "ACCEPTED") {
+    const refusal = quotationApprovalRefusal(quotation, new Date(), await loadOrgZone(orgId));
+    if (refusal) throw new Error(refusal);
+  }
   if (!ALLOWED_TRANSITIONS[quotation.status]?.includes(status)) {
     throw new Error(`Cannot change quotation from ${quotation.status} to ${status}`);
   }
@@ -510,6 +517,44 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
       actorName: user.name ?? user.email ?? "Unknown",
     }).catch(() => {});
   }
+}
+
+/**
+ * Give a quotation a new valid-until day. An expired one reopens (as sent, or
+ * as a draft if it never went out) so it can be approved again. With `edit` it
+ * goes back to draft, where its details and prices can be changed.
+ */
+export async function renewQuotation(quotationId: string, validUntil: string, options: { edit?: boolean } = {}) {
+  const { user, orgId, org } = await requireOrgSession();
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.createQuotations(user)) throw new Error("Unauthorized");
+
+  const where = { id: quotationId, orgId, convertedToInvoiceId: null, ...(can.viewAllSales(user) ? {} : { createdById: user.id }) };
+  const quotation = await prisma.quotation.findFirst({
+    where,
+    select: { id: true, status: true, sentAt: true, validUntil: true, quoteNumber: true, leadId: true },
+  });
+  if (!quotation) throw new Error("Quotation not found");
+  const renewed = renewedQuotation(quotation, validUntil.trim(), new Date(), await loadOrgZone(orgId), { edit: options.edit === true });
+  if (!renewed) throw new Error("Choose a valid-until date of today or later.");
+
+  // Guarded on the status read above, so a decision made meanwhile is not undone.
+  const result = await prisma.quotation.updateMany({ where: { ...where, status: quotation.status }, data: renewed });
+  if (result.count === 0) throw new Error("This quotation changed while you were renewing it. Reload and try again.");
+  await recordAudit({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Quotation",
+    entityId: quotation.id,
+    action: "QUOTATION_RENEWED",
+    summary: `${quotation.quoteNumber ?? "Quotation"} ${options.edit ? "reopened to edit" : "renewed"}, valid until ${validUntil.trim()}`,
+    before: { status: quotation.status, validUntil: quotation.validUntil?.toISOString() ?? null },
+    after: { status: renewed.status, validUntil: renewed.validUntil.toISOString() },
+  });
+
+  revalidatePath(`/sales/quotations/${quotationId}`);
+  if (quotation.leadId) revalidatePath(`/sales/leads/${quotation.leadId}`);
+  revalidatePath("/sales");
 }
 
 /**

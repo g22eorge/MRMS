@@ -30,6 +30,7 @@ import {
   addQuotationItem,
   deleteQuotation,
   removeQuotationItem,
+  renewQuotation,
   updateQuotationDetails,
   updateQuotationItem,
   updateQuotationStatus,
@@ -37,6 +38,8 @@ import {
 import { clientDisplayName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
+import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
+import { loadOrgZone } from "@/lib/org-zone";
  const QUOTATION_STATUS_TONES: Record<QuotationStatus, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "info",
@@ -93,9 +96,13 @@ export default async function QuotationDetailPage({
 
   const currency = quotation.currency;
   const canSend = can.createQuotations(user) && quotation.status === "DRAFT";
-  // Reachable from any live status: an approval must never be blocked by a
-  // past expiry, rejection, or the quote still sitting in draft.
-  const canAccept = can.approveQuotations(user) && ["DRAFT", "SENT", "REJECTED", "EXPIRED"].includes(quotation.status);
+  // An expired quotation is renewed (a new valid-until date) before anyone
+  // approves it; a past rejection or a draft does not block approval.
+  const zone = await loadOrgZone(orgId);
+  const isExpired = quotationHasExpired(quotation, new Date(), zone);
+  const canAccept = can.approveQuotations(user) && !isExpired && ["DRAFT", "SENT", "REJECTED"].includes(quotation.status);
+  const canRenew = can.createQuotations(user) && isExpired && !quotation.convertedToInvoiceId && quotation.status !== "VOID";
+  const renewDefault = eatDateKey(new Date(Date.now() + 14 * 86_400_000), zone);
   const canReject = can.createQuotations(user) && quotation.status === "SENT";
   const canEditDraft = can.createQuotations(user) && quotation.status === "DRAFT" && !quotation.convertedToInvoiceId;
   // Convertible whenever the client approves, at any time (VOID is the only
@@ -110,7 +117,6 @@ export default async function QuotationDetailPage({
   const recipientAddress = quotation.client?.address ?? null;
   const taxDisplayLabel = quotation.taxLabel ?? "Tax";
   const taxDisplayRate = quotation.taxRate ?? null;
-  const isExpired = quotation.status !== "ACCEPTED" && quotation.validUntil != null && quotation.validUntil < new Date();
   const pdfHref = `/api/quotations/${quotation.id}`;
   const recipientPhone = (quotation.client?.phone ?? quotation.lead?.phone ?? "").replace(/\D/g, "");
   const emailTo = quotation.client?.email ?? quotation.lead?.email ?? "";
@@ -146,10 +152,23 @@ export default async function QuotationDetailPage({
     "use server";
     try {
       await updateQuotationStatus(id, "ACCEPTED");
-    } catch {
-      redirect(`/sales/quotations/${id}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not accept the quotation";
+      redirect(`/sales/quotations/${id}?editError=${encodeURIComponent(msg)}`);
     }
     redirect(`/sales/quotations/${id}`);
+  }
+
+  async function renewAction(formData: FormData) {
+    "use server";
+    const edit = formData.get("mode") === "edit";
+    try {
+      await renewQuotation(id, String(formData.get("validUntil") ?? ""), { edit });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not reactivate the quotation";
+      redirect(`/sales/quotations/${id}?editError=${encodeURIComponent(msg)}`);
+    }
+    redirect(flash(edit ? `/sales/quotations/${id}?edit=1` : `/sales/quotations/${id}`, edit ? "Quotation reopened as a draft. Edit it, then send it again." : "Quotation renewed"));
   }
 
   async function rejectAction() {
@@ -280,8 +299,9 @@ export default async function QuotationDetailPage({
     // (convert) into one click. updateQuotationStatus validates the transition.
     try {
       await updateQuotationStatus(id, "ACCEPTED");
-    } catch {
-      redirect(`/sales/quotations/${id}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not accept the quotation";
+      redirect(`/sales/quotations/${id}?editError=${encodeURIComponent(msg)}`);
     }
 
     const quotation = await prisma.quotation.findFirst({
@@ -441,6 +461,13 @@ export default async function QuotationDetailPage({
           {/* Contextual next step — the one action that moves this quote forward. */}
           {canSend ? (
             <form action={sendAction}><SubmitButton size="sm" pendingLabel="Sending…" className="font-bold">Send to client →</SubmitButton></form>
+          ) : canRenew ? (
+            <form action={renewAction} className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-[var(--ink-muted)]">Expired. Reactivate with a new valid-until date:</span>
+              <input name="validUntil" type="date" required min={eatDateKey(new Date(), zone)} defaultValue={renewDefault} aria-label="New valid-until date" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 text-xs text-[var(--ink)]" />
+              <SubmitButton size="sm" pendingLabel="Renewing…" className="font-bold" name="mode" value="renew">Renew as is →</SubmitButton>
+              <SubmitButton variant="ghost" size="sm" pendingLabel="Reopening…" name="mode" value="edit">Reopen to edit</SubmitButton>
+            </form>
           ) : canAccept ? (
             <div className="flex items-center gap-2">
               {canAcceptAndInvoice ? (

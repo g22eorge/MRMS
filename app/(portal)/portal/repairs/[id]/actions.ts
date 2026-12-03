@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
+import { loadOrgZone } from "@/lib/org-zone";
 
 /** Back to the repair page with a message the page shows in a banner. */
 function backWithError(jobId: string, message: string): never {
@@ -24,9 +26,13 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
   // Isolation: the quote must be SENT and belong to a job owned by this client.
   const quotation = await prisma.quotation.findFirst({
     where: { id: quotationId, orgId: org.id, status: "SENT", convertedToInvoiceId: null, job: { clientId: client.id } },
-    select: { id: true, quoteNumber: true, jobId: true, leadId: true },
+    select: { id: true, quoteNumber: true, jobId: true, leadId: true, status: true, validUntil: true },
   });
   if (!quotation) backWithError(jobId, "This quotation was not found or has already been decided.");
+  // The price was promised until a date; past it, the shop renews the quotation first.
+  if (quotationHasExpired(quotation, new Date(), await loadOrgZone(org.id))) {
+    backWithError(jobId, "This quotation has expired. Please ask the shop to send you an updated one.");
+  }
 
   // Accepting the quote is the client's approval of the work, as on the staff side.
   const now = new Date();

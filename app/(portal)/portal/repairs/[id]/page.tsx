@@ -14,6 +14,8 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ShareButton } from "@/components/shared/ShareButton";
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
+import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
+import { loadOrgZone } from "@/lib/org-zone";
 
 // Customer-facing repair steps (internal workshop sub-states are collapsed).
 const STEPS = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
@@ -49,6 +51,7 @@ export default async function PortalRepairDetail({
   const sp = await searchParams;
   const actionError = typeof sp.error === "string" ? sp.error.slice(0, 300) : null;
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const zone = await loadOrgZone(org.id);
 
   // Isolation: the repair must belong to THIS customer + shop, or it doesn't exist.
   const job = await prisma.job.findFirst({
@@ -221,7 +224,9 @@ export default async function PortalRepairDetail({
                 <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${q.status === "ACCEPTED" ? "bg-emerald-500/15 text-emerald-600" : q.status === "REJECTED" ? "bg-red-500/15 text-red-500" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>{q.status}</span>
                 <a href={`/api/portal/quotation/${job.id}`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">↓ PDF</a>
                 <ShareButton url={`/api/portal/quotation/${job.id}`} />
-                {q.status === "SENT" ? (
+                {q.status === "SENT" && quotationHasExpired(q, new Date(), zone) ? (
+                  <span className="text-[0.75rem] text-[var(--ink-muted)]">Expired. Ask the shop for an updated quotation.</span>
+                ) : q.status === "SENT" ? (
                   <form action={approveQuotationAction}>
                     <input type="hidden" name="quotationId" value={q.id} />
                     <input type="hidden" name="jobId" value={job.id} />

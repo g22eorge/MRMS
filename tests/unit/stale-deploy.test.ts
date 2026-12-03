@@ -17,10 +17,10 @@ describe("errors from a page left open across a deploy", () => {
   });
 
   test("every error screen reloads on one", () => {
-    for (const p of ["app/error.tsx", "app/(auth)/error.tsx", "app/(platform)/error.tsx", "app/(app)/sales/error.tsx", "app/(app)/pos/error.tsx"]) {
+    for (const p of ["app/error.tsx", "app/(auth)/error.tsx", "app/(platform)/error.tsx"]) {
       expect(readFileSync(p, "utf8")).toContain("useReloadIfStaleDeploy(error)");
     }
-    for (const p of ["app/(app)/error.tsx", "app/(app)/documents/error.tsx", "app/(app)/jobs/[id]/error.tsx"]) {
+    for (const p of ["app/(app)/error.tsx", "app/(app)/documents/error.tsx", "app/(app)/jobs/[id]/error.tsx", "app/(app)/sales/error.tsx", "app/(app)/pos/error.tsx"]) {
       expect(readFileSync(p, "utf8")).toContain("error={error}");
     }
   });

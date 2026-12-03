@@ -119,6 +119,9 @@ function next(state: SubscriptionState, event: SubscriptionEvent, now: Date): Su
     case "STATUS_SET":
       if (event.status === "ACTIVE") return heldActive(state, now);
       if (event.status === "CANCELLED") return { ...state, billingStatus: "CANCELLED", planCancelledAt: state.planCancelledAt ?? now };
+      if (event.status === "TRIALING" && state.plan !== "STARTER" && state.trialEndsAt === null) {
+        return { refused: "A trial of a paid plan needs an end date. Extend the trial instead." };
+      }
       return { ...state, billingStatus: event.status };
   }
 }

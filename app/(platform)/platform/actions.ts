@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { OrgPlan, OrgModule, type OrgBillingStatus } from "@prisma/client";
-import { transitionSubscription } from "@/lib/billing/subscription";
+import { transitionSubscription, type SubscriptionTransition } from "@/lib/billing/subscription";
 import { orgModulesTag } from "@/lib/module-access";
 import { hashPassword } from "better-auth/crypto";
 import { setOrgAtSenderId } from "@/lib/org-whatsapp-config";
@@ -107,6 +107,11 @@ export async function setOrgTimezoneAction(formData: FormData) {
   revalidatePlatformOrg(orgId);
 }
 
+/** A change the subscription module refused is shown on the organisation's page, with its reason. */
+function showRefusal(orgId: string, result: SubscriptionTransition) {
+  if (result.status === "REFUSED") redirect(`/platform/orgs/${orgId}?error=${encodeURIComponent(result.reason)}`);
+}
+
 export async function setPlanAction(formData: FormData) {
   const admin = await requirePlatformAdmin();
   const orgId = formData.get("orgId") as string;
@@ -114,7 +119,7 @@ export async function setPlanAction(formData: FormData) {
   if (!orgId || !["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"].includes(plan)) return;
   // The subscription module sets the status that goes with the plan and
   // records what the plan was and what it became.
-  await transitionSubscription(orgId, { type: "PLAN_SET", plan }, { actorUserId: admin.id });
+  showRefusal(orgId, await transitionSubscription(orgId, { type: "PLAN_SET", plan }, { actorUserId: admin.id }));
   revalidatePlatformHome();
 }
 
@@ -154,7 +159,7 @@ export async function extendTrialAction(formData: FormData) {
   // Free time given away is a commercial decision; the subscription module
   // records it with the number of days and the new end date. It refuses an
   // organisation in a paid period, which has no trial to extend.
-  await transitionSubscription(orgId, { type: "TRIAL_EXTENDED", days }, { actorUserId: admin.id });
+  showRefusal(orgId, await transitionSubscription(orgId, { type: "TRIAL_EXTENDED", days }, { actorUserId: admin.id }));
   revalidatePlatformHome();
 }
 
@@ -259,7 +264,7 @@ export async function setBillingStatusAction(formData: FormData) {
   // that worked unless someone wrote down that a person did it; the
   // subscription module records it, and keeps the dates agreeing with the
   // status so the nightly check does not undo it.
-  await transitionSubscription(orgId, { type: "STATUS_SET", status: status as OrgBillingStatus }, { actorUserId: admin.id });
+  showRefusal(orgId, await transitionSubscription(orgId, { type: "STATUS_SET", status: status as OrgBillingStatus }, { actorUserId: admin.id }));
   revalidatePlatformOrgAndHome(orgId);
 }
 

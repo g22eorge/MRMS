@@ -432,12 +432,15 @@ async function main() {
   // ─── Organisation ──────────────────────────────────────────────────────────
   await prisma.organization.upsert({
     where: { id: EIS_ORG_ID },
-    update: { name: "Eagle Info Tech", plan: "GROWTH", isActive: true },
+    // Active, not the schema's default of a trial: a paid plan on trial with no
+    // end date is read-only (lib/billing-access.ts).
+    update: { name: "Eagle Info Tech", plan: "GROWTH", billingStatus: "ACTIVE", isActive: true },
     create: {
       id: EIS_ORG_ID,
       name: "Eagle Info Tech",
       slug: "eagle-info-tech",
       plan: "GROWTH",
+      billingStatus: "ACTIVE",
       isActive: true,
       baseCurrency: "UGX",
     },
