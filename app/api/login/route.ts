@@ -1,9 +1,10 @@
+import { clientIpFrom } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { resolveLoginRedirect } from "@/lib/platform/login-redirect";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { accountSignInPaused, checkRateLimit, rateLimitHeaders, recordFailedSignIn } from "@/lib/rate-limit";
 
 type LoginPayload = {
   email?: string;
@@ -25,7 +26,7 @@ function toHostOnlyCookie(cookie: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIpFrom(request.headers);
 
   try {
     const body = (await request.json()) as LoginPayload;
@@ -65,8 +66,18 @@ export async function POST(request: NextRequest) {
       LIMIT 1
     `;
 
+    // The same account from many addresses: counted per account as well.
+    const paused = await accountSignInPaused("login", email);
+    if (!paused.allowed) {
+      return NextResponse.json(
+        { message: "Too many failed attempts for this account. Please wait a few minutes.", code: "RATE_LIMITED" },
+        { status: 429, headers: rateLimitHeaders(paused.retryAfterMs) },
+      );
+    }
+
     const resolved = rows[0] ?? null;
     if (!resolved) {
+      await recordFailedSignIn("login", email);
       return NextResponse.json(
         { message: "Invalid email or password", code: "INVALID_EMAIL_OR_PASSWORD" },
         { status: 401 },
@@ -110,6 +121,7 @@ export async function POST(request: NextRequest) {
     const text = await upstream.text();
 
     if (!upstream.ok) {
+      if (upstream.status === 401 || upstream.status === 403) await recordFailedSignIn("login", email);
       console.error("[login] BetterAuth rejected sign-in", {
         status: upstream.status,
         body: text,

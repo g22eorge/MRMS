@@ -1,3 +1,4 @@
+import { clientIpFrom } from "@/lib/client-ip";
 import { NextRequest } from "next/server";
 
 import { ensureDefaultAiKnowledge, formatKnowledgeContext, retrieveAiKnowledge } from "@/lib/ai-knowledge";
@@ -144,7 +145,7 @@ function fallbackAnswer(question: string, data: BusinessDataPack) {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIpFrom(request.headers);
   const rl = await checkRateLimit(`ai-business-copilot:${ip}`, { limit: 20, windowMs: 60_000 });
   if (!rl.allowed) return new Response("Rate limit exceeded. Please wait a moment.", { status: 429 });
 

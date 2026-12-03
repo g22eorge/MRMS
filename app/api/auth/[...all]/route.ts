@@ -5,7 +5,14 @@ import { toNextJsHandler } from "better-auth/next-js";
 import { auth } from "@/lib/auth";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { checkIsPlatformAdmin } from "@/lib/platform-admin";
-import { authRateLimitBypassed, checkRateLimit, rateLimitHeaders, getClientIp } from "@/lib/rate-limit";
+import {
+  accountSignInPaused,
+  authRateLimitBypassed,
+  checkRateLimit,
+  getClientIp,
+  rateLimitHeaders,
+  recordFailedSignIn,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const preferredRegion = "sfo1";
@@ -65,15 +72,24 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Platform admin is always exempt (matched later during credential check,
-  // but we check the same env var for a quick bypass without a DB query).
-  let isExempt = authRateLimitBypassed();
-  if (!isExempt && path.endsWith("/sign-in/email")) {
-    try {
-      const body = await request.clone().json();
-      isExempt = typeof body.email === "string" && checkIsPlatformAdmin(body.email);
-    } catch {
-      // ignore parse errors
+  // No account is exempt: the platform admin's sign-in is the most valuable
+  // one to guess at, so it gets the same limits as everyone else.
+  const isExempt = authRateLimitBypassed();
+  const isSignIn = path.endsWith("/sign-in/email");
+  const isResetRequest = path.endsWith("/forget-password") || path.endsWith("/request-password-reset");
+  let email = "";
+  if (isSignIn || isResetRequest) {
+    const body = await request.clone().json().catch(() => null);
+    email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  }
+
+  if (!isExempt && isSignIn && email) {
+    const paused = await accountSignInPaused("login", email);
+    if (!paused.allowed) {
+      return NextResponse.json(
+        { message: "Too many failed attempts for this account. Please wait a few minutes.", code: "RATE_LIMITED" },
+        { status: 429, headers: rateLimitHeaders(paused.retryAfterMs) },
+      );
     }
   }
 
@@ -99,6 +115,11 @@ export async function POST(request: NextRequest) {
       rl = await checkRateLimit(`ba-2fa:${ip}`, { limit: 10, windowMs: 5 * 60_000 });
     }
 
+    // Reset emails are also capped per address they are sent to.
+    if ((!rl || rl.allowed) && isResetRequest && email) {
+      rl = await checkRateLimit(`ba-passreset-acct:${email}`, { limit: 3, windowMs: 60 * 60_000 });
+    }
+
     if (rl && !rl.allowed) {
       return NextResponse.json(
         { message: "Too many requests. Please wait before trying again.", code: "RATE_LIMITED" },
@@ -107,5 +128,9 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return _POST(request);
+  const response = await _POST(request);
+  if (isSignIn && email && (response.status === 401 || response.status === 403)) {
+    await recordFailedSignIn("login", email);
+  }
+  return response;
 }

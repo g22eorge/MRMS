@@ -14,6 +14,8 @@
  * `checkRateLimit` is async; every call site must `await` it.
  */
 
+import { clientIpFrom } from "@/lib/client-ip";
+
 type Entry = { count: number; resetAt: number };
 type Result = { allowed: boolean; retryAfterMs: number };
 
@@ -138,9 +140,44 @@ export const rateLimit = {
 export function getClientIp(
   req: { headers: { get(name: string): string | null } },
 ): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
+  return clientIpFrom(req.headers);
+}
+
+// ── Per-account sign-in limit ─────────────────────────────────────────────────
+
+/**
+ * Failed sign-ins are also counted per account, whatever address they come
+ * from: an address limit alone does nothing against guesses spread over many
+ * addresses. Ten failures in fifteen minutes pause that account's sign-in for
+ * the rest of the window. No account is exempt.
+ */
+const ACCOUNT_SIGN_IN = { limit: 10, windowMs: 15 * 60 * 1000 };
+
+function accountKey(scope: string, email: string) {
+  return `${scope}-acct:${email.trim().toLowerCase()}`;
+}
+
+/** Whether this account's sign-in is paused. Reads only; counts nothing. */
+export async function accountSignInPaused(scope: string, email: string): Promise<Result> {
+  if (!email.trim() || authRateLimitBypassed()) return { allowed: true, retryAfterMs: 0 };
+  const key = accountKey(scope, email);
+  try {
+    const { prisma } = await import("@/lib/prisma");
+    const row = await prisma.rateLimit.findUnique({ where: { key }, select: { count: true, resetAt: true } });
+    const now = Date.now();
+    if (row && row.resetAt.getTime() > now && row.count >= ACCOUNT_SIGN_IN.limit) {
+      return { allowed: false, retryAfterMs: row.resetAt.getTime() - now };
+    }
+  } catch {
+    // Unreadable counter: the address limit still applies.
+  }
+  return { allowed: true, retryAfterMs: 0 };
+}
+
+/** Count one failed sign-in against the account. */
+export async function recordFailedSignIn(scope: string, email: string): Promise<void> {
+  if (!email.trim() || authRateLimitBypassed()) return;
+  await checkRateLimit(accountKey(scope, email), ACCOUNT_SIGN_IN);
 }
 
 // ── Test bypass ───────────────────────────────────────────────────────────────

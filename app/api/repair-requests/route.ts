@@ -1,3 +1,4 @@
+import { clientIpFrom } from "@/lib/client-ip";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
@@ -114,11 +115,7 @@ function validateDeviceEntry(device: DeviceEntry, index: number): string[] {
 }
 
 function getClientIp(request: NextRequest): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  return clientIpFrom(request.headers);
 }
 
 function buildSharedFields(body: Record<string, unknown>, ip: string) {
@@ -174,7 +171,7 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   const corsHeaders = getCorsHeaders(origin);
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = clientIpFrom(request.headers);
   const rl = await checkRateLimit(`repair-request:${ip}`, { limit: 5, windowMs: 60 * 60_000 });
   if (!rl.allowed) {
     return NextResponse.json(

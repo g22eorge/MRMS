@@ -1,6 +1,7 @@
 // NOTE: Next.js 16 uses "proxy.ts" as the middleware entrypoint.
 // Do not add a separate middleware.ts, or builds will fail.
 
+import { clientIpFrom } from "@/lib/client-ip";
 import { getSessionCookie } from "better-auth/cookies";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -76,9 +77,7 @@ const STATIC_ASSET =
 
 /** Extract the best available client IP from request headers. */
 function clientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
+  return clientIpFrom(req.headers);
 }
 
 export async function proxy(req: NextRequest) {
