@@ -198,7 +198,7 @@ Important files:
 
 ### Money is `Decimal` in the database and `number` in the application
 
-101 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
+102 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
 quantities `(18,3)`). Two Prisma extensions in `lib/prisma.ts` convert them to
 `number` at the boundary: a `result` extension for model reads — which changes
 the *declared type* as well as the value — and a `query` extension for

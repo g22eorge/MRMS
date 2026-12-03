@@ -11,7 +11,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import type { DeliveryMethod } from "@prisma/client";
 import { apiModuleDenied } from "@/lib/module-access";
-import { moveStock } from "@/lib/inventory/stock";
+import { voidInvoice } from "@/lib/commercial/invoice-stock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -108,44 +108,18 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
     if (!can.voidInvoices(user)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    // Don't void an invoice that has collected money — voiding leaves the
-    // payments and their ledger entries in place, so a paid VOID invoice would
-    // orphan received cash against a cancelled document. Refund/reverse the
-    // payments first (which reopens the invoice), then void. Epsilon guards float.
-    if (invoice.status !== "VOID" && (invoice.paidAmount ?? 0) > 0.005) {
+    // Locked, refused while money is collected, and the stock the invoice
+    // took put back once: lib/commercial/invoice-stock.ts.
+    const result = await prisma.$transaction((tx) => voidInvoice(tx, { orgId, invoiceId: invoice.id, userId: user.id }));
+    if (result.status === "NOT_FOUND") return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (result.status === "HAS_PAYMENTS") {
       return NextResponse.json(
         { error: "This invoice has payments recorded. Refund or delete the payments first, then void it." },
         { status: 400 },
       );
     }
-    const alreadyVoid = invoice.status === "VOID";
-    const updated = await prisma.$transaction(async (tx) => {
-      // Org-scoped write: the id above was verified in-org, but the write
-      // itself must also carry orgId so a raced/forged id can never touch
-      // another tenant's row.
-      const voided = await tx.invoice.updateMany({ where: { id: invoice.id, orgId }, data: { status: "VOID" } });
-      if (!voided.count) throw new Error("Invoice not found");
-      const inv = { id: invoice.id, invoiceNumber: invoice.invoiceNumber, status: "VOID" as const };
-      // Restore stock for product lines decremented at issue (sourceType "Part").
-      // Repair invoices (QuotationItem lines) were consumed at job completion, not
-      // here, so they aren't restored. Guarded on status so voiding is idempotent.
-      if (!alreadyVoid) {
-        const partLines = await tx.invoiceLine.findMany({
-          where: { invoiceId: invoice.id, orgId, sourceType: "Part", sourceId: { not: null } },
-          select: { sourceId: true, quantity: true, description: true, saleUomFactor: true },
-        });
-        for (const line of partLines) {
-          if (!line.sourceId) continue;
-          // Restore base stock units using the factor snapshot from issue time.
-          const qty = Math.round(line.quantity * (line.saleUomFactor ?? 1));
-          if (qty <= 0) continue;
-          const part = await tx.part.findFirst({ where: { id: line.sourceId, orgId }, select: { id: true } });
-          if (!part) continue;
-          await moveStock(tx, { orgId, partId: part.id, change: qty, reason: `Invoice ${inv.invoiceNumber} voided: ${line.description}`, userId: user.id });
-        }
-      }
-      return inv;
-    });
+    const updated = { id: invoice.id, invoiceNumber: result.invoiceNumber, status: "VOID" as const };
+    if (result.status === "ALREADY_VOID") return NextResponse.json({ updated });
     await writeSystemAuditEvent({ orgId: invoice.orgId, actorUserId: user.id, entityType: "Invoice", entityId: invoice.id, action: "INVOICE_VOIDED", summary: `${updated.invoiceNumber} voided` });
     revalidatePath("/documents/invoices");
     revalidatePath(`/documents/invoices/${invoice.id}`);

@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
-import { moveStock } from "@/lib/inventory/stock";
+import { voidInvoice } from "@/lib/commercial/invoice-stock";
 
 export async function POST(req: NextRequest) {
   const { user, org: orgSession } = await requireOrgSession();
@@ -42,32 +42,17 @@ export async function POST(req: NextRequest) {
   // document. Those must be refunded first. Report how many were skipped.
   const candidates = await db.invoice.findMany({
     where: { id: { in: ids }, orgId, status: { not: "VOID" } },
-    select: { id: true, invoiceNumber: true, paidAmount: true },
+    select: { id: true },
   });
-  const targets = candidates.filter((c) => (c.paidAmount ?? 0) <= 0.005);
-  const skippedPaid = candidates.length - targets.length;
-
-  for (const target of targets) {
-    await prisma.$transaction(async (tx) => {
-      // Org-scoped write (see single-void): the candidate was verified
-      // in-org, but the write itself must carry orgId.
-      const voided = await tx.invoice.updateMany({ where: { id: target.id, orgId }, data: { status: "VOID" } });
-      if (!voided.count) throw new Error("Invoice not found");
-      const inv = { invoiceNumber: target.invoiceNumber };
-      const partLines = await tx.invoiceLine.findMany({
-        where: { invoiceId: target.id, orgId, sourceType: "Part", sourceId: { not: null } },
-        select: { sourceId: true, quantity: true, description: true, saleUomFactor: true },
-      });
-      for (const line of partLines) {
-        if (!line.sourceId) continue;
-        // Restore base stock units using the factor snapshot from issue time.
-        const qty = Math.round(line.quantity * (line.saleUomFactor ?? 1));
-        if (qty <= 0) continue;
-        const part = await tx.part.findFirst({ where: { id: line.sourceId, orgId }, select: { id: true } });
-        if (!part) continue;
-        await moveStock(tx, { orgId, partId: part.id, change: qty, reason: `Invoice ${inv.invoiceNumber} voided: ${line.description}`, userId: user.id });
-      }
-    });
+  let voidedCount = 0;
+  let skippedPaid = 0;
+  for (const target of candidates) {
+    // The same void as the single action (lib/commercial/invoice-stock.ts):
+    // locked, refused while money is collected, stock put back once.
+    const result = await prisma.$transaction((tx) => voidInvoice(tx, { orgId, invoiceId: target.id, userId: user.id }));
+    if (result.status === "HAS_PAYMENTS") skippedPaid += 1;
+    if (result.status !== "VOIDED") continue;
+    voidedCount += 1;
     await writeSystemAuditEvent({
       orgId: orgId,
       action: "INVOICE_VOIDED",
@@ -81,5 +66,5 @@ export async function POST(req: NextRequest) {
   revalidatePath("/documents/invoices");
   // Counts, not a redirect: the bar reloads the page it is on, so the
   // "skipped" notice carried on the redirect URL was never seen.
-  return NextResponse.json({ voided: targets.length, skipped: skippedPaid });
+  return NextResponse.json({ voided: voidedCount, skipped: skippedPaid });
 }

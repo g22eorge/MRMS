@@ -28,7 +28,8 @@ import { InvoiceCreateDialog } from "../InvoiceCreateDialog";
 
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { moveStock, StockRefused } from "@/lib/inventory/stock";
+import { StockRefused } from "@/lib/inventory/stock";
+import { invoiceMovesStock, replaceInvoiceLines } from "@/lib/commercial/invoice-stock";
 const INVOICE_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   ISSUED: "sky",
@@ -778,7 +779,7 @@ export default async function InvoiceDetailPage({
             // transaction — they only change inside an edit save.
             const oldLinesForStock = await prisma.invoiceLine.findMany({
               where: { invoiceId: fdId, orgId },
-              select: { sourceId: true, quantity: true, saleUomFactor: true },
+              select: { sourceId: true, stockTakenQty: true },
             });
             const takeByPart = new Map<string, number>();
             for (const item of items) {
@@ -786,11 +787,15 @@ export default async function InvoiceDetailPage({
               const factor = editTaxParts.find((p) => p.id === item.partId)?.saleUomFactor ?? 1;
               takeByPart.set(item.partId, (takeByPart.get(item.partId) ?? 0) + item.quantity * factor);
             }
-            for (const [partId, baseQty] of takeByPart) {
+            // An invoice that never took stock (a converted quotation) takes
+            // none when edited, so there is nothing to check for it.
+            const movesStock = await invoiceMovesStock(prisma, orgId, fdId);
+            for (const [partId, baseQty] of movesStock ? takeByPart : []) {
               const available = editTaxParts.find((p) => p.id === partId)?.qtyOnHand ?? 0;
               const returning = oldLinesForStock
                 .filter((l) => l.sourceId === partId)
-                .reduce((s, l) => s + Math.abs(l.quantity) * (l.saleUomFactor ?? 1), 0);
+                // Only what the old lines actually took comes back (issue #24).
+                .reduce((s, l) => s + l.stockTakenQty, 0);
               if (available + returning < baseQty) {
                 const part = editTaxParts.find((p) => p.id === partId);
                 redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(`Not enough stock for ${part?.name ?? "item"} — only ${available + returning} on hand after returns.`)}`);
@@ -804,23 +809,6 @@ export default async function InvoiceDetailPage({
               : null;
 
             await prisma.$transaction(async (tx) => {
-              // Stock must follow the edit: return the old part lines, then
-              // take the new ones (guarded, org-scoped). Deleting lines
-              // without this drifted qtyOnHand on every quantity change.
-              const oldLines = oldLinesForStock;
-              const uomByPart = new Map<string, number>();
-              for (const line of oldLines) {
-                if (!line.sourceId) continue;
-                const factor = line.saleUomFactor ?? 1;
-                const baseQty = Math.abs(line.quantity) * factor;
-                uomByPart.set(line.sourceId, factor);
-                if (baseQty <= 0) continue;
-                // A line's product may have been removed from inventory since.
-                const stillThere = await tx.part.findFirst({ where: { id: line.sourceId, orgId }, select: { id: true } });
-                if (!stillThere) continue;
-                await moveStock(tx, { orgId, partId: line.sourceId, change: baseQty, reason: `Invoice edited (${invoice.invoiceNumber}): line removed`, userId: user.id });
-              }
-              await tx.invoiceLine.deleteMany({ where: { invoiceId: fdId, orgId: orgId } });
               await tx.invoice.update({
                 where: { id: fdId },
                 data: {
@@ -835,35 +823,29 @@ export default async function InvoiceDetailPage({
                   ...(clientId ? { clientId } : {}),
                   ...(nameField !== undefined ? { customerName: nameField } : {}),
                   totalAmount,
-                  lines: {
-                    create: items.map((item, index) => ({
-                      orgId: orgId,
-                      sourceType: item.partId ? "Part" : "Custom",
-                      sourceId: item.partId,
-                      description: item.description,
-                      quantity: item.quantity,
-                      unitPrice: item.unitPrice,
-                      discountAmount: item.discountAmount,
-                      taxAmount: lineTaxes[index] ?? 0,
-                      lineTotal: item.lineTotal,
-                    })),
-                  },
                 },
               });
-              // Take the new part lines (guarded: never below zero, org-scoped).
-              const takeByPart = new Map<string, number>();
-              for (const item of items) {
-                if (!item.partId) continue;
-                const factor = editTaxParts.find((p) => p.id === item.partId)?.saleUomFactor ?? 1;
-                takeByPart.set(item.partId, (takeByPart.get(item.partId) ?? 0) + item.quantity * factor);
-              }
-              for (const [partId, baseQty] of takeByPart) {
-                if (baseQty <= 0) continue;
-                await moveStock(tx, { orgId, partId, change: -baseQty, reason: `Invoice edited (${invoice.invoiceNumber}): line added`, userId: user.id }).catch((error) => {
-                  if (error instanceof StockRefused) redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(error.message)}`);
-                  throw error;
-                });
-              }
+              // Stock follows the edit: what the old lines took goes back,
+              // the new part lines take theirs, with their unit and cost
+              // snapshots (lib/commercial/invoice-stock.ts).
+              await replaceInvoiceLines(tx, {
+                orgId,
+                invoiceId: fdId,
+                invoiceNumber: invoice.invoiceNumber,
+                userId: user.id,
+                lines: items.map((item, index) => ({
+                  partId: item.partId,
+                  description: item.description,
+                  quantity: item.quantity,
+                  unitPrice: item.unitPrice,
+                  discountAmount: item.discountAmount,
+                  taxAmount: lineTaxes[index] ?? 0,
+                  lineTotal: item.lineTotal,
+                })),
+              }).catch((error) => {
+                if (error instanceof StockRefused) redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(error.message)}`);
+                throw error;
+              });
               await syncInvoicePaymentState(tx, { orgId: orgId, invoiceId: fdId, baseCurrency: currency, actorUserId: user.id });
             });
 

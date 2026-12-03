@@ -312,6 +312,15 @@
       "native": "@db.Decimal(18, 2)"
     },
     {
+      "model": "InvoiceLine",
+      "field": "stockTakenQty",
+      "column": "stockTakenQty",
+      "optional": false,
+      "class": "quantity",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 3)"
+    },
+    {
       "model": "Job",
       "field": "clientBill",
       "column": "finalCost",

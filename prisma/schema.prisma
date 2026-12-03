@@ -2430,6 +2430,11 @@ model InvoiceLine {
   saleUomFactor  Decimal? @db.Decimal(18, 6)
   // Product cost per base unit at issue time, snapshot for stable historical COGS.
   costAtSale     Decimal? @db.Decimal(18, 2)
+  /// Base stock units this line took from stock, zero when it took none (a
+  /// converted quotation or a repair job line names a part for costing only).
+  /// Void and edit put back exactly this. Written only by
+  /// lib/commercial/invoice-stock.ts (issue #24).
+  stockTakenQty  Decimal @db.Decimal(18, 3)    @default(0)
   createdAt      DateTime @default(now())
 
   @@index([orgId, invoiceId])

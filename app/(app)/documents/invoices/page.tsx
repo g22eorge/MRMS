@@ -50,7 +50,8 @@ import { clientDisplayName } from "@/lib/client-name";
 import { plural } from "@/lib/plural";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
-import { moveStock, StockRefused } from "@/lib/inventory/stock";
+import { StockRefused } from "@/lib/inventory/stock";
+import { writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
 
 const INVOICE_TYPES: InvoiceType[] = ["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"];
 
@@ -286,38 +287,32 @@ export default async function InvoicesPage({
           issuedAt,
           dueDate,
           notes: notes ? sanitizeText(notes) : null,
-          lines: {
-            create: items.map((item, index) => ({
-              orgId,
-              sourceType: item.partId ? "Part" : "Custom",
-              sourceId: item.partId,
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              discountAmount: item.discountAmount,
-              taxAmount: lineTaxes[index],
-              lineTotal: item.lineTotal,
-              saleUomFactor: item.partId ? (taxByPart.get(item.partId)?.saleUomFactor ?? 1) : null,
-              costAtSale: item.partId ? (taxByPart.get(item.partId)?.unitCost ?? null) : null,
-            })),
-          },
         },
       });
 
-      // Decrement stock for part-linked (product) lines — this is a direct goods
-      // sale. Repair invoices use sourceType "QuotationItem" and are consumed at
-      // job completion instead, so this never double-counts.
-      for (const item of items) {
-        if (!item.partId) continue;
-        const baseQty = item.quantity * (taxByPart.get(item.partId)?.saleUomFactor ?? 1);
-        if (baseQty <= 0) continue;
-        // The stock module refuses to go below zero; that sends the message
-        // back to the form and rolls the invoice back.
-        await moveStock(tx, { orgId, partId: item.partId, change: -baseQty, reason: `Invoice ${invoiceNumber}: ${item.description}`, userId: user.id }).catch((error) => {
-          if (error instanceof StockRefused) redirect(`/documents/invoices?error=${encodeURIComponent(error.message)}`);
-          throw error;
-        });
-      }
+      // A goods invoice: its part lines leave the shelf. The lines, their
+      // unit and cost snapshots and what each took are written together
+      // (lib/commercial/invoice-stock.ts). The stock module refuses to go
+      // below zero; that sends the message back to the form and rolls the
+      // invoice back.
+      await writeInvoiceLinesTakingStock(tx, {
+        orgId,
+        invoiceId: created.id,
+        invoiceNumber,
+        userId: user.id,
+        lines: items.map((item, index) => ({
+          partId: item.partId,
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          discountAmount: item.discountAmount,
+          taxAmount: lineTaxes[index],
+          lineTotal: item.lineTotal,
+        })),
+      }).catch((error) => {
+        if (error instanceof StockRefused) redirect(`/documents/invoices?error=${encodeURIComponent(error.message)}`);
+        throw error;
+      });
 
       return { id: created.id, invoiceNumber: created.invoiceNumber, deduped: false };
     });
