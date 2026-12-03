@@ -1,40 +1,11 @@
--- PosSession was never written by any code: the cashier dashboard read it and
--- always showed zero until 2026-12-03, when it was pointed at sale payments.
--- The owner chose to remove the table. CashierShift stays (it holds rows).
+-- Intentionally does nothing.
 --
--- Dropping a table loses its rows and dropping Sale.posSessionId loses the
--- link, so this refuses to run if either holds anything. The app could not
--- have put it there; if it fires, something outside the app did, and the rows
--- need looking at first.
-DO $$
-DECLARE n bigint;
-BEGIN
-  SELECT count(*) INTO n FROM "PosSession";
-  IF n > 0 THEN RAISE EXCEPTION 'Refusing to drop "PosSession": it holds % row(s)', n; END IF;
-  SELECT count(*) INTO n FROM "Sale" WHERE "posSessionId" IS NOT NULL;
-  IF n > 0 THEN RAISE EXCEPTION 'Refusing to drop "Sale"."posSessionId": % sale(s) carry one', n; END IF;
-END $$;
-
--- DropForeignKey
-ALTER TABLE "PosSession" DROP CONSTRAINT "PosSession_branchId_fkey";
-
--- DropForeignKey
-ALTER TABLE "PosSession" DROP CONSTRAINT "PosSession_operatorId_fkey";
-
--- DropForeignKey
-ALTER TABLE "PosSession" DROP CONSTRAINT "PosSession_orgId_fkey";
-
--- DropForeignKey
-ALTER TABLE "Sale" DROP CONSTRAINT "Sale_posSessionId_fkey";
-
--- DropIndex
-DROP INDEX "Sale_posSessionId_idx";
-
--- AlterTable
-ALTER TABLE "Sale" DROP COLUMN "posSessionId";
-
--- DropTable
-DROP TABLE "PosSession";
-
--- DropEnum
-DROP TYPE "PosSessionStatus";
+-- This migration first held the drop of the unused PosSession table. It failed
+-- on production on 2026-12-03 and, because the deploy had already replaced the
+-- app containers, took both sites down. To bring them back without guessing at
+-- the cause, the drop was taken out of this file; it is done by a later
+-- migration that is safe to run whether or not the table is still there.
+--
+-- The development and scratch databases ran the original version, so the table
+-- is already gone there.
+SELECT 1;
