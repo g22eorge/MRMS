@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { flashError } from "@/lib/flash";
+import { notifyClientOfPortalReply } from "@/lib/notifications/portal-reply";
 
 const PORTAL_REPLY_ROLES: string[] = ["ADMIN", "OPS", "FRONT_DESK"];
 
@@ -37,6 +38,12 @@ export async function staffReplyRepairMessageAction(formData: FormData): Promise
       authorName: user.name ?? "Support",
       body: body.slice(0, 4000),
     },
+  });
+
+  // Tell the customer; the reply is saved either way, so a failed notice
+  // (shown on the Messages tab) never loses it.
+  await notifyClientOfPortalReply({ orgId, jobId: job.id, body: body.slice(0, 4000) }).catch((error) => {
+    console.error("[portal-reply] could not notify the customer:", error);
   });
 
   revalidatePath(`/jobs/${jobId}`);
