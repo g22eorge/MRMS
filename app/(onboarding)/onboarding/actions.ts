@@ -5,7 +5,7 @@ import { z } from "zod";
 import { OrgModule } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/session";
+import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
 import { ALL_MODULES, recommendPlanForModules } from "@/lib/module-access";
 import { TRIAL_DAYS } from "@/lib/billing-access";
@@ -41,7 +41,10 @@ export async function createOrganization(
   _prev: CreateOrgState,
   formData: FormData,
 ): Promise<CreateOrgState> {
-  const session = await requireSession();
+  // The same door as the page: an inactive account, one still holding a
+  // temporary password, or one on the wrong deployment does not get this far.
+  const { session, user: currentUser } = await getCurrentUserRole();
+  if (currentUser.orgId) redirect("/dashboard");
 
   const modulesRaw = formData.getAll("module") as string[];
   const businessNameRaw = formData.get("businessName") as string;
@@ -59,16 +62,6 @@ export async function createOrganization(
 
   const { businessName, slug, modules } = parsed.data;
 
-  // Check if user already has an org.
-  const existingUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { orgId: true },
-  });
-
-  if (existingUser?.orgId) {
-    redirect("/dashboard");
-  }
-
   // Check slug uniqueness.
   const slugTaken = await prisma.organization.findUnique({ where: { slug } });
   if (slugTaken) {
@@ -82,7 +75,14 @@ export async function createOrganization(
   const trialEndsAt = new Date();
   trialEndsAt.setDate(trialEndsAt.getDate() + TRIAL_DAYS);
 
-  await prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
+    // Lock the user's row and look again, so two submissions at once cannot
+    // each create a business for the same person.
+    const locked = await tx.$queryRaw<Array<{ orgId: string | null }>>`
+      SELECT "orgId" FROM "User" WHERE "id" = ${session.user.id} FOR UPDATE
+    `;
+    if (locked[0]?.orgId) return false;
+
     const org = await tx.organization.create({
       data: {
         name: businessName,
@@ -138,9 +138,10 @@ export async function createOrganization(
     await tx.orgModuleGrant.createMany({
       data: modules.map((module) => ({ orgId: org.id, module })),
     });
+    return true;
   });
 
-  void sendWelcomeEmail(session.user.email, session.user.name, businessName);
+  if (created) void sendWelcomeEmail(session.user.email, session.user.name, businessName);
 
   redirect("/dashboard");
 }

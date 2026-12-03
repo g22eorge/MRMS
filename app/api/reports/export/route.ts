@@ -4,7 +4,7 @@ import { Role } from "@prisma/client";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
+import { getCurrentUserRoleOptional } from "@/lib/session";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
@@ -78,34 +78,14 @@ function allowedForType(user: { role: Role; permissions: string[] }, type: Expor
 }
 
 export async function GET(req: NextRequest) {
-  const session = await auth.api.getSession({ headers: req.headers });
-  if (!session?.user?.id) {
+  // The same read of the signed-in user as every other route: active, own
+  // password chosen, right deployment, and permissions including groups.
+  const { user } = await getCurrentUserRoleOptional();
+  if (!user?.orgId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { role: true, isActive: true, orgId: true, mustChangePassword: true },
-  });
-
-  // A password set by someone else opens nothing until it has been changed.
-  if (!user?.isActive || !user.orgId || user.mustChangePassword) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  let permissions: string[] = [];
-  try {
-    const permissionRows = await prisma.$queryRaw<Array<{ permission: string }>>`
-      SELECT "permission" FROM "UserPermission" WHERE "userId" = ${session.user.id}
-    `;
-    permissions = permissionRows
-      .map((row) => row.permission)
-      .filter((permission): permission is string => typeof permission === "string" && permission.length > 0);
-  } catch {
-    permissions = [];
-  }
-
-  const permissionUser = { role: user.role, permissions };
+  const permissionUser = { role: user.role, permissions: user.permissions };
   const orgId = user.orgId;
   const moduleDenied = await apiModuleDenied(orgId, "REPORTS");
   if (moduleDenied) return moduleDenied;

@@ -217,8 +217,14 @@ export async function adminChangeUserPasswordAction(
 export async function setOrgLocaleAction(formData: FormData) {
   const { requireOrgSession } = await import("@/lib/org-context");
   const { isLocale } = await import("@/lib/i18n");
-  const { user, orgId } = await requireOrgSession();
+  const { assertOrgCanMutate } = await import("@/lib/org-write");
+  const { user, orgId, org } = await requireOrgSession();
   if (user.role !== "ADMIN") return;
+  try {
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch {
+    return;
+  }
   const locale = String(formData.get("locale") ?? "");
   if (!isLocale(locale)) return;
   await prisma.organization.update({ where: { id: orgId }, data: { locale } });
