@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
-import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
-import { generateJobNumber } from "@/app/(app)/jobs/new/actions";
+import { convertRepairRequest } from "@/lib/repair-requests/convert";
 import { sendIntakeApprovalNotification, sendIntakeRejectionNotification } from "@/lib/notifications/whatsapp";
 import { notifyClientJobCreated } from "@/lib/notifications";
 import { checkJobLimit } from "@/lib/plan-limits";
@@ -54,80 +52,28 @@ export async function PATCH(
       return NextResponse.json({ error: limit.reason }, { status: 402 });
     }
 
-    // 1. Upsert client by phone
-    const client = await prisma.client.upsert({
-      where: { phone_orgId: { orgId, phone: req.phone } },
-      create: {
-        orgId,
-        fullName: sanitizeText(req.customerName),
-        phone: req.phone,
-        email: sanitizeOptionalText(req.email) ?? undefined,
-      },
-      update: {
-        fullName: sanitizeText(req.customerName),
-        email: sanitizeOptionalText(req.email) ?? undefined,
-      },
-    });
-
-    // 2. Create job (retry on duplicate job number)
-    let job: { id: string; jobNumber: string } | null = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const jobNumber = await generateJobNumber(orgId ?? undefined);
-      try {
-        job = await prisma.job.create({
-          data: {
-            orgId,
-            jobNumber,
-            clientId: client.id,
-            createdById: session!.user.id,
-            deviceType: req.deviceType,
-            brand: sanitizeText(req.brand),
-            model: sanitizeText(req.model ?? ""),
-            serialOrImei: sanitizeOptionalText(req.serialNumber) ?? undefined,
-            issueDescription: sanitizeText(req.problemDescription),
-          },
-          select: { id: true, jobNumber: true },
-        });
-        break;
-      } catch (err) {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-          continue;
-        }
-        throw err;
-      }
-    }
-
-    if (!job) {
+    const result = await convertRepairRequest({ orgId, requestId: id, actorUserId: session!.user.id });
+    if (result.status === "NOT_FOUND") return NextResponse.json({ error: "Request not found" }, { status: 404 });
+    if (result.status === "NO_JOB_NUMBER") {
       return NextResponse.json({ error: "Could not allocate job number. Please retry." }, { status: 500 });
     }
-
-    // 3. Audit log
-    await prisma.auditLog.create({
-      data: {
-        jobId: job.id,
-        userId: session!.user.id,
-        action: "JOB_CREATED",
-        detail: JSON.stringify({ status: "RECEIVED", sourceRequest: req.requestNumber }),
-        orgId,
-      },
-    });
-
-    // 4. Mark request as converted and store linked job ID
-    await prisma.repairRequest.updateMany({
-      where: { id, orgId },
-      data: { requestStatus: "CONVERTED_TO_JOB", linkedJobId: job.id },
-    });
+    if (result.status === "ALREADY_CONVERTED") {
+      return NextResponse.json(
+        { error: "This request has already been converted to a job.", jobId: result.jobId },
+        { status: 409 },
+      );
+    }
 
     // Send WhatsApp notification via the outbox (tracking link included — SPEC-001)
-    notifyClientJobCreated({ orgId, jobId: job.id, jobNumber: job.jobNumber, phone: req.phone, customerName: req.customerName }).catch((err) =>
+    notifyClientJobCreated({ orgId, jobId: result.jobId, jobNumber: result.jobNumber, phone: result.phone, customerName: result.customerName }).catch((err) =>
       console.error("[Intake] WhatsApp notification failed:", err)
     );
 
     return NextResponse.json({
       success: true,
       requestStatus: "CONVERTED_TO_JOB",
-      jobId: job.id,
-      jobNumber: job.jobNumber,
+      jobId: result.jobId,
+      jobNumber: result.jobNumber,
     });
   }
 
