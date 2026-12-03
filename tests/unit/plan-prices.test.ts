@@ -197,10 +197,10 @@ describe("nothing quotes a price from its own copy", () => {
    */
   const read = (f: string) => readFileSync(f, "utf8");
 
-  it("the onboarding form reads the canonical table", () => {
+  it("the onboarding form is handed the price checkout charges", () => {
     const src = read("app/(onboarding)/onboarding/OnboardingForm.tsx");
-    expect(src).toContain("price: PLAN_PRICES.STANDARD");
-    expect(src).toContain("price: PLAN_PRICES.ENTERPRISE");
+    expect(src).toContain("price: prices[recommended] ?? null");
+    expect(read("app/(onboarding)/onboarding/page.tsx")).toContain("<OnboardingForm prices={await getEffectivePlanPrices()} />");
   });
 
   it("no purchasable price appears as a literal in the onboarding form", () => {
@@ -212,13 +212,14 @@ describe("nothing quotes a price from its own copy", () => {
     }
   });
 
-  it("the public pricing page reads the canonical table", () => {
+  it("the public pricing page reads the price checkout charges", () => {
     // The sixth copy, and the worst place for one: it advertises a price to
     // someone who has not signed up yet. It held formatted strings, so the site
     // quoted the old ladder the moment the table changed.
     const src = read("app/page.tsx");
-    expect(src).toContain("price: PLAN_PRICES.STANDARD");
-    expect(src).toContain("price: PLAN_PRICES.ENTERPRISE");
+    expect(src).toContain("pricingFor(await getEffectivePlanPrices())");
+    expect(src).toContain('price: prices.STANDARD?.toLocaleString("en-US") ?? null');
+    expect(src).toContain('price: prices.ENTERPRISE?.toLocaleString("en-US") ?? null');
   });
 
   it("no purchasable figure appears as a literal on any pricing surface", () => {
