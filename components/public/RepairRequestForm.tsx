@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { slipSubmitStep, type SlipPane } from "@/lib/repairs/request-slip";
 import { eatDateKey } from "@/lib/date-eat";
 
 // Labels are what the customer reads; the values are the DeviceType enum and
@@ -50,7 +51,7 @@ const HANDOVER_OPTIONS = [
 type Step = "form" | "success";
 /** Which pane of the slip is showing. Purely presentational: every field
  *  stays in `data`, so the submitted payload is identical whatever is visible. */
-type Pane = 1 | 2 | 3;
+type Pane = SlipPane;
 
 interface FormData {
   customer_name: string;
@@ -102,6 +103,10 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Only a complete last step sends. Enter in a field on an earlier step
+    // moves on instead.
+    const step = slipSubmitStep(pane, data);
+    if (!("send" in step)) { next(); return; }
     // honeypot filled → silently pretend success (bot)
     if (data._hp) { setStep("success"); setRequestNum("REQ-" + Date.now()); return; }
 
@@ -203,40 +208,12 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
   const optionCls =
     "flex min-h-11 cursor-pointer select-none items-center justify-center rounded-[0.625rem] border px-1 text-center text-[14px] font-medium leading-tight transition";
 
-  /** Which fields each pane needs before it will let you move on. The server
-   *  validates the whole payload regardless — this only avoids a pointless
-   *  round trip and a scroll back up the slip. */
-  function missingOn(p: Pane): string[] {
-    const gaps: string[] = [];
-    if (p === 1) {
-      if (!data.device_type) gaps.push("Choose what kind of device it is.");
-      if (!data.brand.trim()) gaps.push("Tell us the make — Samsung, Apple, HP…");
-      if (!data.problem_description.trim()) gaps.push("Describe what it's doing.");
-    }
-    if (p === 2) {
-      if (!data.customer_name.trim()) gaps.push("We need a name to put on the job.");
-      if (!data.phone.trim()) gaps.push("We need a phone number to send the quote to.");
-    }
-    if (p === 3) {
-      if (!data.handover_method) gaps.push("Choose how the device gets to us.");
-      if (data.handover_method === "SELF_DROPOFF" && !data.preferred_dropoff_date)
-        gaps.push("Pick the day you'll bring it in.");
-      if (data.handover_method === "REQUEST_PICKUP" && !data.pickup_address.trim())
-        gaps.push("Where should we collect it?");
-      if (data.handover_method === "REQUEST_PICKUP" && !data.preferred_pickup_date)
-        gaps.push("Pick the day we should collect it.");
-      if (data.handover_method === "SEND_WITH_DELIVERY_PERSON"
-        && (!data.delivery_person_name.trim() || !data.delivery_person_phone.trim()))
-        gaps.push("Give us the courier's name and number.");
-    }
-    return gaps;
-  }
-
+  // What each pane needs and what its button does: lib/repairs/request-slip.ts.
   function next() {
-    const gaps = missingOn(pane);
-    if (gaps.length) { setErrors(gaps); return; }
+    const step = slipSubmitStep(pane, data);
+    if ("gaps" in step) { setErrors(step.gaps); return; }
     setErrors([]);
-    setPane((p) => (p === 1 ? 2 : 3));
+    if ("advanceTo" in step) setPane(step.advanceTo);
   }
 
   function back() {
@@ -481,14 +458,14 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         )}
         {pane < 3 ? (
           <button
-            type="button" onClick={next}
+            key="continue" type="button" onClick={next}
             className="flex-1 rounded-[0.625rem] bg-[#221E17] px-4 py-3.5 font-cond text-[19px] font-bold uppercase tracking-[0.05em] text-[#EDE6D6] transition-colors hover:bg-[#0B0A08]"
           >
             Continue
           </button>
         ) : (
           <button
-            type="submit" disabled={busy}
+            key="send" type="submit" disabled={busy}
             className="flex flex-1 items-center justify-center gap-2 rounded-[0.625rem] bg-[#221E17] px-4 py-3.5 font-cond text-[19px] font-bold uppercase tracking-[0.05em] text-[#EDE6D6] transition-colors hover:bg-[#0B0A08] disabled:opacity-60"
           >
             {busy ? (

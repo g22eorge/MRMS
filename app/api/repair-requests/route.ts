@@ -1,4 +1,5 @@
 import { clientIpFrom } from "@/lib/client-ip";
+import { isPlausiblePhone } from "@/lib/phone";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
@@ -80,6 +81,7 @@ function validateCustomerAndHandover(body: Record<string, unknown>): string[] {
 
   if (!body.customer_name?.toString().trim()) errors.push("Customer name is required");
   if (!phone?.toString().trim()) errors.push("Phone is required");
+  else if (!isPlausiblePhone(phone.toString())) errors.push("That phone number looks too short. Enter the full number.");
 
   const hm = handoverMethod?.toString().toLowerCase();
   if (hm === "self_dropoff") {
@@ -89,6 +91,7 @@ function validateCustomerAndHandover(body: Record<string, unknown>): string[] {
   if (hm === "send_with_delivery_person") {
     if (!body.delivery_person_name?.toString().trim()) errors.push("Delivery person name is required");
     if (!body.delivery_person_phone?.toString().trim()) errors.push("Delivery person phone is required");
+    else if (!isPlausiblePhone(body.delivery_person_phone.toString())) errors.push("The courier's number looks too short. Enter the full number.");
   }
   if (hm === "request_pickup") {
     if (!body.pickup_address?.toString().trim()) errors.push("Pickup address is required");

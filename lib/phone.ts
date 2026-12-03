@@ -86,3 +86,9 @@ export function phoneLookupVariants(input: string): string[] {
 
   return [...variants];
 }
+
+/** Whether a number has enough digits to be dialled: 9 to 15, whatever the spacing or prefix. */
+export function isPlausiblePhone(input: string | null | undefined): boolean {
+  const digits = digitsOnly(input ?? "");
+  return digits.length >= 9 && digits.length <= 15;
+}
