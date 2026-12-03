@@ -11,6 +11,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import type { DeliveryMethod } from "@prisma/client";
 import { apiModuleDenied } from "@/lib/module-access";
+import { moveStock } from "@/lib/inventory/stock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -140,10 +141,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
           if (qty <= 0) continue;
           const part = await tx.part.findFirst({ where: { id: line.sourceId, orgId }, select: { id: true } });
           if (!part) continue;
-          await tx.part.updateMany({ where: { id: part.id, orgId }, data: { qtyOnHand: { increment: qty } } });
-          await tx.partStockTransaction.create({
-            data: { partId: part.id, orgId, type: "IN", quantity: qty, reason: `Invoice ${inv.invoiceNumber} voided: ${line.description}`.slice(0, 500), createdById: user.id },
-          });
+          await moveStock(tx, { orgId, partId: part.id, change: qty, reason: `Invoice ${inv.invoiceNumber} voided: ${line.description}`, userId: user.id });
         }
       }
       return inv;

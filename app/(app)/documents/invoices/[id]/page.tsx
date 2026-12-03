@@ -28,6 +28,7 @@ import { InvoiceCreateDialog } from "../InvoiceCreateDialog";
 
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { moveStock, StockRefused } from "@/lib/inventory/stock";
 const INVOICE_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   ISSUED: "sky",
@@ -813,20 +814,11 @@ export default async function InvoiceDetailPage({
                 const factor = line.saleUomFactor ?? 1;
                 const baseQty = Math.abs(line.quantity) * factor;
                 uomByPart.set(line.sourceId, factor);
-                await tx.part.updateMany({
-                  where: { id: line.sourceId, orgId },
-                  data: { qtyOnHand: { increment: baseQty } },
-                });
-                await tx.partStockTransaction.create({
-                  data: {
-                    partId: line.sourceId,
-                    orgId,
-                    type: "IN",
-                    quantity: baseQty,
-                    reason: `Invoice edited (${invoice.invoiceNumber}): line removed`,
-                    createdById: user.id,
-                  },
-                });
+                if (baseQty <= 0) continue;
+                // A line's product may have been removed from inventory since.
+                const stillThere = await tx.part.findFirst({ where: { id: line.sourceId, orgId }, select: { id: true } });
+                if (!stillThere) continue;
+                await moveStock(tx, { orgId, partId: line.sourceId, change: baseQty, reason: `Invoice edited (${invoice.invoiceNumber}): line removed`, userId: user.id });
               }
               await tx.invoiceLine.deleteMany({ where: { invoiceId: fdId, orgId: orgId } });
               await tx.invoice.update({
@@ -866,22 +858,10 @@ export default async function InvoiceDetailPage({
                 takeByPart.set(item.partId, (takeByPart.get(item.partId) ?? 0) + item.quantity * factor);
               }
               for (const [partId, baseQty] of takeByPart) {
-                const moved = await tx.part.updateMany({
-                  where: { id: partId, orgId, qtyOnHand: { gte: baseQty } },
-                  data: { qtyOnHand: { decrement: baseQty } },
-                });
-                if (!moved.count) {
-                  redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent("Stock moved while saving — review quantities and try again.")}`);
-                }
-                await tx.partStockTransaction.create({
-                  data: {
-                    partId,
-                    orgId,
-                    type: "OUT",
-                    quantity: baseQty,
-                    reason: `Invoice edited (${invoice.invoiceNumber}): line added`,
-                    createdById: user.id,
-                  },
+                if (baseQty <= 0) continue;
+                await moveStock(tx, { orgId, partId, change: -baseQty, reason: `Invoice edited (${invoice.invoiceNumber}): line added`, userId: user.id }).catch((error) => {
+                  if (error instanceof StockRefused) redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(error.message)}`);
+                  throw error;
                 });
               }
               await syncInvoicePaymentState(tx, { orgId: orgId, invoiceId: fdId, baseCurrency: currency, actorUserId: user.id });

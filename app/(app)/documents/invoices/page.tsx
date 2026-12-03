@@ -50,6 +50,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { plural } from "@/lib/plural";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { moveStock, StockRefused } from "@/lib/inventory/stock";
 
 const INVOICE_TYPES: InvoiceType[] = ["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"];
 
@@ -309,16 +310,12 @@ export default async function InvoicesPage({
       for (const item of items) {
         if (!item.partId) continue;
         const baseQty = item.quantity * (taxByPart.get(item.partId)?.saleUomFactor ?? 1);
-        await tx.part.updateMany({ where: { id: item.partId, orgId }, data: { qtyOnHand: { decrement: baseQty } } });
-        await tx.partStockTransaction.create({
-          data: {
-            partId: item.partId,
-            orgId,
-            type: "OUT",
-            quantity: baseQty,
-            reason: `Invoice ${invoiceNumber}: ${item.description}`.slice(0, 500),
-            createdById: user.id,
-          },
+        if (baseQty <= 0) continue;
+        // The stock module refuses to go below zero; that sends the message
+        // back to the form and rolls the invoice back.
+        await moveStock(tx, { orgId, partId: item.partId, change: -baseQty, reason: `Invoice ${invoiceNumber}: ${item.description}`, userId: user.id }).catch((error) => {
+          if (error instanceof StockRefused) redirect(`/documents/invoices?error=${encodeURIComponent(error.message)}`);
+          throw error;
         });
       }
 

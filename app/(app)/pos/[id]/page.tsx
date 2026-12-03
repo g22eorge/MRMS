@@ -37,6 +37,7 @@ import { saleCustomerName } from "@/lib/client-name";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 
 import { flash } from "@/lib/flash";
+import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
@@ -46,6 +47,14 @@ const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD
  */
 function posReject(saleId: string, message: string): never {
   redirect(`/pos/${saleId}?error=${encodeURIComponent(message)}`);
+}
+
+/** Move stock for a sale; a refusal (not enough stock) goes back to the till as a message. */
+async function moveSaleStock(tx: TxClient, saleId: string, move: StockMove): Promise<void> {
+  await moveStock(tx, { ...move, saleId }).catch((error) => {
+    if (error instanceof StockRefused) posReject(saleId, error.message);
+    throw error;
+  });
 }
 
 async function recalcSaleTotals(
@@ -334,46 +343,15 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     }
 
     await prisma.$transaction(async (tx) => {
-      // One read for every part on the sale rather than one per line. The
-      // quantities are then summed per part before a single update, which is
-      // not merely tidier: the same product can appear on two lines, and the
-      // per-line version only stayed correct because it re-read qtyOnHand each
-      // time and saw its own previous write. Batching the read without summing
-      // would have restored one line's stock and silently dropped the other.
-      const partIds = [...new Set(sale.items.map((i) => i.partId).filter((id): id is string => Boolean(id)))];
-      const parts = partIds.length
-        ? await tx.part.findMany({ where: { id: { in: partIds }, orgId }, select: { id: true, qtyOnHand: true } })
-        : [];
-      const partById = new Map(parts.map((p) => [p.id, p]));
-
-      const restoreByPart = new Map<string, number>();
+      // One stock movement per line: the ledger reason names the line's own
+      // description, and that is the record of what was reversed.
       for (const item of sale.items) {
-        if (!item.partId || !partById.has(item.partId)) continue;
+        if (!item.partId) continue;
         const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-        restoreByPart.set(item.partId, (restoreByPart.get(item.partId) ?? 0) + baseQty);
-        // One ledger row per line, not per part: the reason names the line's
-        // own description, and that is the record of what was reversed.
-        await tx.partStockTransaction.create({
-          data: {
-            partId: item.partId,
-            orgId,
-            saleId: sale.id,
-            type: "IN",
-            quantity: baseQty,
-            reason: `POS sale deleted (${item.description})`,
-            createdById: user.id,
-          },
-        });
-      }
-
-      for (const [partId, restored] of restoreByPart) {
-        // Atomic increment, org-scoped: the read-modify-write above lost
-        // concurrent updates (two deletes/returns interleaved) and the bare
-        // id write crossed tenants.
-        await tx.part.updateMany({
-          where: { id: partId, orgId },
-          data: { qtyOnHand: { increment: restored } },
-        });
+        if (baseQty <= 0) continue;
+        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true } });
+        if (!part) continue;
+        await moveStock(tx, { orgId, partId: part.id, change: baseQty, saleId: sale.id, reason: `POS sale deleted (${item.description})`, userId: user.id });
       }
       await tx.sale.deleteMany({ where: { id: sale.id, orgId } });
     });
@@ -421,34 +399,12 @@ export default async function SalePage({ params, searchParams }: { params: Promi
 
       const delta = quantity - item.quantity;
       if (item.partId && delta !== 0) {
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true, qtyOnHand: true } });
+        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true } });
         if (!part) return;
-        // Guarded atomic move: only applies when enough stock is really
-        // there, so concurrent edits cannot oversell.
+        // More on the line takes stock out, fewer puts it back; the stock
+        // module refuses to oversell, concurrent edits included.
         const baseDelta = delta * (item.saleUomFactor ?? 1);
-        if (baseDelta > 0) {
-          const moved = await tx.part.updateMany({
-            where: { id: part.id, orgId, qtyOnHand: { gte: baseDelta } },
-            data: { qtyOnHand: { decrement: baseDelta } },
-          });
-          if (!moved.count) posReject(saleId, "Not enough stock for that quantity.");
-        } else {
-          await tx.part.updateMany({
-            where: { id: part.id, orgId },
-            data: { qtyOnHand: { increment: -baseDelta } },
-          });
-        }
-        await tx.partStockTransaction.create({
-          data: {
-            partId: part.id,
-            orgId,
-            saleId,
-            type: delta > 0 ? "OUT" : "IN",
-            quantity: Math.abs(baseDelta),
-            reason: `POS sale item updated (${description})`,
-            createdById: user.id,
-          },
-        });
+        await moveSaleStock(tx, saleId, { orgId, partId: part.id, change: -baseDelta, reason: `POS sale item updated (${description})`, userId: user.id });
       }
 
       await tx.saleItem.update({ where: { id: item.id }, data: { description, quantity, unitPrice, lineTotal: quantity * unitPrice } });
@@ -477,21 +433,10 @@ export default async function SalePage({ params, searchParams }: { params: Promi
       if (!item) return;
 
       if (item.partId) {
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true, qtyOnHand: true } });
-        if (part) {
-          const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-          await tx.part.updateMany({ where: { id: part.id, orgId }, data: { qtyOnHand: { increment: baseQty } } });
-          await tx.partStockTransaction.create({
-            data: {
-              partId: part.id,
-              orgId,
-              saleId,
-              type: "IN",
-              quantity: baseQty,
-              reason: `POS sale item deleted (${item.description})`,
-              createdById: user.id,
-            },
-          });
+        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true } });
+        const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
+        if (part && baseQty > 0) {
+          await moveSaleStock(tx, saleId, { orgId, partId: part.id, change: baseQty, reason: `POS sale item deleted (${item.description})`, userId: user.id });
         }
       }
 
@@ -547,12 +492,8 @@ export default async function SalePage({ params, searchParams }: { params: Promi
         saleFactor = part.saleUomFactor && part.saleUomFactor > 0 ? part.saleUomFactor : 1;
         costAtSale = part.unitCost ?? null;
         const baseQty = Math.abs(qty) * saleFactor;
-        // Atomic guarded decrement: concurrent tills cannot both pass and oversell.
-        const moved = await tx.part.updateMany({
-          where: { id: part.id, orgId, qtyOnHand: { gte: baseQty } },
-          data: { qtyOnHand: { decrement: baseQty } },
-        });
-        if (!moved.count) posReject(saleId, `Not enough stock — only ${part.qtyOnHand} of ${part.name} on hand.`);
+        // The stock module refuses to oversell, concurrent tills included.
+        await moveSaleStock(tx, saleId, { orgId, partId: part.id, change: -baseQty, reason: `POS sale item (${part.name})`, userId: user.id });
 
         resolvedPartId = part.id;
         resolvedDescription = part.name;
@@ -568,16 +509,6 @@ export default async function SalePage({ params, searchParams }: { params: Promi
           posReject(saleId, `${part.name} cannot be sold below its cost.`);
         }
 
-        await tx.partStockTransaction.create({
-          data: {
-            partId: part.id,
-            orgId,
-            saleId,
-            type: "OUT",
-            quantity: baseQty,
-            reason: `POS sale item (${resolvedDescription})`,
-          },
-        });
       }
 
       await tx.saleItem.create({
@@ -858,44 +789,19 @@ export default async function SalePage({ params, searchParams }: { params: Promi
     await prisma.$transaction(async (tx) => {
       const items = await tx.creditNoteItem.findMany({ where: { creditNoteId }, select: { partId: true, quantity: true, description: true, saleUomFactor: true } });
 
-      // Same shape as the sale-deletion reversal above, and the same reason for
-      // summing rather than only batching: a credit note can return the same
-      // product on two lines, and reading each part once means one update must
-      // carry both quantities.
-      const returnedIds = [...new Set(items.map((i) => i.partId).filter((id): id is string => Boolean(id)))];
-      const returnedParts = returnedIds.length
-        ? await tx.part.findMany({
-            where: { id: { in: returnedIds }, orgId, isActive: true },
-            select: { id: true, qtyOnHand: true, sku: true, name: true },
-          })
-        : [];
-      const returnedById = new Map(returnedParts.map((p) => [p.id, p]));
-
-      const returnByPart = new Map<string, number>();
+      // One stock movement per returned line, so the reason keeps naming the
+      // line. Inactive products are not restocked.
       for (const it of items) {
         if (!it.partId) continue;
-        const part = returnedById.get(it.partId);
-        if (!part) continue;
+        const part = await tx.part.findFirst({ where: { id: it.partId, orgId, isActive: true }, select: { id: true, name: true } });
         const baseQty = Math.abs(it.quantity) * (it.saleUomFactor ?? 1);
-        returnByPart.set(part.id, (returnByPart.get(part.id) ?? 0) + baseQty);
-        // One ledger row per returned line, so the reason keeps naming the line.
-        await tx.partStockTransaction.create({
-          data: {
-            partId: part.id,
-            orgId,
-            saleId,
-            type: "IN",
-            quantity: baseQty,
-            reason: `Return (${creditNote.creditNoteNumber}) ${it.description || part.name}`,
-            createdById: session.user.id,
-          },
-        });
-      }
-
-      for (const [partId, returned] of returnByPart) {
-        await tx.part.updateMany({
-          where: { id: partId, orgId },
-          data: { qtyOnHand: { increment: returned } },
+        if (!part || baseQty <= 0) continue;
+        await moveSaleStock(tx, saleId, {
+          orgId,
+          partId: part.id,
+          change: baseQty,
+          reason: `Return (${creditNote.creditNoteNumber}) ${it.description || part.name}`,
+          userId: session.user.id,
         });
       }
 

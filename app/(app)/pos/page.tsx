@@ -33,6 +33,7 @@ import { saleCustomerName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { moveStock } from "@/lib/inventory/stock";
 function saleStatusTone(status: string): BadgeTone {
   if (status === "PAID") return "success";
   if (status === "VOID") return "danger";
@@ -198,18 +199,9 @@ export default async function PosPage({
         const part = await tx.part.findFirst({ where: { id: item.partId, orgId: _orgId3 }, select: { id: true, qtyOnHand: true } });
         if (!part) continue;
         const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-        await tx.part.updateMany({ where: { id: part.id, orgId: _orgId3 }, data: { qtyOnHand: { increment: baseQty } } });
-        await tx.partStockTransaction.create({
-          data: {
-            partId: part.id,
-            orgId: _orgId3,
-            saleId: sale.id,
-            type: "IN",
-            quantity: baseQty,
-            reason: `POS sale deleted (${item.description})`,
-            createdById: _u3.id,
-          },
-        });
+        if (baseQty <= 0) continue;
+        // No saleId: the sale row is deleted just below.
+        await moveStock(tx, { orgId: _orgId3, partId: part.id, change: baseQty, reason: `POS sale deleted (${item.description})`, userId: _u3.id });
       }
       await tx.sale.deleteMany({ where: { id: sale.id, orgId: _orgId3 } });
     });

@@ -35,6 +35,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { clientDisplayName } from "@/lib/client-name";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { moveStock } from "@/lib/inventory/stock";
 export const dynamic = "force-dynamic";
 
 export default async function CreditNotesPage({
@@ -93,19 +94,16 @@ export default async function CreditNotesPage({
         const part = partById.get(it.partId);
         if (!part) continue;
         const baseQty = Math.abs(it.quantity) * (it.saleUomFactor ?? 1);
-        await tx.part.update({ where: { id: part.id }, data: { qtyOnHand: { increment: baseQty } } });
-        await tx.partStockTransaction.create({
-          data: {
-            partId: part.id,
-            orgId,
-            // Only a sale-sourced return can point the stock movement at a sale;
-            // an invoice-sourced one records the reason instead.
-            ...(cn.saleId ? { saleId: cn.saleId } : {}),
-            type: "IN",
-            quantity: baseQty,
-            reason: `Return (${cn.creditNoteNumber}) ${it.description || part.name}`,
-            createdById: user.id,
-          },
+        if (baseQty <= 0) continue;
+        await moveStock(tx, {
+          orgId,
+          partId: part.id,
+          change: baseQty,
+          // Only a sale-sourced return can point the stock movement at a sale;
+          // an invoice-sourced one records the reason instead.
+          saleId: cn.saleId ?? null,
+          reason: `Return (${cn.creditNoteNumber}) ${it.description || part.name}`,
+          userId: user.id,
         });
       }
       await tx.creditNote.update({
@@ -569,9 +567,14 @@ export default async function CreditNotesPage({
         const part = restockPartById.get(it.partId);
         if (!part) continue;
         const baseQty = Math.abs(it.quantity) * (it.saleUomFactor ?? 1);
-        await tx.part.update({ where: { id: part.id }, data: { qtyOnHand: { increment: baseQty } } });
-        await tx.partStockTransaction.create({
-          data: { partId: part.id, orgId, ...(parent.kind === "sale" ? { saleId: parent.id } : {}), type: "IN", quantity: baseQty, reason: `Return (${creditNoteNumber}) ${it.description || part.name}`, createdById: user.id },
+        if (baseQty <= 0) continue;
+        await moveStock(tx, {
+          orgId,
+          partId: part.id,
+          change: baseQty,
+          saleId: parent.kind === "sale" ? parent.id : null,
+          reason: `Return (${creditNoteNumber}) ${it.description || part.name}`,
+          userId: user.id,
         });
       }
 

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
+import { moveStock } from "@/lib/inventory/stock";
 
 export async function POST(req: NextRequest) {
   const { user, org: orgSession } = await requireOrgSession();
@@ -64,10 +65,7 @@ export async function POST(req: NextRequest) {
         if (qty <= 0) continue;
         const part = await tx.part.findFirst({ where: { id: line.sourceId, orgId }, select: { id: true } });
         if (!part) continue;
-        await tx.part.updateMany({ where: { id: part.id, orgId }, data: { qtyOnHand: { increment: qty } } });
-        await tx.partStockTransaction.create({
-          data: { partId: part.id, orgId, type: "IN", quantity: qty, reason: `Invoice ${inv.invoiceNumber} voided: ${line.description}`.slice(0, 500), createdById: user.id },
-        });
+        await moveStock(tx, { orgId, partId: part.id, change: qty, reason: `Invoice ${inv.invoiceNumber} voided: ${line.description}`, userId: user.id });
       }
     });
     await writeSystemAuditEvent({
