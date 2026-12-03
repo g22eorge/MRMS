@@ -16,6 +16,7 @@ import {
 } from "@/lib/currency";
 import { JobStatus } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
+import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -61,7 +62,7 @@ export const dynamic = "force-dynamic";
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; status?: string; q?: string; aging?: string; create?: string; collect?: string; pay?: string; error?: string; reminded?: string; remindedBulk?: string; reminderSkipped?: string; reminderFailed?: string; reminderError?: string; voidSkipped?: string; page?: string; size?: string; paid?: string; }>;
+  searchParams: Promise<{ type?: string; status?: string; q?: string; aging?: string; create?: string; collect?: string; pay?: string; error?: string; reminded?: string; remindedBulk?: string; reminderSkipped?: string; reminderFailed?: string; reminderError?: string; voidSkipped?: string; page?: string; size?: string; revenue?: string; paid?: string; }>;
 }) {
   const { user } = await getCurrentUserRole();
   if (!user.orgId) redirect("/dashboard");
@@ -93,9 +94,11 @@ export default async function InvoicesPage({
   const statusFilter = params.status ?? "all";
   const agingFilter = params.aging ?? "all";
   const q = (params.q ?? "").trim();
-  // "paid=2026-09": the invoices money was received on in that month, which is
-  // where a bar on the dashboard's revenue chart leads.
-  const paidMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(params.paid ?? "");
+  // "revenue=2026-09": the invoices behind that month's bar on the dashboard's
+  // revenue chart. The bar counts a repair in the month its job was completed
+  // and any other invoice in the month money was received on it, so the list
+  // is built by the same two rules. ("paid" is the parameter's first name.)
+  const paidMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(params.revenue ?? params.paid ?? "");
   const paidMonth = paidMatch
     ? { year: Number(paidMatch[1]), month: Number(paidMatch[2]), ...monthRange(Number(paidMatch[1]), Number(paidMatch[2]), orgRow?.timezone ?? undefined) }
     : null;
@@ -362,7 +365,13 @@ export default async function InvoicesPage({
   if (statusFilter === "OVERDUE") where.status = "ISSUED" as InvoiceStatus;
   else if (statusFilter !== "all") where.status = statusFilter as InvoiceStatus;
   if (paidMonth) {
-    where.payments = { some: { kind: "PAYMENT", receivedAt: { gte: paidMonth.start, lte: paidMonth.end } } };
+    const inMonth = { gte: paidMonth.start, lte: paidMonth.end };
+    where.AND = [{
+      OR: [
+        { job: { status: "COMPLETED", completedAt: inMonth } },
+        { invoiceType: { not: "REPAIR" }, payments: { some: { ...INCOMING_PAYMENT, receivedAt: inMonth } } },
+      ],
+    }];
   }
   // Search in the DB, not in-memory over the top-150, so older invoices are findable.
   if (q) {
@@ -603,9 +612,9 @@ export default async function InvoicesPage({
       {paidMonth && (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[0.8125rem]">
           <p className="font-semibold text-[var(--ink)]">
-            Invoices with money received in {new Date(Date.UTC(paidMonth.year, paidMonth.month - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
+            Invoices behind the revenue for {new Date(Date.UTC(paidMonth.year, paidMonth.month - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
           </p>
-          <p className="text-[var(--ink-muted)]">Shop sales paid at the till are not invoices and are listed under Sales.</p>
+          <p className="text-[var(--ink-muted)]">Repairs completed that month, and other invoices paid that month. Shop sales paid at the till are not invoices and are listed under Sales.</p>
           <Link href="/documents/invoices" className="ml-auto font-semibold text-[var(--accent)] underline underline-offset-2">Show all invoices</Link>
         </div>
       )}
@@ -693,7 +702,7 @@ export default async function InvoicesPage({
           type: typeFilter !== "all" ? typeFilter : "",
           aging: agingFilter !== "all" ? agingFilter : "",
           size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
-          paid: paidMonth ? `${paidMonth.year}-${String(paidMonth.month).padStart(2, "0")}` : "",
+          revenue: paidMonth ? `${paidMonth.year}-${String(paidMonth.month).padStart(2, "0")}` : "",
         };
         const href = (status: string, query: string) => {
           const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));

@@ -376,10 +376,10 @@ export async function AdminDashboard({
                   return (
                     <Link
                       key={m.key}
-                      href={`/documents/invoices?paid=${m.key.slice(0, 7)}`}
-                      aria-label={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices paid that month`}
+                      href={`/documents/invoices?revenue=${m.key.slice(0, 7)}`}
+                      aria-label={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices behind this month`}
                       className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--dc-accent)]"
-                      title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices paid that month`}
+                      title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices behind this month`}
                     >
                       <span className={`text-[0.5625rem] tabular-nums ${current ? "font-semibold text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
                         {m.revenue > 0 ? formatMoneyCompact(m.revenue, currency).replace(`${currency} `, "") : ""}
