@@ -224,12 +224,13 @@ export async function reverseJournalEntry(
 
   const date = params.date ?? new Date();
   const entryNumber = await nextEntryNumber(tx, params.orgId, date);
-  return tx.journalEntry.create({
+  const description = params.description ?? `Reversal of ${params.originalReference}`;
+  const reversal = await tx.journalEntry.create({
     data: {
       orgId: params.orgId,
       entryNumber,
       date,
-      description: params.description ?? `Reversal of ${params.originalReference}`,
+      description,
       reference: reversalRef,
       status: "POSTED",
       postedAt: new Date(),
@@ -239,6 +240,106 @@ export async function reverseJournalEntry(
     },
     select: { id: true },
   });
+  // The stored bank or till balance moved when the original posted; it moves
+  // back with the reversal (issue #25).
+  await unwindCashAccountMovement(tx, { orgId: params.orgId, originalReference: params.originalReference, reversalReference: reversalRef, date, description });
+  return reversal;
+}
+
+/** The ledger reference family of one money event: the entry itself and its amendments. */
+function postingFamily(orgId: string, reference: string) {
+  return {
+    orgId,
+    status: "POSTED" as const,
+    OR: [
+      { reference },
+      { reference: { startsWith: `${reference}:amend:` } },
+      // Delta entries written by the receipts page before amendments existed.
+      { reference: { startsWith: `${reference}:adj:` } },
+    ],
+    NOT: { reference: { endsWith: ":reversal" } },
+  };
+}
+
+/**
+ * Reverse everything a money event has posted: its entry, every amendment of
+ * it, and the bank or till balance each one moved. Used when the payment,
+ * refund or expense itself is deleted. Idempotent: an entry already reversed
+ * is skipped. Returns how many entries were reversed.
+ */
+export async function reversePosting(
+  tx: Tx,
+  params: { orgId: string; userId: string; reference: string; description?: string; date?: Date },
+): Promise<number> {
+  const family = await tx.journalEntry.findMany({
+    where: postingFamily(params.orgId, params.reference),
+    select: { reference: true, date: true },
+    orderBy: { createdAt: "asc" },
+  });
+  let reversed = 0;
+  for (const entry of family) {
+    if (!entry.reference) continue;
+    const done = await reverseJournalEntry(tx, {
+      orgId: params.orgId,
+      userId: params.userId,
+      originalReference: entry.reference,
+      description: params.description,
+      date: params.date,
+    });
+    if (done) reversed += 1;
+  }
+  return reversed;
+}
+
+/**
+ * A recorded payment or refund changed amount or channel: take out what it
+ * posted and post it afresh, in base currency, on the channel's own account,
+ * with the bank or till balance following both steps. The entries keep the
+ * original date, so the correction lands in the period the money moved.
+ *
+ * Does nothing (returns false) when the event never posted, e.g. a books-only
+ * adjustment.
+ */
+export async function amendPosting(
+  tx: Tx,
+  params: {
+    orgId: string;
+    userId: string;
+    /** The event's own reference, e.g. `pay:<paymentId>`. */
+    reference: string;
+    /** Money in (a customer payment) or money out (a refund). */
+    kind: "RECEIPT" | "REFUND";
+    /** The corrected amount, in base currency. */
+    amount: number;
+    method?: string | null;
+    description?: string;
+  },
+): Promise<boolean> {
+  const { orgId, userId, reference } = params;
+  const everPosted = await tx.journalEntry.findFirst({
+    where: { orgId, OR: [{ reference }, { reference: { startsWith: `${reference}:amend:` } }] },
+    select: { date: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!everPosted) return false;
+  const date = everPosted.date;
+
+  await reversePosting(tx, { orgId, userId, reference, date, description: `Reversal: ${params.description ?? "amount corrected"}` });
+  const amendments = await tx.journalEntry.count({
+    where: { orgId, reference: { startsWith: `${reference}:amend:` }, NOT: { reference: { endsWith: ":reversal" } } },
+  });
+  const event: MoneyEvent = {
+    orgId,
+    userId,
+    amount: params.amount,
+    method: params.method,
+    date,
+    reference: `${reference}:amend:${amendments + 1}`,
+    description: params.description,
+  };
+  if (params.kind === "REFUND") await postRefund(tx, event);
+  else await postSalePayment(tx, event);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -443,6 +544,43 @@ export async function recordCashAccountMovement(
   await tx.bankAccount.update({
     where: { id: account.id },
     data: { currentBalance: { increment: params.amount } },
+  });
+}
+
+/**
+ * Undo the bank or till movement a posting made, when that posting is
+ * reversed. Only a movement that was actually recorded is undone: history
+ * posted before balances were tracked never moved one. Idempotent on
+ * `bank:<reversalReference>`.
+ */
+async function unwindCashAccountMovement(
+  tx: Tx,
+  params: { orgId: string; originalReference: string; reversalReference: string; date: Date; description: string },
+): Promise<void> {
+  const original = await tx.bankTransaction.findFirst({
+    where: { orgId: params.orgId, reference: `bank:${params.originalReference}` },
+    select: { bankAccountId: true, amount: true, currency: true, type: true },
+  });
+  if (!original) return;
+  const bankRef = `bank:${params.reversalReference}`;
+  const already = await tx.bankTransaction.findFirst({ where: { orgId: params.orgId, reference: bankRef }, select: { id: true } });
+  if (already) return;
+  const wasInward = original.type === "CREDIT";
+  await tx.bankTransaction.create({
+    data: {
+      orgId: params.orgId,
+      bankAccountId: original.bankAccountId,
+      date: params.date,
+      description: params.description,
+      amount: original.amount,
+      currency: original.currency,
+      type: wasInward ? "DEBIT" : "CREDIT",
+      reference: bankRef,
+    },
+  });
+  await tx.bankAccount.update({
+    where: { id: original.bankAccountId },
+    data: { currentBalance: { increment: wasInward ? -original.amount : original.amount } },
   });
 }
 

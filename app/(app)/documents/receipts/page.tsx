@@ -21,7 +21,7 @@ import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewBut
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
-import { reverseJournalEntry, postJournalEntry } from "@/lib/accounting/post";
+import { amendPosting, reversePosting } from "@/lib/accounting/post";
 import { PAYMENT_METHODS, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatEATDate, formatEATTime, eatDateKey } from "@/lib/date-eat";
 import { dateFilterForDocumentPeriod } from "@/lib/documents/period-filters";
@@ -189,7 +189,7 @@ export default async function ReceiptsPage({
 
     const source = await prisma.payment.findFirst({
       where: { id: paymentId, orgId },
-      select: { amount: true, kind: true, invoiceId: true, saleId: true, currency: true, exchangeRateToBase: true },
+      select: { amount: true, kind: true, method: true, invoiceId: true, saleId: true, currency: true, exchangeRateToBase: true },
     });
     if (!source) return;
     // Governance: a voided receipt is a closed record — never edit it.
@@ -197,10 +197,6 @@ export default async function ReceiptsPage({
     if (existingReceipt?.voidedAt) {
       redirect(`/documents/receipts?error=${encodeURIComponent("That receipt has been voided, so it can no longer be edited.")}`);
     }
-    // Ledger delta in the payment's own currency (matching how the original
-    // "pay:<id>" entry posted), so an amount change keeps the books in step.
-    const ledgerDelta = Math.round((amount - source.amount + Number.EPSILON) * 100) / 100;
-
     // Cap at what is still owed without this payment: total - credited - net
     // paid, in base currency (documentOwed). Refund-kind rows are money out, so
     // the overpayment cap does not apply to them.
@@ -235,18 +231,18 @@ export default async function ReceiptsPage({
       // so the amount must be updated explicitly or the job timeline goes stale).
       await tx.receipt.updateMany({ where: { orgId, paymentId }, data: { amount, ...(issueDateRaw ? { issuedAt: new Date(issueDateRaw) } : {}) } });
 
-      // Post a balanced adjusting entry for the amount change so the ledger tracks
-      // the new receipt amount (unique per edit, so repeated edits each adjust).
-      if (Math.abs(ledgerDelta) > 0.005) {
-        const adjCount = await tx.journalEntry.count({ where: { orgId, reference: { startsWith: `pay:${paymentId}:adj:` , mode: "insensitive" as const} } });
-        await postJournalEntry(tx, {
+      // The amount or the channel changed: the ledger entry and the bank or
+      // till balance are corrected together, in base currency and on the
+      // channel's own account (lib/accounting/post.ts, issue #25).
+      if (Math.abs(amount - source.amount) > 0.005 || method !== source.method) {
+        await amendPosting(tx, {
           orgId,
           userId: user.id,
-          description: `Receipt amount adjusted (${source.amount} → ${amount})`,
-          reference: `pay:${paymentId}:adj:${adjCount + 1}`,
-          lines: ledgerDelta > 0
-            ? [{ code: "1000", debit: ledgerDelta, memo: "Cash adjustment" }, { code: "4000", credit: ledgerDelta, memo: "Sales revenue adjustment" }]
-            : [{ code: "4000", debit: -ledgerDelta, memo: "Sales revenue adjustment" }, { code: "1000", credit: -ledgerDelta, memo: "Cash adjustment" }],
+          reference: `pay:${paymentId}`,
+          kind: source.kind === "REFUND" ? "REFUND" : "RECEIPT",
+          amount: toBaseAmount({ amount, currency: source.currency, baseCurrency, exchangeRateToBase: source.exchangeRateToBase }),
+          method,
+          description: `Receipt corrected (${source.amount} to ${amount})`,
         });
       }
 
@@ -304,9 +300,10 @@ export default async function ReceiptsPage({
 
       await tx.payment.deleteMany({ where: { id: paymentId, orgId } });
 
-      // Reverse the cash-basis ledger post for this payment ("pay:<id>") so the
-      // deletion doesn't leave the ledger overstating cash.
-      await reverseJournalEntry(tx, { orgId, userId: user.id, originalReference: `pay:${paymentId}`, description: "Reversal — receipt/payment deleted" });
+      // Reverse everything this payment posted (its entry and any later
+      // corrections) and the bank or till balance with it, so the deletion
+      // doesn't leave the books overstating cash.
+      await reversePosting(tx, { orgId, userId: user.id, reference: `pay:${paymentId}`, description: "Reversal — receipt/payment deleted" });
 
       if (source.invoiceId) {
         const invoice = await tx.invoice.findFirst({ where: { id: source.invoiceId, orgId }, select: { id: true, totalAmount: true, jobId: true } });
