@@ -109,7 +109,7 @@ export default async function DashboardPage({
         return <SalesRetailDashboard userId={session.user.id} orgId={orgId} />;
 
       case "SALES_POS":
-        return <SalesPosDashboard userId={session.user.id} />;
+        return <SalesPosDashboard userId={session.user.id} orgId={orgId} />;
 
       case "TECH_FIELD":
         return <TechFieldDashboard userId={session.user.id} />;

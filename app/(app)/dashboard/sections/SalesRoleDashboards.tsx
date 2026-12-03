@@ -167,8 +167,8 @@ export async function SalesRetailDashboard({ userId, orgId }: { userId: string; 
         status: { in: ["DRAFT", "SENT"] },
       },
     }).catch(() => 0),
-    prisma.posSession.count({
-      where: { ...orgFilter, operatorId: userId, status: "OPEN" },
+    prisma.sale.count({
+      where: { ...orgFilter, createdById: userId, status: "OPEN" },
     }).catch(() => 0),
   ]);
 
@@ -176,7 +176,7 @@ export async function SalesRetailDashboard({ userId, orgId }: { userId: string; 
     <div className="space-y-4">
       <DashboardHero
         title="Retail Sales Desk"
-        summary="Your leads, quotations and POS sessions."
+        summary="Your leads, quotations and open sales."
         primaryHref="/sales"
         primaryLabel={routeLabel("/sales")}
         secondaryHref="/pos"
@@ -187,7 +187,7 @@ export async function SalesRetailDashboard({ userId, orgId }: { userId: string; 
         items={[
           { label: "My Leads", value: String(myLeads), href: "/sales", tone: "brand" },
           { label: "Quotations", value: String(myQuotations), href: "/sales?tab=quotations", tone: "warning" },
-          { label: "POS Sessions", value: String(posOpen), href: "/pos", tone: "success" },
+          { label: "Open Sales", value: String(posOpen), href: "/pos", tone: "success" },
         ]}
       />
 

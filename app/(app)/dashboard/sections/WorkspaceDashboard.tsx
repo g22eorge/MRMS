@@ -95,7 +95,7 @@ export async function WorkspaceDashboard({
         </div>
       ) : null}
 
-      {showPos ? <SalesPosDashboard userId={userId} /> : null}
+      {showPos ? <SalesPosDashboard userId={userId} orgId={orgId} /> : null}
 
       {places.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

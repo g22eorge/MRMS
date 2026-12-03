@@ -1,75 +1,63 @@
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
-import { formatMoney, getAppCurrency } from "@/lib/currency";
+import { formatMoney, toBaseAmount } from "@/lib/currency";
+import { eatDateKey, eatDayStart } from "@/lib/date-eat";
+import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 
+import { loadOrgBaseCurrency } from "./data";
 import { DashboardHero } from "./shared";
 
-export async function SalesPosDashboard({ userId }: { userId: string }) {
-  const currency = getAppCurrency();
-  const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+/**
+ * The cashier's day: what they have taken at the till today, read from the
+ * payments on their own sales. (It used to read PosSession, which nothing
+ * creates, so it always showed zero.)
+ */
+export async function SalesPosDashboard({ userId, orgId }: { userId: string; orgId: string | null }) {
+  const currency = await loadOrgBaseCurrency(orgId);
+  const todayStart = eatDayStart(eatDateKey()) ?? new Date(new Date().setHours(0, 0, 0, 0));
+  const mine = { ...(orgId ? { orgId } : {}), createdById: userId };
 
-  const [openSession, todaySalesAgg] = await Promise.all([
-    prisma.posSession.findFirst({
-      where: { operatorId: userId, status: "OPEN" },
-      select: { id: true, totalSales: true, salesCount: true, openedAt: true },
-    }).catch(() => null),
-    prisma.posSession.aggregate({
-      _sum: { totalSales: true },
-      where: { operatorId: userId, openedAt: { gte: todayStart } },
-    }).catch(() => ({ _sum: { totalSales: null } })),
+  const [payments, salesToday, openSales] = await Promise.all([
+    prisma.payment.findMany({
+      where: { ...(orgId ? { orgId } : {}), ...INCOMING_PAYMENT, receivedAt: { gte: todayStart }, sale: mine },
+      select: { amount: true, currency: true, exchangeRateToBase: true },
+    }).catch(() => []),
+    prisma.sale.count({ where: { ...mine, createdAt: { gte: todayStart } } }).catch(() => 0),
+    prisma.sale.count({ where: { ...mine, status: "OPEN" } }).catch(() => 0),
   ]);
-
-  const todaySales = todaySalesAgg._sum.totalSales ?? 0;
-  const sessionsToday = await prisma.posSession.count({
-    where: { operatorId: userId, openedAt: { gte: todayStart } },
-  }).catch(() => 0);
+  const takenToday = payments.reduce(
+    (sum, payment) => sum + toBaseAmount({ amount: payment.amount, currency: payment.currency, baseCurrency: currency, exchangeRateToBase: payment.exchangeRateToBase }),
+    0,
+  );
 
   return (
     <div className="space-y-4">
       <DashboardHero
         title="Point of Sale"
-        summary="Open a session to start selling, or continue yours."
+        summary="Your sales at the till today."
         primaryHref="/pos"
-        primaryLabel={openSession ? "Continue Session" : "Open New Session"}
+        primaryLabel="Go to Point of Sale"
       />
 
       <StickyKpiRow
         items={[
-          { label: "Today's Sales", value: formatMoney(todaySales, currency), href: "/pos", tone: "success" },
-          { label: "Sessions Today", value: String(sessionsToday), href: "/pos" },
+          { label: "Taken Today", value: formatMoney(takenToday, currency), href: "/pos", tone: "success" },
+          { label: "Sales Today", value: String(salesToday), href: "/pos" },
+          { label: "Open Sales", value: String(openSales), href: "/pos", tone: openSales > 0 ? "warning" : undefined },
         ]}
       />
 
-      {openSession ? (
-        <Link href="/pos" className="dc-card block px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
-          <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Active Session</p>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Total Sales</p>
-              <p className="mt-1 text-xl font-semibold text-[var(--accent)]">{formatMoney(openSession.totalSales, currency)}</p>
-            </div>
-            <div>
-              <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Sales Count</p>
-              <p className="mt-1 text-xl font-semibold text-[var(--ink)]">{openSession.salesCount}</p>
-            </div>
-            <div>
-              <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">Opened At</p>
-              <p className="mt-1 text-xl font-semibold text-[var(--ink)]">
-                {openSession.openedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-              </p>
-            </div>
-          </div>
-          <p className="mt-3 text-xs font-medium text-[var(--accent)]">Continue session →</p>
-        </Link>
-      ) : (
-        <Link href="/pos" className="dc-card block px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
-          <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">No Active Session</p>
-          <p className="mt-2 text-sm text-[var(--ink-muted)]">Open a new POS session to start recording sales.</p>
-          <p className="mt-3 text-xs font-medium text-[var(--accent)]">Open session →</p>
-        </Link>
-      )}
+      <Link href="/pos" className="dc-card block px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
+        <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">
+          {openSales > 0 ? `${openSales} sale${openSales === 1 ? "" : "s"} still open` : "No open sales"}
+        </p>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">
+          {openSales > 0 ? "Take payment or cancel them before you close the till." : "Start a new sale from Point of Sale."}
+        </p>
+        <p className="mt-3 text-xs font-medium text-[var(--accent)]">Open Point of Sale →</p>
+      </Link>
     </div>
   );
 }
