@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { generatePartSku } from "@/app/(app)/inventory/actions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { orgDb } from "@/lib/db";
-import { mapColumns, parseAmount, parseCsv } from "@/lib/import/csv";
+import { mapColumns, parseCsv } from "@/lib/import/csv";
+import { planProductImport } from "@/lib/import/products";
 import { requireOrgSession } from "@/lib/org-context";
 import { normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
-import { checkPartLimit } from "@/lib/plan-limits";
+import { getLimitsForOrg } from "@/lib/plan-limits";
 import { moveStock } from "@/lib/inventory/stock";
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
@@ -139,53 +139,59 @@ export async function importProductsAction(_state: ImportResult, formData: FormD
   }
 
   const existing = await prisma.part.findMany({ where: { orgId: who.orgId }, select: { sku: true, name: true } });
-  const takenSkus = new Set(existing.map((p) => p.sku.toLowerCase()));
-  const takenNames = new Set(existing.map((p) => p.name.trim().toLowerCase()));
-  const skipped: ImportResult["skipped"] = [];
-  let created = 0;
+  const plan = planProductImport({ lines, col, existing });
+  if (plan.status === "INVALID") {
+    const shown = plan.problems.slice(0, 10).map((p) => `line ${p.line} (${p.reason.toLowerCase()})`).join(", ");
+    const more = plan.problems.length > 10 ? ` and ${plan.problems.length - 10} more` : "";
+    return { kind: "products", error: `Nothing was imported. Correct these and upload the file again: ${shown}${more}.` };
+  }
+  const { products, skipped } = plan;
 
-  for (let index = 0; index < lines.length; index += 1) {
-    const cells = lines[index];
-    const line = index + 2;
-    const at = (i: number) => (i >= 0 ? (cells[i] ?? "").trim() : "");
-    const name = sanitizeText(at(col.name));
-    if (!name) { skipped.push({ line, reason: "No name" }); continue; }
-    let sku = sanitizeText(at(col.sku));
-    if (sku && takenSkus.has(sku.toLowerCase())) { skipped.push({ line, reason: `Code ${sku} already exists` }); continue; }
-    if (!sku && takenNames.has(name.toLowerCase())) { skipped.push({ line, reason: `${name} already exists` }); continue; }
-
-    // The plan's item limit applies to an import exactly as it does to adding
-    // one by hand; stop cleanly at the limit and say where.
-    const limit = await checkPartLimit(who.orgId);
-    if (!limit.allowed) {
-      skipped.push({ line, reason: limit.reason ?? "Your plan's item limit is reached" });
-      for (let rest = index + 1; rest < lines.length; rest += 1) skipped.push({ line: rest + 2, reason: "Not imported: item limit reached" });
-      break;
+  // The plan's item limit applies to an import as it does to adding one by
+  // hand. A file is imported whole or not at all, so one that does not fit is
+  // refused with the room there is.
+  const { maxParts } = await getLimitsForOrg(who.orgId);
+  if (maxParts !== Infinity && products.length > 0) {
+    const current = await prisma.part.count({ where: { orgId: who.orgId, isActive: true } });
+    const room = Math.max(0, maxParts - current);
+    if (products.length > room) {
+      return {
+        kind: "products",
+        error: `Nothing was imported. This file would add ${products.length} items and your plan has room for ${room}. Upgrade, or import a shorter file.`,
+      };
     }
+  }
 
-    if (!sku) sku = await generatePartSku(who.orgId);
-    const qty = parseAmount(at(col.qtyOnHand));
-    const openingQty = qty !== null && qty > 0 ? Math.floor(qty) : 0;
-    await prisma.$transaction(async (tx) => {
-      const part = await tx.part.create({
-        data: {
-          orgId: who.orgId,
-          sku: sku!,
-          name,
-          unitCost: parseAmount(at(col.unitCost)),
-          sellingPrice: parseAmount(at(col.sellingPrice)),
-          category: sanitizeOptionalText(at(col.category)),
-          isActive: true,
+  // One transaction: every item and its opening stock is saved, or none is.
+  // The record of the import is written once it has gone through.
+  if (products.length > 0) {
+    try {
+      await prisma.$transaction(
+        async (tx) => {
+          for (const product of products) {
+            const part = await tx.part.create({
+              data: {
+                orgId: who.orgId,
+                sku: product.sku,
+                name: product.name,
+                unitCost: product.unitCost,
+                sellingPrice: product.sellingPrice,
+                category: product.category,
+                isActive: true,
+              },
+              select: { id: true },
+            });
+            if (product.openingQty > 0) {
+              await moveStock(tx, { orgId: who.orgId, partId: part.id, change: product.openingQty, reason: "Opening stock (import)", userId: who.user.id });
+            }
+          }
         },
-        select: { id: true },
-      });
-      if (openingQty > 0) {
-        await moveStock(tx, { orgId: who.orgId, partId: part.id, change: openingQty, reason: "Opening stock (import)", userId: who.user.id });
-      }
-    });
-    takenSkus.add(sku.toLowerCase());
-    takenNames.add(name.toLowerCase());
-    created += 1;
+        { maxWait: 10_000, timeout: 120_000 },
+      );
+    } catch (error) {
+      console.error("[import/products] import failed; nothing saved:", error);
+      return { kind: "products", error: "Nothing was imported: the file could not be saved. Try again; if it happens again, the items may have been added by someone else in the meantime." };
+    }
   }
 
   await writeSystemAuditEvent({
@@ -194,10 +200,10 @@ export async function importProductsAction(_state: ImportResult, formData: FormD
     entityType: "Part",
     entityId: "import",
     action: "PRODUCTS_IMPORTED",
-    summary: `Imported ${created} products from a spreadsheet (${skipped.length} skipped)`,
+    summary: `Imported ${products.length} products from a spreadsheet (${skipped.length} skipped)`,
   });
   revalidatePath("/inventory");
-  return { kind: "products", created, skipped };
+  return { kind: "products", created: products.length, skipped };
 }
 
 export type DeletionState = { error?: string };
