@@ -13,6 +13,7 @@ import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { flashError } from "@/lib/flash";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -41,12 +42,14 @@ import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
- * Send the cashier back to the sale with an error banner instead of silently
+ * Send the cashier back to the sale with the reason instead of silently
  * no-op'ing a rejected POS action (short stock, over-refund, closed sale, …).
+ * The reason travels as a flash message: shown once, then stripped from the
+ * address, so it is not still on screen after the next action succeeds.
  * `redirect` throws, so this returns `never` and short-circuits the action.
  */
 function posReject(saleId: string, message: string): never {
-  redirect(`/pos/${saleId}?error=${encodeURIComponent(message)}`);
+  redirect(flashError(`/pos/${saleId}`, message));
 }
 
 /** Move stock for a sale; a refusal (not enough stock) goes back to the till as a message. */
@@ -128,7 +131,7 @@ async function recalcSaleTotals(
   await syncSalePaymentState(tx, { orgId, saleId });
 }
 
-export default async function SalePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
   if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) {
     redirect("/dashboard");
@@ -138,7 +141,6 @@ export default async function SalePage({ params, searchParams }: { params: Promi
   const canToggleVat = can.overrideDiscount(user);
 
   const { id } = await params;
-  const errorMessage = (await searchParams)?.error?.trim() || null;
 
   let sale: {
     id: string;
@@ -826,11 +828,6 @@ export default async function SalePage({ params, searchParams }: { params: Promi
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
-      {errorMessage ? (
-        <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
-          {errorMessage}
-        </div>
-      ) : null}
       <RecordActionBar
         backHref="/pos"
         eyebrow="Point of Sale · Sale"

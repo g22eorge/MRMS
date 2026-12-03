@@ -1529,6 +1529,10 @@ async function main() {
           note: "50% advance payment",
         },
       });
+      // The balance is read from the invoice's stored paid amount, which the
+      // app keeps in step with its payments. A payment written here directly
+      // has to do the same, or the invoice shows the whole total as owing.
+      await prisma.invoice.update({ where: { id: issuedInv.id }, data: { paidAmount: issuedInv.totalAmount * 0.5 } });
       payCount++;
     }
   }

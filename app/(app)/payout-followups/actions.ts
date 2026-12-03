@@ -14,6 +14,7 @@ import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
+import { overBalanceMessage } from "@/lib/commercial/payment-refusals";
 import { payRemainingTechnicianCost } from "@/lib/commercial/technician-payouts";
 import { flash, flashError } from "@/lib/flash";
 import { jobHistoryWrite } from "@/lib/audit/record";
@@ -109,7 +110,7 @@ export async function receiveInvoicePaymentAction(formData: FormData) {
     redirect(flashError("/payout-followups", `This ${result.currency} invoice has no exchange rate. Record the payment from the invoice instead.`));
   }
   if (result.status === "OVER_BALANCE") {
-    redirect(`/payout-followups?error=${encodeURIComponent(`That is more than the outstanding balance of ${formatMoney(result.owed, result.currency)}.`)}`);
+    redirect(`/payout-followups?error=${encodeURIComponent(overBalanceMessage(result))}`);
   }
 
   revalidatePath("/payout-followups");

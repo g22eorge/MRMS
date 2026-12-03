@@ -20,6 +20,7 @@ import { EditDialog } from "@/components/ui/EditDialog";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
+import { overBalanceMessage } from "@/lib/commercial/payment-refusals";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { amendPosting, reversePosting } from "@/lib/accounting/post";
 import { PAYMENT_METHODS, parsePaymentMethod } from "@/lib/constants/payment-methods";
@@ -123,7 +124,7 @@ export default async function ReceiptsPage({
       );
       if (result.status === "NOT_FOUND") return { error: "That invoice could not be found." };
       if (result.status === "OVER_BALANCE") {
-        return { error: `That is more than the balance — ${formatMoney(result.owed, result.currency)} outstanding.` };
+        return { error: overBalanceMessage(result) };
       }
       if (result.status === "RATE_REQUIRED") {
         return { error: `This invoice is in ${result.currency}. Use Collect payment on the invoice, which records the exchange rate.` };

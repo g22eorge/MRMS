@@ -1,5 +1,6 @@
 import type { PaymentMethod } from "@prisma/client";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
+import { overBalanceMessage } from "@/lib/commercial/payment-refusals";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
     );
     if (result.status === "NOT_FOUND") return new Response("Invoice not found", { status: 404 });
     if (result.status === "RATE_REQUIRED") return new Response("Exchange rate is required for a foreign-currency payment", { status: 400 });
-    if (result.status === "OVER_BALANCE") return new Response("Overpayment", { status: 400 });
+    if (result.status === "OVER_BALANCE") return new Response(overBalanceMessage(result), { status: 400 });
 
     revalidatePath(`/documents/invoices/${invoiceId}`);
     revalidatePath("/documents/invoices");
