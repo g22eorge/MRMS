@@ -4,10 +4,10 @@ import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { can } from "@/lib/permissions";
-import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { loadPayables } from "@/lib/finance/payables";
+import { loadPeriodFigures } from "@/lib/finance/period-figures";
 import {
   loadCashCollectionRows,
   bucketCashCollections,
@@ -31,7 +31,6 @@ export default async function FinancePage({
   // Cash-flow window: 6 months, 1 year (monthly) or 3 years (quarterly).
   const rangeKey = sp.range === "1y" ? "1y" : sp.range === "3y" ? "3y" : "6m";
 
-  const db = orgDb(orgId);
   const now = new Date();
   const currency = org.baseCurrency;
 
@@ -60,23 +59,20 @@ export default async function FinancePage({
     collectionRows,
     expenseRows,
     receivables,
-    payoutsTotalMtd,
     payables,
     overdueInvoicesAgg,
+    monthFigures,
   ] = await Promise.all([
     loadCashCollectionRows({ orgId, start: wideStart }).catch(() => ({ payments: [], legacyJobs: [] })),
     loadExpenseRows({ orgId, start: wideStart }).catch(() => []),
     loadReceivablesTotal(orgId, currency).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
 
-    // Tech payouts this month
-    db.technicianPayout.aggregate({
-      where: { orgId, paidAt: { gte: monthStart } },
-      _sum: { amount: true },
-    }).catch(() => ({ _sum: { amount: null } })),
 
     // What is owed, in base currency: the same figures as the payables page.
     loadPayables(orgId, currency, now),
     loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now }).catch(() => ({ total: 0, count: 0 })),
+    // This month's profit: the same figure as Reports and the P&L headline.
+    loadPeriodFigures({ orgId, baseCurrency: currency, range: { start: monthStart } }),
   ]);
 
   /* ── derived values ───────────────────────────────────────────────────── */
@@ -84,13 +80,14 @@ export default async function FinancePage({
   const collectionsLastMonth = bucketCashCollections(collectionRows, currency, { start: lastMonthStart, end: lastMonthEnd }).total;
   const expensesTotal = bucketExpenses(expenseRows, currency, { start: monthStart });
   const revTotal  = collectionsMtd.total;
-  const expTotal  = expensesTotal;
-  const netMtd    = revTotal - expTotal;
+  const netMtd    = monthFigures.netProfit;
+  // Everything taken off money in to reach the profit: technician cost, cost
+  // of goods sold, expenses and refunds.
+  const expTotal  = revTotal - netMtd;
   const revPct    = collectionsLastMonth > 0
     ? Math.round(((revTotal - collectionsLastMonth) / collectionsLastMonth) * 100)
     : null;
 
-  const payoutsThisMonth = payoutsTotalMtd._sum.amount ?? 0;
 
   for (const m of cashFlowMonths) {
     m.inflow = bucketCashCollections(collectionRows, currency, { start: m.start, end: m.end }).total;
@@ -190,8 +187,8 @@ export default async function FinancePage({
         <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
           {([
             { label: "In", value: compactAmount(revTotal) },
-            { label: "Out", value: compactAmount(expTotal) },
-            { label: "Net", value: compactAmount(netMtd) },
+            { label: "Costs", value: compactAmount(expTotal) },
+            { label: "Profit", value: compactAmount(netMtd) },
             { label: "Due", value: compactAmount(receivables.total) },
           ] as const).map(({ label, value }) => (
             <div key={label} className="min-w-0 px-1.5 py-3 text-center">
@@ -237,16 +234,16 @@ export default async function FinancePage({
           },
           {
             key: "out",
-            label: "Money out this month",
+            label: "Costs this month",
             value: formatMoney(expTotal, currency),
-            sub: `${formatMoneyCompact(payoutsThisMonth, currency)} tech payouts`,
+            sub: `${formatMoneyCompact(expensesTotal, currency)} expenses, ${formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods`,
             muted: expTotal === 0,
           },
           {
             key: "net",
-            label: "Net this month",
+            label: "Profit this month",
             value: formatMoney(netMtd, currency),
-            sub: netMtd >= 0 ? "positive cash flow" : "cash flow negative",
+            sub: "money in less costs, expenses and refunds",
             muted: netMtd === 0,
           },
           {

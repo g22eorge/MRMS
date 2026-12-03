@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SEVERITY, ToneNote, rateTone, type Severity } from "@/components/insights/severity";
-import { INCOMING_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { redirect } from "next/navigation";
 
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
@@ -11,11 +11,11 @@ import { DataTable } from "@/components/ui/DataTable";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { TechnicianBarChart } from "@/components/reports/ReportsCharts";
 import { MobileActivityFeed } from "@/components/reports/MobileActivityFeed";
-import { getClientBill, getExternalTechBill, resolveTechCost } from "@/lib/billing";
+import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
 import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
-import { loadBilledTotals, loadCashCollectionsByChannel, loadReceivablesTotal } from "@/lib/finance/reconciliation";
+import { loadBilledTotals, loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
@@ -23,6 +23,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { loadPayables } from "@/lib/finance/payables";
+import { loadPeriodFigures } from "@/lib/finance/period-figures";
 import { requireModule, OrgModule } from "@/lib/module-access";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string };
@@ -104,78 +105,6 @@ function TileValue({ children }: { children: ReactNode }) {
   return <p className="whitespace-nowrap text-xl font-black tabular-nums text-[var(--ink)]">{children}</p>;
 }
 
-/**
- * Cost of goods sold for product sales PAID in [start, end] — POS sale items
- * plus product invoice lines. Matches the report's cash basis (revenue is
- * counted when paid). Cost per base unit is the line's `costAtSale` snapshot,
- * falling back to the product's live `unitCost` for lines created before the
- * snapshot existed. Sale-unit quantities are converted to base units with the
- * line's `saleUomFactor` (falling back to the product's).
- *
- * This lives in the document-computed report layer only; it never posts to the
- * ledger, where inventory cost is already recognised via supplier payments.
- */
-async function loadCogsForRange(orgId: string, start: Date, end?: Date): Promise<number> {
-  const paidWindow = { gte: start, ...(end ? { lte: end } : {}) };
-  const [saleItems, invoiceLines] = await Promise.all([
-    prisma.saleItem
-      .findMany({
-        // Returned sales still count. syncSalePaymentState flips a sale to
-        // RETURNED / PARTIALLY_RETURNED once a credit note lands, which used to
-        // drop it out of this PAID-only filter — so its cost vanished while the
-        // revenue (summed from Payment rows) stayed, and the month's margin ran
-        // to 100%. The goods that actually came back are netted off below.
-        where: {
-          partId: { not: null },
-          sale: { orgId, status: { in: ["PAID", "PARTIALLY_RETURNED", "RETURNED"] }, paidAt: paidWindow },
-        },
-        select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } } },
-      }),
-    prisma.invoiceLine
-      .findMany({
-        where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: "PAID", paidAt: paidWindow } },
-        select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true },
-      }),
-  ]);
-
-  let cogs = 0;
-  for (const it of saleItems) {
-    const factor = it.saleUomFactor ?? it.part?.saleUomFactor ?? 1;
-    const cost = it.costAtSale ?? it.part?.unitCost ?? 0;
-    cogs += it.quantity * factor * cost;
-  }
-
-  // Invoice lines link to a Part by sourceId (no relation), so fetch live cost
-  // only for the older lines that lack a costAtSale snapshot.
-  const missingCostPartIds = [...new Set(invoiceLines.filter((l) => l.costAtSale == null && l.sourceId).map((l) => l.sourceId as string))];
-  const liveCostById = new Map<string, { unitCost: number | null; saleUomFactor: number | null }>();
-  if (missingCostPartIds.length) {
-    const parts = await prisma.part
-      .findMany({ where: { id: { in: missingCostPartIds }, orgId }, select: { id: true, unitCost: true, saleUomFactor: true } });
-    for (const p of parts) liveCostById.set(p.id, { unitCost: p.unitCost, saleUomFactor: p.saleUomFactor });
-  }
-  for (const l of invoiceLines) {
-    const live = l.sourceId ? liveCostById.get(l.sourceId) : undefined;
-    const factor = l.saleUomFactor ?? live?.saleUomFactor ?? 1;
-    const cost = l.costAtSale ?? live?.unitCost ?? 0;
-    cogs += l.quantity * factor * cost;
-  }
-
-  // Returned goods went back into stock, so their cost is no longer a cost of
-  // goods SOLD. Net them off rather than leaving the full sale's cost standing.
-  const returnedItems = await prisma.creditNoteItem
-    .findMany({
-      where: { partId: { not: null }, creditNote: { orgId, issuedAt: paidWindow } },
-      select: { quantity: true, saleUomFactor: true, part: { select: { unitCost: true, saleUomFactor: true } } },
-    });
-  for (const r of returnedItems) {
-    const factor = r.saleUomFactor ?? r.part?.saleUomFactor ?? 1;
-    cogs -= r.quantity * factor * (r.part?.unitCost ?? 0);
-  }
-
-  return Math.max(0, cogs);
-}
-
 const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
@@ -247,7 +176,6 @@ export default async function ReportsPage({
     openJobs,
     externalCount,
     inHouseCount,
-    paidExternalJobs,
     earliestJob,
     latestJob,
     periodJobs,
@@ -257,7 +185,6 @@ export default async function ReportsPage({
     leadFunnel,
     lowStockParts,
     payables,
-    expensesMtd,
   ] = await Promise.all([
     prisma.job.groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
     // Turnaround average is a DB-side AVG over the rolling window (exact at
@@ -314,10 +241,6 @@ export default async function ReportsPage({
         completedAt: { gte: selectedRange.start, lte: selectedRange.end },
       },
     }),
-    prisma.job.findMany({
-      where: { orgId, externalPaid: true, externalPaidAt: { gte: selectedRange.start, lte: selectedRange.end } },
-      select: { externalTechFee: true, externalTechBill: true },
-    }),
     prisma.job.findFirst({ where: { orgId }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } }),
     prisma.job.findFirst({ where: { orgId }, orderBy: { receivedAt: "desc" }, select: { receivedAt: true } }),
     // One scan of the received-in-window set serves tech performance, device
@@ -366,31 +289,14 @@ export default async function ReportsPage({
         select: { name: true, sku: true, qtyOnHand: true, reorderLevel: true, unitCost: true },
       }),
     loadPayables(orgId, currency),
-    prisma.expense
-      .findMany({
-        where: { orgId, paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
-        select: { amount: true, currency: true, exchangeRateToBase: true },
-      }),
   ]);
 
-  // Refunds taken from the job Billing tab are REFUND-kind Payment rows, not
-  // Refund rows. Both are money out.
-  const refundPayments = await prisma.payment
-    .findMany({
-      where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: selectedRange.start, lte: selectedRange.end } },
-      select: { amount: true, currency: true, exchangeRateToBase: true },
-    });
-
-  const refunds = await prisma.refund
-    .findMany({
-      where: { orgId, refundedAt: { gte: selectedRange.start, lte: selectedRange.end } },
-      select: { amount: true, currency: true, exchangeRateToBase: true },
-    });
-
-  const [collectionsByChannel, billedByChannel] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency: org.baseCurrency, range: selectedRange }),
+  // The period's profit: one definition for every screen (lib/finance/period-figures.ts).
+  const [figures, billedByChannel] = await Promise.all([
+    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: selectedRange }),
     loadBilledTotals({ orgId, range: selectedRange }),
   ]);
+  const collectionsByChannel = figures.collections;
 
   const [receivables, newClientsCount, quotationsByStatus] = await Promise.all([
     loadReceivablesTotal(orgId, org.baseCurrency),
@@ -404,21 +310,8 @@ export default async function ReportsPage({
   // Last 6 months for sparkline
   const sparklineStart = startOfMonthIn(trendNow, tz, -5);
 
-  const [
-    ytdCollections,
-    ytdExpensesRaw,
-    ytdRefundsRaw,
-    ytdExternalPaidJobs,
-    sparklinePaymentsRaw,
-  ] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart } }),
-    prisma.expense.findMany({ where: { orgId, paidAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
-    Promise.all([
-      prisma.refund.findMany({ where: { orgId, refundedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
-      prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: ytdStart } }, select: { amount: true, currency: true, exchangeRateToBase: true } }),
-    ])
-      .then(([rows, refundPaymentRows]) => [...rows, ...refundPaymentRows]),
-    prisma.job.findMany({ where: { orgId, externalPaid: true, externalPaidAt: { gte: ytdStart } }, select: { externalTechFee: true, externalTechBill: true } }),
+  const [ytdFigures, sparklinePaymentsRaw] = await Promise.all([
+    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart } }),
     prisma.payment.findMany({ where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
   ]);
 
@@ -448,21 +341,8 @@ export default async function ReportsPage({
   // Money in is the same figure the channel breakdown shows (incoming kinds
   // only, plus legacy job payments), so the two never disagree.
   const cashIn = collectionsByChannel.total;
-  const cashOutRefunds = [...refunds, ...refundPayments].reduce(
-    (s, r) =>
-      s +
-      toBaseAmount({
-        amount: r.amount,
-        currency: r.currency,
-        baseCurrency: org.baseCurrency,
-        exchangeRateToBase: r.exchangeRateToBase,
-      }),
-    0,
-  );
-  const cashOutExternal = paidExternalJobs.reduce(
-    (s, j) => s + resolveTechCost(j.externalTechFee, j.externalTechBill),
-    0,
-  );
+  const cashOutRefunds = figures.refunds;
+  const cashOutExternal = figures.technicianCost;
   const cashNet = cashIn - cashOutExternal - cashOutRefunds;
 
   const statusCount = new Map(
@@ -546,28 +426,23 @@ export default async function ReportsPage({
   const invoicesPaidTotal = collectionsByChannel.corporate + collectionsByChannel.merchandise + collectionsByChannel.service + collectionsByChannel.unallocated;
   const totalAllChannels = collectionsByChannel.total;
   const totalBilledAllChannels = billedByChannel.total;
-  const expensesTotal = expensesMtd.reduce((s, e) => s + toBaseAmount({ amount: e.amount, currency: e.currency, baseCurrency: org.baseCurrency, exchangeRateToBase: e.exchangeRateToBase }), 0);
-
-  // Inventory cost of goods sold for product sales paid in each window (report
-  // layer only — the ledger recognises inventory cost via supplier payments).
-  const [cogsTotal, ytdCogsTotal] = await Promise.all([
-    loadCogsForRange(orgId, selectedRange.start, selectedRange.end),
-    loadCogsForRange(orgId, ytdStart),
-  ]);
+  const expensesTotal = figures.expenses;
+  const cogsTotal = figures.costOfGoods;
 
   // P&L derived
-  const grossProfit = totalAllChannels - cashOutExternal - cogsTotal;
+  const grossProfit = figures.grossProfit;
   const grossMarginPct = totalAllChannels > 0 ? Math.round((grossProfit / totalAllChannels) * 100) : 0;
-  const netProfit = grossProfit - expensesTotal - cashOutRefunds;
+  const netProfit = figures.netProfit;
 
   // YTD P&L
-  const ytdRevenue = ytdCollections.total;
-  const ytdExpensesTotal = ytdExpensesRaw.reduce((s, e) => s + toBaseAmount({ amount: e.amount, currency: e.currency, baseCurrency: org.baseCurrency, exchangeRateToBase: e.exchangeRateToBase }), 0);
-  const ytdCashOutExternal = ytdExternalPaidJobs.reduce((s, j) => s + resolveTechCost(j.externalTechFee, j.externalTechBill), 0);
-  const ytdCashOutRefunds = ytdRefundsRaw.reduce((s, r) => s + toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency: org.baseCurrency, exchangeRateToBase: r.exchangeRateToBase }), 0);
-  const ytdGrossProfit = ytdRevenue - ytdCashOutExternal - ytdCogsTotal;
+  const ytdRevenue = ytdFigures.moneyIn;
+  const ytdExpensesTotal = ytdFigures.expenses;
+  const ytdCashOutExternal = ytdFigures.technicianCost;
+  const ytdCashOutRefunds = ytdFigures.refunds;
+  const ytdCogsTotal = ytdFigures.costOfGoods;
+  const ytdGrossProfit = ytdFigures.grossProfit;
   const ytdGrossMarginPct = ytdRevenue > 0 ? Math.round((ytdGrossProfit / ytdRevenue) * 100) : 0;
-  const ytdNetProfit = ytdGrossProfit - ytdExpensesTotal - ytdCashOutRefunds;
+  const ytdNetProfit = ytdFigures.netProfit;
 
   // 6-month revenue sparkline (monthly buckets)
   const sparklineMonths = Array.from({ length: 6 }, (_, i) => {

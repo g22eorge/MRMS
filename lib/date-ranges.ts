@@ -108,3 +108,19 @@ export function recentMonths(count: number, zone: string = DEFAULT_ZONE, now: Da
 export function daysBetween(start: Date, end: Date) {
   return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 86_400_000));
 }
+
+/**
+ * The period a finance statement covers, and the one it is compared with, in
+ * the organisation's calendar. "month" is the given month against the month
+ * before; "ytd" is January to the end of the given month against the same
+ * months of the year before.
+ */
+export function statementPeriod(year: number, month: number, mode: "month" | "ytd", zone: string = DEFAULT_ZONE) {
+  if (mode === "ytd") {
+    return {
+      current: { start: yearRange(year, zone).start, end: monthRange(year, month, zone).end },
+      prior: { start: yearRange(year - 1, zone).start, end: monthRange(year - 1, month, zone).end },
+    };
+  }
+  return { current: monthRange(year, month, zone), prior: monthRange(year, month - 1, zone) };
+}

@@ -11,6 +11,8 @@ import { formatMoney, formatMoneyCompact, toBaseAmount, normalizeCurrency } from
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
+import { statementPeriod } from "@/lib/date-ranges";
+import { loadTechnicianCost } from "@/lib/finance/period-figures";
 
 export const dynamic = "force-dynamic";
 
@@ -66,15 +68,10 @@ export default async function CashFlowPage({
   const month = parsePeriodInt(sp.month, now.getMonth() + 1);
   const mode = sp.mode === "ytd" ? "ytd" : "month";
 
-  const from = mode === "ytd" ? new Date(year, 0, 1) : new Date(year, month - 1, 1);
-  const to = mode === "ytd"
-    ? new Date(year, month, 0, 23, 59, 59)
-    : new Date(year, month, 0, 23, 59, 59);
-
-  const priorFrom = mode === "ytd" ? new Date(year - 1, 0, 1) : new Date(year, month - 2, 1);
-  const priorTo = mode === "ytd"
-    ? new Date(year - 1, month, 0, 23, 59, 59)
-    : new Date(year, month - 1, 0, 23, 59, 59);
+  // The organisation's calendar, not the server's.
+  const period = statementPeriod(year, month, mode, org.timezone);
+  const { start: from, end: to } = period.current;
+  const { start: priorFrom, end: priorTo } = period.prior;
 
   function toBase(p: { amount: number; currency: string; exchangeRateToBase?: number | null }) {
     return toBaseAmount({
@@ -99,6 +96,8 @@ export default async function CashFlowPage({
     bankAccountsCount,
     refundsOut,
     priorRefundsOut,
+    technicianTotal,
+    priorTechnicianTotal,
   ] = await Promise.all([
     prisma.payment.findMany({
       where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
@@ -143,6 +142,9 @@ export default async function CashFlowPage({
     db.bankAccount.count(),
     loadRefundsOut(orgId, from, to),
     loadRefundsOut(orgId, priorFrom, priorTo),
+    // Paid to external technicians: cash out, by the same rule as the profit figure.
+    loadTechnicianCost(orgId, period.current),
+    loadTechnicianCost(orgId, period.prior),
   ]);
 
   // ── Current period computations ────────────────────────────────────────────
@@ -159,7 +161,7 @@ export default async function CashFlowPage({
   const supplierPaymentsTotal = supplierPayments.reduce(
     (s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0);
   const refundsTotal = refundsOut.reduce((s, r) => s + toBase(r), 0);
-  const totalOutflow = expensesTotal + supplierPaymentsTotal + refundsTotal;
+  const totalOutflow = expensesTotal + supplierPaymentsTotal + technicianTotal + refundsTotal;
 
   const netOperating = totalInflow - totalOutflow;
   const operatingMarginPct = totalInflow > 0 ? Math.round((netOperating / totalInflow) * 100) : 0;
@@ -174,6 +176,7 @@ export default async function CashFlowPage({
   const priorOutflow =
     priorExpenses.reduce((s, e) => s + toBase(e), 0) +
     priorSupplierPayments.reduce((s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0) +
+    priorTechnicianTotal +
     priorRefundsTotal;
   const priorNet = priorInflow - priorOutflow;
 
@@ -264,6 +267,13 @@ export default async function CashFlowPage({
       label: <span className="block pl-4 text-sm text-[var(--ink)]">Supplier payments</span>,
       current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(supplierPaymentsTotal, currency)})</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorSupplierTotal, currency)})</span>,
+      change: <span className="text-[0.8125rem]">—</span>,
+    },
+    {
+      id: "technician-payouts",
+      label: <span className="block pl-4 text-sm text-[var(--ink)]">External technicians paid</span>,
+      current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(technicianTotal, currency)})</span>,
+      prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorTechnicianTotal, currency)})</span>,
       change: <span className="text-[0.8125rem]">—</span>,
     },
     {

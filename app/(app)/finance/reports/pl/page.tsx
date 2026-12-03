@@ -11,6 +11,8 @@ import { can } from "@/lib/permissions";
 import { PLTrendChart } from "@/components/reports/FinanceCharts";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
+import { statementPeriod } from "@/lib/date-ranges";
+import { loadPeriodFigures } from "@/lib/finance/period-figures";
 
 export const dynamic = "force-dynamic";
 
@@ -46,19 +48,10 @@ export default async function PLPage({
   const month = parsePeriodInt(sp.month, now.getMonth() + 1);
   const mode = sp.mode === "ytd" ? "ytd" : "month";
 
-  // Current period
-  const from = mode === "ytd" ? new Date(year, 0, 1) : new Date(year, month - 1, 1);
-  const to = mode === "ytd"
-    ? new Date(year, month, 0, 23, 59, 59)
-    : new Date(year, month, 0, 23, 59, 59);
-
-  // Prior period (same length, shifted back by one period)
-  const priorFrom = mode === "ytd"
-    ? new Date(year - 1, 0, 1)
-    : new Date(year, month - 2, 1);
-  const priorTo = mode === "ytd"
-    ? new Date(year - 1, month, 0, 23, 59, 59)
-    : new Date(year, month - 1, 0, 23, 59, 59);
+  // The organisation's calendar, not the server's.
+  const period = statementPeriod(year, month, mode, org.timezone);
+  const { start: from, end: to } = period.current;
+  const { start: priorFrom, end: priorTo } = period.prior;
 
   // 6-month trend window (ending at selected month)
   const trendWindowStart = new Date(year, month - 7, 1);
@@ -67,7 +60,9 @@ export default async function PLPage({
   // Per-account GROUP BY sums for the two statement periods (slim rows, not
   // full line history) plus one slim 6-month window scan for the trend.
   // Account metadata joins from a single lookup.
-  const [curSums, priorSums, accounts, trendLines] = await Promise.all([
+  const [figures, curSums, priorSums, accounts, trendLines] = await Promise.all([
+    // The period's profit: the same figure as Reports and the finance home.
+    loadPeriodFigures({ orgId, baseCurrency: currency, range: period.current }),
     prisma.journalLine.groupBy({
       by: ["accountId"],
       where: { journalEntry: { orgId, status: "POSTED", date: { gte: from, lte: to } } },
@@ -229,17 +224,46 @@ export default async function PLPage({
         }
       />
 
-      {/* ── BOTTOM LINE SUMMARY ─────────────────────────────────────────── */}
+      {/* ── PROFIT: the figure every screen shows ───────────────────────── */}
+      <div className={`rounded-xl border px-5 py-4 ${figures.netProfit >= 0 ? "border-emerald-500/30 bg-emerald-500/8" : "border-red-500/30 bg-red-500/8"}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Profit — {periodLabel}</p>
+            <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${figures.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
+              {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
+            </p>
+            <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
+              Money in less external repairs, cost of goods sold, expenses and refunds
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-4">
+            {([
+              ["Money in", figures.moneyIn],
+              ["External repairs", figures.technicianCost],
+              ["Cost of goods", figures.costOfGoods],
+              ["Expenses", figures.expenses],
+              ["Refunds", figures.refunds],
+            ] as const).map(([label, amount]) => (
+              <div key={label}>
+                <p className="text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">{label}</p>
+                <p className="text-[1.0625rem] font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(amount, currency)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── LEDGER VIEW ─────────────────────────────────────────────────── */}
       {hasData && (
         <div className={`rounded-xl border px-5 py-4 ${netIncome >= 0 ? "border-emerald-500/30 bg-emerald-500/8" : "border-red-500/30 bg-red-500/8"}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Bottom Line — {periodLabel}</p>
+              <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Ledger view — {periodLabel}</p>
               <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${netIncome >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
                 {netIncome < 0 ? "−" : ""}{formatMoney(Math.abs(netIncome), currency)}
               </p>
               <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-                Net margin {netMargin.toFixed(1)}%
+                What the ledger accounts below add up to; stock cost counts here when a supplier is paid. Net margin {netMargin.toFixed(1)}%
                 {priorNetIncome !== 0 && <span className={`ml-2 font-semibold ${netIncome >= priorNetIncome ? "text-emerald-500" : "text-red-400"}`}>
                   {changePct(netIncome, priorNetIncome)} vs {priorLabel}
                 </span>}
