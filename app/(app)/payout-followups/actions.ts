@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { revalidatePath } from "next/cache";
 
-import { postSupplierPayment } from "@/lib/accounting/post";
+import { recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoney, getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
+import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -169,47 +169,21 @@ export async function paySupplierBillAction(formData: FormData) {
   if (!Number.isFinite(amountRaw) || amountRaw <= 0) fail("Enter a payment amount greater than zero.");
   const method = parsePaymentMethod(methodRaw, "OTHER");
 
-  const paid = await prisma.$transaction(async (tx) => {
-    const bill = await tx.supplierBill.findFirst({
-      where: { id: billId, orgId, status: { not: "CANCELLED" } },
-      select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
+  const paid = await prisma
+    .$transaction((tx) =>
+      recordSupplierPayment(tx, {
+        orgId, userId: user.id, billId, amount: amountRaw, baseCurrency: org.baseCurrency, method, reference, source: "payables",
+      }),
+    )
+    .catch((err) => {
+      if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0 };
+      throw err;
     });
-    if (!bill) return null;
-    const balance = bill.totalAmount - bill.paidAmount;
-    if (amountRaw > balance) return { over: balance } as const;
-    const dup = await findRecentDuplicate(tx.supplierPayment, { orgId, billId, amount: amountRaw });
-    if (dup) return { deduped: true } as const;
-    const nextPaid = bill.paidAmount + amountRaw;
-    const payment = await tx.supplierPayment.create({
-      data: {
-        orgId, billId, currency: bill.currency || org.baseCurrency,
-        amount: amountRaw, method, reference, createdById: user.id,
-      },
-      select: { id: true, paidAt: true },
-    });
-    await tx.supplierBill.update({
-      where: { id: billId },
-      data: {
-        paidAmount: nextPaid,
-        status: nextPaid <= 0 ? "POSTED" : nextPaid >= bill.totalAmount ? "PAID" : "PART_PAID",
-      },
-    });
-    await postSupplierPayment(tx, {
-      orgId,
-      userId: user.id,
-      amount: toBaseAmount({ amount: amountRaw, currency: bill.currency || org.baseCurrency, baseCurrency: org.baseCurrency, exchangeRateToBase: bill.exchangeRateToBase ?? null }),
-      method,
-      date: payment.paidAt ?? undefined,
-      reference: `supplier-pay:${payment.id}`,
-      description: `Supplier payment on bill ${billId} (payables)`,
-    });
-    return { ok: true } as const;
-  });
 
-  if (paid && "over" in paid) {
-    fail(`That is more than the outstanding balance of ${formatMoney(paid.over ?? 0, getAppCurrency())}.`);
+  if (paid.status === "OVER_BALANCE") {
+    fail(`That is more than the outstanding balance of ${formatMoney(paid.balance, getAppCurrency())}.`);
   }
-  if (paid && "ok" in paid) {
+  if (paid.status === "RECORDED") {
     await writeSystemAuditEvent({
       orgId,
       actorUserId: user.id,
@@ -361,32 +335,20 @@ export async function payBucketAction(formData: FormData) {
   for (const t of targets) {
     try {
       if (t.kind === "BILL") {
-        await prisma.$transaction(async (tx) => {
-          const bill = await tx.supplierBill.findFirst({
-            where: { id: t.id, orgId, status: { not: "CANCELLED" } },
-            select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
-          });
-          if (!bill) throw new Error("Bill gone.");
-          const balance = bill.totalAmount - bill.paidAmount;
-          if (!(balance > 0)) return;
-          const pay = Math.min(balance, t.amount);
-          const { postSupplierPayment } = await import("@/lib/accounting/post");
-          const payment = await tx.supplierPayment.create({
-            data: { orgId, billId: bill.id, currency: bill.currency || org.baseCurrency, amount: pay, method, createdById: user.id },
-            select: { id: true, paidAt: true },
-          });
-          const nextPaid = bill.paidAmount + pay;
-          await tx.supplierBill.update({
-            where: { id: bill.id },
-            data: { paidAmount: nextPaid, status: nextPaid >= bill.totalAmount ? "PAID" : "PART_PAID" },
-          });
-          await postSupplierPayment(tx, {
-            orgId, userId: user.id, amount: pay, method,
-            date: payment.paidAt ?? undefined,
-            reference: `supplier-pay:${payment.id}`,
-            description: `Supplier payment on bill ${bill.id} (bulk)`,
-          });
+        // Pays what is still owed now, which may be less than when the page loaded.
+        const bill = await prisma.supplierBill.findFirst({
+          where: { id: t.id, orgId, status: { not: "CANCELLED" } },
+          select: { totalAmount: true, paidAmount: true },
         });
+        if (!bill) throw new Error("Bill gone.");
+        const pay = Math.min(bill.totalAmount - bill.paidAmount, t.amount);
+        if (!(pay > 0)) continue;
+        const result = await prisma.$transaction((tx) =>
+          recordSupplierPayment(tx, {
+            orgId, userId: user.id, billId: t.id, amount: pay, baseCurrency: org.baseCurrency, method, source: "bulk",
+          }),
+        );
+        if (result.status !== "RECORDED") throw new Error(`Bill not paid: ${result.status}`);
       } else if (t.kind === "EXPENSE") {
         await prisma.$transaction(async (tx) => {
           const { recordExpensePayment } = await import("@/lib/commercial/expense-payments");

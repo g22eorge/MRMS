@@ -41,16 +41,17 @@ describe("GRN reversal is all or nothing", () => {
 
 describe("supplier bill payments", () => {
   const pay = body(bills, "createSupplierPaymentAction");
+  // The payment itself is recorded by lib/commercial/supplier-payments.ts
+  // (behaviour covered in supplier-payments.test.ts).
+  const record = read("lib/commercial/supplier-payments.ts");
   it("increments paid atomically and re-checks for overpay", () => {
-    expect(pay).toContain("paidAmount: { increment: amount }");
-    expect(pay).toMatch(/updated\.paidAmount > updated\.totalAmount/);
-    expect(pay).not.toContain("paidAmount: nextPaid");
+    expect(record).toContain("paidAmount: { increment: amount }");
+    expect(record).toMatch(/updated\.paidAmount > updated\.totalAmount/);
+    expect(pay).toContain("recordSupplierPayment(tx");
   });
   it("tells the user why a payment was refused, on the bill page", () => {
-    expect(pay).toContain("throw new SupplierPaymentRefused");
-    expect(pay).toContain("redirect(flashError(billPath");
-    expect(pay).not.toMatch(/if \(amount > balance\) return null/);
-    expect(pay).not.toMatch(/if \(dup\) return null/);
+    expect(pay).toContain("redirect(flashError(billPath, OVER))");
+    expect(pay).toContain('result.status === "DUPLICATE"');
   });
   it("audits a payment deletion only when one happened", () => {
     const del = body(bills, "deleteSupplierPaymentAction");

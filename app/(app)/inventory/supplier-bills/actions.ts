@@ -2,22 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { effectiveRateFromSettlement, readCurrencyAndRate, rowToBase, toBaseAmount } from "@/lib/currency";
+import { readCurrencyAndRate, rowToBase, toBaseAmount } from "@/lib/currency";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { postSupplierPayment, postSupplierTransferFee } from "@/lib/accounting/post";
+import { deleteSupplierPayment, recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
-import { findRecentDuplicate } from "@/lib/dedup";
 import { flashError } from "@/lib/flash";
 
-// Thrown inside a payment transaction so the whole payment rolls back.
-class SupplierPaymentRefused extends Error {}
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
@@ -212,12 +209,6 @@ export async function cancelSupplierBillAction(formData: FormData): Promise<void
   revalidatePath(`/inventory/supplier-bills/${id}`);
 }
 
-function nextBillStatus(totalAmount: number, paidAmount: number) {
-  if (paidAmount <= 0) return "POSTED" as const;
-  if (paidAmount >= totalAmount) return "PAID" as const;
-  return "PART_PAID" as const;
-}
-
 export async function createSupplierPaymentAction(formData: FormData): Promise<void> {
   const { orgId, session, org } = await requireInventoryManager();
   const billId = String(formData.get("billId") ?? "").trim();
@@ -238,108 +229,31 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
     redirect(`/inventory/supplier-bills?error=${encodeURIComponent("Enter a payment amount greater than zero.")}`);
   }
 
-  // postSupplierPayment writes to the C5 ledger inside the txn — ensure schema first.
-
   const billPath = `/inventory/supplier-bills/${billId}`;
-  let paid: { currency: string } | null;
-  try {
-    paid = await prisma.$transaction(async (tx) => {
-      const bill = await tx.supplierBill.findFirst({
-        where: { id: billId, orgId, status: { not: "CANCELLED" } },
-        select: { id: true, totalAmount: true, paidAmount: true, currency: true },
-      });
-      if (!bill) return null;
-
-      const balance = bill.totalAmount - bill.paidAmount;
-      if (amount > balance) {
-        throw new SupplierPaymentRefused("That payment is more than the balance still owed on this bill.");
-      }
-
-      // Paying a supplier bill twice overstates what we have paid out and throws
-      // the bill's balance off, so the same amount arriving twice in seconds is
-      // treated as one submission.
-      const dup = await findRecentDuplicate(tx.supplierPayment, {
-        orgId, billId, amount, createdById: session.user.id,
-      });
-      if (dup) throw new SupplierPaymentRefused("This payment was already recorded a moment ago.");
-
-      const payCurrency = bill.currency || org.baseCurrency;
-
-      // The rate is derived from the settlement, never typed and never fetched:
-      // what a transfer actually costs is the bank's rate plus a spread that no
-      // public feed publishes, and it is already implied by what left the account.
-      const settledRate = payCurrency === org.baseCurrency
-        ? null
-        : effectiveRateFromSettlement({ amount, baseAmountSent, feeAmount });
-      // Base value of the goods themselves, excluding the charge.
-      const goodsBase = payCurrency === org.baseCurrency
-        ? amount
-        : settledRate
-          ? amount * settledRate
-          : Math.max(0, (baseAmountSent ?? 0) - (feeAmount ?? 0));
-
-      const supplierPayment = await tx.supplierPayment.create({
-        data: {
-          orgId,
-          billId,
-          currency: payCurrency,
-          exchangeRateToBase: settledRate,
-          amount,
-          feeAmount: Number.isFinite(feeAmount as number) && (feeAmount as number) > 0 ? feeAmount : null,
-          baseAmountSent: Number.isFinite(baseAmountSent as number) && (baseAmountSent as number) > 0 ? baseAmountSent : null,
-          method: method as never,
-          reference,
-          paidAt: paidAtRaw ? new Date(paidAtRaw) : new Date(),
-          note,
-          createdById: session.user.id,
-        },
-        select: { id: true, paidAt: true },
-      });
-      // Atomic increment, then re-check: a second concurrent payment waits on
-      // the row lock, sees the first one's total, and is refused on overpay.
-      const updated = await tx.supplierBill.update({
-        where: { id: billId },
-        data: { paidAmount: { increment: amount } },
-        select: { paidAmount: true, totalAmount: true },
-      });
-      if (updated.paidAmount > updated.totalAmount + 0.005) {
-        throw new SupplierPaymentRefused("That payment is more than the balance still owed on this bill.");
-      }
-      await tx.supplierBill.update({
-        where: { id: billId },
-        data: { status: nextBillStatus(updated.totalAmount, updated.paidAmount) },
-      });
-      // C5: cash-basis ledger post — Dr Cost of Sales, Cr Cash.
-      // The ledger is kept in base currency. Posting `amount` directly put AED
-      // 1,000 into the books as 1,000 shillings.
-      await postSupplierPayment(tx, {
+  const OVER = "That payment is more than the balance still owed on this bill.";
+  const result = await prisma
+    .$transaction((tx) =>
+      recordSupplierPayment(tx, {
         orgId,
         userId: session.user.id,
-        amount: goodsBase,
+        billId,
+        amount,
+        baseCurrency: org.baseCurrency,
         method,
-        date: supplierPayment.paidAt ?? undefined,
-        reference: `supplier-pay:${supplierPayment.id}`,
-        description: `Supplier payment on bill ${billId}`,
-      });
-      // The charge is a finance cost, posted apart from the goods so cost of
-      // sales stays the cost of what was bought.
-      if (feeAmount && feeAmount > 0) {
-        await postSupplierTransferFee(tx, {
-          orgId,
-          userId: session.user.id,
-          amount: feeAmount,
-          method,
-          date: supplierPayment.paidAt ?? undefined,
-          reference: `supplier-fee:${supplierPayment.id}`,
-          description: `Transfer charge on bill ${billId}`,
-        });
-      }
-      return { currency: bill.currency || org.baseCurrency };
+        reference,
+        paidAt: paidAtRaw ? new Date(paidAtRaw) : undefined,
+        note,
+        feeAmount,
+        baseAmountSent,
+      }),
+    )
+    .catch((err) => {
+      if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0 };
+      throw err;
     });
-  } catch (err) {
-    if (err instanceof SupplierPaymentRefused) redirect(flashError(billPath, err.message));
-    throw err;
-  }
+  if (result.status === "OVER_BALANCE") redirect(flashError(billPath, OVER));
+  if (result.status === "DUPLICATE") redirect(flashError(billPath, "This payment was already recorded a moment ago."));
+  const paid = result.status === "RECORDED" ? result : null;
 
   if (paid) {
     await writeSystemAuditEvent({
@@ -362,39 +276,7 @@ export async function deleteSupplierPaymentAction(formData: FormData): Promise<v
   const billId = String(formData.get("billId") ?? "").trim();
   if (!id || !billId) return;
 
-  const deleted = await prisma.$transaction(async (tx) => {
-    const payment = await tx.supplierPayment.findFirst({ where: { id, orgId, billId }, select: { id: true, amount: true } });
-    if (!payment) return false;
-
-    const bill = await tx.supplierBill.findFirst({ where: { id: billId, orgId }, select: { id: true, totalAmount: true, paidAmount: true, status: true } });
-    if (!bill || bill.status === "CANCELLED") return false;
-
-    await tx.supplierPayment.delete({ where: { id: payment.id } });
-    const nextPaid = Math.max(0, bill.paidAmount - payment.amount);
-    await tx.supplierBill.update({
-      where: { id: billId },
-      data: {
-        paidAmount: nextPaid,
-        status: nextBillStatus(bill.totalAmount, nextPaid),
-      },
-    });
-    // Reverse this payment's ledger post (and its fee post, same key family)
-    // or the P&L keeps money that no longer exists.
-    const { reverseJournalEntry } = await import("@/lib/accounting/post");
-    await reverseJournalEntry(tx, {
-      orgId,
-      userId: session.user.id,
-      originalReference: `supplier-pay:${payment.id}`,
-      description: `Reversal — supplier payment deleted (bill ${billId})`,
-    });
-    await reverseJournalEntry(tx, {
-      orgId,
-      userId: session.user.id,
-      originalReference: `supplier-fee:${payment.id}`,
-      description: `Reversal — transfer charge deleted (bill ${billId})`,
-    });
-    return true;
-  });
+  const deleted = await prisma.$transaction((tx) => deleteSupplierPayment(tx, { orgId, userId: session.user.id, billId, paymentId: id }));
   // Only audit a deletion that actually happened.
   if (deleted) await writeSystemAuditEvent({
     orgId,

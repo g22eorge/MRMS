@@ -1,0 +1,187 @@
+import type { TxClient } from "@/lib/prisma";
+
+import { postSupplierPayment, postSupplierTransferFee, reverseJournalEntry } from "@/lib/accounting/post";
+import { parsePaymentMethod } from "@/lib/constants/payment-methods";
+import { effectiveRateFromSettlement, toBaseAmount } from "@/lib/currency";
+import { findRecentDuplicate } from "@/lib/dedup";
+
+/**
+ * Recording a payment on a supplier bill (issue #20). The only writer of
+ * SupplierPayment rows and of a bill's paid amount and status: the bill page,
+ * the payables page and the bulk "pay this bucket" action all come here, so
+ * each gets the same balance check, duplicate check and ledger entry.
+ */
+
+export type SupplierBillPaidStatus = "POSTED" | "PART_PAID" | "PAID";
+
+export function supplierBillStatus(totalAmount: number, paidAmount: number): SupplierBillPaidStatus {
+  if (paidAmount <= 0) return "POSTED";
+  if (paidAmount >= totalAmount) return "PAID";
+  return "PART_PAID";
+}
+
+export type RecordSupplierPaymentResult =
+  | { status: "RECORDED"; paymentId: string; currency: string; amount: number }
+  /** No such bill in this organisation, or it is cancelled. */
+  | { status: "NOT_FOUND" }
+  /** More than is still owed; `balance` is what is. */
+  | { status: "OVER_BALANCE"; balance: number }
+  /** The same amount on the same bill seconds ago: a double submission. */
+  | { status: "DUPLICATE" };
+
+/** Thrown when a concurrent payment took the balance first; rolls the transaction back. */
+export class SupplierPaymentOverBalance extends Error {}
+
+/**
+ * Record one payment on a bill, inside the caller's transaction.
+ *
+ * `amount` is in the bill's currency. The ledger is kept in base currency:
+ * when the caller knows what left the bank (`baseAmountSent`, `feeAmount`) the
+ * rate comes from that settlement; otherwise the bill's own rate is used.
+ */
+export async function recordSupplierPayment(
+  tx: TxClient,
+  input: {
+    orgId: string;
+    userId: string;
+    billId: string;
+    amount: number;
+    baseCurrency: string;
+    method?: string | null;
+    reference?: string | null;
+    paidAt?: Date;
+    note?: string | null;
+    /** Transfer charge, in base currency. */
+    feeAmount?: number | null;
+    /** What left the bank in base currency, charge included. */
+    baseAmountSent?: number | null;
+    /** Added to the ledger description, e.g. "payables" or "bulk". */
+    source?: string;
+  },
+): Promise<RecordSupplierPaymentResult> {
+  const { orgId, userId, billId, amount, baseCurrency } = input;
+  const bill = await tx.supplierBill.findFirst({
+    where: { id: billId, orgId, status: { not: "CANCELLED" } },
+    select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
+  });
+  if (!bill) return { status: "NOT_FOUND" };
+
+  const balance = bill.totalAmount - bill.paidAmount;
+  if (amount > balance) return { status: "OVER_BALANCE", balance };
+
+  // Paying a bill twice overstates what was paid out, so the same amount
+  // arriving twice in seconds is one submission.
+  const dup = await findRecentDuplicate(tx.supplierPayment, { orgId, billId, amount });
+  if (dup) return { status: "DUPLICATE" };
+
+  const currency = bill.currency || baseCurrency;
+  const foreign = currency !== baseCurrency;
+  const fee = Number.isFinite(input.feeAmount as number) && (input.feeAmount as number) > 0 ? (input.feeAmount as number) : null;
+  const sent = Number.isFinite(input.baseAmountSent as number) && (input.baseAmountSent as number) > 0 ? (input.baseAmountSent as number) : null;
+  // The rate is derived from the settlement, never typed and never fetched:
+  // what a transfer costs is already implied by what left the account.
+  const settledRate = foreign ? effectiveRateFromSettlement({ amount, baseAmountSent: sent, feeAmount: fee }) : null;
+  // Base value of the goods themselves, excluding the charge.
+  const goodsBase = !foreign
+    ? amount
+    : settledRate
+      ? amount * settledRate
+      : sent !== null
+        ? Math.max(0, sent - (fee ?? 0))
+        : toBaseAmount({ amount, currency, baseCurrency, exchangeRateToBase: bill.exchangeRateToBase ?? null });
+
+  const method = parsePaymentMethod(input.method ?? "CASH", "OTHER");
+  const payment = await tx.supplierPayment.create({
+    data: {
+      orgId,
+      billId,
+      currency,
+      exchangeRateToBase: settledRate,
+      amount,
+      feeAmount: fee,
+      baseAmountSent: sent,
+      method,
+      reference: input.reference ?? null,
+      ...(input.paidAt ? { paidAt: input.paidAt } : {}),
+      note: input.note ?? null,
+      createdById: userId,
+    },
+    select: { id: true, paidAt: true },
+  });
+  // Atomic increment, then re-check: a second concurrent payment waits on the
+  // row lock, sees the first one's total, and is refused on overpay.
+  const updated = await tx.supplierBill.update({
+    where: { id: billId },
+    data: { paidAmount: { increment: amount } },
+    select: { paidAmount: true, totalAmount: true },
+  });
+  if (updated.paidAmount > updated.totalAmount + 0.005) throw new SupplierPaymentOverBalance();
+  await tx.supplierBill.update({
+    where: { id: billId },
+    data: { status: supplierBillStatus(updated.totalAmount, updated.paidAmount) },
+  });
+
+  const suffix = input.source ? ` (${input.source})` : "";
+  // Cash-basis ledger post, in base currency: Dr Cost of Sales, Cr Cash.
+  await postSupplierPayment(tx, {
+    orgId,
+    userId,
+    amount: goodsBase,
+    method,
+    date: payment.paidAt ?? undefined,
+    reference: `supplier-pay:${payment.id}`,
+    description: `Supplier payment on bill ${billId}${suffix}`,
+  });
+  // The charge is a finance cost, posted apart from the goods so cost of
+  // sales stays the cost of what was bought.
+  if (fee) {
+    await postSupplierTransferFee(tx, {
+      orgId,
+      userId,
+      amount: fee,
+      method,
+      date: payment.paidAt ?? undefined,
+      reference: `supplier-fee:${payment.id}`,
+      description: `Transfer charge on bill ${billId}`,
+    });
+  }
+  return { status: "RECORDED", paymentId: payment.id, currency, amount };
+}
+
+/**
+ * Delete a payment: the bill's paid amount and status go back, and the
+ * payment's ledger entries are reversed. False when there was nothing to
+ * delete (not in this organisation, or the bill is cancelled).
+ */
+export async function deleteSupplierPayment(
+  tx: TxClient,
+  input: { orgId: string; userId: string; billId: string; paymentId: string },
+): Promise<boolean> {
+  const { orgId, userId, billId, paymentId } = input;
+  const payment = await tx.supplierPayment.findFirst({ where: { id: paymentId, orgId, billId }, select: { id: true, amount: true } });
+  if (!payment) return false;
+  const bill = await tx.supplierBill.findFirst({ where: { id: billId, orgId }, select: { totalAmount: true, paidAmount: true, status: true } });
+  if (!bill || bill.status === "CANCELLED") return false;
+
+  await tx.supplierPayment.delete({ where: { id: payment.id } });
+  const nextPaid = Math.max(0, bill.paidAmount - payment.amount);
+  await tx.supplierBill.update({
+    where: { id: billId },
+    data: { paidAmount: nextPaid, status: supplierBillStatus(bill.totalAmount, nextPaid) },
+  });
+  // Reverse the payment's ledger post and its fee post, or the P&L keeps
+  // money that no longer exists.
+  await reverseJournalEntry(tx, {
+    orgId,
+    userId,
+    originalReference: `supplier-pay:${payment.id}`,
+    description: `Reversal — supplier payment deleted (bill ${billId})`,
+  });
+  await reverseJournalEntry(tx, {
+    orgId,
+    userId,
+    originalReference: `supplier-fee:${payment.id}`,
+    description: `Reversal — transfer charge deleted (bill ${billId})`,
+  });
+  return true;
+}
