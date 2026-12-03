@@ -195,7 +195,7 @@ export default async function BrandingPage({
 
     let previousKey: string | null = null;
     try {
-      ({ previousLogoKey: previousKey } = await updateBranding(logoOrgId, { companyLogoUrl: result.image.url, companyLogoKey: result.image.key }));
+      ({ previousLogoKey: previousKey } = await updateBranding(logoOrgId, { companyLogoUrl: result.image.url, companyLogoKey: result.image.key }, { actorUserId: currentUser.id }));
     } catch (error) {
       // The file is up but nothing points at it; do not leave it behind.
       void deleteBlobObject(result.image.key);
@@ -223,7 +223,7 @@ export default async function BrandingPage({
       kind: "GENERAL",
     });
 
-    const { previousLogoKey: previousKey } = await updateBranding(logoOrgId, { companyLogoUrl: null, companyLogoKey: null });
+    const { previousLogoKey: previousKey } = await updateBranding(logoOrgId, { companyLogoUrl: null, companyLogoKey: null }, { actorUserId: currentUser.id });
     if (previousKey) void deleteBlobObject(previousKey);
 
     revalidatePath("/settings/branding");
@@ -350,7 +350,7 @@ export default async function BrandingPage({
       quotationTemplateKey: resolveTemplateKey({ kind: "QUOTATION", requestedKey: parsed.data.quotationTemplateKey, plan }),
       jobCardTemplateKey: resolveTemplateKey({ kind: "JOB_CARD", requestedKey: parsed.data.jobCardTemplateKey, plan }),
       receiptTemplateKey: resolveTemplateKey({ kind: "RECEIPT", requestedKey: parsed.data.receiptTemplateKey, plan }),
-    });
+    }, currentUser.id);
 
     // Prefix/pad drive document numbering; clear the cached config so a change
     // takes effect on the next number allocation instead of after the TTL.

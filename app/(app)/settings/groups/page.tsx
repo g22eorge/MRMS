@@ -18,6 +18,7 @@ import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shar
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
+import { recordAudit } from "@/lib/audit/record";
 type SearchParams = { groupId?: string; new?: string };
 
 const createGroupSchema = z.object({
@@ -60,6 +61,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       },
       select: { id: true },
     });
+    await recordAudit({ orgId: orgId, actorUserId: user.id, entityType: "UserGroup", entityId: created.id, action: "GROUP_CREATED", summary: `Group ${parsed.data.name} created` });
 
     revalidatePath("/settings/groups");
     redirect(flash(`/settings/groups?${new URLSearchParams({ groupId: created.id }).toString()}`, "Group created"));
@@ -78,13 +80,16 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     });
     if (!parsed.success) return;
 
-    await prisma.userGroup.updateMany({
+    const renamed = await prisma.userGroup.updateMany({
       where: { id: parsed.data.id, orgId },
       data: {
         name: parsed.data.name,
         description: parsed.data.description ? parsed.data.description : null,
       },
     });
+    if (renamed.count > 0) {
+      await recordAudit({ orgId: orgId, actorUserId: user.id, entityType: "UserGroup", entityId: parsed.data.id, action: "GROUP_UPDATED", summary: `Group details changed: ${parsed.data.name}` });
+    }
 
     revalidatePath("/settings/groups");
     redirect(flash(`/settings/groups?${new URLSearchParams({ groupId: parsed.data.id }).toString()}`, "Group updated"));
@@ -97,7 +102,11 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
-    await prisma.userGroup.deleteMany({ where: { id, orgId } });
+    const doomed = await prisma.userGroup.findFirst({ where: { id, orgId }, select: { name: true } });
+    const removed = await prisma.userGroup.deleteMany({ where: { id, orgId } });
+    if (removed.count > 0) {
+      await recordAudit({ orgId: orgId, actorUserId: user.id, entityType: "UserGroup", entityId: id, action: "GROUP_DELETED", summary: `Group ${doomed?.name ?? id} deleted` });
+    }
     revalidatePath("/settings/groups");
     redirect(flash("/settings/groups", "Group deleted"));
   }
@@ -126,6 +135,12 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           data: perms.map((permission) => ({ groupId: id, permission })),
         });
       }
+      // What a group may do decides what its members may do; the record is
+      // written with the change, so one cannot exist without the other.
+      await recordAudit(
+        { orgId, actorUserId: user.id, entityType: "UserGroup", entityId: id, action: "GROUP_PERMISSIONS_CHANGED", summary: `Group permissions set to: ${perms.join(", ") || "none"}`, after: { permissions: perms } },
+        tx,
+      );
     });
 
     revalidatePath("/settings/groups");
@@ -148,7 +163,10 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     const targetUser = await prisma.user.findFirst({ where: { id: parsed.data.userId, orgId }, select: { id: true } });
     if (!targetUser) return;
 
-    await prisma.userGroupMember.create({ data: { groupId: group.id, userId: targetUser.id } }).catch(() => null);
+    const added = await prisma.userGroupMember.create({ data: { groupId: group.id, userId: targetUser.id } }).catch(() => null);
+    if (added) {
+      await recordAudit({ orgId: orgId, actorUserId: user.id, entityType: "UserGroup", entityId: group.id, action: "GROUP_MEMBER_ADDED", summary: "Member added to group", after: { userId: targetUser.id } });
+    }
     revalidatePath("/settings/groups");
     redirect(flash(`/settings/groups?${new URLSearchParams({ groupId: group.id }).toString()}`, "Member added"));
   }
@@ -164,7 +182,11 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
 
     const group = await prisma.userGroup.findFirst({ where: { id, orgId }, select: { id: true } });
     if (!group) return;
-    await prisma.userGroupMember.deleteMany({ where: { id: memberId, groupId: group.id } });
+    const member = await prisma.userGroupMember.findFirst({ where: { id: memberId, groupId: group.id }, select: { userId: true } });
+    const dropped = await prisma.userGroupMember.deleteMany({ where: { id: memberId, groupId: group.id } });
+    if (dropped.count > 0) {
+      await recordAudit({ orgId: orgId, actorUserId: user.id, entityType: "UserGroup", entityId: group.id, action: "GROUP_MEMBER_REMOVED", summary: "Member removed from group", before: { userId: member?.userId ?? null } });
+    }
     revalidatePath("/settings/groups");
     redirect(flash(`/settings/groups?${new URLSearchParams({ groupId: group.id }).toString()}`, "Member removed"));
   }

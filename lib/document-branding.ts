@@ -1,4 +1,5 @@
 import { defaultDocumentCodeForSlug } from "@/lib/commercial/org-number";
+import { recordAudit } from "@/lib/audit/record";
 import { prisma, type Db, type TxClient } from "@/lib/prisma";
 
 export const defaultBranding = {
@@ -174,8 +175,9 @@ function assertBrandingPatch(patch: BrandingPatch) {
  *
  * Changes the fields in `patch` and no others. An organisation's first write
  * creates its row from the blank defaults and a document code of its own, never
- * from the column defaults, which are one particular company's details. Pass
- * the caller's transaction as `db` to make the write part of it.
+ * from the column defaults, which are one particular company's details. Each
+ * change is recorded with who made it. Pass the caller's transaction as `tx`
+ * to make the write and its record part of it.
  *
  * Returns the key of the logo file the row pointed at before, so a caller that
  * replaced or removed the logo can delete the old file.
@@ -183,14 +185,34 @@ function assertBrandingPatch(patch: BrandingPatch) {
 export async function updateBranding(
   orgId: string,
   patch: BrandingPatch,
-  db: Db | TxClient = prisma,
+  options: { actorUserId?: string | null; tx?: TxClient } = {},
 ): Promise<{ previousLogoKey: string | null }> {
   assertBrandingPatch(patch);
+  const db: Db | TxClient = options.tx ?? prisma;
   const data = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+
+  // Which settings changed, by name. The logo is named as "logo": where its
+  // file is stored is not for the record.
+  const changed = [...new Set(Object.keys(data).map((field) => (field.startsWith("companyLogo") ? "logo" : field)))];
+  const record = () =>
+    changed.length === 0
+      ? Promise.resolve(true)
+      : recordAudit(
+          {
+            orgId,
+            actorUserId: options.actorUserId ?? null,
+            entityType: "DocumentBrandingSettings",
+            entityId: orgId,
+            action: "BRANDING_UPDATED",
+            summary: `Branding changed: ${changed.join(", ")}`,
+          },
+          options.tx,
+        );
 
   const existing = await db.documentBrandingSettings.findUnique({ where: { orgId }, select: { companyLogoKey: true } });
   if (existing) {
     if (Object.keys(data).length > 0) await db.documentBrandingSettings.update({ where: { orgId }, data });
+    await record();
     return { previousLogoKey: existing.companyLogoKey ?? null };
   }
 
@@ -206,6 +228,7 @@ export async function updateBranding(
   await db.documentBrandingSettings.create({
     data: { ...blank, companyLogoUrl: null, ...data, quotePrefix, id: orgId, orgId },
   });
+  await record();
   return { previousLogoKey: null };
 }
 
@@ -213,9 +236,9 @@ export async function updateBranding(
  * Save the settings form: every setting it carries, and not the logo, which
  * has its own actions and is not on the form.
  */
-export async function saveDocumentBrandingSettings(orgId: string, data: BrandingSettings) {
+export async function saveDocumentBrandingSettings(orgId: string, data: BrandingSettings, actorUserId?: string | null) {
   const { id: _id, companyLogoUrl: _logo, ...settings } = data;
   void _id;
   void _logo;
-  await updateBranding(orgId, settings);
+  await updateBranding(orgId, settings, { actorUserId });
 }

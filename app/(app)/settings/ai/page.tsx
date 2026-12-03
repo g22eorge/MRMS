@@ -17,6 +17,7 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
+import { recordAudit } from "@/lib/audit/record";
 async function createArticleAction(formData: FormData) {
   "use server";
   const { user, orgId, org } = await requireOrgSession();
@@ -42,6 +43,7 @@ async function createArticleAction(formData: FormData) {
   await prisma.aiKnowledgeArticle.create({
     data: { title, module: moduleName, content, orgId: articleOrgId, embeddingJson: JSON.stringify(createTextEmbedding(`${title} ${moduleName} ${content}`)) },
   });
+  await recordAudit({ orgId, actorUserId: user.id, entityType: "AiKnowledgeArticle", entityId: moduleName, action: "AI_ARTICLE_ADDED", summary: `AI knowledge article added: ${title}${articleOrgId === null ? " (all organisations)" : ""}` });
   revalidatePath("/settings/ai");
 }
 
@@ -51,26 +53,22 @@ async function saveSettingsAction(formData: FormData) {
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.manageUsers(user)) redirect("/dashboard");
 
-  await prisma.aiOrgSettings.upsert({
+  const settings = {
+    aiEnabled: formData.get("aiEnabled") === "on",
+    guideEnabled: formData.get("guideEnabled") === "on",
+    insightsEnabled: formData.get("insightsEnabled") === "on",
+    allowOrgKnowledge: formData.get("allowOrgKnowledge") === "on",
+    allowPromptLogging: formData.get("allowPromptLogging") === "on",
+    model: String(formData.get("model") ?? "").trim() || null,
+  };
+  const before = await prisma.aiOrgSettings.findUnique({
     where: { orgId },
-    update: {
-      aiEnabled: formData.get("aiEnabled") === "on",
-      guideEnabled: formData.get("guideEnabled") === "on",
-      insightsEnabled: formData.get("insightsEnabled") === "on",
-      allowOrgKnowledge: formData.get("allowOrgKnowledge") === "on",
-      allowPromptLogging: formData.get("allowPromptLogging") === "on",
-      model: String(formData.get("model") ?? "").trim() || null,
-    },
-    create: {
-      orgId,
-      aiEnabled: formData.get("aiEnabled") === "on",
-      guideEnabled: formData.get("guideEnabled") === "on",
-      insightsEnabled: formData.get("insightsEnabled") === "on",
-      allowOrgKnowledge: formData.get("allowOrgKnowledge") === "on",
-      allowPromptLogging: formData.get("allowPromptLogging") === "on",
-      model: String(formData.get("model") ?? "").trim() || null,
-    },
+    select: { aiEnabled: true, guideEnabled: true, insightsEnabled: true, allowOrgKnowledge: true, allowPromptLogging: true, model: true },
   });
+  await prisma.aiOrgSettings.upsert({ where: { orgId }, update: settings, create: { orgId, ...settings } });
+  // Whether AI runs, and whether prompts are kept, are decisions about the
+  // organisation's data: who changed them and from what is on the record.
+  await recordAudit({ orgId, actorUserId: user.id, entityType: "AiOrgSettings", entityId: orgId, action: "AI_SETTINGS_CHANGED", summary: "AI settings changed", before, after: settings });
   revalidatePath("/settings/ai");
   redirect(flash("/settings/ai?saved=1", "Settings saved"));
 }

@@ -111,7 +111,7 @@ export async function createOrganization(
         companyName: businessName,
         signatureCompanyLabel: `Signed by: ${businessName}`,
       },
-      tx,
+      { tx, actorUserId: session.user.id },
     );
 
     // Grant only the modules the client selected.

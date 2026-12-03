@@ -18,6 +18,7 @@ import { revalidateCommunicationsTemplates } from "@/lib/communications/revalida
 
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { recordAudit } from "@/lib/audit/record";
 function supportsCommsTemplates() {
   return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationTemplate"));
 }
@@ -113,6 +114,9 @@ export default async function NotificationTemplatesPage({
       });
       updated += 1;
     }
+    if (updated > 0) {
+      await recordAudit({ orgId: replaceOrgId, actorUserId: actor.id, entityType: "CommunicationTemplate", entityId: replaceOrgId, action: "MESSAGE_TEMPLATES_REBRANDED", summary: `Business name written into ${updated} message template${updated === 1 ? "" : "s"}` });
+    }
 
     revalidateCommunicationsTemplates();
     redirect(`${COMMUNICATIONS_ROUTES.templates}?saved=${encodeURIComponent(`brand+replaced+(${updated})`)}`);
@@ -199,6 +203,7 @@ export default async function NotificationTemplatesPage({
       }
       redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Failed+to+create+template`);
     }
+    await recordAudit({ orgId: createOrgId, actorUserId: actor.id, entityType: "CommunicationTemplate", entityId: `${parsed.data.key}:${parsed.data.channel}`, action: "MESSAGE_TEMPLATE_CREATED", summary: `Message template ${parsed.data.label} created (${parsed.data.channel})` });
 
     revalidateCommunicationsTemplates();
     redirect(`${COMMUNICATIONS_ROUTES.templates}?saved=template`);
@@ -269,6 +274,9 @@ export default async function NotificationTemplatesPage({
     }
 
     if (saved) {
+      // What clients are sent is decided by these; the record says who
+      // changed which one, not the wording.
+      await recordAudit({ orgId: updateOrgId, actorUserId: actor.id, entityType: "CommunicationTemplate", entityId: parsed.data.id, action: "MESSAGE_TEMPLATE_UPDATED", summary: `Message template ${parsed.data.label} changed (${parsed.data.channel})`, after: { key: parsed.data.key, isActive: Boolean(parsed.data.isActive) } });
       revalidateCommunicationsTemplates();
       redirect(`${COMMUNICATIONS_ROUTES.templates}?saved=template`);
     }
@@ -283,7 +291,11 @@ export default async function NotificationTemplatesPage({
     const id = String(formData.get("id") ?? "").trim();
     if (!id) redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Missing+template+id`);
 
-    await prisma.communicationTemplate.deleteMany({ where: { id, orgId: deleteOrgId } }).catch(() => null);
+    const doomed = await prisma.communicationTemplate.findFirst({ where: { id, orgId: deleteOrgId }, select: { label: true, key: true, channel: true } });
+    const removed = await prisma.communicationTemplate.deleteMany({ where: { id, orgId: deleteOrgId } });
+    if (removed.count > 0) {
+      await recordAudit({ orgId: deleteOrgId, actorUserId: actor.id, entityType: "CommunicationTemplate", entityId: id, action: "MESSAGE_TEMPLATE_DELETED", summary: `Message template ${doomed?.label ?? id} deleted`, before: doomed });
+    }
     revalidateCommunicationsTemplates();
     redirect(`${COMMUNICATIONS_ROUTES.templates}?saved=deleted`);
   }
@@ -313,6 +325,7 @@ export default async function NotificationTemplatesPage({
 
     if (toDelete.length > 0) {
       await prisma.communicationTemplate.deleteMany({ where: { id: { in: toDelete }, orgId: dedupeOrgId } });
+      await recordAudit({ orgId: dedupeOrgId, actorUserId: actor.id, entityType: "CommunicationTemplate", entityId: dedupeOrgId, action: "MESSAGE_TEMPLATES_DEDUPLICATED", summary: `${toDelete.length} duplicate message template${toDelete.length === 1 ? "" : "s"} removed` });
     }
 
     revalidateCommunicationsTemplates();
@@ -366,6 +379,20 @@ export default async function NotificationTemplatesPage({
         templateKey: parsed.data.templateKey ? parsed.data.templateKey : null,
         nudge1Hours: toIntOrNull(parsed.data.nudge1Hours ?? ""),
         nudge2Hours: toIntOrNull(parsed.data.nudge2Hours ?? ""),
+      },
+    });
+    await recordAudit({
+      orgId: policyOrgId,
+      actorUserId: actor.id,
+      entityType: "CommunicationPolicy",
+      entityId: normalizedStatus,
+      action: "MESSAGE_POLICY_CHANGED",
+      summary: `Message policy for ${normalizedStatus} changed`,
+      after: {
+        dashboardEnabled: Boolean(parsed.data.dashboardEnabled),
+        whatsappEnabled: Boolean(parsed.data.whatsappEnabled),
+        emailEnabled: Boolean(parsed.data.emailEnabled),
+        templateKey: parsed.data.templateKey || null,
       },
     });
 

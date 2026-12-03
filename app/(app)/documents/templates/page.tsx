@@ -114,7 +114,7 @@ export default async function DocumentTemplatesPage() {
 
     // One field, through the one writer. A failure is not hidden: a template
     // that looks saved and is not prints the wrong document later.
-    await updateBranding(actionOrgId, { [field]: key });
+    await updateBranding(actionOrgId, { [field]: key }, { actorUserId: actionUser.id });
 
     revalidatePath("/documents/templates");
     revalidatePath("/settings/branding");

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { recordAudit } from "@/lib/audit/record";
 
 export type SendTestResult =
   | { ok: true; messageId: string; to: string; from: string }
@@ -86,6 +87,18 @@ export async function saveWhatsAppConfigAction(
       atSenderId: existing?.atSenderId ?? null,
       smsFallback: existing?.smsFallback ?? false,
     });
+    // Which number sends, and whether the token was replaced; never the token.
+    const tokenReplaced = accessTokenInput.length > 0;
+    await recordAudit({
+      orgId,
+      actorUserId: user.id,
+      entityType: "OrgWhatsAppConfig",
+      entityId: orgId,
+      action: "WHATSAPP_SETTINGS_SAVED",
+      summary: `WhatsApp settings saved for ${businessNumber}${tokenReplaced ? " (new token)" : ""}`,
+      before: { businessNumber: existing?.businessNumber ?? null, phoneNumberId: existing?.phoneNumberId ?? null },
+      after: { businessNumber, phoneNumberId },
+    });
     revalidateCommunicationsWhatsapp();
     return { ok: true };
   } catch (err) {
@@ -100,6 +113,14 @@ export async function deleteWhatsAppConfigAction(): Promise<{ ok: boolean; error
 
   try {
     await deleteOrgWhatsAppConfig(orgId);
+    await recordAudit({
+      orgId,
+      actorUserId: user.id,
+      entityType: "OrgWhatsAppConfig",
+      entityId: orgId,
+      action: "WHATSAPP_SETTINGS_REMOVED",
+      summary: "WhatsApp and SMS settings removed",
+    });
     revalidateCommunicationsWhatsapp();
     return { ok: true };
   } catch (err) {
@@ -129,6 +150,16 @@ export async function saveATConfigAction(
       atUsername: existing?.atUsername ?? null,
       atSenderId: existing?.atSenderId ?? null,
       smsFallback,
+    });
+    await recordAudit({
+      orgId,
+      actorUserId: user.id,
+      entityType: "OrgWhatsAppConfig",
+      entityId: orgId,
+      action: "SMS_SETTINGS_SAVED",
+      summary: `SMS fallback switched ${smsFallback ? "on" : "off"}`,
+      before: { smsFallback: existing?.smsFallback ?? false },
+      after: { smsFallback },
     });
     revalidateCommunicationsWhatsapp();
     return { ok: true };
