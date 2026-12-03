@@ -4,6 +4,7 @@
  * restore script both refuse anything else, which is what makes path
  * traversal impossible.
  */
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "bun:test";
 
 import {
@@ -80,5 +81,22 @@ describe("pruneCandidates()", () => {
     const fresh = { name: "fresh", bytes: 1, createdAt: new Date(2026, 8, 23) };
     expect(pruneCandidates([old, fresh], 30, now)).toEqual(["old"]);
     expect(pruneCandidates([old, fresh], 90, now)).toEqual([]);
+  });
+});
+
+describe("who may reach database backups", () => {
+  const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+
+  it("the page and the download route ask for the platform admin, not an organisation's own", () => {
+    for (const file of ["app/(app)/settings/backups/page.tsx", "app/api/admin/backups/[name]/route.ts"]) {
+      const source = read(file);
+      expect(source).toContain("checkCanManageBackups");
+      expect(source).not.toContain("checkCanRunOpsTools");
+    }
+  });
+
+  it("downloads and deletes are written to the audit log", () => {
+    expect(read("app/api/admin/backups/[name]/route.ts")).toContain("BACKUP_DOWNLOADED");
+    expect(read("app/(app)/settings/backups/page.tsx")).toContain("BACKUP_DELETED");
   });
 });

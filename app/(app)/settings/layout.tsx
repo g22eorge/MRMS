@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { SettingsShell, type SettingsNavGroup, type SettingsNavItem } from "@/components/settings/SettingsShell";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { checkIsPlatformAdmin } from "@/lib/platform-admin";
 
 export default async function SettingsLayout({ children }: { children: ReactNode }) {
   const { user } = await requireOrgSession();
@@ -207,7 +208,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
       items: [
         isAdmin ? items.ai : null,
         isAdmin ? items.dataHeal : null,
-        isAdmin ? items.backups : null,
+        isAdmin && checkIsPlatformAdmin(user.email ?? "") ? items.backups : null,
         isAdmin ? items.audit : null,
       ].filter(Boolean) as SettingsNavItem[],
     },

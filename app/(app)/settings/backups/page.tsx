@@ -8,7 +8,8 @@ import path from "node:path";
 import { redirect } from "next/navigation";
 
 import { getCurrentUserRole } from "@/lib/session";
-import { checkCanRunOpsTools } from "@/lib/platform-admin";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { checkCanManageBackups } from "@/lib/platform-admin";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import {
   BACKUP_KEEP_DAYS,
@@ -51,9 +52,8 @@ export default async function BackupsPage({
   searchParams: Promise<{ created?: string; deleted?: string; error?: string }>;
 }) {
   const { user } = await getCurrentUserRole();
-  // Same gate as Data Heal: platform operators everywhere, org ADMINs on the
-  // single-tenant care deployment.
-  if (!(await checkCanRunOpsTools(user))) {
+  // Platform admin only: a backup is the whole database, every organisation's.
+  if (!checkCanManageBackups(user)) {
     redirect("/dashboard");
   }
   const feedback = await searchParams;
@@ -66,7 +66,7 @@ export default async function BackupsPage({
   async function deleteBackupAction(formData: FormData) {
     "use server";
     const { user: actor } = await getCurrentUserRole();
-    if (!(await checkCanRunOpsTools(actor))) return;
+    if (!checkCanManageBackups(actor)) return;
     const name = String(formData.get("name") ?? "");
     if (!isValidBackupName(name)) {
       redirect("/settings/backups?error=Invalid+backup+name");
@@ -80,6 +80,14 @@ export default async function BackupsPage({
       const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
       redirect(`/settings/backups?error=${encodeURIComponent(`Could not delete ${name} (${code})`)}`);
     }
+    await writeSystemAuditEvent({
+      orgId: actor.orgId ?? null,
+      actorUserId: actor.id,
+      entityType: "Backup",
+      entityId: name,
+      action: "BACKUP_DELETED",
+      summary: `Deleted database backup ${name}`,
+    });
     redirect(`/settings/backups?deleted=${encodeURIComponent(name)}`);
   }
 

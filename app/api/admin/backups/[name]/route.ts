@@ -3,7 +3,8 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 
 import { getCurrentUserRole } from "@/lib/session";
-import { checkCanRunOpsTools } from "@/lib/platform-admin";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { checkCanManageBackups } from "@/lib/platform-admin";
 import { isValidBackupName, resolveBackupDir } from "@/lib/backups";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ name: string }> },
 ) {
   const { user } = await getCurrentUserRole().catch(() => ({ user: null }));
-  if (!user || !(await checkCanRunOpsTools(user))) {
+  if (!user || !checkCanManageBackups(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -28,6 +29,14 @@ export async function GET(
   try {
     const stat = await fs.stat(filePath);
     if (!stat.isFile()) throw new Error("not a file");
+    await writeSystemAuditEvent({
+      orgId: user.orgId ?? null,
+      actorUserId: user.id,
+      entityType: "Backup",
+      entityId: name,
+      action: "BACKUP_DOWNLOADED",
+      summary: `Downloaded database backup ${name}`,
+    });
     const stream = createReadStream(filePath);
     return new NextResponse(stream as unknown as ReadableStream, {
       headers: {

@@ -122,3 +122,13 @@ export async function checkCanRunOpsTools(user: {
   const ctx = await import("./deployment-context").then((m) => m.getDeploymentContext()).catch(() => null);
   return ctx?.mode === "CARE_SINGLE_TENANT";
 }
+
+/**
+ * Database backups hold every organisation's data, sign-in records and message
+ * credentials, whichever deployment serves the page: care and the commercial
+ * product share one database. So backups are for the platform admin alone,
+ * never for an organisation's own ADMIN.
+ */
+export function checkCanManageBackups(user: { email?: string | null; role?: string | null } | null | undefined): boolean {
+  return Boolean(user) && user?.role === "ADMIN" && checkIsPlatformAdmin(user.email ?? "");
+}

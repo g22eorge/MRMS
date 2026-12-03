@@ -104,8 +104,14 @@ async function getConfigForOrg(orgId?: string): Promise<WhatsAppConfig | null> {
       if (hasUsableWhatsAppConfig(config)) return config;
     }
   }
-  // The env account is Eagle's own line: only the care org may fall back to it.
-  if (orgId === EIS_ORG_ID || (await isCareDeployment())) return getConfig();
+  // The env account is Eagle's own line, and only Eagle's organisation may
+  // fall back to it. Which deployment happens to be running the code says
+  // nothing about whose message it is: the worker, the scheduler and the retry
+  // job serve every organisation from the care process.
+  if (orgId === EIS_ORG_ID) return getConfig();
+  // A send that names another organisation never uses Eagle's line. A send
+  // that names none is an older call made on Eagle's own deployment.
+  if (!orgId && (await isCareDeployment())) return getConfig();
   return null;
 }
 
