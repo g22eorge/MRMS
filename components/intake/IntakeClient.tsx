@@ -18,6 +18,7 @@ import { StatusBadge as SharedStatusBadge, type BadgeTone } from "@/components/u
 import { RowActionsMenu, MenuActionButton } from "@/components/shared/RowActionsMenu";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { formatEATMediumDate } from "@/lib/date-eat";
 /* ── helpers ── */
 const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
   PENDING_INTAKE:     { label: "Pending",   tone: "warning" },
@@ -43,7 +44,7 @@ const DEVICE_LABEL: Record<string, string> = {
 };
 
 function fmt(d: Date | string) {
-  return new Date(d).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
+  return formatEATMediumDate(d);
 }
 
 /* ── status badge ── */

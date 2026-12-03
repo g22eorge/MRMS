@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
+import { formatEATMediumDate } from "@/lib/date-eat";
 
 export const dynamic = "force-dynamic";
 
@@ -105,8 +106,9 @@ export default async function PublicStatusPage({
 
   const stepIndex = STATUS_STEP_INDEX[job.status] ?? 0;
   const isClosed = job.status === "CLOSED";
-  const fmt = (d: Date) =>
-    d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
+  // In East Africa Time, not the server's zone: after 21:00 UTC the server's
+  // date is already tomorrow in Kampala.
+  const fmt = (d: Date) => formatEATMediumDate(d);
   const ageDays = Math.floor((Date.now() - new Date(job.receivedAt).getTime()) / (1000 * 60 * 60 * 24));
   const isTerminal = job.status === "COMPLETED" || job.status === "CLOSED";
   const ageLabel = ageDays === 0 ? "Received today" : ageDays === 1 ? "1 day ago" : `${ageDays} days ago`;

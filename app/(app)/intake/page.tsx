@@ -17,16 +17,13 @@ export default async function IntakePage() {
   }
   if (!can.viewIntake(user)) redirect("/dashboard");
 
-  let requests: Awaited<ReturnType<typeof prisma.repairRequest.findMany>> = [];
-  try {
-    requests = await prisma.repairRequest.findMany({
-      where: { orgId },
-      orderBy: { createdAt: "desc" },
-      take: 200,
-    });
-  } catch {
-    requests = [];
-  }
+  // A database error is an error, not an empty queue: it reaches the error
+  // page instead of telling the front desk there is nothing waiting.
+  const requests = await prisma.repairRequest.findMany({
+    where: { orgId },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
 
   const fieldEnabled = await getOrgModules(orgId as string).then((m) => m.has("FIELD")).catch(() => false);
   const pending = requests.filter((r) => r.requestStatus === "PENDING_FRONT_DESK" || r.requestStatus === "PENDING_INTAKE").length;

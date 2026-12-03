@@ -19,7 +19,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { AuditTimeline } from "@/components/shared/AuditTimeline";
 import { PhotoUploader } from "@/components/shared/PhotoUploader";
 import { resolveTechCost } from "@/lib/billing";
-import { formatEATDateTime, formatElapsedHours, eatDateKey } from "@/lib/date-eat";
+import { formatEATDateTime, formatEATMediumDate, formatElapsedHours, eatDateKey } from "@/lib/date-eat";
 import { canGenerateInvoiceForStatus, canGenerateQuotationForStatus } from "@/lib/documents";
 import { JobStatus, normalizeJobStatus, jobStageIndex, primaryNextStatus } from "@/lib/job-status";
 import { nextJobStatuses } from "@/lib/jobs/lifecycle";
@@ -976,7 +976,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     : null;
   const deliveryWhen = job.deliveredAt ?? job.completedAt ?? null;
   const deliveryDate = deliveryWhen
-    ? new Date(deliveryWhen).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+    ? formatEATMediumDate(deliveryWhen)
     : null;
   const hasDelivery = Boolean(job.deliveryMethod || job.deliveredTo);
   type AttentionItem = { label: string; action: string; tab: (typeof tabs)[number] };

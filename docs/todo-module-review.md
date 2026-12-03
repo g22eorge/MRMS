@@ -28,9 +28,9 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 
 - [ ] **Dispatched stock transfers cannot be returned** (`app/(app)/inventory/transfers/actions.ts:112-115`). Add "return to source".
 - [ ] **Settings that do nothing.** `quoteFormat` in Branding is saved but numbering ignores it (`lib/documents.ts:6` has no callers); ~~`AUDIT_RETENTION_DAYS`~~ (removed 2026-12-03). Wire them up or remove them.
-- [ ] **Ad hoc dates remain** on the public status page (`app/status/[...jobNumber]/page.tsx:109`, can show the previous day after 21:00), intake (`components/intake/IntakeClient.tsx:44`) and the job screen (`components/jobs/JobDetailTabs.tsx:994`). Use `lib/date-eat.ts`.
-- [ ] **Errors that look like empty data.** `app/(app)/intake/page.tsx:20-28` shows an empty queue on a database error; `app/(app)/payout-followups/actions.ts:61,93` catch failures inside a transaction, where a failed statement aborts it anyway.
-- [ ] **Sent receipts are named by payment id**, not receipt number (`lib/notifications/share-document.ts`, receipt send). Downloads already use the receipt number.
+- [x] **Ad hoc dates remain** (**done 2026-12-03**) on the public status page (`app/status/[...jobNumber]/page.tsx:109`, can show the previous day after 21:00), intake (`components/intake/IntakeClient.tsx:44`) and the job screen (`components/jobs/JobDetailTabs.tsx:994`). Use `lib/date-eat.ts`.
+- [x] **Errors that look like empty data.** **Done 2026-12-03:** intake no longer hides a database error; the payables catches are outside their transactions since the supplier-payment refactor. `app/(app)/intake/page.tsx:20-28` shows an empty queue on a database error; `app/(app)/payout-followups/actions.ts:61,93` catch failures inside a transaction, where a failed statement aborts it anyway.
+- [x] **Sent receipts are named by payment id** (**done 2026-12-03**), not receipt number (`lib/notifications/share-document.ts`, receipt send). Downloads already use the receipt number.
 
 ## Environment and performance
 
@@ -52,8 +52,8 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 - [x] **Env currency still on some dashboards:** **Done 2026-12-03** (also leads, new quotation, targets, sales, technician payouts, payables, service). ExternalTechDashboard, InternalTechDashboard, SalesPosDashboard, TechManagerDashboard, and the supplier-bill message in `app/(app)/payout-followups/actions.ts`, use `getAppCurrency()` instead of the org's base currency.
 - [x] **Purchase order list "Pending" adds up POs in different currencies** **Done 2026-12-03.** (`app/(app)/inventory/purchase-orders/page.tsx:158`). Convert to base first.
 - [x] **Supplier payment deletion** (**done 2026-12-03:** atomic, and a missing bill now says so; the PO-number point is still open) recomputes the paid amount from an earlier read, not atomically; `createSupplierPaymentAction` still returns silently on a missing bill. A refused double submit on request → PO conversion still uses up a PO number.
-- [ ] **Public complaint page finds the job by number across all organisations** (`app/(public)/feedback/page.tsx`); numbers are unique, but scoping by org is safer.
-- [ ] **Admin WhatsApp tools** (`app/api/admin/whatsapp/*`, `app/api/admin/probe`) use the global account on purpose; confirm they are limited to platform admins.
+- [x] **Public complaint page finds the job by number across all organisations** (**checked 2026-12-03, no change:** `Job.jobNumber` is unique across the database and the public page has no organisation to scope by, so the lookup cannot return another organisation's job) (`app/(public)/feedback/page.tsx`); numbers are unique, but scoping by org is safer.
+- [x] **Admin WhatsApp tools** (**checked 2026-12-03:** every route under `app/api/admin/whatsapp` and `app/api/admin/probe` calls `assertPlatformAdmin`) (`app/api/admin/whatsapp/*`, `app/api/admin/probe`) use the global account on purpose; confirm they are limited to platform admins.
 
 ## Decisions for the owner
 

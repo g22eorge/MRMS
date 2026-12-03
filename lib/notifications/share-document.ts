@@ -662,6 +662,11 @@ export async function shareReceiptDocument(params: {
   const pdfUrl = await customerPortalLink(params.orgId, recipient);
   const amountLine = `Amount: ${formatMoney(payment.amount, payment.currency)}`;
 
+  // The file carries the receipt number, as the download does; the payment id
+  // only when no receipt row exists.
+  const receipt = await prisma.receipt.findFirst({ where: { orgId: params.orgId, paymentId: payment.id }, select: { receiptNumber: true } });
+  const receiptName = receipt?.receiptNumber ?? payment.id.slice(0, 8);
+
   // Try to send the actual PDF; fall back to link-only share.
   const buffer = await renderReceiptPDF(params.orgId, payment as never);
   if (buffer) {
@@ -670,7 +675,7 @@ export async function shareReceiptDocument(params: {
       channel: params.channel,
       recipient,
       buffer,
-      filename: `receipt-${payment.id.slice(0, 8)}.pdf`,
+      filename: `receipt-${receiptName}.pdf`,
       caption: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       jobId: payment.invoice?.job?.id,
     });
