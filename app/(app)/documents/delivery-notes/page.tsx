@@ -3,6 +3,7 @@
 // the force-dynamic convention on every other document list page.
 export const dynamic = "force-dynamic";
 
+import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
@@ -232,8 +233,9 @@ export default async function DeliveryNotesPage({
   };
 
   const now = new Date();
-  const monthStartDate = new Date(now.getFullYear(), now.getMonth(), 1);
-  const periodRange = dateFilterForDocumentPeriod(periodFilter, now);
+  const tz = org.timezone;
+  const monthStartDate = startOfMonthIn(now, tz);
+  const periodRange = dateFilterForDocumentPeriod(periodFilter, now, tz);
 
   // Method + period + search run in SQL so the list isn't capped at the first 100
   // rows (which silently hid older notes and made pagination lie past 100).

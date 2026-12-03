@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
 import { redirect } from "next/navigation";
@@ -51,7 +53,8 @@ export default async function PurchaseOrdersPage({
   const sort = params.sort === "expected" ? "expected" : "newest";
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = await loadOrgZone(orgId);
+  const monthStart = startOfMonthIn(now, tz);
 
   const where = {
     orgId,

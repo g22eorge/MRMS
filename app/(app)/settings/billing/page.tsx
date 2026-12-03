@@ -3,6 +3,8 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -148,7 +150,8 @@ export default async function BillingPage({
 
   // Current plan usage — shown in the plan banner on the main billing view.
   const planInfo = await getLimitsForOrg(orgId);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = await loadOrgZone(orgId);
+  const monthStart = startOfMonthIn(now, tz);
   const [activeUserCount, jobsThisMonth, partCount] = await Promise.all([
     prisma.user.count({ where: { orgId, isActive: true } }),
     prisma.job.count({ where: { orgId, receivedAt: { gte: monthStart } } }),

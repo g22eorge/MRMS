@@ -1,7 +1,8 @@
+import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
 import { formatMoneyCompact } from "@/lib/currency";
-import { monthLabel } from "@/lib/date-ranges";
+import { calendarDateIn, monthLabel, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { routeLabel } from "@/lib/nav/registry";
@@ -13,10 +14,11 @@ import { DashboardHero, RevenueMarginTrendSection, statusLabel } from "./shared"
 export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const today = new Date();
-  const mtdStart = new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0);
+  const tz = await loadOrgZone(orgId);
+  const mtdStart = startOfMonthIn(today, tz);
+  const todayStart = startOfDayIn(today, tz);
   const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
-  const mtdLabel = monthLabel(today.getFullYear(), today.getMonth() + 1);
+  const mtdLabel = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
   // Tenant scope for every job query. Empty string fails closed (matches no rows)
   // rather than leaking across orgs if orgId is ever absent.
   const org = orgId ?? "";

@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { calendarDateIn, endOfMonthIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 
 import { formatMoneyCompact } from "@/lib/currency";
@@ -12,10 +14,11 @@ import { SalesPerformanceGrid, type SalesStaffRow } from "./SalesPerformanceGrid
 export async function SalesDashboard({ userId, orgId }: { userId: string | undefined; orgId: string | null }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const today    = new Date();
-  const period   = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-  const mtdStart = new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
-  const prevMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1, 0, 0, 0, 0);
-  const prevMonthEnd   = new Date(today.getFullYear(), today.getMonth(), 0, 23, 59, 59, 999);
+  const tz = await loadOrgZone(orgId);
+  const period   = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
+  const mtdStart = startOfMonthIn(today, tz);
+  const prevMonthStart = startOfMonthIn(today, tz, -1);
+  const prevMonthEnd   = endOfMonthIn(today, tz, -1);
   const orgFilter = orgId ? { orgId } : {};
 
   const [

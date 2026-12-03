@@ -1,8 +1,9 @@
+import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
+import { calendarDateIn, monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
 import { isOpenJobStatus } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -22,14 +23,16 @@ export async function ExternalTechDashboard({
   period: "month" | "year";
   filters: PeriodFilters;
 }) {
-  const selectedMonth = parseMonth(filters.month);
-  const selectedYear = Number(filters.year) || new Date().getFullYear();
-  const selectedRange = period === "year" ? yearRange(selectedYear) : monthRange(selectedMonth.year, selectedMonth.month);
+  const tz = await loadOrgZone(orgId);
+  const today = calendarDateIn(new Date(), tz);
+  const selectedMonth = parseMonth(filters.month, tz);
+  const selectedYear = Number(filters.year) || today.year;
+  const selectedRange = period === "year" ? yearRange(selectedYear, tz) : monthRange(selectedMonth.year, selectedMonth.month, tz);
   const selectedPeriodLabel = period === "year" ? String(selectedYear) : monthLabel(selectedMonth.year, selectedMonth.month);
   const selectedPeriodLabelText = period === "year"
     ? String(selectedYear)
     : new Date(selectedMonth.year, selectedMonth.month - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
-  const selectablePeriods = period === "year" ? yearOptions(6) : monthOptions(18);
+  const selectablePeriods = period === "year" ? yearOptions(6, tz) : monthOptions(18, tz);
 
   const jobs = await prisma.job.findMany({
     where: {
@@ -79,8 +82,8 @@ export async function ExternalTechDashboard({
     <div className="space-y-4">
       <DashboardPeriodBar
         period={period}
-        monthHref={`/dashboard?period=month&month=${monthLabel(new Date().getFullYear(), new Date().getMonth() + 1)}`}
-        yearHref={`/dashboard?period=year&year=${new Date().getFullYear()}`}
+        monthHref={`/dashboard?period=month&month=${monthLabel(today.year, today.month)}`}
+        yearHref={`/dashboard?period=year&year=${today.year}`}
         selectorName={period === "year" ? "year" : "month"}
         selectorValue={selectedPeriodLabel}
         selectorOptions={selectablePeriods}

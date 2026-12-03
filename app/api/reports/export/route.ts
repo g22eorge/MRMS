@@ -1,3 +1,5 @@
+import { zoneOrDefault } from "@/lib/zoned-time";
+import { calendarDateIn, monthLabel, monthRange } from "@/lib/date-ranges";
 import { Role } from "@prisma/client";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { NextRequest, NextResponse } from "next/server";
@@ -52,32 +54,15 @@ function toCsv(rows: Array<Record<string, string | number>>, columns: string[]) 
   return lines.join("\n");
 }
 
-function startOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1, 0, 0, 0, 0);
-}
-
-function endOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
-}
-
-function parseMonth(value: string | null) {
-  if (!value) {
-    const now = new Date();
-    return { start: startOfMonth(now), end: endOfMonth(now), label: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}` };
+/** The month named by "YYYY-MM" in the organisation's time zone; the current one for anything else. */
+function parseMonth(value: string | null, zone: string) {
+  const parts = (value ?? "").split("-");
+  let year = Number(parts[0]);
+  let month = Number(parts[1]);
+  if (parts.length !== 2 || !Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+    ({ year, month } = calendarDateIn(new Date(), zone));
   }
-  const parts = value.split("-");
-  if (parts.length !== 2) {
-    const now = new Date();
-    return { start: startOfMonth(now), end: endOfMonth(now), label: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}` };
-  }
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
-  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
-    const now = new Date();
-    return { start: startOfMonth(now), end: endOfMonth(now), label: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}` };
-  }
-  const date = new Date(year, month - 1, 1);
-  return { start: startOfMonth(date), end: endOfMonth(date), label: `${year}-${String(month).padStart(2, "0")}` };
+  return { ...monthRange(year, month, zone), label: monthLabel(year, month) };
 }
 
 function allowedForType(user: { role: Role; permissions: string[] }, type: ExportType) {
@@ -136,7 +121,8 @@ export async function GET(req: NextRequest) {
 
   const exportedAt = new Date().toISOString();
   // The org's base currency, for rows that carry no currency of their own.
-  const orgRow = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  const orgRow = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true, timezone: true } });
+  const zone = zoneOrDefault(orgRow?.timezone);
   const currency = normalizeCurrency(orgRow?.baseCurrency, getAppCurrency());
 
   if (type === "pipeline-aging") {
@@ -186,7 +172,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (type === "revenue-variance") {
-    const month = parseMonth(req.nextUrl.searchParams.get("month"));
+    const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const jobs = await prisma.job.findMany({
       where: {
         orgId,
@@ -265,7 +251,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (type === "device-performance") {
-    const month = parseMonth(req.nextUrl.searchParams.get("month"));
+    const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const jobs = await prisma.job.findMany({
       where: {
         orgId,
@@ -398,7 +384,7 @@ export async function GET(req: NextRequest) {
 
   // ── POS Sales ──────────────────────────────────────────────────────────────
   if (type === "pos-sales") {
-    const month = parseMonth(req.nextUrl.searchParams.get("month"));
+    const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const sales = await prisma.sale.findMany({
       where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } },
       select: { saleNumber: true, paidAt: true, totalAmount: true, discountAmount: true, currency: true, createdBy: { select: { name: true } } },
@@ -425,7 +411,7 @@ export async function GET(req: NextRequest) {
 
   // ── Invoices ───────────────────────────────────────────────────────────────
   if (type === "invoices") {
-    const month = parseMonth(req.nextUrl.searchParams.get("month"));
+    const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const invoices = await prisma.invoice.findMany({
       where: { orgId, issuedAt: { gte: month.start, lte: month.end } },
       include: { client: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
@@ -462,7 +448,7 @@ export async function GET(req: NextRequest) {
 
   // ── Expenses ───────────────────────────────────────────────────────────────
   if (type === "expenses") {
-    const month = parseMonth(req.nextUrl.searchParams.get("month"));
+    const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const expenses = await prisma.expense.findMany({
       where: { orgId, paidAt: { gte: month.start, lte: month.end } },
       include: { createdBy: true, supplier: true },
@@ -557,7 +543,7 @@ export async function GET(req: NextRequest) {
 
   // ── Staff Sales Performance ────────────────────────────────────────────────
   if (type === "staff-sales") {
-    const month = parseMonth(req.nextUrl.searchParams.get("month"));
+    const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     // Revenue is money received in the month (lib/finance/staff-revenue.ts).
     const [received, targets] = await Promise.all([
       loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: month.start, end: month.end } }),

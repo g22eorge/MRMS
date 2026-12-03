@@ -19,12 +19,14 @@ export const DOCUMENT_PERIOD_OPTIONS_SHORT: { key: DocumentPeriodKey; label: str
 export function dateFilterForDocumentPeriod(
   period: string,
   now = new Date(),
+  /** The organisation's time zone; Kampala when left out. */
+  zone?: string,
 ): { gte?: Date; lte?: Date } | undefined {
   if (period === "this_month") {
-    return { gte: monthRangeFromDate(now).start };
+    return { gte: monthRangeFromDate(now, zone).start };
   }
   if (period === "last_month") {
-    const range = previousMonthRange(now);
+    const range = previousMonthRange(now, zone);
     return { gte: range.start, lte: range.end };
   }
   if (period === "last_30") {
@@ -34,11 +36,11 @@ export function dateFilterForDocumentPeriod(
 }
 
 /** Client-side period match (delivery notes filter in memory). */
-export function matchesDocumentPeriod(date: Date, period: string, now = new Date()): boolean {
+export function matchesDocumentPeriod(date: Date, period: string, now = new Date(), zone?: string): boolean {
   if (period === "all" || !period) return true;
-  if (period === "this_month") return date >= monthRangeFromDate(now).start;
+  if (period === "this_month") return date >= monthRangeFromDate(now, zone).start;
   if (period === "last_month") {
-    const range = previousMonthRange(now);
+    const range = previousMonthRange(now, zone);
     return date >= range.start && date <= range.end;
   }
   if (period === "last_30") {

@@ -1,4 +1,6 @@
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { calendarDateIn, endOfMonthIn, startOfMonthIn, yearRange } from "@/lib/date-ranges";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -76,10 +78,11 @@ export default async function JournalPage({
       ? { gte: new Date(year, month - 1, 1), lte: new Date(year, month, 0, 23, 59, 59) }
       : { gte: new Date(year, 0, 1), lte: new Date(year, 11, 31, 23, 59, 59) };
 
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthEnd   = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-  const ytdStart       = new Date(now.getFullYear(), 0, 1);
+  const tz = await loadOrgZone(user.orgId);
+  const thisMonthStart = startOfMonthIn(now, tz);
+  const lastMonthStart = startOfMonthIn(now, tz, -1);
+  const lastMonthEnd   = endOfMonthIn(now, tz, -1);
+  const ytdStart       = yearRange(calendarDateIn(now, tz).year, tz).start;
 
   // ── Server actions ────────────────────────────────────────────────────────
   async function createEntry(fd: FormData) {

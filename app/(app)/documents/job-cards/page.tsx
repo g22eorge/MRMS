@@ -3,6 +3,8 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -77,9 +79,10 @@ export default async function JobCardsPage({
   const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
   const pageSize = parsePageSize(sizeParam);
   const now = new Date();
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+  const tz = await loadOrgZone(orgId);
+  const thisMonthStart = startOfMonthIn(now, tz);
+  const lastMonthStart = startOfMonthIn(now, tz, -1);
+  const lastMonthEnd = endOfMonthIn(now, tz, -1);
 
   const where = {
     orgId,

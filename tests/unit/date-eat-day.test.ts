@@ -73,3 +73,18 @@ describe("the application's clock", () => {
     }
   });
 });
+
+describe("day keys in another business's zone", () => {
+  it("start and end follow the zone when one is given", () => {
+    expect(eatDayStart("2026-11-23", "Africa/Accra")?.toISOString()).toBe("2026-11-23T00:00:00.000Z");
+    expect(eatDayEnd("2026-11-23", "Africa/Accra")?.toISOString()).toBe("2026-11-23T23:59:59.999Z");
+    expect(eatDayStart("2026-11-23", "Africa/Kampala")).toEqual(eatDayStart("2026-11-23"));
+    expect(eatDayEnd("2026-11-23", "Africa/Kampala")).toEqual(eatDayEnd("2026-11-23"));
+  });
+
+  it("the key for an instant follows the zone", () => {
+    const at = new Date("2026-11-23T22:30:00Z");
+    expect(eatDateKey(at)).toBe("2026-11-24");
+    expect(eatDateKey(at, "Africa/Accra")).toBe("2026-11-23");
+  });
+});

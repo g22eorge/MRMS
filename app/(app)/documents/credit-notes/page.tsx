@@ -1,3 +1,4 @@
+import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -57,9 +58,10 @@ export default async function CreditNotesPage({
   const pageSize = parsePageSize(params.size);
   const errorMessage = (params.error ?? "").trim();
   const nowCN = new Date();
-  const cnThisMonthStart = new Date(nowCN.getFullYear(), nowCN.getMonth(), 1);
-  const cnLastMonthStart = new Date(nowCN.getFullYear(), nowCN.getMonth() - 1, 1);
-  const cnLastMonthEnd = new Date(nowCN.getFullYear(), nowCN.getMonth(), 0, 23, 59, 59);
+  const tz = org.timezone;
+  const cnThisMonthStart = startOfMonthIn(nowCN, tz);
+  const cnLastMonthStart = startOfMonthIn(nowCN, tz, -1);
+  const cnLastMonthEnd = endOfMonthIn(nowCN, tz, -1);
 
   // ── Server actions ───────────────────────────────────────────────────────────
 

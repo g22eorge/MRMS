@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfDayIn } from "@/lib/date-ranges";
 import type { Role } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -106,8 +108,7 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
     where: { orgId, isActive: true, role: { in: FINANCE_ROLES } },
     select: { id: true, role: true, permissionGrants: { select: { permission: true } } },
   });
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfDayIn(now, await loadOrgZone(orgId));
   for (const u of recipients) {
     if (!can.viewFinancials({ role: u.role, permissions: u.permissionGrants.map((g) => g.permission) })) continue;
     const already = await prisma.notification.findFirst({

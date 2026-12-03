@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { endOfDayIn, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FieldVisitStatus } from "@prisma/client";
@@ -77,9 +79,10 @@ export default async function FieldPage({
   const pageSize = parsePageSize(sizeParam);
 
   const now           = new Date();
-  const monthStart    = new Date(now.getFullYear(), now.getMonth(), 1);
-  const todayStart    = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayEnd      = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const tz = await loadOrgZone(user.orgId);
+  const monthStart    = startOfMonthIn(now, tz);
+  const todayStart    = startOfDayIn(now, tz);
+  const todayEnd      = endOfDayIn(now, tz);
 
   const kpiBaseWhere = !isManager ? { assignedToId: user.id } : {};
 

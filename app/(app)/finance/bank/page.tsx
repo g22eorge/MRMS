@@ -1,4 +1,6 @@
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -51,10 +53,11 @@ export default async function BankPage({
     }).catch(() => null))?.baseCurrency ?? "UGX";
 
   const now = new Date();
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const thisMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+  const tz = await loadOrgZone(orgId);
+  const thisMonthStart = startOfMonthIn(now, tz);
+  const thisMonthEnd = endOfMonthIn(now, tz);
+  const lastMonthStart = startOfMonthIn(now, tz, -1);
+  const lastMonthEnd = endOfMonthIn(now, tz, -1);
 
   async function createBankAccount(fd: FormData) {
     "use server";

@@ -1,3 +1,5 @@
+import { zonedInstant, zoneOrDefault } from "@/lib/zoned-time";
+
 const EAT_LOCALE = "en-GB";
 const EAT_TIMEZONE = "Africa/Nairobi";
 
@@ -11,32 +13,36 @@ const EAT_TIMEZONE = "Africa/Nairobi";
  * was listed under the day before. Works in the browser as well as on the
  * server, and does not depend on either one's own time zone.
  */
-export function eatDateKey(value: Date | string | number = new Date()): string {
+export function eatDateKey(value: Date | string | number = new Date(), zone?: string | null): string {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   // en-CA formats as YYYY-MM-DD.
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: EAT_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
+    timeZone: zone ? zoneOrDefault(zone) : EAT_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
   }).format(date);
 }
 
 /**
- * The instants a calendar day starts and ends in East Africa Time, from a
+ * The instants a calendar day starts and ends, from a
  * "YYYY-MM-DD" key such as a date input's value. Null for anything else.
  *
  * `new Date("2026-11-23")` is midnight UTC, which is 03:00 here, so a filter
  * built from it starts three hours into the day; and using the same instant as
  * the upper bound leaves out the whole of the last day.
  */
-export function eatDayStart(key: string | null | undefined): Date | null {
+export function eatDayStart(key: string | null | undefined, zone?: string | null): Date | null {
   if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
-  const date = new Date(`${key}T00:00:00.000+03:00`);
+  const [year, month, day] = key.split("-").map(Number);
+  const date = zone ? zonedInstant(year, month, day, 0, 0, 0, 0, zoneOrDefault(zone)) : new Date(`${key}T00:00:00.000+03:00`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function eatDayEnd(key: string | null | undefined): Date | null {
+export function eatDayEnd(key: string | null | undefined, zone?: string | null): Date | null {
   if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
-  const date = new Date(`${key}T23:59:59.999+03:00`);
+  const [year, month, day] = key.split("-").map(Number);
+  const date = zone
+    ? new Date(zonedInstant(year, month, day + 1, 0, 0, 0, 0, zoneOrDefault(zone)).getTime() - 1)
+    : new Date(`${key}T23:59:59.999+03:00`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

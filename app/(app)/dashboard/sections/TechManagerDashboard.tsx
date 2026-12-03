@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 
 import { StatCards } from "@/components/ui/StatCards";
@@ -12,8 +14,9 @@ import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 
 export async function TechManagerDashboard({ orgId }: { orgId: string | null }) {
   const today = new Date();
-  const mtdStart = new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0);
+  const tz = await loadOrgZone(orgId);
+  const mtdStart = startOfMonthIn(today, tz);
+  const todayStart = startOfDayIn(today, tz);
   const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
 
   const orgFilter = orgId ? { orgId } : {};

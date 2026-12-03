@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
@@ -28,8 +29,9 @@ export default async function ServiceHubPage() {
   const currency = org.baseCurrency;
 
   const now = new Date();
-  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tz = org.timezone;
+  const dayStart = startOfDayIn(now, tz);
+  const dayEnd = startOfDayIn(now, tz, 1);
 
   const visitsTodayWhere = {
     orgId,

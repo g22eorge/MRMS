@@ -14,7 +14,7 @@ import { MobileActivityFeed } from "@/components/reports/MobileActivityFeed";
 import { getClientBill, getExternalTechBill, resolveTechCost } from "@/lib/billing";
 import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
-import { monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
+import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
 import { loadBilledTotals, loadCashCollectionsByChannel, loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
@@ -27,27 +27,20 @@ import { requireModule, OrgModule } from "@/lib/module-access";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string };
 
-function parseMonth(monthParam?: string) {
-  if (!monthParam) {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() + 1 };
-  }
-  const [y, m] = monthParam.split("-").map(Number);
+function parseMonth(monthParam: string | undefined, zone: string) {
+  const [y, m] = (monthParam ?? "").split("-").map(Number);
   if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+    const { year, month } = calendarDateIn(new Date(), zone);
+    return { year, month };
   }
   return { year: y, month: m };
 }
 
-function monthOptions(count: number) {
-  const now = new Date();
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(now.getFullYear(), now.getMonth() - index, 1);
-    const value = monthLabel(date.getFullYear(), date.getMonth() + 1);
-    const label = formatEATMonthLabel(date.getFullYear(), date.getMonth() + 1);
-    return { value, label };
-  });
+function monthOptions(count: number, zone: string) {
+  return recentMonths(count, zone).map(({ year, month }) => ({
+    value: monthLabel(year, month),
+    label: formatEATMonthLabel(year, month),
+  }));
 }
 
 function yearOptions(startYear: number, endYear: number) {
@@ -221,19 +214,20 @@ export default async function ReportsPage({
   const tab = ["business", "operations", "commercial", "team"].includes(filters.tab ?? "")
     ? (filters.tab as "business" | "operations" | "commercial" | "team")
     : "business";
-  const selectedMonth = parseMonth(filters.month);
-  const selectedYear = Number(filters.year) || new Date().getFullYear();
+  // Every period on this page is the organisation's calendar, not the server's.
+  const tz = org.timezone;
+  const today = calendarDateIn(new Date(), tz);
+  const selectedMonth = parseMonth(filters.month, tz);
+  const selectedYear = Number(filters.year) || today.year;
   const selectedRange =
     period === "year"
-      ? yearRange(selectedYear)
-      : monthRange(selectedMonth.year, selectedMonth.month);
+      ? yearRange(selectedYear, tz)
+      : monthRange(selectedMonth.year, selectedMonth.month, tz);
+  // Month 0 is the December before: monthRange carries it into the year before.
   const prevRange =
     period === "year"
-      ? yearRange(selectedYear - 1)
-      : monthRange(
-          new Date(selectedMonth.year, selectedMonth.month - 2, 1).getFullYear(),
-          new Date(selectedMonth.year, selectedMonth.month - 2, 1).getMonth() + 1,
-        );
+      ? yearRange(selectedYear - 1, tz)
+      : monthRange(selectedMonth.year, selectedMonth.month - 1, tz);
   const currency = org.baseCurrency;
   const selectedMonthString =
     period === "year" ? String(selectedYear) : monthLabel(selectedMonth.year, selectedMonth.month);
@@ -246,7 +240,7 @@ export default async function ReportsPage({
   // Rolling window for the all-jobs analyses (avg turnaround, common faults) so
   // they don't scan every completed job the org has ever had — the query grew
   // unbounded forever. Recent metrics are also more actionable than all-time.
-  const rollingStart = new Date(trendNow.getFullYear() - 1, trendNow.getMonth(), trendNow.getDate());
+  const rollingStart = startOfDayIn(trendNow, tz, -365);
 
   const [
     statusGroup,
@@ -422,9 +416,9 @@ export default async function ReportsPage({
   ]);
 
   // YTD range = Jan 1 current year to today
-  const ytdStart = new Date(new Date().getFullYear(), 0, 1, 0, 0, 0, 0);
+  const ytdStart = yearRange(today.year, tz).start;
   // Last 6 months for sparkline
-  const sparklineStart = new Date(trendNow.getFullYear(), trendNow.getMonth() - 5, 1, 0, 0, 0, 0);
+  const sparklineStart = startOfMonthIn(trendNow, tz, -5);
 
   const [
     ytdCollections,
@@ -461,10 +455,10 @@ export default async function ReportsPage({
 
   // ─── COMPUTE ────────────────────────────────────────────────────────────────
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = today.year;
   const minYear = earliestJob?.receivedAt?.getFullYear() ?? currentYear;
   const maxYear = Math.max(currentYear, latestJob?.receivedAt?.getFullYear() ?? currentYear);
-  const selectableMonths = period === "year" ? yearOptions(minYear, maxYear) : monthOptions(18);
+  const selectableMonths = period === "year" ? yearOptions(minYear, maxYear) : monthOptions(18, tz);
 
   const revenueFor = (jobs: Array<{ clientBill: number | null }>) =>
     jobs.filter((j) => getClientBill(j) !== null).reduce((s, j) => s + (getClientBill(j) ?? 0), 0);
@@ -598,11 +592,11 @@ export default async function ReportsPage({
 
   // 6-month revenue sparkline (monthly buckets)
   const sparklineMonths = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(trendNow.getFullYear(), trendNow.getMonth() - 5 + i, 1);
+    const start = startOfMonthIn(trendNow, tz, i - 5);
     return {
-      label: d.toLocaleString("default", { month: "short" }),
-      start: new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0),
-      end: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999),
+      label: start.toLocaleString("en-GB", { month: "short", timeZone: tz }),
+      start,
+      end: endOfMonthIn(trendNow, tz, i - 5),
       revenue: 0,
     };
   });

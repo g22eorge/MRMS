@@ -1,10 +1,11 @@
+import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 
 import { StatCards } from "@/components/ui/StatCards";
 
 import { formatMoneyCompact, getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
-import { monthLabel } from "@/lib/date-ranges";
+import { calendarDateIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
@@ -20,8 +21,9 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
   const toBase = (amount: number, curr?: string | null, rate?: number | null) =>
     toBaseAmount({ amount, currency: curr ?? null, baseCurrency: currency, exchangeRateToBase: rate ?? null });
   const today = new Date();
-  const mtdStart = new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
-  const mtdLabel = monthLabel(today.getFullYear(), today.getMonth() + 1);
+  const tz = await loadOrgZone(orgId);
+  const mtdStart = startOfMonthIn(today, tz);
+  const mtdLabel = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
   const thirtyDaysAgo = new Date(today.getTime() - 30 * 86400000);
   const sixtyDaysAgo  = new Date(today.getTime() - 60 * 86400000);
 

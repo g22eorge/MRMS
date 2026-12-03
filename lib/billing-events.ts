@@ -1,3 +1,4 @@
+import { startOfMonthIn } from "@/lib/date-ranges";
 import { createHash, randomUUID } from "node:crypto";
 
 /**
@@ -155,7 +156,7 @@ export async function getMonthlyRevenue(): Promise<number> {
   try {
     const prisma = await getPrisma();
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfMonth = startOfMonthIn(now);
     const agg = await prisma.billingEvent.aggregate({
       where: { ...REVENUE_WHERE, createdAt: { gte: startOfMonth } },
       _sum: { amount: true },

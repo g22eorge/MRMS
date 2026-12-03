@@ -1,8 +1,9 @@
+import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoneyCompact } from "@/lib/currency";
-import { monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
+import { calendarDateIn, monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
 import { routeLabel } from "@/lib/nav/registry";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
@@ -20,17 +21,19 @@ export async function OpsDashboard({
   filters: PeriodFilters;
 }) {
   const currency = await loadOrgBaseCurrency(orgId);
-  const selectedMonth = parseMonth(filters.month);
-  const selectedYear = Number(filters.year) || new Date().getFullYear();
-  const selectedRange = period === "year" ? yearRange(selectedYear) : monthRange(selectedMonth.year, selectedMonth.month);
+  const tz = await loadOrgZone(orgId);
+  const today = calendarDateIn(new Date(), tz);
+  const selectedMonth = parseMonth(filters.month, tz);
+  const selectedYear = Number(filters.year) || today.year;
+  const selectedRange = period === "year" ? yearRange(selectedYear, tz) : monthRange(selectedMonth.year, selectedMonth.month, tz);
   const selectedPeriodLabel = period === "year" ? String(selectedYear) : monthLabel(selectedMonth.year, selectedMonth.month);
-  const selectablePeriods = period === "year" ? yearOptions(6) : monthOptions(18);
+  const selectablePeriods = period === "year" ? yearOptions(6, tz) : monthOptions(18, tz);
   const reportHref =
     period === "year"
       ? `/reports?period=year&year=${selectedYear}`
       : `/reports?period=month&month=${selectedPeriodLabel}`;
 
-  const trendMonths = trendMonthsForYear(selectedRange.start.getFullYear(), period === "year" ? 12 : selectedMonth.month);
+  const trendMonths = trendMonthsForYear(period === "year" ? selectedYear : selectedMonth.year, period === "year" ? 12 : selectedMonth.month, tz);
 
   const [completedThisMonth, pendingBilling, externalCompleted, revenueTrend] = await Promise.all([
     prisma.job.aggregate({
@@ -73,8 +76,8 @@ export async function OpsDashboard({
     <div className="space-y-4">
       <DashboardPeriodBar
         period={period}
-        monthHref={`/dashboard?period=month&month=${monthLabel(new Date().getFullYear(), new Date().getMonth() + 1)}`}
-        yearHref={`/dashboard?period=year&year=${new Date().getFullYear()}`}
+        monthHref={`/dashboard?period=month&month=${monthLabel(today.year, today.month)}`}
+        yearHref={`/dashboard?period=year&year=${today.year}`}
         selectorName={period === "year" ? "year" : "month"}
         selectorValue={selectedPeriodLabel}
         selectorOptions={selectablePeriods}

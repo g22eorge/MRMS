@@ -3,6 +3,8 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Prisma, LeadStatus, LeadSource } from "@prisma/client";
@@ -124,7 +126,8 @@ export default async function SalesPage({
   const currency     = await loadOrgBaseCurrency(user.orgId);
 
   const now = new Date();
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = await loadOrgZone(user.orgId);
+  const thisMonthStart = startOfMonthIn(now, tz);
 
   const onlyOwn = !can.viewAllSales(user) && can.createLeads(user);
   const ownLeadAccess: Prisma.LeadWhereInput = onlyOwn

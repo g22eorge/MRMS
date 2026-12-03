@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
@@ -8,8 +10,8 @@ import { prisma } from "@/lib/prisma";
 
 import { DashboardHero } from "./shared";
 
-export async function TechFieldDashboard({ userId }: { userId: string }) {
-  const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+export async function TechFieldDashboard({ userId, orgId }: { userId: string; orgId?: string | null }) {
+  const todayStart = startOfDayIn(new Date(), await loadOrgZone(orgId));
 
   const [assignedJobs, completedToday] = await Promise.all([
     prisma.job.count({

@@ -13,15 +13,16 @@ describe("dateFilterForDocumentPeriod()", () => {
   });
 
   it("returns gte for this_month", () => {
+    // Midnight on 1 July in Kampala, whatever clock the process is on.
     const filter = dateFilterForDocumentPeriod("this_month", now);
-    expect(filter?.gte?.getMonth()).toBe(6);
-    expect(filter?.gte?.getDate()).toBe(1);
+    expect(filter?.gte?.toISOString()).toBe("2026-06-30T21:00:00.000Z");
+    expect(dateFilterForDocumentPeriod("this_month", now, "Africa/Accra")?.gte?.toISOString()).toBe("2026-07-01T00:00:00.000Z");
   });
 
   it("returns bounded range for last_month", () => {
     const filter = dateFilterForDocumentPeriod("last_month", now);
-    expect(filter?.gte?.getMonth()).toBe(5);
-    expect(filter?.lte?.getMonth()).toBe(5);
+    expect(filter?.gte?.toISOString()).toBe("2026-05-31T21:00:00.000Z");
+    expect(filter?.lte?.toISOString()).toBe("2026-06-30T20:59:59.999Z");
   });
 });
 

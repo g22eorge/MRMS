@@ -1,9 +1,10 @@
+import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
 import { formatMoney } from "@/lib/currency";
 import { loadOrgBaseCurrency } from "./data";
-import { monthRange } from "@/lib/date-ranges";
+import { monthRangeFromDate } from "@/lib/date-ranges";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -12,7 +13,7 @@ import { DashboardHero } from "./shared";
 export async function SalesManagerDashboard({ orgId }: { orgId: string | null }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const now = new Date();
-  const { start: monthStart, end: monthEnd } = monthRange(now.getFullYear(), now.getMonth() + 1);
+  const { start: monthStart, end: monthEnd } = monthRangeFromDate(now, await loadOrgZone(orgId));
   const orgFilter = orgId ? { orgId } : {};
 
   const [leadsOpen, leadsWon, quotationsPending, salesThisMonthAgg] = await Promise.all([

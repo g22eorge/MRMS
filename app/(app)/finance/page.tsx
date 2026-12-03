@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { can } from "@/lib/permissions";
@@ -38,16 +39,17 @@ export default async function FinancePage({
   const now = new Date();
   const currency = org.baseCurrency;
 
-  const monthStart    = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthEnd   = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = org.timezone;
+  const monthStart    = startOfMonthIn(now, tz);
+  const lastMonthStart = startOfMonthIn(now, tz, -1);
+  const lastMonthEnd   = startOfMonthIn(now, tz);
 
   /* ── cash-flow chart (collections vs paid expenses per period) ──────────── */
   const periodCount = rangeKey === "6m" ? 6 : 12;
   const periodMonths = rangeKey === "3y" ? 3 : 1;
   const cashFlowMonths = Array.from({ length: periodCount }, (_, i) => {
-    const start = new Date(now.getFullYear(), now.getMonth() - (periodCount - 1 - i) * periodMonths, 1);
-    const end = new Date(now.getFullYear(), now.getMonth() - (periodCount - 1 - i) * periodMonths + periodMonths, 1);
+    const start = startOfMonthIn(now, tz, -(periodCount - 1 - i) * periodMonths);
+    const end = startOfMonthIn(now, tz, -(periodCount - 1 - i) * periodMonths + periodMonths);
     const label = periodMonths === 1
       ? start.toLocaleDateString("en-UG", { month: "short" })
       : `Q${Math.floor(start.getMonth() / 3) + 1} '${String(start.getFullYear()).slice(2)}`;

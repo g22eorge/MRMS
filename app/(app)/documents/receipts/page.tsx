@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
@@ -347,7 +348,7 @@ export default async function ReceiptsPage({
     revalidatePath("/documents/receipts");
   }
 
-  const periodFilter = dateFilterForDocumentPeriod(period);
+  const periodFilter = dateFilterForDocumentPeriod(period, new Date(), org.timezone);
 
   const searchWhere = q
     ? {
@@ -398,7 +399,7 @@ export default async function ReceiptsPage({
   // Tab counts: the search applies, the period is each tab's own.
   const periodCounts = await Promise.all(
     DOCUMENT_PERIOD_OPTIONS.map((o) => {
-      const range = dateFilterForDocumentPeriod(o.key);
+      const range = dateFilterForDocumentPeriod(o.key, new Date(), org.timezone);
       return prisma.payment.count({ where: { orgId, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
     }),
   );
@@ -410,7 +411,8 @@ export default async function ReceiptsPage({
   const receiptsHrefSize = sizeHrefBuilder("/documents/receipts", receiptsHrefFilters);
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = org.timezone;
+  const monthStart = startOfMonthIn(now, tz);
   const totalAmountBase = statsRows.reduce(
     (sum, p) =>
       sum +

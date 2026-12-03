@@ -3,6 +3,7 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
@@ -70,8 +71,9 @@ export default async function PosPage({
   const sort = sortParam === "oldest" ? "oldest" : sortParam === "highest" ? "highest" : "newest";
 
   const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = org.timezone;
+  const todayStart = startOfDayIn(now, tz);
+  const monthStart = startOfMonthIn(now, tz);
 
   function segmentFilter(seg: Segment): Prisma.SaleWhereInput {
     if (seg === "today") return { createdAt: { gte: todayStart } };

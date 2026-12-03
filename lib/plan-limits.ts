@@ -5,6 +5,8 @@
  * All limit checks go through this file — never hard-code limits elsewhere.
  */
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfMonthIn } from "@/lib/date-ranges";
 import { OrgPlan } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -152,7 +154,8 @@ export async function checkJobLimit(orgId: string): Promise<LimitCheckResult> {
   if (maxJobsPerMonth === Infinity) return { allowed: true };
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = await loadOrgZone(orgId);
+  const monthStart = startOfMonthIn(now, tz);
 
   const current = await prisma.job.count({
     where: { orgId, receivedAt: { gte: monthStart } },

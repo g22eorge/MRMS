@@ -2,7 +2,7 @@ import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel, eatDateKey } from "@/lib/date-eat";
-import { monthLabel, monthSequence } from "@/lib/date-ranges";
+import { calendarDateIn, monthLabel, monthSequence, recentMonths } from "@/lib/date-ranges";
 import { prisma } from "@/lib/prisma";
 
 /** Shared dashboard period/trend helpers — extracted from page.tsx unchanged. */
@@ -25,16 +25,14 @@ export type PeriodFilters = {
 
 export type TrendMonth = { key: string; start: Date; end: Date };
 
-export function parseMonth(monthParam?: string) {
-  if (!monthParam) {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() + 1 };
-  }
+export function parseMonth(monthParam?: string, zone?: string) {
+  const thisMonth = () => {
+    const { year, month } = calendarDateIn(new Date(), zone);
+    return { year, month };
+  };
+  if (!monthParam) return thisMonth();
   const [y, m] = monthParam.split("-").map(Number);
-  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() + 1 };
-  }
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return thisMonth();
   return { year: y, month: m };
 }
 
@@ -48,17 +46,16 @@ function monthCountInclusive(startYear: number, startMonth: number, endYear: num
   return Math.max(1, endIndex - startIndex + 1);
 }
 
-export function trendMonthsSinceStartOfYear(end: Date) {
-  const endYear = end.getFullYear();
-  const endMonth = end.getMonth() + 1;
+export function trendMonthsSinceStartOfYear(end: Date, zone?: string) {
+  const { year: endYear, month: endMonth } = calendarDateIn(end, zone);
   const count = monthCountInclusive(endYear, 1, endYear, endMonth);
-  return monthSequence(endYear, endMonth, count);
+  return monthSequence(endYear, endMonth, count, zone);
 }
 
-export function trendMonthsForYear(year: number, endMonth: number) {
+export function trendMonthsForYear(year: number, endMonth: number, zone?: string) {
   const safeMonth = Math.min(12, Math.max(1, endMonth));
   const count = monthCountInclusive(year, 1, year, safeMonth);
-  return monthSequence(year, safeMonth, count);
+  return monthSequence(year, safeMonth, count, zone);
 }
 
 /** Repair revenue only — job clientBill on COMPLETED jobs (used by TECH_MANAGER) */
@@ -163,20 +160,17 @@ export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: s
   }));
 }
 
-export function monthOptions(count: number) {
-  const now = new Date();
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(now.getFullYear(), now.getMonth() - index, 1);
-    const value = monthLabel(date.getFullYear(), date.getMonth() + 1);
-    const label = formatEATMonthLabel(date.getFullYear(), date.getMonth() + 1);
-    return { value, label };
-  });
+export function monthOptions(count: number, zone?: string) {
+  return recentMonths(count, zone).map(({ year, month }) => ({
+    value: monthLabel(year, month),
+    label: formatEATMonthLabel(year, month),
+  }));
 }
 
-export function yearOptions(count: number) {
-  const now = new Date();
+export function yearOptions(count: number, zone?: string) {
+  const thisYear = calendarDateIn(new Date(), zone).year;
   return Array.from({ length: count }, (_, index) => {
-    const year = now.getFullYear() - index;
+    const year = thisYear - index;
     return { value: String(year), label: `${year} Annual Package` };
   });
 }

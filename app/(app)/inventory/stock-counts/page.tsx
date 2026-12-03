@@ -1,3 +1,5 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/session";
@@ -42,7 +44,8 @@ export default async function StockCountsPage({
   const sort = params.sort === "oldest" ? "oldest" : "newest";
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = await loadOrgZone(user.orgId);
+  const monthStart = startOfMonthIn(now, tz);
 
   const where: Prisma.StockCountWhereInput = {
     ...(statusFilter === "open"

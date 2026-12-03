@@ -1,64 +1,84 @@
+import { DEFAULT_ZONE, zonedInstant, zonedParts } from "@/lib/zoned-time";
+
+/**
+ * Calendar ranges in a business's own time zone.
+ *
+ * "Today" and "this month" are the organisation's, not the server's: pass
+ * `org.timezone` as `zone`. Left out, the zone is Kampala, which is what the
+ * server runs on, so a business in East Africa sees the same boundaries either
+ * way. A range is inclusive: it ends on the last millisecond of its last day.
+ */
 export type DateRange = { start: Date; end: Date };
 
+/** The calendar year, month (1-12) and day of the instant `at`, in `zone`. */
+export function calendarDateIn(at: Date, zone: string = DEFAULT_ZONE): { year: number; month: number; day: number } {
+  const p = zonedParts(at, zone);
+  return { year: p.year, month: p.month, day: p.day };
+}
+
+/** Midnight on the 1st of the month containing `at`, `offsetMonths` months away. */
+export function startOfMonthIn(at: Date, zone: string = DEFAULT_ZONE, offsetMonths = 0): Date {
+  const { year, month } = calendarDateIn(at, zone);
+  return zonedInstant(year, month + offsetMonths, 1, 0, 0, 0, 0, zone);
+}
+
+/** The last millisecond of the month containing `at`, `offsetMonths` months away. */
+export function endOfMonthIn(at: Date, zone: string = DEFAULT_ZONE, offsetMonths = 0): Date {
+  return new Date(startOfMonthIn(at, zone, offsetMonths + 1).getTime() - 1);
+}
+
+/** Midnight at the start of the day containing `at`, `offsetDays` days away. */
+export function startOfDayIn(at: Date, zone: string = DEFAULT_ZONE, offsetDays = 0): Date {
+  const { year, month, day } = calendarDateIn(at, zone);
+  return zonedInstant(year, month, day + offsetDays, 0, 0, 0, 0, zone);
+}
+
+/** The last millisecond of the day containing `at`, `offsetDays` days away. */
+export function endOfDayIn(at: Date, zone: string = DEFAULT_ZONE, offsetDays = 0): Date {
+  return new Date(startOfDayIn(at, zone, offsetDays + 1).getTime() - 1);
+}
+
 /** Inclusive calendar month range. `month` is 1-indexed (January = 1). */
-export function monthRange(year: number, month: number): DateRange {
-  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const end = new Date(year, month, 0, 23, 59, 59, 999);
+export function monthRange(year: number, month: number, zone: string = DEFAULT_ZONE): DateRange {
+  const start = zonedInstant(year, month, 1, 0, 0, 0, 0, zone);
+  const end = new Date(zonedInstant(year, month + 1, 1, 0, 0, 0, 0, zone).getTime() - 1);
   return { start, end };
 }
 
-/** Month range containing the given instant (local calendar month). */
-export function monthRangeFromDate(date: Date): DateRange {
-  return monthRange(date.getFullYear(), date.getMonth() + 1);
+/** Month range containing the given instant. */
+export function monthRangeFromDate(date: Date, zone: string = DEFAULT_ZONE): DateRange {
+  return { start: startOfMonthIn(date, zone), end: endOfMonthIn(date, zone) };
 }
 
-export function previousMonthRange(date: Date): DateRange {
-  const prev = new Date(date.getFullYear(), date.getMonth() - 1, 1);
-  return monthRangeFromDate(prev);
+export function previousMonthRange(date: Date, zone: string = DEFAULT_ZONE): DateRange {
+  return { start: startOfMonthIn(date, zone, -1), end: endOfMonthIn(date, zone, -1) };
 }
 
 /**
  * Inclusive calendar day containing the given instant.
  *
- * Added because the shortest question an owner asks — "how much have I
- * collected today?" — could not be answered at all. Every figure in the system
- * was computed over a calendar month, so the smallest window available was
- * "this month so far", which is not what someone standing at a counter at
- * closing time is asking.
- *
- * Local time, like every other range here. That matters: a shop closing at 8pm
- * in Kampala and a UTC day boundary disagree by three hours, and a day figure
- * that silently includes three hours of yesterday is worse than none.
+ * The business's day, not UTC's: a shop closing at 8pm in Kampala and a UTC
+ * day boundary disagree by three hours, and a day figure that silently
+ * includes three hours of yesterday is worse than none.
  */
-export function dayRange(date: Date): DateRange {
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
-  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
-  return { start, end };
+export function dayRange(date: Date, zone: string = DEFAULT_ZONE): DateRange {
+  return { start: startOfDayIn(date, zone), end: endOfDayIn(date, zone) };
 }
 
 /** The calendar day before the one containing `date`. For "versus yesterday". */
-export function previousDayRange(date: Date): DateRange {
-  const prev = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
-  return dayRange(prev);
+export function previousDayRange(date: Date, zone: string = DEFAULT_ZONE): DateRange {
+  return { start: startOfDayIn(date, zone, -1), end: endOfDayIn(date, zone, -1) };
 }
 
-/**
- * Inclusive week containing the given instant, Monday to Sunday.
- *
- * Monday-start because that is how a working week is counted here; JavaScript's
- * getDay() calls Sunday 0, so the shift is explicit rather than assumed.
- */
-export function weekRange(date: Date): DateRange {
-  const day = date.getDay();
-  const daysSinceMonday = (day + 6) % 7;
-  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysSinceMonday);
-  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-  return { start: dayRange(monday).start, end: dayRange(sunday).end };
+/** Inclusive week containing the given instant, Monday to Sunday. */
+export function weekRange(date: Date, zone: string = DEFAULT_ZONE): DateRange {
+  const daysSinceMonday = (zonedParts(date, zone).weekday + 6) % 7;
+  return { start: startOfDayIn(date, zone, -daysSinceMonday), end: endOfDayIn(date, zone, 6 - daysSinceMonday) };
 }
 
-export function yearRange(year: number): DateRange {
-  const start = new Date(year, 0, 1, 0, 0, 0, 0);
-  const end = new Date(year, 11, 31, 23, 59, 59, 999);
+export function yearRange(year: number, zone: string = DEFAULT_ZONE): DateRange {
+  const start = zonedInstant(year, 1, 1, 0, 0, 0, 0, zone);
+  const end = new Date(zonedInstant(year + 1, 1, 1, 0, 0, 0, 0, zone).getTime() - 1);
   return { start, end };
 }
 
@@ -66,12 +86,22 @@ export function monthLabel(year: number, month: number) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
-export function monthSequence(endYear: number, endMonth: number, count: number) {
+export function monthSequence(endYear: number, endMonth: number, count: number, zone: string = DEFAULT_ZONE) {
   return Array.from({ length: count }, (_, idx) => {
-    const d = new Date(endYear, endMonth - 1 - (count - 1 - idx), 1);
-    const year = d.getFullYear();
-    const month = d.getMonth() + 1;
-    return { key: monthLabel(year, month), ...monthRange(year, month) };
+    // Date.UTC only normalises a month that runs past either end of the year.
+    const d = new Date(Date.UTC(endYear, endMonth - 1 - (count - 1 - idx), 1));
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth() + 1;
+    return { key: monthLabel(year, month), ...monthRange(year, month, zone) };
+  });
+}
+
+/** The month containing `now` and the `count - 1` before it, newest first. */
+export function recentMonths(count: number, zone: string = DEFAULT_ZONE, now: Date = new Date()): Array<{ year: number; month: number }> {
+  const { year, month } = calendarDateIn(now, zone);
+  return Array.from({ length: count }, (_, index) => {
+    const d = new Date(Date.UTC(year, month - 1 - index, 1));
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 };
   });
 }
 

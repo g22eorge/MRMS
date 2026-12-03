@@ -1,6 +1,8 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfDayIn } from "@/lib/date-ranges";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { formatMoney, toBaseAmount } from "@/lib/currency";
-import { eatDateKey, eatDayStart, formatEATTime } from "@/lib/date-eat";
+import { formatEATTime } from "@/lib/date-eat";
 import { getOrgModules } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -44,7 +46,8 @@ export async function FrontDeskDashboard({
   // INTAKE role shares this home without the money.
   const showMoney = can.viewFinancials(permissionUser);
   const now = new Date();
-  const todayStart = eatDayStart(eatDateKey(now)) ?? new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const tz = await loadOrgZone(orgId);
+  const todayStart = startOfDayIn(now, tz);
 
   const [baseCurrency, modules] = await Promise.all([
     loadOrgBaseCurrency(orgId),

@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { JobStatus, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -89,7 +91,8 @@ export default async function ClientsPage({
   };
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = await loadOrgZone(user.orgId);
+  const monthStart = startOfMonthIn(now, tz);
 
   // Build segment filter for the DB query
   const segmentWhere: Prisma.ClientWhereInput =

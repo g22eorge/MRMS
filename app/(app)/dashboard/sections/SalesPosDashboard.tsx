@@ -1,8 +1,9 @@
+import { loadOrgZone } from "@/lib/org-zone";
+import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
 import { formatMoney, toBaseAmount } from "@/lib/currency";
-import { eatDateKey, eatDayStart } from "@/lib/date-eat";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 
@@ -16,7 +17,7 @@ import { DashboardHero } from "./shared";
  */
 export async function SalesPosDashboard({ userId, orgId }: { userId: string; orgId: string | null }) {
   const currency = await loadOrgBaseCurrency(orgId);
-  const todayStart = eatDayStart(eatDateKey()) ?? new Date(new Date().setHours(0, 0, 0, 0));
+  const todayStart = startOfDayIn(new Date(), await loadOrgZone(orgId));
   const mine = { ...(orgId ? { orgId } : {}), createdById: userId };
 
   const [payments, salesToday, openSales] = await Promise.all([
