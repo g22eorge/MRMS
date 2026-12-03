@@ -4,6 +4,7 @@ import Link from "next/link";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { systemQuantitiesAt } from "@/lib/inventory/stock-count";
 import { NewStockCountForm } from "./NewStockCountForm";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,13 @@ export default async function NewStockCountPage() {
     prisma.stockLocation.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, code: true } }).catch(() => []),
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true, qtyOnHand: true } }),
   ]);
+  // What the system expects at each location, so the form shows the figure
+  // the count is measured against.
+  const partIds = parts.map((part) => part.id);
+  const systemByLocation: Record<string, Record<string, number>> = {};
+  for (const location of locations) {
+    systemByLocation[location.id] = Object.fromEntries(await systemQuantitiesAt(prisma, orgId, location.id, partIds));
+  }
 
   return (
     <div className="space-y-4">
@@ -31,7 +39,7 @@ export default async function NewStockCountPage() {
           </div>
         </div>
       </div>
-      <NewStockCountForm locations={locations} parts={toClientSafe(parts.map((part) => ({ id: part.id, sku: part.sku, name: part.name, qty: part.qtyOnHand })))} />
+      <NewStockCountForm locations={locations} systemByLocation={toClientSafe(systemByLocation)} parts={toClientSafe(parts.map((part) => ({ id: part.id, sku: part.sku, name: part.name, qty: part.qtyOnHand })))} />
     </div>
   );
 }

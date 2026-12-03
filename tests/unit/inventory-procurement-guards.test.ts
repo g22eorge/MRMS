@@ -101,7 +101,8 @@ describe("redirects and errors reach the user", () => {
   });
   it("stock count approval maps refusals to a redirect", () => {
     const fn = body(counts, "approveStockCountAction");
-    expect(fn).toContain("throw new StockCountRefused");
+    // The refusal is thrown by the stock-count module the action calls.
+    expect(read("lib/inventory/stock-count.ts")).toContain("throw new StockCountRefused");
     expect(fn).toContain("err instanceof StockCountRefused");
   });
 });

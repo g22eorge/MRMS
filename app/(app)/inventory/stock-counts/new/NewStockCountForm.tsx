@@ -13,9 +13,14 @@ import { eatDateKey } from "@/lib/date-eat";
 
 type Location = { id: string; name: string; code: string | null };
 type Part = { id: string; sku: string; name: string; qty: number };
-type LineData = { partId: string; systemQty: number; countedQty: number; note: string };
+type LineData = { partId: string; countedQty: number; note: string };
 
-export function NewStockCountForm({ locations, parts }: { locations: Location[]; parts: Part[] }) {
+export function NewStockCountForm({ locations, parts, systemByLocation }: {
+  locations: Location[];
+  parts: Part[];
+  /** Per location, the quantity the system expects of each part there. */
+  systemByLocation: Record<string, Record<string, number>>;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -41,23 +46,43 @@ export function NewStockCountForm({ locations, parts }: { locations: Location[];
 
   const { lines, addLine, removeLine, updateLine, appendToFormData } = useLineItemsState<LineData>(() => ({
     partId: "",
-    systemQty: 0,
     countedQty: 0,
     note: "",
   }));
 
+  // The figure the server measures the count against (it recomputes it on
+  // save). A location added on this page is not in the map: an organisation's
+  // first location holds all its stock, any later one starts empty.
+  function systemQtyAt(atLocationId: string, partId: string): number {
+    if (!partId || !atLocationId) return 0;
+    const known = systemByLocation[atLocationId];
+    if (known) return known[partId] ?? 0;
+    return locationList.length === 1 ? parts.find((item) => item.id === partId)?.qty ?? 0 : 0;
+  }
+  const systemQty = (partId: string) => systemQtyAt(locationId, partId);
+
+  // A counted figure still at its pre-filled value follows the location; one
+  // the user typed is kept.
+  function changeLocation(next: string) {
+    for (const line of lines) {
+      if (line.partId && line.countedQty === systemQty(line.partId)) {
+        updateLine(line.key, { countedQty: systemQtyAt(next, line.partId) });
+      }
+    }
+    setLocationId(next);
+  }
+
   function selectPart(key: number, partId: string) {
-    const part = parts.find((item) => item.id === partId);
-    updateLine(key, { partId, systemQty: part?.qty ?? 0, countedQty: part?.qty ?? 0 });
+    updateLine(key, { partId, countedQty: systemQty(partId) });
   }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     const fd = new FormData(e.currentTarget);
-    appendToFormData(fd, "items", ({ partId, systemQty, countedQty, note }) => ({
+    appendToFormData(fd, "items", ({ partId, countedQty, note }) => ({
       partId,
-      systemQty,
+      systemQty: systemQty(partId),
       countedQty,
       note,
     }));
@@ -82,7 +107,7 @@ export function NewStockCountForm({ locations, parts }: { locations: Location[];
                 {addingLocation ? "Cancel" : "+ New"}
               </button>
             </div>
-            <select name="locationId" required value={locationId} onChange={(e) => setLocationId(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]"><option value="">{locationList.length ? "Select location" : "No locations yet — add one"}</option>{locationList.map((location) => <option key={location.id} value={location.id}>{location.name}{location.code ? ` (${location.code})` : ""}</option>)}</select>
+            <select name="locationId" required value={locationId} onChange={(e) => changeLocation(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]"><option value="">{locationList.length ? "Select location" : "No locations yet — add one"}</option>{locationList.map((location) => <option key={location.id} value={location.id}>{location.name}{location.code ? ` (${location.code})` : ""}</option>)}</select>
             {addingLocation ? (
               <div className="mt-2 flex gap-2">
                 <input value={newLocationName} onChange={(e) => setNewLocationName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddLocation(); } }} placeholder="e.g. Main Store" autoFocus className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
@@ -115,7 +140,7 @@ export function NewStockCountForm({ locations, parts }: { locations: Location[];
               header: "System",
               align: "right",
               className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (line) => line.systemQty,
+              cell: (line) => systemQty(line.partId),
             },
             {
               key: "counted",
@@ -128,7 +153,7 @@ export function NewStockCountForm({ locations, parts }: { locations: Location[];
               header: "Variance",
               align: "right",
               className: "font-semibold tabular-nums text-[var(--ink)]",
-              cell: (line) => line.countedQty - line.systemQty,
+              cell: (line) => line.countedQty - systemQty(line.partId),
             },
             {
               key: "note",
