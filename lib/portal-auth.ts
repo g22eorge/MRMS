@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { randomBytes, timingSafeEqual } from "crypto";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import { hashPassword, verifyPassword, makeSignature } from "better-auth/crypto";
 
@@ -29,6 +29,21 @@ function secret() {
     throw new Error("BETTER_AUTH_SECRET is required in production.");
   }
   return configured || "portal-dev-secret-change-me";
+}
+
+/**
+ * What is stored for a session: the digest of its token, never the token. A
+ * copy of the table (a backup, a database read) then holds nothing that can be
+ * put in a cookie.
+ */
+export function portalTokenDigest(token: string) {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+/** Sessions past their expiry are of no use to anyone; called from a scheduled job. */
+export async function purgeExpiredPortalSessions(now = new Date()) {
+  const { count } = await prisma.portalSession.deleteMany({ where: { expiresAt: { lt: now } } });
+  return count;
 }
 
 /** URL-safe HMAC so the cookie value never carries `/`, `+`, or `=`. */
@@ -89,7 +104,8 @@ export async function loginPortalUser(email: string, password: string): Promise<
 export async function createPortalSession(portalUserId: string) {
   const token = randomBytes(24).toString("hex");
   const expiresAt = new Date(Date.now() + TTL_MS);
-  await prisma.portalSession.create({ data: { token, portalUserId, expiresAt } });
+  await prisma.portalSession.deleteMany({ where: { portalUserId, expiresAt: { lt: new Date() } } });
+  await prisma.portalSession.create({ data: { token: portalTokenDigest(token), portalUserId, expiresAt } });
   await prisma.portalUser.update({ where: { id: portalUserId }, data: { lastLoginAt: new Date() } });
 
   const store = await cookies();
@@ -119,7 +135,7 @@ export async function getPortalSession(): Promise<PortalContext | null> {
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
 
   const session = await prisma.portalSession.findUnique({
-    where: { token },
+    where: { token: portalTokenDigest(token) },
     select: { expiresAt: true, portalUser: { select: PORTAL_USER_SELECT } },
   });
   if (!session || session.expiresAt < new Date()) return null;
@@ -205,7 +221,7 @@ export async function logoutPortal() {
   if (raw) {
     const idx = raw.lastIndexOf(".");
     const token = idx >= 0 ? raw.slice(0, idx) : raw;
-    await prisma.portalSession.deleteMany({ where: { token } }).catch(() => {});
+    await prisma.portalSession.deleteMany({ where: { token: portalTokenDigest(token) } }).catch(() => {});
   }
   store.delete(COOKIE);
   store.delete(ACTIVE_CLIENT_COOKIE);
@@ -244,7 +260,7 @@ export async function changePortalPassword(params: {
       data: { passwordHash: await hashPortalPassword(params.newPassword), mustChangePassword: false },
     });
     await tx.portalSession.deleteMany({
-      where: { portalUserId: pu.id, ...(keepToken ? { token: { not: keepToken } } : {}) },
+      where: { portalUserId: pu.id, ...(keepToken ? { token: { not: portalTokenDigest(keepToken) } } : {}) },
     });
   });
   return true;

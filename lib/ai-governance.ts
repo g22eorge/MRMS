@@ -56,7 +56,13 @@ export async function getAiSettings(orgId?: string | null) {
       create: { orgId },
     });
   } catch {
-    return { aiEnabled: true, guideEnabled: true, insightsEnabled: true, allowOrgKnowledge: true, allowPromptLogging: true, model: null as string | null };
+    // Two first requests at once can collide on the create; the row is then
+    // there to read. If the settings cannot be read at all, the answer is
+    // "off": an organisation that switched AI or prompt logging off must not
+    // have it switched back on by a failed read.
+    const existing = await prisma.aiOrgSettings.findUnique({ where: { orgId } }).catch(() => null);
+    if (existing) return existing;
+    return { aiEnabled: false, guideEnabled: false, insightsEnabled: false, allowOrgKnowledge: false, allowPromptLogging: false, model: null as string | null };
   }
 }
 

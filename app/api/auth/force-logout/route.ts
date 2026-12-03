@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookies, headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
+import { arrivedFromAnotherSite } from "@/lib/request-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     // Even if the auth server refuses, we manually clear cookies below.
   }
 
-  const res = NextResponse.redirect(new URL("/login", req.url));
+  const res = NextResponse.redirect(new URL("/login", req.url), 303);
   const store = await cookies();
   const sessionCookie = store.get("better-auth.session_token");
   if (sessionCookie) {
@@ -54,6 +55,18 @@ export async function POST(req: NextRequest) {
   return res;
 }
 
+/**
+ * A link is enough to reach GET, so another site could sign someone out by
+ * getting them to follow one. The server's own redirects and the app's own
+ * forms arrive as same-origin (or with no origin at all, typed or bookmarked)
+ * and sign out directly. Anything that began on another site gets a page with
+ * a button instead, which also ends the redirect loop described above, since
+ * nothing is redirected.
+ */
 export async function GET(req: NextRequest) {
+  if (arrivedFromAnotherSite(req.headers.get("sec-fetch-site"))) {
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign out</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0"><form method="post" action="/api/auth/force-logout" style="text-align:center"><p>Sign out of this account?</p><button type="submit" style="padding:.6rem 1.2rem;font-size:1rem">Sign out</button></form></body></html>`;
+    return new NextResponse(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
   return POST(req);
 }
