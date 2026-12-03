@@ -1,7 +1,7 @@
 import { documentOwed } from "@/lib/commercial/amount-owed";
 import { toBaseAmount } from "@/lib/currency";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
-import { prisma } from "@/lib/prisma";
+import { prisma as globalPrisma, type Db, type TxClient } from "@/lib/prisma";
 
 /**
  * How much may still be refunded in cash, in org base currency.
@@ -52,6 +52,8 @@ export type RefundableCeiling = {
 export async function refundableCeiling(params: {
   orgId: string;
   baseCurrency: string;
+  /** The transaction to read in, when the caller holds the parent's lock. */
+  db?: Db | TxClient;
   creditNote: {
     id: string;
     totalAmount: number;
@@ -62,6 +64,7 @@ export async function refundableCeiling(params: {
   };
 }): Promise<RefundableCeiling> {
   const { orgId, baseCurrency, creditNote } = params;
+  const prisma = params.db ?? globalPrisma;
   const base = (amount: number, currency: string | null, rate: number | null) =>
     toBaseAmount({ amount, currency, baseCurrency, exchangeRateToBase: rate });
 

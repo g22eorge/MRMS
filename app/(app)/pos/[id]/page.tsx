@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 
 import type { PaymentMethod } from "@prisma/client";
 
-import { formatMoney, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
+import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -24,13 +24,12 @@ import { FormField, FormRow, FormSelect, FormTextarea } from "@/components/ui/fo
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
-import { refundableCeiling } from "@/lib/commercial/refundable";
+import { issueRefund, refundLimitMessage, RefundOverLimit } from "@/lib/commercial/refunds";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextDocumentNumber, createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { syncSalePaymentState } from "@/lib/commercial/payment-sync";
-import { postRefund } from "@/lib/accounting/post";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { computeLinesVat } from "@/lib/commercial/vat";
 import { saleCustomerName } from "@/lib/client-name";
@@ -854,131 +853,47 @@ export default async function SalePage({ params, searchParams }: { params: Promi
 
     const creditNote = await prisma.creditNote.findFirst({
       where: { id: creditNoteId, orgId, saleId },
-      select: { id: true, currency: true, totalAmount: true },
+      select: { id: true },
     });
     if (!creditNote) posReject(saleId, "The related credit note was not found.");
-
-    // Capped by the credit note AND by what the till actually took, so a return
-    // on a sale still owing money credits the balance without opening the drawer.
-    const cnCurrency = normalizeCurrency(creditNote.currency, org.baseCurrency);
-    const ceiling = await refundableCeiling({
-      orgId,
-      baseCurrency: org.baseCurrency,
-      creditNote: {
-        id: creditNote.id,
-        totalAmount: creditNote.totalAmount,
-        currency: cnCurrency,
-        exchangeRateToBase: null,
-        invoiceId: null,
-        saleId,
-      },
-    });
-    const refundable = ceiling.refundableBase;
-    if (amount > refundable) {
-      posReject(
-        saleId,
-        ceiling.limitedByBalance
-          ? `Only ${formatMoney(refundable, cnCurrency)} can be refunded: the rest of the credit is settling what is still owed on this sale.`
-          : ceiling.limitedByCash
-          ? `Only ${formatMoney(refundable, cnCurrency)} has been paid on this sale, so that is the most that can be refunded.`
-          : `Refund exceeds the refundable amount (${formatMoney(refundable, cnCurrency)}).`,
-      );
-    }
 
     const safeMethod: PaymentMethod = METHODS.includes(method as PaymentMethod)
       ? (method as PaymentMethod)
       : "OTHER" as PaymentMethod;
 
-    const currency = normalizeCurrency(creditNote.currency, org.baseCurrency);
-    const exchangeRateToBase = currency === org.baseCurrency ? null : (rawRate ? Number(rawRate) : null);
-    if (currency !== org.baseCurrency) {
-      if (!exchangeRateToBase || !Number.isFinite(exchangeRateToBase) || exchangeRateToBase <= 0) posReject(saleId, "Enter a valid exchange rate for this foreign-currency refund.");
-    }
-
-    // Double-submit guard: an identical refund against this credit note landed
-    // seconds ago — don't pay it out twice.
-    const dupRefund = await findRecentDuplicate(prisma.refund, {
-      orgId,
-      saleId,
-      creditNoteId: creditNote.id,
-      amount,
-      method: safeMethod,
-    });
-    if (dupRefund) {
-      revalidatePath(`/pos/${saleId}`);
-      return;
-    }
-
-    // Refund write + C5 ledger post + sale paid-state recompute must be atomic;
-    // ensure the ledger/FX schema exists before opening the txn.
-    const refund = await prisma.$transaction(async (tx) => {
-      // Ceiling and dedupe rechecked inside the txn, against the rows written
-      // beside — the outside reads race.
-      const dupInTx = await findRecentDuplicate(tx.refund, {
-        orgId,
-        saleId,
-        creditNoteId: creditNote.id,
-        amount,
-        method: safeMethod,
-      });
-      if (dupInTx) return { id: dupInTx.id, deduped: true };
-      const priorRefunds = await tx.refund.findMany({
-        where: { orgId, creditNoteId: creditNote.id },
-        select: { amount: true, currency: true, exchangeRateToBase: true },
-      });
-      const priorBase = priorRefunds.reduce(
-        (sum, r) => sum + toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency: org.baseCurrency, exchangeRateToBase: r.exchangeRateToBase }),
-        0,
-      );
-      const noteBase = toBaseAmount({ amount: creditNote.totalAmount, currency: cnCurrency, baseCurrency: org.baseCurrency, exchangeRateToBase: null });
-      const amountBase = toBaseAmount({ amount, currency, baseCurrency: org.baseCurrency, exchangeRateToBase });
-      if (amountBase > Math.max(0, noteBase - priorBase)) {
-        posReject(saleId, "Refund exceeds the remaining refundable amount on this credit note.");
-      }
-      const created = await tx.refund.create({
-        data: {
-          orgId,
-          saleId,
-          invoiceId: null,
-          creditNoteId: creditNote.id,
-          currency,
-          exchangeRateToBase,
-          amount,
-          method: safeMethod,
-          reference: reference || null,
-          createdById: session.user.id,
-          note: note || null,
-        },
-        select: { id: true },
-      });
-      // Reduce the sale's collected amount by the refund (was never recomputed,
-      // leaving sale.paidAmount overstated after a POS refund).
-      await syncSalePaymentState(tx, { orgId, saleId });
-      // C5: cash-basis ledger post — reverse revenue, pay out cash. Every other
-      // refund path posts this; the POS path previously skipped it, so the ledger
-      // and cash reports overstated cash after a till refund. Post the base value.
-      const baseRefund = currency === org.baseCurrency
-        ? amount
-        : toBaseAmount({ amount, currency, baseCurrency: org.baseCurrency, exchangeRateToBase });
-      await postRefund(tx, {
+    // Capped by the credit note and by what the till actually took, so a
+    // return on a sale still owing money credits the balance without opening
+    // the drawer. Limit, duplicate check, paid state and ledger entry:
+    // lib/commercial/refunds.ts.
+    const result = await prisma.$transaction((tx) =>
+      issueRefund(tx, {
         orgId,
         userId: session.user.id,
-        amount: baseRefund,
-        method,
-        reference: `refund:${created.id}`,
+        baseCurrency: org.baseCurrency,
+        source: { type: "creditNote", id: creditNote.id },
+        amount,
+        exchangeRateToBase: rawRate ? Number(rawRate) : null,
+        method: safeMethod,
+        reference,
+        note,
         description: `Refund on sale ${saleId} (credit note ${creditNote.id})`,
-      });
-      return { ...created, deduped: false };
+      }),
+    ).catch((error) => {
+      if (error instanceof RefundOverLimit) return { status: "RACED" as const, message: error.message };
+      throw error;
     });
-
-    if (!("deduped" in refund && refund.deduped)) {
+    if (result.status === "NOT_FOUND") posReject(saleId, "The related credit note was not found.");
+    if (result.status === "RACED") posReject(saleId, result.message);
+    if (result.status === "RATE_REQUIRED") posReject(saleId, "Enter a valid exchange rate for this foreign-currency refund.");
+    if (result.status === "OVER_LIMIT") posReject(saleId, refundLimitMessage(result));
+    if (result.status === "ISSUED") {
       await writeSystemAuditEvent({
         orgId,
         actorUserId: user.id,
         entityType: "Refund",
-        entityId: refund.id,
+        entityId: result.refundId,
         action: "REFUND_CREATED",
-        summary: `Refund ${formatMoney(amount, currency)} for sale ${saleId} against credit note ${creditNoteId}`,
+        summary: `Refund ${formatMoney(result.amount, result.currency)} for sale ${saleId} against credit note ${creditNoteId}`,
       });
     }
 

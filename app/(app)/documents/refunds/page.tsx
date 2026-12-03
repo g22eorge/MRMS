@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { type PaymentMethod } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 
-import { formatMoney, formatMoneyCompact, normalizeCurrency, toBaseAmount } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -15,9 +14,9 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { shareRefundDocument } from "@/lib/notifications/share-document";
-import { refundableCeiling } from "@/lib/commercial/refundable";
+import { issueRefund, refundLimitMessage, RefundOverLimit, type RefundSource } from "@/lib/commercial/refunds";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { postRefund, reverseJournalEntry } from "@/lib/accounting/post";
+import { reverseJournalEntry } from "@/lib/accounting/post";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatEATDate } from "@/lib/date-eat";
@@ -82,225 +81,36 @@ export default async function RefundsPage({
 
     const method = parsePaymentMethod(methodRaw, "CASH");
 
-    let invoiceId: string | null = null;
-    let saleId: string | null = null;
-    let creditNoteId: string | null = null;
-    let currency = org.baseCurrency;
-
-    // Everything below is held in ORG BASE currency, because that is the unit
-    // Invoice.paidAmount and Sale.paidAmount are stored in. Mixing that with a
-    // document-currency figure used to make a USD 100 sale look like it had
-    // hundreds of thousands refundable.
-    let refundableBase = 0;
-    // A credit note stores no FX rate of its own, so its ceiling can only be
-    // converted once the rate on this form has been read. Held here until then.
-    let creditNoteDocTotal: number | null = null;
-
-    if (sourceType === "invoice") {
-      const inv = await prisma.invoice.findFirst({
-        where: { id: sourceId, orgId, status: { not: "VOID" } },
-        select: { id: true, paidAmount: true, currency: true },
-      });
-      if (!inv) return;
-      invoiceId = inv.id;
-      currency = inv.currency;
-      // paidAmount is already net of both REFUND-kind payments and Refund rows
-      // (see sumInvoicePaidAmount), so subtracting refunds again would halve it.
-      refundableBase = Math.max(0, inv.paidAmount);
-    } else if (sourceType === "sale") {
-      const sale = await prisma.sale.findFirst({
-        where: { id: sourceId, orgId, status: { not: "VOID" } },
-        select: { id: true, paidAmount: true, currency: true },
-      });
-      if (!sale) return;
-      saleId = sale.id;
-      currency = sale.currency;
-      refundableBase = Math.max(0, sale.paidAmount);
-    } else {
-      const creditNote = await prisma.creditNote.findFirst({
-        where: { id: sourceId, orgId },
-        select: {
-          id: true,
-          saleId: true,
-          invoiceId: true,
-          totalAmount: true,
-          currency: true,
-        },
-      });
-      if (!creditNote) return;
-      creditNoteId = creditNote.id;
-      // Inherit whichever parent the credit note hangs off, so refunding an
-      // invoice-sourced credit note reduces that invoice rather than nothing.
-      saleId = creditNote.saleId;
-      invoiceId = creditNote.invoiceId;
-      currency = creditNote.currency;
-      // A credit note carries no paidAmount and stores no rate of its own, so
-      // its total stays in document currency until the form's rate is read.
-      creditNoteDocTotal = creditNote.totalAmount;
-    }
-
-    // Capture the FX rate for a non-base refund so it can be converted for
-    // base-currency reporting (was left null, making conversion impossible).
-    // This has to happen before the cap check: the cap is in base and the typed
-    // amount is in document currency, so one of them needs converting first.
-    const refundCurrency = normalizeCurrency(currency, org.baseCurrency);
     const rawRate = String(formData.get("exchangeRateToBase") ?? "").replace(/,/g, "").trim();
-    const exchangeRateToBase = refundCurrency === org.baseCurrency ? null : (rawRate ? Number(rawRate) : null);
-    if (refundCurrency !== org.baseCurrency && (!exchangeRateToBase || !Number.isFinite(exchangeRateToBase) || exchangeRateToBase <= 0)) {
-      redirect(`/documents/refunds?error=${encodeURIComponent(`Enter the exchange rate for this ${refundCurrency} refund.`)}`);
-    }
-
-    let limitedByCash = false;
-    let limitedByBalance = false;
-    if (creditNoteDocTotal != null && creditNoteId) {
-      // The credit note is only one of the two ceilings; the other is the cash
-      // actually received against the parent, which nothing checked because
-      // credit notes used to require a fully-paid document. See
-      // lib/commercial/refundable.ts.
-      const ceiling = await refundableCeiling({
+    // Limit, duplicate check, paid-state sync and ledger entry: lib/commercial/refunds.ts.
+    const result = await prisma.$transaction((tx) =>
+      issueRefund(tx, {
         orgId,
+        userId: user.id,
         baseCurrency: org.baseCurrency,
-        creditNote: {
-          id: creditNoteId,
-          totalAmount: creditNoteDocTotal,
-          currency: refundCurrency,
-          exchangeRateToBase,
-          invoiceId,
-          saleId,
-        },
-      });
-      refundableBase = ceiling.refundableBase;
-      limitedByCash = ceiling.limitedByCash;
-      limitedByBalance = ceiling.limitedByBalance;
-    }
-
-    // Show the ceiling in the currency the user is actually typing in.
-    const refundableAmount = exchangeRateToBase ? refundableBase / exchangeRateToBase : refundableBase;
-    const amountBase = toBaseAmount({
-      amount: amountRaw,
-      currency: refundCurrency,
-      baseCurrency: org.baseCurrency,
-      exchangeRateToBase,
+        source: { type: sourceType as RefundSource["type"], id: sourceId },
+        amount: amountRaw,
+        exchangeRateToBase: rawRate ? Number(rawRate) : null,
+        method,
+        reference,
+        note,
+      }),
+    ).catch((error) => {
+      if (error instanceof RefundOverLimit) return { status: "RACED" as const, message: error.message };
+      throw error;
     });
-
-    // Was a bare return, so over-refunding did nothing at all — no refund, no
-    // message. The amount field has no max, so this is an ordinary typo.
-    if (refundableBase <= 0) {
-      redirect(`/documents/refunds?error=${encodeURIComponent(
-        limitedByBalance
-          ? "The credit is settling what is still owed on that document, so there is no money to refund."
-          : limitedByCash
-          ? "Nothing has been paid on that document yet, so there is no money to refund. The credit note already reduces the balance owed."
-          : "There is nothing left to refund on that document.",
-      )}`);
+    if (result.status === "NOT_FOUND") return;
+    if (result.status === "RACED") redirect(`/documents/refunds?error=${encodeURIComponent(result.message)}`);
+    if (result.status === "RATE_REQUIRED") {
+      redirect(`/documents/refunds?error=${encodeURIComponent(`Enter the exchange rate for this ${result.currency} refund.`)}`);
     }
-    if (amountBase > refundableBase) {
-      redirect(`/documents/refunds?error=${encodeURIComponent(
-        limitedByBalance
-          ? `Only ${formatMoney(refundableAmount, refundCurrency)} can be paid back: the rest of the credit is settling what is still owed on that document.`
-          : limitedByCash
-          ? `Only ${formatMoney(refundableAmount, refundCurrency)} has been received on that document, so that is the most that can be paid back.`
-          : `That is more than the refundable amount (${formatMoney(refundableAmount, refundCurrency)}).`,
-      )}`);
-    }
-
-    // Double-submit guard: an identical refund landed seconds ago — reuse it
-    // instead of paying out twice.
-    const dupRefund = await findRecentDuplicate(prisma.refund, {
-      orgId,
-      invoiceId,
-      saleId,
-      creditNoteId,
-      amount: amountRaw,
-      method,
-    });
-    if (dupRefund) {
+    if (result.status === "OVER_LIMIT") redirect(`/documents/refunds?error=${encodeURIComponent(refundLimitMessage(result))}`);
+    if (result.status === "DUPLICATE") {
       revalidatePath("/documents/refunds");
       redirect(flash("/documents/refunds", "Refund created"));
     }
-
-    // Refund write + ledger reversal run inside the txn; ensure schema first.
-    const refund = await prisma.$transaction(async (tx) => {
-      const created = await tx.refund.create({
-        data: {
-          orgId,
-          invoiceId,
-          saleId,
-          creditNoteId,
-          currency,
-          exchangeRateToBase,
-          amount: amountRaw,
-          method,
-          reference: reference || null,
-          note: note || null,
-          createdById: user.id,
-        },
-        select: { id: true },
-      });
-      // Recompute paid state on the source so a refund actually reduces
-      // paidAmount / reopens it — for a sale source too, not just invoices
-      // (previously a sale refund left sale.paidAmount stale).
-      if (invoiceId) {
-        await syncInvoicePaymentState(tx, { orgId, invoiceId, baseCurrency: org.baseCurrency, actorUserId: user.id });
-      } else if (saleId) {
-        await syncSalePaymentState(tx, { orgId, saleId });
-      }
-
-      // Re-check the ceiling INSIDE the transaction. The check above runs before
-      // the transaction opens, so two refunds submitted at the same moment both
-      // read the pre-write ceiling and both pass — and the duplicate guard only
-      // catches identical amounts within ten seconds, not two different ones.
-      // The sync above has already subtracted this refund, so an over-refund now
-      // shows up as a negative paid balance, and throwing rolls the whole thing
-      // back rather than paying out money that was not there.
-      if (invoiceId || saleId) {
-        const after = invoiceId
-          ? await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { paidAmount: true } })
-          : await tx.sale.findFirst({ where: { id: saleId as string, orgId }, select: { paidAmount: true } });
-        if (after && after.paidAmount < -0.005) {
-          throw new Error("That refund is larger than what is left on the document. Reload and try again.");
-        }
-      } else if (creditNoteId) {
-        const [cn, drawn] = await Promise.all([
-          tx.creditNote.findFirst({ where: { id: creditNoteId, orgId }, select: { totalAmount: true, currency: true } }),
-          tx.refund.findMany({
-            where: { orgId, creditNoteId },
-            select: { amount: true, currency: true, exchangeRateToBase: true },
-          }),
-        ]);
-        if (cn) {
-          const creditedBase = toBaseAmount({
-            amount: cn.totalAmount,
-            currency: cn.currency,
-            baseCurrency: org.baseCurrency,
-            exchangeRateToBase,
-          });
-          const drawnBase = drawn.reduce(
-            (sum, r) =>
-              sum +
-              toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency: org.baseCurrency, exchangeRateToBase: r.exchangeRateToBase }),
-            0,
-          );
-          if (drawnBase - creditedBase > 0.005) {
-            throw new Error("That refund is larger than what is left on the credit note. Reload and try again.");
-          }
-        }
-      }
-      // C5: cash-basis ledger post — reverse revenue, pay out cash. Post the base
-      // value of a foreign refund (was posting the document-currency number).
-      const baseRefund = refundCurrency === org.baseCurrency
-        ? amountRaw
-        : toBaseAmount({ amount: amountRaw, currency: refundCurrency, baseCurrency: org.baseCurrency, exchangeRateToBase });
-      await postRefund(tx, {
-        orgId,
-        userId: user.id,
-        amount: baseRefund,
-        method,
-        reference: `refund:${created.id}`,
-        description: `Refund against ${sourceType} ${sourceId}`,
-      });
-      return created;
-    });
+    const refund = { id: result.refundId };
+    const currency = result.currency;
     await writeSystemAuditEvent({
       orgId,
       actorUserId: user.id,

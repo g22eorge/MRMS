@@ -30,13 +30,13 @@ import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { issueJobQuotation } from "@/lib/commercial/job-quotation";
+import { issueRefund } from "@/lib/commercial/refunds";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { issueJobInvoice, issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
-import { postRefund } from "@/lib/accounting/post";
 import { recordTechnicianPayout } from "@/lib/commercial/technician-payouts";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { formatMoney, isSupportedCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
@@ -723,6 +723,44 @@ export async function recordClientPaymentAction(formData: FormData) {
       const invoice = { id: issued.invoiceId, totalAmount };
       const safeInvoiceNumber = issued.invoiceNumber;
 
+      // A refund is a Refund on the job's invoice, the same record every
+      // other screen writes, under the same limit (issue #21). Older refunds
+      // taken here are REFUND-kind payments; they stay and still count.
+      if (payload.kind === "REFUND") {
+        const refunded = await issueRefund(tx, {
+          orgId,
+          userId: session.user.id,
+          baseCurrency,
+          source: { type: "invoice", id: invoice.id },
+          amount: payload.amount,
+          currency,
+          exchangeRateToBase,
+          method: safeMethod,
+          reference,
+          note,
+          description: `Refund on job invoice ${safeInvoiceNumber}`,
+        });
+        if (refunded.status === "OVER_LIMIT") {
+          throw new Error(
+            `That refund is more than has been paid on this bill. At most ${formatMoney(refunded.refundable, refunded.currency)} can be refunded.`,
+          );
+        }
+        if (refunded.status !== "ISSUED" && refunded.status !== "DUPLICATE") throw new Error("This bill cannot be refunded.");
+        const after = await syncInvoicePaymentState(tx, { orgId, invoiceId: invoice.id, baseCurrency, actorUserId: session.user.id });
+        if (refunded.status === "ISSUED") {
+          await tx.auditLog.create({
+            data: {
+              orgId,
+              jobId: job.id,
+              userId: session.user.id,
+              action: "CLIENT_PAYMENT_RECORDED",
+              detail: JSON.stringify({ amount: payload.amount, kind: "REFUND", method: safeMethod, reference: reference || null, paidAmount: after.paidAmount, refundId: refunded.refundId }),
+            },
+          });
+        }
+        return { paidAmount: after.paidAmount, isPaid: after.isPaid, invoiceNumber: safeInvoiceNumber, deduped: refunded.status === "DUPLICATE" };
+      }
+
       const [existingPayments, existingRefunds, existingCredits] = await Promise.all([
         tx.payment.findMany({
           where: { orgId, invoiceId: invoice.id },
@@ -751,20 +789,10 @@ export async function recordClientPaymentAction(formData: FormData) {
           (sum, r) => sum + toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency, exchangeRateToBase: r.exchangeRateToBase }),
           0,
         );
-      const signedAmount = payload.kind === "REFUND" ? -payload.amount : payload.amount;
-      const nextPaidAmount = existingPaidAmount + toBaseAmount({ amount: signedAmount, currency, baseCurrency, exchangeRateToBase });
+      const nextPaidAmount = existingPaidAmount + toBaseAmount({ amount: payload.amount, currency, baseCurrency, exchangeRateToBase });
       if (nextPaidAmount > invoice.totalAmount - creditedBase && payload.confirmOverpayment !== "true") {
         throw new Error("This payment will overpay the client bill. Tick confirm overpayment if this is intentional.");
       }
-      // Only the upper bound was checked, so refunding more than was ever paid
-      // drove paidAmount negative and every outstanding balance in the app then
-      // read HIGHER than the invoice total.
-      if (nextPaidAmount < 0) {
-        throw new Error(
-          `That refund is more than has been paid on this bill. At most ${formatMoney(Math.max(0, existingPaidAmount), baseCurrency)} can be refunded.`,
-        );
-      }
-
       // Double-submit guard: an identical payment on this invoice landed seconds
       // ago (impatient click on a slow server) — don't record the money twice.
       const dupPayment = await findRecentDuplicate(tx.payment, {
@@ -805,19 +833,7 @@ export async function recordClientPaymentAction(formData: FormData) {
       // POS flows. The job payment path previously created none, so most repair
       // payments had no receipt document.
       // ADJUSTMENT is books-only: counted toward paid, no receipt or revenue.
-      if (payload.kind === "REFUND") {
-        // C5: a repair-tab refund pays cash out — post the ledger reversal so the
-        // P&L/cash reports stay complete. Keyed on the payment id (posts once).
-        await postRefund(tx, {
-          orgId,
-          userId: session.user.id,
-          // Ledger posts in base currency — convert a foreign refund (no-op in base).
-          amount: toBaseAmount({ amount: payload.amount, currency, baseCurrency, exchangeRateToBase }),
-          method: safeMethod,
-          reference: `pay:${payment.id}`,
-          description: `Refund on job invoice ${safeInvoiceNumber}`,
-        });
-      } else if (payload.kind !== "ADJUSTMENT") {
+      if (payload.kind !== "ADJUSTMENT") {
         await createReceiptForPayment(tx, {
           orgId,
           paymentId: payment.id,

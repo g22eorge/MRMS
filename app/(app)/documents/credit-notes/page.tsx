@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
-import { formatMoney, formatMoneyCompact, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
@@ -14,12 +14,11 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
-import { refundableCeiling } from "@/lib/commercial/refundable";
+import { issueRefund, refundLimitMessage, RefundOverLimit } from "@/lib/commercial/refunds";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { creditNoteParent, creditValueForReturn } from "@/lib/commercial/credit-note-parent";
 import { creditedSoFar, loadCreditNoteSource, parseCreditNoteSourceKey } from "@/lib/commercial/credit-note-source";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
-import { postRefund } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { shareCreditNoteDocument } from "@/lib/notifications/share-document";
 import { notifyCreditNoteIssued, notifyRefundIssued } from "@/lib/notifications";
@@ -141,110 +140,38 @@ export default async function CreditNotesPage({
       redirect(`/documents/credit-notes?error=${encodeURIComponent("Enter a refund amount greater than zero.")}`);
     }
 
-    const cn = await prisma.creditNote.findFirst({
-      where: { id: creditNoteId, orgId },
-      select: { id: true, saleId: true, invoiceId: true, totalAmount: true, currency: true, creditNoteNumber: true, refunds: { select: { amount: true } } },
-    });
-    if (!cn) return;
-
-    // Two ceilings: what the credit note allows, and what the customer has
-    // actually paid. Only the first was checked, which was safe while credit
-    // notes required a settled document and is not any more.
-    const cnCurrency = normalizeCurrency(cn.currency, org.baseCurrency);
-    const ceiling = await refundableCeiling({
-      orgId,
-      baseCurrency: org.baseCurrency,
-      creditNote: {
-        id: cn.id,
-        totalAmount: cn.totalAmount,
-        currency: cnCurrency,
-        exchangeRateToBase: null,
-        invoiceId: cn.invoiceId,
-        saleId: cn.saleId,
-      },
-    });
-    if (amountRaw > ceiling.refundableBase) {
-      const left = formatMoney(Math.max(0, ceiling.refundableBase), cnCurrency);
-      redirect(`/documents/credit-notes?error=${encodeURIComponent(
-        ceiling.limitedByBalance
-          ? `Only ${left} can be paid back: the rest of the credit is settling what is still owed on that document.`
-          : ceiling.limitedByCash
-          ? `Only ${left} has been received on that document, so that is the most that can be paid back. The credit note still reduces the balance owed.`
-          : `Only ${left} is left to refund on this credit note.`,
-      )}`);
-    }
-
     const method = parsePaymentMethod(methodRaw, "CASH");
-
-    // Capture the FX rate for a non-base credit note so the ledger post and the
-    // sale's paid-state recompute both convert to base. Without it the refund
-    // stored exchangeRateToBase:null, so a foreign refund posted its document
-    // amount (e.g. 100 instead of ~380,000) and sumSalePaidAmount mis-netted it.
-    const refundCurrency = normalizeCurrency(cn.currency, org.baseCurrency);
     const rawRate = String(formData.get("exchangeRateToBase") ?? "").replace(/,/g, "").trim();
-    const exchangeRateToBase = refundCurrency === org.baseCurrency ? null : (rawRate ? Number(rawRate) : null);
-    if (refundCurrency !== org.baseCurrency && (!exchangeRateToBase || !Number.isFinite(exchangeRateToBase) || exchangeRateToBase <= 0)) {
-      return;
-    }
-
-    // Double-submit guard: an identical refund against this credit note landed
-    // seconds ago — don't pay it out twice.
-    const dupRefund = await findRecentDuplicate(prisma.refund, {
-      orgId,
-      saleId: cn.saleId,
-      creditNoteId: cn.id,
-      amount: amountRaw,
-      method,
+    // Both ceilings (the credit note, and what the customer actually paid),
+    // the duplicate check and the ledger entry: lib/commercial/refunds.ts.
+    const result = await prisma.$transaction((tx) =>
+      issueRefund(tx, {
+        orgId,
+        userId: user.id,
+        baseCurrency: org.baseCurrency,
+        source: { type: "creditNote", id: creditNoteId },
+        amount: amountRaw,
+        exchangeRateToBase: rawRate ? Number(rawRate) : null,
+        method,
+        reference,
+        note,
+      }),
+    ).catch((error) => {
+      if (error instanceof RefundOverLimit) return { status: "RACED" as const, message: error.message };
+      throw error;
     });
-    if (dupRefund) {
+    if (result.status === "NOT_FOUND") return;
+    if (result.status === "RACED") redirect(`/documents/credit-notes?error=${encodeURIComponent(result.message)}`);
+    if (result.status === "RATE_REQUIRED") {
+      redirect(`/documents/credit-notes?error=${encodeURIComponent(`Enter the exchange rate for this ${result.currency} refund.`)}`);
+    }
+    if (result.status === "OVER_LIMIT") redirect(`/documents/credit-notes?error=${encodeURIComponent(refundLimitMessage(result))}`);
+    if (result.status === "DUPLICATE") {
       revalidatePath("/documents/credit-notes");
       redirect(flash("/documents/credit-notes", "Refund from credit note issued"));
     }
-
-    // Refund write + ledger post run inside the txn; ensure schema first.
-    const refund = await prisma.$transaction(async (tx) => {
-      const created = await tx.refund.create({
-        data: {
-          orgId,
-          // The refund inherits whichever parent the credit note hangs off, so
-          // an invoice-sourced credit note reduces the invoice, not a sale.
-          ...(cn.saleId ? { saleId: cn.saleId } : {}),
-          ...(cn.invoiceId ? { invoiceId: cn.invoiceId } : {}),
-          creditNoteId: cn.id,
-          currency: cn.currency,
-          exchangeRateToBase,
-          amount: amountRaw,
-          method,
-          reference: reference || null,
-          note: note || null,
-          createdById: user.id,
-          refundedAt: new Date(),
-        },
-        select: { id: true },
-      });
-      // Reduce the sale's paid state so the refunded cash isn't still counted as
-      // collected (was skipped, letting the refundable amount be double-drawn).
-      if (cn.saleId) {
-        await syncSalePaymentState(tx, { orgId, saleId: cn.saleId });
-      } else if (cn.invoiceId) {
-        await syncInvoicePaymentState(tx, { orgId, invoiceId: cn.invoiceId, baseCurrency: org.baseCurrency, actorUserId: user.id });
-      }
-      // C5: cash-basis ledger post — reverse revenue, pay out cash. This mirrors
-      // the refunds page; without it, refunds issued from a credit note never hit
-      // the ledger (cash would be overstated). Post the base value of a foreign refund.
-      const baseRefund = refundCurrency === org.baseCurrency
-        ? amountRaw
-        : toBaseAmount({ amount: amountRaw, currency: refundCurrency, baseCurrency: org.baseCurrency, exchangeRateToBase });
-      await postRefund(tx, {
-        orgId,
-        userId: user.id,
-        amount: baseRefund,
-        method,
-        reference: `refund:${created.id}`,
-        description: `Refund from credit note ${cn.creditNoteNumber}`,
-      });
-      return created;
-    });
+    const refund = { id: result.refundId };
+    const cn = { currency: result.currency, creditNoteNumber: result.creditNoteNumber ?? "" };
     await writeSystemAuditEvent({
       orgId,
       actorUserId: user.id,
@@ -518,6 +445,7 @@ export default async function CreditNotesPage({
     let creditNoteNumber = "";
     let creditNoteId = "";
     let refundId = "";
+    let refundedAmount = 0;
     await prisma.$transaction(async (tx) => {
       creditNoteNumber = await nextDocumentNumber(tx, "CN", "creditNote", orgId);
       const cn = await tx.creditNote.create({
@@ -580,51 +508,54 @@ export default async function CreditNotesPage({
         });
       }
 
-      // Full refund of the credited amount (mirror issueRefundFromCreditNoteAction).
-      const refund = await tx.refund.create({
-        data: {
-          orgId,
-          ...parentLink,
-          creditNoteId,
-          currency: parentCurrency,
-          exchangeRateToBase,
-          amount: totalAmount,
-          method,
-          reference: reference || null,
-          createdById: user.id,
-          refundedAt: new Date(),
-        },
-        select: { id: true },
-      });
-      refundId = refund.id;
-
-      // Recompute the parent's paid state once, after both writes land.
-      if (parent.kind === "sale") {
-        await syncSalePaymentState(tx, { orgId, saleId: parent.id });
-      } else {
-        await syncInvoicePaymentState(tx, { orgId, invoiceId: parent.id, baseCurrency: org.baseCurrency, actorUserId: user.id });
-      }
-
-      const baseRefund = refundCurrency === org.baseCurrency
-        ? totalAmount
-        : toBaseAmount({ amount: totalAmount, currency: refundCurrency, baseCurrency: org.baseCurrency, exchangeRateToBase });
-      await postRefund(tx, {
+      // Pay back the credited value, up to what may go back (issue #21): on
+      // a part-paid document the credit first settles what is still owed, and
+      // only the rest is cash. The credit note stands either way.
+      const refunded = await issueRefund(tx, {
         orgId,
         userId: user.id,
-        amount: baseRefund,
+        baseCurrency: org.baseCurrency,
+        source: { type: "creditNote", id: creditNoteId },
+        amount: totalAmount,
+        exchangeRateToBase,
         method,
-        reference: `refund:${refund.id}`,
-        description: `Refund from credit note ${creditNoteNumber}`,
+        reference,
+        capToRefundable: true,
       });
+      if (refunded.status === "ISSUED") {
+        refundId = refunded.refundId;
+        refundedAmount = refunded.amount;
+      } else if (refunded.status === "OVER_LIMIT") {
+        // Nothing to pay back. The parent's paid state still has to reflect
+        // the new credit note.
+        if (parent.kind === "sale") {
+          await syncSalePaymentState(tx, { orgId, saleId: parent.id });
+        } else {
+          await syncInvoicePaymentState(tx, { orgId, invoiceId: parent.id, baseCurrency: org.baseCurrency, actorUserId: user.id });
+        }
+      } else {
+        throw new Error("The refund for this return could not be issued. Reload and try again.");
+      }
     });
 
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "CreditNote", entityId: creditNoteId, action: "CREDIT_NOTE_CREATED", summary: `Credit note ${creditNoteNumber} for ${parent.reference} — returned & refunded (${formatMoney(totalAmount, parentCurrency)})` });
-    await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Refund", entityId: refundId, action: "REFUND_CREATED", summary: `Refund ${formatMoney(totalAmount, parentCurrency)} from credit note ${creditNoteNumber}` });
+    if (refundId) {
+      await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Refund", entityId: refundId, action: "REFUND_CREATED", summary: `Refund ${formatMoney(refundedAmount, parentCurrency)} from credit note ${creditNoteNumber}` });
+    }
     notifyCreditNoteIssued({ orgId, creditNoteNumber, clientName: parent.reference, amount: totalAmount, actorName: user.name ?? user.email ?? "Unknown" }).catch(() => {});
-    notifyRefundIssued({ orgId, creditNoteNumber, clientName: `CN ${creditNoteNumber}`, amount: totalAmount, actorName: user.name ?? user.email ?? "Unknown" }).catch(() => {});
+    if (refundId) {
+      notifyRefundIssued({ orgId, creditNoteNumber, clientName: `CN ${creditNoteNumber}`, amount: refundedAmount, actorName: user.name ?? user.email ?? "Unknown" }).catch(() => {});
+    }
     revalidatePath("/documents/credit-notes");
     revalidatePath("/documents/refunds");
-    redirect(flash("/documents/credit-notes", "Saved"));
+    redirect(flash(
+      "/documents/credit-notes",
+      !refundId
+        ? "Credit note saved. Nothing was refunded: the credit settles what was still owed"
+        : refundedAmount + 0.005 < totalAmount
+          ? `Credit note saved. ${formatMoney(refundedAmount, parentCurrency)} refunded; the rest settles what was still owed`
+          : "Saved",
+    ));
   }
 
   async function updateCreditNoteDateAction(formData: FormData) {
