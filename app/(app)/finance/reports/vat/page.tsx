@@ -6,7 +6,7 @@ import { PrintReportButton } from "@/components/reports/PrintReportButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable } from "@/components/ui/DataTable";
 import { requireOrgSession } from "@/lib/org-context";
-import { prisma } from "@/lib/prisma";
+import { loadVatFigures } from "@/lib/finance/vat";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { parsePeriodInt } from "@/lib/date-eat";
@@ -19,9 +19,10 @@ const MONTHS = [
 ];
 
 /**
- * VAT summary — document-computed (NOT journal-sourced). Output VAT is read
- * from the tax already stored on paid sales/invoices (Sale.vatAmount and
- * InvoiceLine.taxAmount); input VAT from supplier bills. This never touches the
+ * VAT summary — document-computed (NOT journal-sourced), in base currency.
+ * Output VAT is read from the tax already stored on paid sales/invoices
+ * (Sale.vatAmount and InvoiceLine.taxAmount), less credit notes issued in the
+ * period; input VAT from supplier bills. See lib/finance/vat.ts. This never touches the
  * ledger, where sale payments post revenue gross of VAT and VAT Payable (2100)
  * is currently unposted — so this is the only place the VAT actually charged is
  * surfaced. Output side is cash-basis (documents paid in the period); the
@@ -45,40 +46,22 @@ export default async function VatReportPage({
   const from = mode === "ytd" ? new Date(year, 0, 1) : new Date(year, month - 1, 1);
   const to = new Date(year, month, 0, 23, 59, 59);
 
-  const paidWindow = { gte: from, lte: to };
+  const figures = await loadVatFigures({ orgId, baseCurrency: currency, from, to });
 
-  const [posAgg, invoiceGrossAgg, invoiceVatAgg, purchaseAgg] = await Promise.all([
-    prisma.sale
-      .aggregate({ where: { orgId, status: "PAID", paidAt: paidWindow }, _sum: { vatAmount: true, totalAmount: true } })
-      .catch(() => ({ _sum: { vatAmount: 0, totalAmount: 0 } })),
-    prisma.invoice
-      .aggregate({ where: { orgId, status: "PAID", paidAt: paidWindow }, _sum: { totalAmount: true } })
-      .catch(() => ({ _sum: { totalAmount: 0 } })),
-    prisma.invoiceLine
-      .aggregate({ where: { orgId, invoice: { status: "PAID", paidAt: paidWindow } }, _sum: { taxAmount: true } })
-      .catch(() => ({ _sum: { taxAmount: 0 } })),
-    prisma.supplierBill
-      .aggregate({ where: { orgId, status: { not: "CANCELLED" }, issuedAt: paidWindow }, _sum: { taxAmount: true, subtotal: true } })
-      .catch(() => ({ _sum: { taxAmount: 0, subtotal: 0 } })),
-  ]);
-
-  const posVat = posAgg._sum.vatAmount ?? 0;
-  const posGross = posAgg._sum.totalAmount ?? 0;
-  const invoiceVat = invoiceVatAgg._sum.taxAmount ?? 0;
-  const invoiceGross = invoiceGrossAgg._sum.totalAmount ?? 0;
-
-  const outputVat = posVat + invoiceVat;
-  const grossRevenue = posGross + invoiceGross;
-  const netRevenue = grossRevenue - outputVat;
-
-  const inputVat = purchaseAgg._sum.taxAmount ?? 0;
-  const purchasesNet = purchaseAgg._sum.subtotal ?? 0;
-  const netVatPayable = outputVat - inputVat;
-
+  const posVat = figures.pos.vat;
+  const posGross = figures.pos.gross;
+  const invoiceVat = figures.invoices.vat;
+  const invoiceGross = figures.invoices.gross;
+  const outputVat = figures.output.vat;
+  const grossRevenue = figures.output.gross;
+  const netRevenue = figures.output.net;
+  const inputVat = figures.purchases.vat;
+  const purchasesNet = figures.purchases.net;
+  const netVatPayable = figures.netPayable;
   const posNet = posGross - posVat;
   const invoiceNet = invoiceGross - invoiceVat;
 
-  const hasData = grossRevenue > 0 || outputVat > 0 || inputVat > 0;
+  const hasData = posGross > 0 || invoiceGross > 0 || figures.credits.count > 0 || inputVat > 0 || purchasesNet > 0;
 
   const periodLabel = mode === "ytd" ? `Jan–${MONTHS[month - 1]} ${year} YTD` : `${MONTHS[month - 1]} ${year}`;
 
@@ -86,6 +69,9 @@ export default async function VatReportPage({
   const outputRows: OutRow[] = [
     { id: "pos", channel: "POS Sales", gross: posGross, vat: posVat, net: posNet, kind: "channel" },
     { id: "invoices", channel: "Invoices", gross: invoiceGross, vat: invoiceVat, net: invoiceNet, kind: "channel" },
+    ...(figures.credits.count > 0
+      ? [{ id: "credits", channel: "Less credit notes", gross: -figures.credits.gross, vat: -figures.credits.vat, net: -(figures.credits.gross - figures.credits.vat), kind: "channel" as const }]
+      : []),
     { id: "total", channel: "Total Output", gross: grossRevenue, vat: outputVat, net: netRevenue, kind: "total" },
   ];
 

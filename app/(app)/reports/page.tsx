@@ -22,6 +22,7 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { canAccessFinanceHub } from "@/lib/finance/routes";
+import { loadPayables } from "@/lib/finance/payables";
 import { requireModule, OrgModule } from "@/lib/module-access";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string };
@@ -255,7 +256,7 @@ export default async function ReportsPage({
     salesTargetsForPeriod,
     leadFunnel,
     lowStockParts,
-    supplierBillsAgg,
+    payables,
     expensesMtd,
   ] = await Promise.all([
     prisma.job.groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
@@ -364,11 +365,7 @@ export default async function ReportsPage({
         where: { orgId, isActive: true, reorderLevel: { gt: 0 } },
         select: { name: true, sku: true, qtyOnHand: true, reorderLevel: true, unitCost: true },
       }),
-    prisma.supplierBill
-      .aggregate({
-        where: { orgId, status: { in: ["POSTED", "PART_PAID"] } },
-        _sum: { totalAmount: true, paidAmount: true },
-      }),
+    loadPayables(orgId, currency),
     prisma.expense
       .findMany({
         where: { orgId, paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
@@ -707,8 +704,7 @@ export default async function ReportsPage({
   const stockValueRows = await prisma.part
     .findMany({ where: { orgId, isActive: true }, select: { qtyOnHand: true, unitCost: true } });
   const totalStockValue = stockValueRows.reduce((s, p) => s + p.qtyOnHand * (p.unitCost ?? 0), 0);
-  const payablesOutstanding =
-    (supplierBillsAgg._sum.totalAmount ?? 0) - (supplierBillsAgg._sum.paidAmount ?? 0);
+  const payablesOutstanding = payables.bills.total;
 
   // Leads
   const leadCountMap = new Map<string, number>();

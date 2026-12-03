@@ -10,6 +10,7 @@ import { Prisma, JobStatus, SupplierBillStatus } from "@prisma/client";
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoneyCompact, rowToBase } from "@/lib/currency";
 import { can } from "@/lib/permissions";
+import { loadPayables } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -168,9 +169,8 @@ export default async function PayablesPage({
     techRows, techTotal,
     billRows, billTotal,
     technicians,
-    // Summary aggregates (unfiltered for header cards)
-    techSummary,
-    billSummary,
+    // What is owed in base currency (unfiltered, for the header cards)
+    owed,
   ] = await Promise.all([
     // External tech rows
     canSeeRepairs ? prisma.job.findMany({
@@ -210,30 +210,13 @@ export default async function PayablesPage({
       select: { id: true, name: true },
     }),
 
-    // Summary aggregates (unfiltered)
-    canSeeRepairs ? prisma.job.aggregate({
-      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL } },
-      _sum: { externalTechFee: true, externalTechBill: true },
-      _count: { id: true },
-    }) : Promise.resolve({ _sum: { externalTechFee: null, externalTechBill: null }, _count: { id: 0 } }),
-    canSeeBills ? prisma.supplierBill.aggregate({
-      where: { orgId, status: { in: UNPAID_BILL_STATUSES } },
-      _sum: { totalAmount: true, paidAmount: true },
-      _count: { id: true },
-    }) : Promise.resolve({ _sum: { totalAmount: null, paidAmount: null }, _count: { id: 0 } }),
+    loadPayables(orgId, org.baseCurrency),
   ]);
 
-  // Compute summary values
-  const techSummaryRows = canSeeRepairs ? await prisma.job.findMany({
-    where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL } },
-    select: { id: true, externalTechFee: true, externalTechBill: true, completedAt: true, deliveredAt: true, assignedTo: { select: { name: true } } },
-  }) : [];
-  const techSummaryPayoutTotals = await getTechnicianPayoutTotalsByJobIds(techSummaryRows.map((job) => job.id), orgId);
-  const _techPayoutDue = techSummaryRows.reduce((sum, job) => {
-    const paid = techSummaryPayoutTotals.get(job.id)?.paidAmount ?? 0;
-    return sum + Math.max(0, resolveTechCost(job.externalTechFee, job.externalTechBill) - paid);
-  }, 0);
-  const billPayable = (billSummary._sum.totalAmount ?? 0) - (billSummary._sum.paidAmount ?? 0);
+  // Header figures, each shown only to those allowed to see that kind of debt.
+  const billPayable = canSeeBills ? owed.bills.total : 0;
+  const techPayoutDue = canSeeRepairs ? owed.technicians.total : 0;
+  const expensePayable = canSeeExpenses ? owed.expenses.total : 0;
   const techPayoutTotals = await getTechnicianPayoutTotalsByJobIds(techRows.map((job) => job.id), orgId);
 
   function paidToTechnician(jobId: string) {
@@ -292,13 +275,13 @@ export default async function PayablesPage({
     canSeeExpenses ? prisma.expense.groupBy({
       by: ["supplierId", "currency", "exchangeRateToBase"],
       where: { ...expenseWhereBase, supplierId: { not: null } },
-      _sum: { amount: true },
+      _sum: { amount: true, paidAmount: true },
       _count: { id: true },
     }) : Promise.resolve([]),
     canSeeExpenses ? prisma.expense.groupBy({
       by: ["currency", "exchangeRateToBase"],
       where: { ...expenseWhereBase, supplierId: null },
-      _sum: { amount: true },
+      _sum: { amount: true, paidAmount: true },
       _count: { id: true },
     }) : Promise.resolve([]),
     canSeeBills ? prisma.supplier.findMany({ where: { orgId }, select: { id: true, name: true } }) : Promise.resolve([]),
@@ -387,20 +370,18 @@ export default async function PayablesPage({
       g._count.id,
     );
   }
-  // Header total (base currency, exact full-set) + creditor rollup entries.
-  let expenseUnpaidBase = 0;
+  // Expenses owe their amount less what has been paid, like the rows above.
+  const expenseOwed = (g: { _sum: { amount: number | null; paidAmount: number | null } }) =>
+    Math.max(0, (g._sum.amount ?? 0) - (g._sum.paidAmount ?? 0));
   for (const g of expenseCreditorGroups) {
-    const base = toBase(g._sum.amount ?? 0, g.currency, g.exchangeRateToBase);
-    expenseUnpaidBase += base;
-    addCreditor(supplierNameById.get(g.supplierId ?? "") ?? "Unknown supplier", base, g._count.id);
+    addCreditor(supplierNameById.get(g.supplierId ?? "") ?? "Unknown supplier", toBase(expenseOwed(g), g.currency, g.exchangeRateToBase), g._count.id);
   }
   let unlinkedBase = 0;
   let unlinkedCount = 0;
   for (const g of expenseUnlinkedGroups) {
-    unlinkedBase += toBase(g._sum.amount ?? 0, g.currency, g.exchangeRateToBase);
+    unlinkedBase += toBase(expenseOwed(g), g.currency, g.exchangeRateToBase);
     unlinkedCount += g._count.id;
   }
-  expenseUnpaidBase += unlinkedBase;
   if (unlinkedCount > 0) {
     addCreditor("Unlinked payees", unlinkedBase, unlinkedCount);
   }
@@ -451,7 +432,7 @@ export default async function PayablesPage({
     hrefForPage: (n: number) => `/payables?${new URLSearchParams({ ...preserved, section: activeTab, page: String(n) }).toString()}`,
   };
 
-  const totalPayable = billPayable + _techPayoutDue + expenseUnpaidBase;
+  const totalPayable = billPayable + techPayoutDue + expensePayable;
   // Payables rows honor the shared pager like every other tab.
   const pagedPayablesRows = bucketedRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const clearSearchHref = (() => {
@@ -571,12 +552,12 @@ export default async function PayablesPage({
             ...(canSeeBills ? [{
               label: "Supplier bills due",
               value: formatMoneyCompact(billPayable, currency),
-              sub: `${billSummary._count.id} bill${billSummary._count.id !== 1 ? "s" : ""} payable`,
+              sub: `${owed.bills.count} bill${owed.bills.count !== 1 ? "s" : ""} payable`,
             }] : []),
             ...(canSeeRepairs ? [{
               label: "Tech payouts pending",
-              value: formatMoneyCompact(_techPayoutDue, currency),
-              sub: `${techSummary._count.id} payout${techSummary._count.id !== 1 ? "s" : ""}`,
+              value: formatMoneyCompact(techPayoutDue, currency),
+              sub: `${owed.technicians.count} payout${owed.technicians.count !== 1 ? "s" : ""}`,
             }] : []),
             ]}
           />

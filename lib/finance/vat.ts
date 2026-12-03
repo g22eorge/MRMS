@@ -1,0 +1,128 @@
+import { rowToBase } from "@/lib/currency";
+import { prisma } from "@/lib/prisma";
+
+/**
+ * The VAT report's figures, in base currency (issue #29).
+ *
+ * Output VAT is cash basis: the tax stored on sales and invoices paid in the
+ * period. A sale later returned in part or in full still counts in the period
+ * it was paid; what was given back comes off through its credit notes, in the
+ * period each was issued. A credit note carries no tax of its own, so its VAT
+ * is the same share of its value as the tax is of its parent document.
+ * Purchases are by bill issue date.
+ */
+
+type Money = { currency: string | null; exchangeRateToBase: number | null };
+
+export type VatSaleRow = Money & { totalAmount: number; vatAmount: number };
+export type VatInvoiceRow = Money & { totalAmount: number; lines: { taxAmount: number }[] };
+export type VatCreditRow = Money & {
+  totalAmount: number;
+  /** The paid sale or invoice it credits. */
+  parent: Money & { totalAmount: number; vatAmount: number };
+};
+export type VatBillRow = Money & { subtotal: number; taxAmount: number };
+
+export type VatFigures = {
+  pos: { gross: number; vat: number };
+  invoices: { gross: number; vat: number };
+  /** Credit notes issued in the period; taken off the output side. */
+  credits: { gross: number; vat: number; count: number };
+  output: { gross: number; vat: number; net: number };
+  purchases: { net: number; vat: number };
+  netPayable: number;
+};
+
+export function vatFigures(
+  rows: { sales: VatSaleRow[]; invoices: VatInvoiceRow[]; credits: VatCreditRow[]; bills: VatBillRow[] },
+  baseCurrency: string,
+): VatFigures {
+  const base = (amount: number, row: Money) =>
+    rowToBase({ amount, currency: row.currency, exchangeRateToBase: row.exchangeRateToBase }, baseCurrency);
+
+  const pos = { gross: 0, vat: 0 };
+  for (const sale of rows.sales) {
+    pos.gross += base(sale.totalAmount, sale);
+    pos.vat += base(sale.vatAmount, sale);
+  }
+  const invoices = { gross: 0, vat: 0 };
+  for (const invoice of rows.invoices) {
+    invoices.gross += base(invoice.totalAmount, invoice);
+    invoices.vat += base(invoice.lines.reduce((sum, line) => sum + line.taxAmount, 0), invoice);
+  }
+  const credits = { gross: 0, vat: 0, count: 0 };
+  for (const credit of rows.credits) {
+    // A credit note with no rate of its own was written at its parent's.
+    const at: Money = credit.exchangeRateToBase != null ? credit : { currency: credit.currency ?? credit.parent.currency, exchangeRateToBase: credit.parent.exchangeRateToBase };
+    const share = credit.parent.totalAmount > 0 ? credit.parent.vatAmount / credit.parent.totalAmount : 0;
+    credits.gross += base(credit.totalAmount, at);
+    credits.vat += base(credit.totalAmount * share, at);
+    credits.count += 1;
+  }
+  const purchases = { net: 0, vat: 0 };
+  for (const bill of rows.bills) {
+    purchases.net += base(bill.subtotal, bill);
+    purchases.vat += base(bill.taxAmount, bill);
+  }
+
+  const gross = pos.gross + invoices.gross - credits.gross;
+  const vat = pos.vat + invoices.vat - credits.vat;
+  return {
+    pos,
+    invoices,
+    credits,
+    output: { gross, vat, net: gross - vat },
+    purchases,
+    netPayable: vat - purchases.vat,
+  };
+}
+
+/** Sales that were paid, whatever was returned afterwards. */
+const PAID_SALE_STATUSES = ["PAID", "PARTIALLY_RETURNED", "RETURNED"] as const;
+
+export async function loadVatFigures(params: { orgId: string; baseCurrency: string; from: Date; to: Date }): Promise<VatFigures> {
+  const { orgId, baseCurrency, from, to } = params;
+  const window = { gte: from, lte: to };
+  const money = { currency: true, exchangeRateToBase: true } as const;
+  const [sales, invoices, creditNotes, bills] = await Promise.all([
+    prisma.sale.findMany({
+      where: { orgId, status: { in: [...PAID_SALE_STATUSES] }, paidAt: window },
+      select: { ...money, totalAmount: true, vatAmount: true },
+    }),
+    prisma.invoice.findMany({
+      where: { orgId, status: "PAID", paidAt: window },
+      select: { ...money, totalAmount: true, lines: { select: { taxAmount: true } } },
+    }),
+    prisma.creditNote.findMany({
+      where: {
+        orgId,
+        issuedAt: window,
+        OR: [
+          { sale: { status: { in: [...PAID_SALE_STATUSES] }, paidAt: { not: null } } },
+          { invoice: { status: "PAID" } },
+        ],
+      },
+      select: {
+        ...money,
+        totalAmount: true,
+        sale: { select: { ...money, totalAmount: true, vatAmount: true } },
+        invoice: { select: { ...money, totalAmount: true, lines: { select: { taxAmount: true } } } },
+      },
+    }),
+    prisma.supplierBill.findMany({
+      where: { orgId, status: { not: "CANCELLED" }, issuedAt: window },
+      select: { ...money, subtotal: true, taxAmount: true },
+    }),
+  ]);
+
+  const credits: VatCreditRow[] = [];
+  for (const note of creditNotes) {
+    const parent = note.sale
+      ? note.sale
+      : note.invoice
+        ? { ...note.invoice, vatAmount: note.invoice.lines.reduce((sum, line) => sum + line.taxAmount, 0) }
+        : null;
+    if (parent) credits.push({ currency: note.currency, exchangeRateToBase: note.exchangeRateToBase, totalAmount: note.totalAmount, parent });
+  }
+  return vatFigures({ sales, invoices, credits, bills }, baseCurrency);
+}

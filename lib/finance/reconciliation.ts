@@ -228,14 +228,14 @@ export async function loadBillBalances(params: {
   };
 }
 
-/** Open expenses (owed, not spent) as GROUP BY rows. */
+/** Open expenses as GROUP BY rows: what is still owed, amount less paid so far. */
 export async function loadOpenExpenseTotals(params: {
   orgId: string;
   baseCurrency: string;
 }): Promise<{ total: number; count: number }> {
   const rows = await prisma.$queryRaw<MoneyGroupRow[]>`
     SELECT currency, "exchangeRateToBase" AS rate,
-      SUM(amount) AS balance, COUNT(*) AS n
+      SUM(GREATEST(amount - "paidAmount", 0)) AS balance, COUNT(*) AS n
     FROM "Expense"
     WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL
     GROUP BY currency, "exchangeRateToBase"`;

@@ -7,16 +7,13 @@ import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { resolveTechCost } from "@/lib/billing";
-import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
+import { loadPayables } from "@/lib/finance/payables";
 import {
   loadCashCollectionRows,
   bucketCashCollections,
   loadExpenseRows,
   bucketExpenses,
   loadReceivablesTotal,
-  loadBillBalances,
-  loadOpenExpenseTotals,
   loadOverdueInvoiceTotals,
 } from "@/lib/finance/reconciliation";
 import { StatCards } from "@/components/ui/StatCards";
@@ -59,16 +56,13 @@ export default async function FinancePage({
   const wideStart = new Date(Math.min(cashFlowMonths[0].start.getTime(), lastMonthStart.getTime()));
 
   /* ── parallel data fetch ──────────────────────────────────────────────── */
-  const weekOut = new Date(now.getTime() + 7 * 86_400_000);
   const [
     collectionRows,
     expenseRows,
     receivables,
     payoutsTotalMtd,
-    billBalances,
-    openExpenses,
+    payables,
     overdueInvoicesAgg,
-    techDueJobs,
   ] = await Promise.all([
     loadCashCollectionRows({ orgId, start: wideStart }).catch(() => ({ payments: [], legacyJobs: [] })),
     loadExpenseRows({ orgId, start: wideStart }).catch(() => []),
@@ -80,16 +74,9 @@ export default async function FinancePage({
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
 
-    // Open supplier bills, open expenses and overdue invoices arrive as
-    // GROUP BY (currency, rate) rows — a handful of rows instead of full
-    // tables; FX conversion stays per-group in JS.
-    loadBillBalances({ orgId, baseCurrency: currency, now, weekOut }).catch(() => ({ total: 0, overdue: 0, overdueCount: 0, dueWeekCount: 0, count: 0 })),
-    loadOpenExpenseTotals({ orgId, baseCurrency: currency }).catch(() => ({ total: 0, count: 0 })),
+    // What is owed, in base currency: the same figures as the payables page.
+    loadPayables(orgId, currency, now),
     loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now }).catch(() => ({ total: 0, count: 0 })),
-    db.job.findMany({
-      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] } },
-      select: { id: true, externalTechFee: true, externalTechBill: true },
-    }).catch(() => []),
   ]);
 
   /* ── derived values ───────────────────────────────────────────────────── */
@@ -130,20 +117,16 @@ export default async function FinancePage({
   });
 
   /* ── payables + attention (base currency) ───────────────────────────────── */
-  const billsBase = billBalances.total;
-  const overdueBillsBase = billBalances.overdue;
-  const overdueBillsCount = billBalances.overdueCount;
-  const dueWeekBills = billBalances.dueWeekCount;
-  const expensesBase = openExpenses.total;
-  const openExpensesCount = openExpenses.count;
+  const overdueBillsBase = payables.bills.overdue;
+  const overdueBillsCount = payables.bills.overdueCount;
+  const dueWeekBills = payables.bills.dueWeekCount;
+  const expensesBase = payables.expenses.total;
+  const openExpensesCount = payables.expenses.count;
   const overdueInvoicesBase = overdueInvoicesAgg.total;
   const overdueInvoicesCount = overdueInvoicesAgg.count;
-  const techPaidTotals = await getTechnicianPayoutTotalsByJobIds(techDueJobs.map((j) => j.id), orgId).catch(() => new Map<string, { paidAmount: number }>());
-  const techDueBase = techDueJobs.reduce((s, j) => {
-    const paid = techPaidTotals.get(j.id)?.paidAmount ?? 0;
-    return s + Math.max(0, resolveTechCost(j.externalTechFee, j.externalTechBill) - paid);
-  }, 0);
-  const payablesBase = billsBase + expensesBase + techDueBase;
+  const techDueBase = payables.technicians.total;
+  const techDueCount = payables.technicians.count;
+  const payablesBase = payables.total;
 
   type AttentionItem = { label: string; detail: string; href: string; tone: "red" | "amber" };
   const attentionItems: AttentionItem[] = [
@@ -171,8 +154,8 @@ export default async function FinancePage({
       href: "/documents/invoices",
       tone: "red",
     } : null,
-    techDueJobs.length > 0 ? {
-      label: `${techDueJobs.length} tech payout${techDueJobs.length !== 1 ? "s" : ""} pending`,
+    techDueCount > 0 ? {
+      label: `${techDueCount} tech payout${techDueCount !== 1 ? "s" : ""} pending`,
       detail: `${formatMoneyCompact(techDueBase, currency)} to pay`,
       href: "/payables?section=tech",
       tone: "amber",
