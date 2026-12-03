@@ -50,6 +50,21 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  // A platform-admin address is reserved. The console trusts the address plus
+  // the ADMIN role, sign-up verifies no email, and onboarding makes the creator
+  // an ADMIN: so an address on the allowlist with no account yet could be
+  // registered by anyone. Those accounts are made with
+  // scripts/ensure-platform-admin.ts, never through sign-up.
+  if (path.endsWith("/sign-up/email")) {
+    const body = await request.clone().json().catch(() => null);
+    if (typeof body?.email === "string" && checkIsPlatformAdmin(body.email.trim())) {
+      return NextResponse.json(
+        { message: "That email address cannot be registered here.", code: "EMAIL_RESERVED" },
+        { status: 403 },
+      );
+    }
+  }
+
   // Platform admin is always exempt (matched later during credential check,
   // but we check the same env var for a quick bypass without a DB query).
   let isExempt = authRateLimitBypassed();

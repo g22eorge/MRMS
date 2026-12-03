@@ -100,6 +100,14 @@ Always preserve these:
   sends a flagged user to `/change-password` until they choose their own. A new
   reset path must set the flag; a new page guard must not bypass
   `requireOrgSession`. Portal logins have the same rule on `PortalUser`.
+- `getCurrentUserRole` (pages, server actions) and `getCurrentUserRoleOptional`
+  (API routes) in `lib/session.ts` enforce the same flag: the first redirects,
+  the second returns no user. A route that reads the session directly must
+  check `mustChangePassword` itself.
+- A platform-admin address (`PLATFORM_ADMIN_EMAIL`) is reserved: sign-up, user
+  creation, invites and invite acceptance all refuse it, because the console
+  trusts the address plus the ADMIN role. Create such an account with
+  `scripts/ensure-platform-admin.ts`.
 - Two-step sign-in is the BetterAuth `twoFactor` plugin, opt-in per user. A
   two-step account gets no session from `/api/login`: the response carries
   `twoFactorRedirect` and the code step at `/login/verify` completes it. Any new

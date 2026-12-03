@@ -4,6 +4,7 @@ import { hashPassword } from "better-auth/crypto";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { isPlatformAdminEmail } from "@/lib/platform-admin";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -50,6 +51,9 @@ export async function acceptInvite(
   if (!invite) return { error: "Invite link is invalid." };
   if (invite.usedAt) return { error: "This invite has already been used." };
   if (invite.expiresAt < new Date()) return { error: "This invite has expired. Ask your admin to send a new one." };
+
+  // An invite written before the address was reserved must not create it now.
+  if (isPlatformAdminEmail(invite.email)) return { error: "Invite link is invalid." };
 
   // Check if email already has an account.
   const existing = await prisma.user.findUnique({

@@ -100,10 +100,11 @@ export async function GET(req: NextRequest) {
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { role: true, isActive: true, orgId: true },
+    select: { role: true, isActive: true, orgId: true, mustChangePassword: true },
   });
 
-  if (!user?.isActive || !user.orgId) {
+  // A password set by someone else opens nothing until it has been changed.
+  if (!user?.isActive || !user.orgId || user.mustChangePassword) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

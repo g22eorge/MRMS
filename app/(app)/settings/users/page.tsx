@@ -844,6 +844,10 @@ export default async function UsersPage({
 
     const { email, role } = parsed.data;
 
+    // Reserved, as on the create and edit paths: whoever opened the invite
+    // link would hold an account at a platform admin's address.
+    if (isPlatformAdminEmail(email)) return { error: "That email address is reserved." };
+
     // Block if email already belongs to this org.
     const existing = await prisma.user.findFirst({
       where: { email, orgId: actorOrgId },

@@ -168,6 +168,12 @@ export async function getCurrentUserRole() {
 
   await enforceDeploymentUser(user);
 
+  // A password set by someone else is temporary: nothing opens until the user
+  // has chosen their own. This is the door every page, server action and
+  // requireOrgSession come through, so the rule is kept here; /change-password
+  // reads the session with requireSession and does not come back this way.
+  if (user.mustChangePassword) redirect("/change-password");
+
   // Impersonation is applied here rather than in requireOrgSession, because
   // requireOrgSession is not the only door: 28 pages read this user directly and
   // pass user.orgId to orgDb(), which redirects to /onboarding when it is null.
@@ -215,7 +221,9 @@ export async function getCurrentUserRoleOptional() {
       },
     });
 
-    if (!row?.isActive) {
+    // API routes do not redirect: a user who is inactive, or still holds a
+    // password someone else set, is treated as signed out.
+    if (!row?.isActive || row.mustChangePassword) {
       return { session, user: null as null };
     }
 
