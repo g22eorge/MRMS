@@ -91,7 +91,8 @@ Always preserve these:
 - Server-side role checks before DB writes and sensitive reads.
 - External techs see only allowed job/device/diagnosis fields.
 - `orgId` isolation for commercial routes and APIs.
-- Append-only audit logs. Do not delete audit entries as a cleanup shortcut.
+- Append-only audit logs, kept forever: no scheduled job or cleanup deletes
+  audit entries (`tests/unit/audit-append-only.test.ts`).
 - File uploads must validate file type and size.
 - A password set by someone else is temporary. All three reset paths
   (Settings → Users, Settings → Profile, and the platform console's

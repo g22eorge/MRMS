@@ -328,10 +328,10 @@ each route with `Authorization: Bearer $CRON_SECRET`:
 | `0 7 * * *` | `whatsapp-retry` — drains the outbox retry queue |
 | `0 6 * * *` | `subscription-lifecycle` |
 | `30 2 * * *` | `data-heal` |
-| `0 3 * * 0` | `audit-prune` |
+| `0 3 * * 0` | `error-log-prune` (error log only; audit events are never deleted) |
 
 Without this service all four stop **silently** — nothing errors, the outbox
-simply never drains and audit logs grow without bound. Check it is alive:
+simply never drains. Check it is alive:
 
 ```bash
 docker compose logs scheduler | tail

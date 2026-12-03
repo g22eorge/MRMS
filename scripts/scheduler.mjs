@@ -3,8 +3,8 @@
  *
  * On Vercel these were declared in vercel.json and invoked by Vercel Cron. Under
  * Docker nothing invokes them, so without this process the WhatsApp retry queue
- * stops draining, subscriptions stop advancing, data healing stops running and
- * audit logs grow without bound — silently, because nothing errors.
+ * stops draining, subscriptions stop advancing and data healing stops running
+ * — silently, because nothing errors.
  *
  * The schedules are kept here, in one place, in the same cron syntax the
  * platform used. Each job is an authenticated HTTP call to its route, so the
@@ -22,7 +22,7 @@ const JOBS = [
   { name: "whatsapp-retry",         path: "/api/cron/whatsapp-retry",         schedule: "0 7 * * *" },
   { name: "subscription-lifecycle", path: "/api/cron/subscription-lifecycle", schedule: "0 6 * * *" },
   { name: "data-heal",              path: "/api/cron/data-heal",              schedule: "30 2 * * *" },
-  { name: "audit-prune",            path: "/api/cron/audit-prune",            schedule: "0 3 * * 0" },
+  { name: "error-log-prune",        path: "/api/cron/error-log-prune",        schedule: "0 3 * * 0" },
   { name: "payment-reminders",      path: "/api/cron/payment-reminders",      schedule: "0 8 * * *" },
   { name: "fx-rates",               path: "/api/cron/fx-rates",               schedule: "0 5 * * *" },
   // Arrived from main, where vercel.json still scheduled it. That file is gone

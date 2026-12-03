@@ -1,36 +1,22 @@
-import { getAuditRetentionDays } from "@/lib/commercial/audit-retention";
 import { tableExists } from "@/lib/db-introspect";
 import { prisma } from "@/lib/prisma";
 
 export const PLATFORM_CRON_ENDPOINTS = [
   { name: "WhatsApp retry", path: "/api/cron/whatsapp-retry", schedule: "0 7 * * *", label: "Daily 07:00" },
   { name: "Data heal", path: "/api/cron/data-heal", schedule: "30 2 * * *", label: "Daily 02:30" },
-  { name: "Audit prune", path: "/api/cron/audit-prune", schedule: "0 3 * * 0", label: "Weekly Sunday 03:00" },
+  { name: "Error log prune", path: "/api/cron/error-log-prune", schedule: "0 3 * * 0", label: "Weekly Sunday 03:00" },
 ] as const;
 
 export async function platformTableExists(name: string) {
   return tableExists(name);
 }
 
-export async function getLastAuditPruneEvent() {
-  if (!(await platformTableExists("SystemAuditEvent"))) return null;
-  return prisma.systemAuditEvent.findFirst({
-    where: { action: { in: ["CRON_AUDIT_EVENTS_PRUNED", "PLATFORM_AUDIT_EVENTS_PRUNED"] } },
-    orderBy: { createdAt: "desc" },
-    select: { action: true, summary: true, afterJson: true, createdAt: true },
-  }).catch(() => null);
-}
-
 export async function getPlatformHealthSummary() {
-  const [auditRetentionDays, lastAuditPrune, commercialTables] = await Promise.all([
-    getAuditRetentionDays(),
-    getLastAuditPruneEvent(),
-    Promise.all([
-      platformTableExists("SystemAuditEvent"),
-      platformTableExists("OrgFeatureEntitlement"),
-      platformTableExists("OrgUsageSnapshot"),
-      platformTableExists("InvoiceLine"),
-    ]),
+  const commercialTables = await Promise.all([
+    platformTableExists("SystemAuditEvent"),
+    platformTableExists("OrgFeatureEntitlement"),
+    platformTableExists("OrgUsageSnapshot"),
+    platformTableExists("InvoiceLine"),
   ]);
 
   const cronSecretReady = Boolean(process.env.CRON_SECRET && process.env.CRON_SECRET.length >= 32);
@@ -39,8 +25,6 @@ export async function getPlatformHealthSummary() {
   return {
     cronSecretReady,
     commercialTablesReady,
-    auditRetentionDays,
-    lastAuditPrune,
     cronEndpoints: PLATFORM_CRON_ENDPOINTS,
   };
 }
@@ -73,15 +57,6 @@ export async function getPlatformHealthChecks() {
     };
     return { ok: Object.values(detail).every(Boolean), detail };
   });
-
-  await run("auditRetention", async () => ({
-    detail: {
-      retentionDays: summary.auditRetentionDays,
-      lastPruneAt: summary.lastAuditPrune?.createdAt.toISOString() ?? null,
-      lastPruneAction: summary.lastAuditPrune?.action ?? null,
-      lastPruneResult: summary.lastAuditPrune?.afterJson ?? null,
-    },
-  }));
 
   await run("cron", async () => ({
     ok: summary.cronSecretReady,
