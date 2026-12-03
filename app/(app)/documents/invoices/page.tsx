@@ -1,3 +1,4 @@
+import { monthRange } from "@/lib/date-ranges";
 import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -60,7 +61,7 @@ export const dynamic = "force-dynamic";
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; status?: string; q?: string; aging?: string; create?: string; collect?: string; pay?: string; error?: string; reminded?: string; remindedBulk?: string; reminderSkipped?: string; reminderFailed?: string; reminderError?: string; voidSkipped?: string; page?: string; size?: string; }>;
+  searchParams: Promise<{ type?: string; status?: string; q?: string; aging?: string; create?: string; collect?: string; pay?: string; error?: string; reminded?: string; remindedBulk?: string; reminderSkipped?: string; reminderFailed?: string; reminderError?: string; voidSkipped?: string; page?: string; size?: string; paid?: string; }>;
 }) {
   const { user } = await getCurrentUserRole();
   if (!user.orgId) redirect("/dashboard");
@@ -74,7 +75,7 @@ export default async function InvoicesPage({
 
   // Org base currency for the Collect Revenue section totals
   const orgRow = user.orgId
-    ? await prisma.organization.findUnique({ where: { id: user.orgId }, select: { baseCurrency: true } }).catch(() => null)
+    ? await prisma.organization.findUnique({ where: { id: user.orgId }, select: { baseCurrency: true, timezone: true } }).catch(() => null)
     : null;
 
   // Whether the automatic ladder is actually chasing these invoices.
@@ -92,6 +93,12 @@ export default async function InvoicesPage({
   const statusFilter = params.status ?? "all";
   const agingFilter = params.aging ?? "all";
   const q = (params.q ?? "").trim();
+  // "paid=2026-09": the invoices money was received on in that month, which is
+  // where a bar on the dashboard's revenue chart leads.
+  const paidMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(params.paid ?? "");
+  const paidMonth = paidMatch
+    ? { year: Number(paidMatch[1]), month: Number(paidMatch[2]), ...monthRange(Number(paidMatch[1]), Number(paidMatch[2]), orgRow?.timezone ?? undefined) }
+    : null;
   const page = parsePage(params.page);
   const pageSize = parsePageSize(params.size);
   const errorParam = params.error ?? "";
@@ -354,6 +361,9 @@ export default async function InvoicesPage({
   // PAID or VOID): it narrows to issued ones here and to past-due below.
   if (statusFilter === "OVERDUE") where.status = "ISSUED" as InvoiceStatus;
   else if (statusFilter !== "all") where.status = statusFilter as InvoiceStatus;
+  if (paidMonth) {
+    where.payments = { some: { kind: "PAYMENT", receivedAt: { gte: paidMonth.start, lte: paidMonth.end } } };
+  }
   // Search in the DB, not in-memory over the top-150, so older invoices are findable.
   if (q) {
     where.OR = [
@@ -590,6 +600,16 @@ export default async function InvoicesPage({
           Compact, because this is a working list rather than a settings page. */}
       <WhatsAppReadinessNotice orgId={user.orgId ?? undefined} compact />
 
+      {paidMonth && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[0.8125rem]">
+          <p className="font-semibold text-[var(--ink)]">
+            Invoices with money received in {new Date(Date.UTC(paidMonth.year, paidMonth.month - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
+          </p>
+          <p className="text-[var(--ink-muted)]">Shop sales paid at the till are not invoices and are listed under Sales.</p>
+          <Link href="/documents/invoices" className="ml-auto font-semibold text-[var(--accent)] underline underline-offset-2">Show all invoices</Link>
+        </div>
+      )}
+
       {/* Said here because this is the page where someone looks at overdue
           invoices and decides whether the automatic ladder has them covered. */}
       {reminderStatus.looksOnButSendsNothing && (
@@ -673,6 +693,7 @@ export default async function InvoicesPage({
           type: typeFilter !== "all" ? typeFilter : "",
           aging: agingFilter !== "all" ? agingFilter : "",
           size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+          paid: paidMonth ? `${paidMonth.year}-${String(paidMonth.month).padStart(2, "0")}` : "",
         };
         const href = (status: string, query: string) => {
           const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));

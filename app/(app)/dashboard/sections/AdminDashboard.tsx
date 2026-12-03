@@ -374,16 +374,22 @@ export async function AdminDashboard({
                   const current = i === rev.length - 1;
                   const pct = Math.max(2, Math.round((m.revenue / maxRev) * 100));
                   return (
-                    <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}`}>
+                    <Link
+                      key={m.key}
+                      href={`/documents/invoices?paid=${m.key.slice(0, 7)}`}
+                      aria-label={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices paid that month`}
+                      className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--dc-accent)]"
+                      title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices paid that month`}
+                    >
                       <span className={`text-[0.5625rem] tabular-nums ${current ? "font-semibold text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
                         {m.revenue > 0 ? formatMoneyCompact(m.revenue, currency).replace(`${currency} `, "") : ""}
                       </span>
                       <span
-                        className={`w-full max-w-[44px] rounded-t-[4px] ${current ? "bg-[var(--dc-accent)]" : "bg-[var(--dc-accent)]/35"}`}
+                        className={`w-full max-w-[44px] rounded-t-[4px] transition-opacity group-hover:opacity-80 ${current ? "bg-[var(--dc-accent)]" : "bg-[var(--dc-accent)]/35"}`}
                         style={{ height: `${pct}%` }}
                       />
                       <span className={`text-[0.625rem] ${current ? "font-semibold text-[var(--dc-ink)]" : "text-[var(--dc-ink-3)]"}`}>{monthName(m.key)}</span>
-                    </div>
+                    </Link>
                   );
                 })}
               </div>
