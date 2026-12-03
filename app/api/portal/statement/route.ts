@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 
-import { getPortalSession } from "@/lib/portal-auth";
+import { getPortalApiSession } from "@/lib/portal-auth";
 import { generateStatementBuffer } from "@/lib/pdf/generate-statement";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
 
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const inline = req.nextUrl.searchParams.get("inline") === "1";
-  const session = await getPortalSession();
+  const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
 
   const result = await generateStatementBuffer(session.org.id, session.client.id, session.org.baseCurrency);

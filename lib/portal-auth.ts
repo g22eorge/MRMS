@@ -166,6 +166,19 @@ export async function setActivePortalClient(clientId: string): Promise<boolean> 
   return true;
 }
 
+/**
+ * The portal session for an API route: a download, a photo, a statement.
+ *
+ * Null for a login still carrying the password it was handed, exactly as the
+ * pages refuse it: until the password is replaced the login sees nothing.
+ * Routes use this, never getPortalSession, which does not apply that rule.
+ */
+export async function getPortalApiSession(): Promise<PortalContext | null> {
+  const ctx = await getPortalSession();
+  if (!ctx || ctx.portalUser.mustChangePassword) return null;
+  return ctx;
+}
+
 /** Require a portal session or redirect to the portal login. */
 export async function requirePortalSession(): Promise<PortalContext> {
   const ctx = await getPortalSession();

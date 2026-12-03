@@ -61,7 +61,7 @@ export default async function PortalRepairDetail({
       quotations: {
         // Internal drafts never reach the client — only sent (or decided)
         // quotes with their pricing.
-        where: { status: { not: "DRAFT" } },
+        where: { status: { notIn: ["DRAFT", "VOID"] } },
         select: { id: true, quoteNumber: true, status: true, totalAmount: true, currency: true, validUntil: true, sentAt: true },
         orderBy: { createdAt: "desc" },
       },
@@ -113,7 +113,8 @@ export default async function PortalRepairDetail({
   const companyName = client.organization || client.fullName;
   const device = [job.brand, job.model].filter(Boolean).join(" ") || "Device";
 
-  const invoice = job.invoice;
+  // A draft or voided invoice is the shop's working copy, not the client's bill.
+  const invoice = job.invoice && job.invoice.status !== "DRAFT" && job.invoice.status !== "VOID" ? job.invoice : null;
   const outstanding = invoice ? documentOwed(invoice, org.baseCurrency).doc.owed : 0;
 
   return (

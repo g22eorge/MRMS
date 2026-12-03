@@ -6,7 +6,7 @@ import { createElement } from "react";
 
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
-import { getPortalSession } from "@/lib/portal-auth";
+import { getPortalApiSession } from "@/lib/portal-auth";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: string }> }) {
   const inline = req.nextUrl.searchParams.get("inline") === "1";
   const { paymentId } = await ctx.params;
-  const session = await getPortalSession();
+  const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
 
   const payment = await prisma.payment.findFirst({

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { getOrgSessionOptional } from "@/lib/org-context";
-import { getPortalSession } from "@/lib/portal-auth";
+import { getPortalApiSession } from "@/lib/portal-auth";
 import { streamPrivateBlob } from "@/lib/blob-storage";
 
 // Roles that may view a job's photos in the staff app.
@@ -45,7 +45,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
   // Portal path — client-visible photos on one of the login's own accounts only.
   if (!authorised) {
-    const portal = await getPortalSession();
+    const portal = await getPortalApiSession();
     if (
       portal &&
       photo.visibility === "CLIENT" &&

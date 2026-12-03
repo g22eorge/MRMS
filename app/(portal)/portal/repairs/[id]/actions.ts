@@ -23,8 +23,8 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
 
   // Isolation: the quote must be SENT and belong to a job owned by this client.
   const quotation = await prisma.quotation.findFirst({
-    where: { id: quotationId, orgId: org.id, status: "SENT", job: { clientId: client.id } },
-    select: { id: true, quoteNumber: true, jobId: true },
+    where: { id: quotationId, orgId: org.id, status: "SENT", convertedToInvoiceId: null, job: { clientId: client.id } },
+    select: { id: true, quoteNumber: true, jobId: true, leadId: true },
   });
   if (!quotation) backWithError(jobId, "This quotation was not found or has already been decided.");
 
@@ -41,6 +41,13 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
       await tx.job.updateMany({
         where: { id: quotation.jobId, orgId: org.id, clientId: client.id },
         data: { clientApproved: true, approvalDate: now },
+      });
+    }
+    // As when staff record the acceptance: the lead behind the quote is won.
+    if (quotation.leadId) {
+      await tx.lead.updateMany({
+        where: { id: quotation.leadId, orgId: org.id },
+        data: { status: "WON", convertedAt: now, closedAt: null, lostReason: null },
       });
     }
     return true;

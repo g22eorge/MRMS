@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import { getPortalSession } from "@/lib/portal-auth";
+import { getPortalApiSession } from "@/lib/portal-auth";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ jobId: string }> }) {
   const inline = req.nextUrl.searchParams.get("inline") === "1";
   const { jobId } = await ctx.params;
-  const session = await getPortalSession();
+  const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
 
   // Isolation: the repair must belong to this customer + shop.
