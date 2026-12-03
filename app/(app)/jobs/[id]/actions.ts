@@ -31,16 +31,15 @@ import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { issueJobQuotation } from "@/lib/commercial/job-quotation";
 import { issueRefund } from "@/lib/commercial/refunds";
+import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { issueJobInvoice, issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
-import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { recordTechnicianPayout } from "@/lib/commercial/technician-payouts";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
-import { formatMoney, isSupportedCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
-import { sumCreditedBase } from "@/lib/commercial/amount-owed";
+import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/currency";
 
 import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
@@ -761,98 +760,33 @@ export async function recordClientPaymentAction(formData: FormData) {
         return { paidAmount: after.paidAmount, isPaid: after.isPaid, invoiceNumber: safeInvoiceNumber, deduped: refunded.status === "DUPLICATE" };
       }
 
-      const [existingPayments, existingRefunds, existingCredits] = await Promise.all([
-        tx.payment.findMany({
-          where: { orgId, invoiceId: invoice.id },
-          select: { amount: true, currency: true, exchangeRateToBase: true, kind: true },
-        }),
-        // Refunds issued through Documents → Refunds also reduce what is left to
-        // give back; counting only Payment rows would let the same money go out
-        // twice, once down each path.
-        tx.refund.findMany({
-          where: { orgId, invoiceId: invoice.id },
-          select: { amount: true, currency: true, exchangeRateToBase: true },
-        }),
-        // Credit notes reduce what can still be collected (lib/commercial/amount-owed).
-        tx.creditNote.findMany({
-          where: { orgId, invoiceId: invoice.id },
-          select: { totalAmount: true, currency: true, exchangeRateToBase: true },
-        }),
-      ]);
-      const creditedBase = sumCreditedBase(existingCredits, baseCurrency);
-      const existingPaidAmount =
-        existingPayments.reduce(
-          (sum, p) => sum + (p.kind === "REFUND" ? -1 : 1) * toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase }),
-          0,
-        ) -
-        existingRefunds.reduce(
-          (sum, r) => sum + toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency, exchangeRateToBase: r.exchangeRateToBase }),
-          0,
-        );
-      const nextPaidAmount = existingPaidAmount + toBaseAmount({ amount: payload.amount, currency, baseCurrency, exchangeRateToBase });
-      if (nextPaidAmount > invoice.totalAmount - creditedBase && payload.confirmOverpayment !== "true") {
-        throw new Error("This payment will overpay the client bill. Tick confirm overpayment if this is intentional.");
-      }
-      // Double-submit guard: an identical payment on this invoice landed seconds
-      // ago (impatient click on a slow server) — don't record the money twice.
-      const dupPayment = await findRecentDuplicate(tx.payment, {
+      // Lock, balance check (after credit notes and refunds), duplicate
+      // check, receipt and paid state: lib/commercial/invoice-payments.ts.
+      // ADJUSTMENT is books-only: counted toward paid, no receipt or revenue.
+      const recorded = await recordInvoicePayment(tx, {
         orgId,
+        userId: session.user.id,
+        baseCurrency,
         invoiceId: invoice.id,
         amount: payload.amount,
-        method: safeMethod,
-        kind: payload.kind,
         currency,
-      });
-      if (dupPayment) {
-        return {
-          paidAmount: existingPaidAmount,
-          isPaid: existingPaidAmount + creditedBase >= invoice.totalAmount,
-          invoiceNumber: safeInvoiceNumber,
-          deduped: true,
-        };
-      }
-
-      const payment = await tx.payment.create({
-        data: {
-          orgId,
-          invoiceId: invoice.id,
-          saleId: null,
-          currency,
-          exchangeRateToBase,
-          amount: payload.amount,
-          method: safeMethod,
-          kind: payload.kind,
-          reference: reference || null,
-          note,
-          createdById: session.user.id,
-        },
-        select: { id: true },
-      });
-
-      // Generate a receipt for real payments (not refunds), like the invoice and
-      // POS flows. The job payment path previously created none, so most repair
-      // payments had no receipt document.
-      // ADJUSTMENT is books-only: counted toward paid, no receipt or revenue.
-      if (payload.kind !== "ADJUSTMENT") {
-        await createReceiptForPayment(tx, {
-          orgId,
-          paymentId: payment.id,
-          invoiceId: invoice.id,
-          clientId: job.clientId ?? null,
-          amount: payload.amount,
-          currency,
-          issuedById: session.user.id,
-          method: safeMethod,
-        });
-      }
-
-      const { paidAmount, isPaid } = await syncInvoicePaymentState(tx, {
-        orgId,
-        invoiceId: invoice.id,
-        baseCurrency,
-        actorUserId: session.user.id,
+        exchangeRateToBase,
+        method: safeMethod,
+        kind: payload.kind === "ADJUSTMENT" ? "ADJUSTMENT" : "PAYMENT",
+        reference,
+        note,
+        allowOverpayment: payload.confirmOverpayment === "true",
         clientPaymentRef: reference || null,
       });
+      if (recorded.status === "OVER_BALANCE") {
+        throw new Error("This payment will overpay the client bill. Tick confirm overpayment if this is intentional.");
+      }
+      if (recorded.status === "RATE_REQUIRED") throw new Error(`Exchange rate is required for ${recorded.currency} payments`);
+      if (recorded.status === "NOT_FOUND") throw new Error("This job's invoice could not be found, or it is void.");
+      if (recorded.status === "DUPLICATE") {
+        return { paidAmount: recorded.paidAmount, isPaid: recorded.isPaid, invoiceNumber: safeInvoiceNumber, deduped: true };
+      }
+      const { paidAmount, isPaid } = recorded;
 
       await tx.auditLog.create({
         data: {

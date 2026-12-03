@@ -19,6 +19,7 @@ import { RowActionsMenu, MenuDestructiveRow, MenuActionLink } from "@/components
 import { EditDialog } from "@/components/ui/EditDialog";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
+import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { reverseJournalEntry, postJournalEntry } from "@/lib/accounting/post";
 import { PAYMENT_METHODS, parsePaymentMethod } from "@/lib/constants/payment-methods";
@@ -86,7 +87,6 @@ export default async function ReceiptsPage({
     const { user, orgId, org } = await requireOrgSession();
     // Payment capture stays available while suspended (canRecordPaymentsWhenSuspended).
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
-    const db = orgDb(orgId);
     const baseCurrency = org.baseCurrency;
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role))) redirect("/dashboard");
     // Payment + receipt + C5 ledger post run inside the txn below; ensure schema first.
@@ -105,35 +105,30 @@ export default async function ReceiptsPage({
 
     const method = parsePaymentMethod(methodRaw, "OTHER");
     if (sourceType === "invoice") {
-      const invoice = await db.invoice.findFirst({ where: { id: sourceId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, clientId: true, jobId: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
-      if (!invoice) return { error: "That invoice could not be found." };
-      // After credit notes: total - credited - net paid (lib/commercial/amount-owed).
-      const invoiceOwed = documentOwed(invoice, baseCurrency).doc.owed;
-      if (roundMoney(amount, normalizeCurrency(invoice.currency, baseCurrency)) > invoiceOwed) {
-        return { error: `That is more than the balance — ${formatMoney(invoiceOwed, normalizeCurrency(invoice.currency, baseCurrency))} outstanding.` };
-      }
-
-      // Record the payment in the INVOICE's currency, not the form's. A foreign-
-      // currency invoice needs an FX rate or syncInvoicePaymentState converts to 0
-      // and paidAmount never advances — the receipt dialog doesn't collect a rate,
-      // so reject rather than silently under-record (use the invoice detail's
-      // Collect payment, which does collect the rate).
-      const invCurrency = normalizeCurrency(invoice.currency, baseCurrency);
+      // Lock, balance check, duplicate check, receipt and paid state:
+      // lib/commercial/invoice-payments.ts. The payment is in the invoice's
+      // own currency; the form's rate is used when the invoice has none.
       const rateRaw = String(formData.get("exchangeRateToBase") ?? "").replace(/,/g, "").trim();
-      const exchangeRateToBase = invCurrency === baseCurrency ? null : (rateRaw ? Number(rateRaw) : null);
-      if (invCurrency !== baseCurrency && (!exchangeRateToBase || !Number.isFinite(exchangeRateToBase) || exchangeRateToBase <= 0)) {
-        return { error: `This invoice is in ${invCurrency}. Use Collect payment on the invoice, which records the exchange rate.` };
+      const result = await prisma.$transaction((tx) =>
+        recordInvoicePayment(tx, {
+          orgId,
+          userId: user.id,
+          baseCurrency,
+          invoiceId: sourceId,
+          amount,
+          ...(rateRaw ? { exchangeRateToBase: Number(rateRaw) } : {}),
+          method,
+          reference,
+        }),
+      );
+      if (result.status === "NOT_FOUND") return { error: "That invoice could not be found." };
+      if (result.status === "OVER_BALANCE") {
+        return { error: `That is more than the balance — ${formatMoney(result.owed, result.currency)} outstanding.` };
       }
-
-      let deduped = false;
-      await prisma.$transaction(async (tx) => {
-        const dup = await findRecentDuplicate(tx.payment, { orgId, invoiceId: invoice.id, amount, method });
-        if (dup) { deduped = true; return; }
-        const payment = await tx.payment.create({ data: { orgId, invoiceId: invoice.id, amount, method, reference: reference || null, currency: invCurrency, exchangeRateToBase, createdById: user.id } });
-        await createReceiptForPayment(tx, { orgId, paymentId: payment.id, invoiceId: invoice.id, clientId: invoice.clientId, amount, currency: invCurrency, issuedById: user.id });
-        await syncInvoicePaymentState(tx, { orgId, invoiceId: invoice.id, baseCurrency, actorUserId: user.id });
-      });
-      if (!deduped) await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Invoice", entityId: invoice.id, action: "RECEIPT_CREATED", summary: "Receipt generated from invoice" });
+      if (result.status === "RATE_REQUIRED") {
+        return { error: `This invoice is in ${result.currency}. Use Collect payment on the invoice, which records the exchange rate.` };
+      }
+      if (result.status === "RECORDED") await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Invoice", entityId: sourceId, action: "RECEIPT_CREATED", summary: "Receipt generated from invoice" });
     } else {
       const sale = await prisma.sale.findFirst({ where: { id: sourceId, orgId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, currency: true, clientId: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
       if (!sale) return { error: "That sale could not be found." };
@@ -147,13 +142,22 @@ export default async function ReceiptsPage({
       }
 
       let deduped = false;
+      let overBy: number | null = null;
       await prisma.$transaction(async (tx) => {
+        // Lock the sale and measure the balance again: the check above read
+        // it before this transaction, so two receipts sent together could
+        // both pass it (issue #27).
+        await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${sale.id} AND "orgId" = ${orgId} FOR UPDATE`;
+        const locked = await tx.sale.findFirst({ where: { id: sale.id, orgId, status: { not: "VOID" } }, select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
+        const lockedOwed = locked ? documentOwed(locked, baseCurrency).doc.owed : 0;
+        if (roundMoney(amount, saleCurrency) > lockedOwed) { overBy = lockedOwed; return; }
         const dup = await findRecentDuplicate(tx.payment, { orgId, saleId: sale.id, amount, method });
         if (dup) { deduped = true; return; }
         const payment = await tx.payment.create({ data: { orgId, saleId: sale.id, amount, method, reference: reference || null, currency: saleCurrency, createdById: user.id } });
         await createReceiptForPayment(tx, { orgId, paymentId: payment.id, saleId: sale.id, clientId: sale.clientId, amount, currency: saleCurrency, issuedById: user.id });
         await syncSalePaymentState(tx, { orgId, saleId: sale.id });
       });
+      if (overBy !== null) return { error: `That is more than the balance — ${formatMoney(overBy, saleCurrency)} outstanding.` };
       if (!deduped) await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Sale", entityId: sale.id, action: "RECEIPT_CREATED", summary: "Receipt generated from sale" });
     }
     revalidatePath("/documents/receipts");

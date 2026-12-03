@@ -45,6 +45,7 @@ export async function recordTechnicianPayout(
   const { orgId, jobId, amount, method, actorUserId } = input;
   if (!(amount > 0)) return { ok: false, error: "Enter a payout amount above zero" };
 
+  await lockJob(tx, orgId, jobId);
   const job = await tx.job.findFirst({
     where: { id: jobId, orgId },
     select: { id: true, jobNumber: true, externalTechFee: true, externalTechBill: true },
@@ -94,6 +95,9 @@ export async function payRemainingTechnicianCost(
   input: { orgId: string; jobId: string; method: PaymentMethod; actorUserId: string; note?: string; description?: string },
 ): Promise<{ ok: true; amount: number } | { ok: false; error: string }> {
   const { orgId, jobId, actorUserId } = input;
+  // Locked before reading what has been paid: of two "mark paid" requests at
+  // once, the second sees the first one's payout and pays nothing (issue #27).
+  await lockJob(tx, orgId, jobId);
   const job = await tx.job.findFirst({
     where: { id: jobId, orgId },
     select: { externalTechFee: true, externalTechBill: true },
@@ -119,6 +123,10 @@ export async function payRemainingTechnicianCost(
     await setPaidFlag(tx, orgId, jobId, true, actorUserId);
   }
   return { ok: true, amount: remaining };
+}
+
+async function lockJob(tx: TxClient, orgId: string, jobId: string) {
+  await tx.$queryRaw`SELECT id FROM "Job" WHERE id = ${jobId} AND "orgId" = ${orgId} FOR UPDATE`;
 }
 
 async function paidSoFar(tx: TxClient, orgId: string, jobId: string): Promise<number> {

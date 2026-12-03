@@ -1,22 +1,19 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { revalidatePath } from "next/cache";
 
 import { recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
-import { findRecentDuplicate } from "@/lib/dedup";
+import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { payRemainingTechnicianCost } from "@/lib/commercial/technician-payouts";
 import { flash, flashError } from "@/lib/flash";
 
@@ -93,52 +90,28 @@ export async function receiveInvoicePaymentAction(formData: FormData) {
   }
   const method = parsePaymentMethod(methodRaw, "OTHER");
 
-  const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, orgId },
-    select: {
-      id: true, totalAmount: true, paidAmount: true, jobId: true, clientId: true, status: true,
-      currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
-    },
-  });
-  if (!invoice) redirect(flashError("/payout-followups", "That invoice could not be found."));
-  if (invoice.status === "VOID") redirect(flashError("/payout-followups", "That invoice is void and cannot take payments."));
-
   // The payment is in the invoice's own currency, at the invoice's rate.
-  const baseCurrency = org.baseCurrency;
-  const currency = normalizeCurrency(invoice.currency, baseCurrency);
-  const exchangeRateToBase = currency === baseCurrency ? null : (invoice.exchangeRateToBase ?? null);
-  if (currency !== baseCurrency && !(exchangeRateToBase && exchangeRateToBase > 0)) {
-    redirect(flashError("/payout-followups", `This ${currency} invoice has no exchange rate. Record the payment from the invoice instead.`));
-  }
-
-  // After credit notes (lib/commercial/amount-owed).
-  const left = documentOwed(invoice, baseCurrency).doc.owed;
-  if (amountRaw > left) {
-    redirect(`/payout-followups?error=${encodeURIComponent(`That is more than the outstanding balance of ${formatMoney(left, currency)}.`)}`);
-  }
-
-  // Payment + receipt + ledger post run inside the txn; ensure schema first.
-  await prisma.$transaction(async (tx) => {
-    // Inside the transaction, so the second of two racing requests sees the
-    // first one's committed row rather than writing a second payment against
-    // the same invoice.
-    const dup = await findRecentDuplicate(tx.payment, {
-      orgId, invoiceId: invoice.id, amount: amountRaw, method, createdById: user.id,
-    });
-    if (dup) return;
-
-    const payment = await tx.payment.create({
-      data: { invoiceId: invoice.id, currency, exchangeRateToBase, amount: amountRaw, method, reference: reference || null, createdById: user.id, orgId },
-    });
-    await createReceiptForPayment(tx, { orgId, paymentId: payment.id, invoiceId: invoice.id, clientId: invoice.clientId, amount: amountRaw, currency, issuedById: user.id, method });
-    await syncInvoicePaymentState(tx, {
+  // Lock, balance check, duplicate check, receipt and paid state:
+  // lib/commercial/invoice-payments.ts.
+  const result = await prisma.$transaction((tx) =>
+    recordInvoicePayment(tx, {
       orgId,
-      invoiceId: invoice.id,
-      baseCurrency,
-      actorUserId: user.id,
+      userId: user.id,
+      baseCurrency: org.baseCurrency,
+      invoiceId,
+      amount: amountRaw,
+      method,
+      reference,
       clientPaymentRef: reference || null,
-    });
-  });
+    }),
+  );
+  if (result.status === "NOT_FOUND") redirect(flashError("/payout-followups", "That invoice could not be found, or it is void."));
+  if (result.status === "RATE_REQUIRED") {
+    redirect(flashError("/payout-followups", `This ${result.currency} invoice has no exchange rate. Record the payment from the invoice instead.`));
+  }
+  if (result.status === "OVER_BALANCE") {
+    redirect(`/payout-followups?error=${encodeURIComponent(`That is more than the outstanding balance of ${formatMoney(result.owed, result.currency)}.`)}`);
+  }
 
   revalidatePath("/payout-followups");
   revalidatePath("/documents/invoices");
