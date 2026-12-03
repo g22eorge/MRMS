@@ -251,6 +251,7 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
       if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0, currency: "" };
       throw err;
     });
+  if (result.status === "NOT_FOUND") redirect(flashError(billPath, "This bill is cancelled or no longer exists, so the payment was not recorded."));
   if (result.status === "OVER_BALANCE") redirect(flashError(billPath, OVER));
   if (result.status === "DUPLICATE") redirect(flashError(billPath, "This payment was already recorded a moment ago."));
   const paid = result.status === "RECORDED" ? result : null;

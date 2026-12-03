@@ -11,6 +11,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyStockReceived } from "@/lib/notifications";
 
 import { flash } from "@/lib/flash";
+import { baseQuantitiesToReverse } from "@/lib/inventory/grn-reversal";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 async function requireAdmin() {
   const ctx = await requireOrgSession();
@@ -508,27 +509,45 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
       // Stock leaves the receiving location again. moveStock refuses a line
       // whose stock has since been sold or moved, which rolls the whole
       // reversal back: either every line reverses or none does.
-      for (const item of grn.items) {
-        if (!item.partId || item.quantity <= 0) continue;
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { purchaseUomFactor: true } });
-        if (!part) continue;
-        // GRN quantity is in purchase units; stock reverses in base units.
-        const factor = part.purchaseUomFactor && part.purchaseUomFactor > 0 ? part.purchaseUomFactor : 1;
+      // What the receipt put into stock, per part, in base units, read from
+      // the stock ledger (lib/inventory/grn-reversal.ts says why).
+      const recorded = await tx.partStockTransaction.groupBy({
+        by: ["partId"],
+        where: { orgId, sourceType: "GRN", sourceId: grn.id, type: "IN" },
+        _sum: { quantity: true },
+      });
+      const parts = await tx.part.findMany({
+        where: { orgId, id: { in: grn.items.flatMap((item) => (item.partId ? [item.partId] : [])) } },
+        select: { id: true, purchaseUomFactor: true },
+      });
+      const packSize = new Map(parts.map((part) => [part.id, part.purchaseUomFactor ?? 1]));
+      const toReverse = baseQuantitiesToReverse(
+        grn.items,
+        new Map(recorded.map((row) => [row.partId, row._sum.quantity ?? 0])),
+        (partId) => packSize.get(partId) ?? 1,
+      );
+
+      for (const [index, item] of grn.items.entries()) {
+        // A part deleted since, or one from another organisation, is skipped as before.
+        if (!item.partId || item.quantity <= 0 || !packSize.has(item.partId)) continue;
         const line = { partId: item.partId, poItemId: item.poItemId, quantity: item.quantity };
-        await moveStock(tx, {
-          orgId,
-          partId: item.partId,
-          change: -(item.quantity * factor),
-          locationId: grn.locationId,
-          source: { type: "GRN", id: grn.id },
-          reason: `Reversal of ${grn.grnNumber}`,
-          userId: session.user.id,
-        }).catch((err) => {
-          if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
-            throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out of the receiving location.");
-          }
-          throw err;
-        });
+        const baseQuantity = toReverse[index];
+        if (baseQuantity > 0) {
+          await moveStock(tx, {
+            orgId,
+            partId: item.partId,
+            change: -baseQuantity,
+            locationId: grn.locationId,
+            source: { type: "GRN", id: grn.id },
+            reason: `Reversal of ${grn.grnNumber}`,
+            userId: session.user.id,
+          }).catch((err) => {
+            if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
+              throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out of the receiving location.");
+            }
+            throw err;
+          });
+        }
         if (line.poItemId) {
           const poItem = await tx.purchaseOrderItem.findFirst({ where: { id: line.poItemId, po: { orgId } }, select: { qtyReceived: true } });
           await tx.purchaseOrderItem.update({

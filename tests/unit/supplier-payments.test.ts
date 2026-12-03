@@ -97,6 +97,21 @@ test("deleting a payment puts the bill back", async () => {
   expect(await state(id)).toEqual({ paid: 0, status: "POSTED" });
 });
 
+test("deleting one of two payments leaves the other counted, and a second delete does nothing", async () => {
+  const id = await bill(30_000);
+  const first = await pay(id, 10_000);
+  if (first.status !== "RECORDED") throw new Error(first.status);
+  const remove = () => db.$transaction((tx) => deleteSupplierPayment(tx, { orgId, userId, billId: id, paymentId: first.paymentId }));
+  // A second payment lands between reading the bill and deleting the first.
+  await db.supplierPayment.create({ data: { orgId, billId: id, amount: 5_000, currency: "UGX", method: "CASH", createdById: userId } as never });
+  await db.supplierBill.update({ where: { id }, data: { paidAmount: { increment: 5_000 } } });
+
+  expect(await remove()).toBe(true);
+  expect(await state(id)).toEqual({ paid: 5_000, status: "PART_PAID" });
+  expect(await remove()).toBe(false);
+  expect(await state(id)).toEqual({ paid: 5_000, status: "PART_PAID" });
+});
+
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

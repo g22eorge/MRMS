@@ -163,11 +163,21 @@ export async function deleteSupplierPayment(
   const bill = await tx.supplierBill.findFirst({ where: { id: billId, orgId }, select: { totalAmount: true, paidAmount: true, status: true } });
   if (!bill || bill.status === "CANCELLED") return false;
 
-  await tx.supplierPayment.delete({ where: { id: payment.id } });
-  const nextPaid = Math.max(0, bill.paidAmount - payment.amount);
+  // Claimed by the delete itself: of two requests deleting the same payment,
+  // only one finds a row, so the paid amount goes back once.
+  const deleted = await tx.supplierPayment.deleteMany({ where: { id: payment.id, orgId, billId } });
+  if (deleted.count === 0) return false;
+  // Atomic decrement, then the status from what the row now holds: a payment
+  // recorded or deleted at the same moment is not overwritten by an older read.
+  const after = await tx.supplierBill.update({
+    where: { id: billId },
+    data: { paidAmount: { decrement: payment.amount } },
+    select: { totalAmount: true, paidAmount: true },
+  });
+  const paid = Math.max(0, after.paidAmount);
   await tx.supplierBill.update({
     where: { id: billId },
-    data: { paidAmount: nextPaid, status: supplierBillStatus(bill.totalAmount, nextPaid) },
+    data: { status: supplierBillStatus(after.totalAmount, paid), ...(after.paidAmount < 0 ? { paidAmount: 0 } : {}) },
   });
   // Reverse the payment's ledger post and its fee post, or the P&L keeps
   // money that no longer exists.
