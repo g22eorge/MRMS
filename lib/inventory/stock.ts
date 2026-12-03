@@ -1,0 +1,140 @@
+import type { StockSourceType, StockTransactionType } from "@prisma/client";
+
+import type { TxClient } from "@/lib/prisma";
+import { ensureDefaultStockLocation } from "@/lib/inventory/locations";
+
+/**
+ * Stock on hand (issue #18, ADR-008). The only writer of a part's total
+ * (`Part.qtyOnHand`), its location stock (`PartLocationStock.qtyOnHand`) and
+ * the stock ledger (`PartStockTransaction`). Every change to stock on hand is
+ * one call to `moveStock`, so each one:
+ *
+ * - is scoped to the organisation;
+ * - happens at a location (the organisation's default when none is named),
+ *   keeping a part's location rows adding up to its total;
+ * - never takes stock below zero, at the location or in total;
+ * - writes one ledger row: IN and OUT carry the quantity, ADJUST the signed change.
+ *
+ * Quantities are in the part's base units.
+ */
+
+export type StockRefusal = "PART_NOT_FOUND" | "LOCATION_NOT_FOUND" | "INVALID_QUANTITY" | "INSUFFICIENT_STOCK";
+
+/**
+ * Thrown by `moveStock`. `message` is fit to show to staff. Let it leave the
+ * caller's transaction so the whole operation rolls back; do not catch it
+ * inside the transaction and carry on.
+ */
+export class StockRefused extends Error {
+  constructor(
+    message: string,
+    public readonly code: StockRefusal,
+  ) {
+    super(message);
+    this.name = "StockRefused";
+  }
+}
+
+export type StockMove = {
+  orgId: string;
+  partId: string;
+  /** Base units: positive brings stock in, negative takes it out. */
+  change: number;
+  /** Ledger type. Defaults to IN or OUT by the sign; pass ADJUST for a correction. */
+  kind?: StockTransactionType;
+  /** Where it happens. The organisation's default location when omitted. */
+  locationId?: string | null;
+  userId?: string | null;
+  reason?: string | null;
+  /** The document that caused it. */
+  source?: { type: StockSourceType; id: string };
+  jobId?: string | null;
+  saleId?: string | null;
+  /**
+   * Cost per base unit of stock coming in. When positive it is recorded on the
+   * ledger row and folded into the part's weighted-average cost.
+   */
+  receiptCost?: number | null;
+};
+
+export type StockMoved = { partName: string; locationId: string; before: number; after: number };
+
+export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMoved> {
+  const { orgId, partId, change } = move;
+  if (!Number.isFinite(change) || change === 0) {
+    throw new StockRefused("Enter a quantity other than zero.", "INVALID_QUANTITY");
+  }
+  const part = await tx.part.findFirst({
+    where: { id: partId, orgId },
+    select: { id: true, name: true, qtyOnHand: true, unitCost: true },
+  });
+  if (!part) throw new StockRefused("That item is not in your inventory.", "PART_NOT_FOUND");
+
+  let locationId: string;
+  if (move.locationId) {
+    const location = await tx.stockLocation.findFirst({ where: { id: move.locationId, orgId }, select: { id: true } });
+    if (!location) throw new StockRefused("That stock location is not in your inventory.", "LOCATION_NOT_FOUND");
+    locationId = location.id;
+  } else {
+    locationId = await ensureDefaultStockLocation(tx, orgId);
+  }
+
+  if (change < 0) {
+    const need = -change;
+    // Conditional decrements: of two concurrent moves, the one that would
+    // take stock below zero finds nothing to update.
+    const total = await tx.part.updateMany({
+      where: { id: partId, orgId, qtyOnHand: { gte: need } },
+      data: { qtyOnHand: { decrement: need } },
+    });
+    if (!total.count) {
+      throw new StockRefused(`Not enough stock — only ${part.qtyOnHand} of ${part.name} on hand.`, "INSUFFICIENT_STOCK");
+    }
+    const here = await tx.partLocationStock.updateMany({
+      where: { orgId, partId, locationId, qtyOnHand: { gte: need } },
+      data: { qtyOnHand: { decrement: need } },
+    });
+    if (!here.count) {
+      const [row, location] = await Promise.all([
+        tx.partLocationStock.findUnique({ where: { partId_locationId: { partId, locationId } }, select: { qtyOnHand: true } }),
+        tx.stockLocation.findFirst({ where: { id: locationId }, select: { name: true } }),
+      ]);
+      throw new StockRefused(
+        `Not enough stock at ${location?.name ?? "this location"} — only ${row?.qtyOnHand ?? 0} of ${part.name} there (${part.qtyOnHand} in all locations). Transfer it first.`,
+        "INSUFFICIENT_STOCK",
+      );
+    }
+  } else {
+    const cost = move.receiptCost != null && move.receiptCost > 0 ? move.receiptCost : null;
+    // Weighted average: (old quantity x old cost + received x its cost) / new quantity.
+    const averaged = cost === null ? null : (part.qtyOnHand * (part.unitCost ?? 0) + change * cost) / (part.qtyOnHand + change);
+    await tx.part.updateMany({
+      where: { id: partId, orgId },
+      data: { qtyOnHand: { increment: change }, ...(averaged !== null ? { unitCost: averaged } : {}) },
+    });
+    await tx.partLocationStock.upsert({
+      where: { partId_locationId: { partId, locationId } },
+      create: { orgId, partId, locationId, qtyOnHand: change, qtyReserved: 0 },
+      update: { qtyOnHand: { increment: change } },
+    });
+  }
+
+  const kind: StockTransactionType = move.kind ?? (change > 0 ? "IN" : "OUT");
+  await tx.partStockTransaction.create({
+    data: {
+      orgId,
+      partId,
+      locationId,
+      type: kind,
+      quantity: kind === "ADJUST" ? change : Math.abs(change),
+      reason: move.reason ? move.reason.slice(0, 500) : null,
+      unitCost: change > 0 && move.receiptCost != null && move.receiptCost > 0 ? move.receiptCost : null,
+      sourceType: move.source?.type ?? null,
+      sourceId: move.source?.id ?? null,
+      jobId: move.jobId ?? null,
+      saleId: move.saleId ?? null,
+      createdById: move.userId ?? null,
+    },
+  });
+  return { partName: part.name, locationId, before: part.qtyOnHand, after: part.qtyOnHand + change };
+}

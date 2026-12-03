@@ -22,20 +22,27 @@ whole count added to the total.
 3. Stock that is on a part's total and on no location row is at the default
    location. The same holds for a shortfall: stock sold without a location was
    sold from the default location.
+4. Stock in transit between two locations is at neither. It leaves the
+   part's total on dispatch and returns on receipt.
 
 ## How it is reached
-- Now (#17): stock counts follow rule 3. `lib/inventory/stock-count.ts`
-  measures a count against the location row plus, at the default location,
-  the unlocated remainder; approving a count corrects the location row and the
-  total by the same amount. Until the default is stored, it is the
-  organisation's oldest active location.
-- Next (#18): one stock module is the only writer of totals, location rows and
-  ledger rows, and resolves the default location itself. A checked migration
-  assigns existing unlocated stock to each organisation's default location and
-  stores which location is the default.
-- `PartLocationStock.qtyOnHand` is `Int` and `Part.qtyOnHand` is
-  `Decimal(18,3)`. #18 makes them the same type; until then a count that would
-  need a fractional location quantity is refused.
+- `lib/inventory/stock.ts` (`moveStock`) is the only writer of a part's total,
+  its location stock and the stock ledger (#18). It resolves the default
+  location, refuses a movement that would take the location or the total below
+  zero, and writes one ledger row per movement.
+- `lib/inventory/locations.ts` owns the default: `StockLocation.isDefault`,
+  one per organisation. An organisation's first location becomes its default;
+  the default cannot be deactivated while it is the default.
+- Migration `20261203120000_stock_default_location` stored the default (the
+  oldest active location), took stock in transit off the totals, assigned
+  stock on no location row to the default location, and gave
+  `PartLocationStock.qtyOnHand` the same type as `Part.qtyOnHand`. It stops
+  without changing anything if a location row would go negative.
+- Stock counts (`lib/inventory/stock-count.ts`) are measured against the
+  location row and corrected through `moveStock`.
+- A sale or adjustment names no location yet, so it draws on the default
+  location. Stock received at another location must be transferred before it
+  can be sold. Letting a branch's till draw on its own location is future work.
 
 ## Rejected
 - Locations for transfers only, counts on the total: location figures keep

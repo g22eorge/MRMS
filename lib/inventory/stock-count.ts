@@ -1,15 +1,11 @@
 import { prisma, type Db, type TxClient } from "@/lib/prisma";
+import { moveStock, StockRefused } from "@/lib/inventory/stock";
 
 /**
  * What a stock count is measured against, and what approving one does
- * (issue #17, ADR-008).
- *
- * A part's total is the sum of its location stock. Stock that is on the total
- * and on no location row is at the organisation's default location, and so is
- * a shortfall: sales and manual adjustments do not name a location yet (#18),
- * so they happened there. A count is therefore measured against the location
- * row plus, at the default location, that unlocated remainder, and approving
- * it corrects the location row and the total by the same real difference.
+ * (issue #17, ADR-008). A count is taken at a location and measured against
+ * that location's stock; approving it corrects the location and the part's
+ * total by the same difference, through the stock module.
  */
 
 /** Thrown inside the approval transaction; shown to the user, not as a crash. */
@@ -17,42 +13,14 @@ export class StockCountRefused extends Error {}
 
 type Reader = Db | TxClient;
 
-/**
- * The organisation's default location: its oldest active one, until #18 stores
- * the choice.
- */
-export async function defaultStockLocationId(db: Reader, orgId: string): Promise<string | null> {
-  const location = await db.stockLocation.findFirst({
-    where: { orgId, isActive: true },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true },
-  });
-  return location?.id ?? null;
-}
-
-type PartStock = { total: number; here: number; unlocated: number };
-
-async function stockAt(db: Reader, orgId: string, locationId: string, partIds: string[]): Promise<Map<string, PartStock>> {
-  const [parts, rows, defaultId] = await Promise.all([
-    db.part.findMany({ where: { orgId, id: { in: partIds } }, select: { id: true, qtyOnHand: true } }),
-    db.partLocationStock.findMany({ where: { orgId, partId: { in: partIds } }, select: { partId: true, locationId: true, qtyOnHand: true } }),
-    defaultStockLocationId(db, orgId),
-  ]);
-  const isDefault = defaultId === locationId;
-  const result = new Map<string, PartStock>();
-  for (const part of parts) {
-    const mine = rows.filter((row) => row.partId === part.id);
-    const located = mine.reduce((sum, row) => sum + row.qtyOnHand, 0);
-    const here = mine.find((row) => row.locationId === locationId)?.qtyOnHand ?? 0;
-    result.set(part.id, { total: part.qtyOnHand, here, unlocated: isDefault ? part.qtyOnHand - located : 0 });
-  }
-  return result;
-}
-
 /** The quantity the system expects on the shelf at a location, per part. */
 export async function systemQuantitiesAt(db: Reader, orgId: string, locationId: string, partIds: string[]): Promise<Map<string, number>> {
-  const stock = await stockAt(db, orgId, locationId, partIds);
-  return new Map([...stock].map(([partId, s]) => [partId, s.here + s.unlocated]));
+  const rows = await db.partLocationStock.findMany({
+    where: { orgId, locationId, partId: { in: partIds } },
+    select: { partId: true, qtyOnHand: true },
+  });
+  const here = new Map(rows.map((row) => [row.partId, row.qtyOnHand]));
+  return new Map(partIds.map((partId) => [partId, here.get(partId) ?? 0]));
 }
 
 /**
@@ -73,44 +41,23 @@ export async function approveStockCount(input: {
     });
     if (!count) return null;
 
-    const stock = await stockAt(tx, orgId, count.locationId, count.items.map((item) => item.partId));
     for (const item of count.items) {
-      const now = stock.get(item.partId);
-      if (!now) continue;
-      // The location row also takes in the unlocated remainder, so afterwards
-      // the part's locations add up to its total.
-      const locationChange = item.varianceQty + now.unlocated;
-      if (item.varianceQty === 0 && locationChange === 0) continue;
-      if (now.total + item.varianceQty < 0 || now.here + locationChange < 0) {
-        throw new StockCountRefused("Approving this count would create negative stock. Recount or adjust first.");
-      }
-      if (!Number.isInteger(locationChange)) {
-        throw new StockCountRefused("This item is stocked in part units, which a location count cannot record yet.");
-      }
-
-      if (locationChange !== 0) {
-        await tx.partLocationStock.upsert({
-          where: { partId_locationId: { partId: item.partId, locationId: count.locationId } },
-          create: { orgId, partId: item.partId, locationId: count.locationId, qtyOnHand: locationChange, qtyReserved: 0 },
-          update: { qtyOnHand: { increment: locationChange } },
-        });
-      }
-      if (item.varianceQty !== 0) {
-        await tx.partStockTransaction.create({
-          data: {
-            partId: item.partId,
-            orgId,
-            locationId: count.locationId,
-            sourceType: "STOCK_COUNT",
-            sourceId: count.id,
-            type: "ADJUST",
-            quantity: item.varianceQty,
-            reason: `STOCK_COUNT ${count.countNumber}: system=${item.systemQty} counted=${item.countedQty}`,
-            createdById: userId,
-          },
-        });
-        await tx.part.updateMany({ where: { id: item.partId, orgId }, data: { qtyOnHand: { increment: item.varianceQty } } });
-      }
+      if (item.varianceQty === 0) continue;
+      await moveStock(tx, {
+        orgId,
+        partId: item.partId,
+        change: item.varianceQty,
+        kind: "ADJUST",
+        locationId: count.locationId,
+        source: { type: "STOCK_COUNT", id: count.id },
+        reason: `STOCK_COUNT ${count.countNumber}: system=${item.systemQty} counted=${item.countedQty}`,
+        userId,
+      }).catch((err) => {
+        if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
+          throw new StockCountRefused("Approving this count would create negative stock. Recount or adjust first.");
+        }
+        throw err;
+      });
     }
 
     // Guarded close: a concurrent approval that committed first flips the

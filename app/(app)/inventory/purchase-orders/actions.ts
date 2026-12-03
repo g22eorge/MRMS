@@ -11,6 +11,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyStockReceived } from "@/lib/notifications";
 
 import { flash } from "@/lib/flash";
+import { moveStock, StockRefused } from "@/lib/inventory/stock";
 async function requireAdmin() {
   const ctx = await requireOrgSession();
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
@@ -96,24 +97,17 @@ async function performReceipt(
         // Convert purchase units → base stock units; cost is per base unit.
         const baseDelta = delta * u.purchaseFactor;
         const baseUnitCost = u.purchaseFactor !== 1 ? u.unitCost / u.purchaseFactor : u.unitCost;
-        await tx.partLocationStock.upsert({
-          where: { partId_locationId: { partId: u.partId, locationId } },
-          create: { orgId, partId: u.partId, locationId, qtyOnHand: baseDelta, qtyReserved: 0 },
-          update: { qtyOnHand: { increment: baseDelta } },
+        // A positive receipt price blends into the part's weighted-average cost.
+        await moveStock(tx, {
+          orgId,
+          partId: u.partId,
+          change: baseDelta,
+          locationId,
+          source: { type: "GRN", id: grnId },
+          reason: `Received via ${grnNumber}`,
+          userId,
+          receiptCost: baseUnitCost,
         });
-        await tx.partStockTransaction.create({
-          data: { partId: u.partId, orgId, locationId, unitCost: baseUnitCost, sourceType: "GRN", sourceId: grnId, type: "IN", quantity: baseDelta, reason: `Received via ${grnNumber}`, createdById: userId },
-        });
-        const partBefore = await tx.part.findFirst({ where: { id: u.partId, orgId }, select: { qtyOnHand: true, unitCost: true } });
-        const oldQty = partBefore?.qtyOnHand ?? 0;
-        // Part.qtyOnHand is authoritative; weighted-average cost, never overwritten
-        // with a zero/negative receipt price.
-        let nextCost = partBefore?.unitCost ?? 0;
-        if (baseUnitCost > 0) {
-          const denom = oldQty + baseDelta;
-          nextCost = denom > 0 ? (oldQty * nextCost + baseDelta * baseUnitCost) / denom : baseUnitCost;
-        }
-        await tx.part.updateMany({ where: { id: u.partId, orgId }, data: { qtyOnHand: { increment: baseDelta }, unitCost: nextCost } });
       }
     }
 
@@ -511,51 +505,30 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
       const live = await tx.goodsReceived.findFirst({ where: { id: grn.id, orgId, status: "POSTED" }, select: { id: true } });
       if (!live) throw new GrnReversalError("Goods-received note is no longer reversible.");
 
-      // Validate every line before touching any stock, so either every line
-      // reverses or none does. Lines for the same part are summed.
-      const lines: Array<{ partId: string; poItemId: string | null; quantity: number; baseQty: number }> = [];
-      const needByPart = new Map<string, number>();
-      const partStock = new Map<string, { qtyOnHand: number; locQty: number | null }>();
+      // Stock leaves the receiving location again. moveStock refuses a line
+      // whose stock has since been sold or moved, which rolls the whole
+      // reversal back: either every line reverses or none does.
       for (const item of grn.items) {
         if (!item.partId || item.quantity <= 0) continue;
-        let stock = partStock.get(item.partId);
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { qtyOnHand: true, purchaseUomFactor: true } });
+        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { purchaseUomFactor: true } });
         if (!part) continue;
         // GRN quantity is in purchase units; stock reverses in base units.
         const factor = part.purchaseUomFactor && part.purchaseUomFactor > 0 ? part.purchaseUomFactor : 1;
-        if (!stock) {
-          const loc = await tx.partLocationStock.findUnique({
-            where: { partId_locationId: { partId: item.partId, locationId: grn.locationId } },
-            select: { qtyOnHand: true },
-          });
-          stock = { qtyOnHand: part.qtyOnHand, locQty: loc ? loc.qtyOnHand : null };
-          partStock.set(item.partId, stock);
-        }
-        const baseQty = item.quantity * factor;
-        lines.push({ partId: item.partId, poItemId: item.poItemId, quantity: item.quantity, baseQty });
-        needByPart.set(item.partId, (needByPart.get(item.partId) ?? 0) + baseQty);
-      }
-      for (const [partId, need] of needByPart) {
-        const stock = partStock.get(partId)!;
-        if (stock.qtyOnHand - need < 0) {
-          throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out.");
-        }
-        // No clamping: taking less than received here while Part takes the
-        // full amount silently diverges the two. If the location is short,
-        // the stock moved elsewhere — say so instead of corrupting.
-        if (stock.locQty !== null && stock.locQty < need) {
-          throw new GrnReversalError("Cannot reverse — stock moved out of the receiving location. Adjust it back first.");
-        }
-      }
-
-      for (const line of lines) {
-        await tx.part.updateMany({ where: { id: line.partId, orgId }, data: { qtyOnHand: { decrement: line.baseQty } } });
-        if (partStock.get(line.partId)!.locQty !== null) {
-          await tx.partLocationStock.update({
-            where: { partId_locationId: { partId: line.partId, locationId: grn.locationId } },
-            data: { qtyOnHand: { decrement: line.baseQty } },
-          });
-        }
+        const line = { partId: item.partId, poItemId: item.poItemId, quantity: item.quantity };
+        await moveStock(tx, {
+          orgId,
+          partId: item.partId,
+          change: -(item.quantity * factor),
+          locationId: grn.locationId,
+          source: { type: "GRN", id: grn.id },
+          reason: `Reversal of ${grn.grnNumber}`,
+          userId: session.user.id,
+        }).catch((err) => {
+          if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
+            throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out of the receiving location.");
+          }
+          throw err;
+        });
         if (line.poItemId) {
           const poItem = await tx.purchaseOrderItem.findFirst({ where: { id: line.poItemId, po: { orgId } }, select: { qtyReceived: true } });
           await tx.purchaseOrderItem.update({
@@ -563,19 +536,6 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
             data: { qtyReceived: Math.max(0, (poItem?.qtyReceived ?? 0) - line.quantity) },
           });
         }
-        await tx.partStockTransaction.create({
-          data: {
-            partId: line.partId,
-            orgId,
-            locationId: grn.locationId,
-            sourceType: "GRN",
-            sourceId: grn.id,
-            type: "OUT",
-            quantity: line.baseQty,
-            reason: `Reversal of ${grn.grnNumber}`,
-            createdById: session.user.id,
-          },
-        });
       }
 
       await tx.goodsReceived.updateMany({ where: { id: grn.id, orgId }, data: { status: "CANCELLED" } });

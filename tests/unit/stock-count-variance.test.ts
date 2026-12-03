@@ -1,8 +1,7 @@
 /**
- * Issue #17 / ADR-008: a stock count is measured against the same figure it
- * corrects. Stock on a part's total and on no location row is at the
- * organisation's default location, so counting what is on the shelf never
- * changes the total by more than the real difference.
+ * Issue #17 / ADR-008: a stock count is taken at a location and measured
+ * against that location's stock. Approving it corrects the location and the
+ * part's total by the same difference.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
@@ -56,44 +55,35 @@ async function stock(partId: string) {
   return { total: p.qtyOnHand, at: Object.fromEntries(rows.map((r) => [r.locationId, r.qtyOnHand])) };
 }
 
-test("stock sold since receipt is not subtracted a second time", async () => {
-  // 10 received at Main, 4 sold: the sale lowered the total only.
-  const id = await part(6, { [main]: 10 });
+test("a count that matches the shelf changes nothing", async () => {
+  const id = await part(6, { [main]: 6 });
   const c = await count(main, id, 6);
   expect(c.system).toBe(6);
 
   await approveStockCount({ orgId, countId: c.id, userId });
   expect(await stock(id)).toEqual({ total: 6, at: { [main]: 6 } });
+  expect(await db.partStockTransaction.count({ where: { partId: id } })).toBe(0);
 });
 
-test("counting a part that has no location stock does not add the count to the total", async () => {
-  const id = await part(6);
-  const c = await count(main, id, 6);
-  expect(c.system).toBe(6);
-
-  await approveStockCount({ orgId, countId: c.id, userId });
-  expect(await stock(id)).toEqual({ total: 6, at: { [main]: 6 } });
-});
-
-test("a real difference changes the total and the location by that difference", async () => {
-  const id = await part(6, { [main]: 10 });
+test("a difference changes the location and the total by that difference", async () => {
+  const id = await part(6, { [main]: 6 });
   const c = await count(main, id, 5);
 
   await approveStockCount({ orgId, countId: c.id, userId });
   expect(await stock(id)).toEqual({ total: 5, at: { [main]: 5 } });
   const ledger = await db.partStockTransaction.findMany({ where: { partId: id }, select: { type: true, quantity: true, locationId: true, sourceType: true } });
-  expect(ledger.map((row) => ({ type: row.type, quantity: row.quantity, locationId: row.locationId, sourceType: row.sourceType }))).toEqual([{ type: "ADJUST", quantity: -1, locationId: main, sourceType: "STOCK_COUNT" }]);
+  expect(ledger.map((row) => ({ type: row.type, quantity: row.quantity, locationId: row.locationId, sourceType: row.sourceType }))).toEqual([
+    { type: "ADJUST", quantity: -1, locationId: main, sourceType: "STOCK_COUNT" },
+  ]);
 });
 
-test("a count at another location is measured against that location only", async () => {
-  // 10 in all: 3 at Second, the rest (unlocated) at the default location.
-  const id = await part(10, { [second]: 3 });
-  expect((await systemQuantitiesAt(db, orgId, main, [id])).get(id)).toBe(7);
-  const c = await count(second, id, 2);
+test("a count at one location leaves the others alone", async () => {
+  const id = await part(10, { [main]: 7, [second]: 3 });
+  const c = await count(second, id, 4);
   expect(c.system).toBe(3);
 
   await approveStockCount({ orgId, countId: c.id, userId });
-  expect(await stock(id)).toEqual({ total: 9, at: { [second]: 2 } });
+  expect(await stock(id)).toEqual({ total: 11, at: { [main]: 7, [second]: 4 } });
 });
 
 test("a count is applied once, and only within its organisation", async () => {
@@ -110,10 +100,11 @@ test("a count is applied once, and only within its organisation", async () => {
 test("a count that would leave negative stock is refused and changes nothing", async () => {
   const id = await part(5, { [main]: 5 });
   const c = await count(main, id, 1);
-  // 4 more sold before approval: applying -4 now would go below zero.
+  // 4 more left the shelf before approval: applying -4 now would go below zero.
   await db.part.update({ where: { id }, data: { qtyOnHand: 1 } });
+  await db.partLocationStock.updateMany({ where: { partId: id }, data: { qtyOnHand: 1 } });
 
   await expect(approveStockCount({ orgId, countId: c.id, userId })).rejects.toBeInstanceOf(StockCountRefused);
-  expect(await stock(id)).toEqual({ total: 1, at: { [main]: 5 } });
+  expect(await stock(id)).toEqual({ total: 1, at: { [main]: 1 } });
   expect((await db.stockCount.findUniqueOrThrow({ where: { id: c.id }, select: { status: true } })).status).toBe("SUBMITTED");
 });

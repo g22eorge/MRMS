@@ -13,7 +13,7 @@ import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
-import { createStockLocationAction, toggleStockLocationAction, updateStockLocationAction } from "./actions";
+import { createStockLocationAction, setDefaultStockLocationAction, toggleStockLocationAction, updateStockLocationAction } from "./actions";
 import { EditDialog } from "@/components/ui/EditDialog";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -95,13 +95,25 @@ export default async function StockLocationsPage({
     <RowActionsMenu label={`Location actions for ${location.name}`}>
       <MenuActionLink href={`/inventory/locations?edit=${location.id}`} icon="open">Edit details</MenuActionLink>
       <div className="w-72 p-3">
-        <form action={toggleStockLocationAction} className="grid gap-2 text-left">
-          <input type="hidden" name="id" value={location.id} />
-          <input type="hidden" name="isActive" value={location.isActive ? "0" : "1"} />
-          <SubmitButton bare className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-            {location.isActive ? "Deactivate" : "Activate"}
-          </SubmitButton>
-        </form>
+        {location.isActive && !location.isDefault ? (
+          <form action={setDefaultStockLocationAction} className="mb-2 grid gap-2 text-left">
+            <input type="hidden" name="id" value={location.id} />
+            <SubmitButton bare className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+              Make default
+            </SubmitButton>
+          </form>
+        ) : null}
+        {location.isDefault ? (
+          <p className="text-left text-[0.75rem] text-[var(--ink-muted)]">Default location: sales and adjustments use it.</p>
+        ) : (
+          <form action={toggleStockLocationAction} className="grid gap-2 text-left">
+            <input type="hidden" name="id" value={location.id} />
+            <input type="hidden" name="isActive" value={location.isActive ? "0" : "1"} />
+            <SubmitButton bare className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+              {location.isActive ? "Deactivate" : "Activate"}
+            </SubmitButton>
+          </form>
+        )}
       </div>
     </RowActionsMenu>
   );
@@ -195,7 +207,7 @@ export default async function StockLocationsPage({
             key: "location",
             header: "Location",
             className: "font-semibold text-[var(--ink)]",
-            cell: (location) => location.name,
+            cell: (location) => (location.isDefault ? `${location.name} (default)` : location.name),
           },
           {
             key: "code",
@@ -246,7 +258,7 @@ export default async function StockLocationsPage({
         renderMobileCard={(location) => (
           <div className="flex items-start justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
-              <p className="truncate font-bold text-[var(--ink)]">{location.name}{location.code ? <span className="ml-1.5 mono text-[0.75rem] text-[var(--ink-muted)]">{location.code}</span> : null}</p>
+              <p className="truncate font-bold text-[var(--ink)]">{location.name}{location.isDefault ? " (default)" : ""}{location.code ? <span className="ml-1.5 mono text-[0.75rem] text-[var(--ink-muted)]">{location.code}</span> : null}</p>
               <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{location.branchId ? branchName.get(location.branchId) ?? "Linked branch" : "No branch"} · {stats.get(location.id)?._sum.qtyOnHand ?? 0} on hand</p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">

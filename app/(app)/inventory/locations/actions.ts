@@ -9,6 +9,7 @@ import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flash } from "@/lib/flash";
+import { ensureDefaultStockLocation, setDefaultStockLocation } from "@/lib/inventory/locations";
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
@@ -19,6 +20,14 @@ async function requireInventoryManager() {
 async function branchBelongsToOrg(orgId: string, branchId: string | null): Promise<boolean> {
   if (!branchId) return true;
   return Boolean(await prisma.branch.findFirst({ where: { id: branchId, orgId }, select: { id: true } }));
+}
+
+// Sales and adjustments that name no location happen at the default one, so
+// it cannot be switched off while it is the default.
+const DEFAULT_STAYS_ACTIVE = "This is the default location. Make another location the default before deactivating it.";
+
+async function isDefaultLocation(orgId: string, id: string): Promise<boolean> {
+  return Boolean(await prisma.stockLocation.findFirst({ where: { id, orgId, isDefault: true }, select: { id: true } }));
 }
 
 function cleanCode(value: FormDataEntryValue | null) {
@@ -36,8 +45,10 @@ export async function createStockLocationAction(formData: FormData): Promise<voi
   if (!(await branchBelongsToOrg(orgId, branchId))) redirect("/inventory/locations?error=Branch+not+found");
 
   try {
-    await prisma.stockLocation.create({
-      data: { orgId, name, code, branchId, isActive: true },
+    // An organisation's first location becomes its default.
+    await prisma.$transaction(async (tx) => {
+      await tx.stockLocation.create({ data: { orgId, name, code, branchId, isActive: true } });
+      await ensureDefaultStockLocation(tx, orgId);
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -60,9 +71,13 @@ export async function quickCreateStockLocationAction(
   const clean = String(name ?? "").trim();
   if (clean.length < 2) return { error: "Enter a location name (at least 2 characters)" };
   try {
-    const location = await prisma.stockLocation.create({
-      data: { orgId, name: clean, isActive: true },
-      select: { id: true, name: true, code: true },
+    const location = await prisma.$transaction(async (tx) => {
+      const created = await tx.stockLocation.create({
+        data: { orgId, name: clean, isActive: true },
+        select: { id: true, name: true, code: true },
+      });
+      await ensureDefaultStockLocation(tx, orgId);
+      return created;
     });
     revalidatePath("/inventory/locations");
     return { id: location.id, name: location.name };
@@ -82,6 +97,8 @@ export async function updateStockLocationAction(formData: FormData): Promise<voi
   if (!id) redirect("/inventory/locations?error=Location+is+required");
   if (!name) redirect("/inventory/locations?error=Location+name+is+required");
   if (!(await branchBelongsToOrg(orgId, branchId))) redirect("/inventory/locations?error=Branch+not+found");
+
+  if (!isActive && (await isDefaultLocation(orgId, id))) redirect(`/inventory/locations?error=${encodeURIComponent(DEFAULT_STAYS_ACTIVE)}`);
 
   try {
     await prisma.stockLocation.updateMany({
@@ -106,6 +123,17 @@ export async function toggleStockLocationAction(formData: FormData) {
   const isActive = formData.get("isActive") === "1";
   if (!id) return;
 
+  if (!isActive && (await isDefaultLocation(orgId, id))) redirect(`/inventory/locations?error=${encodeURIComponent(DEFAULT_STAYS_ACTIVE)}`);
   await prisma.stockLocation.updateMany({ where: { id, orgId }, data: { isActive } });
   revalidatePath("/inventory/locations");
+}
+
+/** Make a location the default: where sales and adjustments that name no location happen. */
+export async function setDefaultStockLocationAction(formData: FormData) {
+  const { orgId } = await requireInventoryManager();
+  const id = String(formData.get("id") ?? "").trim();
+  if (!id) return;
+  const done = await prisma.$transaction((tx) => setDefaultStockLocation(tx, orgId, id));
+  revalidatePath("/inventory/locations");
+  redirect(done ? flash("/inventory/locations", "Default location changed") : "/inventory/locations?error=Only+an+active+location+can+be+the+default");
 }

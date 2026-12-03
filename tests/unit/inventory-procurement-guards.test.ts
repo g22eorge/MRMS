@@ -31,11 +31,12 @@ describe("GRN reversal is all or nothing", () => {
     expect(tx).toContain("throw new GrnReversalError");
     expect(fn).toContain("err instanceof GrnReversalError");
   });
-  it("validates every line before the first decrement", () => {
-    const firstCheck = fn.indexOf("Cannot reverse — some received stock");
-    const firstDecrement = fn.indexOf("decrement:");
-    expect(firstCheck).toBeGreaterThan(-1);
-    expect(firstCheck).toBeLessThan(firstDecrement);
+  it("a line the stock module refuses rolls the whole reversal back", () => {
+    // Stock moves only through moveStock; its refusal is rethrown inside the
+    // transaction, so earlier lines are undone (behaviour: stock-moves.test.ts).
+    expect(fn).not.toContain("decrement:");
+    expect(fn).toContain("await moveStock(tx");
+    expect(fn).toMatch(/err instanceof StockRefused[\s\S]{0,120}throw new GrnReversalError/);
   });
 });
 

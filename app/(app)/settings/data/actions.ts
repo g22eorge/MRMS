@@ -11,6 +11,7 @@ import { mapColumns, parseAmount, parseCsv } from "@/lib/import/csv";
 import { requireOrgSession } from "@/lib/org-context";
 import { normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
 import { checkPartLimit } from "@/lib/plan-limits";
+import { moveStock } from "@/lib/inventory/stock";
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 
@@ -164,17 +165,23 @@ export async function importProductsAction(_state: ImportResult, formData: FormD
 
     if (!sku) sku = await generatePartSku(who.orgId);
     const qty = parseAmount(at(col.qtyOnHand));
-    await prisma.part.create({
-      data: {
-        orgId: who.orgId,
-        sku,
-        name,
-        unitCost: parseAmount(at(col.unitCost)),
-        sellingPrice: parseAmount(at(col.sellingPrice)),
-        qtyOnHand: qty !== null && qty > 0 ? Math.floor(qty) : 0,
-        category: sanitizeOptionalText(at(col.category)),
-        isActive: true,
-      },
+    const openingQty = qty !== null && qty > 0 ? Math.floor(qty) : 0;
+    await prisma.$transaction(async (tx) => {
+      const part = await tx.part.create({
+        data: {
+          orgId: who.orgId,
+          sku: sku!,
+          name,
+          unitCost: parseAmount(at(col.unitCost)),
+          sellingPrice: parseAmount(at(col.sellingPrice)),
+          category: sanitizeOptionalText(at(col.category)),
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (openingQty > 0) {
+        await moveStock(tx, { orgId: who.orgId, partId: part.id, change: openingQty, reason: "Opening stock (import)", userId: who.user.id });
+      }
     });
     takenSkus.add(sku.toLowerCase());
     takenNames.add(name.toLowerCase());

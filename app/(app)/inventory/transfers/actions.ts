@@ -13,6 +13,7 @@ import type { TxClient } from "@/lib/prisma";
 import { notifyStockTransferUpdated } from "@/lib/notifications";
 
 import { flash } from "@/lib/flash";
+import { moveStock } from "@/lib/inventory/stock";
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
@@ -125,37 +126,19 @@ export async function dispatchStockTransferAction(formData: FormData) {
     const transfer = await loadTransfer(tx, id, orgId);
     if (!transfer || transfer.status !== "APPROVED") return false;
 
+    // Stock in transit is at neither location, so it leaves the part's total
+    // on dispatch and returns on receipt (ADR-008).
     for (const item of transfer.items) {
-      const row = await tx.partLocationStock.findUnique({
-        where: { partId_locationId: { partId: item.partId, locationId: transfer.fromLocationId } },
-        select: { qtyOnHand: true, qtyReserved: true },
+      await moveStock(tx, {
+        orgId,
+        partId: item.partId,
+        change: -item.quantity,
+        locationId: transfer.fromLocationId,
+        source: { type: "TRANSFER", id: transfer.id },
+        reason: `Stock transfer ${transfer.transferNumber} dispatched`,
+        userId: user.id,
       });
-      const available = (row?.qtyOnHand ?? 0) - (row?.qtyReserved ?? 0);
-      if (available < item.quantity) throw new Error("Insufficient stock for transfer");
-
-      await tx.partLocationStock.update({
-        where: { partId_locationId: { partId: item.partId, locationId: transfer.fromLocationId } },
-        data: { qtyOnHand: { decrement: item.quantity } },
-      });
-      // Locations-only move: Part.qtyOnHand tracks total physical stock
-      // (including in-transit), so dispatch leaves it untouched and receipt
-      // only credits the destination location. Touching the global here
-      // without a matching credit on receipt bled one transfer quantity
-      // out of the global on every completed move.
       await tx.stockTransferItem.update({ where: { id: item.id }, data: { qtyDispatched: item.quantity } });
-      await tx.partStockTransaction.create({
-        data: {
-          partId: item.partId,
-          orgId,
-          locationId: transfer.fromLocationId,
-          sourceType: "TRANSFER",
-          sourceId: transfer.id,
-          type: "OUT",
-          quantity: item.quantity,
-          reason: `Stock transfer ${transfer.transferNumber} dispatched`,
-          createdById: user.id,
-        },
-      });
     }
 
     await tx.stockTransfer.updateMany({
@@ -190,25 +173,16 @@ export async function receiveStockTransferAction(formData: FormData) {
 
     for (const item of transfer.items) {
       const receiveQty = item.qtyDispatched || item.quantity;
-      await tx.partLocationStock.upsert({
-        where: { partId_locationId: { partId: item.partId, locationId: transfer.toLocationId } },
-        create: { orgId, partId: item.partId, locationId: transfer.toLocationId, qtyOnHand: receiveQty, qtyReserved: 0 },
-        update: { qtyOnHand: { increment: receiveQty } },
+      await moveStock(tx, {
+        orgId,
+        partId: item.partId,
+        change: receiveQty,
+        locationId: transfer.toLocationId,
+        source: { type: "TRANSFER", id: transfer.id },
+        reason: `Stock transfer ${transfer.transferNumber} received`,
+        userId: user.id,
       });
       await tx.stockTransferItem.update({ where: { id: item.id }, data: { qtyReceived: receiveQty } });
-      await tx.partStockTransaction.create({
-        data: {
-          partId: item.partId,
-          orgId,
-          locationId: transfer.toLocationId,
-          sourceType: "TRANSFER",
-          sourceId: transfer.id,
-          type: "IN",
-          quantity: receiveQty,
-          reason: `Stock transfer ${transfer.transferNumber} received`,
-          createdById: user.id,
-        },
-      });
     }
 
     await tx.stockTransfer.updateMany({

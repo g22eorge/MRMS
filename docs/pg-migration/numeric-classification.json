@@ -474,6 +474,15 @@
       "native": "@db.Decimal(18, 2)"
     },
     {
+      "model": "PartLocationStock",
+      "field": "qtyOnHand",
+      "column": "qtyOnHand",
+      "optional": false,
+      "class": "quantity",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 3)"
+    },
+    {
       "model": "PartReservation",
       "field": "unitCostSnapshot",
       "column": "unitCostSnapshot",

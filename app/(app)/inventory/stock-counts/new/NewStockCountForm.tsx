@@ -51,13 +51,11 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
   }));
 
   // The figure the server measures the count against (it recomputes it on
-  // save). A location added on this page is not in the map: an organisation's
-  // first location holds all its stock, any later one starts empty.
+  // save): the stock at the chosen location. A location added on this page
+  // holds nothing yet.
   function systemQtyAt(atLocationId: string, partId: string): number {
     if (!partId || !atLocationId) return 0;
-    const known = systemByLocation[atLocationId];
-    if (known) return known[partId] ?? 0;
-    return locationList.length === 1 ? parts.find((item) => item.id === partId)?.qty ?? 0 : 0;
+    return systemByLocation[atLocationId]?.[partId] ?? 0;
   }
   const systemQty = (partId: string) => systemQtyAt(locationId, partId);
 

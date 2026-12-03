@@ -12,6 +12,7 @@ import { notifyStockAlert } from "@/lib/notifications";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 import { flash } from "@/lib/flash";
+import { moveStock } from "@/lib/inventory/stock";
 type StockTxnType = "IN" | "OUT" | "ADJUST";
 
 /**
@@ -106,8 +107,14 @@ export async function createPartAction(formData: FormData) {
         data: { ...productFields, isActive: true },
       });
     } else {
-      await prisma.part.create({
-        data: { orgId, sku, ...productFields, qtyOnHand: openingQty, isActive: active },
+      await prisma.$transaction(async (tx) => {
+        const part = await tx.part.create({
+          data: { orgId, sku, ...productFields, isActive: active },
+          select: { id: true },
+        });
+        if (openingQty > 0) {
+          await moveStock(tx, { orgId, partId: part.id, change: openingQty, reason: "Opening stock", userId: user.id });
+        }
       });
     }
   } catch (err) {
@@ -159,17 +166,14 @@ export async function adjustStockAction(formData: FormData) {
     auditDelta = await prisma.$transaction(async (tx) => {
       const part = await tx.part.findFirst({
         where: { id: partId, orgId },
-        select: { id: true, qtyOnHand: true, unitCost: true },
+        select: { id: true, qtyOnHand: true },
       });
       if (!part) throw new Error("Inventory item not found");
 
       let delta: number;
-      let logQty: number;
       let logReason: string | null;
-
       if (isCorrection) {
         delta = correctTo! - part.qtyOnHand;
-        logQty = Math.abs(delta);
         logReason = reason || `Qty correction: ${part.qtyOnHand} → ${correctTo}`;
         if (delta === 0) {
           alreadyAtTarget = true;
@@ -177,43 +181,23 @@ export async function adjustStockAction(formData: FormData) {
         }
       } else {
         delta = type === "IN" ? Math.abs(qty) : type === "OUT" ? -Math.abs(qty) : qty;
-        logQty = Math.abs(qty);
         logReason = reason || null;
-        const nextQty = part.qtyOnHand + delta;
-        if (nextQty < 0)
+        if (part.qtyOnHand + delta < 0)
           throw new Error(`Cannot remove ${Math.abs(qty)} — only ${part.qtyOnHand} on hand`);
       }
 
-      // Weighted-average cost — only on a Receive that carries a positive price.
-      // (oldQty·oldCost + newQty·newPrice) / totalQty. Mirrors the PO/GRN receive.
-      const applyCost = type === "IN" && receiptCost != null && receiptCost > 0;
-      let nextCost: number | null = null;
-      if (applyCost) {
-        const denom = part.qtyOnHand + delta;
-        nextCost = denom > 0 ? (part.qtyOnHand * (part.unitCost ?? 0) + delta * receiptCost!) / denom : receiptCost!;
-      }
-
-      await tx.part.update({
-        where: { id: part.id },
-        data: {
-          qtyOnHand: { increment: delta },
-          ...(nextCost != null ? { unitCost: nextCost } : {}),
-        },
+      // A Receive that carries a positive price blends into the weighted-average cost.
+      const moved = await moveStock(tx, {
+        orgId,
+        partId: part.id,
+        change: delta,
+        kind: type,
+        reason: logReason,
+        source: { type: "ADJUSTMENT", id: part.id },
+        userId: session.user.id,
+        receiptCost: type === "IN" ? receiptCost : null,
       });
-      await tx.partStockTransaction.create({
-        data: {
-          partId: part.id,
-          orgId,
-          sourceType: "ADJUSTMENT",
-          type,
-          quantity: logQty,
-          reason: logReason,
-          createdById: session.user.id,
-          ...(applyCost ? { unitCost: receiptCost } : {}),
-        },
-      });
-
-      return { before: part.qtyOnHand, delta, logQty, logReason };
+      return { before: moved.before, delta, logQty: Math.abs(delta), logReason };
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to adjust stock";

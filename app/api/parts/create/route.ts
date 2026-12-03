@@ -5,6 +5,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
 import { checkPartLimit } from "@/lib/plan-limits";
+import { moveStock } from "@/lib/inventory/stock";
 import { generatePartSku } from "@/app/(app)/inventory/actions";
 
 /**
@@ -59,15 +60,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const select = { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true } as const;
+    // Reactivating an item keeps the stock it has; a new one may open with some.
     const part = existing
-      ? await prisma.part.update({
-          where: { id: existing.id },
-          data: { name, unitCost, qtyOnHand, isActive: true },
-          select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true },
-        })
-      : await prisma.part.create({
-          data: { orgId, sku, name, unitCost, qtyOnHand, isActive: true },
-          select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true },
+      ? await prisma.part.update({ where: { id: existing.id }, data: { name, unitCost, isActive: true }, select })
+      : await prisma.$transaction(async (tx) => {
+          const created = await tx.part.create({ data: { orgId, sku, name, unitCost, isActive: true }, select: { id: true } });
+          if (qtyOnHand > 0) {
+            await moveStock(tx, { orgId, partId: created.id, change: qtyOnHand, reason: "Opening stock", userId: user.id });
+          }
+          return tx.part.findUniqueOrThrow({ where: { id: created.id }, select });
         });
     // The editor adds this straight to its options list, so the shape has to
     // match PartOption exactly — anything missing renders a blank row.

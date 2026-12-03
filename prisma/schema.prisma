@@ -2306,6 +2306,10 @@ model StockLocation {
   name      String
   code      String?
   isActive  Boolean  @default(true)
+  /// The organisation's default location (ADR-008): a stock movement that
+  /// names no location happens here. One per organisation, kept so by
+  /// lib/inventory/locations.ts.
+  isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2322,7 +2326,8 @@ model PartLocationStock {
   org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   partId      String
   locationId  String
-  qtyOnHand   Int          @default(0)
+  // Base units, like Part.qtyOnHand: a part's location rows add up to it (ADR-008).
+  qtyOnHand   Decimal      @default(0) @db.Decimal(18, 3)
   qtyReserved Int          @default(0)
   updatedAt   DateTime     @updatedAt
 
