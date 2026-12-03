@@ -14,7 +14,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { postExpensePayment, reverseJournalEntry } from "@/lib/accounting/post";
-import { recordExpensePayment, postExpensePaymentToLedger } from "@/lib/commercial/expense-payments";
+import { recordExpensePayment } from "@/lib/commercial/expense-payments";
 import { formatMoneyCompact } from "@/lib/currency";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -238,7 +238,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
     const amountRaw = Number(String(formData.get("amount") ?? "").trim());
     const categoryRaw = String(formData.get("category") ?? "OTHER").trim();
     const methodRaw = String(formData.get("method") ?? "").trim();
-    const currency = String(formData.get("currency") ?? "UGX").trim();
+    // The form posts the currency as a hidden field; anything the
+    // organisation does not trade in is recorded in its base currency.
+    const postedCurrency = String(formData.get("currency") ?? "").trim().toUpperCase();
+    const currency = (org.supportedCurrencies as readonly string[]).includes(postedCurrency) ? postedCurrency : org.baseCurrency;
     const supplierId = String(formData.get("supplierId") ?? "").trim() || null;
     const reference = String(formData.get("reference") ?? "").trim() || null;
     const notes = String(formData.get("notes") ?? "").trim() || null;
@@ -291,25 +294,42 @@ export default async function ExpensesPage({ searchParams }: Props) {
     for (let attempt = 0; attempt < 3 && !expense; attempt += 1) {
       if (!manualNumber) expenseNumber = await nextExpenseNumber(orgId, new Date());
       try {
-        expense = await db.expense.create({
-          data: {
-            expenseNumber,
-            description,
-            amount: amountRaw,
-            currency,
-            category,
-            method: method ?? undefined,
-            supplierId,
-            reference,
-            notes,
-            paidAt,
-            dueAt,
-            // Paid on record: balance starts settled so part-pay math holds.
-            ...(paidAt ? { paidAmount: amountRaw } : {}),
-            createdById: user.id,
-            orgId,
-          },
-          select: { id: true },
+        // The expense and, when it is recorded as already paid, its ledger
+        // entry are written together: one cannot exist without the other.
+        expense = await prisma.$transaction(async (tx) => {
+          const created = await tx.expense.create({
+            data: {
+              expenseNumber,
+              description,
+              amount: amountRaw,
+              currency,
+              category,
+              method: method ?? undefined,
+              supplierId,
+              reference,
+              notes,
+              paidAt,
+              dueAt,
+              // Paid on record: balance starts settled so part-pay math holds.
+              ...(paidAt ? { paidAmount: amountRaw } : {}),
+              createdById: user.id,
+              orgId,
+            },
+            select: { id: true },
+          });
+          // Cash-basis post on payment only: an unpaid expense is owed, not spent.
+          if (paidAt) {
+            await postExpensePayment(tx, {
+              orgId,
+              userId: user.id,
+              amount: amountRaw,
+              method,
+              date: paidAt,
+              reference: `expense:${created.id}`,
+              description: `Expense ${expenseNumber} — ${description}`,
+            });
+          }
+          return created;
         });
       } catch (error) {
         const collision = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
@@ -322,23 +342,6 @@ export default async function ExpensesPage({ searchParams }: Props) {
     }
     if (!expense) {
       return { error: "Could not number the expense. Please try again." };
-    }
-
-    // Cash-basis post on payment only: an unpaid expense is owed, not spent.
-    // Mark-paid posts with the same key, so rows posted while unpaid are
-    // never double-posted when paid for real.
-    if (paidAt) {
-      await prisma.$transaction((tx) =>
-        postExpensePayment(tx, {
-          orgId,
-          userId: user.id,
-          amount: amountRaw,
-          method,
-          date: paidAt ?? undefined,
-          reference: `expense:${expense.id}`,
-          description: `Expense ${expenseNumber} — ${description}`,
-        }),
-      );
     }
 
     await writeSystemAuditEvent({
@@ -370,11 +373,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
     const paidAt = paidAtRaw ? new Date(`${paidAtRaw}T12:00:00.000Z`) : new Date();
     if (Number.isNaN(paidAt.getTime())) fail("Enter a valid payment date.");
 
-    // Double taps serialize inside the shared recorder (balance rechecked
-    // beside the write); the loser gets the balance message, not a double pay.
-    let ledgerPostData: Awaited<ReturnType<typeof recordExpensePayment>>["ledgerPostData"] | null = null;
+    // The recorder locks the expense, so of two taps the second sees the
+    // balance the first left and gets the balance message, not a double pay.
     await prisma.$transaction(async (tx) => {
-      const result = await recordExpensePayment(tx, {
+      await recordExpensePayment(tx, {
         orgId,
         userId: user.id,
         expenseId,
@@ -382,17 +384,11 @@ export default async function ExpensesPage({ searchParams }: Props) {
         method: methodRaw || null,
         paidAt,
       });
-      ledgerPostData = result.ledgerPostData ?? null;
     }).catch((error: unknown) => {
       // NEXT_REDIRECT (from fail()) must propagate.
       if (error instanceof Error && "digest" in error) throw error;
       fail(error instanceof Error ? error.message : "Could not record the payment.");
     });
-
-    // Fire-and-forget ledger post — idempotent on reference, safe to retry.
-    if (ledgerPostData) {
-      postExpensePaymentToLedger(ledgerPostData).catch(() => {});
-    }
 
     revalidatePath("/finance/expenses");
     revalidatePath("/payables");

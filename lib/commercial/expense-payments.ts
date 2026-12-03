@@ -1,9 +1,8 @@
-import type { TxClient } from "@/lib/prisma";
+import type { Db, TxClient } from "@/lib/prisma";
 
 import { postExpensePayment } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
-import { prisma } from "@/lib/prisma";
 
 export type ExpensePaidStatus = "UNPAID" | "PART_PAID" | "PAID";
 
@@ -18,22 +17,26 @@ export type RecordExpensePaymentResult = {
   paymentId: string;
   paidAmount: number;
   isPaid: boolean;
-  /** Data needed to post to ledger asynchronously */
-  ledgerPostData?: {
-    orgId: string;
-    userId: string;
-    amount: number;
-    method: string | null;
-    date: Date;
-    reference: string;
-    description: string;
-  };
 };
 
 /**
- * Record one (possibly partial) payment against an expense, atomically:
- * balance cap, ExpensePayment row, paidAmount rollup, paidAt on completion.
- * Returns data needed for async ledger posting (caller handles ledger post separately).
+ * What an expense payment is worth in the ledger's currency. The ledger is
+ * kept in base currency; an expense in another currency with no rate recorded
+ * posts at face value, as it always has, rather than not at all.
+ */
+function ledgerAmount(amount: number, currency: string | null, rate: number | null, baseCurrency: string): number {
+  if (!currency || currency === baseCurrency) return amount;
+  return rate && rate > 0 ? amount * rate : amount;
+}
+
+const ledgerReference = (paymentId: string) => `expensepay:${paymentId}`;
+
+/**
+ * Record one (possibly partial) payment against an expense (issue #22). The
+ * only writer of ExpensePayment rows: the balance cap, the payment row, the
+ * expense's paid amount and paid date, and the ledger entry all happen here,
+ * in the caller's transaction, so a payment cannot exist without its entry
+ * whichever screen recorded it.
  */
 export async function recordExpensePayment(
   tx: TxClient,
@@ -51,9 +54,15 @@ export async function recordExpensePayment(
   if (!Number.isFinite(params.amount) || params.amount <= 0) {
     throw new Error("Enter a payment amount greater than zero.");
   }
+  // Two payments on one expense wait for each other here, so the second
+  // measures the balance the first one left.
+  await tx.$queryRaw`SELECT id FROM "Expense" WHERE id = ${expenseId} AND "orgId" = ${orgId} FOR UPDATE`;
   const expense = await tx.expense.findFirst({
     where: { id: expenseId, orgId },
-    select: { id: true, expenseNumber: true, description: true, amount: true, currency: true, paidAmount: true, paidAt: true },
+    select: {
+      id: true, expenseNumber: true, description: true, amount: true, currency: true,
+      exchangeRateToBase: true, paidAmount: true, paidAt: true,
+    },
   });
   if (!expense) throw new Error("Expense not found.");
   if (expense.paidAt) throw new Error(`${expense.expenseNumber} is already paid.`);
@@ -86,6 +95,17 @@ export async function recordExpensePayment(
     data: { paidAmount, ...(isPaid ? { paidAt: params.paidAt } : {}) },
   });
 
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  await postExpensePayment(tx, {
+    orgId,
+    userId,
+    amount: ledgerAmount(params.amount, expense.currency, expense.exchangeRateToBase, org?.baseCurrency ?? "UGX"),
+    method,
+    date: params.paidAt,
+    reference: ledgerReference(payment.id),
+    description: `Expense ${expense.expenseNumber} — ${expense.description}`,
+  });
+
   await writeSystemAuditEvent({
     orgId,
     actorUserId: userId,
@@ -95,42 +115,55 @@ export async function recordExpensePayment(
     summary: `${expense.expenseNumber} — ${params.amount.toLocaleString()} paid${isPaid ? " — settled in full" : " — part payment"}`,
   }).catch(() => {});
 
-  return {
-    paymentId: payment.id,
-    paidAmount,
-    isPaid,
-    ledgerPostData: {
-      orgId,
-      userId,
-      amount: params.amount,
-      method: params.method ?? null,
-      date: params.paidAt,
-      reference: `expensepay:${payment.id}`,
-      description: `Expense ${expense.expenseNumber} — ${expense.description}`,
-    },
-  };
+  return { paymentId: payment.id, paidAmount, isPaid };
 }
 
 /**
- * Post expense payment to the cash-basis ledger.
- * Idempotent on reference — safe to call multiple times / retry.
- * Runs in its own transaction so it doesn't block the payment recording.
+ * Post the ledger entry for every expense payment that has none. Payments
+ * recorded from Payables before #22 were never posted, and the ones recorded
+ * on the expenses page were posted after the fact with errors ignored. Each
+ * entry is dated on its payment date. Safe to run again: a payment that
+ * already has its entry is skipped.
  */
-export async function postExpensePaymentToLedger(
-  params: {
-    orgId: string;
-    userId: string;
-    amount: number;
-    method: string | null;
-    date: Date;
-    reference: string;
-    description: string;
-  },
-): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await postExpensePayment(tx, params);
-  }).catch((error) => {
-    console.error("[expense-payments] Ledger post failed:", error);
-    // Idempotent — can be retried. Logged for observability.
-  });
+export async function postMissingExpensePaymentEntries(
+  db: Db,
+  options: { dryRun?: boolean; limit?: number } = {},
+): Promise<{ missing: number; posted: number }> {
+  const rows = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT p.id FROM "ExpensePayment" p
+    WHERE NOT EXISTS (
+      SELECT 1 FROM "JournalEntry" j WHERE j."orgId" = p."orgId" AND j.reference = 'expensepay:' || p.id
+    )
+    ORDER BY p."paidAt" ASC
+    LIMIT ${options.limit ?? 500}`;
+  if (options.dryRun || rows.length === 0) return { missing: rows.length, posted: 0 };
+
+  let posted = 0;
+  for (const { id } of rows) {
+    const payment = await db.expensePayment.findUnique({
+      where: { id },
+      select: {
+        id: true, orgId: true, amount: true, method: true, paidAt: true, createdById: true,
+        expense: { select: { expenseNumber: true, description: true, currency: true, exchangeRateToBase: true, createdById: true } },
+      },
+    });
+    if (!payment?.orgId) continue;
+    const orgId = payment.orgId;
+    const userId = payment.createdById ?? payment.expense.createdById;
+    if (!userId) continue;
+    const org = await db.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+    await db.$transaction((tx) =>
+      postExpensePayment(tx, {
+        orgId,
+        userId,
+        amount: ledgerAmount(payment.amount, payment.expense.currency, payment.expense.exchangeRateToBase, org?.baseCurrency ?? "UGX"),
+        method: payment.method,
+        date: payment.paidAt,
+        reference: ledgerReference(payment.id),
+        description: `Expense ${payment.expense.expenseNumber} — ${payment.expense.description}`,
+      }),
+    );
+    posted += 1;
+  }
+  return { missing: rows.length, posted };
 }

@@ -1,3 +1,4 @@
+import { postMissingExpensePaymentEntries } from "@/lib/commercial/expense-payments";
 import { healDocumentNumbers, type DocumentNumberHealResult } from "@/lib/document-number-heal";
 import type { Db } from "@/lib/prisma";
 
@@ -361,6 +362,9 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     where: { OR: [{ brand: "Unknown" }, { model: "Unknown" }, { deviceType: "OTHER" }] },
   });
 
+  // Expense payments that never reached the ledger (issue #22).
+  const expensePaymentEntries = await postMissingExpensePaymentEntries(prisma, { dryRun });
+
   return {
     ok: true,
     dryRun,
@@ -374,6 +378,7 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
     noChargeJobsInvoiced: noChargeJobsInvoiced.slice(0, 50),
     paidJobsRecorded: paidJobsRecorded.slice(0, 50),
     documentNumbers,
+    expensePaymentEntries,
     complaintsLinked,
     complaintsAmbiguous,
     changes: changes.slice(0, 50),
