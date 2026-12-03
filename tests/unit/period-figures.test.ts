@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { statementPeriod } from "../../lib/date-ranges";
-import { loadPeriodFigures, loadTechnicianCost, profitFigures } from "../../lib/finance/period-figures";
+import { loadCostOfGoodsEvents, loadCostOfGoodsSold, loadPeriodFigures, loadTechnicianCost, profitFigures } from "../../lib/finance/period-figures";
 import { prisma } from "../../lib/prisma";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -82,6 +82,63 @@ describe("loadPeriodFigures()", () => {
     expect(f.refunds).toBe(0);
     expect(f.grossProfit).toBe(150_000);
     expect(f.netProfit).toBe(120_000);
+  });
+});
+
+describe("cost of goods, one rule", () => {
+  it("the dashboard buckets the shared events instead of computing its own", () => {
+    const src = read("app/(app)/dashboard/sections/data.ts");
+    expect(src).toContain("loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true })");
+    expect(src).not.toContain("costAtSale");
+  });
+
+  it("the P&L trend buckets ledger entries by the organisation's months", () => {
+    const src = read("app/(app)/finance/reports/pl/page.tsx");
+    expect(src).toContain("monthRange(y, m, org.timezone)");
+    expect(src).not.toContain("d.getMonth()");
+  });
+});
+
+describe("loadCostOfGoodsEvents()", () => {
+  const orgId = `org_cg_${Date.now().toString(36)}`;
+  const paidAt = new Date("2031-05-10T10:00:00Z");
+  const range = { start: new Date("2031-05-01T00:00:00Z"), end: new Date("2031-05-31T23:59:59Z") };
+
+  beforeAll(async () => {
+    await prisma.organization.create({ data: { id: orgId, name: "COGS", slug: orgId } });
+    const user = await prisma.user.create({ data: { id: `${orgId}_u`, orgId, email: `${orgId}@example.test`, name: "CG", role: "ADMIN" } });
+    const part = await prisma.part.create({ data: { orgId, name: "Cable", sku: `${orgId}-SKU`, unitCost: 1_000, qtyOnHand: 10 } as never });
+    const invoice = (n: number, invoiceType: string) =>
+      prisma.invoice.create({
+        data: {
+          orgId, invoiceNumber: `${orgId}-INV${n}`, invoiceType, status: "PAID", paidAt, totalAmount: 4_000, paidAmount: 4_000,
+          lines: { create: [{ orgId, description: "Cable", quantity: 2, unitPrice: 2_000, lineTotal: 4_000, sourceType: "Part", sourceId: part.id, costAtSale: 900 }] },
+        } as never,
+        select: { id: true },
+      });
+    await invoice(1, "MERCHANDISE");
+    const repair = await invoice(2, "REPAIR");
+    // One unit came back on the repair invoice.
+    await prisma.creditNote.create({
+      data: {
+        orgId, invoiceId: repair.id, creditNoteNumber: `${orgId}-CN1`, totalAmount: 2_000, issuedAt: paidAt, createdById: user.id,
+        items: { create: [{ partId: part.id, description: "Cable", quantity: 1, unitPrice: 2_000, lineTotal: 2_000 }] },
+      } as never,
+    });
+  });
+  afterAll(async () => {
+    await prisma.organization.delete({ where: { id: orgId } }).catch(() => {});
+  });
+
+  it("uses the cost when sold, and takes returns off at the product's cost", async () => {
+    const events = await loadCostOfGoodsEvents(orgId, range);
+    expect(events.map((e) => e.cost).sort((a, b) => a - b)).toEqual([-1_000, 1_800, 1_800]);
+    expect(await loadCostOfGoodsSold(orgId, range)).toBe(2_600);
+  });
+
+  it("salesOnly leaves out repair invoices and the credit notes on them", async () => {
+    const events = await loadCostOfGoodsEvents(orgId, range, { salesOnly: true });
+    expect(events.map((e) => e.cost)).toEqual([1_800]);
   });
 });
 

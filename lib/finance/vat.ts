@@ -10,6 +10,10 @@ import { prisma } from "@/lib/prisma";
  * period each was issued. A credit note carries no tax of its own, so its VAT
  * is the same share of its value as the tax is of its parent document.
  * Purchases are by bill issue date.
+ *
+ * An invoice counts once it is settled in full, and its credit notes count
+ * only then too, so a part-paid invoice and the credit notes on it are both
+ * left out until it is settled: the two sides never disagree.
  */
 
 type Money = { currency: string | null; exchangeRateToBase: number | null };

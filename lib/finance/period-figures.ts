@@ -108,73 +108,81 @@ export async function loadTechnicianCost(orgId: string, range: DateRange): Promi
 }
 
 /**
- * Cost of goods sold for product sales PAID in [start, end] — POS sale items
- * plus product invoice lines. Matches the report's cash basis (revenue is
- * counted when paid). Cost per base unit is the line's `costAtSale` snapshot,
- * falling back to the product's live `unitCost` for lines created before the
- * snapshot existed. Sale-unit quantities are converted to base units with the
- * line's `saleUomFactor` (falling back to the product's).
+ * Cost of goods sold for product sales PAID in the range: POS sale items plus
+ * product invoice lines, less what came back on credit notes. Matches the
+ * cash basis of the profit figure (revenue is counted when paid).
  *
  * Computed from documents; it never posts to the ledger, which recognises
  * stock cost when a supplier is paid.
  */
 export async function loadCostOfGoodsSold(orgId: string, range: DateRange): Promise<number> {
-  const paidWindow = dateWhere(range);
-  const [saleItems, invoiceLines] = await Promise.all([
-    prisma.saleItem
-      .findMany({
-        // Returned sales still count. syncSalePaymentState flips a sale to
-        // RETURNED / PARTIALLY_RETURNED once a credit note lands, which used to
-        // drop it out of this PAID-only filter — so its cost vanished while the
-        // revenue (summed from Payment rows) stayed, and the month's margin ran
-        // to 100%. The goods that actually came back are netted off below.
-        where: {
-          partId: { not: null },
-          sale: { orgId, status: { in: ["PAID", "PARTIALLY_RETURNED", "RETURNED"] }, paidAt: paidWindow },
-        },
-        select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } } },
-      }),
-    prisma.invoiceLine
-      .findMany({
-        where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: "PAID", paidAt: paidWindow } },
-        select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true },
-      }),
+  const events = await loadCostOfGoodsEvents(orgId, range);
+  return Math.max(0, events.reduce((sum, event) => sum + event.cost, 0));
+}
+
+/** One sale, invoice or return, with the cost it adds to (or takes off) cost of goods sold. */
+export type CostOfGoodsEvent = { at: Date; cost: number };
+
+/**
+ * The events behind cost of goods sold, dated, so a caller can bucket them by
+ * month. Cost per base unit is the line's `costAtSale` snapshot, falling back
+ * to the product's live `unitCost` for lines created before the snapshot
+ * existed; sale-unit quantities are converted to base units with the line's
+ * `saleUomFactor` (falling back to the product's). Returns are negative.
+ *
+ * `salesOnly` leaves out repair invoices and the credit notes on them: the
+ * sales channel of the dashboard.
+ */
+export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, options: { salesOnly?: boolean } = {}): Promise<CostOfGoodsEvent[]> {
+  const window = dateWhere(range);
+  const notRepair = options.salesOnly ? { invoiceType: { not: "REPAIR" as const } } : {};
+  const [saleItems, invoiceLines, returnedItems] = await Promise.all([
+    // Returned sales still count: a credit note flips the sale to RETURNED or
+    // PARTIALLY_RETURNED, and dropping it would lose its cost while its
+    // revenue (summed from payments) stayed. What came back is taken off below.
+    prisma.saleItem.findMany({
+      where: { partId: { not: null }, sale: { orgId, status: { in: ["PAID", "PARTIALLY_RETURNED", "RETURNED"] }, paidAt: window } },
+      select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } }, sale: { select: { paidAt: true } } },
+    }),
+    prisma.invoiceLine.findMany({
+      where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: "PAID", paidAt: window, ...notRepair } },
+      select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true, invoice: { select: { paidAt: true } } },
+    }),
+    // Returned goods went back into stock, so their cost is no longer a cost
+    // of goods sold.
+    prisma.creditNoteItem.findMany({
+      where: {
+        partId: { not: null },
+        creditNote: { orgId, issuedAt: window, ...(options.salesOnly ? { OR: [{ saleId: { not: null } }, { invoice: notRepair }] } : {}) },
+      },
+      select: { quantity: true, saleUomFactor: true, part: { select: { unitCost: true, saleUomFactor: true } }, creditNote: { select: { issuedAt: true } } },
+    }),
   ]);
 
-  let cogs = 0;
-  for (const it of saleItems) {
-    const factor = it.saleUomFactor ?? it.part?.saleUomFactor ?? 1;
-    const cost = it.costAtSale ?? it.part?.unitCost ?? 0;
-    cogs += it.quantity * factor * cost;
-  }
-
-  // Invoice lines link to a Part by sourceId (no relation), so fetch live cost
-  // only for the older lines that lack a costAtSale snapshot.
+  // Invoice lines link to a product by sourceId (no relation), so the live
+  // cost is fetched only for the older lines with no snapshot.
   const missingCostPartIds = [...new Set(invoiceLines.filter((l) => l.costAtSale == null && l.sourceId).map((l) => l.sourceId as string))];
   const liveCostById = new Map<string, { unitCost: number | null; saleUomFactor: number | null }>();
   if (missingCostPartIds.length) {
-    const parts = await prisma.part
-      .findMany({ where: { id: { in: missingCostPartIds }, orgId }, select: { id: true, unitCost: true, saleUomFactor: true } });
+    const parts = await prisma.part.findMany({ where: { id: { in: missingCostPartIds }, orgId }, select: { id: true, unitCost: true, saleUomFactor: true } });
     for (const p of parts) liveCostById.set(p.id, { unitCost: p.unitCost, saleUomFactor: p.saleUomFactor });
   }
+
+  const events: CostOfGoodsEvent[] = [];
+  for (const it of saleItems) {
+    if (!it.sale?.paidAt) continue;
+    const factor = it.saleUomFactor ?? it.part?.saleUomFactor ?? 1;
+    events.push({ at: it.sale.paidAt, cost: it.quantity * factor * (it.costAtSale ?? it.part?.unitCost ?? 0) });
+  }
   for (const l of invoiceLines) {
+    if (!l.invoice?.paidAt) continue;
     const live = l.sourceId ? liveCostById.get(l.sourceId) : undefined;
     const factor = l.saleUomFactor ?? live?.saleUomFactor ?? 1;
-    const cost = l.costAtSale ?? live?.unitCost ?? 0;
-    cogs += l.quantity * factor * cost;
+    events.push({ at: l.invoice.paidAt, cost: l.quantity * factor * (l.costAtSale ?? live?.unitCost ?? 0) });
   }
-
-  // Returned goods went back into stock, so their cost is no longer a cost of
-  // goods SOLD. Net them off rather than leaving the full sale's cost standing.
-  const returnedItems = await prisma.creditNoteItem
-    .findMany({
-      where: { partId: { not: null }, creditNote: { orgId, issuedAt: paidWindow } },
-      select: { quantity: true, saleUomFactor: true, part: { select: { unitCost: true, saleUomFactor: true } } },
-    });
   for (const r of returnedItems) {
     const factor = r.saleUomFactor ?? r.part?.saleUomFactor ?? 1;
-    cogs -= r.quantity * factor * (r.part?.unitCost ?? 0);
+    events.push({ at: r.creditNote.issuedAt, cost: -(r.quantity * factor * (r.part?.unitCost ?? 0)) });
   }
-
-  return Math.max(0, cogs);
+  return events;
 }

@@ -51,8 +51,8 @@ also has no entries for payments received before it was introduced.
 - Technician cost only when paid out: months before payouts were recorded
   would lose their cost.
 
-## Not covered
-- The dashboard's own cost-of-goods calculation
-  (`app/(app)/dashboard/sections/data.ts`).
-- The six-month trend on the Profit & Loss screen, which still buckets
-  ledger entries by the server's month.
+## Also follows the rule
+- The dashboard's sales trend takes its cost of goods from the same events
+  (`loadCostOfGoodsEvents`, sales channel only), bucketed by month.
+- The six-month trend on the Profit & Loss screen buckets ledger entries by
+  the organisation's months.

@@ -11,7 +11,7 @@ import { can } from "@/lib/permissions";
 import { PLTrendChart } from "@/components/reports/FinanceCharts";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
-import { statementPeriod } from "@/lib/date-ranges";
+import { monthRange, statementPeriod } from "@/lib/date-ranges";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
 
 export const dynamic = "force-dynamic";
@@ -54,8 +54,16 @@ export default async function PLPage({
   const { start: priorFrom, end: priorTo } = period.prior;
 
   // 6-month trend window (ending at selected month)
-  const trendWindowStart = new Date(year, month - 7, 1);
-  const trendWindowEnd = new Date(year, month, 0, 23, 59, 59);
+  // The six months ending at the selected one, in the organisation's calendar.
+  const trendMonths = Array.from({ length: 6 }, (_, i) => {
+    // Date.UTC carries a month that runs past the start of the year.
+    const d = new Date(Date.UTC(year, month - 1 - (5 - i), 1));
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth() + 1;
+    return { key: `${MONTHS_SHORT[m - 1]}${y !== year ? " '" + String(y).slice(2) : ""}`, ...monthRange(y, m, org.timezone) };
+  });
+  const trendWindowStart = trendMonths[0].start;
+  const trendWindowEnd = trendMonths[trendMonths.length - 1].end;
 
   // Per-account GROUP BY sums for the two statement periods (slim rows, not
   // full line history) plus one slim 6-month window scan for the trend.
@@ -137,22 +145,12 @@ export default async function PLPage({
   const netMargin = totalRevenue > 0 ? (netIncome / totalRevenue) * 100 : 0;
   const priorNetMargin = priorRevenue > 0 ? (priorNetIncome / priorRevenue) * 100 : 0;
 
-  // Build 6-month trend data
-  const trendMonths = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(year, month - 1 - (5 - i), 1);
-    return {
-      key: `${MONTHS_SHORT[d.getMonth()]}${d.getFullYear() !== year ? " '" + String(d.getFullYear()).slice(2) : ""}`,
-      yr: d.getFullYear(),
-      mo: d.getMonth(),
-    };
-  });
-
   const trendMap = new Map(trendMonths.map((m) => [m.key, { key: m.key, revenue: 0, expenses: 0, net: 0 }]));
 
   for (const l of trendLines) {
     if (!l.journalEntry) continue;
     const d = l.journalEntry.date;
-    const entry = trendMonths.find((m) => m.yr === d.getFullYear() && m.mo === d.getMonth());
+    const entry = trendMonths.find((m) => d >= m.start && d <= m.end);
     if (!entry) continue;
     const bucket = trendMap.get(entry.key);
     if (!bucket) continue;
