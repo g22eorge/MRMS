@@ -70,6 +70,11 @@ export async function issueCreditNote(
     returns: { lineId: string; quantity: number | null }[];
     /** The items are back on the shelf already: restock them now. */
     receivedBack?: boolean;
+    /**
+     * A write-off: the credit cancels a debt that was never paid, so the
+     * "nothing paid, nothing to credit back" refusal does not apply.
+     */
+    writeOff?: boolean;
   },
 ): Promise<IssueCreditNoteResult> {
   const { orgId, userId, baseCurrency, source } = input;
@@ -87,7 +92,7 @@ export async function issueCreditNote(
   if (wanted.size === 0) return { status: "NOTHING_TO_CREDIT" };
   const parent = await loadCreditNoteSource(tx, { orgId, kind: source.kind, id: source.id, lineIds: [...wanted.keys()] });
   if (!parent || parent.lines.length === 0) return { status: "NOT_FOUND" };
-  if (!parent.settled) return { status: "NOT_SETTLED", parentReference: parent.reference };
+  if (!parent.settled && !input.writeOff) return { status: "NOT_SETTLED", parentReference: parent.reference };
   const currency = normalizeCurrency(parent.currency, baseCurrency);
 
   const items: { partId: string | null; description: string; quantity: number; unitPrice: number; saleUomFactor: number | null }[] = [];

@@ -90,6 +90,14 @@ instead: one writer per fact, guarded by
 `tests/unit/job-billing-fact-writers.test.ts`. Revisit switching reads (and
 option 2) once the 18 jobs are resolved.
 
+### The jobs awaiting an invoice (2026-12-03)
+
+The owner marks each of the remaining jobs (a number and a bill, no Invoice,
+not paid) on Settings > Data Heal: paid (invoice issued, payment recorded on
+the date given), owed (invoice issued unpaid) or write off (invoice issued
+and cancelled by a credit note). `lib/commercial/legacy-job-invoices.ts`.
+The job columns stay: each has one writer, and the owner chose to keep them.
+
 ## Consequences
 - Tracked in the GitHub issues for job billing facts and for moving invoice
   issuing out of the PDF renderer.

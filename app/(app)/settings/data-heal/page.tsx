@@ -13,6 +13,10 @@ import { checkCanRunOpsTools } from "@/lib/platform-admin";
 import { DataTable } from "@/components/ui/DataTable";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { JobInvoiceResolutionFailed, listJobsAwaitingInvoice, resolveJobAwaitingInvoice, type JobInvoiceDecision } from "@/lib/commercial/legacy-job-invoices";
+import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
+import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { flash, flashError } from "@/lib/flash";
 export default async function DataHealPage({
   searchParams,
 }: {
@@ -26,6 +30,52 @@ export default async function DataHealPage({
   }
 
   const feedback = await searchParams;
+
+  // Jobs whose invoice was sent before sending issued one (issue #11): each
+  // is marked by a person, in the signed-in user's own organisation.
+  const orgId = user.orgId;
+  const org = orgId ? await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }) : null;
+  const baseCurrency = normalizeCurrency(org?.baseCurrency, "UGX");
+  const awaitingInvoice = orgId ? await listJobsAwaitingInvoice(prisma, orgId) : [];
+
+  async function resolveAwaitingInvoice(formData: FormData) {
+    "use server";
+    const { user: actor } = await getCurrentUserRole();
+    if (!(await checkCanRunOpsTools(actor)) || !actor.orgId) return;
+    const actorOrgId = actor.orgId;
+    const jobId = String(formData.get("jobId") ?? "").trim();
+    const decisionRaw = String(formData.get("decision") ?? "").trim();
+    if (!jobId || !["PAID", "OWED", "WRITE_OFF"].includes(decisionRaw)) {
+      redirect(flashError("/settings/data-heal", "Choose paid, owed or write off."));
+    }
+    const decision = decisionRaw as JobInvoiceDecision;
+    const paidOnRaw = String(formData.get("paidOn") ?? "").trim();
+    const paidOn = paidOnRaw ? new Date(`${paidOnRaw}T12:00:00.000Z`) : null;
+    if (paidOn && (Number.isNaN(paidOn.getTime()) || paidOn.getTime() > Date.now())) {
+      redirect(flashError("/settings/data-heal", "Enter a payment date that is not in the future."));
+    }
+    const actorOrg = await prisma.organization.findUnique({ where: { id: actorOrgId }, select: { baseCurrency: true } });
+    const result = await prisma
+      .$transaction((tx) =>
+        resolveJobAwaitingInvoice(tx, {
+          orgId: actorOrgId,
+          userId: actor.id,
+          baseCurrency: normalizeCurrency(actorOrg?.baseCurrency, "UGX"),
+          jobId,
+          decision,
+          paidOn,
+          method: parsePaymentMethod(String(formData.get("method") ?? "CASH"), "CASH"),
+        }),
+      )
+      .catch((error: unknown) => {
+        if (error instanceof JobInvoiceResolutionFailed) return { status: "FAILED" as const, message: error.message };
+        throw error;
+      });
+    if (result.status === "FAILED") redirect(flashError("/settings/data-heal", result.message));
+    if (result.status === "NOT_FOUND") redirect(flashError("/settings/data-heal", "That job is no longer awaiting an invoice."));
+    const done = result.decision === "PAID" ? "issued and recorded as paid" : result.decision === "OWED" ? "issued as owed" : "issued and written off";
+    redirect(flash("/settings/data-heal", `${result.invoiceNumber} ${done}`));
+  }
 
   const [unresolved, lastHealedAt, preview] = await Promise.all([
     prisma.job.count({
@@ -95,6 +145,58 @@ export default async function DataHealPage({
           </form>
         </div>
       </section>
+
+      {awaitingInvoice.length > 0 ? (
+        <section className="dc-card overflow-hidden">
+          <div className="border-b border-[var(--line)] px-4 py-3">
+            <p className="text-sm font-semibold text-[var(--ink)]">Jobs awaiting an invoice ({awaitingInvoice.length})</p>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              Each has an invoice number and a bill but no invoice record, so it is in no receivables list or client statement. Mark each one:
+              <strong> Paid</strong> issues the invoice and records the payment in full on the date given (the completion date if left empty);
+              <strong> Owed</strong> issues it unpaid, and payment reminders will then go to the client;
+              <strong> Write off</strong> issues it and cancels it with a credit note.
+            </p>
+          </div>
+          <ul className="divide-y divide-[var(--line)]">
+            {awaitingInvoice.map((job) => (
+              <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <Link href={`/jobs/${job.id}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
+                  <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">
+                    {job.clientName ?? "No client"} · {job.invoiceNumber} · {job.completedAt ? `completed ${job.completedAt.toLocaleDateString("en-GB")}` : job.status.toLowerCase()}
+                  </p>
+                  <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(job.clientBill, baseCurrency)}</p>
+                </div>
+                <form action={resolveAwaitingInvoice} className="flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <label className="text-xs text-[var(--ink-muted)]">
+                    Decision
+                    <select name="decision" required defaultValue="" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]">
+                      <option value="" disabled>Choose…</option>
+                      <option value="PAID">Paid</option>
+                      <option value="OWED">Owed</option>
+                      <option value="WRITE_OFF">Write off</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-[var(--ink-muted)]">
+                    Paid on
+                    <input type="date" name="paidOn" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]" />
+                  </label>
+                  <label className="text-xs text-[var(--ink-muted)]">
+                    Method
+                    <select name="method" defaultValue="CASH" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]">
+                      {PAYMENT_METHODS.map((method) => (
+                        <option key={method} value={method}>{formatPaymentMethodLabel(method)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-sm font-semibold text-white">Save</SubmitButton>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="dc-card overflow-hidden">
         <div className="border-b border-[var(--line)] px-4 py-3">
