@@ -237,8 +237,8 @@ export default async function JobsPage({
             // Whole days in East Africa Time. These were midnight UTC, which
             // started the range at 03:00 and, as the upper bound, left out
             // the whole of the last day picked.
-            ...(eatDayStart(filters.from) ? { gte: eatDayStart(filters.from) as Date } : {}),
-            ...(eatDayEnd(filters.to) ? { lte: eatDayEnd(filters.to) as Date } : {}),
+            ...(eatDayStart(filters.from, org.timezone) ? { gte: eatDayStart(filters.from, org.timezone) as Date } : {}),
+            ...(eatDayEnd(filters.to, org.timezone) ? { lte: eatDayEnd(filters.to, org.timezone) as Date } : {}),
           },
         }
       : {}),
