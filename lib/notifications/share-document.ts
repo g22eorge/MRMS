@@ -165,7 +165,7 @@ async function renderQuotationPDF(
     const result = await renderQuotationPdf(orgId, quotation.id);
     return result.ok ? result.buffer : null;
   }
-  const result = await generateQuotationBuffer(quotation.job.id, staff.name, staff.role, false, staff.userId, orgId);
+  const result = await generateQuotationBuffer(quotation.job.id, staff.name, staff.role, orgId);
   return result.ok ? result.buffer : null;
 }
 

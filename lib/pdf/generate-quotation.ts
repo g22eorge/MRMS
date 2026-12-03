@@ -10,7 +10,6 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { canGenerateQuotationForStatus, deriveDocNumberFromJob } from "@/lib/documents";
 import { compactText, compactListText, prettyEnum, resolvePdfLogo } from "@/lib/pdf/pdf-utils";
 import { QuotationTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
-import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
 
 import { quotationTerms } from "@/lib/quote-terms";
@@ -23,8 +22,6 @@ export async function generateQuotationBuffer(
   jobId: string,
   staffName: string,
   staffRole: string,
-  stampQuotedAt = false,
-  staffUserId?: string,
   expectedOrgId?: string,
 ): Promise<GenerateQuotationResult> {
   const job = await prisma.job.findUnique({
@@ -66,52 +63,11 @@ export async function generateQuotationBuffer(
   const dueDate = new Date(issuedAtDate);
   dueDate.setDate(dueDate.getDate() + branding.quoteValidityDays);
   const logoUrl = await resolvePdfLogo();
-  // A quotation number, once printed, must never change — the customer is
-  // holding that PDF. So it is allocated once, stored on the job, and reused by
-  // every later render. Deriving it from the job number, which is what this did,
-  // meant it inherited whatever shape job numbering happened to have that month.
-  const storedQuotationNumber = job.quotationNumber?.trim() || null;
-  // Read-only and portal renders never write, so they have nothing to allocate
-  // from; the derived number stands in until a real send stores a real one.
-  let quotationNumber = storedQuotationNumber ?? deriveDocNumberFromJob(job.jobNumber, "QT");
-
-  if (!storedQuotationNumber && stampQuotedAt && orgId) {
-    try {
-      quotationNumber = await prisma.$transaction(async (tx) => {
-        // Re-read inside the transaction: two sends racing on the same job must
-        // not each allocate, or the customer gets two numbers for one quote.
-        const fresh = await tx.job.findUnique({
-          where: { id: job.id },
-          select: { quotationNumber: true },
-        });
-        const already = fresh?.quotationNumber?.trim();
-        if (already) return already;
-
-        const allocated = await nextDocumentNumber(tx, "EST", "quotation", orgId);
-        await tx.job.update({
-          where: { id: job.id },
-          data: { quotationNumber: allocated },
-        });
-        return allocated;
-      });
-    } catch {
-      // Allocation failed; the derived number still prints a usable document.
-    }
-  }
-
-  if (stampQuotedAt && !job.quotedAt) {
-    await prisma.job.update({ where: { id: job.id }, data: { quotedAt: issuedAtDate } });
-    if (staffUserId) {
-      await prisma.auditLog.create({
-        data: {
-          jobId: job.id, userId: staffUserId,
-          action: "QUOTATION_GENERATED",
-          detail: JSON.stringify({ quotationNumber }),
-          orgId: job.orgId,
-        },
-      });
-    }
-  }
+  // Read only (issue #30). The number and the quoted date are stored by
+  // issueJobQuotation when the quotation is sent or downloaded by staff; a
+  // quotation not issued yet (a portal view, a preview) prints the number
+  // derived from the job number until then.
+  const quotationNumber = job.quotationNumber?.trim() || deriveDocNumberFromJob(job.jobNumber, "QT");
 
   // The name an admin may have set on this job's latest quotation.
   const printedOverride = (await prisma.quotation

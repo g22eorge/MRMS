@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { can } from "@/lib/permissions";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
+import { issueJobQuotation } from "@/lib/commercial/job-quotation";
 import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -56,14 +57,13 @@ export async function GET(
     }
   }
 
-  const result = await generateQuotationBuffer(
-    id,
-    user.name,
-    user.role,
-    !isReadOnly,
-    session.user.id,
-    orgId,
-  );
+  // A staff download issues the quotation (number, quoted date); a read-only
+  // workspace only renders what is already there.
+  if (!isReadOnly) {
+    const issued = await issueJobQuotation({ orgId, jobId: id, actorUserId: session.user.id });
+    if (!issued.ok) return pdfGenerationErrorResponse(issued.error, jobPdfErrorStatus(issued.error));
+  }
+  const result = await generateQuotationBuffer(id, user.name, user.role, orgId);
 
   if (!result.ok) {
     return pdfGenerationErrorResponse(result.error, jobPdfErrorStatus(result.error));

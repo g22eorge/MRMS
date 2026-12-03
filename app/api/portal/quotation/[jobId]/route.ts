@@ -21,7 +21,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ jobId: stri
   });
   if (!job) return new Response("Not found", { status: 404 });
 
-  const result = await generateQuotationBuffer(jobId, session.org.name, "Portal", false, undefined, session.org.id);
+  const result = await generateQuotationBuffer(jobId, session.org.name, "Portal", session.org.id);
   if (!result.ok) return pdfGenerationErrorResponse(result.error, 404);
   return pdfAttachmentResponse(result.buffer, result.filename, inline);
 }

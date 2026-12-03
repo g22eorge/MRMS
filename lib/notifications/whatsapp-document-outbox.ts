@@ -4,6 +4,7 @@ import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
+import { issueJobQuotation } from "@/lib/commercial/job-quotation";
 import { messageProviders } from "@/lib/notifications/providers";
 import { prisma } from "@/lib/prisma";
 
@@ -61,14 +62,11 @@ async function generateDocumentBuffer(
 
   switch (vars.documentKind) {
     case "quotation": {
-      const result = await generateQuotationBuffer(
-        jobId,
-        vars.staffName,
-        vars.staffRole,
-        Boolean(vars.stampQuotedAt),
-        vars.staffUserId,
-        expectedOrgId,
-      );
+      if (vars.stampQuotedAt && expectedOrgId) {
+        const issued = await issueJobQuotation({ orgId: expectedOrgId, jobId, actorUserId: vars.staffUserId });
+        if (!issued.ok) return issued;
+      }
+      const result = await generateQuotationBuffer(jobId, vars.staffName, vars.staffRole, expectedOrgId);
       if (!result.ok) return result;
       return { ok: true, buffer: result.buffer, filename: result.filename };
     }

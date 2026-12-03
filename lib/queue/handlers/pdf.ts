@@ -59,7 +59,7 @@ async function renderPdf(
 
     case Jobs.PDF_QUOTATION: {
       const { generateQuotationBuffer } = await import("@/lib/pdf/generate-quotation");
-      const result = await generateQuotationBuffer(recordId, staff.name, staff.role, false, requestedBy, orgId);
+      const result = await generateQuotationBuffer(recordId, staff.name, staff.role, orgId);
       if (!result.ok) throw new Error(result.error);
       return { buffer: result.buffer, filename: result.filename };
     }

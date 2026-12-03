@@ -29,6 +29,7 @@ import {
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
+import { issueJobQuotation } from "@/lib/commercial/job-quotation";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { issueJobInvoice, issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
@@ -1283,7 +1284,9 @@ export async function sendQuotationViaWhatsAppAction(
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
   }
-  const result = await generateQuotationBuffer(jobId, user.name, user.role, true, user.id, orgId);
+  const issued = await issueJobQuotation({ orgId, jobId, actorUserId: user.id });
+  if (!issued.ok) return { success: false, error: issued.error };
+  const result = await generateQuotationBuffer(jobId, user.name, user.role, orgId);
   if (!result.ok) return { success: false, error: result.error };
   return sendPdfViaWhatsApp({
     jobId, userId: user.id, orgId,
@@ -1472,7 +1475,9 @@ export async function sendQuotationViaEmailAction(
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
   }
-  const result = await generateQuotationBuffer(jobId, user.name, user.role, true, user.id, orgId);
+  const issued = await issueJobQuotation({ orgId, jobId, actorUserId: user.id });
+  if (!issued.ok) return { success: false, error: issued.error };
+  const result = await generateQuotationBuffer(jobId, user.name, user.role, orgId);
   if (!result.ok) return { success: false, error: result.error };
   const clientEmail = await jobClientEmail(jobId, orgId);
   if (!clientEmail) return { success: false, error: "This client has no email address on file." };
