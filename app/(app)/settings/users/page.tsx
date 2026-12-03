@@ -580,8 +580,10 @@ export default async function UsersPage({
     const targetId = String(formData.get("userId") ?? "").trim();
     const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, email: true } });
     if (!target) return;
-    // The platform console account is recovered by the platform, not a tenant.
-    if (target.id !== actor.id && isPlatformAdminEmail(target.email)) {
+    // The platform console account is recovered by the platform, not a tenant,
+    // and that includes its owner resetting it from here without the current
+    // password (owner decision, 2026-12-03).
+    if (isPlatformAdminEmail(target.email)) {
       redirect(flash(`/settings/users?${new URLSearchParams({ userId: target.id, tab: "security" }).toString()}`, "That account cannot be reset here.", "failed"));
     }
 
@@ -619,8 +621,10 @@ export default async function UsersPage({
 
     const target = await prisma.user.findFirst({ where: { id: parsed.data.userId, orgId: actorOrgId }, select: { id: true, email: true } });
     if (!target) return { error: "User not found" };
-    // The platform console account is recovered by the platform, not a tenant.
-    if (target.id !== session.user.id && isPlatformAdminEmail(target.email)) {
+    // The platform console account is recovered by the platform, not a tenant,
+    // and that includes its owner resetting it from here without the current
+    // password (owner decision, 2026-12-03).
+    if (isPlatformAdminEmail(target.email)) {
       return { error: "That account cannot be reset here." };
     }
 

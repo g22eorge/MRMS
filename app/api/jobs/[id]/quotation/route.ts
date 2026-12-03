@@ -21,6 +21,11 @@ export async function GET(
   if (moduleDenied) return moduleDenied;
   const permissionUser = { role: user.role, permissions: user.permissions };
 
+  // A quotation carries client details and prices: never an external technician,
+  // whatever extra permissions the account holds.
+  if (user.role === "TECHNICIAN_EXTERNAL") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   if (
     !(
       ["ADMIN", "OPS", "TECHNICIAN_INTERNAL"].includes(user.role) ||
@@ -30,11 +35,9 @@ export async function GET(
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  // Internal technicians only for jobs assigned to them (as assessment-pdf).
-  if (user.role === "TECHNICIAN_INTERNAL") {
-    const owns = await prisma.job.findFirst({ where: { id, orgId, assignedToId: user.id }, select: { id: true } });
-    if (!owns) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  // An internal technician may download this for any job in the organisation,
+  // not only their own (owner decision, 2026-12-03). The assessment PDF keeps
+  // its own-jobs rule. External technicians never pass the role check above.
 
   const isReadOnly = orgCtx.access.isSuspended || user.accessMode === "READ_ONLY";
   if (isReadOnly) {

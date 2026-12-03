@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { can } from "@/lib/permissions";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
-import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { apiModuleDenied } from "@/lib/module-access";
 
@@ -24,11 +23,9 @@ export async function GET(
   if (!can.generateJobCards(permissionUser)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  // Internal technicians only for jobs assigned to them (as assessment-pdf).
-  if (user.role === "TECHNICIAN_INTERNAL") {
-    const owns = await prisma.job.findFirst({ where: { id, orgId, assignedToId: user.id }, select: { id: true } });
-    if (!owns) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  // An internal technician may download this for any job in the organisation,
+  // not only their own (owner decision, 2026-12-03). The assessment PDF keeps
+  // its own-jobs rule. External technicians never pass the role check above.
 
   const logAudit = !orgCtx.access.isSuspended && user.accessMode !== "READ_ONLY";
   const result = await generateJobCardBuffer(

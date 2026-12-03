@@ -100,10 +100,12 @@ describe("assessment actions", () => {
 
 describe("job PDFs for internal technicians", () => {
   for (const path of ["app/api/jobs/[id]/quotation/route.ts", "app/api/jobs/[id]/job-card/route.ts"]) {
-    it(`${path} limits them to assigned jobs`, () => {
+    // Owner decision, 2026-12-03: any job in the organisation, not only their own.
+    it(`${path} is not limited to assigned jobs, and stays scoped to the organisation`, () => {
       const src = read(path);
-      expect(src).toContain('if (user.role === "TECHNICIAN_INTERNAL")');
-      expect(src).toContain("assignedToId: user.id");
+      expect(src).not.toContain("assignedToId: user.id");
+      expect(src).toContain("requireOrgSession()");
+      expect(src).toMatch(/\n\s+orgId,\n/);
     });
   }
 });

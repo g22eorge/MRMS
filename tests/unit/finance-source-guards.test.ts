@@ -36,11 +36,21 @@ describe("invoice list KPI", () => {
 
 describe("campaign send", () => {
   const src = read("app/api/campaigns/[id]/send/route.ts");
-  it("checks the delivery result before marking a contact SENT", () => {
-    const check = src.indexOf('if (sent.status === "FAILED")');
-    const sent = src.indexOf(`data: { status: "SENT"`);
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(sent);
+  // The contact is claimed (marked SENT) before sending, so two Send requests
+  // cannot both message it. What must hold is that a send that failed, or
+  // threw, puts the contact back to PENDING.
+  it("claims a pending contact before sending", () => {
+    const claim = src.indexOf('where: { id: contact.id, orgId, status: "PENDING" }');
+    expect(claim).toBeGreaterThan(-1);
+    expect(claim).toBeLessThan(src.indexOf("await sendMessage("));
+  });
+  it("puts the contact back when delivery fails or throws", () => {
+    const failed = src.indexOf('if (sent.status === "FAILED") {');
+    expect(failed).toBeGreaterThan(-1);
+    expect(src.slice(failed, failed + 80)).toContain("await unclaim();");
+    const thrown = src.indexOf("} catch (err) {", failed);
+    expect(src.slice(thrown, thrown + 60)).toContain("await unclaim();");
+    expect(src).toContain('data: { status: "PENDING", sentAt: null }');
   });
 });
 

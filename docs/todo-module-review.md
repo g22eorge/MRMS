@@ -57,10 +57,10 @@ Fixed in the same pass: see "Fixed" at the end. Everything else is listed here b
 
 ## Decisions for the owner
 
-- [ ] **An admin can still reset their own account** from Settings even when they are a platform admin (care's admin is both). Other people's platform-admin accounts are now refused. Refuse self-reset too?
-- [ ] **Campaign messages that fail are closed as DEAD** rather than left for the retry job, so a later re-send cannot reach the customer twice. Prefer automatic retry instead?
-- [ ] **Front desk and finance no longer manage assessment reports.** Drafting, publishing and deleting reports now need diagnosis or approval rights (admin, manager, ops, tech manager, technicians on their own jobs). If front desk publishes reports to customers in practice, they need adding back.
-- [ ] **Internal technicians can only download quotation and job card PDFs for jobs assigned to them**, as for assessment reports. Exempt technicians with wider permissions?
+- [x] **An admin can still reset their own account** (**decided 2026-12-03: refused.** A platform admin changes their own password with the current one, or recovers through the platform) from Settings even when they are a platform admin (care's admin is both). Other people's platform-admin accounts are now refused. Refuse self-reset too?
+- [x] **Campaign messages that fail are closed as DEAD** (**decided 2026-12-03: keep as is**) rather than left for the retry job, so a later re-send cannot reach the customer twice. Prefer automatic retry instead?
+- [x] **Front desk and finance no longer manage assessment reports.** **Decided 2026-12-03: added back** (reports, not warranty). Drafting, publishing and deleting reports now need diagnosis or approval rights (admin, manager, ops, tech manager, technicians on their own jobs). If front desk publishes reports to customers in practice, they need adding back.
+- [x] **Internal technicians can only download quotation and job card PDFs for jobs assigned to them** (**decided 2026-12-03: any job in the organisation**), as for assessment reports. Exempt technicians with wider permissions?
 
 ## Fixed (2026-11-29, in the working tree)
 

@@ -29,12 +29,19 @@ describe("assessment and warranty access", () => {
     expect(canManageJobAssessment(user, job("u1"), "approve")).toBe(false);
   });
 
-  it("refuses roles with neither diagnosis nor approval rights", () => {
-    for (const role of ["FRONT_DESK", "FINANCE", "SALES"] as const) {
+  it("lets front desk and finance manage reports on any job, but not the warranty", () => {
+    for (const role of ["FRONT_DESK", "FINANCE"] as const) {
       const user = { id: "u1", role, permissions: [] };
-      expect(canManageJobAssessment(user, job("u1"), "assess")).toBe(false);
+      expect(canManageJobAssessment(user, job("someone-else"), "assess")).toBe(true);
+      expect(canManageJobAssessment(user, job(null), "assess")).toBe(true);
       expect(canManageJobAssessment(user, job("u1"), "approve")).toBe(false);
     }
+  });
+
+  it("refuses roles with neither diagnosis nor approval rights", () => {
+    const user = { id: "u1", role: "SALES" as const, permissions: [] };
+    expect(canManageJobAssessment(user, job("u1"), "assess")).toBe(false);
+    expect(canManageJobAssessment(user, job("u1"), "approve")).toBe(false);
   });
 });
 

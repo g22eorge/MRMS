@@ -176,8 +176,10 @@ export async function adminChangeUserPasswordAction(
   });
 
   if (!target) return { error: "User not found in this organization" };
-  // The platform console account is recovered by the platform, not a tenant.
-  if (target.id !== user.id && isPlatformAdminEmail(target.email)) {
+  // The platform console account is recovered by the platform, not a tenant,
+  // and that includes its owner resetting it from here without the current
+  // password (owner decision, 2026-12-03).
+  if (isPlatformAdminEmail(target.email)) {
     return { error: "That account cannot be reset here." };
   }
 
