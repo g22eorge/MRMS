@@ -54,7 +54,6 @@ const brandingSchema = z.object({
   companyTaxId: z.string().max(40).optional(),
   documentTitle: z.string().min(2).max(60),
   quotePrefix: z.string().min(2).max(12),
-  quoteFormat: z.string().min(8).max(80),
   quoteValidityDays: z.coerce.number().int().min(1).max(365),
   sequencePadLength: z.coerce.number().int().min(2).max(8),
   vatDefaultApplicable: z.enum(["true", "false"]),
@@ -103,19 +102,6 @@ function normalizeOptionalWebsite(value: FormDataEntryValue | null) {
   const text = String(value ?? "").trim();
   if (!text) return undefined;
   return text.replace(/^https?:\/\//, "");
-}
-
-function renderQuotePreview(prefix: string, format: string, padLength: number) {
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const year = now.getFullYear();
-  const sampleSeq = String(2).padStart(Math.max(1, padLength), "0");
-  return format
-    .replaceAll("{PREFIX}", prefix || "EIS")
-    .replaceAll("{M}", String(month))
-    .replaceAll("{MM}", String(month).padStart(2, "0"))
-    .replaceAll("{YYYY}", String(year))
-    .replaceAll("{SEQ}", sampleSeq);
 }
 
 /**
@@ -171,11 +157,6 @@ export default async function BrandingPage({
   const selectedQuoteKey = resolveTemplateKey({ kind: "QUOTATION", requestedKey: (settings as unknown as { quotationTemplateKey?: string | null }).quotationTemplateKey, plan });
   const selectedJobCardKey = resolveTemplateKey({ kind: "JOB_CARD", requestedKey: (settings as unknown as { jobCardTemplateKey?: string | null }).jobCardTemplateKey, plan });
   const selectedReceiptKey = resolveTemplateKey({ kind: "RECEIPT", requestedKey: (settings as unknown as { receiptTemplateKey?: string | null }).receiptTemplateKey, plan });
-  const quotePreview = renderQuotePreview(
-    settings.quotePrefix,
-    settings.quoteFormat,
-    settings.sequencePadLength,
-  );
 
   async function uploadLogoAction(formData: FormData) {
     "use server";
@@ -270,7 +251,6 @@ export default async function BrandingPage({
       companyTaxId: String(formData.get("companyTaxId") ?? "").trim() || undefined,
       documentTitle: String(formData.get("documentTitle") ?? ""),
       quotePrefix: String(formData.get("quotePrefix") ?? ""),
-      quoteFormat: String(formData.get("quoteFormat") ?? ""),
       quoteValidityDays: formData.get("quoteValidityDays"),
       sequencePadLength: formData.get("sequencePadLength"),
       vatDefaultApplicable: String(formData.get("vatDefaultApplicable") ?? "false"),
@@ -302,7 +282,7 @@ export default async function BrandingPage({
         companyName: "Business name", companyTagline: "Tagline",
         companyAddressLine1: "Address line 1", companyAddressLine2: "Address line 2",
         companyContacts: "Phone / contacts", companyEmail: "Email", companyWebsite: "Website", companyTaxId: "TIN",
-        documentTitle: "Document title", quotePrefix: "Document code", quoteFormat: "Quote format",
+        documentTitle: "Document title", quotePrefix: "Document code",
         quoteValidityDays: "Quote validity (days)", sequencePadLength: "Number padding",
         vatRatePercent: "VAT rate", vatLabel: "VAT label",
         termsText: "Terms text", footerText: "Footer text",
@@ -341,7 +321,6 @@ export default async function BrandingPage({
       companyTaxId: sanitizeOptionalText(parsed.data.companyTaxId) ?? "",
       documentTitle: sanitizeText(parsed.data.documentTitle),
       quotePrefix: wantedCode,
-      quoteFormat: sanitizeText(parsed.data.quoteFormat),
       quoteValidityDays: parsed.data.quoteValidityDays,
       sequencePadLength: parsed.data.sequencePadLength,
       vatDefaultApplicable: parsed.data.vatDefaultApplicable === "true",
@@ -419,10 +398,6 @@ export default async function BrandingPage({
               aria-label="Document code"
               className={brandingFieldClass}
             />
-            <input name="quoteFormat" defaultValue={settings.quoteFormat} placeholder="Quote format" className={brandingFieldClass} />
-            <p className="text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere] lg:col-span-2">
-              Preview: <span className="font-medium text-[var(--ink)]">{quotePreview}</span>
-            </p>
             <p className="text-[0.8125rem] text-[var(--ink-muted)] lg:col-span-2">
               The document code starts every quote, invoice, receipt and credit note you
               issue. It has to be different from every other workspace&rsquo;s, so your

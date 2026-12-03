@@ -1561,6 +1561,8 @@ model DocumentBrandingSettings {
   companyLogoKey        String?
   documentTitle         String        @default("Job Card")
   quotePrefix           String        @default("EIS")
+  /// Unused: numbering never read it and the Branding field was removed on
+  /// 2026-12-03. The column stays so no data is dropped.
   quoteFormat           String        @default("{PREFIX} {M}/{YYYY}/{SEQ}")
   quoteValidityDays     Int           @default(30)
   sequencePadLength     Int           @default(4)
