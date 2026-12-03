@@ -123,17 +123,30 @@ export async function nextAvailableInvoiceNumber(tx: Tx, orgId: string, preferre
   return candidate2;
 }
 
+/**
+ * Which quotations may become an invoice (issue #31, owner 2026-12-03): any
+ * except a rejected or voided one. A draft, sent, accepted or expired quote
+ * converts; a rejected one has to be reopened first.
+ */
+export function quotationCanConvert(status: string): boolean {
+  return status !== "REJECTED" && status !== "VOID";
+}
+
+/**
+ * The invoice for a quotation: the one it already became, or a new one. The
+ * only place a quotation is converted, so the status rule and the one-invoice
+ * guarantee hold whichever screen asks. Null when it may not convert.
+ */
 export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string; quotationId: string; currency: string }) {
+  // Two conversions of one quotation wait for each other here; the second
+  // finds the first one's invoice instead of creating another.
+  await tx.$queryRaw`SELECT id FROM "Quotation" WHERE id = ${params.quotationId} AND "orgId" = ${params.orgId} FOR UPDATE`;
   const quotation = await tx.quotation.findFirst({
     where: { id: params.quotationId, orgId: params.orgId },
     include: { items: true },
   });
   if (!quotation) return null;
-
-  // Convertible at any time: the client approves and the quote becomes an
-  // invoice, however old the quote is or whether it ever expired in status
-  // along the way. Only an explicitly voided quote is terminal.
-  if (quotation.status === "VOID") return null;
+  if (!quotationCanConvert(quotation.status)) return null;
 
   if (quotation.convertedToInvoiceId) {
     const existing = await tx.invoice.findFirst({ where: { id: quotation.convertedToInvoiceId, orgId: params.orgId } });

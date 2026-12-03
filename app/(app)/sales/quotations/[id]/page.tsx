@@ -17,7 +17,7 @@ import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadg
 import { QuotationStages } from "@/components/documents/QuotationStages";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
-import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
+import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { can } from "@/lib/permissions";
@@ -100,7 +100,7 @@ export default async function QuotationDetailPage({
   const canEditDraft = can.createQuotations(user) && quotation.status === "DRAFT" && !quotation.convertedToInvoiceId;
   // Convertible whenever the client approves, at any time (VOID is the only
   // dead end) — the converter itself, not this gate, is the status rule.
-  const canConvert = can.createInvoices(user) && quotation.status !== "VOID" && !quotation.convertedToInvoiceId;
+  const canConvert = can.createInvoices(user) && quotationCanConvert(quotation.status) && !quotation.convertedToInvoiceId;
   // One-click from any live status: accept and raise the invoice in a single
   // step (the manual "Mark accepted" in between is redundant when you're
   // invoicing anyway).
@@ -244,7 +244,6 @@ export default async function QuotationDetailPage({
       where: {
         id,
         orgId,
-        status: "ACCEPTED",
         convertedToInvoiceId: null,
         ...(!can.viewAllSales(user) && !can.approveInvoices(user) ? { createdById: user.id } : {}),
       },
@@ -289,7 +288,6 @@ export default async function QuotationDetailPage({
       where: {
         id,
         orgId,
-        status: "ACCEPTED",
         convertedToInvoiceId: null,
         ...(!can.viewAllSales(user) && !can.approveInvoices(user) ? { createdById: user.id } : {}),
       },

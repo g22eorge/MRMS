@@ -12,7 +12,7 @@ import { orgDb } from "@/lib/db";
 import { sanitizeText } from "@/lib/sanitize";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
+import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
 import { toClientSafe } from "@/lib/prisma";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
@@ -311,7 +311,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           <MenuActionLink href={`/documents/quotations/${row.id}?edit=1`} icon="save">Edit</MenuActionLink>
           {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
           <MenuActionLink href={`/api/quotations/${row.id}`} external icon="download">Print / PDF</MenuActionLink>
-          {row.status !== "VOID" && (
+          {quotationCanConvert(row.status) && (
             <form action={convertToInvoiceAction}>
               <input type="hidden" name="id" value={row.id} />
               <MenuActionButton icon="save" tone="success">Convert to Invoice</MenuActionButton>

@@ -22,7 +22,7 @@ import { sanitizeText } from "@/lib/sanitize";
 import { addQuotationItem, updateQuotationItem, removeQuotationItem } from "@/app/(app)/sales/actions";
 import { QuotationStages } from "@/components/documents/QuotationStages";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
-import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
+import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
 import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -122,9 +122,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   const sent = typeof sp?.sent === "string" ? sp.sent : undefined;
   const canDelete = ["ADMIN", "OPS"].includes(user.role);
   const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
-  // Convertible at any time (VOID is the only dead end) — the converter itself,
-  // not this gate, is the single status rule.
-  const canConvert = can.createInvoices(user) && !convertedInvoice && !isVoid && quotation.status !== "VOID";
+  // The converter holds the status rule; this only decides whether to offer it.
+  const canConvert = can.createInvoices(user) && !convertedInvoice && !isVoid && quotationCanConvert(quotation.status);
 
   async function sendQuotationWhatsAppAction() {
     "use server";
