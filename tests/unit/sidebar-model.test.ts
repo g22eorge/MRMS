@@ -56,9 +56,38 @@ describe("sidebar model — super-groups", () => {
     expect(docs).toBeTruthy();
     expect(finance).toBeTruthy();
     const h = [...hrefs(docs!.items), ...hrefs(finance!.items)];
-    expect(h).toContain("/documents"); // single documents hub (tabs cover leaves)
+    expect(h).toContain("/documents");
     expect(h).toContain("/finance");
-    expect(h).not.toContain("/documents/invoices"); // leaves are not duplicated in the sidebar
+  });
+
+  it("lists the four everyday documents under the hub, and leaves the rest to the tab bar", () => {
+    const docs = buildSidebarModel("ADMIN", []).sections.find((s) => s.group === "documents");
+    expect(hrefs(docs!.items)).toEqual([
+      "/documents",
+      "/documents/job-cards",
+      "/documents/quotations",
+      "/documents/invoices",
+      "/documents/receipts",
+    ]);
+  });
+
+  it("shows a document shortcut only to a role that has the same tab on the hub", () => {
+    const shortcuts = ["/documents/job-cards", "/documents/quotations", "/documents/invoices", "/documents/receipts"];
+    const seen = (role: Role) => allModelHrefs(role).filter((h) => shortcuts.includes(h));
+    // Front desk prints job cards and receipts; it has no quotation or invoice tab.
+    expect(seen("FRONT_DESK")).toEqual(["/documents/job-cards", "/documents/receipts"]);
+    // Finance bills and has no job card, quotation or receipt tab.
+    expect(seen("FINANCE")).toEqual(["/documents/invoices"]);
+    expect(seen("TECHNICIAN_EXTERNAL")).toEqual([]);
+    expect(seen("SALES_POS")).toEqual([]);
+  });
+
+  it("drops a document shortcut when the workspace does not have its module", () => {
+    const without = allModelHrefs("ADMIN", [], new Set(["JOBS"]));
+    expect(without).toContain("/documents/job-cards");
+    expect(without).not.toContain("/documents/invoices");
+    expect(without).not.toContain("/documents/quotations");
+    expect(without).not.toContain("/documents/receipts");
   });
 
   it("carries the inventory hub only, with its leaves left to the tab bar", () => {

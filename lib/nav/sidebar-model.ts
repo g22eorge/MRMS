@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 
+import { DOCUMENTS_NAV, DOCUMENTS_ROUTES } from "@/lib/documents/routes";
 import { can } from "@/lib/permissions";
 import { hrefModuleAllowed } from "@/lib/nav/href-module";
 import { routeLabel } from "@/lib/nav/registry";
@@ -29,6 +30,14 @@ export type NavItem = {
   roles: "all" | readonly Role[];
 };
 
+/** Everyday documents listed under the Documents hub, in workflow order. */
+export const DOCUMENT_SHORTCUTS: readonly string[] = [
+  DOCUMENTS_ROUTES.jobCards,
+  DOCUMENTS_ROUTES.quotations,
+  DOCUMENTS_ROUTES.invoices,
+  DOCUMENTS_ROUTES.receipts,
+];
+
 export const NAV: readonly NavItem[] = [
   // Overview
   { href: "/dashboard", label: routeLabel("/dashboard"), group: "overview", roles: "all" },
@@ -54,9 +63,17 @@ export const NAV: readonly NavItem[] = [
   { href: "/sales/campaigns", label: routeLabel("/sales/campaigns"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "SALES", "SALES_MANAGER"] },
   { href: "/pos", label: routeLabel("/pos"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_RETAIL", "SALES_POS"] },
 
-  // Documents — single hub entry; the in-page tabs cover job cards,
-  // quotations, invoices, receipts, and the rest (no sidebar duplication).
+  // Documents — the hub, then the four documents staff open every day. The
+  // other tabs (delivery notes, credit notes, refunds, templates) stay on the
+  // hub only. Each shortcut takes its roles from the hub tab it duplicates, so
+  // the sidebar can never offer a document the hub would not.
   { href: "/documents", label: routeLabel("/documents"), group: "documents", roles: ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_CORPORATE", "SALES_RETAIL", "FINANCE", "TECHNICIAN_INTERNAL"] },
+  ...DOCUMENT_SHORTCUTS.map((href) => ({
+    href,
+    label: routeLabel(href),
+    group: "documents" as const,
+    roles: (DOCUMENTS_NAV.find((tab) => tab.href === href)?.roles ?? []) as readonly Role[],
+  })),
 
   // Communications is absorbed into Settings → Communications (no sidebar row).
 
@@ -75,7 +92,7 @@ export const NAV: readonly NavItem[] = [
 
   // Account
   { href: "/settings", label: routeLabel("/settings"), group: "personal", roles: "all" },
-] as const;
+];
 
 // ── super-group folding ─────────────────────────────────────────────────────────
 
@@ -108,9 +125,10 @@ export const PINNED_HREFS: readonly string[] = ["/dashboard", "/jobs", "/clients
 
 // ── role ordering ────────────────────────────────────────────────────────────────
 // Ranking reference for the visible NAV items above — every entry here must be
-// a NAV href. Hub leaves (/field, /technicians, /complaints, document, finance
-// and inventory leaves) are deliberately absent: they live in their hub tab
-// bars, not the sidebar (see the hub-only tests in sidebar-model.test.ts).
+// a NAV href. Hub leaves (/field, /technicians, /complaints, finance and
+// inventory leaves) are deliberately absent: they live in their hub tab bars,
+// not the sidebar. The four document shortcuts are unranked and so keep their
+// NAV order after the hub (see the hub-only tests in sidebar-model.test.ts).
 
 const roleOrder: Partial<Record<Role, readonly string[]>> = {
   ADMIN: [
