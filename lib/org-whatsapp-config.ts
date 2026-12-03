@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -26,7 +28,7 @@ export interface OrgWhatsAppConfig {
 type ConfigRow = {
   orgId: string;
   businessNumber: string;
-  phoneNumberId: string;
+  phoneNumberId: string | null;
   accessToken: string;
   businessAccountId: string | null;
   provider: string;
@@ -40,7 +42,8 @@ function toConfig(row: ConfigRow): OrgWhatsAppConfig {
   return {
     orgId: row.orgId,
     businessNumber: row.businessNumber,
-    phoneNumberId: row.phoneNumberId,
+    // Stored as null when there is no Meta number; callers get "".
+    phoneNumberId: row.phoneNumberId ?? "",
     accessToken: row.accessToken,
     // Callers treat this as a plain string; keep the empty-string contract.
     businessAccountId: row.businessAccountId ?? "",
@@ -72,7 +75,7 @@ export async function getOrgWhatsAppConfig(orgId: string): Promise<OrgWhatsAppCo
 export async function findOrgIdByWhatsAppPhoneNumberId(phoneNumberId: string): Promise<string | null> {
   if (!phoneNumberId) return null;
   try {
-    const row = await prisma.orgWhatsAppConfig.findFirst({
+    const row = await prisma.orgWhatsAppConfig.findUnique({
       where: { phoneNumberId },
       select: { orgId: true },
     });
@@ -82,13 +85,31 @@ export async function findOrgIdByWhatsAppPhoneNumberId(phoneNumberId: string): P
   }
 }
 
+/** The number is registered to another organisation. `message` is fit to show. */
+export class WhatsAppNumberTaken extends Error {
+  constructor() {
+    super("That WhatsApp Phone Number ID is already registered to another organisation. Check the ID in Meta Business settings.");
+    this.name = "WhatsAppNumberTaken";
+  }
+}
+
+/**
+ * Save an organisation's settings. A Meta phone number id belongs to one
+ * organisation: inbound messages are routed by it, so a second organisation
+ * claiming the same id is refused with `WhatsAppNumberTaken`.
+ */
 export async function saveOrgWhatsAppConfig(
   orgId: string,
   config: Omit<OrgWhatsAppConfig, "orgId">,
 ): Promise<void> {
+  const phoneNumberId = config.phoneNumberId.trim() || null;
+  if (phoneNumberId) {
+    const holder = await prisma.orgWhatsAppConfig.findUnique({ where: { phoneNumberId }, select: { orgId: true } });
+    if (holder && holder.orgId !== orgId) throw new WhatsAppNumberTaken();
+  }
   const data = {
     businessNumber: config.businessNumber,
-    phoneNumberId: config.phoneNumberId,
+    phoneNumberId,
     accessToken: config.accessToken,
     businessAccountId: config.businessAccountId || null,
     provider: config.provider,
@@ -98,11 +119,17 @@ export async function saveOrgWhatsAppConfig(
     smsFallback: config.smsFallback,
   };
 
-  await prisma.orgWhatsAppConfig.upsert({
-    where: { orgId },
-    create: { orgId, ...data },
-    update: data,
-  });
+  try {
+    await prisma.orgWhatsAppConfig.upsert({
+      where: { orgId },
+      create: { orgId, ...data },
+      update: data,
+    });
+  } catch (error) {
+    // Two organisations saving the same id at once: the unique index decides.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new WhatsAppNumberTaken();
+    throw error;
+  }
 }
 
 export async function setOrgAtSenderId(orgId: string, senderId: string | null): Promise<void> {
@@ -113,7 +140,7 @@ export async function setOrgAtSenderId(orgId: string, senderId: string | null): 
     create: {
       orgId,
       businessNumber: "",
-      phoneNumberId: "",
+      phoneNumberId: null,
       accessToken: "",
       businessAccountId: null,
       provider: "meta",

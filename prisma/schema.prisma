@@ -3563,7 +3563,10 @@ model SmsUsage {
 model OrgWhatsAppConfig {
   orgId             String  @id
   businessNumber    String
-  phoneNumberId     String
+  /// Meta's id for the business number. Inbound webhooks are routed to an
+  /// organisation by it, so two organisations can never hold the same one.
+  /// Null when the organisation has no Meta number (SMS-only settings).
+  phoneNumberId     String? @unique
   accessToken       String
   businessAccountId String?
   provider          String  @default("meta")
@@ -3577,8 +3580,6 @@ model OrgWhatsAppConfig {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // Inbound webhooks arrive keyed by phone number id and must resolve to an org.
-  @@index([phoneNumberId])
 }
 
 /// Subscription billing events from the payment provider (Pesapal; the

@@ -1,0 +1,55 @@
+/**
+ * A Meta WhatsApp phone number id belongs to one organisation: inbound
+ * messages are routed by it.
+ */
+import { afterAll, beforeAll, expect, test } from "bun:test";
+
+import { findOrgIdByWhatsAppPhoneNumberId, getOrgWhatsAppConfig, saveOrgWhatsAppConfig, setOrgAtSenderId, WhatsAppNumberTaken } from "@/lib/org-whatsapp-config";
+import { setupTestDb, teardownTestDb, createOrg } from "./helpers";
+
+let first: string;
+let second: string;
+let third: string;
+const number = `pn-${Date.now()}`;
+const config = (phoneNumberId: string) => ({
+  businessNumber: "256700000000",
+  phoneNumberId,
+  accessToken: "test-token",
+  businessAccountId: "",
+  provider: "meta",
+  atApiKey: null,
+  atUsername: null,
+  atSenderId: null,
+  smsFallback: false,
+});
+
+beforeAll(async () => {
+  const db = await setupTestDb();
+  first = (await createOrg(db, "wa-one")).id;
+  second = (await createOrg(db, "wa-two")).id;
+  third = (await createOrg(db, "wa-three")).id;
+});
+afterAll(teardownTestDb);
+
+test("an organisation's number routes inbound messages to it", async () => {
+  await saveOrgWhatsAppConfig(first, config(number));
+  expect(await findOrgIdByWhatsAppPhoneNumberId(number)).toBe(first);
+  // Saving its own settings again is not a clash.
+  await saveOrgWhatsAppConfig(first, config(number));
+});
+
+test("a second organisation cannot register the same number", async () => {
+  await expect(saveOrgWhatsAppConfig(second, config(number))).rejects.toBeInstanceOf(WhatsAppNumberTaken);
+  expect(await getOrgWhatsAppConfig(second)).toBeNull();
+  expect(await findOrgIdByWhatsAppPhoneNumberId(number)).toBe(first);
+});
+
+test("organisations without a Meta number do not clash with each other", async () => {
+  await setOrgAtSenderId(second, "SENDER2");
+  await setOrgAtSenderId(third, "SENDER3");
+  await saveOrgWhatsAppConfig(third, { ...config(""), atSenderId: "SENDER3", smsFallback: true });
+
+  expect((await getOrgWhatsAppConfig(second))?.phoneNumberId).toBe("");
+  expect((await getOrgWhatsAppConfig(third))?.phoneNumberId).toBe("");
+  expect(await findOrgIdByWhatsAppPhoneNumberId("")).toBeNull();
+});

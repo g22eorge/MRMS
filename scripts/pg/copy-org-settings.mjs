@@ -91,7 +91,7 @@ try {
         data: {
           orgId: row.orgId,
           businessNumber: row.businessNumber,
-          phoneNumberId: row.phoneNumberId,
+          phoneNumberId: row.phoneNumberId || null,
           accessToken: row.accessToken,
           businessAccountId: row.businessAccountId ?? null,
           provider: row.provider ?? "meta",
