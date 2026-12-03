@@ -1,11 +1,9 @@
 "use server";
 
-import { hashPassword } from "better-auth/crypto";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { isPlatformAdminEmail } from "@/lib/platform-admin";
-import { prisma } from "@/lib/prisma";
+import { redeemInvite } from "@/lib/invite-redeem";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 
@@ -42,76 +40,34 @@ export async function acceptInvite(
 
   const { token, name, password } = parsed.data;
 
-  // Load and validate the invite.
-  const invite = await prisma.userInvite.findUnique({
-    where: { token },
-    include: { org: { select: { id: true, name: true } } },
-  });
+  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
+  const result = await redeemInvite({ token, name, password, signedInUserId: session?.user?.id ?? null });
 
-  if (!invite) return { error: "Invite link is invalid." };
-  if (invite.usedAt) return { error: "This invite has already been used." };
-  if (invite.expiresAt < new Date()) return { error: "This invite has expired. Ask your admin to send a new one." };
-
-  // An invite written before the address was reserved must not create it now.
-  if (isPlatformAdminEmail(invite.email)) return { error: "Invite link is invalid." };
-
-  // Check if email already has an account.
-  const existing = await prisma.user.findUnique({
-    where: { email: invite.email },
-    select: { id: true, orgId: true },
-  });
-
-  if (existing) {
-    if (existing.orgId && existing.orgId !== invite.orgId) {
+  switch (result.status) {
+    case "INVALID":
+      return { error: "Invite link is invalid." };
+    case "USED":
+      return { error: "This invite has already been used." };
+    case "EXPIRED":
+      return { error: "This invite has expired. Ask your admin to send a new one." };
+    case "OTHER_WORKSPACE":
       return { error: "This email already belongs to a different workspace." };
-    }
-    // User exists but has no org yet — just link them.
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: existing.id },
-        data: { orgId: invite.orgId, role: invite.role },
-      }),
-      prisma.userInvite.update({
-        where: { token },
-        data: { usedAt: new Date() },
-      }),
-    ]);
-  } else {
-    // Create new user + link to org in one transaction.
-    await prisma.$transaction(async (tx) => {
-      const hashed = await hashPassword(password);
-
-      const user = await tx.user.create({
-        data: {
-          name,
-          email: invite.email,
-          role: invite.role,
-          orgId: invite.orgId,
-          emailVerified: true, // trusted — admin invited them
-        },
-      });
-
-      await tx.account.create({
-        data: {
-          accountId: user.id,
-          providerId: "credential",
-          userId: user.id,
-          password: hashed,
-        },
-      });
-
-      await tx.userInvite.update({
-        where: { token },
-        data: { usedAt: new Date() },
-      });
-    });
+    case "SIGN_IN_FIRST":
+      return { error: "This email already has an account. Sign in with it first, then open this invite link again." };
+    case "NO_SEAT":
+      return { error: `${result.reason} Ask your admin to free a seat or upgrade the plan.` };
+    case "REDEEMED":
+      break;
   }
 
-  // Sign them in automatically.
-  await auth.api.signInEmail({
-    body: { email: invite.email, password, callbackURL: "/dashboard" },
-    headers: await headers(),
-  });
+  // A new account signs in with the password just chosen. An existing one is
+  // already signed in: that is how it was allowed to accept.
+  if (result.createdAccount) {
+    await auth.api.signInEmail({
+      body: { email: result.email, password, callbackURL: "/dashboard" },
+      headers: await headers(),
+    });
+  }
 
   redirect("/dashboard");
 }

@@ -23,7 +23,7 @@ import { inviteSchema, INVITE_TTL_DAYS, type InviteState } from "@/lib/invites";
 import { InvitePanel } from "@/components/settings/InvitePanel";
 import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
-import { checkUserLimit } from "@/lib/plan-limits";
+import { checkUserLimit, claimSeat } from "@/lib/plan-limits";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { rateLimit } from "@/lib/rate-limit";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -811,7 +811,17 @@ export default async function UsersPage({
     if (!targetId || targetId === session.user.id) return; // can't deactivate yourself
     const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, isActive: true } });
     if (!target) return;
-    await prisma.user.update({ where: { id: targetId }, data: { isActive: !target.isActive } });
+    if (target.isActive) {
+      await prisma.user.update({ where: { id: targetId }, data: { isActive: false } });
+    } else {
+      // Coming back takes a seat, like a new user does.
+      const seat = await prisma.$transaction(async (tx) => {
+        const claimed = await claimSeat(tx, actorOrgId);
+        if (claimed.allowed) await tx.user.update({ where: { id: targetId }, data: { isActive: true } });
+        return claimed;
+      });
+      if (!seat.allowed) redirect(`/settings/users?limitError=${encodeURIComponent(seat.reason)}`);
+    }
     // Revoke all active sessions when deactivating
     if (target.isActive) {
       await prisma.session.deleteMany({ where: { userId: targetId } }).catch(() => {});
@@ -905,14 +915,7 @@ export default async function UsersPage({
     });
 
     if (!parsed.success) {
-      revalidatePath("/settings/users");
-      redirect(flash("/settings/users", "User created"));
-    }
-
-    const userLimit = await checkUserLimit(actorOrgId);
-    if (!userLimit.allowed) {
-      // Can't return from a void server action — redirect with error param
-      redirect(`/settings/users?limitError=${encodeURIComponent(userLimit.reason)}`);
+      redirect(`/settings/users?limitError=${encodeURIComponent("Check the name, email and password (at least 8 characters) and try again.")}`);
     }
 
     // Same reservation as the edit path: a new ADMIN carrying the platform
@@ -921,24 +924,45 @@ export default async function UsersPage({
       redirect(`/settings/users?limitError=${encodeURIComponent("That email address is reserved.")}`);
     }
 
-    const created = await prisma.user.create({
-      data: {
-        orgId: actorOrgId,
-        name: parsed.data.name,
-        email: parsed.data.email,
-        phone: parsed.data.phone || null,
-        role: parsed.data.role,
-        emailVerified: true,
-      },
+    const hashed = await hashPassword(parsed.data.password);
+    // One transaction: the seat, the user and the sign-in record together, so
+    // a failure half way leaves no user who can never sign in.
+    const outcome = await prisma.$transaction(async (tx) => {
+      const seat = await claimSeat(tx, actorOrgId);
+      if (!seat.allowed) return { ok: false as const, reason: seat.reason };
+      const user = await tx.user.create({
+        data: {
+          orgId: actorOrgId,
+          name: parsed.data.name,
+          email: parsed.data.email,
+          phone: parsed.data.phone || null,
+          role: parsed.data.role,
+          emailVerified: true,
+          // The admin typed this password, so the admin knows it: the user
+          // picks their own at first sign-in.
+          mustChangePassword: true,
+        },
+      });
+      await tx.account.create({
+        data: { accountId: user.id, providerId: "credential", userId: user.id, password: hashed },
+      });
+      return { ok: true as const, id: user.id };
+    }).catch((error: unknown) => {
+      if ((error as { code?: string }).code === "P2002") return { ok: false as const, reason: "A user with that email already exists." };
+      throw error;
     });
+    if (!outcome.ok) {
+      redirect(`/settings/users?limitError=${encodeURIComponent(outcome.reason)}`);
+    }
+    const created = { id: outcome.id };
 
-    await prisma.account.create({
-      data: {
-        accountId: created.id,
-        providerId: "credential",
-        userId: created.id,
-        password: await hashPassword(parsed.data.password),
-      },
+    await writeSystemAuditEvent({
+      orgId: actorOrgId,
+      actorUserId: actor.id,
+      entityType: "User",
+      entityId: created.id,
+      action: "USER_CREATED",
+      summary: `User created with role ${parsed.data.role}`,
     });
 
     revalidatePath("/settings/users");

@@ -8,7 +8,7 @@
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import { OrgPlan } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, type TxClient } from "@/lib/prisma";
 
 // ── Quota definitions ─────────────────────────────────────────────────────────
 
@@ -187,6 +187,33 @@ export async function checkPartLimit(orgId: string): Promise<LimitCheckResult> {
     allowed: false,
     reason: `Your ${PLAN_LABELS[plan]} plan allows up to ${maxParts} inventory items. You've reached the limit.`,
     limit: maxParts,
+    current,
+    upgradeTo: UPGRADE_PLAN[plan] ?? null,
+  };
+}
+
+/**
+ * Take one user seat, inside the caller's transaction.
+ *
+ * Every path that makes a user active in an organisation calls this first:
+ * creating one, accepting an invite, reactivating one. It locks the
+ * organisation row, so two of them at once queue instead of both reading
+ * "one seat left"; the count and the write that follows are then one step.
+ */
+export async function claimSeat(tx: TxClient, orgId: string): Promise<LimitCheckResult> {
+  const rows = await tx.$queryRaw<Array<{ plan: OrgPlan }>>`
+    SELECT "plan" FROM "Organization" WHERE "id" = ${orgId} FOR UPDATE
+  `;
+  const plan = rows[0]?.plan ?? "STARTER";
+  const { maxUsers } = PLAN_LIMITS[plan];
+  if (maxUsers === Infinity) return { allowed: true };
+
+  const current = await tx.user.count({ where: { orgId, isActive: true } });
+  if (current < maxUsers) return { allowed: true };
+  return {
+    allowed: false,
+    reason: `Your ${PLAN_LABELS[plan]} plan allows up to ${maxUsers} active users. You've reached the limit.`,
+    limit: maxUsers,
     current,
     upgradeTo: UPGRADE_PLAN[plan] ?? null,
   };
