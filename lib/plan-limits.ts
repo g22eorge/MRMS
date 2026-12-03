@@ -5,6 +5,7 @@
  * All limit checks go through this file — never hard-code limits elsewhere.
  */
 
+import { PLAN_LABEL } from "@/lib/plan-labels";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import { OrgPlan } from "@prisma/client";
@@ -90,13 +91,9 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
 
 // Branded Duuka plan ladder — display names shown across billing, onboarding,
 // and documents. Internal OrgPlan enum keys never change.
-export const PLAN_LABELS: Record<OrgPlan, string> = {
-  STARTER:    "Duuka",
-  STANDARD:   "Duuka Plus",
-  GROWTH:     "Duuka Pro",
-  PREMIUM:    "Duuka Max",
-  ENTERPRISE: "Duuka ProMax",
-};
+// One table, in lib/plan-labels.ts (dependency-free, so client components can
+// read it too); this is the same object under the name older callers use.
+export const PLAN_LABELS = PLAN_LABEL as Record<OrgPlan, string>;
 
 export const UPGRADE_PLAN: Partial<Record<OrgPlan, OrgPlan>> = {
   STARTER:  "STANDARD",

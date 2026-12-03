@@ -92,3 +92,49 @@ describe("a failed checkout is a message, not a stack trace", () => {
     expect(SRC).toContain("redirect(redirectUrl);");
   });
 });
+
+describe("every screen that quotes a price reads the effective price", () => {
+  // The price shown where someone decides must be the price checkout charges.
+  const QUOTES = [
+    "app/page.tsx",
+    "app/(onboarding)/onboarding/page.tsx",
+    "app/(app)/settings/billing/module-actions.ts",
+    "app/(platform)/platform/settings/page.tsx",
+  ];
+  for (const file of QUOTES) {
+    it(`${file} uses the override-aware reader`, () => {
+      const src = readFileSync(file, "utf8");
+      expect(src).toMatch(/getEffectivePlanPrices?\(/);
+      expect(src).not.toMatch(/PLAN_PRICES\s*[.[]/);
+    });
+  }
+
+  it("the onboarding form is handed its prices, and holds none", () => {
+    const form = readFileSync("app/(onboarding)/onboarding/OnboardingForm.tsx", "utf8");
+    expect(form).not.toContain("plan-price-table");
+    expect(form).toContain("prices: Record<string, number>");
+  });
+});
+
+describe("one table of plan names", () => {
+  it("the two exported label tables are the same object", async () => {
+    const { PLAN_LABELS } = await import("@/lib/plan-limits");
+    const { PLAN_LABEL } = await import("@/lib/plan-labels");
+    expect(PLAN_LABELS as Record<string, string>).toBe(PLAN_LABEL);
+  });
+
+  it("the onboarding form and the public page name plans from that table", () => {
+    for (const file of ["app/(onboarding)/onboarding/OnboardingForm.tsx", "app/page.tsx"]) {
+      const src = readFileSync(file, "utf8");
+      expect(src).toContain("planLabel(");
+      expect(src).not.toMatch(/(label|name): "Duuka( Plus| Pro| Max| ProMax)?"/);
+    }
+  });
+});
+
+describe("one confirmation email per payment", () => {
+  it("the notification path sends it only when it applied the payment itself", () => {
+    const src = readFileSync("app/api/webhooks/pesapal/route.ts", "utf8");
+    expect(src).toContain("if (admin && application.applied)");
+  });
+});

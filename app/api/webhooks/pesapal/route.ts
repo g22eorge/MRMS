@@ -136,7 +136,9 @@ export async function GET(req: NextRequest) {
         where: { orgId, role: "ADMIN" },
         select: { email: true, name: true },
       });
-      if (admin) {
+      // Both paths run for every payment; only the one that applied it writes
+      // to the customer, so they get one confirmation and not two.
+      if (admin && application.applied) {
         void sendPaymentConfirmation(admin.email, admin.name, org.name, plan as OrgPlan, tx.amount);
       }
     } else if (tx.payment_status_description === "Failed" || tx.payment_status_description === "Reversed") {

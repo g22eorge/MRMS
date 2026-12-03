@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { OnboardingForm } from "./OnboardingForm";
 import { getCurrentUserRole } from "@/lib/session";
+import { getEffectivePlanPrices } from "@/lib/plan-prices";
 
 export default async function OnboardingPage() {
   const { user } = await getCurrentUserRole();
@@ -30,7 +31,7 @@ export default async function OnboardingPage() {
           </p>
         </div>
 
-        <OnboardingForm />
+        <OnboardingForm prices={await getEffectivePlanPrices()} />
 
         <p className="text-center text-xs text-[var(--ink-muted)]">
           Logged in as <span className="font-medium">{user?.email}</span>

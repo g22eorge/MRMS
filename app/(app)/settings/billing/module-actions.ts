@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ALL_MODULES, MODULE_LABELS, MODULE_MIN_PLAN, orgModulesTag } from "@/lib/module-access";
-import { PLAN_PRICES } from "@/lib/plan-prices";
+import { getEffectivePlanPrice } from "@/lib/plan-prices";
 import { planLabel } from "@/lib/plan-labels";
 
 /**
@@ -91,7 +91,7 @@ export async function setOrgModuleAction(formData: FormData): Promise<ModuleChan
         module: moduleKey,
         requiredPlan: required,
         requiredPlanLabel: planLabel(required),
-        monthlyPrice: PLAN_PRICES[required] ?? null,
+        monthlyPrice: await getEffectivePlanPrice(required),
         error: `${MODULE_LABELS[moduleKey]} needs the ${planLabel(required)} plan.`,
       };
     }

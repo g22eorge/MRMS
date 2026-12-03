@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PLAN_PRICES } from "@/lib/plan-prices";
+import { getEffectivePlanPrices } from "@/lib/plan-prices";
+import { planLabel } from "@/lib/plan-labels";
 import Image from "next/image";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -138,9 +139,9 @@ const MODULES = [
 
 // ── Pricing — mirrors the in-app billing plans (lib/pesapal, lib/plan-limits) ──
 // Display names use the branded Duuka ladder; internal billing keys stay
-// STARTER/STANDARD/GROWTH/PREMIUM/ENTERPRISE. Keep amounts in sync with
-// PLAN_PRICES / PLAN_LIMITS if billing changes.
-const PRICING: Array<{
+// STARTER/STANDARD/GROWTH/PREMIUM/ENTERPRISE. Names come from the one label
+// table and prices from the reader checkout uses, so neither can drift.
+const pricingFor = (prices: Record<string, number>): Array<{
   name: string;
   price: string | null;
   tagline: string;
@@ -150,52 +151,52 @@ const PRICING: Array<{
   cta: string;
   href: string;
   external?: boolean;
-}> = [
+}> => [
   {
-    name: "Duuka",
+    name: planLabel("STARTER"),
     price: null,
     tagline: "Everything to get started",
     cta: "Start free",
     href: "/register",
     features: ["2 team members", "20 jobs / month", "20 inventory items", "1 branch"],
   },
-  // Prices come from PLAN_PRICES. This block held its own formatted strings, so
+  // This block held its own formatted strings, so
   // the public site advertised one ladder while checkout charged another the
   // moment the table changed — the same drift as the two price tables that made
   // every payment fail, now on the page a prospect reads before they trust you.
   {
-    name: "Duuka Plus",
-    price: PLAN_PRICES.STANDARD.toLocaleString("en-US"),
+    name: planLabel("STANDARD"),
+    price: prices.STANDARD?.toLocaleString("en-US") ?? null,
     tagline: "For a growing shop",
-    inherits: "Duuka",
+    inherits: planLabel("STARTER"),
     cta: "Get started",
     href: "/register",
     features: ["5 team members", "100 jobs / month", "100 inventory items", "Team invite links"],
   },
   {
-    name: "Duuka Pro",
-    price: PLAN_PRICES.GROWTH.toLocaleString("en-US"),
+    name: planLabel("GROWTH"),
+    price: prices.GROWTH?.toLocaleString("en-US") ?? null,
     tagline: "Best for most teams",
-    inherits: "Duuka Plus",
+    inherits: planLabel("STANDARD"),
     popular: true,
     cta: "Get started",
     href: "/register",
     features: ["15 team members", "500 jobs / month", "3 branches", "Custom branding"],
   },
   {
-    name: "Duuka Max",
-    price: PLAN_PRICES.PREMIUM.toLocaleString("en-US"),
+    name: planLabel("PREMIUM"),
+    price: prices.PREMIUM?.toLocaleString("en-US") ?? null,
     tagline: "For busy operations",
-    inherits: "Duuka Pro",
+    inherits: planLabel("GROWTH"),
     cta: "Get started",
     href: "/register",
     features: ["30 team members", "2,000 jobs / month", "1,000 inventory items", "8 branches"],
   },
   {
-    name: "Duuka ProMax",
-    price: PLAN_PRICES.ENTERPRISE.toLocaleString("en-US"),
+    name: planLabel("ENTERPRISE"),
+    price: prices.ENTERPRISE?.toLocaleString("en-US") ?? null,
     tagline: "Unlimited scale",
-    inherits: "Duuka Max",
+    inherits: planLabel("PREMIUM"),
     cta: "Talk to sales",
     href: "https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20the%20Duuka%20ProMax%20plan.",
     external: true,
@@ -216,7 +217,8 @@ function Check() {
 }
 
 // ── Shared pricing block — used on both the SaaS landing and the Eagle page ──
-function PricingPlans() {
+async function PricingPlans() {
+  const PRICING = pricingFor(await getEffectivePlanPrices());
   return (
     <div>
       <div className="mb-9 max-w-2xl">

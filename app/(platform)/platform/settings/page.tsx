@@ -3,13 +3,16 @@ import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { PesapalSettingsForm } from "@/components/platform/PesapalSettingsForm";
 import { ATSmsPlatformSettingsForm } from "@/components/platform/ATSmsPlatformSettingsForm";
 import { AnthropicSettingsForm } from "@/components/platform/AnthropicSettingsForm";
-import { PLAN_PRICES, getStoredIpnId, ipnSettingKey } from "@/lib/pesapal";
+import { getStoredIpnId, ipnSettingKey } from "@/lib/pesapal";
+import { getEffectivePlanPrices } from "@/lib/plan-prices";
+import { planLabel } from "@/lib/plan-labels";
 import { formatMoney } from "@/lib/currency";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlatformSettingsPage() {
   await requirePlatformAdmin();
+  const planPrices = await getEffectivePlanPrices();
 
   // The IPN id is read through getStoredIpnId so the page shows the one that
   // applies to the current environment, not a sandbox id while running live.
@@ -98,15 +101,15 @@ export default async function PlatformSettingsPage() {
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
         <p className="mb-3 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Subscription Pricing (UGX)</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          {(["GROWTH", "ENTERPRISE"] as const).map((plan) => (
+          {Object.keys(planPrices).map((plan) => (
             <div key={plan} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">{plan}</p>
-              <p className="mt-0.5 mono text-sm font-semibold text-[var(--ink)]">{formatMoney(PLAN_PRICES[plan])} / month</p>
+              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">{planLabel(plan)}</p>
+              <p className="mt-0.5 mono text-sm font-semibold text-[var(--ink)]">{formatMoney(planPrices[plan])} / month</p>
             </div>
           ))}
         </div>
         <p className="mt-3 text-xs text-[var(--ink-muted)]">
-          Prices are defined in <code className="mono">lib/pesapal.ts</code> → <code className="mono">PLAN_PRICES</code>.
+          These are the prices quoted and charged everywhere. The defaults are in <code className="mono">lib/plan-price-table.ts</code>.
         </p>
       </div>
 
