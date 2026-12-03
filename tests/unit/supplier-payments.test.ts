@@ -71,7 +71,7 @@ test("what left the bank sets the rate when the caller knows it", async () => {
 
 test("more than is owed is refused and records nothing", async () => {
   const id = await bill(50_000);
-  expect(await pay(id, 60_000)).toEqual({ status: "OVER_BALANCE", balance: 50_000 });
+  expect(await pay(id, 60_000)).toEqual({ status: "OVER_BALANCE", balance: 50_000, currency: "UGX" });
   expect(await db.supplierPayment.count({ where: { billId: id } })).toBe(0);
 });
 

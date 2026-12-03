@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { Prisma, JobStatus, SupplierBillStatus } from "@prisma/client";
 
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoneyCompact, getAppCurrency, rowToBase } from "@/lib/currency";
+import { formatMoneyCompact, rowToBase } from "@/lib/currency";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { can } from "@/lib/permissions";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -143,7 +143,7 @@ export default async function PayablesPage({
 
   const filters = await searchParams;
   const page = Math.max(Number(filters.page ?? "1") || 1, 1);
-  const currency = getAppCurrency();
+  const currency = org.baseCurrency;
   const jobSearch = buildJobSearch(filters.q);
   const billSearch = buildBillSearch(filters.q);
   const techFilter = filters.tech ? { assignedToId: filters.tech } : {};

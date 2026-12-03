@@ -248,7 +248,7 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
       }),
     )
     .catch((err) => {
-      if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0 };
+      if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0, currency: "" };
       throw err;
     });
   if (result.status === "OVER_BALANCE") redirect(flashError(billPath, OVER));

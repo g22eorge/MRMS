@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 
 import { recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
+import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -176,12 +176,13 @@ export async function paySupplierBillAction(formData: FormData) {
       }),
     )
     .catch((err) => {
-      if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0 };
+      if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0, currency: "" };
       throw err;
     });
 
   if (paid.status === "OVER_BALANCE") {
-    fail(`That is more than the outstanding balance of ${formatMoney(paid.balance, getAppCurrency())}.`);
+    // No currency: another payment took the balance while this one was being saved.
+    fail(paid.currency ? `That is more than the outstanding balance of ${formatMoney(paid.balance, paid.currency)}.` : "That is more than is still owed on this bill. Reload and check the balance.");
   }
   if (paid.status === "RECORDED") {
     await writeSystemAuditEvent({

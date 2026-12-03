@@ -11,7 +11,8 @@ import { getCurrentUserRole } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { formatEATDate } from "@/lib/date-eat";
-import { formatMoney, formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact } from "@/lib/currency";
+import { loadOrgBaseCurrency } from "@/app/(app)/dashboard/sections/data";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection } from "@/components/shared/RowActionsMenu";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -120,7 +121,7 @@ export default async function SalesPage({
   const searchQ      = (filters.q ?? "").trim();
   const page         = parsePage(filters.page);
   const pageSize     = parsePageSize(filters.size);
-  const currency     = getAppCurrency();
+  const currency     = await loadOrgBaseCurrency(user.orgId);
 
   const now = new Date();
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);

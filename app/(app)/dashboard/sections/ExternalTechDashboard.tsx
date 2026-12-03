@@ -1,14 +1,14 @@
 import Link from "next/link";
 
 import { resolveTechCost } from "@/lib/billing";
-import { formatMoney, formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
 import { isOpenJobStatus } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 
-import { monthOptions, parseMonth, yearOptions, type PeriodFilters } from "./data";
+import { loadOrgBaseCurrency, monthOptions, parseMonth, yearOptions, type PeriodFilters } from "./data";
 import { DashboardHero, DashboardPeriodBar, statusLabel } from "./shared";
 
 export async function ExternalTechDashboard({
@@ -57,7 +57,7 @@ export async function ExternalTechDashboard({
   const payouts = await getJobPayoutsByIds(jobs.map((job) => job.id), orgId ?? undefined).catch(() => new Map());
   const payoutTotals = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId ?? undefined).catch(() => new Map());
 
-  const currency = getAppCurrency();
+  const currency = await loadOrgBaseCurrency(orgId);
   const openCount = jobs.filter((job) => isOpenJobStatus(job.status)).length;
   const completedCount = jobs.filter((job) => job.status === "COMPLETED").length;
   const paidForJob = (job: typeof jobs[number]) => {

@@ -8,7 +8,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { enumLabel } from "@/lib/labels";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { formatEATTime } from "@/lib/date-eat";
-import { formatMoneyCompact, getAppCurrency } from "@/lib/currency";
+import { formatMoneyCompact } from "@/lib/currency";
 import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
@@ -19,13 +19,13 @@ const OPEN_COMPLAINT_STATUSES = ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] as
 const PAID_PATH_STATUSES = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as const;
 
 export default async function ServiceHubPage() {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
   if (!["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK"].includes(user.role)) {
     redirect("/dashboard");
   }
 
   const db = orgDb(orgId);
-  const currency = getAppCurrency();
+  const currency = org.baseCurrency;
 
   const now = new Date();
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());

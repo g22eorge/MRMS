@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { formatMoney, getAppCurrency } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { formatEATDate } from "@/lib/date-eat";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
@@ -52,7 +52,7 @@ export default async function TechnicianPayoutsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { session, user, orgId } = await requireOrgSession();
+  const { session, user, orgId, org } = await requireOrgSession();
   if (user.role !== "TECHNICIAN_EXTERNAL") {
     redirect("/dashboard");
   }
@@ -97,7 +97,7 @@ export default async function TechnicianPayoutsPage({
   const payouts = await getJobPayoutsByIds(jobs.map((job) => job.id), orgId);
   const payoutTotals = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId);
 
-  const currency = getAppCurrency();
+  const currency = org.baseCurrency;
 
   function resolveJobFee(job: typeof jobs[number]) {
     const fee = payouts.get(job.id)?.externalTechFee;

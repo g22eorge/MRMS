@@ -2,13 +2,12 @@ import Link from "next/link";
 
 import { StatCards } from "@/components/ui/StatCards";
 
-import { getAppCurrency } from "@/lib/currency";
 import { JobStatus } from "@/lib/job-status";
 import { filterSupportedJobStatuses } from "@/lib/job-status-server";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
-import { loadRepairRevenueTrend, trendMonthsSinceStartOfYear } from "./data";
+import { loadOrgBaseCurrency, loadRepairRevenueTrend, trendMonthsSinceStartOfYear } from "./data";
 import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 
 export async function TechManagerDashboard({ orgId }: { orgId: string | null }) {
@@ -102,7 +101,7 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
   const overdueWithDays = overdueJobs.map(j => ({ ...j, ageDays: Math.floor((today.getTime() - new Date(j.receivedAt).getTime()) / 86400000) }));
 
   const trendMonths = trendMonthsSinceStartOfYear(today);
-  const currency = getAppCurrency();
+  const currency = await loadOrgBaseCurrency(orgId);
   const repairTrend = await loadRepairRevenueTrend(trendMonths, orgId);
 
   return (

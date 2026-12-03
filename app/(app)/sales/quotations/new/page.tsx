@@ -8,7 +8,6 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { getAppCurrency } from "@/lib/currency";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { NewQuotationForm } from "./NewQuotationForm";
 
@@ -17,14 +16,14 @@ export default async function NewQuotationPage({
 }: {
   searchParams: Promise<{ leadId?: string; clientId?: string; jobId?: string }>;
 }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
 
   if (!can.createQuotations(user)) {
     redirect("/sales");
   }
 
   const params = await searchParams;
-  const currency = getAppCurrency();
+  const currency = org.baseCurrency;
   const canOverrideDiscount = can.overrideDiscount(user);
 
   const [leadName, clientName, clients, leads, jobs, parts, taxRates, branding] = await Promise.all([

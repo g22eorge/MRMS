@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, toBaseAmount } from "@/lib/currency";
+import { loadOrgBaseCurrency } from "@/app/(app)/dashboard/sections/data";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
@@ -85,17 +86,22 @@ export default async function PurchaseOrdersPage({
     }),
     prisma.purchaseOrderItem.findMany({
       where: { po: { orgId, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } },
-      select: { qtyOrdered: true, unitCost: true },
-    }).catch(() => [] as { qtyOrdered: number; unitCost: number }[]),
+      select: { qtyOrdered: true, unitCost: true, po: { select: { currency: true, exchangeRateToBase: true } } },
+    }).catch(() => [] as { qtyOrdered: number; unitCost: number; po: { currency: string; exchangeRateToBase: number | null } }[]),
     prisma.purchaseOrder.count({ where: { orgId, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
     prisma.purchaseOrder.count({ where: { orgId, status: { in: ["ORDERED", "PARTIAL"] } } }),
     prisma.purchaseOrder.count({ where: { orgId, status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: now } } }),
     prisma.purchaseOrder.count({ where: { orgId, createdAt: { gte: monthStart } } }),
   ]);
 
-  // KPIs stay whole-dataset: counts come from count({ where }) and pendingValue
-  // is a simple (non-currency-converted) sum over the full open-item set.
-  const pendingValue = pendingItems.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0);
+  // KPIs stay whole-dataset: counts come from count({ where }); pendingValue is
+  // the full open-item set, each order converted to base currency at the rate
+  // snapshotted on it, so orders in different currencies can be added up.
+  const baseCurrency = await loadOrgBaseCurrency(orgId);
+  const pendingValue = pendingItems.reduce(
+    (sum, item) => sum + toBaseAmount({ amount: item.qtyOrdered * item.unitCost, currency: item.po.currency, baseCurrency, exchangeRateToBase: item.po.exchangeRateToBase }),
+    0,
+  );
   const pageView = paginationView(page, total, pageSize);
   const poHrefFilters = {
     q: q || "",
@@ -155,7 +161,7 @@ export default async function PurchaseOrdersPage({
           { label: "Open", value: openCount, muted: openCount === 0 },
           { label: "Receiving", value: receivingCount, muted: receivingCount === 0, href: "/inventory/goods-received" },
           { label: "Overdue", value: overdueCount, tone: overdueCount > 0 ? "crit" as const : "good" as const, muted: overdueCount === 0, href: "/inventory/purchase-orders?status=overdue" },
-          { label: "Pending", value: formatMoney(pendingValue), sub: "awaiting receipt", muted: pendingValue === 0 },
+          { label: "Pending", value: formatMoney(pendingValue, baseCurrency), sub: "awaiting receipt", muted: pendingValue === 0 },
         ],
       }}
       filters={

@@ -11,7 +11,7 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { formatEATDate, formatEATDateTime, eatDateKey } from "@/lib/date-eat";
-import { formatMoney, getAppCurrency } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { DisclosureProvider, DisclosureTrigger, DisclosurePanel, DisclosureClose } from "@/components/shared/DisclosureRegion";
 import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -63,7 +63,7 @@ export default async function LeadDetailPage({
 }) {
   const { id } = await params;
   const filters = await searchParams;
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
 
   if (!can.createLeads(user) && !can.viewAllSales(user)) {
     redirect("/dashboard");
@@ -90,7 +90,7 @@ export default async function LeadDetailPage({
   if (!can.viewAllSales(user) && lead.assignedToId !== user.id && lead.createdById !== user.id) redirect("/sales");
 
   const canEdit = can.createLeads(user);
-  const currency = getAppCurrency();
+  const currency = org.baseCurrency;
 
   const orgUsers = can.viewAllSales(user)
     ? await prisma.user.findMany({

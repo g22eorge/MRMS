@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { TargetMetric, TargetPeriod } from "@prisma/client";
 
-import { formatMoney, getAppCurrency } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -120,7 +120,7 @@ function TargetSection({ title, targets, currency }: { title: string; targets: T
 }
 
 export default async function TargetsPage({ searchParams }: { searchParams: SearchParams }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
 
   const canSet = can.setTargets(user);
   const canView = can.viewTeamTargets(user);
@@ -132,7 +132,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
   const params = await searchParams;
   const period = (PERIOD_OPTIONS.find((o) => o.value === params.period)?.value ?? "MONTHLY") as TargetPeriod;
   const label = params.label ?? currentPeriodLabel(period);
-  const currency = getAppCurrency();
+  const currency = org.baseCurrency;
 
   const [rawTargets, allUsers, departments, branches] = await Promise.all([
     prisma.salesTarget.findMany({

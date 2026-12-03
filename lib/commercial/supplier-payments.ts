@@ -24,8 +24,8 @@ export type RecordSupplierPaymentResult =
   | { status: "RECORDED"; paymentId: string; currency: string; amount: number }
   /** No such bill in this organisation, or it is cancelled. */
   | { status: "NOT_FOUND" }
-  /** More than is still owed; `balance` is what is. */
-  | { status: "OVER_BALANCE"; balance: number }
+  /** More than is still owed; `balance` is what is, in the bill's `currency`. */
+  | { status: "OVER_BALANCE"; balance: number; currency: string }
   /** The same amount on the same bill seconds ago: a double submission. */
   | { status: "DUPLICATE" };
 
@@ -67,7 +67,7 @@ export async function recordSupplierPayment(
   if (!bill) return { status: "NOT_FOUND" };
 
   const balance = bill.totalAmount - bill.paidAmount;
-  if (amount > balance) return { status: "OVER_BALANCE", balance };
+  if (amount > balance) return { status: "OVER_BALANCE", balance, currency: bill.currency || baseCurrency };
 
   // Paying a bill twice overstates what was paid out, so the same amount
   // arriving twice in seconds is one submission.
