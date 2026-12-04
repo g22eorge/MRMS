@@ -30,6 +30,8 @@ import { clientContactName, clientDisplayName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { jobAttentionItems } from "@/lib/jobs/attention";
+import { openWorkSections } from "@/lib/jobs/work-sections";
+import { FoldSection } from "@/components/shared/FoldSection";
 const tabs = ["overview", "client", "diagnosis", "repair", "financials", "documents", "timeline", "photos", "messages"] as const;
 
 function formatUtcDateTime(value: Date | string) {
@@ -958,6 +960,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     ? formatEATMediumDate(deliveryWhen)
     : null;
   const hasDelivery = Boolean(job.deliveryMethod || job.deliveredTo);
+  const openSections = openWorkSections(job.status, { hasDiagnosis: Boolean(job.diagnosisNotes || job.externalDiagnosis) });
   const attentionItems = jobAttentionItems({
     status: job.status,
     hasEta: Boolean(job.repairTimeline),
@@ -1572,6 +1575,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
       {segment === "work" ? (
         <div className="space-y-4">
+          <FoldSection title="Diagnosis" open={openSections.includes("diagnosis")}>
           <form
             onSubmit={(event) => {
               // Keep entered values on success or validation errors. A React
@@ -1793,8 +1797,10 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               {savedSection === "diagnosis" ? <p className="text-xs text-[var(--accent)]">Saved</p> : null}
             </div>
           </form>
+          </FoldSection>
 
           {showOneTimeExternalPanel ? (
+            <FoldSection title="Outside technician" open={showOneTimeForm || openSections.includes("external")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -1917,6 +1923,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 {savedSection === "oneTimeExternal" ? <p className="text-xs text-[var(--accent)]">Saved</p> : null}
               </div>
             </form>
+            </FoldSection>
           ) : null}
         </div>
       ) : null}
@@ -1928,10 +1935,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           It also sits outside the repair-log form: this panel submits its own
           forms, and a form cannot be nested inside another. */}
       {segment === "work" && partsSlot ? (
-        <div className={panelShellClass}>{partsSlot}</div>
+        <FoldSection title="Parts used" open={openSections.includes("parts")}><div className={panelShellClass}>{partsSlot}</div></FoldSection>
       ) : null}
 
       {segment === "work" ? (
+        <FoldSection title="Repair log" open={openSections.includes("repair")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -1972,6 +1980,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {savedSection === "repair" ? <p className="text-center text-xs text-[var(--accent)]">✓ Saved</p> : null}
           </div>
         </form>
+        </FoldSection>
       ) : null}
 
       {segment === "money" && canViewFinancials ? (
@@ -2539,6 +2548,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       ) : null}
 
       {segment === "work" && ["ADMIN", "OPS", "FRONT_DESK"].includes(role) ? (
+        <FoldSection title="Client decision and updates" open={openSections.includes("client")}>
         <div className={`${panelShellClass} space-y-4`}>
           {canUpdateClientCommunication ? (
             <form
@@ -2647,6 +2657,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </form>
           ) : null}
         </div>
+        </FoldSection>
       ) : null}
 
       {segment === "history" && ["ADMIN", "OPS", "FRONT_DESK"].includes(role) ? (

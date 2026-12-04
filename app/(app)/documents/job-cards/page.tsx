@@ -161,6 +161,47 @@ export default async function JobCardsPage({
     "COMPLETED",
   ];
 
+  const rowActions = (job: (typeof jobs)[number]) => {
+    const jobUrl = `${appUrl}/jobs/${job.id}`;
+    const pdfHref = `/api/jobs/${job.id}/job-card`;
+    const clientPhone = job.client.phone.replace(/\D/g, "");
+    const waPhone = clientPhone.startsWith("0") ? "256" + clientPhone.slice(1) : clientPhone;
+    const waText = encodeURIComponent(
+      `Hi ${job.client.fullName}, your device (${job.brand} ${job.model}) has been received at our workshop.\n\nJob #: ${job.jobNumber}\nIssue noted: ${job.issueDescription.slice(0, 80)}${job.issueDescription.length > 80 ? "…" : ""}\n\nWe'll update you as soon as diagnosis is complete.`,
+    );
+    return (
+      <>
+        <a
+          href={pdfHref}
+          target="_blank"
+          rel="noreferrer"
+          title="Open job card PDF"
+          className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        </a>
+        <RowActionsMenu label="Job card actions">
+          <MenuSection label="Actions" />
+          <DocumentPreviewButton pdfUrl={`/api/jobs/${job.id}/job-card`} title={`Job card ${job.jobNumber}`} />
+          <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
+            Download Job Card PDF
+          </MenuActionLink>
+          <MenuActionLink href={`https://wa.me/${waPhone}?text=${waText}`} external icon="whatsapp" tone="success">
+            Send via WhatsApp
+          </MenuActionLink>
+          <div className="px-3 py-1.5">
+            <CopyButton
+              text={jobUrl}
+              label="Copy job link"
+              title="Copy job page link"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[0.75rem] font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]"
+            />
+          </div>
+        </RowActionsMenu>
+      </>
+    );
+  };
+
   return (
     <section className="space-y-4">
 
@@ -297,46 +338,22 @@ export default async function JobCardsPage({
             cell: (job) => formatEATDate(job.receivedAt),
           },
         ]}
-        actions={(job) => {
-          const jobUrl = `${appUrl}/jobs/${job.id}`;
-          const pdfHref = `/api/jobs/${job.id}/job-card`;
-          const clientPhone = job.client.phone.replace(/\D/g, "");
-          const waPhone = clientPhone.startsWith("0") ? "256" + clientPhone.slice(1) : clientPhone;
-          const waText = encodeURIComponent(
-            `Hi ${job.client.fullName}, your device (${job.brand} ${job.model}) has been received at our workshop.\n\nJob #: ${job.jobNumber}\nIssue noted: ${job.issueDescription.slice(0, 80)}${job.issueDescription.length > 80 ? "…" : ""}\n\nWe'll update you as soon as diagnosis is complete.`,
-          );
-          return (
-            <>
-              <a
-                href={pdfHref}
-                target="_blank"
-                rel="noreferrer"
-                title="Open job card PDF"
-                className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              </a>
-              <RowActionsMenu label="Job card actions">
-                <MenuSection label="Actions" />
-                <DocumentPreviewButton pdfUrl={`/api/jobs/${job.id}/job-card`} title={`Job card ${job.jobNumber}`} />
-                <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
-                  Download Job Card PDF
-                </MenuActionLink>
-                <MenuActionLink href={`https://wa.me/${waPhone}?text=${waText}`} external icon="whatsapp" tone="success">
-                  Send via WhatsApp
-                </MenuActionLink>
-                <div className="px-3 py-1.5">
-                  <CopyButton
-                    text={jobUrl}
-                    label="Copy job link"
-                    title="Copy job page link"
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[0.75rem] font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]"
-                  />
-                </div>
-              </RowActionsMenu>
-            </>
-          );
-        }}
+        actions={rowActions}
+        renderMobileCard={(job) => (
+          <div className="flex items-center gap-2 px-4 py-2.5">
+            <Link href={`/jobs/${job.id}`} className="block min-w-0 flex-1 py-1 active:opacity-70">
+              <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="mono font-semibold text-[var(--accent)] [overflow-wrap:anywhere]">{job.jobNumber}</span>
+                <JobStatusBadge status={normalizeJobStatus(job.status as never)} />
+              </span>
+              <span className="mt-1 block text-[0.8125rem] font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{clientDisplayName(job.client)}</span>
+              <span className="block text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                {job.brand} {job.model}, received {formatEATDate(job.receivedAt)}
+              </span>
+            </Link>
+            <div className="flex shrink-0 items-center gap-1">{rowActions(job)}</div>
+          </div>
+        )}
       />
     </section>
   );

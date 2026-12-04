@@ -392,7 +392,7 @@ export function TablePagination({
 }: TablePaginationProps) {
   if (total <= 0) return null;
 
-  const iconBtn = "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors";
+  const iconBtn = "inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg transition-colors";
   const chevron = (dir: "left" | "right") => (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={dir === "left" ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />

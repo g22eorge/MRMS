@@ -834,15 +834,38 @@ a:hover .nav-icon-premium {
 }
 
 /* ── Tap sizes on phones ─────────────────────────────────────────────────── */
-/* Buttons and button-like links written with tight padding (py-1, py-1.5)
-   come out about 30px tall, which is a miss-tap on a phone. On small screens
+/* Buttons and button-like links written with tight padding (py-1 to py-2.5)
+   come out 30 to 37px tall, which is a miss-tap on a phone. On small screens
    and touch devices they get the padding of a 40px control; laptops keep the
    compact size. Padding, not display, so no layout changes shape. */
 @media (max-width: 639px), (pointer: coarse) {
-  main :is(a, button):is([class~="py-1"], [class~="py-1.5"]):is(
+  main :is(a, button, summary):is([class~="py-1"], [class~="py-1.5"], [class~="py-2"], [class~="py-2.5"]):is(
       [class*="rounded-lg"], [class*="rounded-md"], [class*="rounded-xl"], [class*="rounded-full"], [class*="btn-premium"]
     ) {
-    padding-block: 0.625rem;
+    /* At least 40px tall whatever the text size: half of what the line of
+       text leaves over, and never less than the padding it had. */
+    padding-block: max(0.625rem, calc((2.5rem - 1lh) / 2));
+  }
+
+  /* Buttons given a fixed laptop height (32 or 36px), and the small square
+     icon buttons among them. */
+  :is(main, [role="dialog"]) :is(a, button):is([class~="h-8"], [class~="h-9"]) {
+    height: 2.5rem;
+  }
+  :is(main, [role="dialog"]) :is(a, button):is([class~="h-8"][class~="w-8"], [class~="h-9"][class~="w-9"]) {
+    width: 2.5rem;
+  }
+
+  /* A link that is only words is as tall as its line of text, about 18px.
+     The words stay where they are; the area that takes the tap grows to 40px.
+     Links that are already a block, a button or a positioned layer are left. */
+  main a:not([class*="p-"], [class*="py-"], [class*="h-"], [class*="block"], [class*="flex"], [class*="grid"], [class*="absolute"], [class*="fixed"], [class*="inset"], [class*="after:"], [class*="btn-"]) {
+    position: relative;
+  }
+  main a:not([class*="p-"], [class*="py-"], [class*="h-"], [class*="block"], [class*="flex"], [class*="grid"], [class*="absolute"], [class*="fixed"], [class*="inset"], [class*="after:"], [class*="btn-"])::after {
+    content: "";
+    position: absolute;
+    inset: calc((1lh - 2.5rem) / 2) 0;
   }
 }
 

@@ -89,8 +89,10 @@ theme definitions themselves) and standard Tailwind colours (64 files).
       Knowledge (4). Done with `components/shared/FoldSection.tsx`: on a phone
       the less-used parts start closed behind their title; laptops show them
       open. AI Insights is now under 3 screens, message templates 1, document
-      templates 2. Left as they are: job cards (its length is the list itself)
-      and the job page (already split into tabs).
+      templates 2. Job cards is 4 screens for 20 jobs: each job is a three-line
+      row, not a table of labels. The job's Work tab is 3: the forms for the
+      current stage open, the others wait behind their titles
+      (`lib/jobs/work-sections.ts`).
 - [x] C4. Too many fields on one screen: Branding (36), message templates (31),
       journal entry (31). Branding already keeps its extra parts closed (the
       count included them). Message templates: the per-status rules fold on a
@@ -105,7 +107,9 @@ theme definitions themselves) and standard Tailwind colours (64 files).
       (22), Finance (10), Payables (10), purchase orders (10), Help (9). Done:
       section tabs, small square icon buttons, link rows and tightly padded
       buttons are 40px tall on phones (one rule in `app/globals.css` plus the
-      shared tab strip); laptops keep the compact size.
+      shared tab strip); laptops keep the compact size. Buttons with a fixed
+      32 or 36px height are 40px too, and a link that is only words takes a
+      tap over 40px without moving. Measured on 13 phone pages: none small.
 - [x] C7. Dense laptop pages: dashboard (16 text sizes, 63 very small labels),
       accounts (40 very small labels), profit and loss, journal. Done: the
       dashboard, accounts, profit and loss and journal use three small text
