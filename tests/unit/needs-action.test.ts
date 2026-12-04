@@ -48,13 +48,28 @@ describe("needs action: one definition for the row and the list it opens", () =>
 
 describe("needs action: failed messages become one cause", () => {
   it("names the thing to fix", () => {
-    expect(messagingCause("WhatsApp not configured").title).toBe("WhatsApp isn't set up");
-    expect(messagingCause('WhatsApp API error: 400 {"error":{"message":"(#133010) Account not registered"}}').title)
-      .toBe("WhatsApp number isn't registered with Meta");
-    expect(messagingCause('WhatsApp API error: 401 {"error":{"message":"Invalid OAuth access token"}}').title)
-      .toBe("WhatsApp access has expired");
     expect(messagingCause("The app.eagleinfosolutions.com domain is not verified").title).toBe("Email domain isn't verified");
     expect(messagingCause(null).title).toBe("Messages are failing to send");
+  });
+
+  it("never warns about WhatsApp: an organisation may not use it at all", () => {
+    // Owner's decision 2026-12-04. WhatsApp failures stay in the outbox.
+    const data = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
+    expect(data).toContain('channel: { not: "WHATSAPP" },');
+    for (const error of ["WhatsApp not configured", "(#133010) Account not registered", "Invalid OAuth access token"]) {
+      expect(messagingCause(error).title).not.toContain("WhatsApp");
+    }
+  });
+
+  it("no work page carries a WhatsApp warning", () => {
+    // The invoices page, the job Messages tab and Settings > Notifications each
+    // had one. Whether WhatsApp is connected is shown on its own settings page.
+    for (const file of ["app/(app)/documents/invoices/page.tsx", "app/(app)/jobs/[id]/page.tsx", "app/(app)/settings/notifications/page.tsx", "components/jobs/JobDetailTabs.tsx"]) {
+      const src = readFileSync(file, "utf8");
+      expect(src).not.toContain("WhatsAppReadiness");
+      expect(src).not.toContain("whatsappReady");
+      expect(src).not.toContain("will not reach the client");
+    }
   });
 
   it("counts only the last seven days, not every failure ever", () => {

@@ -31,6 +31,15 @@ export function filterCommandPaletteActions(actions: CommandPaletteAction[], que
 export function buildCommandPaletteQuickActions(user: CommandPaletteUser): CommandPaletteAction[] {
   const actions: CommandPaletteAction[] = [];
 
+  actions.push({
+    id: "help",
+    label: routeLabel("/help"),
+    description: "How-to guides and installing the app",
+    href: "/help",
+    group: "Quick actions",
+    keywords: ["guide", "how to", "install", "iphone", "android"],
+  });
+
   if (can.createJob(user)) {
     actions.push({
       id: "new-job",

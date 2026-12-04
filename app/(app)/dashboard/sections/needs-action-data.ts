@@ -59,13 +59,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /**
  * Turn a provider error into the one thing to fix. The outbox already shows
  * every row; the dashboard only needs the reason sending is broken.
+ *
+ * WhatsApp failures are not counted (owner's decision 2026-12-04): many
+ * organisations do not use WhatsApp, and a warning they cannot act on is noise.
  */
 export function messagingCause(error: string | null | undefined): { title: string; href: string } {
   const e = String(error ?? "");
-  if (/not configured/i.test(e)) return { title: "WhatsApp isn't set up", href: COMMUNICATIONS_ROUTES.whatsapp };
-  if (/133010|not registered/i.test(e)) return { title: "WhatsApp number isn't registered with Meta", href: COMMUNICATIONS_ROUTES.whatsapp };
-  if (/\b401\b|OAuth|access token/i.test(e)) return { title: "WhatsApp access has expired", href: COMMUNICATIONS_ROUTES.whatsapp };
-  if (/template/i.test(e)) return { title: "A WhatsApp template isn't approved", href: COMMUNICATIONS_ROUTES.templates };
   if (/domain is not verified|domain.*verif/i.test(e)) return { title: "Email domain isn't verified", href: COMMUNICATIONS_ROUTES.outbox };
   return { title: "Messages are failing to send", href: COMMUNICATIONS_ROUTES.outbox };
 }
@@ -185,6 +184,7 @@ export async function loadNeedsActionData(params: {
     prisma.outboundMessage.findMany({
       where: {
         orgId,
+        channel: { not: "WHATSAPP" },
         status: { in: ["FAILED", "DEAD"] },
         createdAt: { gte: new Date(now.getTime() - MESSAGE_WINDOW_DAYS * DAY_MS) },
       },

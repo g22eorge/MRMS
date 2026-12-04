@@ -110,6 +110,7 @@ const defs = [
   { href: "/settings/data", label: "Your Data" },
   { href: "/platform", label: "Platform Admin" },
   { href: "/more", label: "More" },
+  { href: "/help", label: "Help" },
 ] as const satisfies readonly RouteDef[];
 
 /** href → route definition. */

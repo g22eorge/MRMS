@@ -14,6 +14,7 @@ const PUBLIC_PATHS = [
   "/register",
   "/invite",
   "/forgot-password",
+  "/help/install",         // How to install the app; read before signing in on a new phone
   "/reset-password",
 
   // API

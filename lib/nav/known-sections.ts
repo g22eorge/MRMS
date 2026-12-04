@@ -13,7 +13,7 @@
  */
 export const KNOWN_TOP_SEGMENTS: ReadonlySet<string> = new Set([
   // app/(app)
-  "admin", "ai-insights", "clients", "communications", "complaints", "dashboard", "documents", "field", "finance",
+  "admin", "ai-insights", "clients", "communications", "complaints", "dashboard", "documents", "field", "finance", "help",
   "intake", "inventory", "jobs", "more", "payables", "payout-followups", "pos", "reports", "sales", "service",
   "settings", "stock", "targets", "technicians", "warranty",
   // app/(auth), app/(onboarding), app/(platform), app/(portal), app/(public), app/(legal)

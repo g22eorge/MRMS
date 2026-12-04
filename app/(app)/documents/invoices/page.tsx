@@ -32,7 +32,6 @@ import {
   InvoiceOverdueReminderBulkButton,
   InvoiceOverdueReminderButton,
 } from "@/components/documents/InvoiceOverdueReminderForms";
-import { WhatsAppReadinessNotice } from "@/components/notifications/WhatsAppReadinessNotice";
 import { reminderState } from "@/lib/notifications/reminder-state";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { BulkSelectionProvider } from "./BulkSelectionProvider";
@@ -608,10 +607,6 @@ export default async function InvoicesPage({
   return (
     <InvoicePreviewProvider>
     <section className="space-y-4">
-      {/* Reminders and document sends on this page can go out over WhatsApp.
-          Compact, because this is a working list rather than a settings page. */}
-      <WhatsAppReadinessNotice orgId={user.orgId ?? undefined} compact />
-
       {paidMonth && (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[0.8125rem]">
           <p className="font-semibold text-[var(--ink)]">

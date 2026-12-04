@@ -110,6 +110,7 @@ export default async function MorePage() {
     // You
     { href: "/settings/notifications", section: "You", keywords: "alerts", show: true },
     { href: "/settings/profile", section: "You", keywords: "password account", show: true },
+    { href: "/help", section: "You", description: "How-to guides and installing the app", keywords: "guide how to install iphone android", show: true },
   ];
 
   const items: MoreItem[] = all
