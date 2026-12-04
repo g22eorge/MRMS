@@ -16,6 +16,8 @@ import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
 import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 const clientSelect = { fullName: true, phone: true, email: true, organization: true, address: true } as const;
@@ -27,7 +29,8 @@ export default async function RefundDetailPage({ params, searchParams }: { param
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
 
-  const { id } = await params;
+  const { id: ref } = await params;
+  const id = await recordId("refund", ref, orgId);
   const sp = searchParams ? await searchParams : {};
   const sent = typeof sp.sent === "string" ? sp.sent : undefined;
 
@@ -111,6 +114,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
 
   return (
     <section className="space-y-4 pb-20">
+      <RecordAddress kind="refund" id={id} orgId={orgId} />
       <DocumentActionBar
         backHref="/documents/refunds"
         title={source ? `Refund · ${source.label}` : "Refund"}

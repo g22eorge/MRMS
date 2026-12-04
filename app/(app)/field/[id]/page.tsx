@@ -16,6 +16,8 @@ import { RecordSummaryRail, type ActivityItem } from "@/components/record/Record
 import { VisitActions } from "./VisitActions";
 
 import { clientDisplayName } from "@/lib/client-name";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const STATUS_LABELS: Record<FieldVisitStatus, string> = {
   SCHEDULED: "Scheduled",
   EN_ROUTE: "En Route",
@@ -48,8 +50,9 @@ export default async function FieldVisitDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("fieldVisit", ref, orgId);
 
   const isManager = can.manageFieldVisits(user);
   const isFieldTech = can.recordFieldSignoffs(user);
@@ -98,6 +101,7 @@ export default async function FieldVisitDetailPage({
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+      <RecordAddress kind="fieldVisit" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/field"
         title={`${TYPE_LABELS[visit.type] ?? visit.type} Visit`}

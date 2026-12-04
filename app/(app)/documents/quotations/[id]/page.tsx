@@ -31,6 +31,8 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 
 import { flash } from "@/lib/flash";
 import { PartPickerField } from "@/components/forms/PartPickerField";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const QUOTATION_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "sky",
@@ -61,7 +63,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
 
-  const { id } = await params;
+  const { id: ref } = await params;
+  const id = await recordId("quotation", ref, orgId);
   const sp = await searchParams;
 
   const quotation = await prisma.quotation.findFirst({
@@ -234,6 +237,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
 
   return (
     <>
+      <RecordAddress kind="quotation" id={id} orgId={orgId} />
       <section className="space-y-4 pb-20">
         <DocumentActionBar
           backHref="/documents/quotations"

@@ -232,6 +232,11 @@ a visible box. Rebuilt from the same artwork on 2026-12-04, in `public/brand/`:
 - [x] Three arrangements, one per place: mark beside the name (sidebar), mark
       above the name (sign-in pages, phone header), mark alone (browser tab and
       home-screen icons, which used to say "EIS").
+- [x] Record pages show a readable address: the record's own number where it
+      has one (job, invoice, quotation, receipt, stock code, account code), a
+      short code where it has none (client, supplier, lead). Old long
+      addresses still open the same page; links inside the app still carry
+      the long form until clicked (follow-up).
 
 ## Not measured, to be checked while fixing
 

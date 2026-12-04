@@ -9,12 +9,15 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { approveStockCountAction, cancelStockCountAction } from "../actions";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 
 export const dynamic = "force-dynamic";
 
 export default async function StockCountDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("stockCount", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const count = await prisma.stockCount.findUnique({
@@ -39,6 +42,7 @@ export default async function StockCountDetailPage({ params }: { params: Promise
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="stockCount" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/inventory/stock-counts"
         title={count.countNumber}

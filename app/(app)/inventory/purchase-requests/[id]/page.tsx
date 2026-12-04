@@ -11,11 +11,14 @@ import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPurchaseRequestAction } from "../actions";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 export const dynamic = "force-dynamic";
 
 export default async function PurchaseRequestDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("purchaseRequest", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const request = await prisma.purchaseRequest.findUnique({
@@ -43,6 +46,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="purchaseRequest" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/inventory/purchase-requests"
         title={request.requestNumber}

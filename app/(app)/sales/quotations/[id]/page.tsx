@@ -40,6 +40,8 @@ import { clientDisplayName } from "@/lib/client-name";
 import { flash } from "@/lib/flash";
 import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
  const QUOTATION_STATUS_TONES: Record<QuotationStatus, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "info",
@@ -56,9 +58,10 @@ export default async function QuotationDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ editError?: string; edit?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const filters = await searchParams;
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("quotation", ref, orgId);
 
   if (!can.createQuotations(user) && !can.viewAllSales(user)) {
     redirect("/dashboard");
@@ -355,6 +358,7 @@ export default async function QuotationDetailPage({
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
+      <RecordAddress kind="quotation" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/sales?tab=quotations"
         title={quotation.quoteNumber}

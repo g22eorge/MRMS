@@ -17,10 +17,13 @@ import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierPa
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 
 export default async function SupplierBillDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const { user, orgId, org } = await requireOrgSession();
+  const id = await recordId("supplierBill", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const bill = await prisma.supplierBill.findUnique({
@@ -80,6 +83,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="supplierBill" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/inventory/supplier-bills"
         title={bill.billNumber}

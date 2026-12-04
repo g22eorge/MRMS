@@ -16,6 +16,8 @@ import { POMetaForm } from "./POMetaForm";
 import { deletePurchaseOrderAction, setPurchaseOrderStatusAction } from "../actions";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 export const dynamic = "force-dynamic";
 
 const STATUS_TONES: Record<string, BadgeTone> = {
@@ -41,9 +43,10 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ error?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const sp = (await searchParams) ?? {};
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("purchaseOrder", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const po = await prisma.purchaseOrder.findUnique({
@@ -108,6 +111,7 @@ export default async function PurchaseOrderDetailPage({
 
   return (
     <div className="space-y-3">
+      <RecordAddress kind="purchaseOrder" id={id} orgId={orgId} />
       {sp.error ? (
         <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600">
           {sp.error}

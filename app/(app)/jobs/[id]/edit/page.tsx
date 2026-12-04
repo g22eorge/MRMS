@@ -8,6 +8,8 @@ import { notFound, redirect } from "next/navigation";
 import { EditJobForm } from "@/components/jobs/EditJobForm";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 
 export default async function EditJobPage({
   params,
@@ -16,9 +18,10 @@ export default async function EditJobPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const { returnTo } = await searchParams;
   const { session, user, orgId } = await requireOrgSession();
+  const id = await recordId("job", ref, orgId);
 
   // Always tenant-scoped by orgId; technicians are further limited to their own jobs.
   const where =
@@ -42,6 +45,8 @@ export default async function EditJobPage({
       : `/jobs/${id}`;
 
   return (
+    <>
+    <RecordAddress kind="job" id={id} orgId={orgId} />
     <EditJobForm
       job={{
         id: job.id,
@@ -54,5 +59,6 @@ export default async function EditJobPage({
       }}
       returnTo={safeReturnTo}
     />
+    </>
   );
 }

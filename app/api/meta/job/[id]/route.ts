@@ -1,3 +1,4 @@
+import { recordId } from "@/lib/routing/record-ref";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
@@ -7,8 +8,10 @@ export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params;
+  const { id: ref } = await context.params;
   const { session, user, orgId } = await requireOrgSession();
+  // The address may carry the readable reference in place of the id.
+  const id = await recordId("job", ref, orgId);
 
   const job = await prisma.job.findFirst({
     where:

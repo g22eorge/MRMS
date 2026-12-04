@@ -1,3 +1,4 @@
+import { SwapAddress } from "@/components/routing/SwapAddress";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -55,9 +56,12 @@ export default async function OrgDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ error?: string; purgeError?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const sp = searchParams ? await searchParams : {};
   await requirePlatformAdmin();
+  // The address may carry the organisation's short name in place of its id.
+  const bySlug = await prisma.organization.findUnique({ where: { slug: ref }, select: { id: true } }).catch(() => null);
+  const id = bySlug?.id ?? ref;
 
   const org = await prisma.organization.findUnique({
     where: { id },
@@ -107,6 +111,7 @@ export default async function OrgDetailPage({
 
   return (
     <div className="space-y-6">
+      {org.slug && org.slug !== id ? <SwapAddress from={id} to={org.slug} /> : null}
       <FormErrorBanner message={sp.error} />
 
       {/* Back + breadcrumb */}

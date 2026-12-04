@@ -41,6 +41,8 @@ import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { flash } from "@/lib/flash";
 import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
@@ -142,7 +144,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const canRefund = can.processRefunds(user);
   const canToggleVat = can.overrideDiscount(user);
 
-  const { id } = await params;
+  const { id: ref } = await params;
+  const id = await recordId("sale", ref, orgId);
 
   let sale: {
     id: string;
@@ -830,6 +833,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
+      <RecordAddress kind="sale" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/pos"
         title={sale.saleNumber}

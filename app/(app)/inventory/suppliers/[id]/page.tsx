@@ -17,6 +17,8 @@ import { createSupplierPriceAction, deleteSupplierPriceAction, updateSupplierPri
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 export const dynamic = "force-dynamic";
 
 const PO_STATUS_TONES: Record<string, BadgeTone> = {
@@ -56,10 +58,11 @@ export default async function SupplierDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const qs = (((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>);
   const priceId = typeof qs.price === "string" ? qs.price.trim() : "";
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("supplier", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const supplier = await prisma.supplier.findFirst({
@@ -238,6 +241,7 @@ export default async function SupplierDetailPage({
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="supplier" id={id} orgId={orgId} />
       <FormErrorBanner message={typeof qs.error === "string" ? qs.error : undefined} />
       <RecordActionBar
         backHref="/inventory/suppliers"

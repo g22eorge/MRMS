@@ -20,6 +20,8 @@ import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { updateLeadStatus, addLeadActivity, updateLeadDetails, convertLeadToClient } from "../../actions";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -61,9 +63,10 @@ export default async function LeadDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  const id = await recordId("lead", ref, orgId);
 
   if (!can.createLeads(user) && !can.viewAllSales(user)) {
     redirect("/dashboard");
@@ -181,6 +184,7 @@ export default async function LeadDetailPage({
   return (
     <DisclosureProvider defaultOpen={Boolean(filters.editError)}>
     <div className="space-y-4 pb-24 lg:pb-8">
+      <RecordAddress kind="lead" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/sales"
         title={lead.fullName}

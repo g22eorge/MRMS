@@ -23,6 +23,8 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 // Subtle grouping label inside the details panel — keeps a long edit form
 // scannable without hand-rolling repeated markup.
 function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -47,7 +49,8 @@ export default async function PartDetailPage({
     redirect("/dashboard");
   }
 
-  const { id } = await params;
+  const { id: ref } = await params;
+  const id = await recordId("part", ref, orgId);
   const sp = ((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>;
   const error = typeof sp.error === "string" ? sp.error : null;
   const saved = sp.saved === "1";
@@ -120,6 +123,7 @@ export default async function PartDetailPage({
 
   return (
     <div className="space-y-5">
+      <RecordAddress kind="part" id={id} orgId={orgId} />
       <FormErrorBanner message={error ?? undefined} />
 
       {/* ── Banners ── */}

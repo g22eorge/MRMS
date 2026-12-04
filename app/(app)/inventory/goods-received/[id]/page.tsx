@@ -15,6 +15,8 @@ import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActio
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { reverseGoodsReceivedAction } from "@/app/(app)/inventory/purchase-orders/actions";
 import { flashError } from "@/lib/flash";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 
 export const dynamic = "force-dynamic";
 
@@ -47,8 +49,9 @@ export default async function GoodsReceivedDetailPage({
   searchParams?: Promise<{ error?: string }>;
 }) {
   const sp = (await searchParams) ?? {};
-  const { id } = await params;
+  const { id: ref } = await params;
   const { user, orgId } = await requireOrgSession();
+  const id = await recordId("goodsReceived", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const grn = await prisma.goodsReceived.findFirst({
@@ -115,6 +118,7 @@ export default async function GoodsReceivedDetailPage({
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="goodsReceived" id={id} orgId={orgId} />
       {sp.error ? (
         <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600">
           {sp.error}

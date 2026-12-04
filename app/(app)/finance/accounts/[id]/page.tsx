@@ -1,3 +1,5 @@
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/session";
@@ -39,7 +41,8 @@ export default async function AccountLedgerPage({
   const db = orgDb(user.orgId);
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
-  const { id } = await params;
+  const { id: ref } = await params;
+  const id = await recordId("account", ref, user.orgId);
   const sp = await searchParams;
 
   const now = new Date();
@@ -201,6 +204,7 @@ export default async function AccountLedgerPage({
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="account" id={id} orgId={user.orgId} />
       {/* ── HEADER ───────────────────────────────────────────────────────── */}
       <RecordActionBar
         backHref="/finance/accounts"

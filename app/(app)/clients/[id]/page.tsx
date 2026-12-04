@@ -35,6 +35,8 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { enumLabel } from "@/lib/labels";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -71,9 +73,10 @@ export default async function ClientDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ status?: string; q?: string; error?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  const id = await recordId("client", ref, orgId);
   const hasJobs = (await getOrgModules(orgId)).has("JOBS");
   const canEdit = user.role === "ADMIN" || user.role === "OPS";
   const canSeeFinancials = can.viewFinancials(user);
@@ -323,6 +326,7 @@ export default async function ClientDetailPage({
 
   return (
     <div className="space-y-4">
+      <RecordAddress kind="client" id={id} orgId={orgId} />
       <FormErrorBanner message={filters.error} />
       <RecordActionBar
         backHref="/clients"

@@ -31,6 +31,8 @@ import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-fr
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { StockRefused } from "@/lib/inventory/stock";
 import { invoiceMovesStock, replaceInvoiceLines } from "@/lib/commercial/invoice-stock";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 const INVOICE_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   ISSUED: "sky",
@@ -73,7 +75,8 @@ export default async function InvoiceDetailPage({
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
 
-  const { id } = await params;
+  const { id: ref } = await params;
+  const id = await recordId("invoice", ref, orgId);
   // Every query below is explicitly scoped by orgId, so the fully-typed prisma
   // client (which preserves select inference) is used directly.
   const db = prisma;
@@ -383,6 +386,7 @@ export default async function InvoiceDetailPage({
 
   return (
     <>
+      <RecordAddress kind="invoice" id={id} orgId={orgId} />
       <section className="space-y-4 pb-20">
         <DocumentActionBar
           backHref="/documents/invoices"

@@ -1,3 +1,5 @@
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import Image from "next/image";
@@ -47,10 +49,11 @@ export default async function PortalRepairDetail({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const sp = await searchParams;
   const actionError = typeof sp.error === "string" ? sp.error.slice(0, 300) : null;
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const id = await recordId("job", ref, org.id);
   const zone = await loadOrgZone(org.id);
 
   // Isolation: the repair must belong to THIS customer + shop, or it doesn't exist.
@@ -122,6 +125,7 @@ export default async function PortalRepairDetail({
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
+      <RecordAddress kind="job" id={id} orgId={org.id} />
       <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} />
 
       <div className="flex items-center justify-between gap-2">

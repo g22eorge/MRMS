@@ -2,10 +2,11 @@
 
 import type { Role } from "@prisma/client";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { can } from "@/lib/permissions";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { isEntityRecordId } from "@/lib/page-state/contract";
+import { addressAliases } from "@/lib/routing/address-alias";
 
 function pageMeta(pathname: string) {
   const parts = pathname.split("/").filter(Boolean);
@@ -132,32 +133,45 @@ export function PageThemeHeader({ role, permissions = [] }: { role: Role; permis
   const pathname = usePathname();
   const meta = pageMeta(pathname);
   const [resolvedSubtitle, setResolvedSubtitle] = useState<{ path: string; text: string } | null>(null);
+  const shownRef = useRef<{ path: string; text: string } | null>(null);
   const hideMobile = isMobileRootPage(pathname, role, permissions); // primary-tab pages have own native headers
 
   useEffect(() => {
     let cancelled = false;
     const parts = pathname.split("/").filter(Boolean);
+    // The address was only swapped for its readable form: same page, same
+    // record, so keep what is already shown instead of asking again.
+    const shown = shownRef.current;
+    if (shown && addressAliases.get(pathname) === shown.path) {
+      shownRef.current = { path: pathname, text: shown.text };
+      setResolvedSubtitle(shownRef.current);
+      return;
+    }
+    shownRef.current = null;
     setResolvedSubtitle(null);
 
     const load = async () => {
       if (parts[0] === "jobs" && parts[1] && isEntityRecordId(parts[1])) {
         const jobNumber = await fetchJobNumber(parts[1]);
         if (!cancelled && jobNumber) {
-          setResolvedSubtitle({ path: pathname, text: jobNumber });
+          shownRef.current = { path: pathname, text: jobNumber };
+          setResolvedSubtitle(shownRef.current);
         }
         return;
       }
       if (parts[0] === "clients" && parts[1] && isEntityRecordId(parts[1])) {
         const clientName = await fetchClientName(parts[1]);
         if (!cancelled && clientName) {
-          setResolvedSubtitle({ path: pathname, text: clientName });
+          shownRef.current = { path: pathname, text: clientName };
+          setResolvedSubtitle(shownRef.current);
         }
         return;
       }
       if (parts[0] === "pos" && parts[1] && isEntityRecordId(parts[1])) {
         const saleNumber = await fetchSaleNumber(parts[1]);
         if (!cancelled && saleNumber) {
-          setResolvedSubtitle({ path: pathname, text: saleNumber });
+          shownRef.current = { path: pathname, text: saleNumber };
+          setResolvedSubtitle(shownRef.current);
         }
       }
     };

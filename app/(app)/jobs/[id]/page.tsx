@@ -30,6 +30,8 @@ import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ShareButton } from "@/components/shared/ShareButton";
 import { eatDateKey } from "@/lib/date-eat";
+import { RecordAddress } from "@/components/routing/RecordAddress";
+import { recordId } from "@/lib/routing/record-ref";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -37,9 +39,10 @@ export default async function JobDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ returnTo?: string; returnLabel?: string; tab?: string; error?: string }>;
 }) {
-  const { id } = await params;
+  const { id: ref } = await params;
   const { returnTo, returnLabel, tab, error: jobError } = await searchParams;
   const { session, user, orgId, org } = await requireOrgSession();
+  const id = await recordId("job", ref, orgId);
   const safeReturnTo =
     returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
       ? returnTo
@@ -609,6 +612,7 @@ export default async function JobDetailPage({
 
   return (
     <>
+      <RecordAddress kind="job" id={id} orgId={orgId} />
     <FormErrorBanner message={jobError} />
     <JobDetailTabs
       role={user.role}
