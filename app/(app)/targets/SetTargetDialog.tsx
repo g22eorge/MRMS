@@ -155,7 +155,7 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[var(--ink)]">Set target for</label>
-                <select
+                <select aria-label="Set target for"
                   value={entityType}
                   onChange={(e) => { setEntityType(e.target.value as TargetEntityType); setEntityId(""); }}
                   className="input mt-1 w-full"
@@ -185,7 +185,7 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
 
               <div>
                 <label className="block text-sm font-medium text-[var(--ink)]">Metric</label>
-                <select
+                <select aria-label="Metric"
                   value={metric}
                   onChange={(e) => setMetric(e.target.value as TargetMetric)}
                   className="input mt-1 w-full"
@@ -198,7 +198,7 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
 
               <div>
                 <label className="block text-sm font-medium text-[var(--ink)]">How often</label>
-                <select
+                <select aria-label="How often"
                   value={period}
                   onChange={(e) => handlePeriodChange(e.target.value as TargetPeriod)}
                   className="input mt-1 w-full"
@@ -212,7 +212,7 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
 
               <div>
                 <label className="block text-sm font-medium text-[var(--ink)]">Target Value</label>
-                <input
+                <input aria-label="Target Value"
                   type="number"
                   min="0"
                   step="any"
@@ -226,7 +226,7 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
 
               <div>
                 <label className="block text-sm font-medium text-[var(--ink)]">Notes (optional)</label>
-                <textarea
+                <textarea aria-label="Notes (optional)"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={2}

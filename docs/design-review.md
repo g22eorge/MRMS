@@ -77,32 +77,51 @@ theme definitions themselves) and standard Tailwind colours (64 files).
 
 ## C. Makes the job harder
 
-- [ ] C1. More than one gold button on a page: job page has 6 to 7, Billing 4.
-      One main action per screen.
-- [ ] C2. Destructive buttons loose on the page instead of in the menu: Delete
+- [x] C1. More than one gold button on a page: job page has 6 to 7, Billing 4.
+      One main action per screen. Done: on a job only the stage button is
+      gold; on Billing only the plan you are choosing.
+- [x] C2. Destructive buttons loose on the page instead of in the menu: Delete
       (sale), Deactivate (stock item), Cancel subscription (Billing), Remove
-      duplicates (message templates).
+      duplicates (message templates). Done: all four sit in the menu and ask
+      first. Cancel subscription and Remove duplicates had no confirmation.
 - [ ] C3. Very long pages on a phone: AI Insights (7 screens), job cards (7),
       message templates (5), job (5), document templates (4), Billing (4), AI
-      Knowledge (4).
+      Knowledge (4). Open: each needs its own layout decision.
 - [ ] C4. Too many fields on one screen: Branding (36), message templates (31),
-      journal entry (31). Split into steps or collapsible parts.
-- [ ] C5. Two rows of navigation: Finance, Inventory, document lists,
-      Technicians, Complaints, Audit log.
+      journal entry (31). Split into steps or collapsible parts. Open, as C3.
+- [x] C5. Two rows of navigation: Finance, Inventory, document lists,
+      Technicians, Complaints, Audit log. Done: on a phone the status choices
+      are one dropdown (`components/shared/StatusFilter.tsx`) on Jobs, Sales,
+      Campaigns, invoices, quotations, receipts, the seven stock lists and
+      technician payouts. Laptops keep the row of choices.
 - [ ] C6. Small tap targets on a phone: job cards (22), document templates
       (22), Finance (10), Payables (10), purchase orders (10), Help (9).
 - [ ] C7. Dense laptop pages: dashboard (16 text sizes, 63 very small labels),
-      accounts (40 very small labels), profit and loss, journal.
-- [ ] C8. A brand-new job lists four red "needs attention" items on a phone.
-- [ ] C9. More page lists 41 pages for an administrator.
-- [ ] C10. Users page is three columns squeezed onto a laptop.
-- [ ] C11. Form fields whose label is not tied to the box (tapping the label
+      accounts (40 very small labels), profit and loss, journal. Open, as C3.
+- [x] C8. A brand-new job lists four red "needs attention" items on a phone.
+      Done: a job just taken in asks for nothing, a job being diagnosed is not
+      told its diagnosis is missing, an unpaid finished job says so once, and
+      reminders are amber (`lib/jobs/attention.ts`).
+- [x] C9. More page lists 41 pages for an administrator. Done: one closed
+      group per section under "All pages".
+- [ ] C10. Users page is three columns squeezed onto a laptop. Open: the fix
+      is a list page and a separate page per user, which is the owner's call.
+- [x] C11. Form fields whose label is not tied to the box (tapping the label
       does nothing, and screen readers cannot name the field): about 60 forms,
       including new job, field visit, supplier, purchase order, stock count,
-      Branding, message templates, journal, report filters.
-- [ ] C12. Technical wording: "Capture diagnosis and set repair path",
-      "Referred", "Collection mix", "Position", "Data Heal".
-- [ ] C13. Help is two taps away (under More).
+      Branding, message templates, journal, report filters. Done: 96 fields
+      in 44 files.
+- [x] C12. Technical wording: "Capture diagnosis and set repair path",
+      "Referred", "Collection mix", "Position", "Data Heal". Now "Record what
+      is wrong", "Sent to another technician", "How clients paid", "Money
+      position", "Fix data problems".
+- [x] C13. Help is two taps away (under More). Done: a Help icon in the top
+      bar on every screen size.
+
+Hallmark's checker after this group: decorative icons are hidden from screen
+readers (41), dashes are gone from sentences (40 of 44; the rest are the empty
+value mark in tables), link labels no longer end in an arrow (38), and each
+animation names what it animates (11).
 
 ## Not measured, to be checked while fixing
 

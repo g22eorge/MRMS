@@ -75,23 +75,23 @@ export function StockAdjustModal({ partId, currentQty, action }: Props) {
 
             {isCorrect ? (
               <label className="block">
-                <span className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Correct to</span>
-                <input name="correctTo" inputMode="numeric" placeholder={String(currentQty)} required autoFocus className={inputCls} />
+                <label htmlFor="f-correctTo" className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Correct to</label>
+                <input id="f-correctTo" name="correctTo" inputMode="numeric" placeholder={String(currentQty)} required autoFocus className={inputCls} />
                 <span className="mt-1 block text-[0.6875rem] text-[var(--ink-muted)]">
                   Currently <strong className="tabular-nums text-[var(--ink)]">{currentQty}</strong> on hand. No cost impact.
                 </span>
               </label>
             ) : (
               <label className="block">
-                <span className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quantity</span>
-                <input name="quantity" inputMode="numeric" placeholder="0" required autoFocus className={inputCls} />
+                <label className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quantity</label>
+                <input aria-label="Quantity" name="quantity" inputMode="numeric" placeholder="0" required autoFocus className={inputCls} />
               </label>
             )}
 
             {type === "IN" ? (
               <label className="block">
                 <span className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                  Unit cost <span className="font-normal text-[var(--ink-muted)]/60">— optional, updates average cost</span>
+                  Unit cost <span className="font-normal text-[var(--ink-muted)]/60">optional, updates average cost</span>
                 </span>
                 <input name="unitCost" inputMode="decimal" placeholder="Leave blank to keep current" className={inputCls} />
               </label>

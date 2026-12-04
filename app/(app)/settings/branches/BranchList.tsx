@@ -125,8 +125,8 @@ function BranchForm({
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Phone</label>
-          <input
+          <label htmlFor="f-phone" className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Phone</label>
+          <input id="f-phone"
             name="phone"
             defaultValue={branch?.phone ?? ""}
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
@@ -134,8 +134,8 @@ function BranchForm({
         </div>
       </div>
       <div>
-        <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Address</label>
-        <textarea
+        <label htmlFor="f-address" className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Address</label>
+        <textarea id="f-address"
           name="address"
           rows={2}
           defaultValue={branch?.address ?? ""}

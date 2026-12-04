@@ -266,7 +266,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                     {bill.po.reference ?? "Purchase order"}
                   </Link>
                 ) : (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Direct bill — no order</p>
+                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Direct bill, no order</p>
                 )}
               </div>
               <div className="px-4 py-3">

@@ -108,8 +108,8 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
             {/* Full width on a phone, where sharing the row squeezed the
                 picker to "Choose a"; quantity and Add part go underneath. */}
             <label className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-              <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Part</span>
-              <select
+              <label htmlFor="f-partId" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Part</label>
+              <select id="f-partId"
                 name="partId"
                 value={partId}
                 onChange={(e) => setPartId(e.target.value)}
@@ -125,8 +125,8 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
               </select>
             </label>
             <label className="w-24">
-              <span className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Qty</span>
-              <input
+              <label htmlFor="f-quantity" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Qty</label>
+              <input id="f-quantity"
                 name="quantity"
                 type="number"
                 min="1"
@@ -137,7 +137,7 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
                 required
               />
             </label>
-            <SubmitButton disabled={pending || !partId} pendingLabel="Adding…">
+            <SubmitButton variant="secondary" disabled={pending || !partId} pendingLabel="Adding…">
               Add part
             </SubmitButton>
           </div>

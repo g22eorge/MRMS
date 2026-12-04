@@ -174,7 +174,7 @@ export function WarrantyClaimsPanel({
                       onClick={() => setSettling(claim.id)}
                       className="text-[0.8125rem] font-semibold text-[var(--accent)]"
                     >
-                      Settle this claim →
+                      Settle this claim
                     </button>
                   )}
                 </div>

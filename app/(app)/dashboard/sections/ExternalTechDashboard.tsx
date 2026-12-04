@@ -119,7 +119,7 @@ export async function ExternalTechDashboard({
       <section className="dc-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
           <p className="text-[0.875rem] font-semibold text-[var(--ink)]">Assigned jobs</p>
-          <Link href="/jobs" className="text-[0.75rem] font-semibold text-[var(--accent)]">All my jobs →</Link>
+          <Link href="/jobs" className="text-[0.75rem] font-semibold text-[var(--accent)]">All my jobs</Link>
         </div>
         {jobs.length === 0 ? (
           <p className="px-4 py-6 text-[0.875rem] text-[var(--ink-muted)]">No jobs assigned to you in this period.</p>

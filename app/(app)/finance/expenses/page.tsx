@@ -573,7 +573,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                     defaultValue={expense.method ?? ""}
                     className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem]"
                   >
-                    <option value="">— none —</option>
+                    <option value="">None</option>
                     {METHODS.map((m) => (
                       <option key={m} value={m}>{m.replace(/_/g, " ")}</option>
                     ))}
@@ -1006,7 +1006,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   defaultValue={editExpense.supplierId ?? ""}
                   className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
                 >
-                  <option value="">— none —</option>
+                  <option value="">None</option>
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}

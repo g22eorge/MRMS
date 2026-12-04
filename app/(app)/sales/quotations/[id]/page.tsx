@@ -459,30 +459,30 @@ export default async function QuotationDetailPage({
           <QuotationStages status={quotation.status} converted={!!quotation.convertedToInvoiceId} />
           {/* Contextual next step — the one action that moves this quote forward. */}
           {canSend ? (
-            <form action={sendAction}><SubmitButton size="sm" pendingLabel="Sending…" className="font-bold">Send to client →</SubmitButton></form>
+            <form action={sendAction}><SubmitButton size="sm" pendingLabel="Sending…" className="font-bold">Send to client</SubmitButton></form>
           ) : canRenew ? (
             <form action={renewAction} className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[var(--ink-muted)]">Expired. Reactivate with a new valid-until date:</span>
+              <label className="text-xs text-[var(--ink-muted)]">Expired. Reactivate with a new valid-until date:</label>
               <input name="validUntil" type="date" required min={eatDateKey(new Date(), zone)} defaultValue={renewDefault} aria-label="New valid-until date" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 text-xs text-[var(--ink)]" />
-              <SubmitButton size="sm" pendingLabel="Renewing…" className="font-bold" name="mode" value="renew">Renew as is →</SubmitButton>
+              <SubmitButton size="sm" pendingLabel="Renewing…" className="font-bold" name="mode" value="renew">Renew as is</SubmitButton>
               <SubmitButton variant="ghost" size="sm" pendingLabel="Reopening…" name="mode" value="edit">Reopen to edit</SubmitButton>
             </form>
           ) : canAccept ? (
             <div className="flex items-center gap-2">
               {canAcceptAndInvoice ? (
                 <>
-                  <form action={acceptAndInvoiceAction}><SubmitButton size="sm" pendingLabel="Invoicing…" className="font-bold">Accept &amp; invoice →</SubmitButton></form>
+                  <form action={acceptAndInvoiceAction}><SubmitButton size="sm" pendingLabel="Invoicing…" className="font-bold">Accept &amp; invoice</SubmitButton></form>
                   <form action={acceptAction}><SubmitButton variant="ghost" size="sm" pendingLabel="…">Just accept</SubmitButton></form>
                 </>
               ) : (
-                <form action={acceptAction}><SubmitButton size="sm" pendingLabel="Saving…" className="font-bold">Mark accepted →</SubmitButton></form>
+                <form action={acceptAction}><SubmitButton size="sm" pendingLabel="Saving…" className="font-bold">Mark accepted</SubmitButton></form>
               )}
               {canReject ? <form action={rejectAction}><SubmitButton variant="ghost" size="sm" pendingLabel="…">Reject</SubmitButton></form> : null}
             </div>
           ) : canConvert ? (
-            <form action={convertToInvoiceAction}><SubmitButton size="sm" pendingLabel="Converting…" className="font-bold">Convert to invoice →</SubmitButton></form>
+            <form action={convertToInvoiceAction}><SubmitButton size="sm" pendingLabel="Converting…" className="font-bold">Convert to invoice</SubmitButton></form>
           ) : quotation.convertedToInvoiceId ? (
-            <Button href={convertedInvoiceHref} variant="secondary" size="sm">View invoice →</Button>
+            <Button href={convertedInvoiceHref} variant="secondary" size="sm">View invoice</Button>
           ) : null}
         </div>
       </section>

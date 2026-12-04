@@ -124,7 +124,7 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
         <label className="flex items-start gap-2.5">
           <input type="checkbox" name="dryRun" defaultChecked={s.dryRun} className="mt-0.5" />
           <span className="text-[0.8125rem]">
-            <b>Preview only — write to the outbox, send nothing</b>
+            <b>Preview only, write to the outbox, send nothing</b>
             <span className="block text-xs text-[var(--ink-muted)]">
               Leave this on for a fortnight and read the outbox. Turning reminders on always starts
               in preview; clearing this is a separate, deliberate save.
@@ -167,7 +167,7 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
         </div>
 
         <p className="text-xs text-[var(--ink-muted)]">
-          Balances above {formatMoney(s.manualReviewAbove, "UGX")} are never chased automatically — a
+          Balances above {formatMoney(s.manualReviewAbove, "UGX")} are never chased automatically: a
           large debt is a conversation, and a template answering it reads as one. Reminders send only
           between {String(s.quietHourStart).padStart(2, "0")}:00 and{" "}
           {String(s.quietHourEnd).padStart(2, "0")}:00.

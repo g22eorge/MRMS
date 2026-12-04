@@ -202,7 +202,7 @@ export function JobCompletionFlowModal({
                   onClick={() => setStep(canSendWhatsApp ? 2 : 3)}
                   className="rounded-lg px-4 py-2 text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 >
-                  Continue →
+                  Continue
                 </button>
               ) : null}
             </div>
@@ -232,7 +232,7 @@ export function JobCompletionFlowModal({
                     onClick={() => setStep(3)}
                     className="rounded-lg px-4 py-2 text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   >
-                    Skip for now →
+                    Skip for now
                   </button>
                 </div>
               </>
@@ -246,7 +246,7 @@ export function JobCompletionFlowModal({
                   onClick={() => setStep(3)}
                   className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-semibold"
                 >
-                  Continue to payment →
+                  Continue to payment
                 </button>
               </>
             )}

@@ -284,8 +284,8 @@ export default async function BankPage({
           className="grid grid-cols-2 gap-4 border-t border-[var(--line)] p-5 sm:grid-cols-4"
         >
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Account Name *</label>
-            <input
+            <label htmlFor="f-name" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Account Name *</label>
+            <input id="f-name"
               name="name"
               required
               placeholder="Main Operations"
@@ -293,8 +293,8 @@ export default async function BankPage({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Bank Name *</label>
-            <input
+            <label htmlFor="f-bankName" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Bank Name *</label>
+            <input id="f-bankName"
               name="bankName"
               required
               placeholder="Stanbic Bank"
@@ -302,16 +302,16 @@ export default async function BankPage({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Account Number</label>
-            <input
+            <label htmlFor="f-accountNumber" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Account Number</label>
+            <input id="f-accountNumber"
               name="accountNumber"
               placeholder="9030012345"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Opening Balance</label>
-            <input
+            <label htmlFor="f-openingBalance" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Opening Balance</label>
+            <input id="f-openingBalance"
               name="openingBalance"
               type="number"
               min="0"
@@ -440,8 +440,8 @@ export default async function BankPage({
                   >
                     <input type="hidden" name="bankAccountId" value={activeAccount.id} />
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date *</label>
-                      <input
+                      <label htmlFor="f-date" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date *</label>
+                      <input id="f-date"
                         name="date"
                         type="date"
                         required
@@ -450,8 +450,8 @@ export default async function BankPage({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Type *</label>
-                      <select
+                      <label htmlFor="f-type" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Type *</label>
+                      <select id="f-type"
                         name="type"
                         className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
                       >
@@ -460,8 +460,8 @@ export default async function BankPage({
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Description *</label>
-                      <input
+                      <label htmlFor="f-description" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Description *</label>
+                      <input id="f-description"
                         name="description"
                         required
                         placeholder="Payment received..."
@@ -469,8 +469,8 @@ export default async function BankPage({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Amount *</label>
-                      <input
+                      <label htmlFor="f-amount" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Amount *</label>
+                      <input id="f-amount"
                         name="amount"
                         type="number"
                         min="0.01"
@@ -481,8 +481,8 @@ export default async function BankPage({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Reference</label>
-                      <input
+                      <label htmlFor="f-reference" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Reference</label>
+                      <input id="f-reference"
                         name="reference"
                         placeholder="Cheque #, transfer ref..."
                         className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"

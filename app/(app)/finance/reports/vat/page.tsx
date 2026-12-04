@@ -99,7 +99,7 @@ export default async function VatReportPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
-                Net VAT {netVatPayable >= 0 ? "Payable" : "Reclaimable"} — {periodLabel}
+                Net VAT {netVatPayable >= 0 ? "Payable" : "Reclaimable"}, {periodLabel}
               </p>
               <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${netVatPayable >= 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                 {netVatPayable < 0 ? "−" : ""}{formatMoney(Math.abs(netVatPayable), currency)}
@@ -175,7 +175,7 @@ export default async function VatReportPage({
           {/* ── OUTPUT VAT BY CHANNEL ──────────────────────────────────────── */}
           <section className="dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] px-4 py-2.5">
-              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Output VAT — Sales Collected in {periodLabel}</p>
+              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Output VAT, Sales Collected in {periodLabel}</p>
             </div>
             <DataTable
               frameless

@@ -22,6 +22,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
 import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
 import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
+import { StatusSelect } from "@/components/shared/StatusFilter";
 type SearchParams = {
   status?: string;
   pricing?: string;
@@ -112,7 +113,7 @@ function splitSort(value: string): [string, "asc" | "desc"] {
 const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred",
+  REFERRED: "Sent to another technician",
   AWAITING_APPROVAL: "Awaiting Approval",
   IN_REPAIR: "In Repair",
   READY_FOR_PICKUP: "Ready for Pickup",
@@ -634,22 +635,12 @@ export default async function JobsPage({
             { href: statusChipHref("READY_FOR_PICKUP"),  label: "Ready",    count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0,   active: statusValue === "READY_FOR_PICKUP" },
           ];
           return (
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
-              {KEY_CHIPS.map(({ href, label, count, active }) => (
-                <Link key={label} href={href}
-                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-center text-[0.8125rem] font-semibold transition ${
-                    active
-                      ? "bg-[var(--ink)] text-[var(--page-bg)]"
-                      : "bg-[var(--panel-strong)] text-[var(--ink-muted)] active:bg-[var(--panel)]"
-                  }`}
-                >
-                  {label}
-                  {count !== null && count > 0 ? (
-                    <span className={`tabular-nums ${active ? "opacity-70" : label === "Overdue" ? "text-red-400" : "text-[var(--ink-muted)]/70"}`}>{count}</span>
-                  ) : null}
-                </Link>
-              ))}
-            </div>
+            <StatusSelect
+              label="Show jobs"
+              className="mb-2 w-full"
+              active={KEY_CHIPS.find((c) => c.active)?.label ?? null}
+              options={KEY_CHIPS.map((c) => ({ key: c.label, href: c.href, label: c.count ? `${c.label} (${c.count})` : c.label }))}
+            />
           );
         })()}
 
@@ -660,8 +651,8 @@ export default async function JobsPage({
             {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
             <input type="hidden" name="adv" value="1" />
             <div className="flex items-center justify-between px-4 py-2.5">
-              <span className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Device</span>
-              <select name="deviceType" defaultValue={filters.deviceType}
+              <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Device</label>
+              <select aria-label="Device" name="deviceType" defaultValue={filters.deviceType}
                 className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
                 <option value="">All</option>
                 <option value="PHONE_ANDROID">Android</option>
@@ -673,8 +664,8 @@ export default async function JobsPage({
               </select>
             </div>
             <div className="flex items-center justify-between px-4 py-2.5">
-              <span className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Path</span>
-              <select name="repairPath" defaultValue={filters.repairPath}
+              <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Path</label>
+              <select aria-label="Path" name="repairPath" defaultValue={filters.repairPath}
                 className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
                 <option value="">All</option>
                 <option value="IN_HOUSE">In-house</option>
@@ -682,8 +673,8 @@ export default async function JobsPage({
               </select>
             </div>
             <div className="flex items-center justify-between px-4 py-2.5">
-              <span className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Sort</span>
-              <select name="sort" defaultValue={sort}
+              <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Sort</label>
+              <select aria-label="Sort" name="sort" defaultValue={sort}
                 className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
                 <option value="received_desc">Newest first</option>
                 <option value="job_number_desc">Job # desc</option>
@@ -691,8 +682,8 @@ export default async function JobsPage({
             </div>
             {!isExternalTech && can.approveInvoices(user) ? (
               <div className="flex items-center justify-between px-4 py-2.5">
-                <span className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Pricing</span>
-                <select name="pricing" defaultValue={pricingFilter}
+                <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Pricing</label>
+                <select aria-label="Pricing" name="pricing" defaultValue={pricingFilter}
                   className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
                   <option value="">All</option>
                   <option value="needs">Needs pricing</option>

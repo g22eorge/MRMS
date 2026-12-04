@@ -59,7 +59,7 @@ const ACTIVE_BOARD_STATUSES = [
 const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred",
+  REFERRED: "Sent to another technician",
   AWAITING_APPROVAL: "Awaiting Approval",
   IN_REPAIR: "In Repair",
   READY_FOR_PICKUP: "Ready for Pickup",
@@ -308,7 +308,7 @@ export default async function TechniciansPage({
         <div className="dc-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Technician Workload</p>
-            <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage →</Link>
+            <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">
             {techWorkload.map((tech) => (
@@ -376,7 +376,7 @@ export default async function TechniciansPage({
             >
               {user.role === "TECHNICIAN_EXTERNAL" ? "My payouts →" : "Timeline notes →"}
             </Link>
-            <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">All jobs →</Link>
+            <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">All jobs</Link>
           </div>
         </div>
         {(() => {

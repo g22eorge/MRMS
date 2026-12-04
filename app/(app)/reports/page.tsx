@@ -108,7 +108,7 @@ function TileValue({ children }: { children: ReactNode }) {
 const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred",
+  REFERRED: "Sent to another technician",
   AWAITING_APPROVAL: "Awaiting Approval",
   IN_REPAIR: "In Repair",
   READY_FOR_PICKUP: "Ready for Pickup",
@@ -636,7 +636,7 @@ export default async function ReportsPage({
     const trend = values[values.length - 1] - values[0];
     const color = trend >= 0 ? (positive ? "#10b981" : "#ef4444") : (positive ? "#ef4444" : "#10b981");
     return (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible opacity-70">
+      <svg aria-hidden="true" width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible opacity-70">
         <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
@@ -885,7 +885,7 @@ export default async function ReportsPage({
                 <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">P&amp;L Summary</p>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Cash-basis profit &amp; loss — period vs year-to-date</p>
               </div>
-              <Link href="/finance/reports/pl" className="text-xs font-semibold text-[var(--accent)] hover:underline">Full P&amp;L →</Link>
+              <Link href="/finance/reports/pl" className="text-xs font-semibold text-[var(--accent)] hover:underline">Full P&amp;L</Link>
             </div>
             {(() => {
               type PlRow = {
@@ -1037,7 +1037,7 @@ export default async function ReportsPage({
             <div className="dc-card px-3 py-2.5">
               <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">YTD Revenue</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(ytdRevenue, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">Jan 1 – today</p>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">Jan 1 to today</p>
             </div>
             <div className="dc-card px-3 py-2.5">
               <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">YTD Net Profit</p>
@@ -1107,7 +1107,7 @@ export default async function ReportsPage({
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">{receivables.invoiceCount + receivables.saleCount} open invoices &amp; sales</p>
                 {receivables.total > 0 && (
                   <Link href="/documents/invoices" className="mt-3 inline-block text-xs font-semibold text-emerald-600 hover:underline">
-                    View outstanding invoices →
+                    View outstanding invoices
                   </Link>
                 )}
               </div>
@@ -1117,7 +1117,7 @@ export default async function ReportsPage({
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">outstanding supplier bills</p>
                 {payablesOutstanding > 0 && (
                   <Link href="/inventory/supplier-bills" className="mt-3 inline-block text-xs font-semibold text-amber-600 hover:underline">
-                    Review supplier bills →
+                    Review supplier bills
                   </Link>
                 )}
               </div>
@@ -1199,7 +1199,7 @@ export default async function ReportsPage({
           {/* Job Pipeline */}
           <section className="dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] px-4 py-3">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Job Pipeline — Current State</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Job Pipeline, Current State</p>
             </div>
             <div className="flex overflow-x-auto">
               {statusData.map((s) => (
@@ -1303,7 +1303,7 @@ export default async function ReportsPage({
                     {lowStockItems.filter((p) => p.qtyOnHand === 0).length} out of stock &middot; {lowStockItems.filter((p) => p.qtyOnHand > 0).length} low
                   </p>
                 </div>
-                <Link href="/inventory" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">Manage →</Link>
+                <Link href="/inventory" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">Manage</Link>
               </div>
               <div className="mt-3">
                 <DataTable
@@ -1353,9 +1353,9 @@ export default async function ReportsPage({
                 </div>
               </div>
               <div className="mt-4 flex gap-3">
-                <Link href="/stock/purchase-orders" className="text-xs font-semibold text-[var(--accent)] hover:underline">Purchase orders →</Link>
+                <Link href="/stock/purchase-orders" className="text-xs font-semibold text-[var(--accent)] hover:underline">Purchase orders</Link>
                 <span className="text-xs text-[var(--ink-muted)]">·</span>
-                <Link href="/inventory/supplier-bills" className="text-xs font-semibold text-[var(--accent)] hover:underline">Supplier bills →</Link>
+                <Link href="/inventory/supplier-bills" className="text-xs font-semibold text-[var(--accent)] hover:underline">Supplier bills</Link>
               </div>
             </div>
           </div>

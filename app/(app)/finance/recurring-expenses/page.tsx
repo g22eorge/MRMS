@@ -211,7 +211,7 @@ export default async function RecurringExpensesPage({
               <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Supplier <span className="font-normal">(optional)</span>
                 <select name="supplierId" className={`mt-1 ${field}`}>
-                  <option value="">— none —</option>
+                  <option value="">None</option>
                   {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </label>

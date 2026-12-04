@@ -134,7 +134,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
     } satisfies SettingsNavItem,
     dataHeal: {
       href: "/settings/data-heal",
-      label: "Data Heal",
+      label: "Fix data problems",
       description: "Diagnostics and repairs",
       icon: (
         <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">

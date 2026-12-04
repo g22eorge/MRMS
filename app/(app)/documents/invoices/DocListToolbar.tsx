@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { StatusSelect } from "@/components/shared/StatusFilter";
 
 export type DocListTab = {
   key: string;
@@ -15,7 +16,7 @@ export type DocListTab = {
  * The Jobs toolbar for document lists (invoices, quotations, receipts):
  * desktop gets a visible search field, the primary button on the right and
  * underline status tabs with count bubbles; phones get search, the button and
- * compact pills. `hidden` carries the other filters through a search submit.
+ * one status dropdown. `hidden` carries the other filters through a search submit.
  */
 export function DocListToolbar({
   action,
@@ -115,20 +116,12 @@ export function DocListToolbar({
           </form>
           {phonePrimary}
         </div>
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
-          {tabs.map((t) => (
-            <Link
-              key={t.key}
-              href={t.href}
-              className={`shrink-0 rounded-full border px-3 py-1 text-[0.8125rem] font-semibold ${
-                t.active ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)]"
-              }`}
-            >
-              {t.label}
-              {t.count ? <span className="ml-1 tabular-nums opacity-70">{t.count}</span> : null}
-            </Link>
-          ))}
-        </div>
+        <StatusSelect
+          label={navLabel}
+          className="w-full"
+          active={tabs.find((t) => t.active)?.key ?? null}
+          options={tabs.map((t) => ({ key: t.key, href: t.href, label: t.count ? `${t.label} (${t.count})` : t.label }))}
+        />
       </div>
     </>
   );

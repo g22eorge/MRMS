@@ -169,8 +169,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
 
       <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
         <form action={createArticleAction} className="dc-card space-y-3 px-3 py-2.5">
-          <p className="text-sm font-bold text-[var(--ink)]">Add Knowledge Article</p>
-          <input name="title" required placeholder="Title" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
+          <label htmlFor="f-title" className="block text-sm font-bold text-[var(--ink)]">Add Knowledge Article</label>
+          <input id="f-title" name="title" required placeholder="Title" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
           <input name="module" placeholder="Module, e.g. JOBS, FINANCE, AI" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
           <textarea name="content" required rows={8} placeholder="Clear instructions the AI can cite when answering staff questions." className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
           <select name="scope" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none">

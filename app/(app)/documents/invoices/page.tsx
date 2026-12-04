@@ -676,7 +676,7 @@ export default async function InvoicesPage({
       {voidSkippedParam && Number(voidSkippedParam) > 0 && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5">
           <p className="text-[0.8125rem] font-medium text-amber-700">
-            Skipped {voidSkippedParam} invoice{Number(voidSkippedParam) === 1 ? "" : "s"} with payments recorded — refund the payments first, then void.
+            Skipped {voidSkippedParam} invoice{Number(voidSkippedParam) === 1 ? "" : "s"} with payments recorded. Refund the payments first, then void.
           </p>
         </div>
       )}

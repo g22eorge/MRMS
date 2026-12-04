@@ -250,7 +250,7 @@ export function BottomNav({
                 aria-current={active ? "page" : undefined}
               >
                 {/* Icon — no pill background, just color shift */}
-                <span className={`relative flex h-10 w-10 items-center justify-center transition-all duration-200 ${
+                <span className={`relative flex h-10 w-10 items-center justify-center transition-[color,background-color,transform,opacity] duration-200 ${
                   active
                     ? "text-[var(--accent)]"
                     : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -271,7 +271,7 @@ export function BottomNav({
                   {translate(item.label, locale)}
                 </span>
                 {/* Active gold underline dot */}
-                <span className={`mt-0.5 h-0.5 w-5 rounded-full transition-all duration-200 ${
+                <span className={`mt-0.5 h-0.5 w-5 rounded-full transition-[color,background-color,transform,opacity] duration-200 ${
                   active ? "bg-[var(--accent)]" : "bg-transparent"
                 }`} />
               </Link>
@@ -288,7 +288,7 @@ export function BottomNav({
               const moreActive = isActive("/more") || (anyExtraActive && !primaryItems.some((i) => isActive(i.href)));
               return (
                 <>
-                  <span className={`flex h-9 w-9 items-center justify-center transition-all duration-200 ${
+                  <span className={`flex h-9 w-9 items-center justify-center transition-[color,background-color,transform,opacity] duration-200 ${
                     moreActive ? "text-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}>
                     {moreIcon}
@@ -298,7 +298,7 @@ export function BottomNav({
                   }`}>
                     More
                   </span>
-                  <span className={`mt-0.5 h-0.5 w-5 rounded-full transition-all duration-200 ${
+                  <span className={`mt-0.5 h-0.5 w-5 rounded-full transition-[color,background-color,transform,opacity] duration-200 ${
                     moreActive ? "bg-[var(--accent)]" : "bg-transparent"
                   }`} />
                 </>

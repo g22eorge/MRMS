@@ -60,7 +60,7 @@ export function JobDocumentTimeline({
               </p>
             ) : null}
             <div className="flex items-center gap-3">
-              <a href={entry.pdfHref} target="_blank" rel="noreferrer" className="text-[0.71875rem] font-semibold text-[var(--accent)]">Open PDF →</a>
+              <a href={entry.pdfHref} target="_blank" rel="noreferrer" className="text-[0.71875rem] font-semibold text-[var(--accent)]">Open PDF</a>
               <Link href={entry.listHref} className="text-[0.71875rem] font-medium text-[var(--ink-muted)]">List</Link>
             </div>
           </div>

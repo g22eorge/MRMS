@@ -107,9 +107,9 @@ export function NewPurchaseOrderForm({
     <form onSubmit={handleSubmit} className="space-y-3">
       <p className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
         {fastMode ? (
-          <><span className="font-semibold text-[var(--ink)]">Fast buy</span> — creates the order as issued and stocks it in immediately. No draft, no separate receive step.</>
+          <><span className="font-semibold text-[var(--ink)]">Fast buy</span> creates the order as issued and stocks it in immediately. No draft, no separate receive step.</>
         ) : (
-          <>Pick or add a supplier, list what you bought and the price, then <span className="font-semibold text-[var(--ink)]">Receive now</span> to stock it in — or save a draft / send the order to the supplier instead.</>
+          <>Pick or add a supplier, list what you bought and the price, then <span className="font-semibold text-[var(--ink)]">Receive now</span> to stock it in, or save a draft / send the order to the supplier instead.</>
         )}
       </p>
 

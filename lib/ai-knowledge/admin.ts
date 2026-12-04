@@ -221,7 +221,7 @@ export const ADMIN_PROCEDURES: Procedure[] = [
     roles: ["ADMIN"],
     route: "/settings/data-heal",
     steps: [
-      "Open Settings then Data Health, at /settings/data-heal.",
+      "Open Settings then Fix data problems, at /settings/data-heal.",
       "It reports inconsistencies it can detect and, where safe, offers to repair them.",
       "Read what it proposes before applying anything.",
       "If a page reports that a table is missing, that is a deployment issue rather than your data — contact support.",

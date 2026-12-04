@@ -139,7 +139,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
           aria-expanded={showDetails}
           className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition hover:bg-[var(--panel-strong)]/40"
         >
-          <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Supplier, priority &amp; timing <span className="font-normal text-[var(--ink-muted)]">— optional</span></span>
+          <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Supplier, priority &amp; timing <span className="font-normal text-[var(--ink-muted)]">optional</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`text-[var(--ink-muted)] transition-transform ${showDetails ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6"/></svg>
         </button>
         {/* Fields stay mounted so values survive collapsing; only visibility toggles. */}

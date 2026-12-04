@@ -89,7 +89,7 @@ export function InvitePanel({ inviteAction, roleOptions }: Props) {
       {state.inviteUrl && (
         <div className="mt-3 space-y-1.5">
           <p className="text-xs text-[var(--ink-muted)]">
-            ✅ Invite link ready — valid for 7 days. Copy and send it to your teammate.
+            Invite link ready. It is valid for 7 days. Copy and send it to your teammate.
           </p>
           <div className="flex gap-2">
             <input

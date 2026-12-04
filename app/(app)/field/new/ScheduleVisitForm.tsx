@@ -89,10 +89,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
             onChange={(e) => setJobId(e.target.value)}
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
           >
-            <option value="">— None —</option>
+            <option value="">None</option>
             {jobs.map((job) => (
               <option key={job.id} value={job.id}>
-                {job.jobNumber} — {job.brand} {job.model}
+                {job.jobNumber}, {job.brand} {job.model}
               </option>
             ))}
           </select>

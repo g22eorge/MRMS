@@ -164,6 +164,20 @@ export function Header({
             {/* Theme picker */}
             <ThemePicker />
 
+            {/* Help: one tap from every page, phone and laptop. */}
+            <Link
+              href="/help"
+              title="Help"
+              aria-label="Help"
+              className="flex h-10 w-10 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition-colors hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)]"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                <path d="M12 17h.01" />
+              </svg>
+            </Link>
+
             {/* Settings gear — desktop only */}
             <button
               type="button"

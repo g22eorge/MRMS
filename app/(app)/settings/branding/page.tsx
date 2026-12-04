@@ -396,7 +396,7 @@ export default async function BrandingPage({
 
         {/* Document numbering */}
         <details className="border-b border-[var(--line)]">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document numbering <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— optional, the default is fine</span></summary>
+          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document numbering <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">optional, the default is fine</span></summary>
           <div className="grid gap-2 px-4 pb-4 lg:grid-cols-2">
             <input name="documentTitle" defaultValue={settings.documentTitle} placeholder="Document title" className={brandingFieldClass} />
             <input
@@ -418,7 +418,7 @@ export default async function BrandingPage({
 
         {/* Document Templates */}
         <details className="border-b border-[var(--line)]">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document templates <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— {planLabel(plan)} plan</span></summary>
+          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document templates <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">{planLabel(plan)} plan</span></summary>
           <div className="grid gap-3 px-4 pb-4 lg:grid-cols-2">
             {[
               { label: "Invoice", name: "invoiceTemplateKey", value: selectedInvoiceKey, allowed: invoiceTemplates.allowed, locked: invoiceTemplates.locked },

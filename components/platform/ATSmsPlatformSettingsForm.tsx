@@ -139,7 +139,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
           <a href="/api/admin/sms-health" className="font-semibold text-[var(--accent)] underline underline-offset-2">
             Check these credentials against Africa&apos;s Talking
           </a>{" "}
-          — it reads your account balance, sends nothing, and costs nothing.
+         , it reads your account balance, sends nothing, and costs nothing.
         </p>
 
         <SubmitButton bare disabled={saving}

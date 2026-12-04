@@ -140,7 +140,7 @@ export default async function TrialBalancePage({
         <>
           {!balanced && (
             <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
-              Trial balance does not balance — debits and credits differ by {formatMoney(Math.abs(difference), currency)}. A journal entry is missing a line or is itself unbalanced.
+              Trial balance does not balance: debits and credits differ by {formatMoney(Math.abs(difference), currency)}. A journal entry is missing a line or is itself unbalanced.
             </div>
           )}
 

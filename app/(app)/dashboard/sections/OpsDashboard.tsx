@@ -118,7 +118,7 @@ export async function OpsDashboard({
               <span>External payouts due</span>
               <span className="font-semibold">{formatMoneyCompact(payoutOutstanding, currency)}</span>
             </div>
-            <Link href={reportHref} className="mt-1 inline-flex text-xs font-semibold text-[var(--accent)] hover:underline">Open detailed finance reports →</Link>
+            <Link href={reportHref} className="mt-1 inline-flex text-xs font-semibold text-[var(--accent)] hover:underline">Open detailed finance reports</Link>
           </div>
         </section>
       </div>

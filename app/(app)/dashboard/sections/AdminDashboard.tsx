@@ -73,25 +73,25 @@ export async function AdminDashboard({
       href: "/jobs/new",
       label: routeLabel("/jobs/new"),
       bg: "bg-[var(--accent)]",
-      icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+      icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
     },
     can.viewFinancials(permissionUser) && enabledModules.has("INVOICING") && {
       href: "/documents/receipts",
       label: routeLabel("/documents/receipts"),
       bg: "bg-[var(--panel-strong)]",
-      icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>,
+      icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>,
     },
     can.openPosSession(permissionUser) && enabledModules.has("POS") && {
       href: "/pos",
       label: routeLabel("/pos"),
       bg: "bg-[var(--panel-strong)]",
-      icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>,
+      icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>,
     },
     can.viewFinancials(permissionUser) && enabledModules.has("INVOICING") && {
       href: "/documents/invoices",
       label: routeLabel("/documents/invoices"),
       bg: "bg-[var(--panel-strong)]",
-      icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
+      icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
     },
   ].filter(Boolean) as React.ComponentProps<typeof MobileHomeDashboard>["quickActions"];
 
@@ -336,7 +336,7 @@ export async function AdminDashboard({
           </Card>
 
           <Card className="p-5">
-            <CardHead title="Position" href="/reports" hrefLabel={`${routeLabel("/reports")} →`} />
+            <CardHead title="Money position" href="/reports" hrefLabel={`${routeLabel("/reports")} →`} />
             <div className="space-y-0.5">
               {position.map((p) => (
                 <Link key={p.label} href={p.href} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--dc-panel-2)]">

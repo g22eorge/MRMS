@@ -92,7 +92,7 @@ export function JobVisitsPanel({
           {showCollect ? (
             <Link
               href={`/field/new?jobId=${jobId}&type=COLLECTION`}
-              className={`rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${open ? "border border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]/50" : "btn-premium"}`}
+              className={`rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${open ? "border border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]/50" : "btn-premium-secondary"}`}
             >
               Schedule collection
             </Link>
@@ -100,7 +100,7 @@ export function JobVisitsPanel({
           {showDeliver ? (
             <Link
               href={`/field/new?jobId=${jobId}&type=DELIVERY`}
-              className={`rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${jobStatus === "READY_FOR_PICKUP" && !open ? "btn-premium" : "border border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]/50"}`}
+              className={`rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${jobStatus === "READY_FOR_PICKUP" && !open ? "btn-premium-secondary" : "border border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]/50"}`}
             >
               Schedule delivery
             </Link>

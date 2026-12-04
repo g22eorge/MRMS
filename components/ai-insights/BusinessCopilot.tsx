@@ -196,7 +196,7 @@ export function BusinessCopilot() {
                 <button
                   type="button"
                   onClick={() => rate(index, msg, "HELPFUL")}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border text-base transition ${
+                  className={`inline-flex h-9 items-center justify-center rounded-full border px-3 text-[0.75rem] font-semibold transition-colors ${
                     msg.feedback === "HELPFUL"
                       ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-600"
                       : "border-[var(--line)] text-[var(--ink-muted)] hover:border-emerald-400/50 hover:text-emerald-600"
@@ -204,12 +204,12 @@ export function BusinessCopilot() {
                   title="Helpful"
                   aria-label="Mark as helpful"
                 >
-                  👍
+                  Yes
                 </button>
                 <button
                   type="button"
                   onClick={() => rate(index, msg, "NOT_HELPFUL")}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border text-base transition ${
+                  className={`inline-flex h-9 items-center justify-center rounded-full border px-3 text-[0.75rem] font-semibold transition-colors ${
                     msg.feedback === "NOT_HELPFUL"
                       ? "border-amber-400/50 bg-amber-500/15 text-amber-600"
                       : "border-[var(--line)] text-[var(--ink-muted)] hover:border-amber-400/50 hover:text-amber-600"
@@ -217,7 +217,7 @@ export function BusinessCopilot() {
                   title="Not helpful"
                   aria-label="Mark as not helpful"
                 >
-                  👎
+                  No
                 </button>
                 {msg.feedback && (
                   <span className={`text-[0.75rem] font-medium ${msg.feedback === "HELPFUL" ? "text-emerald-600" : "text-amber-600"}`}>

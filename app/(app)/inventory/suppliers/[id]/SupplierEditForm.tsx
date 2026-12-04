@@ -43,8 +43,8 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
         <Field name="phone" label="Phone" defaultValue={supplier.phone ?? ""} />
       </div>
       <div>
-        <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Address</label>
-        <textarea
+        <label htmlFor="f-address" className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Address</label>
+        <textarea id="f-address"
           name="address"
           rows={2}
           defaultValue={supplier.address ?? ""}
@@ -52,8 +52,8 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
         />
       </div>
       <div>
-        <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Notes</label>
-        <textarea
+        <label htmlFor="f-notes" className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Notes</label>
+        <textarea id="f-notes"
           name="notes"
           rows={2}
           defaultValue={supplier.notes ?? ""}

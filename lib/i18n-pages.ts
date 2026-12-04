@@ -238,6 +238,7 @@ Quotations | Nukuu za bei | Devis
 New Quotation | Nukuu mpya | Nouveau devis
 Margin | Faida | Marge
 Referred | Imeelekezwa | Recommandé
+Sent to another technician | Imepelekwa kwa fundi mwingine | Envoyé à un autre technicien
 Referral | Rufaa | Recommandation
 Revenue | Mapato | Chiffre d'affaires
 Total Revenue | Jumla ya mapato | Chiffre d'affaires total
@@ -361,6 +362,7 @@ Joined | Alijiunga | Inscrit
 Communications | Mawasiliano | Communications
 Branding | Chapa | Image de marque
 Data Heal | Rekebisha data | Réparation des données
+Fix data problems | Rekebisha matatizo ya data | Corriger les problèmes de données
 Business | Biashara | Entreprise
 Backups | Nakala rudufu | Sauvegardes
 Backup & Restore | Nakala na urejeshaji | Sauvegarde et restauration
@@ -458,6 +460,7 @@ Good evening | Habari za jioni | Bonsoir
 Revenue today | Mapato ya leo | Recettes du jour
 Cash this month | Fedha mwezi huu | Encaissements du mois
 Position | Hali ya fedha | Situation
+Money position | Hali ya fedha | Situation financière
 Revenue trend | Mwenendo wa mapato | Évolution des recettes
 year to date | tangu mwanzo wa mwaka | depuis le début de l'année
 Expenses this month | Matumizi ya mwezi huu | Dépenses du mois
@@ -520,6 +523,8 @@ Money in this month | Fedha zilizoingia mwezi huu | Entrées du mois
 Money out this month | Fedha zilizotoka mwezi huu | Sorties du mois
 Net this month | Halisi mwezi huu | Net du mois
 Collection mix | Mgawanyo wa makusanyo | Répartition des encaissements
+How clients paid | Jinsi wateja walivyolipa | Comment les clients ont payé
+Record what is wrong | Andika tatizo lililopatikana | Notez la panne constatée
 Services | Huduma | Services
 Total Suppliers | Jumla ya wasambazaji | Total fournisseurs
 Outstanding Bills | Bili zinazodaiwa | Factures à payer

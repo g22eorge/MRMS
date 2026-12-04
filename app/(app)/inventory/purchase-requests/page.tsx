@@ -13,6 +13,7 @@ import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadg
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
 import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPurchaseRequestAction } from "./actions";
+import { StatusFilter } from "@/components/shared/StatusFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -149,27 +150,19 @@ export default async function PurchaseRequestsPage({
       }}
       filters={
         <form method="GET" action="/inventory/purchase-requests" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-          <div className="flex flex-wrap gap-1.5">
-            {[
+          <StatusFilter
+            active={statusFilter}
+            options={[
               { key: "all", label: "All" },
               { key: "submitted", label: "Submitted" },
               { key: "approved", label: "Approved" },
               { key: "converted", label: "Converted" },
               { key: "rejected", label: "Rejected" },
-            ].map((s) => (
-              <Link
-                key={s.key}
-                href={`/inventory/purchase-requests?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
-                className={`rounded-full px-3 py-1 text-[0.75rem] font-semibold transition ${
-                  statusFilter === s.key
-                    ? "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
-                    : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {s.label}
-              </Link>
-            ))}
-          </div>
+            ].map((s) => ({
+              ...s,
+              href: `/inventory/purchase-requests?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
+            }))}
+          />
           <input type="hidden" name="status" value={statusFilter} />
           <label className="sr-only" htmlFor="pr-search">Search requests</label>
           <input

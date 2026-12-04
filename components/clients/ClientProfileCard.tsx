@@ -100,38 +100,38 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
 
       <div className="grid gap-3 md:grid-cols-2">
         <label className="space-y-1">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Full name</span>
-          <input name="fullName" required minLength={2} defaultValue={client.fullName} className={controlClass} />
+          <label htmlFor="f-fullName" className="text-xs font-medium text-[var(--ink-muted)]">Full name</label>
+          <input id="f-fullName" name="fullName" required minLength={2} defaultValue={client.fullName} className={controlClass} />
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Phone</span>
-          <input name="phone" required minLength={4} defaultValue={client.phone} className={controlClass} />
+          <label htmlFor="f-phone" className="text-xs font-medium text-[var(--ink-muted)]">Phone</label>
+          <input id="f-phone" name="phone" required minLength={4} defaultValue={client.phone} className={controlClass} />
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Email</span>
-          <input name="email" type="email" defaultValue={client.email ?? ""} className={controlClass} />
+          <label htmlFor="f-email" className="text-xs font-medium text-[var(--ink-muted)]">Email</label>
+          <input id="f-email" name="email" type="email" defaultValue={client.email ?? ""} className={controlClass} />
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Organization</span>
-          <input name="organization" defaultValue={client.organization ?? ""} className={controlClass} />
+          <label htmlFor="f-organization" className="text-xs font-medium text-[var(--ink-muted)]">Organization</label>
+          <input id="f-organization" name="organization" defaultValue={client.organization ?? ""} className={controlClass} />
         </label>
 
         <label className="space-y-1 md:col-span-2">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Address / location</span>
-          <input name="address" defaultValue={client.address ?? ""} className={controlClass} />
+          <label htmlFor="f-address" className="text-xs font-medium text-[var(--ink-muted)]">Address / location</label>
+          <input id="f-address" name="address" defaultValue={client.address ?? ""} className={controlClass} />
         </label>
 
         <label className="space-y-1 md:col-span-2">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Account number</span>
-          <input name="accountNumber" defaultValue={client.accountNumber ?? ""} className={controlClass} />
+          <label htmlFor="f-accountNumber" className="text-xs font-medium text-[var(--ink-muted)]">Account number</label>
+          <input id="f-accountNumber" name="accountNumber" defaultValue={client.accountNumber ?? ""} className={controlClass} />
         </label>
 
         <label className="space-y-1 md:col-span-2">
-          <span className="text-xs font-medium text-[var(--ink-muted)]">Internal notes</span>
-          <textarea
+          <label htmlFor="f-notes" className="text-xs font-medium text-[var(--ink-muted)]">Internal notes</label>
+          <textarea id="f-notes"
             name="notes"
             defaultValue={client.notes ?? ""}
             className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20 disabled:opacity-70"

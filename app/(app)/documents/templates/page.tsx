@@ -222,7 +222,7 @@ export default async function DocumentTemplatesPage() {
                       {/* Lock overlay for locked templates */}
                       {!isAllowed ? (
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-[var(--panel)]/60">
-                          <svg
+                          <svg aria-hidden="true"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"

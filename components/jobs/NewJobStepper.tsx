@@ -299,7 +299,7 @@ export function NewJobStepper({
         {steps.map((label, idx) => (
           <div key={label} className={`flex items-start ${idx < steps.length - 1 ? "flex-1" : ""}`}>
             <button type="button" onClick={() => { if (idx < step) setStep(idx); }} className="flex flex-col items-center" style={{ minWidth: 52 }}>
-              <div className={`h-2.5 w-2.5 rounded-full ring-2 ring-offset-1 ring-offset-[var(--bg)] transition-all ${
+              <div className={`h-2.5 w-2.5 rounded-full ring-2 ring-offset-1 ring-offset-[var(--bg)] transition-colors ${
                 idx < step ? "bg-emerald-500 ring-emerald-500/50"
                 : idx === step ? "bg-[var(--accent)] ring-[var(--accent)]/50"
                 : "bg-[var(--panel-strong)] ring-[var(--line)]"
@@ -533,8 +533,8 @@ export function NewJobStepper({
                     <div className="md:col-span-2 grid gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3">
                       <div className="grid gap-3 md:grid-cols-2">
                         <div className="space-y-1">
-                          <p className="text-sm font-semibold text-[var(--ink)]">Service Type</p>
-                          <select
+                          <label className="block text-sm font-semibold text-[var(--ink)]">Service Type</label>
+                          <select aria-label="Service Type"
                             value={device.serviceType}
                             onChange={(e) => onDeviceInput(idx, "serviceType", e.target.value)}
                             className={inputCls}
@@ -573,8 +573,8 @@ export function NewJobStepper({
 
                           <div className="grid gap-3 md:grid-cols-2">
                             <div className="space-y-1">
-                              <p className="text-sm font-medium text-[var(--ink)]">Installer source</p>
-                              <select
+                              <label className="block text-sm font-medium text-[var(--ink)]">Installer source</label>
+                              <select aria-label="Installer source"
                                 value={device.softwareInstallerSource}
                                 onChange={(e) => onDeviceInput(idx, "softwareInstallerSource", e.target.value)}
                                 className={inputCls}
@@ -588,8 +588,8 @@ export function NewJobStepper({
                               </select>
                             </div>
                             <div className="space-y-1">
-                              <p className="text-sm font-medium text-[var(--ink)]">Source note</p>
-                              <input
+                              <label className="block text-sm font-medium text-[var(--ink)]">Source note</label>
+                              <input aria-label="Source note"
                                 value={device.softwareInstallerSourceNote}
                                 onChange={(e) => onDeviceInput(idx, "softwareInstallerSourceNote", e.target.value)}
                                 placeholder="Optional"
@@ -739,7 +739,7 @@ export function NewJobStepper({
             }}
             className="btn-premium w-full rounded-xl py-2.5 text-sm font-bold sm:w-auto sm:px-6"
           >
-            Next →
+            Next
           </button>
         ) : (
           <div className="w-full sm:w-auto"><SubmitButton disabled={!agreedToServiceTerms} /></div>

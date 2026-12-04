@@ -99,8 +99,8 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
       {step === "password" ? (
         <form onSubmit={submit(start)} className="flex flex-wrap items-end gap-2">
           <label className="min-w-[14rem] flex-1 space-y-1">
-            <span className="text-[0.75rem] text-[var(--ink-muted)]">Your password</span>
-            <input type="password" name="password" required autoComplete="current-password" className={field} />
+            <label className="text-[0.75rem] text-[var(--ink-muted)]">Your password</label>
+            <input aria-label="Your password" type="password" name="password" required autoComplete="current-password" className={field} />
           </label>
           <button type="submit" disabled={pending} className={primary}>{pending ? "Checking…" : "Continue"}</button>
           <button type="button" className={quiet} onClick={() => setStep("idle")}>Cancel</button>
@@ -124,8 +124,8 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
               ) : null}
               <form onSubmit={submit(confirm)} className="flex flex-wrap items-end gap-2">
                 <label className="flex-1 space-y-1">
-                  <span className="text-[0.75rem] text-[var(--ink-muted)]">Six-digit code</span>
-                  <input name="code" required inputMode="numeric" autoComplete="one-time-code" placeholder="123456" className={field} />
+                  <label htmlFor="f-code" className="text-[0.75rem] text-[var(--ink-muted)]">Six-digit code</label>
+                  <input id="f-code" name="code" required inputMode="numeric" autoComplete="one-time-code" placeholder="123456" className={field} />
                 </label>
                 <button type="submit" disabled={pending} className={primary}>{pending ? "Checking…" : "Confirm"}</button>
               </form>
@@ -150,8 +150,8 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
       {step === "turnOff" ? (
         <form onSubmit={submit(turnOff)} className="flex flex-wrap items-end gap-2">
           <label className="min-w-[14rem] flex-1 space-y-1">
-            <span className="text-[0.75rem] text-[var(--ink-muted)]">Your password</span>
-            <input type="password" name="password" required autoComplete="current-password" className={field} />
+            <label className="text-[0.75rem] text-[var(--ink-muted)]">Your password</label>
+            <input aria-label="Your password" type="password" name="password" required autoComplete="current-password" className={field} />
           </label>
           <button type="submit" disabled={pending} className={quiet}>{pending ? "Checking…" : "Turn off"}</button>
           <button type="button" className={quiet} onClick={() => setStep("idle")}>Cancel</button>

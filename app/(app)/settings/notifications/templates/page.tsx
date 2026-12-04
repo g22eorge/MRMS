@@ -19,6 +19,7 @@ import { revalidateCommunicationsTemplates } from "@/lib/communications/revalida
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { recordAudit } from "@/lib/audit/record";
+import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 function supportsCommsTemplates() {
   return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationTemplate"));
 }
@@ -141,7 +142,7 @@ export default async function NotificationTemplatesPage({
         href={COMMUNICATIONS_ROUTES.preferences}
         className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
       >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         My notification preferences
       </Link>
       {user.role === "ADMIN" ? (
@@ -502,16 +503,11 @@ export default async function NotificationTemplatesPage({
           as placeholders.
         </p>
         {user.role === "ADMIN" ? (
-          <details className="relative">
-            <summary className="inline-flex h-9 cursor-pointer list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Maintenance</summary>
-            <div className="absolute right-0 z-10 mt-1 flex flex-wrap gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 shadow-lg">
-              <form action={deduplicateTemplates}>
-                <SubmitButton bare className="inline-flex h-9 items-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:border-red-400/40 hover:text-red-600 dark:hover:text-red-400">
-                  Remove duplicates
-                </SubmitButton>
-              </form>
-            </div>
-          </details>
+          <OverflowDangerAction
+            label="Remove duplicates"
+            action={deduplicateTemplates}
+            confirm={{ title: "Remove duplicate templates?", description: "Where a template exists twice for the same channel, the older copy is deleted. This cannot be undone.", confirmLabel: "Remove duplicates" }}
+          />
         ) : null}
       </div>
 
@@ -600,7 +596,7 @@ export default async function NotificationTemplatesPage({
                     ) : t.channel === "WHATSAPP" ? (
                       <span className="hidden shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[0.6875rem] font-semibold text-amber-600 dark:text-amber-400 sm:inline">no meta</span>
                     ) : null}
-                    <svg className="ml-auto h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open/details:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    <svg aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open/details:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                   </summary>
                   <div className="px-4 pb-4">
 
@@ -682,7 +678,7 @@ export default async function NotificationTemplatesPage({
                         </div>
                         {t.metaTemplateName ? (
                           <p className="mt-1.5 flex items-center gap-1.5 text-[0.8125rem] font-semibold text-emerald-600">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                             Using template: <span className="mono">{t.metaTemplateName}</span> · lang: {t.metaLanguageCode ?? "en"}
                           </p>
                         ) : (

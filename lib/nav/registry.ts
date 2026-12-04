@@ -105,7 +105,7 @@ const defs = [
   { href: "/settings/notifications/outbox", label: "Outbox" },
   { href: "/settings/notifications/templates", label: "Templates" },
   { href: "/settings/notifications/whatsapp", label: "WhatsApp" },
-  { href: "/settings/data-heal", label: "Data Heal" },
+  { href: "/settings/data-heal", label: "Fix data problems" },
   { href: "/settings/backups", label: "Backups" },
   { href: "/settings/data", label: "Your Data" },
   { href: "/platform", label: "Platform Admin" },

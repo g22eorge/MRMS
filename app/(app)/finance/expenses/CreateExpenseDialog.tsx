@@ -88,17 +88,17 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Category</span>
-              <select name="category" className={field}>
+              <label htmlFor="f-category" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Category</label>
+              <select id="f-category" name="category" className={field}>
                 {categories.map((c) => (
                   <option key={c.value} value={c.value}>{c.label}</option>
                 ))}
               </select>
             </div>
             <div>
-              <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Payment Method</span>
-              <select name="method" className={field}>
-                <option value="">— none —</option>
+              <label htmlFor="f-method" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Payment Method</label>
+              <select id="f-method" name="method" className={field}>
+                <option value="">None</option>
                 {methods.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
@@ -111,7 +111,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
               "rent, 500k, cash" is a three-field job. */}
           <details className="rounded-lg border border-[var(--line)]">
             <summary className="cursor-pointer select-none px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">
-              More details <span className="font-normal text-[var(--ink-muted)]">— optional</span>
+              More details <span className="font-normal text-[var(--ink-muted)]">optional</span>
             </summary>
             <div className="space-y-3 px-3 pb-3">
               <div className="grid grid-cols-2 gap-2">
@@ -130,8 +130,8 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
               </div>
               {suppliers.length > 0 && (
                 <div>
-                  <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Supplier</span>
-                  <select name="supplierId" className={field}>
+                  <label htmlFor="f-supplierId" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Supplier</label>
+                  <select id="f-supplierId" name="supplierId" className={field}>
                     <option value="">— none —</option>
                     {suppliers.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
@@ -146,8 +146,8 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
                 <input name="reference" placeholder="Invoice or receipt number" className={field} />
               </div>
               <div>
-                <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Notes</span>
-                <textarea name="notes" rows={2} className={field} />
+                <label htmlFor="f-notes" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Notes</label>
+                <textarea id="f-notes" name="notes" rows={2} className={field} />
               </div>
             </div>
           </details>

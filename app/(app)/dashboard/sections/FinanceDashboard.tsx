@@ -135,7 +135,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
         </section>
 
         <section className="dc-card px-3 py-2.5">
-          <p className="mb-3 text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">MTD Cash In — {mtdLabel}</p>
+          <p className="mb-3 text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">MTD Cash In, {mtdLabel}</p>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5">
               <p className="text-xs text-[var(--ink-muted)]">Invoice payments</p>
@@ -162,11 +162,11 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
       <section className="dc-card px-3 py-2.5">
         <div className="mb-3 flex items-center justify-between">
           <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Unpaid Invoices</p>
-          <Link href="/documents/invoices" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">View all →</Link>
+          <Link href="/documents/invoices" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">View all</Link>
         </div>
         {unpaidInvoices.length === 0 ? (
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5">
-            <p className="text-[0.8125rem] font-medium text-emerald-600">All invoices paid — nothing outstanding.</p>
+            <p className="text-[0.8125rem] font-medium text-emerald-600">All invoices paid. Nothing outstanding.</p>
           </div>
         ) : (
           <div className="space-y-1.5">

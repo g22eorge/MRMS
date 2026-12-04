@@ -279,7 +279,7 @@ export default async function FinancePage({
                   <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.label}</span>
                   <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.detail}</span>
                 </span>
-                <span className="shrink-0 text-[0.8125rem] font-bold text-[var(--ink-muted)]" aria-hidden>→</span>
+                <span className="shrink-0 text-[0.8125rem] font-bold text-[var(--ink-muted)]" aria-hidden></span>
               </Link>
             ))}
           </div>
@@ -292,7 +292,7 @@ export default async function FinancePage({
       {revTotal > 0 && channels.length > 0 ? (
         <div className="dc-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Collection mix</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">How clients paid</p>
             <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatMoney(revTotal, currency)} collected</p>
           </div>
           {/* Bar on its own line on a phone: sharing a row with the legend

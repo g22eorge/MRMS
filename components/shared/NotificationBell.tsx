@@ -398,13 +398,11 @@ export function NotificationBell() {
               </div>
             ) : fetchError ? (
               <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                <span className="text-2xl opacity-40">⚠️</span>
                 <p className="text-sm font-medium text-[var(--ink-muted)]">Couldn&apos;t load notifications</p>
-                <p className="text-xs text-[var(--ink-muted)]/70">Check your connection — will retry shortly.</p>
+                <p className="text-xs text-[var(--ink-muted)]/70">Check your connection. It will try again shortly.</p>
               </div>
             ) : notifications.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                <span className="text-2xl opacity-30">🔔</span>
                 <p className="text-sm font-medium text-[var(--ink-muted)]">
                   {showAll ? "No notifications yet" : "All caught up"}
                 </p>

@@ -168,7 +168,6 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
             onClick={() => setShowPicker((v) => !v)}
             className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)] transition-colors"
           >
-            <span className="text-base">📋</span>
             {showPicker ? "Hide standard templates" : "Use a standard template"}
             <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 mono text-[0.75rem] text-[var(--accent)]">
               12
@@ -291,7 +290,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
         <div>
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-              Line Items — Σ Debits must equal Σ Credits
+              Line items: debits must equal credits
             </p>
             {hasAmounts && (
               <span

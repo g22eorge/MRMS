@@ -23,7 +23,7 @@ function Toggle({ name, defaultOn, children }: { name: string; defaultOn: boolea
         onClick={() => setOn((v) => !v)}
         className={`relative h-5 w-9 shrink-0 rounded-full transition ${on ? "bg-[var(--accent)]" : "bg-[var(--panel-strong)] border border-[var(--line)]"}`}
       >
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-4" : "left-0.5"}`} />
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-[left] ${on ? "left-4" : "left-0.5"}`} />
       </button>
       <span className="text-[0.8125rem] font-medium text-[var(--ink)]">{children}</span>
     </label>

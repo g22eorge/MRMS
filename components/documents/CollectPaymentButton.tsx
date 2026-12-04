@@ -95,7 +95,7 @@ export function CollectPaymentButton({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</label>
-              <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
+              <select aria-label="Method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m} value={m}>{m.replaceAll("_", " ")}</option>
                 ))}
@@ -103,7 +103,7 @@ export function CollectPaymentButton({
             </div>
             <div>
               <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</label>
-              <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" className={inputClass} />
+              <input aria-label="Reference" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" className={inputClass} />
             </div>
           </div>
           {isForeign && (

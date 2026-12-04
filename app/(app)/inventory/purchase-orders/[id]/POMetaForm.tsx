@@ -46,8 +46,8 @@ export function POMetaForm({ po }: { po: POData }) {
       </div>
       <div className="grid gap-3 p-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Reference / PO#</label>
-          <input
+          <label htmlFor="f-reference" className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Reference / PO#</label>
+          <input id="f-reference"
             name="reference"
             type="text"
             defaultValue={po.reference ?? ""}
@@ -55,8 +55,8 @@ export function POMetaForm({ po }: { po: POData }) {
           />
         </div>
         <div>
-          <label className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Order Date</label>
-          <input
+          <label htmlFor="f-orderedAt" className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Order Date</label>
+          <input id="f-orderedAt"
             name="orderedAt"
             type="date"
             defaultValue={toDateInput(po.orderedAt)}
@@ -64,8 +64,8 @@ export function POMetaForm({ po }: { po: POData }) {
           />
         </div>
         <div>
-          <label className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Expected Delivery</label>
-          <input
+          <label htmlFor="f-expectedAt" className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Expected Delivery</label>
+          <input id="f-expectedAt"
             name="expectedAt"
             type="date"
             defaultValue={toDateInput(po.expectedAt)}
@@ -73,8 +73,8 @@ export function POMetaForm({ po }: { po: POData }) {
           />
         </div>
         <div className="sm:col-span-3">
-        <label className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Notes</label>
-        <textarea
+        <label htmlFor="f-notes" className="mb-1 block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Notes</label>
+        <textarea id="f-notes"
           name="notes"
           rows={2}
           defaultValue={po.notes ?? ""}

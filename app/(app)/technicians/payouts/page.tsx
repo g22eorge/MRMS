@@ -15,6 +15,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { icontains } from "@/lib/db/search";
+import { StatusFilter } from "@/components/shared/StatusFilter";
 
 type SearchParams = {
   q?: string;
@@ -26,7 +27,7 @@ type SearchParams = {
 const statusOptionLabel = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred",
+  REFERRED: "Sent to another technician",
   AWAITING_APPROVAL: "Awaiting Approval",
   IN_REPAIR: "In Repair",
   READY_FOR_PICKUP: "Ready for Pickup",
@@ -158,25 +159,17 @@ export default async function TechnicianPayoutsPage({
       filters={
         <>
           <div className="dc-card space-y-2.5 p-3">
-          <div className="flex flex-wrap gap-1.5">
-            {[
+          <StatusFilter
+            active={paidFilter}
+            options={[
               { key: "all", label: "All" },
               { key: "paid", label: "Paid" },
               { key: "unpaid", label: "Unpaid" },
-            ].map((s) => (
-              <Link
-                key={s.key}
-                href={`/technicians/payouts?paid=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${filters.month ? `&month=${filters.month}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
-                className={`rounded-full px-3 py-1 text-[0.75rem] font-semibold transition ${
-                  paidFilter === s.key
-                    ? "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
-                    : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {s.label}
-              </Link>
-            ))}
-          </div>
+            ].map((s) => ({
+              ...s,
+              href: `/technicians/payouts?paid=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${filters.month ? `&month=${filters.month}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
+            }))}
+          />
           <form className="grid gap-2 lg:grid-cols-4">
             <input name="q" defaultValue={q} placeholder="Search job # / device" className={controlClass} />
             <input type="hidden" name="paid" value={paidFilter} />

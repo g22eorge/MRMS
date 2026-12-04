@@ -468,8 +468,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 <div className={cardHeadClass}>Edit quotation</div>
                 {canRenameCustomer ? (
                   <div className="px-4 pt-4">
-                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Customer name on quotation</p>
-                    <input
+                    <label htmlFor="f-customerName" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Customer name on quotation</label>
+                    <input id="f-customerName"
                       name="customerName"
                       maxLength={120}
                       defaultValue={quotation.customerName ?? ""}
@@ -482,17 +482,17 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 {canEdit ? (<>
                 <div className="grid grid-cols-1 gap-3 p-4 min-[600px]:grid-cols-2">
                   <div>
-                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Issue Date</p>
-                    <input name="issueDate" type="date" defaultValue={(quotation.issueDate ?? quotation.createdAt) ? eatDateKey(new Date(quotation.issueDate ?? quotation.createdAt)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                    <label htmlFor="f-issueDate" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Issue Date</label>
+                    <input id="f-issueDate" name="issueDate" type="date" defaultValue={(quotation.issueDate ?? quotation.createdAt) ? eatDateKey(new Date(quotation.issueDate ?? quotation.createdAt)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </div>
                   <div>
-                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Valid Until</p>
-                    <input name="validUntil" type="date" defaultValue={quotation.validUntil ? eatDateKey(new Date(quotation.validUntil)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                    <label htmlFor="f-validUntil" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Valid Until</label>
+                    <input id="f-validUntil" name="validUntil" type="date" defaultValue={quotation.validUntil ? eatDateKey(new Date(quotation.validUntil)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </div>
                 </div>
                 <div className="px-4 pb-4">
-                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Notes</p>
-                  <textarea name="notes" defaultValue={quotation.notes ?? ""} rows={4} className="w-full resize-y rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50" />
+                  <label htmlFor="f-notes" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Notes</label>
+                  <textarea id="f-notes" name="notes" defaultValue={quotation.notes ?? ""} rows={4} className="w-full resize-y rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50" />
                 </div>
                 </>) : null}
                 <div className="flex items-center gap-2 border-t border-[var(--line)] px-4 py-3">

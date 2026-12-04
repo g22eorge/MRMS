@@ -24,6 +24,7 @@ import { getPesapalConsumerKey, getPesapalConsumerSecret } from "@/lib/platform-
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
+import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 // ── Server actions ────────────────────────────────────────────────────────────
 
 async function startGrowthTrial() {
@@ -476,7 +477,7 @@ export default async function BillingPage({
           <div>
             <p className="text-sm text-[var(--ink-muted)]">
               {trialDaysLeft > 0
-                ? <>{org.plan === "STARTER" ? "Free trial" : "Growth trial"} — <span className="font-medium text-[var(--ink)]">{trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} remaining</span></>
+                ? <>{org.plan === "STARTER" ? "Free trial" : "Growth trial"}, <span className="font-medium text-[var(--ink)]">{trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} remaining</span></>
                 : "Your trial has ended."}
             </p>
             {org.plan === "STARTER" && trialDaysLeft <= 7 && trialDaysLeft > 0 && (
@@ -503,11 +504,14 @@ export default async function BillingPage({
         )}
 
         {isAdmin && org.billingStatus === "ACTIVE" && (
-          <form action={cancelPlan}>
-            <SubmitButton bare className="text-xs text-red-500 underline underline-offset-2 hover:text-red-600">
-              Cancel subscription
-            </SubmitButton>
-          </form>
+          <div className="flex justify-end">
+            <OverflowDangerAction
+              label="Cancel subscription"
+              menuLabel="Subscription actions"
+              action={cancelPlan}
+              confirm={{ title: "Cancel your subscription?", description: "Access continues to the end of this billing period, then the workspace stops.", confirmLabel: "Cancel subscription" }}
+            />
+          </div>
         )}
       </section>
 
@@ -582,7 +586,7 @@ export default async function BillingPage({
               {canSubscribe && (
                 <form action={subscribeToPlan}>
                   <input type="hidden" name="plan" value={key} />
-                  <SubmitButton bare className="btn-premium w-full rounded-lg py-2 text-sm font-semibold text-white">
+                  <SubmitButton bare className="btn-premium-secondary w-full rounded-lg py-2 text-sm font-semibold">
                     Upgrade to {PLAN_LABELS[key]}
                   </SubmitButton>
                 </form>

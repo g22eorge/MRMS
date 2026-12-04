@@ -228,7 +228,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           <div>
             <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Permission Groups</p>
           </div>
-          <Link href="/settings/users" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">Users →</Link>
+          <Link href="/settings/users" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">Users</Link>
         </div>
       </div>
 

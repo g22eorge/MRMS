@@ -204,7 +204,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
                   <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{source.kind}</p>
                   <p className="mono text-[0.875rem] font-semibold">{source.label}</p>
                 </div>
-                <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()} →</Link>
+                <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</Link>
               </div>
             </div>
           )}

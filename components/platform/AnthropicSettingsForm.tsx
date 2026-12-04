@@ -129,7 +129,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
           <a href="/api/admin/ai-health" className="font-semibold text-[var(--accent)] underline underline-offset-2">
             Check these credentials against Anthropic
           </a>{" "}
-          — it calls the API with a tiny request, sends nothing, and costs nothing.
+         , it calls the API with a tiny request, sends nothing, and costs nothing.
         </p>
 
         <SubmitButton

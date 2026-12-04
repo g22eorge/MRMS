@@ -29,6 +29,7 @@ import { clientDisplayName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
+import { StatusSelect } from "@/components/shared/StatusFilter";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -500,21 +501,12 @@ export default async function SalesPage({
 
             {/* Stage chips (leads only) */}
             {activeTab === "leads" ? (
-              <div className="grid grid-cols-3 gap-1.5">
-                {statusChips.map(({ key, short, count, url, active }) => (
-                  <Link
-                    key={key}
-                    href={url}
-                    className={`rounded-full py-1.5 text-center text-[0.75rem] font-bold transition ${
-                      active
-                        ? "bg-[var(--accent)] text-black"
-                        : "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"
-                    }`}
-                  >
-                    {short}{count > 0 && !active ? ` ${count}` : ""}
-                  </Link>
-                ))}
-              </div>
+              <StatusSelect
+                label="Show"
+                className="w-full"
+                active={statusChips.find((c) => c.active)?.key ?? null}
+                options={statusChips.map((c) => ({ key: c.key, href: c.url, label: c.count > 0 ? `${c.short} (${c.count})` : c.short }))}
+              />
             ) : null}
 
             {/* Search */}

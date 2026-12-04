@@ -1194,7 +1194,7 @@ export default async function UsersPage({
                 href={`/settings/users?${new URLSearchParams({ ...(q && { q }), ...(view === "archived" && { view }), userId: item.id }).toString()}`}
                 className={`flex items-center gap-2.5 px-3 py-2.5 transition ${selectedUser?.id === item.id ? "bg-[var(--accent)]/8" : "hover:bg-[var(--panel-strong)]/40"}`}
               >
-                <span className={`h-5 w-0.5 shrink-0 rounded-full transition-all ${selectedUser?.id === item.id ? "bg-[var(--accent)]" : "bg-transparent"}`} />
+                <span className={`h-5 w-0.5 shrink-0 rounded-full transition-colors ${selectedUser?.id === item.id ? "bg-[var(--accent)]" : "bg-transparent"}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[0.8125rem] font-medium text-[var(--ink)]">{item.name}</p>
                   <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">{roleLabel(item.role)}</p>

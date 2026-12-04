@@ -177,7 +177,7 @@ export default async function BackupsPage({
           drops and recreates the live database, which cannot happen from a request the app itself is
           serving, so there is deliberately no restore button. The script checks the file is a
           <code> pg_dump</code> archive, takes a pre-restore dump of the current database, stops the app,
-          restores, and starts it again — migrations then bring an older dump up to date.
+          restores, and starts it again. Migrations then bring an older dump up to date.
         </p>
       </section>
     </div>

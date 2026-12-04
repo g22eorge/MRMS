@@ -48,8 +48,8 @@ export function PortalHeader({
         </p>
         {accounts.length > 1 ? (
           <form action={switchPortalClientAction} className="mt-1.5 flex items-center gap-1.5">
-            <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Acting for</span>
-            <select
+            <label htmlFor="f-clientId" className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Acting for</label>
+            <select id="f-clientId"
               name="clientId"
               defaultValue={activeClientId}
               className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-[0.75rem] font-semibold text-[var(--ink)] outline-none"

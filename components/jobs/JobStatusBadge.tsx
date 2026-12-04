@@ -27,7 +27,7 @@ const statusConfig: Record<ReturnType<typeof normalizeJobStatus>, StatusConfig> 
     dot: "bg-slate-400",
     badge: "border-slate-400/30 bg-slate-500/10 text-slate-600 dark:text-slate-400",
     strip: "bg-slate-400",
-    label: "Referred",
+    label: "Sent to another technician",
     help: "Job has been referred for external handling.",
   },
   AWAITING_APPROVAL: {

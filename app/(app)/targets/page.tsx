@@ -86,7 +86,7 @@ function TargetCard({ target, currency }: { target: TargetRecord; currency: stri
       <div className="mt-3">
         <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--line)]">
           <div
-            className={`h-2 rounded-full transition-all ${progressColor(rawPct)}`}
+            className={`h-2 rounded-full transition-[width] ${progressColor(rawPct)}`}
             style={{ width: `${pct}%` }}
           />
         </div>

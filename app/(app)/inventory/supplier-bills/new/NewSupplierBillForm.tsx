@@ -228,7 +228,7 @@ export function NewSupplierBillForm({
             aria-expanded={showMore}
             className="flex w-full items-center justify-between gap-2 text-left"
           >
-            <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Match to an order, tax &amp; reference <span className="font-normal text-[var(--ink-muted)]">— optional</span></span>
+            <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Match to an order, tax &amp; reference <span className="font-normal text-[var(--ink-muted)]">optional</span></span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`text-[var(--ink-muted)] transition-transform ${showMore ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div className={showMore ? "mt-3 grid gap-4 sm:grid-cols-2" : "hidden"}>

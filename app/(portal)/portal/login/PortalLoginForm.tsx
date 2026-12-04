@@ -24,8 +24,8 @@ export function PortalLoginForm() {
   return (
     <form action={formAction} className="space-y-3">
       <div>
-        <label className="text-[0.75rem] font-medium text-[var(--ink-muted)]">Email</label>
-        <input
+        <label htmlFor="f-email" className="text-[0.75rem] font-medium text-[var(--ink-muted)]">Email</label>
+        <input id="f-email"
           type="email"
           name="email"
           required
@@ -35,8 +35,8 @@ export function PortalLoginForm() {
         />
       </div>
       <div>
-        <label className="text-[0.75rem] font-medium text-[var(--ink-muted)]">Password</label>
-        <input
+        <label htmlFor="f-password" className="text-[0.75rem] font-medium text-[var(--ink-muted)]">Password</label>
+        <input id="f-password"
           type="password"
           name="password"
           required

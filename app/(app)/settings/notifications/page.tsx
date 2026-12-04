@@ -85,7 +85,7 @@ export default async function NotificationSettingsPage() {
             href={COMMUNICATIONS_ROUTES.outbox}
             className="btn-premium-secondary shrink-0 rounded-lg px-3 py-1.5 text-sm"
           >
-            Open →
+            Open
           </Link>
         </div>
       ) : null}

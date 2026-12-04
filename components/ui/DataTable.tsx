@@ -403,7 +403,7 @@ export function TablePagination({
     <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
       {hrefForSize && pageSize ? <RememberPageSize pageSize={pageSize} /> : null}
       <span>
-        <span className="font-semibold tabular-nums text-[var(--ink)]">{rangeStart}–{rangeEnd}</span> of{" "}
+        <span className="font-semibold tabular-nums text-[var(--ink)]">{rangeStart} to {rangeEnd}</span> of{" "}
         <span className="font-semibold tabular-nums text-[var(--ink)]">{total}</span> {unit}
       </span>
       <div className="flex flex-wrap items-center gap-3">

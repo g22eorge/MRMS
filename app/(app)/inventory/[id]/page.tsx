@@ -22,6 +22,7 @@ import { StockAdjustModal } from "@/components/inventory/StockAdjustModal";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 // Subtle grouping label inside the details panel — keeps a long edit form
 // scannable without hand-rolling repeated markup.
 function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -124,7 +125,7 @@ export default async function PartDetailPage({
       {/* ── Banners ── */}
       {saved && (
         <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-2.5 text-[0.8125rem] font-semibold text-emerald-700">
-          <svg className="h-4 w-4 shrink-0" viewBox="0 0 16 16" fill="currentColor"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg>
+          <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 16 16" fill="currentColor"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg>
           Stock updated.
         </div>
       )}
@@ -148,20 +149,26 @@ export default async function PartDetailPage({
                   Edit
                 </Link>
               ) : null}
-              <form action={togglePartActiveAction}>
-                <input type="hidden" name="partId" value={part.id} />
-                <input type="hidden" name="next" value={part.isActive ? "0" : "1"} />
-                <SubmitButton bare className={`rounded-lg border px-3 py-1.5 text-[0.75rem] font-semibold transition ${
- part.isActive
- ? "border-red-400/40 text-red-600 hover:bg-red-500/8"
- : "border-emerald-400/40 text-emerald-700 hover:bg-emerald-500/8"
- }`}>
-                  {part.isActive ? "Deactivate" : "Reactivate"}
-                </SubmitButton>
-              </form>
+              {!part.isActive ? (
+                <form action={togglePartActiveAction}>
+                  <input type="hidden" name="partId" value={part.id} />
+                  <input type="hidden" name="next" value="1" />
+                  <SubmitButton bare className="rounded-lg border border-emerald-400/40 px-3 py-1.5 text-[0.75rem] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/8">
+                    Reactivate
+                  </SubmitButton>
+                </form>
+              ) : null}
             </div>
           ) : undefined
         }
+        overflow={canManage && part.isActive ? (
+          <OverflowDangerAction
+            label="Deactivate item"
+            action={togglePartActiveAction}
+            fields={{ partId: part.id, next: "0" }}
+            confirm={{ title: "Deactivate this item?", description: "It stops appearing when selling or adding parts to a job. Its history is kept and you can reactivate it later.", confirmLabel: "Deactivate" }}
+          />
+        ) : undefined}
       />
       {part.manufacturer ? <p className="-mt-2 px-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{part.manufacturer}</p> : null}
 

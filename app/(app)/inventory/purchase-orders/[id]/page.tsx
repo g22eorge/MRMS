@@ -178,7 +178,7 @@ export default async function PurchaseOrderDetailPage({
       {po.status !== "RECEIVED" && po.status !== "CANCELLED" ? (
         <details className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
           <summary className="cursor-pointer px-3 py-2 text-sm font-bold text-[var(--ink)] transition hover:text-[var(--accent)]">
-            Order details <span className="ml-1 font-normal text-[var(--ink-muted)]">— reference, dates, notes</span>
+            Order details <span className="ml-1 font-normal text-[var(--ink-muted)]">reference, dates, notes</span>
           </summary>
           <div className="border-t border-[var(--line)]">
             <POMetaForm po={{ id: po.id, reference: po.reference, orderedAt: po.orderedAt, expectedAt: po.expectedAt, notes: po.notes, status: po.status }} />
@@ -297,7 +297,7 @@ export default async function PurchaseOrderDetailPage({
               <div className="px-3 py-2">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Requests ({po.purchaseRequests.length})</p>
                 {po.purchaseRequests.length === 0 ? (
-                  <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Raised directly — no request.</p>
+                  <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Raised directly, no request.</p>
                 ) : (
                   po.purchaseRequests.map((req) => (
                     <Link key={req.id} href={`/inventory/purchase-requests/${req.id}`} className="mono mt-0.5 block truncate text-[0.8125rem] font-bold text-[var(--accent)] hover:underline">

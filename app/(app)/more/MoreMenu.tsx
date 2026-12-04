@@ -76,13 +76,11 @@ export function MoreMenu({
   account,
   items,
   shortcuts,
-  hubs,
   version,
 }: {
   account: { name: string; role: string; org: string | null };
   items: MoreItem[];
   shortcuts: string[];
-  hubs: { title: string; hrefs: string[] }[];
   version: string;
 }) {
   const [query, setQuery] = useState("");
@@ -180,52 +178,24 @@ export function MoreMenu({
             </>
           ) : null}
 
-          {/* ── Hubs ── */}
-          {hubs.map((hub) => (
-            <div key={hub.title}>
-              <SectionTitle>{hub.title}</SectionTitle>
-              <div className={`${CARD} divide-y divide-[var(--line)]/50`}>
-                {hub.hrefs.map((href) => {
-                  const item = byHref.get(href);
-                  if (!item) return null;
-                  return (
-                    <Link key={href} href={href} className="flex items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)]">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--panel-strong)] text-[var(--ink-muted)]">
-                        <Icon href={href} className="h-[18px] w-[18px]" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{item.label}</span>
-                        {item.description ? <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">{item.description}</span> : null}
-                      </span>
-                      <Chevron />
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-
-          {/* ── Everything else, folded ── */}
-          <SectionTitle>Everything</SectionTitle>
-          <details className={`${CARD} group`}>
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
-              <span className="flex-1 text-[0.875rem] font-medium text-[var(--ink)]">All pages</span>
-              <span className="text-[0.75rem] text-[var(--ink-muted)]">{items.length}</span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[var(--ink-muted)]/60 transition group-open:rotate-90" aria-hidden>
-                <path d="M9 18l6-6-6-6" />
-              </svg>
-            </summary>
-            <div className="border-t border-[var(--line)]">
-              {sections.map(([section, list]) => (
-                <div key={section}>
-                  <p className="bg-[var(--panel-strong)]/50 px-4 py-1.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{section}</p>
-                  <div className="divide-y divide-[var(--line)]/50">
-                    {list.map((i) => <Row key={i.href} item={i} />)}
-                  </div>
+          {/* ── Every page, one group per section: tap a group to open it ── */}
+          <SectionTitle>All pages</SectionTitle>
+          <div className={`${CARD} divide-y divide-[var(--line)]/50`}>
+            {sections.map(([section, list]) => (
+              <details key={section} className="group">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
+                  <span className="flex-1 text-[0.9375rem] font-medium text-[var(--ink)]">{section}</span>
+                  <span className="text-[0.75rem] text-[var(--ink-muted)]">{list.length}</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-90" aria-hidden="true">
+                    <path d="M9 18l6-6-6-6" />
+                  </svg>
+                </summary>
+                <div className="divide-y divide-[var(--line)]/50 border-t border-[var(--line)]/50 bg-[var(--panel-strong)]/30">
+                  {list.map((i) => <Row key={i.href} item={i} />)}
                 </div>
-              ))}
-            </div>
-          </details>
+              </details>
+            ))}
+          </div>
 
           <p className="mt-6 px-4 text-center text-[0.75rem] text-[var(--ink-muted)]/40">Duuka ProMax v{version}</p>
         </>

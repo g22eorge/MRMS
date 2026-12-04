@@ -244,7 +244,7 @@ export default async function ChartOfAccountsPage({
             href={`/finance/accounts/${acc.id}`}
             className="rounded-lg border border-[var(--line)] px-2 py-1 font-medium text-[var(--ink-muted)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
           >
-            Ledger →
+            Ledger
           </Link>
         )}
         {!acc.isSystem && (
@@ -339,8 +339,8 @@ export default async function ChartOfAccountsPage({
           className="grid grid-cols-2 gap-4 border-t border-[var(--line)] p-5 sm:grid-cols-3"
         >
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Code *</label>
-            <input
+            <label htmlFor="f-code" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Code *</label>
+            <input id="f-code"
               name="code"
               required
               placeholder="e.g. 1000"
@@ -348,8 +348,8 @@ export default async function ChartOfAccountsPage({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Name *</label>
-            <input
+            <label htmlFor="f-name" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Name *</label>
+            <input id="f-name"
               name="name"
               required
               placeholder="Cash & Bank"
@@ -357,8 +357,8 @@ export default async function ChartOfAccountsPage({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Type *</label>
-            <select
+            <label htmlFor="f-type" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Type *</label>
+            <select id="f-type"
               name="type"
               required
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
@@ -369,20 +369,20 @@ export default async function ChartOfAccountsPage({
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Parent account</label>
-            <select
+            <label htmlFor="f-parentId" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Parent account</label>
+            <select id="f-parentId"
               name="parentId"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
             >
-              <option value="">— None —</option>
+              <option value="">None</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>{a.code} {a.name}</option>
               ))}
             </select>
           </div>
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Description</label>
-            <input
+            <label htmlFor="f-description" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Description</label>
+            <input id="f-description"
               name="description"
               placeholder="Optional"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"

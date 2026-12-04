@@ -29,6 +29,7 @@ import { can } from "@/lib/permissions";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { jobAttentionItems } from "@/lib/jobs/attention";
 const tabs = ["overview", "client", "diagnosis", "repair", "financials", "documents", "timeline", "photos", "messages"] as const;
 
 function formatUtcDateTime(value: Date | string) {
@@ -450,7 +451,7 @@ function MessagesTab({
                   type="button"
                   onClick={handleSend}
                   disabled={isSending || !replyText.trim()}
-                  className="btn-premium shrink-0 rounded-xl px-4 py-2 text-sm disabled:opacity-50"
+                  className="btn-premium-secondary shrink-0 rounded-xl px-4 py-2 text-sm disabled:opacity-50"
                 >
                   {isSending ? "Sending…" : "Send"}
                 </button>
@@ -464,7 +465,7 @@ function MessagesTab({
         </div>
       ) : (
         <div className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-          No client phone or email — cannot send.
+          No client phone or email, so this cannot be sent.
         </div>
       )}
     </div>
@@ -926,7 +927,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const currentStageIndex = jobStageIndex(job.status);
   const nextActionByStatus: Record<ReturnType<typeof normalizeJobStatus>, string> = {
     RECEIVED: "Start diagnosis",
-    DIAGNOSING: "Capture diagnosis and set repair path",
+    DIAGNOSING: "Record what is wrong",
     REFERRED: "Capture referral notes and handoff details",
     AWAITING_APPROVAL: "Record client approval decision",
     IN_REPAIR: "Update repair log and progress",
@@ -957,17 +958,17 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     ? formatEATMediumDate(deliveryWhen)
     : null;
   const hasDelivery = Boolean(job.deliveryMethod || job.deliveredTo);
-  type AttentionItem = { label: string; action: string; tab: (typeof tabs)[number] };
-  const attentionItems = [
-    !job.repairTimeline ? { label: "ETA not set", action: "Add an ETA so the client knows when to expect progress.", tab: "timeline" as const } : null,
-    (job.status === "AWAITING_APPROVAL" && (!job.communicationStatus || job.communicationStatus === "NONE" || job.communicationStatus === "AWAITING_RESPONSE")) ? { label: "Client decision not updated", action: "Record whether the client approved, declined, or still needs follow-up.", tab: "timeline" as const } : null,
-    !job.lastClientContactAt ? { label: "Last client contact not recorded", action: "Add the latest client update or follow-up note.", tab: "timeline" as const } : null,
-    !job.diagnosisNotes && !job.externalDiagnosis ? { label: "Diagnosis missing", action: "Capture the fault found and recommended next step.", tab: "diagnosis" as const } : null,
-    !job.partsNeeded && ["DIAGNOSING", "IN_REPAIR", "WAITING_FOR_PARTS"].includes(job.status) ? { label: "Parts not recorded", action: "Record needed parts or confirm none are required.", tab: "diagnosis" as const } : null,
-    job.status === "COMPLETED" && !job.invoiceNumber ? { label: "Completed but not invoiced", action: "Generate the client invoice.", tab: "financials" as const } : null,
-    job.status === "COMPLETED" && clientBillValue > 0 && clientBalanceDue > 0 ? { label: "Completed but unpaid", action: "Follow up client payment or record received money.", tab: "financials" as const } : null,
-    clientBillValue > 0 && clientBalanceDue > 0 ? { label: "Invoice/payment follow-up needed", action: "Client still has a balance due.", tab: "financials" as const } : null,
-  ].filter(Boolean) as AttentionItem[];
+  const attentionItems = jobAttentionItems({
+    status: job.status,
+    hasEta: Boolean(job.repairTimeline),
+    communicationStatus: job.communicationStatus ?? null,
+    hasClientContact: Boolean(job.lastClientContactAt),
+    hasDiagnosis: Boolean(job.diagnosisNotes || job.externalDiagnosis),
+    hasPartsNote: Boolean(job.partsNeeded),
+    invoiced: Boolean(job.invoiceNumber),
+    billValue: clientBillValue,
+    balanceDue: clientBalanceDue,
+  });
   const quickOverviewGroups = [
     {
       title: "Job Status",
@@ -1014,7 +1015,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       Boolean(oneTimeExternal)
     );
   const oneTimeStatusOptions: Array<{ value: JobStatus; label: string }> = [
-    { value: "REFERRED", label: "Referred" },
+    { value: "REFERRED", label: "Sent to another technician" },
     { value: "COMPLETED", label: "Completed" },
   ];
 
@@ -1089,7 +1090,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <SubmitButton bare disabled={isStatusPending} className="btn-premium flex shrink-0 items-center gap-2 rounded-lg px-5 py-2.5 text-[0.8125rem] font-semibold transition active:scale-[0.98] disabled:opacity-60">
                 {isStatusPending ? "Updating…" : (
                   <>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
                     {nextActionByStatus[statusKey]}
                   </>
                 )}
@@ -1097,7 +1098,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </form>
           ) : isTerminal ? (
             <div className="flex shrink-0 items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"/></svg>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"/></svg>
               <span className="text-[0.8125rem] font-semibold text-emerald-600">{prettyEnum(job.status)}</span>
             </div>
           ) : null}
@@ -1236,7 +1237,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 <span>Updating…</span>
               ) : (
                 <>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
                   {nextActionByStatus[statusKey]}
                 </>
               )}
@@ -1244,7 +1245,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           </form>
         ) : isTerminal ? (
           <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"/></svg>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"/></svg>
             <p className="text-sm font-semibold text-emerald-600">{prettyEnum(job.status)}</p>
           </div>
         ) : null}
@@ -1274,7 +1275,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               {attentionItems.map((item) => (
                 <button key={item.label} type="button" onClick={() => setActive(item.tab)}
                   className="flex w-full items-start gap-2.5 px-3 py-2 text-left active:bg-amber-500/10">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" aria-hidden />
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[var(--ink)]">{item.label}</p>
                     <p className="text-[0.75rem] text-[var(--ink-muted)]">{item.action}</p>
@@ -1392,7 +1393,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Paid</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(totalClientPaid, orgBaseCurrency)}</span></div>
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Balance due</span><span className={`text-[0.8125rem] font-bold tabular-nums ${clientBalanceDue > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>{formatMoney(clientBalanceDue, orgBaseCurrency)}</span></div>
             </div>
-            <button type="button" onClick={() => setSegment("money")} className="mt-3 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">View money →</button>
+            <button type="button" onClick={() => setSegment("money")} className="mt-3 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">View money</button>
           </div>
         ) : null}
 
@@ -1405,7 +1406,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <div className="space-y-2">
               {attentionItems.map((item) => (
                 <button key={item.label} type="button" onClick={() => setActive(item.tab)} className="flex w-full items-start gap-2.5 rounded-lg bg-amber-500/8 px-3 py-2 text-left transition hover:bg-amber-500/12">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                   <div><p className="text-[0.75rem] font-semibold text-[var(--ink)]">{item.label}</p><p className="text-[0.6875rem] leading-snug text-[var(--ink-muted)]">{item.action}</p></div>
                 </button>
               ))}
@@ -1514,21 +1515,21 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {job.client?.phone ? (
               <a href={`tel:${job.client.phone}`}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--panel-strong)] py-2 text-xs font-semibold text-[var(--ink)] active:opacity-70">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.09 9.5a19.79 19.79 0 01-3-8.72A2 2 0 012.11 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92z"/></svg>
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.09 9.5a19.79 19.79 0 01-3-8.72A2 2 0 012.11 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92z"/></svg>
                 Call
               </a>
             ) : null}
             {job.client?.phone ? (
               <a href={`https://wa.me/${job.client.phone.replace(/\D/g,"")}`} target="_blank" rel="noreferrer"
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-600 active:opacity-70">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
                 WhatsApp
               </a>
             ) : null}
             {job.client?.email ? (
               <a href={`mailto:${job.client.email}`}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--panel-strong)] py-2 text-xs font-semibold text-[var(--ink)] active:opacity-70">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                 Email
               </a>
             ) : null}
@@ -1552,7 +1553,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {job.client ? (
               <div className="flex items-center justify-between px-4 py-3">
                 <p className="text-xs text-[var(--ink-muted)]">Profile</p>
-                <a href={job.clientId ? `/clients/${job.clientId}` : `/clients`} className="text-sm font-medium text-[var(--accent)]">View client →</a>
+                <a href={job.clientId ? `/clients/${job.clientId}` : `/clients`} className="text-sm font-medium text-[var(--accent)]">View client</a>
               </div>
             ) : null}
             {/* Repeat customers are the common case in repair, and starting here
@@ -1562,7 +1563,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {job.client && job.clientId && canStartRepair ? (
               <div className="flex items-center justify-between px-4 py-3">
                 <p className="text-xs text-[var(--ink-muted)]">New repair</p>
-                <a href={`/jobs/new?clientId=${job.clientId}`} className="text-sm font-medium text-[var(--accent)]">Another for this customer →</a>
+                <a href={`/jobs/new?clientId=${job.clientId}`} className="text-sm font-medium text-[var(--accent)]">Another for this customer</a>
               </div>
             ) : null}
           </div>
@@ -1766,7 +1767,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 disabled={(isTerminal && !canAssignJobs) || !canSaveDiagnosis || isDiagnosisPending}
-                className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60"
+                className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60"
               >
                 Save
               </button>
@@ -1833,20 +1834,20 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Technician name *</label>
-                  <input name="technicianName" required defaultValue={oneTimeExternal?.technicianName ?? ""} className={fieldClass} />
+                  <label htmlFor="f-technicianName" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Technician name *</label>
+                  <input id="f-technicianName" name="technicianName" required defaultValue={oneTimeExternal?.technicianName ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Phone *</label>
-                  <input name="phone" required defaultValue={oneTimeExternal?.phone ?? ""} className={fieldClass} />
+                  <label htmlFor="f-phone" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Phone *</label>
+                  <input id="f-phone" name="phone" required defaultValue={oneTimeExternal?.phone ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Agreed repair cost</label>
-                  <input name="agreedRepairCost" inputMode="decimal" defaultValue={oneTimeExternal?.agreedRepairCost ?? ""} className={fieldClass} />
+                  <label htmlFor="f-agreedRepairCost" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Agreed repair cost</label>
+                  <input id="f-agreedRepairCost" name="agreedRepairCost" inputMode="decimal" defaultValue={oneTimeExternal?.agreedRepairCost ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date assigned *</label>
-                  <input type="date" name="assignedDate" required defaultValue={dateInputValue(oneTimeExternal?.assignedAt ?? new Date())} className={fieldClass} />
+                  <label htmlFor="f-assignedDate" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date assigned *</label>
+                  <input id="f-assignedDate" type="date" name="assignedDate" required defaultValue={dateInputValue(oneTimeExternal?.assignedAt ?? new Date())} className={fieldClass} />
                 </div>
               </div>
 
@@ -1855,24 +1856,24 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   DOM so they still submit when closed. */}
               <details className="rounded-lg border border-[var(--line)]">
                 <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-[var(--ink)]">
-                  Parts, dates &amp; notes <span className="font-normal text-[var(--ink-muted)]">— optional</span>
+                  Parts, dates &amp; notes <span className="font-normal text-[var(--ink-muted)]">optional</span>
                 </summary>
                 <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Specialization</label>
-                    <input name="specialization" defaultValue={oneTimeExternal?.specialization ?? ""} className={fieldClass} />
+                    <label htmlFor="f-specialization" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Specialization</label>
+                    <input id="f-specialization" name="specialization" defaultValue={oneTimeExternal?.specialization ?? ""} className={fieldClass} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Expected return date</label>
-                    <input type="date" name="expectedReturnDate" defaultValue={dateInputValue(oneTimeExternal?.expectedReturnAt)} className={fieldClass} />
+                    <label htmlFor="f-expectedReturnDate" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Expected return date</label>
+                    <input id="f-expectedReturnDate" type="date" name="expectedReturnDate" defaultValue={dateInputValue(oneTimeExternal?.expectedReturnAt)} className={fieldClass} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Returned / handover date</label>
-                    <input type="date" name="returnedDate" defaultValue={dateInputValue(oneTimeExternal?.returnedAt)} className={fieldClass} />
+                    <label htmlFor="f-returnedDate" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Returned / handover date</label>
+                    <input id="f-returnedDate" type="date" name="returnedDate" defaultValue={dateInputValue(oneTimeExternal?.returnedAt)} className={fieldClass} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Progress notes</label>
-                    <input name="progressNotes" defaultValue={oneTimeExternal?.progressNotes ?? ""} className={fieldClass} />
+                    <label htmlFor="f-progressNotes" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Progress notes</label>
+                    <input id="f-progressNotes" name="progressNotes" defaultValue={oneTimeExternal?.progressNotes ?? ""} className={fieldClass} />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Parts involved / expected parts cost</label>
@@ -1888,19 +1889,19 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Notes / diagnosis / work instructions</label>
-                    <textarea name="instructions" defaultValue={oneTimeExternal?.instructions ?? ""} className={areaClass} />
+                    <label htmlFor="f-instructions" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Notes / diagnosis / work instructions</label>
+                    <textarea id="f-instructions" name="instructions" defaultValue={oneTimeExternal?.instructions ?? ""} className={areaClass} />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Final outcome</label>
-                    <textarea name="finalOutcome" defaultValue={oneTimeExternal?.finalOutcome ?? ""} className={areaClass} />
+                    <label htmlFor="f-finalOutcome" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Final outcome</label>
+                    <textarea id="f-finalOutcome" name="finalOutcome" defaultValue={oneTimeExternal?.finalOutcome ?? ""} className={areaClass} />
                   </div>
                 </div>
               </details>
 
               <div className="flex flex-wrap items-center gap-2">
                 <SubmitButton bare disabled={isOneTimeExternalPending}
- className="btn-premium w-full rounded-lg px-3 py-1.5 text-[0.8125rem] disabled:opacity-60 sm:w-auto sm:py-2 sm:text-sm">
+ className="btn-premium-secondary w-full rounded-lg px-3 py-1.5 text-[0.8125rem] disabled:opacity-60 sm:w-auto sm:py-2 sm:text-sm">
                   {oneTimeExternal ? "Update" : "Assign"}
                 </SubmitButton>
                 {oneTimeExternal && (
@@ -1952,8 +1953,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           className={`${panelShellClass} space-y-3 [&_*]:min-w-0`}
         >
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Work done</label>
-            <textarea name="workDone" readOnly={isTerminal && !canAssignJobs} defaultValue={job.workDone ?? ""} placeholder="Describe the work carried out…" className={areaClass} />
+            <label htmlFor="f-workDone" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Work done</label>
+            <textarea id="f-workDone" name="workDone" readOnly={isTerminal && !canAssignJobs} defaultValue={job.workDone ?? ""} placeholder="Describe the work carried out…" className={areaClass} />
           </div>
           <div>
             <label htmlFor="partsReplaced" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Parts replaced (notes only)</label>
@@ -1961,7 +1962,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <p className="mt-1 text-xs text-[var(--ink-muted)]">Only parts fitted through the parts panel reduce inventory.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button disabled={(isTerminal && !canAssignJobs) || isRepairPending} className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
+            <button disabled={(isTerminal && !canAssignJobs) || isRepairPending} className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
               {isRepairPending ? "Saving…" : "Save Repair Log"}
             </button>
             <button type="button" onClick={() => setActive("overview")} disabled={isRepairPending}
@@ -2022,7 +2023,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--panel)]">
                 <div
-                  className={`h-full rounded-full transition-all ${paymentStatus === "Paid" || paymentStatus === "Overpaid" ? "bg-emerald-500" : "bg-[var(--accent)]"}`}
+                  className={`h-full rounded-full transition-[width] ${paymentStatus === "Paid" || paymentStatus === "Overpaid" ? "bg-emerald-500" : "bg-[var(--accent)]"}`}
                   style={{ width: `${Math.min(100, clientBillValue > 0 ? (totalClientPaid / clientBillValue) * 100 : 0)}%` }}
                 />
               </div>
@@ -2053,8 +2054,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 </div>
                 {canManageFinancials ? (
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Client charge</label>
-                    <input
+                    <label htmlFor="f-clientBill" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Client charge</label>
+                    <input id="f-clientBill"
                       name="clientBill"
                       type="number"
                       step="0.01"
@@ -2100,7 +2101,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               ) : null}
               <div className="space-y-2 pt-1">
                 <SubmitButton bare disabled={isFinancialPending || (isTerminal && !canManageFinancials)}
- className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
+ className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
                   {isFinancialPending ? "Saving…" : "Save Billing"}
                 </SubmitButton>
                 <button
@@ -2128,7 +2129,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 </div>
                 <div className="flex items-center gap-2">
                   {!showAddPaymentForm ? (
-                    <button type="button" onClick={() => setShowAddPaymentForm(true)} className="btn-premium rounded-lg px-2.5 py-1 text-xs">
+                    <button type="button" onClick={() => setShowAddPaymentForm(true)} className="btn-premium-secondary rounded-lg px-2.5 py-1 text-xs">
                       + Pay
                     </button>
                   ) : null}
@@ -2142,12 +2143,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     <div data-form-fields="client-payment" className="space-y-2" ref={(el) => { if (el) (el as HTMLElement & { _payFormEl?: HTMLElement })._payFormEl = el; }}>
                       <div className="grid gap-2 grid-cols-1 lg:grid-cols-3">
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Amount</label>
-                          <input name="amount" inputMode="decimal" placeholder="0.00" className={fieldClass} required />
+                          <label htmlFor="f-amount" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Amount</label>
+                          <input id="f-amount" name="amount" inputMode="decimal" placeholder="0.00" className={fieldClass} required />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Payment type</label>
-                          <select name="kind" defaultValue="PAYMENT" className={fieldClass}>
+                          <label htmlFor="f-kind" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Payment type</label>
+                          <select id="f-kind" name="kind" defaultValue="PAYMENT" className={fieldClass}>
                             <option value="PAYMENT">Payment</option>
                             <option value="DEPOSIT">Deposit</option>
                             <option value="PARTIAL">Partial payment</option>
@@ -2157,8 +2158,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                           </select>
                         </div>
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Method</label>
-                          <select name="method" defaultValue="CASH" className={fieldClass}>
+                          <label htmlFor="f-method" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Method</label>
+                          <select id="f-method" name="method" defaultValue="CASH" className={fieldClass}>
                             <option value="CASH">Cash</option>
                             <option value="MOBILE_MONEY">Mobile money</option>
                             <option value="CARD">Card</option>
@@ -2172,13 +2173,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         <input type="hidden" name="currency" value={orgBaseCurrency} />
                         <input type="hidden" name="exchangeRateToBase" value="1" />
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Reference / receipt #</label>
-                          <input name="reference" placeholder="Optional" className={fieldClass} />
+                          <label htmlFor="f-reference" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Reference / receipt #</label>
+                          <input id="f-reference" name="reference" placeholder="Optional" className={fieldClass} />
                         </div>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Notes</label>
-                        <textarea name="note" placeholder="Optional notes" className={`${fieldClass} min-h-[60px]`} />
+                        <label htmlFor="f-note" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Notes</label>
+                        <textarea id="f-note" name="note" placeholder="Optional notes" className={`${fieldClass} min-h-[60px]`} />
                       </div>
                       <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
                         <input type="checkbox" name="confirmOverpayment" value="true" /> Confirm overpayment / refund / adjustment is intentional
@@ -2187,7 +2188,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         <button
                           type="button"
                           disabled={isFinancialPending}
-                          className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60"
+                          className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60"
                           onClick={(e) => {
                             const container = (e.currentTarget as HTMLElement).closest('[data-form-fields="client-payment"]');
                             if (!container) return;
@@ -2364,12 +2365,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     <div data-form-fields="tech-payout" className="space-y-2">
                       <div className="grid gap-2 grid-cols-1 lg:grid-cols-3">
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Amount</label>
-                          <input name="payout_amount" inputMode="decimal" placeholder="0.00" className={fieldClass} />
+                          <label htmlFor="f-payout_amount" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Amount</label>
+                          <input id="f-payout_amount" name="payout_amount" inputMode="decimal" placeholder="0.00" className={fieldClass} />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Method</label>
-                          <select name="payout_method" defaultValue="CASH" className={fieldClass}>
+                          <label htmlFor="f-payout_method" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Method</label>
+                          <select id="f-payout_method" name="payout_method" defaultValue="CASH" className={fieldClass}>
                             <option value="CASH">Cash</option>
                             <option value="MOBILE_MONEY">Mobile money</option>
                             <option value="CARD">Card</option>
@@ -2378,13 +2379,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                           </select>
                         </div>
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Reference</label>
-                          <input name="payout_reference" placeholder="Optional" className={fieldClass} />
+                          <label htmlFor="f-payout_reference" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Reference</label>
+                          <input id="f-payout_reference" name="payout_reference" placeholder="Optional" className={fieldClass} />
                         </div>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Notes</label>
-                        <textarea name="payout_note" placeholder="Optional notes" className={`${fieldClass} min-h-[60px]`} />
+                        <label htmlFor="f-payout_note" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Notes</label>
+                        <textarea id="f-payout_note" name="payout_note" placeholder="Optional notes" className={`${fieldClass} min-h-[60px]`} />
                       </div>
                       <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
                         <input type="checkbox" name="payout_confirmOverpayment" value="true" /> Confirm payout higher than technician cost
@@ -2393,7 +2394,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         <button
                           type="button"
                           disabled={isFinancialPending}
-                          className="btn-premium rounded-lg px-4 py-2 text-sm disabled:opacity-60"
+                          className="btn-premium-secondary rounded-lg px-4 py-2 text-sm disabled:opacity-60"
                           onClick={(e) => {
                             const container = (e.currentTarget as HTMLElement).closest('[data-form-fields="tech-payout"]');
                             if (!container) return;
@@ -2521,7 +2522,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                       router.refresh();
                     });
                   }}
-                  className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
                 >
                   {isGeneratingDeliveryNote ? "Creating…" : "Generate delivery note"}
                 </button>
@@ -2562,8 +2563,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <p className="text-xs font-semibold text-[var(--ink-muted)]">Approval & workflow</p>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Client decision</label>
-                <select name="communicationStatus" defaultValue={job.communicationStatus ?? "NONE"} className={fieldClass}>
+                <label htmlFor="f-communicationStatus" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Client decision</label>
+                <select id="f-communicationStatus" name="communicationStatus" defaultValue={job.communicationStatus ?? "NONE"} className={fieldClass}>
                   <option value="NONE">No update yet</option>
                   <option value="AWAITING_RESPONSE">Awaiting response</option>
                   <option value="APPROVED">Approved</option>
@@ -2572,8 +2573,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Recommendation</label>
-                <select name="recommendationOption" defaultValue={job.recommendationOption ?? ""} className={fieldClass}>
+                <label htmlFor="f-recommendationOption" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Recommendation</label>
+                <select id="f-recommendationOption" name="recommendationOption" defaultValue={job.recommendationOption ?? ""} className={fieldClass}>
                   <option value="">Not set</option>
                   <option value="PROCEED_REPAIR">Proceed with repair</option>
                   <option value="REPLACE_DEVICE">Replace device</option>
@@ -2596,8 +2597,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
               <div className="grid gap-3 lg:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Workflow reason</label>
-                  <select name="workflowReason" defaultValue={job.workflowReason ?? "NONE"} className={fieldClass}>
+                  <label htmlFor="f-workflowReason" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Workflow reason</label>
+                  <select id="f-workflowReason" name="workflowReason" defaultValue={job.workflowReason ?? "NONE"} className={fieldClass}>
                     <option value="NONE">No specific reason</option>
                     <option value="CLIENT_APPROVED">Client approved — repair proceeding</option>
                     <option value="CLIENT_APPROVED_PARTS_PENDING">Client approved — parts pending</option>
@@ -2611,8 +2612,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">ETA</label>
-                  <input name="repairTimeline" defaultValue={job.repairTimeline ?? ""} placeholder="e.g. 2-3 days" className={fieldClass} />
+                  <label htmlFor="f-repairTimeline" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">ETA</label>
+                  <input id="f-repairTimeline" name="repairTimeline" defaultValue={job.repairTimeline ?? ""} placeholder="e.g. 2-3 days" className={fieldClass} />
                 </div>
               </div>
 
@@ -2634,7 +2635,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
               <div className="flex flex-wrap items-center gap-3">
                 <SubmitButton bare disabled={isCommunicationPending}
- className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
+ className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
                   {isCommunicationPending ? "Saving…" : "Save Workflow"}
                 </SubmitButton>
                 <button type="button" onClick={() => setActive("overview")} disabled={isCommunicationPending}
@@ -2836,28 +2837,28 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className="absolute bottom-14 right-0 z-50 w-52 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-[0_8px_40px_rgba(0,0,0,0.18)]">
                 {role !== "TECHNICIAN_EXTERNAL" ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); router.push(`/jobs/${job.id}/edit`); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     Edit Job
                   </button>
                 ) : null}
                 <div className="mx-3 my-1 border-t border-[var(--line)]" />
                 <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("diagnosis"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                   Diagnosis
                 </button>
                 <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("repair"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                   Repair Log
                 </button>
                 {canViewFinancials ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("financials"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     Financials
                   </button>
                 ) : null}
                 {canViewJobDocuments ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("documents"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                     Documents
                   </button>
                 ) : null}
@@ -2866,19 +2867,19 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 ) : null}
                 {showJobCardAction ? (
                   <a href={`/api/jobs/${job.id}/job-card`} target="_blank" rel="noreferrer" className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                     Print Job Card
                   </a>
                 ) : null}
                 {showQuotationAction ? (
                   <a href={`/api/jobs/${job.id}/quotation`} target="_blank" rel="noreferrer" className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                     Download Quote
                   </a>
                 ) : null}
                 {showInvoiceAction ? (
                   <a href={`/api/jobs/${job.id}/invoice`} target="_blank" rel="noreferrer" className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
                     Download Invoice
                   </a>
                 ) : null}
@@ -2959,9 +2960,9 @@ function StatusShareButton({ jobNumber, compact = false }: { jobNumber: string; 
         className="flex items-center gap-1 rounded-lg bg-[var(--panel-strong)] px-2 py-1 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
       >
         {copied ? (
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
         ) : (
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
         )}
         {copied ? "Copied" : "Share"}
       </button>
@@ -2971,7 +2972,7 @@ function StatusShareButton({ jobNumber, compact = false }: { jobNumber: string; 
   return (
     <details className="relative">
       <summary className="btn-premium-secondary inline-flex cursor-pointer list-none items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[0.8125rem] sm:py-2 sm:text-sm">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
         <span>Share Status</span>
       </summary>
       <div className="dc-card absolute left-0 z-20 mt-2 max-w-[calc(100vw-1rem)] w-52 overflow-hidden">
@@ -2986,9 +2987,9 @@ function StatusShareButton({ jobNumber, compact = false }: { jobNumber: string; 
             className="flex w-full items-center gap-2 rounded-lg bg-[var(--panel-strong)] px-3 py-2 text-left text-[0.8125rem] font-medium text-[var(--ink)] transition hover:bg-[var(--accent)]/10"
           >
             {copied ? (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
             ) : (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
             )}
             {copied ? "Copied!" : "Copy link"}
           </button>
@@ -2997,7 +2998,7 @@ function StatusShareButton({ jobNumber, compact = false }: { jobNumber: string; 
             onClick={handleWhatsApp}
             className="flex w-full items-center gap-2 rounded-lg bg-[var(--panel-strong)] px-3 py-2 text-left text-[0.8125rem] font-medium text-[var(--ink)] transition hover:bg-emerald-500/10"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="text-emerald-500"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="text-emerald-500"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
             Send via WhatsApp
           </button>
         </div>

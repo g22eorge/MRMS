@@ -581,13 +581,13 @@ export default async function CreditNotesPage({
               <form action={issueRefundFromCreditNoteAction} className="space-y-2">
                 <input type="hidden" name="creditNoteId" value={cn.id} />
                 <div>
-                  <label className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Amount</label>
-                  <input name="amount" type="number" step="0.01" max={outstanding} defaultValue={outstanding} className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]" />
+                  <label htmlFor="f-amount" className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Amount</label>
+                  <input id="f-amount" name="amount" type="number" step="0.01" max={outstanding} defaultValue={outstanding} className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]" />
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Max: {formatMoney(outstanding, cn.currency)}</p>
                 </div>
                 <div>
-                  <label className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Method</label>
-                  <select name="method" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]">
+                  <label htmlFor="f-method" className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Method</label>
+                  <select id="f-method" name="method" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]">
                     {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
                   </select>
                 </div>

@@ -11,6 +11,7 @@ import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
+import { StatusFilter } from "@/components/shared/StatusFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -92,25 +93,17 @@ export default async function GoodsReceivedPage({
       }}
       filters={
         <form method="GET" action="/inventory/goods-received" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-          <div className="flex flex-wrap gap-1.5">
-            {[
+          <StatusFilter
+            active={statusFilter}
+            options={[
               { key: "all", label: "All" },
               { key: "posted", label: "Posted" },
               { key: "cancelled", label: "Cancelled" },
-            ].map((s) => (
-              <Link
-                key={s.key}
-                href={`/inventory/goods-received?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
-                className={`rounded-full px-3 py-1 text-[0.75rem] font-semibold transition ${
-                  statusFilter === s.key
-                    ? "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
-                    : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {s.label}
-              </Link>
-            ))}
-          </div>
+            ].map((s) => ({
+              ...s,
+              href: `/inventory/goods-received?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
+            }))}
+          />
           <input type="hidden" name="status" value={statusFilter} />
           <label className="sr-only" htmlFor="grn-search">Search receipts</label>
           <input

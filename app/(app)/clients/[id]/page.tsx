@@ -56,7 +56,7 @@ const addNoteSchema = z.object({
 const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred",
+  REFERRED: "Sent to another technician",
   AWAITING_APPROVAL: "Awaiting Approval",
   IN_REPAIR: "In Repair",
   READY_FOR_PICKUP: "Ready for Pickup",
@@ -569,7 +569,7 @@ export default async function ClientDetailPage({
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]/80">Also manages</span>
                     {pu.linkedClients.length === 0 ? (
-                      <span className="text-[0.75rem] text-[var(--ink-muted)]">— this account only</span>
+                      <span className="text-[0.75rem] text-[var(--ink-muted)]">this account only</span>
                     ) : (
                       pu.linkedClients.map((l) => (
                         <form key={l.client.id} action={unlinkPortalUserFromClientAction} className="inline-flex">
@@ -673,7 +673,7 @@ export default async function ClientDetailPage({
 
             <div className="space-y-2 px-4 pb-4">
               {!notesFeatureAvailable ? (
-                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes timeline needs the latest DB migration — run <code className="mono">bunx prisma migrate dev</code> and restart.</p>
+                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes timeline needs the latest DB migration, run <code className="mono">bunx prisma migrate dev</code> and restart.</p>
               ) : null}
 
               {client.notesEntries.length === 0 ? (

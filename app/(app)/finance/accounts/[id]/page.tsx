@@ -275,7 +275,7 @@ export default async function AccountLedgerPage({
 
         <div className="dc-card px-3 py-2.5">
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-            {periodLabel} — Debits
+            {periodLabel}, Debits
           </p>
           <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">
             {formatMoneyCompact(totalDebit, currency)}
@@ -284,7 +284,7 @@ export default async function AccountLedgerPage({
 
         <div className="dc-card px-3 py-2.5">
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-            {periodLabel} — Credits
+            {periodLabel}, Credits
           </p>
           <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">
             {formatMoneyCompact(totalCredit, currency)}

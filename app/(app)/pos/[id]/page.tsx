@@ -40,6 +40,7 @@ import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 
 import { flash } from "@/lib/flash";
 import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";
+import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
@@ -839,17 +840,16 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             <Button href={`/api/sales/${sale.id}/receipt`} external target="_blank" rel="noreferrer" variant="secondary" size="sm">
               Receipt PDF
             </Button>
-            {canDeleteSale ? (
-              <form action={deleteSaleAction}>
-                <input type="hidden" name="saleId" value={sale.id} />
-                <ConfirmSubmitButton message="Delete this open POS sale? Stock will be restored." className={buttonClasses("danger", "sm")}>
-                  Delete
-                </ConfirmSubmitButton>
-              </form>
-            ) : null}
           </>
         }
-        overflow={undefined}
+        overflow={canDeleteSale ? (
+          <OverflowDangerAction
+            label="Delete sale"
+            action={deleteSaleAction}
+            fields={{ saleId: sale.id }}
+            confirm={{ title: "Delete this sale?", description: "The sale is removed and its stock goes back on the shelf. This cannot be undone.", confirmLabel: "Delete sale" }}
+          />
+        ) : undefined}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -1041,8 +1041,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-3 py-2.5"
             >
               <input type="hidden" name="saleId" value={sale.id} />
-              <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Discount</span>
-              <input
+              <label htmlFor="f-discountAmount" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Discount</label>
+              <input id="f-discountAmount"
                 name="discountAmount"
                 inputMode="decimal"
                 defaultValue={sale.discountAmount}
@@ -1133,8 +1133,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             {/* Issue credit note */}
             <form action={createCreditNoteAction} className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
               <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Issue Credit Note</p>
-                <input type="hidden" name="saleId" value={sale.id} />
+                <label className="block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Issue Credit Note</label>
+                <input aria-label="Issue Credit Note" type="hidden" name="saleId" value={sale.id} />
                 <input name="reason" placeholder="Reason (optional)" className={`${fieldOnStrong} ml-auto max-w-xs`} />
                 <SubmitButton size="sm" pendingLabel="Creating…">Create</SubmitButton>
               </div>

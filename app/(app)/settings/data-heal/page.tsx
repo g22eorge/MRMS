@@ -115,7 +115,7 @@ export default async function DataHealPage({
       <div className="dc-card overflow-hidden px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Data Heal</p>
+            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Fix data problems</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold ${unresolved > 0 ? "border-amber-400/30 bg-amber-500/10 text-amber-700 dark:text-amber-400" : "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"}`}>

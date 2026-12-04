@@ -192,7 +192,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
             offered rather than implied. */}
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
           An ID above only means one was stored. To confirm Pesapal actually sends notifications to
-          that URL — and that this deployment can take real money —{" "}
+          that URL, and that this deployment can take real money,{" "}
           <a href="/api/admin/pesapal-health" className="underline underline-offset-2 text-[var(--accent)]">
             run the payment readiness check
           </a>.

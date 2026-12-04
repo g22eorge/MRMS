@@ -14,6 +14,7 @@ import { RowActionsMenu, MenuSection, MenuActionButton } from "@/components/shar
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { StatusFilter } from "@/components/shared/StatusFilter";
 import {
   approveStockTransferAction,
   cancelStockTransferAction,
@@ -163,27 +164,19 @@ export default async function StockTransfersPage({
           {error ? <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-500">{error}</div> : null}
 
           <form method="GET" action="/inventory/transfers" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-            <div className="flex flex-wrap gap-1.5">
-              {[
+            <StatusFilter
+              active={statusFilter}
+              options={[
                 { key: "all", label: "All" },
                 { key: "open", label: "Open" },
                 { key: "dispatched", label: "In transit" },
                 { key: "received", label: "Received" },
                 { key: "cancelled", label: "Cancelled" },
-              ].map((s) => (
-                <Link
-                  key={s.key}
-                  href={`/inventory/transfers?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
-                  className={`rounded-full px-3 py-1 text-[0.75rem] font-semibold transition ${
-                    statusFilter === s.key
-                      ? "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
-                      : "border border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {s.label}
-                </Link>
-              ))}
-            </div>
+              ].map((s) => ({
+                ...s,
+                href: `/inventory/transfers?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
+              }))}
+            />
             <input type="hidden" name="status" value={statusFilter} />
             <label className="sr-only" htmlFor="transfer-search">Search transfers</label>
             <input

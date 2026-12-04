@@ -124,8 +124,8 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
       {canReview ? (
         <form action={reviewPurchaseRequestAction} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
           <input type="hidden" name="id" value={request.id} />
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Review request</p>
-          <textarea name="reviewNote" rows={2} placeholder="Review note (optional)" className="mt-3 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+          <label htmlFor="f-reviewNote" className="block text-[0.75rem] font-bold text-[var(--ink-muted)]">Review request</label>
+          <textarea id="f-reviewNote" name="reviewNote" rows={2} placeholder="Review note (optional)" className="mt-3 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <SubmitButton bare name="action" value="APPROVED" className="rounded-lg bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-500/25">Approve</SubmitButton>
             <SubmitButton bare name="action" value="REJECTED" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-500/20">Reject</SubmitButton>
@@ -137,7 +137,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 px-5 py-4 text-sm text-[var(--ink-muted)]">
           This request was <span className="font-semibold text-[var(--ink)]">{request.status.toLowerCase()}</span>
           {request.reviewedBy ? <> by {request.reviewedBy.name || request.reviewedBy.email}</> : null}
-          {request.reviewNote ? <> — {request.reviewNote}</> : null}.
+          {request.reviewNote ? <>, {request.reviewNote}</> : null}.
         </div>
       ) : null}
         </div>
@@ -163,7 +163,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
                     {request.convertedPo.reference ?? "Purchase order"}
                   </Link>
                 ) : canConvert && request.supplierId ? (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Ready — use Create PO above.</p>
+                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Ready. Use Create PO above.</p>
                 ) : (
                   <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Converts on approval.</p>
                 )}

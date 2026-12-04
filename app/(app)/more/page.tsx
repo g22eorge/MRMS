@@ -2,9 +2,9 @@
  * /more: the mobile navigation hub (the bottom bar's last tab).
  *
  * It used to list every page the user could open, 44 rows for an admin. It
- * now leads with the user's account, a search over every allowed page, eight
- * shortcuts and three short sections of hub pages; the full list is still
- * there, folded under "All pages". Which pages a user sees is decided here,
+ * now leads with the user's account, a search over every allowed page and
+ * eight shortcuts; every page is still there, one closed group per section
+ * that opens on a tap. Which pages a user sees is decided here,
  * with the same checks as before, so /more never links somewhere that
  * bounces straight back to /dashboard.
  */
@@ -33,13 +33,6 @@ const SHORTCUTS = [
   "/sales",
   "/technicians",
   "/documents/invoices",
-];
-
-/** Short sections of hub pages; each hub links on to the pages under it. */
-const HUBS: { title: string; hrefs: string[] }[] = [
-  { title: "Work", hrefs: ["/service", "/technicians", "/warranty"] },
-  { title: "Money", hrefs: ["/finance", "/documents", "/payout-followups"] },
-  { title: "Business", hrefs: ["/reports", "/ai-insights", "/settings"] },
 ];
 
 function roleName(role: string) {
@@ -123,7 +116,6 @@ export default async function MorePage() {
       account={{ name: user.name ?? user.email, role: roleName(user.role), org: org.name }}
       items={items}
       shortcuts={SHORTCUTS.filter((h) => allowed.has(h)).slice(0, 8)}
-      hubs={HUBS.map((h) => ({ title: h.title, hrefs: h.hrefs.filter((x) => allowed.has(x)) })).filter((h) => h.hrefs.length > 0)}
       version={APP_VERSION}
     />
   );

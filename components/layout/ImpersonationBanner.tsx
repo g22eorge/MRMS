@@ -31,7 +31,7 @@ export function ImpersonationBanner({ orgName, startedAt, maxAgeMs }: {
           <circle cx="12" cy="12" r="3" />
         </svg>
         <span className="truncate">
-          Viewing <b className="font-semibold">{orgName ?? "another organisation"}</b> — read-only,
+          Viewing <b className="font-semibold">{orgName ?? "another organisation"}</b>, read-only,
           {" "}{minutesLeft} min left. Nothing you do here can change their data.
         </span>
       </span>

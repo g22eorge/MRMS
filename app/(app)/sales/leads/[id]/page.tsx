@@ -235,7 +235,7 @@ export default async function LeadDetailPage({
               <div className="border-b border-[var(--line)] px-4 py-2.5"><p className={cardLabel}>Customer</p></div>
               <div className="p-3">
                 <Link href={`/clients/${lead.client.id}`} className="font-semibold text-[var(--accent)] hover:underline">
-                  View customer: {lead.client.fullName} →
+                  View customer: {lead.client.fullName}
                 </Link>
               </div>
             </section>

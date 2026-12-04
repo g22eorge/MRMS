@@ -50,7 +50,7 @@ export function SectionHead({ title, note }: HeadProps) {
 export const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred",
+  REFERRED: "Sent to another technician",
   AWAITING_APPROVAL: "Awaiting Approval",
   IN_REPAIR: "In Repair",
   READY_FOR_PICKUP: "Ready for Pickup",
@@ -61,7 +61,7 @@ export const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> 
 const repairFlowReference = [
   { key: "RECEIVED", label: "Received", href: "/jobs?status=RECEIVED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
   { key: "DIAGNOSING", label: "Diagnosing", href: "/jobs?status=DIAGNOSING", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
-  { key: "REFERRED", label: "Referred", href: "/jobs?status=REFERRED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
+  { key: "REFERRED", label: "Sent to another technician", href: "/jobs?status=REFERRED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
   { key: "AWAITING_APPROVAL", label: "Awaiting Approval", href: "/jobs?status=AWAITING_APPROVAL", tone: "border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--accent)]" },
   { key: "IN_REPAIR", label: "In Repair", href: "/jobs?status=IN_REPAIR", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
   { key: "READY_FOR_PICKUP", label: "Ready for Pickup", href: "/jobs?status=READY_FOR_PICKUP", tone: "border-[var(--accent)] bg-[var(--accent)] text-black" },
@@ -232,7 +232,7 @@ export function RevenueMarginTrendSection({
         <div>
           <p className="text-sm font-semibold text-[var(--ink)]">{label}</p>
           <p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">
-            {trendMonths[0]?.key} – {trendMonths[trendMonths.length - 1]?.key}
+            {trendMonths[0]?.key} to {trendMonths[trendMonths.length - 1]?.key}
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs text-[var(--ink-muted)]">

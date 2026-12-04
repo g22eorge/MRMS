@@ -50,8 +50,8 @@ export function SalesPerformanceGrid({
       {/* ── Individual staff performance ── */}
       <section className="dc-card px-3 py-2.5">
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Staff Performance — {periodKey}</p>
-          <Link href="/reports" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full report →</Link>
+          <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Staff Performance, {periodKey}</p>
+          <Link href="/reports" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full report</Link>
         </div>
         {staffRows.length === 0 ? (
           <p className="text-sm text-[var(--ink-muted)]">No sales activity this month yet.</p>
@@ -134,7 +134,7 @@ export function SalesPerformanceGrid({
         <section className="dc-card px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Pending Approvals</p>
-            <Link href="/jobs?status=AWAITING_APPROVAL" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">All →</Link>
+            <Link href="/jobs?status=AWAITING_APPROVAL" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">All</Link>
           </div>
           {quotedJobs.length === 0 ? (
             <p className="text-sm text-[var(--ink-muted)]">No quotes pending.</p>

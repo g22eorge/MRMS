@@ -194,7 +194,7 @@ export function CommercialLineItemsEditor({
                   </button>
                 ))}
                 {q && matches.length === 0 ? (
-                  <div className="px-2.5 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">No inventory match — this stays a custom line.</div>
+                  <div className="px-2.5 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">No inventory match. This stays a custom line.</div>
                 ) : null}
                 {onCreatePart && q ? (
                   <button

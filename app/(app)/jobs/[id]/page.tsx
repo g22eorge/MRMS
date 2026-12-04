@@ -477,7 +477,7 @@ export default async function JobDetailPage({
         <form action={staffReplyRepairMessageAction} className="flex gap-2">
           <input type="hidden" name="jobId" value={id} />
           <input name="body" required pattern=".*\S.*" title="Type a message before sending." maxLength={4000} placeholder="Reply to the client…" className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-          <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-[0.8125rem] text-white">Reply</SubmitButton>
+          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem]">Reply</SubmitButton>
         </form>
       ) : null}
     </div>
@@ -540,7 +540,7 @@ export default async function JobDetailPage({
                   <textarea name="findings" defaultValue={r.findings ?? ""} rows={2} placeholder="Inspection findings" className={ta} />
                   <textarea name="recommendedWork" defaultValue={r.recommendedWork ?? ""} rows={2} placeholder="Recommended / completed work" className={ta} />
                   <textarea name="riskNotes" defaultValue={r.riskNotes ?? ""} rows={2} placeholder="Notes / recommendations" className={ta} />
-                  {mayAssess ? <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] text-white">Save report</SubmitButton> : null}
+                  {mayAssess ? <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Save report</SubmitButton> : null}
                 </form>
               </div>
             );
@@ -559,7 +559,7 @@ export default async function JobDetailPage({
               <input type="hidden" name="jobId" value={id} />
               <input name="months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
               <span className="text-[0.8125rem] text-[var(--ink-muted)]">months</span>
-              <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] text-white">Set warranty</SubmitButton>
+              <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Set warranty</SubmitButton>
             </form>
           ) : null}
 

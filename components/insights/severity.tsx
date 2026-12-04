@@ -107,7 +107,7 @@ export function SummaryCard({ title, href, children }: { title: string; href?: s
       {href ? (
         <Link href={href} className="group inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
           {title}
-          <span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span>
+          <span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100"></span>
         </Link>
       ) : (
         <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{title}</p>

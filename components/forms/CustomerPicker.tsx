@@ -133,7 +133,7 @@ export function CustomerPicker({
               </button>
             </div>
           ) : (
-            <p className="px-1 text-[0.75rem] text-[var(--ink-muted)]">Start typing to find a client — or add a new one.</p>
+            <p className="px-1 text-[0.75rem] text-[var(--ink-muted)]">Start typing to find a client, or add a new one.</p>
           )}
         </div>
       )}

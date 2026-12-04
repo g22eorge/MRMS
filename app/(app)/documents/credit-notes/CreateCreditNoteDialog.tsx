@@ -120,8 +120,8 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Reason</span>
-                <input
+                <label htmlFor="f-reason" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Reason</label>
+                <input id="f-reason"
                   name="reason"
                   required
                   placeholder="Return, adjustment, warranty..."
@@ -168,8 +168,8 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
 
             <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3 sm:grid-cols-[1fr_1.2fr]">
               <label className="space-y-1">
-                <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refund method</span>
-                <select
+                <label htmlFor="f-method" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refund method</label>
+                <select id="f-method"
                   name="method"
                   defaultValue={paymentMethods[0]?.value ?? "CASH"}
                   className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)]"
