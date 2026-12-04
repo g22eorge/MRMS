@@ -11,6 +11,7 @@
 export const dynamic = "force-dynamic";
 
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { requireOrgSession } from "@/lib/org-context";
 import { getOrgModules } from "@/lib/module-access";
@@ -64,7 +65,7 @@ export default async function MorePage() {
   const all: (Omit<MoreItem, "label"> & { label?: string; show: boolean })[] = [
     // Work
     { href: "/service", section: "Work", description: "Jobs, intake, field and complaints", show: role("ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK") },
-    { href: "/intake", section: "Work", description: "Book in devices and new repairs", show: can.viewIntake(perm) && ok("JOBS") },
+    { href: "/intake", section: "Work", description: "Book in devices and new repairs", show: canOpenPage("/intake", perm) && ok("JOBS") },
     { href: "/clients", section: "Work", description: "Client directory and history", show: can.viewClientInfo(perm) },
     { href: "/technicians", section: "Work", description: "Job board and performance", show: user.role !== "TECHNICIAN_EXTERNAL" && ok("JOBS") },
     { href: "/warranty", section: "Work", description: "Claims and approvals", show: can.approveWork(perm) && ok("JOBS") },

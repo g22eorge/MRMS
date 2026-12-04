@@ -12,6 +12,7 @@ import { resolveTechCost } from "@/lib/billing";
 import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { PAYMENT_METHODS, formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
@@ -81,7 +82,7 @@ export default async function PayoutFollowupsPage({
   // Per-document PDF links only render where the route would let them through.
   const canInvoicePdf = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
 
-  if (!canSeeRepairs && !canSeeInvoices) {
+  if (!canOpenPage("/payout-followups", user)) {
     redirect("/dashboard");
   }
 

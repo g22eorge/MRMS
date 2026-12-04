@@ -109,6 +109,7 @@ export default async function BillingPage({
   const params = await searchParams;
   const isSuspended = params.suspended === "1";
   const { user, orgId } = await requireOrgSession();
+  if (!can.viewBilling(user)) redirect("/dashboard");
   const isAdmin = can.manageUsers(user);
 
   const [org, enabledModules] = await Promise.all([

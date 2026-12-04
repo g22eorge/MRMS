@@ -13,6 +13,7 @@ import { QuickActionFAB } from "@/components/layout/QuickActionFAB";
 import type { FabAction } from "@/components/layout/QuickActionFAB";
 import { JobStatus, Prisma, PurchaseOrderStatus, PurchaseRequestStatus } from "@prisma/client";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -97,7 +98,7 @@ export default async function AppLayout({
     `.then((rows) => Number(rows?.[0]?.c ?? 0)).catch(() => 0),
     (can.reviewExternalBills(user) || can.approveInvoices(user)) ? prisma.job.count({ where: paymentWhere }) : Promise.resolve(0),
     prisma.job.count({ where: receivedWhere }),
-    can.viewIntake(user)
+    canOpenPage("/intake", user)
       ? prisma.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } } }).catch(() => 0)
       : Promise.resolve(0),
     (async () => {
@@ -181,12 +182,16 @@ export default async function AppLayout({
               <div className="panel-shadow rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-amber-50">Workspace is read-only until billing is restored.</p>
-                  <Link
-                    href="/settings/billing?suspended=1"
-                    className="inline-flex rounded-lg border border-amber-500/30 bg-black/20 px-3 py-1.5 text-xs font-semibold text-amber-50 hover:bg-black/30"
-                  >
-                    Open Billing
-                  </Link>
+                  {can.viewBilling(user) ? (
+                    <Link
+                      href="/settings/billing?suspended=1"
+                      className="inline-flex rounded-lg border border-amber-500/30 bg-black/20 px-3 py-1.5 text-xs font-semibold text-amber-50 hover:bg-black/30"
+                    >
+                      Open Billing
+                    </Link>
+                  ) : (
+                    <span className="text-xs font-semibold text-amber-50">Ask an administrator to restore billing.</span>
+                  )}
                 </div>
                 <p className="mt-1 text-xs text-amber-100/90">Admins can still record payments to recover revenue.</p>
               </div>

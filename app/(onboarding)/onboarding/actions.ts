@@ -9,7 +9,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
 import { ALL_MODULES, recommendPlanForModules } from "@/lib/module-access";
 import { initialSubscription } from "@/lib/billing/subscription";
-import { defaultDocumentCodeForSlug } from "@/lib/commercial/org-number";
+import { documentCodesInUse, shortDocumentCode } from "@/lib/commercial/org-number";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { updateBranding } from "@/lib/document-branding";
 
@@ -97,14 +97,14 @@ export async function createOrganization(
       data: { orgId: org.id, role: "ADMIN" },
     });
 
-    // The organisation's branding row. The document code comes from the slug,
-    // which is globally unique: document numbers are unique across tenants
-    // while counters are per tenant, so two must never share a code. The admin
-    // can shorten it in Settings -> Branding.
+    // The organisation's branding row. Document numbers are unique across
+    // tenants while counters are per tenant, so two must never share a code:
+    // this one is the name's initials, numbered if another org has them, and
+    // the slug if neither works. The admin can change it in Settings -> Branding.
     await updateBranding(
       org.id,
       {
-        quotePrefix: defaultDocumentCodeForSlug(slug),
+        quotePrefix: shortDocumentCode(businessName, slug, await documentCodesInUse(tx)),
         // A new tenant starts blank apart from its own name. Blank prints
         // nothing, which is honest; another company's contact details on its
         // first quotation is not. updateBranding starts every new row blank.

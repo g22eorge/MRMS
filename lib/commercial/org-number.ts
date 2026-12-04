@@ -231,3 +231,39 @@ export async function nextExpenseNumber(orgId: string, now = new Date()) {
       Boolean(await prisma.expense.findFirst({ where: { expenseNumber: candidate }, select: { id: true } })),
   });
 }
+
+/**
+ * A short document code for a brand-new organisation: the initials of its name
+ * ("Kampala Phone Clinic" -> "KPC"), or the first letters of a one-word name.
+ * `taken` holds every code already in use, uppercased; a clash gets a number
+ * ("KPC2"). Falls back to the slug tag, which is unique by construction.
+ *
+ * Only onboarding calls this. An existing organisation keeps the code it has:
+ * its numbers are already printed on documents.
+ */
+export function shortDocumentCode(name: string, slug: string, taken: ReadonlySet<string>): string {
+  const words = name.toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  let base = words.length >= 2 ? words.map((word) => word[0]).join("").slice(0, 5) : (words[0] ?? "").slice(0, 3);
+  if (base.length < 2) base = "";
+  if (!base) return orgNumberTag(slug);
+  if (!taken.has(base)) return base;
+  for (let n = 2; n < 1000; n += 1) {
+    if (!taken.has(`${base}${n}`)) return `${base}${n}`;
+  }
+  return orgNumberTag(slug);
+}
+
+/** Every document code in use: the saved ones, and each slug tag an org without a saved code falls back to. */
+export async function documentCodesInUse(db: Pick<Db, "documentBrandingSettings" | "organization"> = prisma): Promise<Set<string>> {
+  const [rows, orgs] = await Promise.all([
+    db.documentBrandingSettings.findMany({ select: { quotePrefix: true } }),
+    db.organization.findMany({ select: { slug: true } }),
+  ]);
+  const codes = new Set<string>();
+  for (const row of rows) {
+    const code = String(row.quotePrefix ?? "").trim().toUpperCase();
+    if (code) codes.add(code);
+  }
+  for (const org of orgs) codes.add(orgNumberTag(org.slug));
+  return codes;
+}

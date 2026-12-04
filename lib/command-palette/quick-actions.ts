@@ -4,6 +4,7 @@ import { canAccessCommunications } from "@/lib/communications/routes";
 import { DOCUMENTS_ROUTES } from "@/lib/documents/routes";
 import { routeLabel } from "@/lib/nav/registry";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 
 import type { CommandPaletteAction } from "./types";
 
@@ -41,7 +42,7 @@ export function buildCommandPaletteQuickActions(user: CommandPaletteUser): Comma
     });
   }
 
-  if (can.viewIntake(user)) {
+  if (canOpenPage("/intake", user)) {
     actions.push({
       id: "new-intake",
       label: "New Intake",

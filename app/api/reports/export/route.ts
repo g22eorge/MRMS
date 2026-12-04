@@ -1,4 +1,5 @@
 import { zoneOrDefault } from "@/lib/zoned-time";
+import { expenseExportStatus, expenseExportWhere } from "@/lib/finance/expense-export";
 import { calendarDateIn, monthLabel, monthRange } from "@/lib/date-ranges";
 import { Role } from "@prisma/client";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -430,9 +431,9 @@ export async function GET(req: NextRequest) {
   if (type === "expenses") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const expenses = await prisma.expense.findMany({
-      where: { orgId, paidAt: { gte: month.start, lte: month.end } },
+      where: expenseExportWhere(orgId, month),
       include: { createdBy: true, supplier: true },
-      orderBy: { paidAt: "asc" },
+      orderBy: { createdAt: "asc" },
     });
     const rows = expenses.map((e) => ({
       exportedAt,
@@ -442,13 +443,15 @@ export async function GET(req: NextRequest) {
       category: e.category,
       description: e.description,
       supplier: e.supplier?.name ?? "",
+      status: expenseExportStatus(e),
+      recordedAt: e.createdAt.toISOString(),
       paidAt: e.paidAt?.toISOString() ?? "",
       amount: e.amount.toFixed(2),
       method: e.method ?? "",
       reference: e.reference ?? "",
       createdBy: e.createdBy?.name ?? "",
     }));
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "expenseNumber", "category", "description", "supplier", "paidAt", "amount", "method", "reference", "createdBy"]);
+    const csv = toCsv(rows, ["exportedAt", "month", "currency", "expenseNumber", "category", "description", "supplier", "status", "recordedAt", "paidAt", "amount", "method", "reference", "createdBy"]);
     return new NextResponse(csv, {
       headers: {
         "content-type": "text/csv; charset=utf-8",

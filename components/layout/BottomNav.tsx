@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { hrefModuleAllowed } from "@/lib/nav/href-module";
 import { routeShortLabel as sl } from "@/lib/nav/registry";
 import type { Role } from "@prisma/client";
@@ -163,7 +164,7 @@ function getMoreGroups(role: Role, permissions: string[], mods?: Set<string>): N
       // Complaints page guard: ADMIN, MANAGER, TECH_MANAGER, OPS
       case ITEMS.complaints.href:     return modOk("/complaints") && ["ADMIN","MANAGER","TECH_MANAGER","OPS"].includes(role);
       case ITEMS.targets.href:        return can.viewTeamTargets(perm);
-      case ITEMS.intake.href:         return can.viewIntake(perm);
+      case ITEMS.intake.href:         return canOpenPage("/intake", perm);
       default: return true;
     }
   };

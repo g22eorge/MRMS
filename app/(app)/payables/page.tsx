@@ -10,6 +10,7 @@ import { Prisma, JobStatus, SupplierBillStatus } from "@prisma/client";
 import { resolveTechCost } from "@/lib/billing";
 import { formatMoneyCompact, rowToBase } from "@/lib/currency";
 import { can } from "@/lib/permissions";
+import { canOpenPage } from "@/lib/nav/page-access";
 import { loadPayables } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
@@ -137,7 +138,7 @@ export default async function PayablesPage({
   const canBillPdf = can.manageInventory(user);
   const canJobCard = can.generateJobCards(user);
 
-  if (!canSeeRepairs && !canSeeBills && !canSeeExpenses) {
+  if (!canOpenPage("/payables", user)) {
     redirect("/dashboard");
   }
 

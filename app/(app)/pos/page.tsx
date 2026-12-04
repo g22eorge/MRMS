@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { checkPlanLimit } from "@/lib/plan-limits";
+import { posSalesTotals } from "@/lib/pos/sales-totals";
 import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -98,24 +99,24 @@ export default async function PosPage({
 
   const [
     kpiTodayCollections,
-    kpiMonthCollections,
-    kpiMonthCount,
+    monthSales,
     segCountAll,
     segCountToday,
     segCountMonth,
     segCountOpen,
   ] = await Promise.all([
     loadCashCollectionsByChannel({ orgId, baseCurrency: currency, range: { start: todayStart } }).catch(() => ({ products: 0 })),
-    loadCashCollectionsByChannel({ orgId, baseCurrency: currency, range: { start: monthStart } }).catch(() => ({ products: 0 })),
-    db.payment.count({ where: { saleId: { not: null }, receivedAt: { gte: monthStart }, kind: "PAYMENT" } }).catch(() => 0),
+    db.sale
+      .findMany({ where: { createdAt: { gte: monthStart }, status: { not: "VOID" } }, select: { createdAt: true, status: true, totalAmount: true, currency: true, exchangeRateToBase: true } })
+      .catch(() => []),
     db.sale.count().catch(() => 0),
     db.sale.count({ where: { createdAt: { gte: todayStart } } }).catch(() => 0),
     db.sale.count({ where: { createdAt: { gte: monthStart } } }).catch(() => 0),
     db.sale.count({ where: { status: "OPEN" } }).catch(() => 0),
   ]);
-  const kpiTodayTotal = kpiTodayCollections.products ?? 0;
-  const kpiMonthTotal = kpiMonthCollections.products ?? 0;
-  const kpiAvgSale = kpiMonthCount > 0 ? kpiMonthTotal / kpiMonthCount : 0;
+  // Cards count sales by sale date, as the list's filters do (lib/pos/sales-totals).
+  const { today: kpiTodayTotal, month: kpiMonthTotal, monthCount: kpiMonthCount, average: kpiAvgSale } = posSalesTotals(monthSales, { todayStart, monthStart }, currency);
+  const receivedToday = kpiTodayCollections.products ?? 0;
 
   async function createSaleAction(_formData: FormData) {
     "use server";
@@ -430,7 +431,7 @@ export default async function PosPage({
             key: "today",
             label: "Today's sales",
             value: formatMoneyCompact(kpiTodayTotal, currency),
-            sub: "click to filter",
+            sub: `Received today ${formatMoneyCompact(receivedToday, currency)}`,
             muted: kpiTodayTotal === 0,
             active: segment === "today",
             href: segmentHref("today"),

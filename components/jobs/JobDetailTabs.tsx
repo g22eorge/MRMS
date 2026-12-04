@@ -1781,6 +1781,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             />
             <p className="mt-1 text-xs text-[var(--ink-muted)]">Notes don&apos;t move stock. Reserve and fit parts in the parts panel.</p>
 
+            {!canSaveDiagnosis ? (
+              <p className="text-xs text-[var(--ink-muted)]" data-testid="diagnosis-readonly-reason">
+                Your role can read the diagnosis but not change it. A technician or an administrator saves it.
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 disabled={(isTerminal && !canAssignJobs) || !canSaveDiagnosis || isDiagnosisPending}

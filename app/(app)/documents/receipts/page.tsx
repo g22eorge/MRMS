@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { formatMoney, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
 import { can } from "@/lib/permissions";
-import { canOpenPage } from "@/lib/nav/page-access";
+import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { orgDb } from "@/lib/db";
@@ -335,6 +335,7 @@ export default async function ReceiptsPage({
 
     const paymentId = String(formData.get("paymentId") ?? "").trim();
     if (!paymentId) return;
+    if (ownDocumentsOnly(user) && !(await prisma.payment.findFirst({ where: { id: paymentId, orgId, createdById: user.id }, select: { id: true } }))) return;
     await shareReceiptDocument({ orgId, paymentId, channel: "whatsapp" });
     revalidatePath("/documents/receipts");
   }
@@ -347,6 +348,7 @@ export default async function ReceiptsPage({
 
     const paymentId = String(formData.get("paymentId") ?? "").trim();
     if (!paymentId) return;
+    if (ownDocumentsOnly(user) && !(await prisma.payment.findFirst({ where: { id: paymentId, orgId, createdById: user.id }, select: { id: true } }))) return;
     await shareReceiptDocument({ orgId, paymentId, channel: "email" });
     revalidatePath("/documents/receipts");
   }
@@ -364,8 +366,11 @@ export default async function ReceiptsPage({
       }
     : {};
 
+  // Sales staff see the receipts they recorded; see lib/nav/page-guards.
+  const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
   const paymentsWhere = {
     orgId,
+    ...mine,
     ...(periodFilter ? { receivedAt: periodFilter } : {}),
     ...(q ? searchWhere : {}),
   };
@@ -403,7 +408,7 @@ export default async function ReceiptsPage({
   const periodCounts = await Promise.all(
     DOCUMENT_PERIOD_OPTIONS.map((o) => {
       const range = dateFilterForDocumentPeriod(o.key, new Date(), org.timezone);
-      return prisma.payment.count({ where: { orgId, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
+      return prisma.payment.count({ where: { orgId, ...mine, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
     }),
   );
   const pageView = paginationView(page, receiptsTotal, pageSize);

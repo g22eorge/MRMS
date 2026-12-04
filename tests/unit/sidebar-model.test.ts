@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
-import type { Role } from "@prisma/client";
+import { Role } from "@prisma/client";
+import { documentsNavForRole } from "@/lib/documents/routes";
 
 import {
   PINNED_HREFS,
@@ -74,10 +75,14 @@ describe("sidebar model — super-groups", () => {
   it("shows a document shortcut only to a role that has the same tab on the hub", () => {
     const shortcuts = ["/documents/job-cards", "/documents/quotations", "/documents/invoices", "/documents/receipts"];
     const seen = (role: Role) => allModelHrefs(role).filter((h) => shortcuts.includes(h));
-    // Front desk prints job cards and receipts; it has no quotation or invoice tab.
-    expect(seen("FRONT_DESK")).toEqual(["/documents/job-cards", "/documents/receipts"]);
-    // Finance bills and has no job card, quotation or receipt tab.
-    expect(seen("FINANCE")).toEqual(["/documents/invoices"]);
+    // Front desk has every everyday document: its pages admit it to all four.
+    expect(seen("FRONT_DESK")).toEqual(["/documents/job-cards", "/documents/quotations", "/documents/invoices", "/documents/receipts"]);
+    // Finance sees the money documents and has no job card tab.
+    expect(seen("FINANCE")).toEqual(["/documents/quotations", "/documents/invoices", "/documents/receipts"]);
+    for (const role of Object.values(Role)) {
+      const tabs = documentsNavForRole(role).map((tab) => tab.href);
+      expect(seen(role).filter((href) => !tabs.includes(href))).toEqual([]);
+    }
     expect(seen("TECHNICIAN_EXTERNAL")).toEqual([]);
     expect(seen("SALES_POS")).toEqual([]);
   });

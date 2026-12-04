@@ -12,7 +12,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { can } from "@/lib/permissions";
-import { canOpenPage, ownQuotationsOnly } from "@/lib/nav/page-access";
+import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDate, eatDateKey } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
@@ -66,7 +66,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
 
   const quotation = await prisma.quotation.findFirst({
     // Sales staff and technicians open only the quotations they raised.
-    where: { id, orgId, ...(ownQuotationsOnly(user) ? { createdById: user.id } : {}) },
+    where: { id, orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       quoteNumber: true,
@@ -131,7 +131,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/quotations", actor)) return;
-    if (ownQuotationsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
+    if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
     redirect(`/documents/quotations/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -139,7 +139,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/quotations", actor)) return;
-    if (ownQuotationsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
+    if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
     redirect(`/documents/quotations/${id}?sent=${ok ? "email" : "failed"}`);
   }

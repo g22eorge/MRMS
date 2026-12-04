@@ -18,6 +18,7 @@ import Link from "next/link";
 import { MessagingAlertBar } from "@/app/(app)/dashboard/sections/MessagingAlertBar";
 import type { NeedRow, NeedsActionData } from "@/app/(app)/dashboard/sections/needs-action-data";
 import { formatMoneyCompact } from "@/lib/currency";
+import { revenueBreakdown } from "@/lib/dashboard/revenue-breakdown";
 
 type MobileQuickAction = {
   href: string;
@@ -153,8 +154,9 @@ export function MobileHomeDashboard(p: MobileHomeProps) {
           {formatMoneyCompact(p.revenueTodayValue, p.currency)}
         </p>
         <p className="mt-1.5 text-[0.75rem] text-[var(--ink-muted)]">
-          {showRepairs ? <>Repairs {formatMoneyCompact(p.cashTodayValue, p.currency)} · </> : null}
-          Products {formatMoneyCompact(p.salesTodayValue, p.currency)}
+          {revenueBreakdown({ total: p.revenueTodayValue, repairs: p.cashTodayValue, products: p.salesTodayValue, showRepairs })
+            .map((part) => `${part.label} ${formatMoneyCompact(part.amount, p.currency)}`)
+            .join(" · ")}
         </p>
         <div className="mt-3 grid grid-cols-2 border-t border-[var(--line)] pt-3">
           <div>

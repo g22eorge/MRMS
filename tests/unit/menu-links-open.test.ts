@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { Role } from "@prisma/client";
 
 import { documentsNavForRole, canAccessDocumentsHub } from "@/lib/documents/routes";
-import { canOpenPage, ownQuotationsOnly, ownSalesWorkOnly, PAGE_GUARDS } from "@/lib/nav/page-access";
+import { canOpenPage, ownDocumentsOnly, ownSalesWorkOnly, PAGE_GUARDS } from "@/lib/nav/page-access";
 import { orderedNavForRole } from "@/lib/nav/sidebar-model";
+import { can } from "@/lib/permissions";
 
 /**
  * A link a person is shown must open. Found on the running app: for ten of the
@@ -30,12 +31,27 @@ describe("a menu link opens for the role it is shown to", () => {
     expect(stranded).toEqual([]);
   });
 
+  for (const role of ROLES) {
+    it(`${role}: every page whose own rule admits them is in their menu`, () => {
+      const unlisted = Object.keys(PAGE_GUARDS).filter((href) => PAGE_GUARDS[href]({ role, permissions: [] }) && !menuFor(role).includes(href));
+      expect(unlisted).toEqual([]);
+    });
+  }
+
+  it("front desk has the invoice and quotation tabs its pages already allow", () => {
+    const tabs = documentsNavForRole("FRONT_DESK").map((item) => item.href);
+    expect(tabs).toContain("/documents/invoices");
+    expect(tabs).toContain("/documents/quotations");
+  });
+
   it("covers the pages that bounced", () => {
     expect(Object.keys(PAGE_GUARDS).sort()).toEqual([
       "/documents/delivery-notes",
       "/documents/quotations",
       "/documents/receipts",
       "/intake",
+      "/payables",
+      "/payout-followups",
       "/pos",
       "/sales",
       "/sales/campaigns",
@@ -48,6 +64,14 @@ describe("opening a page does not widen what is on it", () => {
     const external = { role: "TECHNICIAN_EXTERNAL" as Role, permissions: [] };
     for (const href of Object.keys(PAGE_GUARDS)) expect(canOpenPage(href, external)).toBe(false);
     expect(canOpenPage("/sales/campaigns", { role: "FINANCE", permissions: [] })).toBe(false);
+    // Bulk messages are for managers: plain sales staff neither see nor open campaigns.
+    for (const role of ["SALES", "SALES_CORPORATE", "SALES_RETAIL", "FRONT_DESK"] as Role[]) {
+      expect(canOpenPage("/sales/campaigns", { role, permissions: [] })).toBe(false);
+      expect(menuFor(role)).not.toContain("/sales/campaigns");
+    }
+    for (const role of ["ADMIN", "OPS", "MANAGER", "SALES_MANAGER"] as Role[]) {
+      expect(canOpenPage("/sales/campaigns", { role, permissions: [] })).toBe(true);
+    }
     expect(canOpenPage("/pos", { role: "TECH_FIELD", permissions: [] })).toBe(false);
     expect(canOpenPage("/documents/receipts", { role: "TECHNICIAN_INTERNAL", permissions: [] })).toBe(false);
   });
@@ -56,12 +80,20 @@ describe("opening a page does not widen what is on it", () => {
     expect(canOpenPage("/settings/users", { role: "ADMIN", permissions: [] })).toBe(false);
   });
 
-  it("limits sales staff and technicians to the quotations they raised", () => {
+  it("shows the plan and usage to admin, manager and finance only", () => {
+    const allowed = ROLES.filter((role) => can.viewBilling({ role, permissions: [] }));
+    expect(allowed.sort()).toEqual(["ADMIN", "FINANCE", "MANAGER"]);
+    const page = readFileSync("app/(app)/settings/billing/page.tsx", "utf8");
+    expect(page).toContain('if (!can.viewBilling(user)) redirect("/dashboard");');
+    expect(readFileSync("app/(app)/settings/layout.tsx", "utf8")).toContain("can.viewBilling(permUser) ? items.billing : null");
+  });
+
+  it("limits sales staff and technicians to the quotations and receipts they made", () => {
     for (const role of ["SALES", "SALES_CORPORATE", "SALES_RETAIL", "TECH_MANAGER", "TECHNICIAN_INTERNAL"] as Role[]) {
-      expect(ownQuotationsOnly({ role, permissions: [] })).toBe(true);
+      expect(ownDocumentsOnly({ role, permissions: [] })).toBe(true);
     }
     for (const role of ["ADMIN", "MANAGER", "OPS", "FINANCE", "FRONT_DESK", "SALES_MANAGER"] as Role[]) {
-      expect(ownQuotationsOnly({ role, permissions: [] })).toBe(false);
+      expect(ownDocumentsOnly({ role, permissions: [] })).toBe(false);
     }
   });
 
@@ -80,6 +112,8 @@ describe("the pages ask the shared rule", () => {
     "/pos": ["app/(app)/pos/page.tsx", "app/(app)/pos/[id]/page.tsx", "app/api/sales/[id]/receipt/route.ts"],
     "/documents/quotations": ["app/(app)/documents/quotations/page.tsx", "app/(app)/documents/quotations/[id]/page.tsx"],
     "/documents/receipts": ["app/(app)/documents/receipts/page.tsx", "app/(app)/documents/receipts/[id]/page.tsx", "app/api/payments/[id]/receipt/route.ts"],
+    "/payables": ["app/(app)/payables/page.tsx"],
+    "/payout-followups": ["app/(app)/payout-followups/page.tsx"],
     "/documents/delivery-notes": ["app/(app)/documents/delivery-notes/page.tsx", "app/(app)/documents/delivery-notes/[id]/page.tsx", "app/api/delivery-notes/[id]/route.ts"],
   };
 
@@ -90,7 +124,8 @@ describe("the pages ask the shared rule", () => {
   }
 
   it("the quotation pages apply the own-only limit", () => {
-    for (const file of uses["/documents/quotations"]) expect(readFileSync(file, "utf8")).toContain("ownQuotationsOnly(user)");
+    for (const file of uses["/documents/quotations"]) expect(readFileSync(file, "utf8")).toContain("ownDocumentsOnly(user)");
     expect(readFileSync("app/(app)/sales/page.tsx", "utf8")).toContain("ownSalesWorkOnly(user)");
+    for (const file of uses["/documents/receipts"]) expect(readFileSync(file, "utf8")).toContain("ownDocumentsOnly(user)");
   });
 });

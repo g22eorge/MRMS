@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 
 import { DOCUMENTS_NAV, DOCUMENTS_ROUTES } from "@/lib/documents/routes";
+import { PAGE_GUARDS } from "@/lib/nav/page-guards";
 import { can } from "@/lib/permissions";
 import { hrefModuleAllowed } from "@/lib/nav/href-module";
 import { routeLabel } from "@/lib/nav/registry";
@@ -60,7 +61,7 @@ export const NAV: readonly NavItem[] = [
   // Customers
   { href: "/clients", label: routeLabel("/clients"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_CORPORATE", "SALES_RETAIL", "FINANCE"] },
   { href: "/sales", label: routeLabel("/sales"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "SALES", "SALES_MANAGER", "SALES_CORPORATE", "SALES_RETAIL", "TECH_MANAGER"] },
-  { href: "/sales/campaigns", label: routeLabel("/sales/campaigns"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "SALES", "SALES_MANAGER"] },
+  { href: "/sales/campaigns", label: routeLabel("/sales/campaigns"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "SALES_MANAGER"] },
   { href: "/pos", label: routeLabel("/pos"), group: "customers", roles: ["ADMIN", "MANAGER", "OPS", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_RETAIL", "SALES_POS"] },
 
   // Documents — the hub, then the four documents staff open every day. The
@@ -170,7 +171,7 @@ const roleOrder: Partial<Record<Role, readonly string[]>> = {
   ],
   SALES: [
     "/dashboard",
-    "/clients", "/sales", "/sales/campaigns", "/pos",
+    "/clients", "/sales", "/pos",
     "/settings",
   ],
   FRONT_DESK: [
@@ -245,9 +246,10 @@ export function orderedNavForRole(role: Role, permissions: string[], enabledModu
   }
   if (can.setTargets(permissionUser) || can.viewTeamTargets(permissionUser)) ensureItem("/targets");
   if (can.viewFinancials(permissionUser)) ensureItem("/documents");
-  // Matches the /payout-followups + /payables page guards (reviewExternalBills || ADMIN); ADMIN is a static NAV role.
-  if (can.reviewExternalBills(permissionUser)) ensureItem("/payout-followups");
-  if (can.reviewExternalBills(permissionUser)) ensureItem("/payables");
+  // Whoever a page's own rule admits is shown its link (lib/nav/page-guards).
+  for (const [href, admits] of Object.entries(PAGE_GUARDS)) {
+    if (admits(permissionUser)) ensureItem(href);
+  }
   if (can.generateJobCards(permissionUser)) ensureItem("/documents");
 
   const ordered = roleOrder[role] ?? visible.map((item) => item.href);

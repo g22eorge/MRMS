@@ -220,6 +220,9 @@ export const can = {
   // Users & system
   manageUsers: (user: PermissionUser) => ADMIN_ROLES.includes(user.role),
 
+  /** Plan, usage and renewal. Paying and changing the plan stay with manageUsers. */
+  viewBilling: (user: PermissionUser) => ["ADMIN", "MANAGER", "FINANCE"].includes(user.role),
+
   viewNotifications: (user: PermissionUser) =>
     user.role !== "FRONT_DESK",
 };

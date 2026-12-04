@@ -63,7 +63,9 @@ describe("a new organisation starts as itself, not as Eagle Info", () => {
   it("still derives its own document code, which was already correct", () => {
     // Kept because document numbers are globally unique while counters are
     // per-org: every tenant inheriting "EIS" collided on day one.
-    expect(ONBOARDING).toContain("quotePrefix: defaultDocumentCodeForSlug(slug)");
+    // The code is now the name's initials, picked against every code in use
+    // (numbered on a clash, the slug as a last resort), so it is still unique.
+    expect(ONBOARDING).toContain("quotePrefix: shortDocumentCode(businessName, slug, await documentCodesInUse(tx))");
   });
 });
 

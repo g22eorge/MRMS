@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { revenueBreakdown } from "@/lib/dashboard/revenue-breakdown";
 import { cookies } from "next/headers";
 
 import { KpiCard } from "@/components/insights/severity";
@@ -221,7 +222,9 @@ export async function AdminDashboard({
                 {formatMoneyCompact(revenueTodayValue, currency)}
               </p>
               <p className="mt-2.5 text-[0.71875rem] text-[var(--dc-ink-3)]">
-                {hasJobs ? <>Repairs {formatMoneyCompact(cashTodayValue, currency)} · </> : null}Products {formatMoneyCompact(salesTodayValue, currency)}
+                {revenueBreakdown({ total: revenueTodayValue, repairs: cashTodayValue, products: salesTodayValue, showRepairs: hasJobs })
+                  .map((part) => `${part.label} ${formatMoneyCompact(part.amount, currency)}`)
+                  .join(" · ")}
                 {expensesTodayValue > 0 ? <> · <span className="text-[var(--dc-crit)]">{formatMoneyCompact(expensesTodayValue, currency)} out</span></> : null}
               </p>
             </Link>

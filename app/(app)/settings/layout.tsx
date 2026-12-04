@@ -198,7 +198,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
       items: [
         // Sales targets consolidated into the operational /targets editor
         // (richer user/department/branch scope) — reached from the Insights nav.
-        isAdmin ? items.billing : null,
+        can.viewBilling(permUser) ? items.billing : null,
         isAdmin ? items.branding : null,
         isAdmin ? items.data : null,
       ].filter(Boolean) as SettingsNavItem[],

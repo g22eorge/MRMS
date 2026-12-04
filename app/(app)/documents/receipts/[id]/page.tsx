@@ -6,7 +6,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
-import { canOpenPage } from "@/lib/nav/page-access";
+import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDate, formatEATTime } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
@@ -61,7 +61,8 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
 
   // `[id]` is a Payment id — the receipt PDF and share actions are keyed by payment.
   const payment = await prisma.payment.findFirst({
-    where: { id, orgId },
+    // Sales staff open only the receipts they recorded.
+    where: { id, orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       amount: true,
@@ -99,6 +100,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/receipts", actor)) return;
+    if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     const ok = await shareReceiptDocument({ orgId: actorOrg, paymentId: id, channel: "whatsapp" });
     redirect(`/documents/receipts/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -106,6 +108,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/receipts", actor)) return;
+    if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     const ok = await shareReceiptDocument({ orgId: actorOrg, paymentId: id, channel: "email" });
     redirect(`/documents/receipts/${id}?sent=${ok ? "email" : "failed"}`);
   }

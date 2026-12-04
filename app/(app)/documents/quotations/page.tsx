@@ -8,7 +8,7 @@ import type { QuotationStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
-import { canOpenPage, ownQuotationsOnly } from "@/lib/nav/page-access";
+import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { orgDb } from "@/lib/db";
 import { sanitizeText } from "@/lib/sanitize";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
@@ -67,7 +67,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const orgCurrency = org?.baseCurrency ?? "UGX";
 
   // Sales staff and technicians see the quotations they raised; see lib/nav/page-access.
-  const mine = ownQuotationsOnly(user) ? { createdById: user.id } : {};
+  const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
   const where: Prisma.QuotationWhereInput = { orgId: user.orgId, ...mine };
   if (statusFilter !== "ALL") where.status = statusFilter as QuotationStatus;
   if (q) {
@@ -198,7 +198,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     const quotationId = String(formData.get("quotationId") ?? "").trim();
     const channel = String(formData.get("channel") ?? "") === "email" ? "email" : "whatsapp";
     if (!quotationId) return;
-    if (ownQuotationsOnly(user)) {
+    if (ownDocumentsOnly(user)) {
       const own = await prisma.quotation.findFirst({ where: { id: quotationId, orgId, createdById: user.id }, select: { id: true } });
       if (!own) return;
     }
