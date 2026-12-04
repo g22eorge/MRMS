@@ -36,9 +36,9 @@ export function MessagingAlertBar({ alert, variant = "desktop" }: { alert: Messa
         </svg>
         <div className="min-w-0 flex-1">
           <p className={`font-semibold ${crit} ${mobile ? "text-[0.875rem]" : "text-[0.8125rem]"}`}>{alert.title}</p>
-          <p className={`${muted} ${mobile ? "text-[0.75rem]" : "text-[0.6875rem]"}`}>{alert.detail}</p>
+          <p className={`${muted} ${mobile ? "text-[0.75rem]" : "text-[0.75rem]"}`}>{alert.detail}</p>
         </div>
-        <span className={`shrink-0 self-center font-semibold ${crit} ${mobile ? "text-[0.8125rem]" : "text-[0.6875rem]"}`}>Fix →</span>
+        <span className={`shrink-0 self-center font-semibold ${crit} ${mobile ? "text-[0.8125rem]" : "text-[0.75rem]"}`}>Fix →</span>
       </Link>
       <button
         type="button"

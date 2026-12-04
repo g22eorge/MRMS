@@ -86,7 +86,7 @@ export async function WorkspaceDashboard({
               href={entry.href}
               className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 transition hover:bg-[var(--panel-strong)]"
             >
-              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{entry.label}</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{entry.label}</p>
               <p className={`mt-1 text-[1.5rem] font-bold leading-none tabular-nums ${entry.warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>
                 {entry.value}
               </p>

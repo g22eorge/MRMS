@@ -84,28 +84,42 @@ theme definitions themselves) and standard Tailwind colours (64 files).
       (sale), Deactivate (stock item), Cancel subscription (Billing), Remove
       duplicates (message templates). Done: all four sit in the menu and ask
       first. Cancel subscription and Remove duplicates had no confirmation.
-- [ ] C3. Very long pages on a phone: AI Insights (7 screens), job cards (7),
+- [x] C3. Very long pages on a phone: AI Insights (7 screens), job cards (7),
       message templates (5), job (5), document templates (4), Billing (4), AI
-      Knowledge (4). Open: each needs its own layout decision.
-- [ ] C4. Too many fields on one screen: Branding (36), message templates (31),
-      journal entry (31). Split into steps or collapsible parts. Open, as C3.
+      Knowledge (4). Done with `components/shared/FoldSection.tsx`: on a phone
+      the less-used parts start closed behind their title; laptops show them
+      open. AI Insights is now under 3 screens, message templates 1, document
+      templates 2. Left as they are: job cards (its length is the list itself)
+      and the job page (already split into tabs).
+- [x] C4. Too many fields on one screen: Branding (36), message templates (31),
+      journal entry (31). Branding already keeps its extra parts closed (the
+      count included them). Message templates: the per-status rules fold on a
+      phone. Journal entry starts with two lines and an "Add a line" button
+      instead of six blank rows.
 - [x] C5. Two rows of navigation: Finance, Inventory, document lists,
       Technicians, Complaints, Audit log. Done: on a phone the status choices
       are one dropdown (`components/shared/StatusFilter.tsx`) on Jobs, Sales,
       Campaigns, invoices, quotations, receipts, the seven stock lists and
       technician payouts. Laptops keep the row of choices.
-- [ ] C6. Small tap targets on a phone: job cards (22), document templates
-      (22), Finance (10), Payables (10), purchase orders (10), Help (9).
-- [ ] C7. Dense laptop pages: dashboard (16 text sizes, 63 very small labels),
-      accounts (40 very small labels), profit and loss, journal. Open, as C3.
+- [x] C6. Small tap targets on a phone: job cards (22), document templates
+      (22), Finance (10), Payables (10), purchase orders (10), Help (9). Done:
+      section tabs, small square icon buttons, link rows and tightly padded
+      buttons are 40px tall on phones (one rule in `app/globals.css` plus the
+      shared tab strip); laptops keep the compact size.
+- [x] C7. Dense laptop pages: dashboard (16 text sizes, 63 very small labels),
+      accounts (40 very small labels), profit and loss, journal. Done: the
+      dashboard, accounts, profit and loss and journal use three small text
+      sizes (12, 13 and 14px equivalents) instead of nine; nothing is smaller
+      than the 12px label.
 - [x] C8. A brand-new job lists four red "needs attention" items on a phone.
       Done: a job just taken in asks for nothing, a job being diagnosed is not
       told its diagnosis is missing, an unpaid finished job says so once, and
       reminders are amber (`lib/jobs/attention.ts`).
 - [x] C9. More page lists 41 pages for an administrator. Done: one closed
       group per section under "All pages".
-- [ ] C10. Users page is three columns squeezed onto a laptop. Open: the fix
-      is a list page and a separate page per user, which is the owner's call.
+- [x] C10. Users page is three columns squeezed onto a laptop. Done: Users
+      opens as a full-width list; tapping a person opens them on their own with
+      an "All users" link back.
 - [x] C11. Form fields whose label is not tied to the box (tapping the label
       does nothing, and screen readers cannot name the field): about 60 forms,
       including new job, field visit, supplier, purchase order, stock count,

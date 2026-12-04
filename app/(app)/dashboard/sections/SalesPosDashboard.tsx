@@ -51,7 +51,7 @@ export async function SalesPosDashboard({ userId, orgId }: { userId: string; org
       />
 
       <Link href="/pos" className="dc-card block px-3 py-2.5 transition hover:-translate-y-[2px] sm:p-5">
-        <p className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">
+        <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">
           {openSales > 0 ? `${openSales} sale${openSales === 1 ? "" : "s"} still open` : "No open sales"}
         </p>
         <p className="mt-2 text-sm text-[var(--ink-muted)]">

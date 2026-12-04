@@ -20,6 +20,7 @@ import {
 import type { OrgPlan } from "@prisma/client";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { FoldSection } from "@/components/shared/FoldSection";
 export const dynamic = "force-dynamic";
 
 // ── Plan badge colours ────────────────────────────────────────────────────────
@@ -135,8 +136,9 @@ export default async function DocumentTemplatesPage() {
         const currentKey  = currentKeys[kind];
 
         return (
+          <FoldSection key={kind} title={KIND_LABELS[kind]} open={kind === KINDS[0]}>
           <section key={kind} className="dc-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-3">
+            <div className="hidden border-b border-[var(--line)] px-4 py-3 lg:block">
               <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">
                 {KIND_LABELS[kind]}
               </p>
@@ -200,7 +202,7 @@ export default async function DocumentTemplatesPage() {
                           target="_blank"
                           rel="noreferrer"
                           title="Preview PDF"
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]"
+                          className="flex h-10 w-10 shrink-0 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]"
                         >
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                         </a>
@@ -242,6 +244,7 @@ export default async function DocumentTemplatesPage() {
               </div>
             </div>
           </section>
+          </FoldSection>
         );
       })}
 

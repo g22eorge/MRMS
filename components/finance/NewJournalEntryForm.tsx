@@ -30,7 +30,11 @@ type Line = {
 
 const EMPTY_LINE: Line = { accountId: "", debit: "", credit: "", description: "" };
 
-function emptyLines(n = 6): Line[] {
+// An entry needs two lines to balance, so the form starts with two; six
+// blank rows made a simple entry look like a long form.
+const MAX_LINES = 20;
+
+function emptyLines(n = 2): Line[] {
   return Array.from({ length: n }, () => ({ ...EMPTY_LINE }));
 }
 
@@ -99,7 +103,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
     setDescription(t.narration);
     setShowPicker(false);
 
-    const next = emptyLines();
+    const next = emptyLines(Math.max(2, t.lines.length));
     t.lines.forEach((tl, i) => {
       if (i >= next.length) return;
       next[i] = {
@@ -403,7 +407,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
                   {!balanced && (
                     <tr>
                       <td colSpan={4} className="px-3 pb-2 text-right text-[0.75rem] font-semibold text-amber-600">
-                        Difference: {Math.abs(totalDR - totalCR).toLocaleString()} — entry will be rejected until balanced
+                        Difference: {Math.abs(totalDR - totalCR).toLocaleString()}. The entry cannot be saved until it balances.
                       </td>
                     </tr>
                   )}
@@ -411,6 +415,16 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
               ) : undefined
             }
           />
+
+          {lines.length < MAX_LINES ? (
+            <button
+              type="button"
+              onClick={() => setLines((prev) => [...prev, { ...EMPTY_LINE }])}
+              className="btn-premium-secondary mt-2 inline-flex min-h-10 items-center rounded-lg px-3 text-[0.8125rem] font-semibold"
+            >
+              Add a line
+            </button>
+          ) : null}
 
           <p className="mt-2 flex items-start gap-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
             <svg

@@ -833,6 +833,19 @@ a:hover .nav-icon-premium {
   }
 }
 
+/* ── Tap sizes on phones ─────────────────────────────────────────────────── */
+/* Buttons and button-like links written with tight padding (py-1, py-1.5)
+   come out about 30px tall, which is a miss-tap on a phone. On small screens
+   and touch devices they get the padding of a 40px control; laptops keep the
+   compact size. Padding, not display, so no layout changes shape. */
+@media (max-width: 639px), (pointer: coarse) {
+  main :is(a, button):is([class~="py-1"], [class~="py-1.5"]):is(
+      [class*="rounded-lg"], [class*="rounded-md"], [class*="rounded-xl"], [class*="rounded-full"], [class*="btn-premium"]
+    ) {
+    padding-block: 0.625rem;
+  }
+}
+
 /* ── Touch press feedback (touch devices only) ───────────────────────────── */
 /* Gives every interactive element a physical "press" feel on mobile        */
 

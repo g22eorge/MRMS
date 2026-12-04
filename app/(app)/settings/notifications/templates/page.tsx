@@ -20,6 +20,7 @@ import { revalidateCommunicationsTemplates } from "@/lib/communications/revalida
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { recordAudit } from "@/lib/audit/record";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
+import { FoldSection } from "@/components/shared/FoldSection";
 function supportsCommsTemplates() {
   return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationTemplate"));
 }
@@ -707,7 +708,8 @@ export default async function NotificationTemplatesPage({
         )}
       </section>
 
-      <section id="policies">
+      <FoldSection id="policies" title="When to message customers" hint="per status">
+      <section>
         <p className="mb-1 px-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">When to message customers</p>
         <p className="mb-2 px-1 text-[0.75rem] text-[var(--ink-muted)]">
           For each status: where the update shows, which message, and when to follow up.
@@ -772,6 +774,7 @@ export default async function NotificationTemplatesPage({
           })}
         </div>
       </section>
+      </FoldSection>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { buildBusinessDataPack, pctChange, trendLabel } from "@/lib/ai/business-
 import { formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { getCurrentUserRole } from "@/lib/session";
+import { FoldSection } from "@/components/shared/FoldSection";
 
 function statusLabel(status: string) {
   return status
@@ -234,6 +235,7 @@ export default async function AiInsightsPage() {
         <ActionCard title="What to do next" items={recommendations} empty="Nothing to act on today." />
       </div>
 
+      <FoldSection title="This month by area" hint="repairs, sales, money, stock">
       <section className="grid gap-4 xl:grid-cols-4">
         {/* Destinations are only attached where the route is known to show that
             figure. Rows without one — an average, a value that is not itself a
@@ -269,7 +271,9 @@ export default async function AiInsightsPage() {
           <Stat label="Open POs" value={String(inventory.openPurchaseOrders)} href="/inventory/purchase-orders" />
         </SummaryCard>
       </section>
+      </FoldSection>
 
+      <FoldSection title="Breakdowns" hint="job stages and more">
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="dc-card px-3 py-2.5">
           <Link href="/jobs" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Job Status Distribution<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
@@ -339,6 +343,7 @@ export default async function AiInsightsPage() {
           </div>
         </div>
       </section>
+      </FoldSection>
         </>
       }
     />

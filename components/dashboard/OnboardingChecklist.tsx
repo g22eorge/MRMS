@@ -18,7 +18,7 @@ export function OnboardingChecklist({ status }: { status: OnboardingStatus }) {
     <section className="dc-card mb-5 overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dc-line)] px-5 py-3.5">
         <div>
-          <p className="text-[0.9375rem] font-bold text-[var(--dc-ink)]">Get started</p>
+          <p className="text-[0.875rem] font-bold text-[var(--dc-ink)]">Get started</p>
           <p className="mt-0.5 text-[0.75rem] text-[var(--dc-ink-3)]">
             A few steps to finish setting up.
           </p>
@@ -43,7 +43,7 @@ export function OnboardingChecklist({ status }: { status: OnboardingStatus }) {
             <li key={step.id} className="flex items-center gap-3 px-5 py-3">
               <span
                 aria-hidden="true"
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[0.625rem] font-bold ${
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[0.75rem] font-bold ${
                   step.done
                     ? "border-[var(--dc-good)] bg-[var(--dc-good)]/15 text-[var(--dc-good)]"
                     : "border-[var(--dc-line)] text-[var(--dc-ink-3)]"
@@ -56,11 +56,11 @@ export function OnboardingChecklist({ status }: { status: OnboardingStatus }) {
                 <p className={`text-[0.8125rem] font-semibold ${step.done ? "text-[var(--dc-ink-2)] line-through" : "text-[var(--dc-ink)]"}`}>
                   {step.title}
                 </p>
-                <p className="text-[0.71875rem] text-[var(--dc-ink-3)]">{step.description}</p>
+                <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{step.description}</p>
               </div>
 
               {step.done ? (
-                <span className="shrink-0 text-[0.71875rem] font-semibold text-[var(--dc-good)]">Done</span>
+                <span className="shrink-0 text-[0.75rem] font-semibold text-[var(--dc-good)]">Done</span>
               ) : (
                 <Link
                   href={step.href}

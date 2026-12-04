@@ -223,7 +223,7 @@ export function CreateStandaloneInvoiceForm({
       <button
         type="button"
         onClick={() => window.dispatchEvent(new CustomEvent("invoice-create-dialog:close"))}
-        className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--accent)]"
+        className="flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--accent)]"
         aria-label="Close"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">

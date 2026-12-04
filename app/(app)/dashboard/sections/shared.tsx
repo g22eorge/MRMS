@@ -31,7 +31,7 @@ type HeadProps = { title: string; href?: string; hrefLabel?: string; note?: Reac
 export function CardHead({ title, note }: HeadProps) {
   return (
     <div className="mb-3 flex items-baseline gap-2">
-      <h4 className="text-[0.78125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">{title}</h4>
+      <h4 className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">{title}</h4>
       {note}
     </div>
   );
@@ -41,7 +41,7 @@ export function CardHead({ title, note }: HeadProps) {
 export function SectionHead({ title, note }: HeadProps) {
   return (
     <div className="mb-2.5 flex items-baseline gap-2 px-1">
-      <h3 className="text-[0.6875rem] font-bold text-[var(--dc-ink-3)]">{title}</h3>
+      <h3 className="text-[0.75rem] font-bold text-[var(--dc-ink-3)]">{title}</h3>
       {note}
     </div>
   );
@@ -167,7 +167,7 @@ export function DashboardPeriodBar({
 // no bordered gold-button toolbar. `icon` is kept in the signature for call-site
 // compatibility but the calm header doesn't use it.
 const heroSecondary =
-  "inline-flex items-center rounded-lg border border-[var(--dc-line)] px-3 py-[9px] text-[0.78125rem] font-semibold text-[var(--dc-ink-2)] transition active:scale-[0.98] hover:border-[var(--dc-accent)] hover:text-[var(--dc-ink)]";
+  "inline-flex items-center rounded-lg border border-[var(--dc-line)] px-3 py-[9px] text-[0.8125rem] font-semibold text-[var(--dc-ink-2)] transition active:scale-[0.98] hover:border-[var(--dc-accent)] hover:text-[var(--dc-ink)]";
 
 export function DashboardHero({
   title,
@@ -192,10 +192,10 @@ export function DashboardHero({
     <div className="flex flex-wrap items-center gap-4">
       <div className="min-w-0">
         <h2 className="text-[1.25rem] font-bold tracking-[-0.02em] text-[var(--dc-ink)]">{title}</h2>
-        {summary ? <p className="mt-0.5 text-[0.78125rem] text-[var(--dc-ink-2)]">{summary}</p> : null}
+        {summary ? <p className="mt-0.5 text-[0.8125rem] text-[var(--dc-ink-2)]">{summary}</p> : null}
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <Link href={primaryHref} className="dc-btn inline-flex items-center gap-1.5 rounded-[10px] px-[15px] py-[9px] text-[0.78125rem] font-semibold active:scale-[0.98]">
+        <Link href={primaryHref} className="dc-btn inline-flex items-center gap-1.5 rounded-[10px] px-[15px] py-[9px] text-[0.8125rem] font-semibold active:scale-[0.98]">
           {primaryLabel}
         </Link>
         {secondaryHref && secondaryLabel ? (

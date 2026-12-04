@@ -20,6 +20,7 @@ import { flash } from "@/lib/flash";
 import { recordAudit } from "@/lib/audit/record";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { plainCode } from "@/lib/ui/plain-words";
+import { FoldSection } from "@/components/shared/FoldSection";
 async function createArticleAction(formData: FormData) {
   "use server";
   const { user, orgId, org } = await requireOrgSession();
@@ -199,6 +200,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         </div>
       </div>
 
+      <FoldSection title="Knowledge articles">
       <div className="dc-card px-3 py-2.5">
         <p className="text-sm font-bold text-[var(--ink)]">Knowledge Articles</p>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -222,7 +224,9 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           ))}
         </div>
       </div>
+      </FoldSection>
 
+      <FoldSection title="Prompt logs" hint="recent questions, redacted">
       <div className="dc-card px-3 py-2.5">
         <p className="text-sm font-bold text-[var(--ink)]">Recent Redacted Prompt Logs</p>
         <div className="mt-3 space-y-2">
@@ -235,6 +239,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           ))}
         </div>
       </div>
+      </FoldSection>
     </section>
   );
 }

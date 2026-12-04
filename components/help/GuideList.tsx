@@ -38,7 +38,7 @@ export function GuideList({ guides, onDark = false, openFirst = false }: { guide
                   </ol>
                   {guide.note ? <p className={`text-[0.8125rem] leading-relaxed ${muted}`}>{guide.note}</p> : null}
                   {guide.link && !onDark ? (
-                    <Link href={guide.link.href} className={`inline-block text-[0.8125rem] font-semibold underline-offset-2 hover:underline ${accent}`}>
+                    <Link href={guide.link.href} className={`inline-flex min-h-10 items-center text-[0.8125rem] font-semibold underline-offset-2 hover:underline ${accent}`}>
                       Open {guide.link.label}
                     </Link>
                   ) : null}

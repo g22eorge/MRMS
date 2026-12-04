@@ -214,7 +214,7 @@ export default async function FinancePage({
             { label: "Balance sheet", href: "/finance/reports/balance-sheet" },
             { label: "Journal", href: "/finance/journal" },
           ] as const).map(({ label, href }) => (
-            <Link key={href} href={href} className="whitespace-nowrap font-medium underline-offset-2 transition hover:text-[var(--ink)] hover:underline">
+            <Link key={href} href={href} className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0">
               {label}
             </Link>
           ))}

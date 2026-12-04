@@ -109,7 +109,7 @@ export function ModalCloseButton({ onClose, label = "Close", className = "" }: M
     <button
       type="button"
       onClick={onClose}
-      className={`flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--ink)] ${className}`.trim()}
+      className={`flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--ink)] ${className}`.trim()}
       aria-label={label}
     >
       <svg

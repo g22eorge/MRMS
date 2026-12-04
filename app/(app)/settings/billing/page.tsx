@@ -25,6 +25,7 @@ import { getPesapalConsumerKey, getPesapalConsumerSecret } from "@/lib/platform-
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
+import { FoldSection } from "@/components/shared/FoldSection";
 // ── Server actions ────────────────────────────────────────────────────────────
 
 async function startGrowthTrial() {
@@ -519,6 +520,7 @@ export default async function BillingPage({
       <PlanBanner plan={planInfo.plan} limits={planInfo} usage={{ users: activeUserCount, jobsThisMonth, parts: partCount }} />
 
       {/* Enabled modules */}
+      <FoldSection title="Enabled modules">
       <section className="dc-card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-[var(--ink-muted)]">Enabled modules</p>
@@ -535,6 +537,7 @@ export default async function BillingPage({
           canEdit={isAdmin}
         />
       </section>
+      </FoldSection>
 
       {/* Plan cards — hide Starter upgrade (it's the free tier, no upgrade path back to it) */}
       <div id="plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">

@@ -1067,7 +1067,9 @@ export default async function UsersPage({
     filteredUsers = usersWithPermissions
       .filter((item) => item.isActive === (view === "active"))
       .filter((item) => searchMatches(item, q));
-    selectedUser = filteredUsers.find((item) => item.id === params.userId) ?? filteredUsers[0] ?? null;
+    // A person is shown only when asked for by id: the page opens as the list,
+    // and tapping someone opens them on their own, full width.
+    selectedUser = params.userId ? filteredUsers.find((item) => item.id === params.userId) ?? null : null;
 
     if (selectedUser) {
       try {
@@ -1113,10 +1115,6 @@ export default async function UsersPage({
   return (
     <Disclosure>
     <div className="space-y-3">
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <p className="text-[0.8125rem] font-bold text-[var(--ink)]">User Management</p>
-      </div>
-
       {limitError && (
         <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-400">
           {limitError}
@@ -1147,10 +1145,17 @@ export default async function UsersPage({
         </section>
       </DisclosurePanel>
 
-      {/* Main two-column layout */}
-      <div className="grid gap-3 lg:grid-cols-[260px_1fr]">
+      {/* The list, or one person: never both side by side */}
+      <div className="space-y-3">
 
-        {/* Left: search + user list */}
+        {selectedUser ? (
+          <Link
+            href={`/settings/users${view === "archived" ? "?view=archived" : ""}`}
+            className="inline-flex min-h-10 items-center gap-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          >
+            <span aria-hidden="true">←</span> All users
+          </Link>
+        ) : (
         <section className="dc-card">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2">
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Users</p>
@@ -1192,12 +1197,11 @@ export default async function UsersPage({
               <Link
                 key={item.id}
                 href={`/settings/users?${new URLSearchParams({ ...(q && { q }), ...(view === "archived" && { view }), userId: item.id }).toString()}`}
-                className={`flex items-center gap-2.5 px-3 py-2.5 transition ${selectedUser?.id === item.id ? "bg-[var(--accent)]/8" : "hover:bg-[var(--panel-strong)]/40"}`}
+                className="flex min-h-12 items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-[var(--panel-strong)]/40"
               >
-                <span className={`h-5 w-0.5 shrink-0 rounded-full transition-colors ${selectedUser?.id === item.id ? "bg-[var(--accent)]" : "bg-transparent"}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[0.8125rem] font-medium text-[var(--ink)]">{item.name}</p>
-                  <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">{roleLabel(item.role)}</p>
+                  <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">{roleLabel(item.role)}, {item.email}</p>
                 </div>
                 {!item.isActive && (
                   <span className="shrink-0 rounded-full border border-[var(--line)] px-1.5 py-0.5 text-[0.75rem] text-[var(--ink-muted)]">Archived</span>
@@ -1211,8 +1215,9 @@ export default async function UsersPage({
             )}
           </div>
         </section>
+        )}
 
-        {/* Right: selected user */}
+        {/* One person */}
         {selectedUser ? (
           <section className="dc-card">
             {/* User header */}
@@ -1367,11 +1372,7 @@ export default async function UsersPage({
               )}
             </div>
           </section>
-        ) : (
-          <div className="dc-card flex items-center justify-center p-12 text-[0.8125rem] text-[var(--ink-muted)]">
-            Select a user to manage their profile and access.
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
     </Disclosure>

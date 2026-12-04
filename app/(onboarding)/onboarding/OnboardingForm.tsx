@@ -118,7 +118,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
       <div className="flex items-center justify-center gap-0">
         {steps.map((s, i) => (
           <div key={s.n} className="flex items-center">
-            <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+            <div className={`flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-full text-xs font-bold transition-colors ${
               step === s.n
                 ? "bg-[var(--accent)] text-black"
                 : step > s.n

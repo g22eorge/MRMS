@@ -72,7 +72,7 @@ export function NeedsActionCard({
 
   const renderGroup = (group: NeedGroup) => (
     <div key={group.key} className="mb-3">
-      <p className="px-2 pb-1 text-[0.625rem] font-semibold text-[var(--dc-ink-3)]">{group.title}</p>
+      <p className="px-2 pb-1 text-[0.75rem] font-semibold text-[var(--dc-ink-3)]">{group.title}</p>
       <div className="space-y-0.5">
         {group.rows.map((row) => (
           <Link
@@ -85,16 +85,16 @@ export function NeedsActionCard({
               <p className="flex items-center gap-1.5 text-[0.8125rem] text-[var(--dc-ink)]">
                 {row.label}
                 {row.key === startHere ? (
-                  <span className="rounded-full bg-[var(--dc-accent)]/15 px-1.5 py-px text-[0.625rem] font-semibold text-[var(--dc-accent-2)]">
+                  <span className="rounded-full bg-[var(--dc-accent)]/15 px-1.5 py-px text-[0.75rem] font-semibold text-[var(--dc-accent-2)]">
                     Start here
                   </span>
                 ) : null}
               </p>
-              <p className="truncate text-[0.6875rem] text-[var(--dc-ink-3)]">{row.sub}</p>
+              <p className="truncate text-[0.75rem] text-[var(--dc-ink-3)]">{row.sub}</p>
             </div>
             {/* Money rows show the amount; one with nothing owed (a ready
                 job already paid for) shows its count, not "UGX 0". */}
-            <p className={`ml-auto shrink-0 text-right font-bold tabular-nums ${SEV_TONE[row.sev]} ${row.amount ? "text-[0.8125rem]" : "text-[0.9375rem]"}`}>
+            <p className={`ml-auto shrink-0 text-right font-bold tabular-nums ${SEV_TONE[row.sev]} ${row.amount ? "text-[0.8125rem]" : "text-[0.875rem]"}`}>
               {row.amount ? formatMoneyCompact(row.amount, currency) : row.count}
             </p>
           </Link>
@@ -112,7 +112,7 @@ export function NeedsActionCard({
         href={showJobCount ? "/jobs" : "/documents/invoices"}
         hrefLabel={showJobCount ? "Jobs →" : "Invoices →"}
         note={
-          <span className={`text-[0.65625rem] font-semibold ${allClear ? "text-[var(--dc-good)]" : "text-[var(--dc-warn)]"}`}>
+          <span className={`text-[0.75rem] font-semibold ${allClear ? "text-[var(--dc-good)]" : "text-[var(--dc-warn)]"}`}>
             {allClear ? "all clear" : note}
           </span>
         }
@@ -130,7 +130,7 @@ export function NeedsActionCard({
       </div>
 
       {clear.length > 0 ? (
-        <p className="mt-auto border-t border-[var(--dc-line)] px-2 pt-2.5 text-[0.6875rem] leading-relaxed text-[var(--dc-ink-3)]">
+        <p className="mt-auto border-t border-[var(--dc-line)] px-2 pt-2.5 text-[0.75rem] leading-relaxed text-[var(--dc-ink-3)]">
           {live.length === 0 ? "Nothing waiting: " : "Also clear: "}
           {clear.map((label) => label.toLowerCase()).join(", ")}
         </p>

@@ -35,7 +35,7 @@ export function HubTabs({ items }: { items: HubTab[] }) {
             key={item.href}
             href={item.href}
             aria-current={selected ? "page" : undefined}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-[0.8125rem] font-semibold transition ${
+            className={`inline-flex min-h-10 shrink-0 items-center rounded-full px-3.5 py-1.5 text-[0.8125rem] font-semibold transition-colors sm:min-h-0 ${
               selected
                 ? "bg-[var(--accent)] text-black"
                 : "text-[var(--ink-muted)] hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"

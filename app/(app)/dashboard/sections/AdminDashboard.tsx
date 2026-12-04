@@ -198,10 +198,10 @@ export async function AdminDashboard({
         <div className="flex items-center gap-4">
           <div>
             <h2 className="text-[1.25rem] font-bold tracking-[-0.02em] text-[var(--dc-ink)]">{greeting}, {userName}</h2>
-            <p className="mt-0.5 text-[0.78125rem] text-[var(--dc-ink-2)]">{dateLine}</p>
+            <p className="mt-0.5 text-[0.8125rem] text-[var(--dc-ink-2)]">{dateLine}</p>
           </div>
           {canCreateJob ? (
-            <Link href="/jobs/new" className="dc-btn ml-auto inline-flex items-center gap-1.5 rounded-[10px] px-[15px] py-[9px] text-[0.78125rem] font-semibold">
+            <Link href="/jobs/new" className="dc-btn ml-auto inline-flex items-center gap-1.5 rounded-[10px] px-[15px] py-[9px] text-[0.8125rem] font-semibold">
               + {routeLabel("/jobs/new")}
             </Link>
           ) : null}
@@ -217,11 +217,11 @@ export async function AdminDashboard({
           <SectionHead title="Today" />
           <div className={`grid gap-4 ${hasJobs ? "grid-cols-[1.6fr_1fr_1fr_1fr]" : "grid-cols-[1.6fr_1fr]"}`}>
             <Link href="/documents/receipts" className="dc-card dc-lift block px-6 py-5">
-              <p className="text-[0.6875rem] font-semibold text-[var(--dc-ink-3)]">Revenue today</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--dc-ink-3)]">Revenue today</p>
               <p className="mt-2 text-[2.5rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--dc-accent-2)]">
                 {formatMoneyCompact(revenueTodayValue, currency)}
               </p>
-              <p className="mt-2.5 text-[0.71875rem] text-[var(--dc-ink-3)]">
+              <p className="mt-2.5 text-[0.75rem] text-[var(--dc-ink-3)]">
                 {revenueBreakdown({ total: revenueTodayValue, repairs: cashTodayValue, products: salesTodayValue, showRepairs: hasJobs })
                   .map((part) => `${part.label} ${formatMoneyCompact(part.amount, currency)}`)
                   .join(" · ")}
@@ -275,7 +275,7 @@ export async function AdminDashboard({
             title="Repair pipeline"
             href="/jobs"
             hrefLabel={`${routeLabel("/jobs")} →`}
-            note={pipelineNote ? <span className="text-[0.6875rem] text-[var(--dc-ink-3)]">{pipelineNote}</span> : undefined}
+            note={pipelineNote ? <span className="text-[0.75rem] text-[var(--dc-ink-3)]">{pipelineNote}</span> : undefined}
           />
           <Card className="grid grid-cols-8 gap-1 p-2">
             {statusData.map((s) => {
@@ -283,7 +283,7 @@ export async function AdminDashboard({
               return (
                 <Link key={s.key} href={`/jobs?status=${s.key}`} className="flex flex-col items-center gap-1 rounded-xl py-3.5 text-center transition hover:bg-[var(--dc-panel-2)]">
                   <p className={`text-[1.1875rem] font-bold leading-none tabular-nums ${s.value === 0 ? "text-[var(--dc-ink-3)]" : hot ? "text-[var(--dc-accent-2)]" : "text-[var(--dc-ink)]"}`}>{s.value}</p>
-                  <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{s.name}</p>
+                  <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{s.name}</p>
                 </Link>
               );
             })}
@@ -307,9 +307,9 @@ export async function AdminDashboard({
           {/* Row 1 — cash in and the overall position */}
           <Card className="flex flex-col p-5">
             <CardHead title="Cash this month" href="/finance" hrefLabel="Finance →" />
-            <p className="text-[0.6875rem] font-semibold text-[var(--dc-ink-3)]">Collected</p>
+            <p className="text-[0.75rem] font-semibold text-[var(--dc-ink-3)]">Collected</p>
             <p className="mt-1 text-[1.6875rem] font-bold leading-none tracking-[-0.025em] tabular-nums text-[var(--dc-accent-2)]">{formatMoneyCompact(totalMtd, currency)}</p>
-            <p className="mt-1.5 text-[0.6875rem] text-[var(--dc-ink-3)]">
+            <p className="mt-1.5 text-[0.75rem] text-[var(--dc-ink-3)]">
               Today {formatMoneyCompact(revenueTodayValue, currency)} · yesterday {formatMoneyCompact(cashYesterdayValue, currency)}
             </p>
             <div className="mt-auto pt-4">
@@ -323,12 +323,12 @@ export async function AdminDashboard({
             <div className={`grid gap-2 ${channels.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
               {channels.map((c, i) => (
                 <Link key={c.label} href={c.href} className="min-w-0 rounded-[11px] bg-[var(--dc-panel-2)] px-2.5 py-2.5 transition hover:opacity-80">
-                  <p className="flex items-center gap-1.5 truncate text-[0.65625rem] text-[var(--dc-ink-3)]">
+                  <p className="flex items-center gap-1.5 truncate text-[0.75rem] text-[var(--dc-ink-3)]">
                     <span className={`h-1.5 w-1.5 rounded-full ${CHANNEL_SWATCH[i]}`} aria-hidden />
                     {c.label}
                   </p>
                   <p className="mt-0.5 whitespace-nowrap text-[0.8125rem] font-bold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(c.value, currency)}</p>
-                  <p className="text-[0.625rem] tabular-nums text-[var(--dc-ink-3)]">{channelTotal > 0 ? `${Math.round((Math.max(0, c.value) / channelTotal) * 100)}%` : "—"}</p>
+                  <p className="text-[0.75rem] tabular-nums text-[var(--dc-ink-3)]">{channelTotal > 0 ? `${Math.round((Math.max(0, c.value) / channelTotal) * 100)}%` : "—"}</p>
                 </Link>
               ))}
             </div>
@@ -341,8 +341,8 @@ export async function AdminDashboard({
               {position.map((p) => (
                 <Link key={p.label} href={p.href} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--dc-panel-2)]">
                   <div className="min-w-0">
-                    <p className="text-[0.78125rem] text-[var(--dc-ink)]">{p.label}</p>
-                    {p.sub ? <p className="text-[0.6875rem] text-[var(--dc-ink-3)]">{p.sub}</p> : null}
+                    <p className="text-[0.8125rem] text-[var(--dc-ink)]">{p.label}</p>
+                    {p.sub ? <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{p.sub}</p> : null}
                   </div>
                   <p className={`ml-auto text-[0.875rem] font-bold tabular-nums ${p.tone}`}>{formatMoneyCompact(p.value, currency)}</p>
                 </Link>
@@ -356,15 +356,15 @@ export async function AdminDashboard({
               title="Revenue by month"
               href="/reports"
               hrefLabel={`${routeLabel("/reports")} →`}
-              note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">margin {marginPct}%</span>}
+              note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">margin {marginPct}%</span>}
             />
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
               <p className="flex items-baseline gap-2">
                 <span className="text-[1.375rem] font-bold tracking-[-0.02em] tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(ytdRevenue, currency)}</span>
-                <span className="text-[0.71875rem] text-[var(--dc-ink-3)]">year to date</span>
+                <span className="text-[0.75rem] text-[var(--dc-ink-3)]">year to date</span>
               </p>
               {rev.length > 1 ? (
-                <p className="text-[0.71875rem] text-[var(--dc-ink-3)]">
+                <p className="text-[0.75rem] text-[var(--dc-ink-3)]">
                   {monthName(rev[rev.length - 1].key)} so far <b className="font-semibold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(thisMonthRev, currency)}</b>
                   {" · "}{monthName(rev[rev.length - 2].key)} <b className="font-semibold tabular-nums text-[var(--dc-ink)]">{formatMoneyCompact(lastMonthRev, currency)}</b>
                   {bestMonth.revenue > 0 ? <>{" · "}best {monthName(bestMonth.key)}</> : null}
@@ -384,14 +384,14 @@ export async function AdminDashboard({
                       className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--dc-accent)]"
                       title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices behind this month`}
                     >
-                      <span className={`text-[0.5625rem] tabular-nums ${current ? "font-semibold text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
+                      <span className={`text-[0.75rem] tabular-nums ${current ? "font-semibold text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
                         {m.revenue > 0 ? formatMoneyCompact(m.revenue, currency).replace(`${currency} `, "") : ""}
                       </span>
                       <span
                         className={`w-full max-w-[44px] rounded-t-[4px] transition-opacity group-hover:opacity-80 ${current ? "bg-[var(--dc-accent)]" : "bg-[var(--dc-accent)]/35"}`}
                         style={{ height: `${pct}%` }}
                       />
-                      <span className={`text-[0.625rem] ${current ? "font-semibold text-[var(--dc-ink)]" : "text-[var(--dc-ink-3)]"}`}>{monthName(m.key)}</span>
+                      <span className={`text-[0.75rem] ${current ? "font-semibold text-[var(--dc-ink)]" : "text-[var(--dc-ink-3)]"}`}>{monthName(m.key)}</span>
                     </Link>
                   );
                 })}
@@ -404,7 +404,7 @@ export async function AdminDashboard({
           {/* Row 3 — people and recent work */}
           {hasJobs ? (
             <Card className="p-5">
-              <CardHead title="Top technicians" href="/technicians" hrefLabel="Leaderboard →" note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">this month</span>} />
+              <CardHead title="Top technicians" href="/technicians" hrefLabel="Leaderboard →" note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">this month</span>} />
               {techLeaderboard.length === 0 ? (
                 <p className="rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No completed jobs this month.</p>
               ) : (
@@ -415,10 +415,10 @@ export async function AdminDashboard({
                       <div key={tech.name} className="flex items-center gap-3 rounded-xl px-2 py-1.5">
                         <span className="w-4 text-center text-[0.75rem] font-bold text-[var(--dc-ink-3)]">{i + 1}</span>
                         <div className="min-w-0">
-                          <p className="truncate text-[0.78125rem] font-semibold text-[var(--dc-ink)]">{tech.name}</p>
-                          <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{[avg, tech.pending > 0 ? `${tech.pending} in hand` : null].filter(Boolean).join(" · ")}</p>
+                          <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]">{tech.name}</p>
+                          <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{[avg, tech.pending > 0 ? `${tech.pending} in hand` : null].filter(Boolean).join(" · ")}</p>
                         </div>
-                        <p className="ml-auto text-[0.8125rem] font-bold tabular-nums text-[var(--dc-ink)]">{tech.count} <span className="text-[0.65625rem] font-normal text-[var(--dc-ink-3)]">done</span></p>
+                        <p className="ml-auto text-[0.8125rem] font-bold tabular-nums text-[var(--dc-ink)]">{tech.count} <span className="text-[0.75rem] font-normal text-[var(--dc-ink-3)]">done</span></p>
                       </div>
                     );
                   })}
@@ -429,7 +429,7 @@ export async function AdminDashboard({
 
           {hasJobs ? (
             <Card className="p-5">
-              <CardHead title="Recent jobs" href="/jobs" hrefLabel={`${routeLabel("/jobs")} →`} note={<span className="text-[0.65625rem] text-[var(--dc-ink-3)]">last updated</span>} />
+              <CardHead title="Recent jobs" href="/jobs" hrefLabel={`${routeLabel("/jobs")} →`} note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">last updated</span>} />
               {recentJobs.length === 0 ? (
                 <p className="rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No jobs yet.</p>
               ) : (
@@ -438,10 +438,10 @@ export async function AdminDashboard({
                     <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-[var(--dc-panel-2)]">
                       <span className={`h-2 w-2 shrink-0 rounded-full ${j.dot}`} aria-hidden />
                       <div className="min-w-0">
-                        <p className="truncate text-[0.78125rem] font-semibold text-[var(--dc-ink)]">{j.device || "Unnamed device"}</p>
-                        <p className="text-[0.65625rem] text-[var(--dc-ink-3)]">{j.statusLabel}</p>
+                        <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]">{j.device || "Unnamed device"}</p>
+                        <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{j.statusLabel}</p>
                       </div>
-                      <p className="ml-auto shrink-0 text-[0.6875rem] tabular-nums text-[var(--dc-ink-3)]">{j.ago}</p>
+                      <p className="ml-auto shrink-0 text-[0.75rem] tabular-nums text-[var(--dc-ink-3)]">{j.ago}</p>
                     </Link>
                   ))}
                 </div>
@@ -463,8 +463,8 @@ export async function AdminDashboard({
                   {funnel.map((f, i) => (
                     <React.Fragment key={f.label}>
                       <Link href={`/sales/leads?status=${f.status}`} className="flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition hover:bg-[var(--dc-panel-2)]">
-                        <span className="text-[0.9375rem] font-bold tabular-nums text-[var(--dc-ink)]">{f.value}</span>
-                        <span className="text-[0.6875rem] text-[var(--dc-ink-3)]">{f.label}</span>
+                        <span className="text-[0.875rem] font-bold tabular-nums text-[var(--dc-ink)]">{f.value}</span>
+                        <span className="text-[0.75rem] text-[var(--dc-ink-3)]">{f.label}</span>
                       </Link>
                       {i < funnel.length - 1 ? <span className="text-[var(--dc-ink-3)]">›</span> : null}
                     </React.Fragment>
