@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { plainCode } from "@/lib/ui/plain-words";
 import {
   openWarrantyClaimAction,
   resolveWarrantyClaimAction,
@@ -93,7 +94,7 @@ export function WarrantyClaimsPanel({
             <li key={claim.id} className="rounded-lg border border-[var(--line)] p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold ${statusChip(claim.status)}`}>
-                  {claim.status}
+                  {plainCode(claim.status)}
                 </span>
                 <span className="text-[0.75rem] text-[var(--ink-muted)]">Opened {fmt(claim.openedAt)}</span>
                 {claim.closedAt ? (

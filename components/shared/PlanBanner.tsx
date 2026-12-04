@@ -29,7 +29,7 @@ function UsageBar({ current, max, label }: { current: number; max: number; label
       {max !== Infinity && (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
           <div
-            className={`h-full rounded-full transition-all ${isHit ? "bg-red-500" : isNear ? "bg-amber-500" : "bg-[var(--accent)]"}`}
+            className={`h-full rounded-full ${isHit ? "bg-red-500" : isNear ? "bg-amber-500" : "bg-[var(--accent)]"}`}
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -48,13 +48,11 @@ export function PlanBanner({ plan, limits, usage }: Props) {
   return (
     <section className="dc-card p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs font-semibold text-[var(--ink-muted)]">Plan</p>
-          <p className="mt-0.5 font-semibold text-[var(--ink)]">{PLAN_LABELS[plan]}</p>
-        </div>
+        {/* The plan itself is named once, in the card above this one. */}
+        <p className="font-semibold text-[var(--ink)]">What you are using</p>
         {upgradeTo && (
           <Link
-            href="/settings/billing"
+            href="/settings/billing#plans"
             className="btn-premium rounded-lg px-3 py-1.5 text-xs text-white"
           >
             Upgrade to {PLAN_LABELS[upgradeTo]}
@@ -65,13 +63,13 @@ export function PlanBanner({ plan, limits, usage }: Props) {
       <div className="space-y-2.5">
         <UsageBar current={usage.users} max={limits.maxUsers} label="Team members" />
         <UsageBar current={usage.jobsThisMonth} max={limits.maxJobsPerMonth} label="Jobs this month" />
-        <UsageBar current={usage.parts} max={limits.maxParts} label="Inventory SKUs" />
+        <UsageBar current={usage.parts} max={limits.maxParts} label="Stock items" />
       </div>
 
       {isAtAnyLimit && upgradeTo && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
           You&apos;ve reached one or more plan limits.{" "}
-          <Link href="/settings/billing" className="font-semibold underline underline-offset-2">
+          <Link href="/settings/billing#plans" className="font-semibold underline underline-offset-2">
             Upgrade to {PLAN_LABELS[upgradeTo]}
           </Link>{" "}
           to continue growing.

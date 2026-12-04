@@ -1198,15 +1198,14 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               )}
             </div>
 
-            {/* Credit notes */}
+            {/* Credit notes: drawn only once there is one. */}
+            {creditNotes.length > 0 ? (
             <div className="overflow-hidden rounded-lg border border-[var(--line)]">
               <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
                 <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Credit Notes</p>
               </div>
               <div className="space-y-2 bg-[var(--panel)] p-3">
-                {creditNotes.length === 0 ? (
-                  <p className="text-[0.8125rem] text-[var(--ink-muted)]">No credit notes yet.</p>
-                ) : creditNotes.map((cn) => (
+                {creditNotes.map((cn) => (
                   <div key={cn.id} className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
                       <div className="min-w-0">
@@ -1254,8 +1253,10 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 ))}
               </div>
             </div>
+            ) : null}
 
-            {/* Refunds */}
+            {/* Refunds: drawn only once there is one. */}
+            {refunds.length > 0 ? (
             <div className="overflow-hidden rounded-lg border border-[var(--line)]">
               <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
                 <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refunds</p>
@@ -1280,6 +1281,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 ]}
               />
             </div>
+            ) : null}
         </div>
       </details>
       ) : null}

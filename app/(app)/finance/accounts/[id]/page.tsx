@@ -11,6 +11,7 @@ import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { parsePeriodInt } from "@/lib/date-eat";
+import { isSystemEntryReference } from "@/lib/accounting/post";
 
 export const dynamic = "force-dynamic";
 
@@ -339,7 +340,7 @@ export default async function AccountLedgerPage({
               ) : (
                 <span className="font-medium text-[var(--ink)]">
                   {row.journalEntry.description}
-                  {row.journalEntry.reference && (
+                  {row.journalEntry.reference && !isSystemEntryReference(row.journalEntry.reference) && (
                     <span className="ml-1.5 font-normal text-[var(--ink-muted)]">
                       · {row.journalEntry.reference}
                     </span>

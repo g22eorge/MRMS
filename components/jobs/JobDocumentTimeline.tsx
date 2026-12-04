@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { formatEATDateTime } from "@/lib/date-eat";
 import { formatMoney } from "@/lib/currency";
+import { plainCode } from "@/lib/ui/plain-words";
 import {
   JOB_DOCUMENT_KIND_LABELS,
   type JobDocumentTimelineEntry,
@@ -45,7 +46,7 @@ export function JobDocumentTimeline({
               </span>
               {entry.status ? (
                 <span className="text-[0.65625rem] font-semibold text-[var(--ink-muted)]">
-                  {entry.status.replaceAll("_", " ")}
+                  {plainCode(entry.status)}
                 </span>
               ) : null}
             </div>

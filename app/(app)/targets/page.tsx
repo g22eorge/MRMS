@@ -101,20 +101,17 @@ function TargetCard({ target, currency }: { target: TargetRecord; currency: stri
 }
 
 function TargetSection({ title, targets, currency }: { title: string; targets: TargetRecord[]; currency: string }) {
+  // An empty group is not drawn: three boxes saying the same "nothing here"
+  // was the page before. One message covers the case where there are none.
+  if (targets.length === 0) return null;
   return (
     <section>
       <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">{title}</p>
-      {targets.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-[var(--line)] p-6 text-center text-sm text-[var(--ink-muted)]">
-          No targets set for this period.
-        </p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {targets.map((t) => (
-            <TargetCard key={t.id} target={t} currency={currency} />
-          ))}
-        </div>
-      )}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {targets.map((t) => (
+          <TargetCard key={t.id} target={t} currency={currency} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -230,9 +227,14 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
         }
       />
 
-      <TargetSection title="User Targets" targets={userTargets} currency={currency} />
-      <TargetSection title="Department Targets" targets={departmentTargets} currency={currency} />
-      <TargetSection title="Branch Targets" targets={branchTargets} currency={currency} />
+      {userTargets.length + departmentTargets.length + branchTargets.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-[var(--line)] p-6 text-center text-sm text-[var(--ink-muted)]">
+          No targets set for this period.{canSet ? " Use Set target above to add the first one." : ""}
+        </p>
+      ) : null}
+      <TargetSection title="People" targets={userTargets} currency={currency} />
+      <TargetSection title="Departments" targets={departmentTargets} currency={currency} />
+      <TargetSection title="Branches" targets={branchTargets} currency={currency} />
     </div>
   );
 }

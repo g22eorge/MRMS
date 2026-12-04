@@ -538,7 +538,8 @@ export default async function JournalPage({
                 {/* ── Description + reference ──────────────────── */}
                 <div className="flex items-baseline gap-3 px-4 py-2.5">
                   <p className="text-sm font-medium text-[var(--ink)]">{entry.description}</p>
-                  {entry.reference && (
+                  {/* The system's own references (pay:…, refund:…) are record ids, not words. */}
+                  {entry.reference && !isSystemEntryReference(entry.reference) && (
                     <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 mono text-[0.8125rem] text-[var(--ink-muted)]">
                       {entry.reference}
                     </span>

@@ -52,15 +52,28 @@ Measured but not faults (no change):
       feedback show words. Times are to the minute everywhere.
       Left: Backups page (system owner only); record ids in Accounts and
       Journal text.
-- [ ] B3. Several empty boxes repeating the same sentence: Targets (3), job,
-      client, sale, AI Knowledge. One message with one button.
+- [x] B3. Repeated empty boxes. Targets shows one message; the sale page
+      draws Credit Notes and Refunds only once there is one. The job and client
+      pages were checked: their empty lines each name a different thing and stay.
 - [x] B4. Spaced capital labels: removed across the staff app and the client
       portal (492 labels in 145 files). Sign-in, the public pages and the
       platform console were left as they are.
 - [x] B5. Browser pop-up confirmations: all eleven now use the app's dialog.
-- [ ] B6. Billing shows the plan twice.
-- [ ] B7. An error from a stock adjustment shows twice at the top of the item
-      page (found while checking B5).
+- [x] B6. Billing names the plan once; the usage card is "What you are using"
+      and the extra "Billing & Plan" bar is gone.
+- [x] B7. A stock adjustment error shows once on the item page.
+- [x] B8. Status and type chips show words (Open, Bill, Received), and the
+      journal no longer prints the system's own references (pay:..., refund:...).
+
+Not changed on purpose: the Backups page explains server commands to the
+system owner, who is the only person who can open it.
+
+Hallmark's code checker, staff app and shared components: 888 rule breaks
+before group B, 444 after. Still open, to fold into group C: dashes in
+sentences (44), dot-joined facts (44), emoji as icons (7), icons without a
+label (41), animate-everything transitions (11), focus shown by border (4),
+faint green button text (1), colours outside the theme (277, many of them the
+theme definitions themselves) and standard Tailwind colours (64 files).
 
 ## C. Makes the job harder
 

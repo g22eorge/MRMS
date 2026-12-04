@@ -119,19 +119,13 @@ export default async function PartDetailPage({
 
   return (
     <div className="space-y-5">
-      <FormErrorBanner message={typeof sp.error === "string" ? sp.error : undefined} />
+      <FormErrorBanner message={error ?? undefined} />
 
       {/* ── Banners ── */}
       {saved && (
         <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-2.5 text-[0.8125rem] font-semibold text-emerald-700">
           <svg className="h-4 w-4 shrink-0" viewBox="0 0 16 16" fill="currentColor"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg>
           Stock updated.
-        </div>
-      )}
-      {error && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-[0.8125rem] text-red-600">
-          <svg className="h-4 w-4 shrink-0" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 3.75a.75.75 0 0 0-.75.75v3a.75.75 0 0 0 1.5 0v-3A.75.75 0 0 0 8 4.75Zm0 6.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg>
-          {error}
         </div>
       )}
 

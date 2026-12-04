@@ -434,10 +434,6 @@ export default async function BillingPage({
         </div>
       ) : null}
 
-      {/* Header */}
-      <div className="dc-card flex items-center px-4 py-2.5">
-        <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Billing &amp; Plan</p>
-      </div>
 
       {isAdmin ? (
         <section className="dc-card p-5">
@@ -537,7 +533,7 @@ export default async function BillingPage({
       </section>
 
       {/* Plan cards — hide Starter upgrade (it's the free tier, no upgrade path back to it) */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div id="plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {plans.map(({ key, price, features }) => {
           const isCurrent = org.plan === key;
           const isDowngrade = key === "STARTER";
