@@ -416,7 +416,6 @@ export default async function DeliveryNotesPage({
     <section className="space-y-4">
       <FormErrorBanner message={sp.error} />
       <DocumentPageHeader
-        title="Delivery Notes"
         action={
           <DisclosureButton
             label="Create Delivery Note"
@@ -591,7 +590,7 @@ export default async function DeliveryNotesPage({
                 <MenuSection label="Edit Delivery Note" />
                 <form action={updateDeliveryNoteAction} className="space-y-2 p-3">
                   <input type="hidden" name="deliveryNoteId" value={n.id} />
-                  <label className="block text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Delivery date
+                  <label className="block text-[0.625rem] font-bold text-[var(--ink-muted)]">Delivery date
                     <input name="deliveredAt" type="date" defaultValue={eatDateKey(new Date(n.deliveredAt))} className="mt-0.5 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 outline-none focus:border-[var(--accent)]/50" />
                   </label>
                   <input name="deliveredByName" defaultValue={n.deliveredByName} placeholder="Delivered by" className="w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 outline-none focus:border-[var(--accent)]/50" />

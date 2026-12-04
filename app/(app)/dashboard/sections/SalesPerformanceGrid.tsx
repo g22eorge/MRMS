@@ -96,7 +96,7 @@ export function SalesPerformanceGrid({
         {/* My own target summary if viewer has a personal target */}
         {myTargetRevenue > 0 && (
           <div className="mt-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/5 px-3 py-2">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">My Target</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">My Target</p>
             <p className="mt-0.5 text-xs text-[var(--ink)]">{formatMoneyCompact(myTargetRevenue, currency)} this month</p>
           </div>
         )}

@@ -8,6 +8,7 @@ import { DocumentSourcePicker } from "@/components/documents/DocumentSourcePicke
 import { saleCustomerName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { submitAfterConfirm, useConfirm } from "@/components/shared/useConfirm";
 type SourceLine = {
   id: string;
   description: string;
@@ -54,6 +55,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
   // nothing, rather than silently picking another document.
   const preset = initialSourceKey && eligibleSources.some((s) => s.key === initialSourceKey) ? initialSourceKey : null;
   const [open, setOpen] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
   const [sourceKey, setSourceKey] = useState(preset ?? eligibleSources[0]?.key ?? "");
   // Opened after the page has hydrated: the dialog renders into a portal the
   // server never draws, so starting it open made the two disagree.
@@ -103,7 +105,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
           <form action={action} className="space-y-3 p-4">
             <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
               <label className="space-y-1">
-                <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Sale or invoice</span>
+                <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Sale or invoice</span>
                 <DocumentSourcePicker
                   name="sourceKey"
                   required
@@ -118,7 +120,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Reason</span>
+                <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Reason</span>
                 <input
                   name="reason"
                   required
@@ -166,7 +168,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
 
             <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3 sm:grid-cols-[1fr_1.2fr]">
               <label className="space-y-1">
-                <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Refund method</span>
+                <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refund method</span>
                 <select
                   name="method"
                   defaultValue={paymentMethods[0]?.value ?? "CASH"}
@@ -176,7 +178,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Refund reference <span className="font-normal normal-case">(optional)</span></span>
+                <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refund reference <span className="font-normal normal-case">(optional)</span></span>
                 <input
                   name="reference"
                   placeholder="Txn ID, note…"
@@ -185,7 +187,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
               </label>
               {isForeign ? (
                 <label className="space-y-1 sm:col-span-2">
-                  <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Exchange rate to {baseCurrency} <span className="font-normal normal-case">(required to refund now)</span></span>
+                  <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Exchange rate to {baseCurrency} <span className="font-normal normal-case">(required to refund now)</span></span>
                   <input
                     name="exchangeRateToBase"
                     inputMode="decimal"
@@ -213,7 +215,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
               </SubmitButton>
               <SubmitButton bare disabled={selected.items.length === 0}
  formAction={returnAndRefundAction}
- onClick={(e) => { if (!window.confirm("Create the credit note, restock the selected items, and refund them in full now?")) e.preventDefault(); }}
+ onClick={submitAfterConfirm(ask, { title: "Return and refund now?", description: "This creates the credit note, puts the selected items back in stock and refunds them in full.", confirmLabel: "Return and refund" })}
  className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
                 Return &amp; refund now
               </SubmitButton>
@@ -223,6 +225,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
           <div className="p-4 text-sm text-[var(--ink-muted)]">No settled sale or invoice is available to credit yet.</div>
         )}
       </Modal>
+      {confirmDialog}
     </>
   );
 }

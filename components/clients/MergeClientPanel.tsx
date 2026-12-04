@@ -94,7 +94,7 @@ export function MergeClientPanel({
 
   return (
     <div className="rounded-xl border border-red-500/30 bg-red-500/[0.03] p-4">
-      <p className="text-[0.75rem] font-bold uppercase tracking-wide text-red-500/90">Merge / de-duplicate</p>
+      <p className="text-[0.75rem] font-bold text-red-500/90">Merge / de-duplicate</p>
       <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
         Fold <span className="font-semibold text-[var(--ink)]">{sourceName}</span> into another client. Every job, document and
         portal login moves to the client you pick, then this record is removed. This cannot be undone.

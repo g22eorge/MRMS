@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/shared/useConfirm";
 
 interface SendResult {
   sent: number;
@@ -13,12 +14,13 @@ export function SendCampaignButton({ campaignId, pendingCount }: { campaignId: s
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [result, setResult] = useState<SendResult | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [ask, confirmDialog] = useConfirm();
 
   if (pendingCount === 0) return null;
 
   async function handleSend() {
     if (state === "loading") return;
-    if (!confirm(`Send this campaign to ${pendingCount} pending contact${pendingCount === 1 ? "" : "s"}?`)) return;
+    if (!(await ask({ title: "Send this campaign?", description: `It goes to ${pendingCount} ${pendingCount === 1 ? "contact" : "contacts"} who have not had it yet.`, confirmLabel: "Send" }))) return;
     setState("loading");
     setResult(null);
     setErrMsg(null);
@@ -62,6 +64,7 @@ export function SendCampaignButton({ campaignId, pendingCount }: { campaignId: s
       {state === "error" && errMsg && (
         <p className="text-xs text-red-600">✕ {errMsg}</p>
       )}
+      {confirmDialog}
     </div>
   );
 }

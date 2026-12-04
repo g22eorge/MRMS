@@ -20,7 +20,7 @@ import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail"
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 const clientSelect = { fullName: true, phone: true, email: true, organization: true, address: true } as const;
 
 export default async function ReceiptDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
@@ -153,7 +153,6 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
     <section className="space-y-4 pb-20">
       <DocumentActionBar
         backHref="/documents/receipts"
-        eyebrow="Documents · Receipts"
         title={receipt ? `Receipt ${receipt.receiptNumber}` : "Payment receipt"}
         status={status}
         secondary={secondary}
@@ -173,24 +172,24 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
             <div className={cardHeadClass}>Payment</div>
             <div className="grid grid-cols-1 gap-4 p-4 min-[600px]:grid-cols-2">
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Amount</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Amount</p>
                 <p className="mono text-[1.25rem] font-black tabular-nums">{formatMoney(payment.amount, currency)}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Method</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
                 <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Received</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Received</p>
                 <p className="text-[0.8125rem] font-medium">{formatEATDate(payment.receivedAt)} · {formatEATTime(payment.receivedAt)}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Reference</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</p>
                 <p className="text-[0.8125rem] font-medium">{payment.reference || "—"}</p>
               </div>
               {payment.note && (
                 <div className="min-[600px]:col-span-2">
-                  <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Note</p>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Note</p>
                   <p className="whitespace-pre-wrap text-[0.8125rem] text-[var(--ink-muted)]">{sanitizeText(payment.note)}</p>
                 </div>
               )}
@@ -202,7 +201,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
               <div className={cardHeadClass}>Receipt for</div>
               <div className="flex items-center justify-between gap-3 p-4">
                 <div>
-                  <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{source.kind}</p>
+                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{source.kind}</p>
                   <p className="mono text-[0.875rem] font-semibold">{source.label}</p>
                 </div>
                 <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()} →</Link>

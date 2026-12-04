@@ -263,7 +263,7 @@ export function AppSidebar({
                 type="button"
                 onClick={() => toggleGroup(section.group)}
                 aria-expanded={open}
-                className="flex w-full items-center gap-2 rounded-[9px] px-2 py-1.5 text-[0.625rem] font-bold uppercase tracking-[0.13em] text-[var(--dc-ink-3)] transition-colors hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dc-accent)]/40"
+                className="flex w-full items-center gap-2 rounded-[9px] px-2 py-1.5 text-[0.625rem] font-bold text-[var(--dc-ink-3)] transition-colors hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dc-accent)]/40"
               >
                 <span>{translate(section.label, locale)}</span>
                 <span className="h-px flex-1 bg-[var(--dc-line-soft)]" />
@@ -290,7 +290,7 @@ export function AppSidebar({
       {/* ── Platform admin section ── */}
       {isPlatformAdmin && (
         <div className="border-t border-[var(--dc-line-soft)] px-3 py-2">
-          <p className="mb-1 px-2 text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-amber-500/70">
+          <p className="mb-1 px-2 text-[0.8125rem] font-bold text-amber-500/70">
             Platform Admin
           </p>
           <Link

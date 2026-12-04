@@ -50,7 +50,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 
 /** Ties the line-item inputs to the "Save changes" form they submit with. */
 const EDIT_FORM_ID = "quotation-edit-form";
@@ -237,7 +237,6 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       <section className="space-y-4 pb-20">
         <DocumentActionBar
           backHref="/documents/quotations"
-          eyebrow="Documents · Quotations"
           title={`Quotation ${quotation.quoteNumber}`}
           status={status}
           primary={primary}
@@ -278,7 +277,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                             sits alongside them. Every row therefore saves with
                             the one Save button, which is what the button says. */}
                         <div className="flex flex-1 flex-wrap items-end gap-2">
-                          <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Description
+                          <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold text-[var(--ink-muted)]">Description
                             <PartPickerField
                               parts={toClientSafe(parts)}
                               formId={EDIT_FORM_ID}
@@ -289,13 +288,13 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                               defaultPartId={item.partId ?? ""}
                             />
                           </label>
-                          <label className="w-14 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Qty
+                          <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Qty
                             <input form={EDIT_FORM_ID} name={`qty__${item.id}`} type="number" min="1" step="any" defaultValue={item.quantity} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                           </label>
-                          <label className="w-24 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Unit Price
+                          <label className="w-24 text-[0.625rem] font-bold text-[var(--ink-muted)]">Unit Price
                             <input form={EDIT_FORM_ID} name={`price__${item.id}`} type="number" min="0" step="any" defaultValue={item.unitPrice} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                           </label>
-                          <label className="w-14 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Disc %
+                          <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Disc %
                             <input form={EDIT_FORM_ID} name={`disc__${item.id}`} type="number" min="0" max="100" step="any" defaultValue={item.discount} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                           </label>
                         </div>
@@ -327,16 +326,16 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                       }}
                       className="flex flex-wrap items-end gap-2 bg-[var(--panel-strong)]/40 p-3"
                     >
-                      <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Add line
+                      <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold text-[var(--ink-muted)]">Add line
                         <PartPickerField parts={toClientSafe(parts)} required placeholder="New line item — or pick from inventory" />
                       </label>
-                      <label className="w-14 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Qty
+                      <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Qty
                         <input name="quantity" type="number" min="1" step="any" defaultValue={1} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                       </label>
-                      <label className="w-24 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Unit Price
+                      <label className="w-24 text-[0.625rem] font-bold text-[var(--ink-muted)]">Unit Price
                         <input name="unitPrice" type="number" min="0" step="any" defaultValue={0} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                       </label>
-                      <label className="w-14 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Disc %
+                      <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Disc %
                         <input name="discount" type="number" min="0" max="100" step="any" defaultValue={0} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                       </label>
                       <SubmitButton bare className="btn-premium h-9 rounded-md px-3 text-[0.75rem] font-bold">Add line</SubmitButton>
@@ -469,7 +468,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 <div className={cardHeadClass}>Edit quotation</div>
                 {canRenameCustomer ? (
                   <div className="px-4 pt-4">
-                    <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Customer name on quotation</p>
+                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Customer name on quotation</p>
                     <input
                       name="customerName"
                       maxLength={120}
@@ -483,16 +482,16 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 {canEdit ? (<>
                 <div className="grid grid-cols-1 gap-3 p-4 min-[600px]:grid-cols-2">
                   <div>
-                    <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Issue Date</p>
+                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Issue Date</p>
                     <input name="issueDate" type="date" defaultValue={(quotation.issueDate ?? quotation.createdAt) ? eatDateKey(new Date(quotation.issueDate ?? quotation.createdAt)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </div>
                   <div>
-                    <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Valid Until</p>
+                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Valid Until</p>
                     <input name="validUntil" type="date" defaultValue={quotation.validUntil ? eatDateKey(new Date(quotation.validUntil)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </div>
                 </div>
                 <div className="px-4 pb-4">
-                  <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Notes</p>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Notes</p>
                   <textarea name="notes" defaultValue={quotation.notes ?? ""} rows={4} className="w-full resize-y rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50" />
                 </div>
                 </>) : null}

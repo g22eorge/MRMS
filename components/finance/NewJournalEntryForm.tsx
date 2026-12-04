@@ -198,7 +198,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
           <div className="mt-4 space-y-4">
             {groups.map(({ category, templates }) => (
               <div key={category}>
-                <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">
                   {category}
                 </p>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -290,7 +290,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
         {/* Lines table */}
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
               Line Items — Σ Debits must equal Σ Credits
             </p>
             {hasAmounts && (
@@ -390,7 +390,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
                   <tr>
                     <td
                       colSpan={2}
-                      className="px-3 py-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]"
+                      className="px-3 py-2 text-[0.75rem] font-bold text-[var(--ink-muted)]"
                     >
                       Totals
                     </td>

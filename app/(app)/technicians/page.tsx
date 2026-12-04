@@ -307,7 +307,7 @@ export default async function TechniciansPage({
       {isAdmin && techWorkload.length > 0 && (
         <div className="dc-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Technician Workload</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Technician Workload</p>
             <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage →</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">

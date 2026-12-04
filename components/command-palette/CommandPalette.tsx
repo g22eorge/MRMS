@@ -209,7 +209,7 @@ export function CommandPalette({ role }: { role: string }) {
             return (
               <div key={row.type === "action" ? row.item.id : row.item.id}>
                 {showGroup ? (
-                  <p className="px-3 pb-1 pt-2 text-[0.625rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  <p className="px-3 pb-1 pt-2 text-[0.625rem] font-bold text-[var(--ink-muted)]">
                     {group}
                   </p>
                 ) : null}
@@ -228,7 +228,7 @@ export function CommandPalette({ role }: { role: string }) {
                     ) : null}
                   </span>
                   {row.type === "result" ? (
-                    <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                    <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">
                       {KIND_LABELS[row.item.kind]}
                     </span>
                   ) : null}

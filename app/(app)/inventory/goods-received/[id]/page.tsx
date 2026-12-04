@@ -122,7 +122,6 @@ export default async function GoodsReceivedDetailPage({
       ) : null}
       <RecordActionBar
         backHref="/inventory/goods-received"
-        eyebrow="Inventory · GRN"
         title={grn.grnNumber}
         status={{ label: grn.status, tone: toneFor(GRN_STATUS_TONES, grn.status, "success") }}
         secondary={
@@ -176,7 +175,7 @@ export default async function GoodsReceivedDetailPage({
         <div className="space-y-4">
           <section className="dc-card p-4">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Receiving Trail</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Receiving Trail</p>
               <span className="rounded-md border border-[var(--line)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{fmt(grn.receivedAt)}</span>
             </div>
             <div className="mt-3 divide-y divide-[var(--line)]">
@@ -241,7 +240,7 @@ export default async function GoodsReceivedDetailPage({
 
           {grn.note ? (
             <section className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Receiving Note</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Receiving Note</p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--ink)]">{grn.note}</p>
             </section>
           ) : null}
@@ -250,7 +249,7 @@ export default async function GoodsReceivedDetailPage({
         <section className="dc-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
             <div>
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Received Items</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Received Items</p>
               <p className="text-[0.8125rem] text-[var(--ink-muted)]">{linkedPoLines}/{grn.items.length} matched to PO lines</p>
             </div>
             <span className="rounded-md border border-[var(--line)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-muted)]">{formatMoney(total)}</span>
@@ -313,7 +312,7 @@ export default async function GoodsReceivedDetailPage({
             ]}
             tableFooter={
               <tr>
-                <td colSpan={2} className="px-4 py-3 text-right text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Totals</td>
+                <td colSpan={2} className="px-4 py-3 text-right text-[0.75rem] font-bold text-[var(--ink-muted)]">Totals</td>
                 <td className="px-4 py-3 text-right font-black tabular-nums text-[var(--ink)]">{totalQty.toLocaleString()}</td>
                 <td className="px-4 py-3" />
                 <td className="px-4 py-3 text-right font-black tabular-nums text-[var(--ink)]">{formatMoney(total)}</td>
@@ -331,7 +330,7 @@ function Metric({ label, value, hint, tone }: { label: string; value: string; hi
   const color = tone === "amber" ? "text-amber-600" : tone === "green" ? "text-emerald-600" : "text-[var(--ink)]";
   return (
     <div className="dc-card px-3 py-2.5">
-      <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">{label}</p>
+      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{label}</p>
       <p className={`mt-1 truncate text-lg font-black tabular-nums ${color}`}>{value}</p>
       <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{hint}</p>
     </div>
@@ -341,7 +340,7 @@ function Metric({ label, value, hint, tone }: { label: string; value: string; hi
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[92px_1fr] gap-3 py-2 text-sm">
-      <p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{label}</p>
+      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{label}</p>
       <div className="min-w-0 whitespace-pre-wrap text-[var(--ink)]">{children}</div>
     </div>
   );
@@ -351,7 +350,7 @@ function ActivitySection({ title, count, action, children }: { title: string; co
   return (
     <section className="dc-card overflow-hidden">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">{title} ({count})</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{title} ({count})</p>
         {action}
       </div>
       {children}

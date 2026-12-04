@@ -126,7 +126,7 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
           { label: "Conversion Rate",    val: `${conversionRate}%`,                            sub: `${wonMtd} won vs ${prevMonthJobCount} last month`,                                                                             href: "/jobs?status=COMPLETED,READY_FOR_PICKUP",       color: conversionRate >= 50 ? "text-emerald-600" : "text-amber-600" },
         ].map(t => (
           <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">
-            <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">{t.label}</p>
+            <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label}</p>
             <p className={`mt-1 text-[0.9375rem] font-black leading-tight ${t.color}`}>{t.val}</p>
             <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{t.sub}</p>
           </Link>

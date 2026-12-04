@@ -226,7 +226,7 @@ export default async function PLPage({
       <div className={`rounded-xl border px-5 py-4 ${figures.netProfit >= 0 ? "border-emerald-500/30 bg-emerald-500/8" : "border-red-500/30 bg-red-500/8"}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Profit — {periodLabel}</p>
+            <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Profit — {periodLabel}</p>
             <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${figures.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
               {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
             </p>
@@ -243,7 +243,7 @@ export default async function PLPage({
               ["Refunds", figures.refunds],
             ] as const).map(([label, amount]) => (
               <div key={label}>
-                <p className="text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">{label}</p>
+                <p className="text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
                 <p className="text-[1.0625rem] font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(amount, currency)}</p>
               </div>
             ))}
@@ -256,7 +256,7 @@ export default async function PLPage({
         <div className={`rounded-xl border px-5 py-4 ${netIncome >= 0 ? "border-emerald-500/30 bg-emerald-500/8" : "border-red-500/30 bg-red-500/8"}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Ledger view — {periodLabel}</p>
+              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Ledger view — {periodLabel}</p>
               <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${netIncome >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
                 {netIncome < 0 ? "−" : ""}{formatMoney(Math.abs(netIncome), currency)}
               </p>
@@ -269,11 +269,11 @@ export default async function PLPage({
             </div>
             <div className="flex flex-wrap gap-4">
               <div>
-                <p className="text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">Revenue</p>
+                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Revenue</p>
                 <p className="text-[1.0625rem] font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoneyCompact(totalRevenue, currency)}</p>
               </div>
               <div>
-                <p className="text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">Expenses</p>
+                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Expenses</p>
                 <p className="text-[1.0625rem] font-black tabular-nums text-red-500">{formatMoneyCompact(totalExpense, currency)}</p>
               </div>
             </div>
@@ -550,7 +550,7 @@ export default async function PLPage({
           {hasTrend && (
             <section className="dc-card px-3 py-2.5">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
                   6-Month Trend
                 </p>
                 <p className="text-[0.8125rem] text-[var(--ink-muted)]">Revenue · Expenses · Net</p>

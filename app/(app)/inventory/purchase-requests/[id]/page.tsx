@@ -45,7 +45,6 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
     <div className="space-y-4">
       <RecordActionBar
         backHref="/inventory/purchase-requests"
-        eyebrow="Inventory · Purchase Request"
         title={request.requestNumber}
         status={{ label: request.status, tone: request.status === "APPROVED" ? "success" : request.status === "REJECTED" ? "danger" : request.status === "CONVERTED" ? "violet" : request.status === "SUBMITTED" ? "sky" : "neutral" }}
         secondary={
@@ -87,7 +86,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-x-auto">
-        <div className="px-5 py-3 border-b border-[var(--line)]"><p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Items</p></div>
+        <div className="px-5 py-3 border-b border-[var(--line)]"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Items</p></div>
         <DataTable
           frameless
           dense
@@ -109,7 +108,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
           ]}
           tableFooter={
             <tr>
-              <td colSpan={2} className="px-3 py-2 text-right text-[0.75rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Estimate</td>
+              <td colSpan={2} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimate</td>
               <td className="px-3 py-2" />
               <td className="px-3 py-2" />
               <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{total.toLocaleString()}</td>
@@ -118,14 +117,14 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
         />
       </div>
 
-      {request.reason || request.notes || request.reviewNote ? <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-sm text-[var(--ink)]"><p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-2">Notes</p>{request.reason ? <p><strong>Reason:</strong> {request.reason}</p> : null}{request.notes ? <p className="mt-2 whitespace-pre-wrap">{request.notes}</p> : null}{request.reviewNote ? <p className="mt-2"><strong>Review:</strong> {request.reviewNote}</p> : null}</div> : null}
+      {request.reason || request.notes || request.reviewNote ? <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-sm text-[var(--ink)]"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-2">Notes</p>{request.reason ? <p><strong>Reason:</strong> {request.reason}</p> : null}{request.notes ? <p className="mt-2 whitespace-pre-wrap">{request.notes}</p> : null}{request.reviewNote ? <p className="mt-2"><strong>Review:</strong> {request.reviewNote}</p> : null}</div> : null}
 
-      {canConvert && !request.convertedPo && !request.supplierId ? <form action={convertPurchaseRequestToPoAction} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3"><input type="hidden" name="id" value={request.id} /><p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Convert to Purchase Order</p><p className="text-sm text-[var(--ink-muted)]">Pick the supplier. Everything else carries over.</p><div className="grid gap-3 sm:grid-cols-3"><select name="supplierId" defaultValue={request.supplierId ?? ""} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"><option value="">Select supplier</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select><input name="reference" placeholder="PO reference" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" /><input name="expectedAt" type="date" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" /></div><SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold">Create PO</SubmitButton></form> : null}
+      {canConvert && !request.convertedPo && !request.supplierId ? <form action={convertPurchaseRequestToPoAction} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3"><input type="hidden" name="id" value={request.id} /><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Convert to Purchase Order</p><p className="text-sm text-[var(--ink-muted)]">Pick the supplier. Everything else carries over.</p><div className="grid gap-3 sm:grid-cols-3"><select name="supplierId" defaultValue={request.supplierId ?? ""} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"><option value="">Select supplier</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select><input name="reference" placeholder="PO reference" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" /><input name="expectedAt" type="date" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" /></div><SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold">Create PO</SubmitButton></form> : null}
 
       {canReview ? (
         <form action={reviewPurchaseRequestAction} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
           <input type="hidden" name="id" value={request.id} />
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Review request</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Review request</p>
           <textarea name="reviewNote" rows={2} placeholder="Review note (optional)" className="mt-3 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <SubmitButton bare name="action" value="APPROVED" className="rounded-lg bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-500/25">Approve</SubmitButton>
@@ -145,10 +144,10 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
 
         <aside className="min-w-0 space-y-4">
           <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Related</p>
+            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
             <div className="divide-y divide-[var(--line)]">
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Supplier</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
                 {request.supplier ? (
                   <Link href={`/inventory/suppliers/${request.supplier.id}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                     {request.supplier.name}
@@ -158,7 +157,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
                 )}
               </div>
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Purchase order</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Purchase order</p>
                 {request.convertedPo ? (
                   <Link href={`/inventory/purchase-orders/${request.convertedPo.id}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
                     {request.convertedPo.reference ?? "Purchase order"}
@@ -170,7 +169,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
                 )}
               </div>
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Requested by</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Requested by</p>
                 <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{request.requestedBy.name || request.requestedBy.email}</p>
                 {request.reviewedBy ? (
                   <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">Reviewed by {request.reviewedBy.name || request.reviewedBy.email}</p>

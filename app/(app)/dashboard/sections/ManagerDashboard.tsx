@@ -98,7 +98,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
       {(overdueWithDays.length > 0 || awaitingApprovalCount > 0 || unassignedCount > 0) && (
         <section className="panel-shadow rounded-xl border border-[var(--accent)]/25 bg-[var(--panel)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="text-[0.8125rem] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">Attention Required</span>
+            <span className="text-[0.8125rem] font-bold text-[var(--accent)]">Attention Required</span>
             {awaitingApprovalCount > 0 && <Link href="/jobs?status=AWAITING_APPROVAL" className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--accent)]">{awaitingApprovalCount} awaiting approval</Link>}
             {overdueWithDays.length > 0 && <span className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueWithDays.length} overdue 3+ days</span>}
             {unassignedCount > 0 && <Link href="/jobs?assignedToId=unassigned" className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--ink)]">{unassignedCount} unassigned</Link>}
@@ -114,7 +114,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
           { label: "Ready Pickup", val: String(statusCount.get("READY_FOR_PICKUP") ?? 0), href: "/jobs?status=READY_FOR_PICKUP", color: "text-[var(--accent)]" },
         ].map(t => (
           <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">
-            <p className="text-[0.75rem] uppercase tracking-[0.14em] text-[var(--ink-muted)]">{t.label}</p>
+            <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label}</p>
             <p className={`mt-1 text-[0.9375rem] font-black leading-tight ${t.color}`}>{t.val}</p>
           </Link>
         ))}
@@ -157,7 +157,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
               ))}
               {overdueWithDays.length > 0 && (
                 <div className="mt-2 border-t border-[var(--line)] pt-2">
-                  <p className="mb-1.5 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Overdue Jobs</p>
+                  <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Overdue Jobs</p>
                   {overdueWithDays.slice(0, 4).map(j => (
                     <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-amber-500/30 mb-1">
                       <div className="min-w-0">

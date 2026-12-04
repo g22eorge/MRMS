@@ -10,6 +10,18 @@ being swept into conformance module by module. Reference implementations to copy
 `app/(app)/documents/invoices/page.tsx` (list) and `documents/invoices/[id]/page.tsx`
 (detail).
 
+## 0. Words and labels (2026-12-04)
+
+- **One name per page.** The strip under the top bar names the module, the
+  highlighted tab names the page, the record bar names the record. Nothing
+  repeats them: no module-name line above a title, no title equal to the tab.
+- **Labels are plain words:** sentence case, no capitals, no letter spacing.
+- **Stored codes never reach the screen.** `plainCode` / `plainDetails` in
+  `lib/ui/plain-words.ts` turn `BRANDING_UPDATED` and raw records into words.
+- **Times are to the minute** (`formatEATDateTime`).
+- **"Are you sure?" uses the app's dialog** (`useConfirm` in
+  `components/shared/useConfirm.tsx`), never the browser's `confirm()`.
+
 ---
 
 ## 1. The kit (never hand-roll these)
@@ -30,13 +42,13 @@ being swept into conformance module by module. Reference implementations to copy
 ## 2. List pages
 
 ```
-<ListPageLayout header={{ eyebrow, title, kpis, actions }} filters={…}>
+<ListPageLayout header={{ title, kpis, actions }} filters={…}>
   <DataTable rows columns actions renderMobileCard getRowKey pagination empty />
 </ListPageLayout>
 ```
 
 Rules:
-- **Header** = `eyebrow` (the module, e.g. "Inventory") + `title` + a **KPI stat band**
+- **Header** = `title` (omit it where the tab row already names the page) + a **KPI stat band**
   (`kpis: [{ label, value, sub?, valueClass? }]`) + a right-aligned `actions` cluster
   (primary create button last). Prefer a KPI band over a `description` string when there
   are numbers to show.
@@ -53,7 +65,7 @@ Rules:
 ## 3. Detail pages
 
 ```
-<RecordActionBar backHref eyebrow title status primary secondary overflow />
+<RecordActionBar backHref title status primary secondary overflow />
 <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
   <div className="space-y-4"> …main content… </div>
   <RecordSummaryRail headline rows party related activity />
@@ -62,7 +74,7 @@ Rules:
 
 Rules:
 - **Never hand-roll the header.** `RecordActionBar` renders: `Back` (via `backHref`, →
-  the list) · `eyebrow` + `title` · `status` pill · then the ranked action cluster.
+  the list) · `title` · `status` pill · then the ranked action cluster.
 - **Action ranking is fixed and identical everywhere:**
   - `primary` — the ONE contextual main action (Collect Payment, Convert, Issue…).
   - `secondary` — common actions (PDF, Edit, Preview).
@@ -135,7 +147,7 @@ part of the palette — fold them into the five above or neutral.
 
 - [ ] List: `ListPageLayout` + KPI-band header + `DataTable` **with `renderMobileCard`**
 - [ ] List: row actions reachable on mobile (inside the mobile card)
-- [ ] Detail: `RecordActionBar` (back · eyebrow+title · status · primary/secondary/**⋮**)
+- [ ] Detail: `RecordActionBar` (back · title · status · primary/secondary/**⋮**)
 - [ ] Detail: destructive actions in the `⋮` overflow only
 - [ ] Detail: `RecordSummaryRail` in a right column
 - [ ] Module hub: tab-pill Shell via a layout

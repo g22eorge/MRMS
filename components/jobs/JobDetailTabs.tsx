@@ -176,7 +176,7 @@ function OutboxStatusBadge({ status, lastError }: { status: string | null; lastE
   if (!status || status === "SENT") return null;
   const s = OUTBOX_STATUS_STYLES[status] ?? { label: status, cls: "text-[var(--ink-muted)]" };
   return (
-    <span className={`font-bold uppercase tracking-wide ${s.cls}`} title={status === "PENDING" && lastError ? lastError : undefined}>
+    <span className={`font-bold ${s.cls}`} title={status === "PENDING" && lastError ? lastError : undefined}>
       {s.label}
     </span>
   );
@@ -297,7 +297,7 @@ function MessagesTab({
   return (
     <div className="dc-card overflow-hidden">
       <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-        <p className="text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+        <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
           Messages
         </p>
         {unread.length > 0 ? (
@@ -1033,7 +1033,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       <div className="hidden lg:block">
         <RecordActionBar
           backHref={returnTo}
-          eyebrow="Service · Repair"
           title={`Repair Job ${job.jobNumber}`}
           status={{ label: prettyEnum(normalizeJobStatus(job.status)), tone: JOB_BAR_TONE[normalizeJobStatus(job.status)] }}
           secondary={
@@ -1063,7 +1062,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         ? "bg-[var(--accent)] ring-2 ring-[var(--accent)]/30"
                         : "bg-[var(--panel-strong)] ring-1 ring-[var(--line)]"
                   }`} />
-                  <span className={`whitespace-nowrap text-[0.75rem] font-bold uppercase tracking-wide ${
+                  <span className={`whitespace-nowrap text-[0.75rem] font-bold ${
                     i === currentStageIndex ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
                   }`}>{label}</span>
                 </span>
@@ -1106,7 +1105,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         {/* Every other valid transition stays one click away — nothing is hidden. */}
         {!isTerminal && statusActions.filter((s) => s !== primaryStatusAction).length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2">
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Or move to</span>
+            <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Or move to</span>
             {statusActions.filter((s) => s !== primaryStatusAction).map((status) =>
               status === "CLOSED" ? (
                 <button
@@ -1199,7 +1198,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                       ? "bg-[var(--accent)] ring-[var(--accent)]/40"
                       : "bg-[var(--panel-strong)] ring-[var(--line)]"
                 }`} />
-                {/* Sentence case, not caps: uppercase letterforms are about
+                {/* Sentence case, not caps: letterforms are about
                     15% wider, which was the difference between "Diagnosis"
                     fitting its column and ellipsing to "Diagnos…". */}
                 <p className={`mt-1 w-full truncate text-center text-[0.6875rem] font-semibold leading-none ${
@@ -1260,7 +1259,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             aria-label="Needs attention"
             className="overflow-hidden rounded-xl border border-amber-500/25 bg-amber-500/[0.06]"
           >
-            <p className="px-3 pt-2.5 text-[0.6875rem] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+            <p className="px-3 pt-2.5 text-[0.6875rem] font-bold text-amber-700 dark:text-amber-400">
               Needs attention
             </p>
             <div className="mt-1 divide-y divide-amber-500/15">
@@ -1294,11 +1293,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             another box. */}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-[var(--panel-strong)] px-3.5 py-3">
           <div className="min-w-0">
-            <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">ETA</dt>
+            <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">ETA</dt>
             <dd className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{etaValue}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Technician</dt>
+            <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Technician</dt>
             <dd className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{
               assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel
             }</dd>
@@ -1306,13 +1305,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           {canViewFinancials ? (
             <>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Total bill</dt>
+                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Total bill</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">
                   {clientBillValue > 0 ? `${orgBaseCurrency} ${formatBillAmount(clientBillValue)}` : "Not set"}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Balance</dt>
+                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Balance</dt>
                 <dd className={`mt-0.5 truncate text-sm font-semibold tabular-nums ${
                   clientBalanceDue > 0 ? "text-red-500"
                   : clientBillValue > 0 ? "text-emerald-600 dark:text-emerald-400"
@@ -1363,7 +1362,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
         {/* Client & technician */}
         <div className="dc-card p-4">
-          <p className="mb-3 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Client &amp; technician</p>
+          <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">Client &amp; technician</p>
           <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
             <span className="text-[0.71875rem] text-[var(--ink-muted)]">Client</span>
             <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "No client")}</span>
@@ -1386,7 +1385,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         {/* Money */}
         {canViewFinancials ? (
           <div className="dc-card p-4">
-            <p className="mb-3 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Money</p>
+            <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">Money</p>
             <div className="space-y-2">
               {/* With the currency, in ink; colour only when money is owed. */}
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Client bill</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(clientBillValue, orgBaseCurrency)}</span></div>
@@ -1402,7 +1401,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             second copy of identical nudges. */}
         {attentionItems.length > 0 ? (
           <div className="hidden dc-card p-4 lg:block">
-            <p className="mb-3 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-amber-600 dark:text-amber-400">Needs attention</p>
+            <p className="mb-3 text-[0.625rem] font-bold text-amber-600 dark:text-amber-400">Needs attention</p>
             <div className="space-y-2">
               {attentionItems.map((item) => (
                 <button key={item.label} type="button" onClick={() => setActive(item.tab)} className="flex w-full items-start gap-2.5 rounded-lg bg-amber-500/8 px-3 py-2 text-left transition hover:bg-amber-500/12">
@@ -1417,7 +1416,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         {/* Delivery — the handover record, shown once captured */}
         {hasDelivery ? (
           <div className="dc-card p-4">
-            <p className="mb-3 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Delivery</p>
+            <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">Delivery</p>
             <div className="space-y-2">
               {deliveryMethodLabel ? (
                 <div className="flex items-center justify-between gap-2">
@@ -1536,7 +1535,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           </div>
 
           {/* Details */}
-          <p className="pt-1 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Contact details</p>
+          <p className="pt-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Contact details</p>
           <div className="divide-y divide-[var(--line)]">
             {job.client?.email ? (
               <div className="flex items-center justify-between px-4 py-3">
@@ -1628,7 +1627,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="min-w-0 sm:col-span-2">
                       <div className="flex items-center gap-2">
-                        <label htmlFor="assignedToId" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+                        <label htmlFor="assignedToId" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
                           Assigned technician
                         </label>
                       </div>
@@ -1665,7 +1664,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                       </select>
                     </div>
                     <div className="min-w-0">
-                      <p className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Repair path</p>
+                      <p className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Repair path</p>
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
                         <span className="font-medium">{derivedRepairPath}</span>
                       </div>
@@ -1674,7 +1673,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="min-w-0">
-                      <label htmlFor="assignedToId" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+                      <label htmlFor="assignedToId" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
                         Assigned Technician
                       </label>
                       <select
@@ -1701,7 +1700,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                       </select>
                     </div>
                     <div className="min-w-0">
-                      <p className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Repair path</p>
+                      <p className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Repair path</p>
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
                         <span className="font-medium">{derivedRepairPath}</span>
                       </div>
@@ -1714,7 +1713,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {showInternalDiagnosis ? (
               <div className={canSeeBothDiagnoses && !displayInternalDiagnosis ? "hidden" : undefined}>
                 {canSeeBothDiagnoses ? (
-                  <label htmlFor="diagnosisNotes" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+                  <label htmlFor="diagnosisNotes" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
                     Internal diagnosis notes
                   </label>
                 ) : null}
@@ -1730,7 +1729,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {showExternalDiagnosis ? (
               <div className={canSeeBothDiagnoses && !displayExternalDiagnosis ? "hidden" : undefined}>
                 {canSeeBothDiagnoses ? (
-                  <label htmlFor="externalDiagnosis" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+                  <label htmlFor="externalDiagnosis" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
                     External diagnosis
                   </label>
                 ) : null}
@@ -1746,7 +1745,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {!canSeeBothDiagnoses && diagnosisMode === "internal" ? (
               <p className="text-xs text-[var(--ink-muted)]">External diagnosis is hidden for internal technician flow.</p>
             ) : null}
-            <label htmlFor="partsNeeded" className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+            <label htmlFor="partsNeeded" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
               Parts needed (notes only)
             </label>
             <textarea
@@ -1834,19 +1833,19 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Technician name *</label>
+                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Technician name *</label>
                   <input name="technicianName" required defaultValue={oneTimeExternal?.technicianName ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Phone *</label>
+                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Phone *</label>
                   <input name="phone" required defaultValue={oneTimeExternal?.phone ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Agreed repair cost</label>
+                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Agreed repair cost</label>
                   <input name="agreedRepairCost" inputMode="decimal" defaultValue={oneTimeExternal?.agreedRepairCost ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Date assigned *</label>
+                  <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date assigned *</label>
                   <input type="date" name="assignedDate" required defaultValue={dateInputValue(oneTimeExternal?.assignedAt ?? new Date())} className={fieldClass} />
                 </div>
               </div>
@@ -1860,23 +1859,23 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 </summary>
                 <div className="grid gap-2 px-3 pb-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Specialization</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Specialization</label>
                     <input name="specialization" defaultValue={oneTimeExternal?.specialization ?? ""} className={fieldClass} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Expected return date</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Expected return date</label>
                     <input type="date" name="expectedReturnDate" defaultValue={dateInputValue(oneTimeExternal?.expectedReturnAt)} className={fieldClass} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Returned / handover date</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Returned / handover date</label>
                     <input type="date" name="returnedDate" defaultValue={dateInputValue(oneTimeExternal?.returnedAt)} className={fieldClass} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Progress notes</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Progress notes</label>
                     <input name="progressNotes" defaultValue={oneTimeExternal?.progressNotes ?? ""} className={fieldClass} />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Parts involved / expected parts cost</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Parts involved / expected parts cost</label>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <input name="partsNotes" placeholder="Parts notes" defaultValue={oneTimeExternal?.partsNotes ?? ""} className={fieldClass} />
                       <input
@@ -1889,11 +1888,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Notes / diagnosis / work instructions</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Notes / diagnosis / work instructions</label>
                     <textarea name="instructions" defaultValue={oneTimeExternal?.instructions ?? ""} className={areaClass} />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--ink-muted)]">Final outcome</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Final outcome</label>
                     <textarea name="finalOutcome" defaultValue={oneTimeExternal?.finalOutcome ?? ""} className={areaClass} />
                   </div>
                 </div>
@@ -2006,7 +2005,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               { label: "Margin",       value: formatBillAmount(clientBillValue - technicianCost), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
             ] as { label: string; value: string; tone: string }[]).map(({ label, value, tone }) => (
               <div key={label} className="bg-[var(--panel)] px-3 py-2.5">
-                <p className="text-[0.65625rem] font-semibold uppercase tracking-[0.04em] text-[var(--ink-muted)]">{label}</p>
+                <p className="text-[0.65625rem] font-semibold text-[var(--ink-muted)]">{label}</p>
                 <p className={`mt-1 truncate text-[1.0625rem] font-bold tabular-nums ${tone}`}>{value}</p>
               </div>
             ))}
@@ -2016,7 +2015,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           {clientBillValue > 0 ? (
             <div className="rounded-xl bg-[var(--panel-strong)] p-3">
               <div className="mb-2 flex items-center justify-between">
-                <p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Payment progress</p>
+                <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Payment progress</p>
                 <span className={`rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold ${paymentStatus === "Paid" ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400" : paymentStatus === "Overpaid" ? "bg-blue-500/20 text-blue-700 dark:text-blue-400" : "bg-amber-400/20 text-amber-700"}`}>
                   {paymentStatus}
                 </span>
@@ -2143,11 +2142,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     <div data-form-fields="client-payment" className="space-y-2" ref={(el) => { if (el) (el as HTMLElement & { _payFormEl?: HTMLElement })._payFormEl = el; }}>
                       <div className="grid gap-2 grid-cols-1 lg:grid-cols-3">
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Amount</label>
+                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Amount</label>
                           <input name="amount" inputMode="decimal" placeholder="0.00" className={fieldClass} required />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Payment type</label>
+                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Payment type</label>
                           <select name="kind" defaultValue="PAYMENT" className={fieldClass}>
                             <option value="PAYMENT">Payment</option>
                             <option value="DEPOSIT">Deposit</option>
@@ -2158,7 +2157,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                           </select>
                         </div>
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Method</label>
+                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Method</label>
                           <select name="method" defaultValue="CASH" className={fieldClass}>
                             <option value="CASH">Cash</option>
                             <option value="MOBILE_MONEY">Mobile money</option>
@@ -2173,12 +2172,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         <input type="hidden" name="currency" value={orgBaseCurrency} />
                         <input type="hidden" name="exchangeRateToBase" value="1" />
                         <div>
-                          <label className="mb-1 block text-[0.75rem] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Reference / receipt #</label>
+                          <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Reference / receipt #</label>
                           <input name="reference" placeholder="Optional" className={fieldClass} />
                         </div>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.75rem] font-medium uppercase tracking-wide text-[var(--ink-muted)]">Notes</label>
+                        <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Notes</label>
                         <textarea name="note" placeholder="Optional notes" className={`${fieldClass} min-h-[60px]`} />
                       </div>
                       <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
@@ -2323,7 +2322,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           {/* Show unpaid indicator even when not managing financials */}
           {!canManageFinancials && typeof job.clientBill === "number" && job.clientBill > 0 ? (
             <div className={softSectionClass}>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Client Payment</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Client Payment</p>
               <div className="flex items-center justify-between rounded-lg bg-[var(--panel-strong)] p-2">
                 <p className="text-xs text-[var(--ink-muted)]">Amount: {formatBillAmount(clientBillValue)}</p>
                 <span className={`rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold ${job.clientPaid ? "bg-emerald-500 text-white" : "bg-amber-400/20 text-amber-700"}`}>
@@ -2443,7 +2442,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           ) : null}
           {!hasPayoutControls && job.repairPath === "EXTERNAL" ? (
             <div className={softSectionClass}>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Technician Payout</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Technician Payout</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">You can view the figures. Payout controls need finance access.</p>
             </div>
           ) : null}
@@ -2977,7 +2976,7 @@ function StatusShareButton({ jobNumber, compact = false }: { jobNumber: string; 
       </summary>
       <div className="dc-card absolute left-0 z-20 mt-2 max-w-[calc(100vw-1rem)] w-52 overflow-hidden">
         <div className="p-3 space-y-2">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Client status link</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Client status link</p>
           <p className="break-all rounded bg-[var(--panel-strong)] px-2 py-1.5 mono text-[0.75rem] text-[var(--ink-muted)]">
             /status/{jobNumber}
           </p>

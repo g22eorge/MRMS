@@ -17,7 +17,7 @@ export function GuideList({ guides, onDark = false, openFirst = false }: { guide
     <div className="space-y-8">
       {sections.map(({ section, list }) => (
         <section key={section} aria-labelledby={`help-${section.replace(/\s+/g, "-").toLowerCase()}`}>
-          <h2 id={`help-${section.replace(/\s+/g, "-").toLowerCase()}`} className={`mb-3 text-[0.75rem] font-semibold uppercase tracking-[0.08em] ${muted}`}>
+          <h2 id={`help-${section.replace(/\s+/g, "-").toLowerCase()}`} className={`mb-3 text-[0.75rem] font-semibold ${muted}`}>
             {section}
           </h2>
           <div className="space-y-2">

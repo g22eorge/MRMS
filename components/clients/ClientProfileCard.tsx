@@ -52,7 +52,7 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
       <div className="dc-card px-3 py-2.5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-[0.16em] text-[var(--ink-muted)]">Client Profile</p>
+            <p className="text-xs text-[var(--ink-muted)]">Client Profile</p>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">Contact details, address, and internal notes.</p>
           </div>
           {canEdit ? (
@@ -87,7 +87,7 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
     <form action={formAction} className="dc-card space-y-4 px-3 py-2.5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.16em] text-[var(--ink-muted)]">Edit Client Profile</p>
+          <p className="text-xs text-[var(--ink-muted)]">Edit Client Profile</p>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">Update contact details, address, and internal notes.</p>
         </div>
       </div>

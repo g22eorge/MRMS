@@ -820,7 +820,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const cellInput =
     "w-full min-w-0 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
-  const cardLabel = "text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70";
+  const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
   const barClass = "border-b border-[var(--line)] bg-[var(--panel-strong)]/40 p-3";
   const iconBtn =
     "flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]";
@@ -831,7 +831,6 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     <div className="space-y-4 pb-24 lg:pb-8">
       <RecordActionBar
         backHref="/pos"
-        eyebrow="Point of Sale · Sale"
         title={sale.saleNumber}
         status={{ label: sale.status, tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
         secondary={
@@ -1003,7 +1002,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         {isOpen ? (
           <details className="group border-t border-[var(--line)] bg-[var(--panel-strong)]/40">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 hover:bg-[var(--panel-strong)]/60 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              <span className="flex items-center gap-2 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
                 <span className="transition-transform group-open:rotate-90" aria-hidden="true">&rsaquo;</span> Adjust
               </span>
               <span className="text-[0.75rem] text-[var(--ink-muted)]">
@@ -1042,7 +1041,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-3 py-2.5"
             >
               <input type="hidden" name="saleId" value={sale.id} />
-              <span className="text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Discount</span>
+              <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Discount</span>
               <input
                 name="discountAmount"
                 inputMode="decimal"
@@ -1061,7 +1060,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             >
               <input type="hidden" name="saleId" value={sale.id} />
               <input type="hidden" name="next" value={sale.taxApplicable ? "false" : "true"} />
-              <span className="text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">VAT</span>
+              <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">VAT</span>
               <SubmitButton variant="secondary" size="sm" pendingLabel="Updating…">
                 {sale.taxApplicable ? "Turn VAT off" : "Turn VAT on"}
               </SubmitButton>
@@ -1134,7 +1133,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             {/* Issue credit note */}
             <form action={createCreditNoteAction} className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
               <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Issue Credit Note</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Issue Credit Note</p>
                 <input type="hidden" name="saleId" value={sale.id} />
                 <input name="reason" placeholder="Reason (optional)" className={`${fieldOnStrong} ml-auto max-w-xs`} />
                 <SubmitButton size="sm" pendingLabel="Creating…">Create</SubmitButton>
@@ -1163,7 +1162,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             {/* Refund */}
             <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
               <div className="border-b border-[var(--line)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
                   Refund <span className="normal-case tracking-normal opacity-70">(requires a credit note)</span>
                 </p>
               </div>
@@ -1202,7 +1201,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             {/* Credit notes */}
             <div className="overflow-hidden rounded-lg border border-[var(--line)]">
               <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Credit Notes</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Credit Notes</p>
               </div>
               <div className="space-y-2 bg-[var(--panel)] p-3">
                 {creditNotes.length === 0 ? (
@@ -1259,7 +1258,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             {/* Refunds */}
             <div className="overflow-hidden rounded-lg border border-[var(--line)]">
               <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Refunds</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refunds</p>
               </div>
               <DataTable
                 frameless

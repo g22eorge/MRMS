@@ -175,7 +175,7 @@ export default async function LeadDetailPage({
 
   const field =
     "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
-  const cardLabel = "text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70";
+  const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
   const errorBox = "mb-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-400";
 
   return (
@@ -183,7 +183,6 @@ export default async function LeadDetailPage({
     <div className="space-y-4 pb-24 lg:pb-8">
       <RecordActionBar
         backHref="/sales"
-        eyebrow="Sales · Lead"
         title={lead.fullName}
         status={{ label: LEAD_STATUS_LABELS[lead.status], tone: toneFor(LEAD_STATUS_TONES, lead.status) }}
         secondary={

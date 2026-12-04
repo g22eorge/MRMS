@@ -75,7 +75,6 @@ export default async function GoodsReceivedPage({
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
       header={{
-        title: "Goods Received",
         kpis: [
           { label: "Total GRNs", value: notesTotal, sub: "received notes" },
           { label: "This Month", value: receivedThisMonth, sub: "received", valueClass: "text-emerald-600" },

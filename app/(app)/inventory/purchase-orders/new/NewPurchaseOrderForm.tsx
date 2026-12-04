@@ -16,7 +16,7 @@ type Part = { id: string; name: string; sku: string; unitCost: number | null };
 type LineData = { description: string; qtyOrdered: number; unitCost: number; partId: string };
 
 const fieldClass = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
-const labelClass = "block text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]";
+const labelClass = "block text-[0.6875rem] font-semibold text-[var(--ink-muted)]";
 
 export function NewPurchaseOrderForm({
   suppliers,
@@ -269,7 +269,7 @@ export function NewPurchaseOrderForm({
                 Supplier: {selectedSupplier?.name ?? "Not selected"}
               </td>
               <td className="px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{totals.quantity}</td>
-              <td className="px-3 py-2 text-right text-[0.75rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Total</td>
+              <td className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total</td>
               <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{totals.subtotal.toLocaleString()}</td>
               <td />
             </tr>

@@ -55,12 +55,12 @@ function TodayStrip({
           row the fourth item wrapped alone onto its own line, which read as a
           mistake rather than a layout. A grid wraps two-and-two, which looks
           deliberate at any width. */}
-      <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
         Today <span className="ml-1.5 font-normal normal-case tracking-normal text-[var(--ink-muted)]/80">{day}</span>
       </p>
       <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
         <div className="min-w-0">
-          <Link href="/finance" className="text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Collected</Link>
+          <Link href="/finance" className="text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Collected</Link>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.collected, currency)}</p>
           <p className="text-[0.75rem] text-[var(--ink-muted)]">
             {today.collectedYesterday === 0 && today.collected === 0
@@ -70,7 +70,7 @@ function TodayStrip({
         </div>
 
         <div className="min-w-0">
-          <Link href="/finance/expenses" className="text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Spent</Link>
+          <Link href="/finance/expenses" className="text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Spent</Link>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.spent, currency)}</p>
           <p className="text-[0.75rem] text-[var(--ink-muted)]">
             {formatMoneyCompact(today.expensesPaid, currency)} expenses · {formatMoneyCompact(today.supplierPaid, currency)} suppliers
@@ -78,7 +78,7 @@ function TodayStrip({
         </div>
 
         <div className="min-w-0">
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Net</p>
+          <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Net</p>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.netCash, currency)}</p>
           <p className="text-[0.75rem] text-[var(--ink-muted)]">collected less spent</p>
         </div>
@@ -112,7 +112,7 @@ function RiskCard({ title, items, empty }: { title: string; items: Risk[]; empty
   return (
     <section className="dc-card px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">{title}</p>
+        <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{title}</p>
         {sorted.length ? (
           <span className="text-[0.6875rem] font-semibold tabular-nums text-[var(--ink-muted)]">{sorted.length}</span>
         ) : null}
@@ -124,7 +124,7 @@ function RiskCard({ title, items, empty }: { title: string; items: Risk[]; empty
             return (
               <li key={item.text} className="relative overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] py-2 pl-4 pr-3">
                 <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${s.stripe}`} />
-                <span className={`mb-0.5 flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] ${s.chip}`}>
+                <span className={`mb-0.5 flex items-center gap-1 text-[0.6875rem] font-semibold ${s.chip}`}>
                   <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
                   {s.label}
                 </span>
@@ -154,7 +154,7 @@ function RiskCard({ title, items, empty }: { title: string; items: Risk[]; empty
 function ActionCard({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
     <section className="dc-card px-3 py-2.5">
-      <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">{title}</p>
+      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{title}</p>
       {items.length ? (
         <ol className="mt-3 space-y-1.5">
           {items.map((item, i) => (
@@ -272,7 +272,7 @@ export default async function AiInsightsPage() {
 
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="dc-card px-3 py-2.5">
-          <Link href="/jobs" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Job Status Distribution<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
+          <Link href="/jobs" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Job Status Distribution<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
           {/* A distribution, drawn as one. As nine "status: count" rows you had
               to read every number and hold them in your head to see where work
               was piling up; the bar shows that shape before you read anything.
@@ -304,7 +304,7 @@ export default async function AiInsightsPage() {
         </div>
 
         <div className="dc-card px-3 py-2.5">
-          <Link href="/inventory" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Top Low-Stock Parts<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
+          <Link href="/inventory" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Top Low-Stock Parts<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
           {/* Not a distribution — a quantity against a threshold. "12/20" makes
               you do the arithmetic for every row; the bar shows how far below
               reorder level each part is, which is the actual question.

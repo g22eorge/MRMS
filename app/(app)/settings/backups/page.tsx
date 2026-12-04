@@ -124,7 +124,7 @@ export default async function BackupsPage({
       ) : null}
 
       <section className="dc-card px-4 py-3">
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">Taking a backup</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Taking a backup</p>
         <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
           The <code>backup</code> service takes one automatically every{" "}
           <code>BACKUP_INTERVAL</code> (daily by default) and prunes anything older than {BACKUP_KEEP_DAYS} days.
@@ -135,7 +135,7 @@ export default async function BackupsPage({
 
       <section className="dc-card overflow-hidden">
         <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">Snapshots</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Snapshots</p>
         </div>
         {entries.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-[var(--ink-muted)]">No backups yet</p>
@@ -171,7 +171,7 @@ export default async function BackupsPage({
       </section>
 
       <section className="dc-card px-4 py-3">
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">Restore</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Restore</p>
         <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
           Restores run from <code>scripts/restore-db.sh &lt;file&gt; --force</code> on the server. Restoring
           drops and recreates the live database, which cannot happen from a request the app itself is

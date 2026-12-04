@@ -14,7 +14,6 @@ import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
  */
 export function RecordActionBar({
   backHref,
-  eyebrow,
   title,
   status,
   primary,
@@ -22,7 +21,6 @@ export function RecordActionBar({
   overflow,
 }: {
   backHref: string;
-  eyebrow: string;
   title: string;
   status?: { label: string; tone: BadgeTone } | null;
   /** The one contextual primary action (e.g. Collect Payment). */
@@ -43,9 +41,6 @@ export function RecordActionBar({
       </Link>
 
       <div className="min-w-0">
-        <p className="text-[0.65625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-          {eyebrow}
-        </p>
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="min-w-0 text-[1rem] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate">{title}</h1>
           {status ? (

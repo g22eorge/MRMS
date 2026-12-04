@@ -42,13 +42,13 @@ export function PortalHeader({
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
       <div>
-        <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--accent)]">{orgName} · Client Portal</p>
+        <p className="text-[0.6875rem] font-bold text-[var(--accent)]">{orgName} · Client Portal</p>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
           <span className="font-semibold text-[var(--ink)]">{userName}</span> · {company} · {ROLE_LABEL[role] ?? role}
         </p>
         {accounts.length > 1 ? (
           <form action={switchPortalClientAction} className="mt-1.5 flex items-center gap-1.5">
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Acting for</span>
+            <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Acting for</span>
             <select
               name="clientId"
               defaultValue={activeClientId}

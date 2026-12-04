@@ -35,7 +35,7 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
 
   return (
     <form onSubmit={handleSubmit} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-4">
-      <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Supplier Details</p>
+      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Supplier Details</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field name="name" label="Supplier Name" defaultValue={supplier.name} required />
         <Field name="contactName" label="Contact Person" defaultValue={supplier.contactName ?? ""} />

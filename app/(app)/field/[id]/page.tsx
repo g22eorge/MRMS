@@ -100,7 +100,6 @@ export default async function FieldVisitDetailPage({
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
       <RecordActionBar
         backHref="/field"
-        eyebrow="Field · Visit"
         title={`${TYPE_LABELS[visit.type] ?? visit.type} Visit`}
         status={{ label: STATUS_LABELS[visit.status], tone: visit.status === "COMPLETED" ? "success" : visit.status === "CANCELLED" || visit.status === "FAILED" ? "danger" : visit.status === "EN_ROUTE" || visit.status === "ARRIVED" ? "warning" : "sky" }}
       />
@@ -109,7 +108,7 @@ export default async function FieldVisitDetailPage({
         <div className="space-y-4">
       {canAct && !["COMPLETED", "FAILED", "CANCELLED"].includes(visit.status) && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <p className="mb-4 text-xs font-bold uppercase tracking-wide text-[var(--ink-muted)]">Actions</p>
+          <p className="mb-4 text-xs font-bold text-[var(--ink-muted)]">Actions</p>
           <VisitActions
             visitId={visit.id}
             status={visit.status}
@@ -122,7 +121,7 @@ export default async function FieldVisitDetailPage({
 
       {visit.job && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[var(--ink-muted)]">Linked Job</p>
+          <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Linked Job</p>
           <dl className="divide-y divide-[var(--line)]">
             <DetailRow
               label="Job Number"
@@ -141,7 +140,7 @@ export default async function FieldVisitDetailPage({
       )}
 
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-        <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[var(--ink-muted)]">Visit Details</p>
+        <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Visit Details</p>
         <dl className="divide-y divide-[var(--line)]">
           <DetailRow label="Type" value={TYPE_LABELS[visit.type] ?? visit.type} />
           <DetailRow label="Assigned To" value={visit.assignedTo.name} />
@@ -157,7 +156,7 @@ export default async function FieldVisitDetailPage({
       </div>
 
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-        <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[var(--ink-muted)]">Location & Contact</p>
+        <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Location & Contact</p>
         <dl className="divide-y divide-[var(--line)]">
           <DetailRow label="Address" value={visit.address} />
           {(visit.gpsLat && visit.gpsLng) && (
@@ -182,7 +181,7 @@ export default async function FieldVisitDetailPage({
 
       {(visit.notes || visit.outcomeNotes || visit.signoffName) && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[var(--ink-muted)]">Notes & Sign-off</p>
+          <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Notes & Sign-off</p>
           <dl className="divide-y divide-[var(--line)]">
             {visit.notes && <DetailRow label="Notes" value={visit.notes} />}
             {visit.outcomeNotes && <DetailRow label="Outcome Notes" value={visit.outcomeNotes} />}

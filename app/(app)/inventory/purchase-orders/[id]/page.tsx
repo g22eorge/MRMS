@@ -115,7 +115,6 @@ export default async function PurchaseOrderDetailPage({
       ) : null}
       <RecordActionBar
         backHref="/inventory/purchase-orders"
-        eyebrow="Purchase Order"
         title={poNumber(po)}
         status={{ label: po.status, tone: toneFor(STATUS_TONES, po.status) }}
         secondary={
@@ -166,7 +165,7 @@ export default async function PurchaseOrderDetailPage({
           ["Value", formatMoney(totalOrdered, po.currency)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">{label}</p>
+            <p className="text-[0.625rem] font-semibold text-[var(--ink-muted)]">{label}</p>
             <p className="mt-1 truncate text-sm font-bold text-[var(--ink)]">{value}</p>
           </div>
         ))}
@@ -249,7 +248,7 @@ export default async function PurchaseOrderDetailPage({
           ]}
           tableFooter={
             <tr>
-              <td colSpan={6} className="px-3 py-2 text-right text-[0.75rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Total</td>
+              <td colSpan={6} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total</td>
               <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{formatMoney(totalOrdered, po.currency)}</td>
             </tr>
           }
@@ -278,7 +277,7 @@ export default async function PurchaseOrderDetailPage({
               <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">No stock location yet. Add one here.</p>
               <form action={createLocationForPoAction} className="mt-2 flex flex-wrap items-end gap-2">
                 <input name="name" required placeholder="Location name (e.g. Main Store)" className="min-w-[180px] flex-1 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]/10" />
-                <input name="code" placeholder="Code (optional)" className="w-32 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm uppercase outline-none focus:ring-2 focus:ring-[var(--accent)]/10" />
+                <input name="code" placeholder="Code (optional)" className="w-32 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]/10" />
                 <SubmitButton bare className="btn-premium rounded-md px-3 py-1.5 text-sm font-semibold">Create &amp; continue</SubmitButton>
               </form>
             </div>
@@ -287,16 +286,16 @@ export default async function PurchaseOrderDetailPage({
 
         <div className="space-y-3">
           <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-3 py-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Related</p>
+            <p className="border-b border-[var(--line)] px-3 py-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
             <div className="divide-y divide-[var(--line)]">
               <div className="px-3 py-2">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Supplier</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
                 <Link href={`/inventory/suppliers/${po.supplier.id}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                   {po.supplier.name}
                 </Link>
               </div>
               <div className="px-3 py-2">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Requests ({po.purchaseRequests.length})</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Requests ({po.purchaseRequests.length})</p>
                 {po.purchaseRequests.length === 0 ? (
                   <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Raised directly — no request.</p>
                 ) : (
@@ -308,7 +307,7 @@ export default async function PurchaseOrderDetailPage({
                 )}
               </div>
               <div className="px-3 py-2">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Bills ({po.supplierBills.length})</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Bills ({po.supplierBills.length})</p>
                 {po.supplierBills.length === 0 ? (
                   <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Not billed yet.</p>
                 ) : (
@@ -324,7 +323,7 @@ export default async function PurchaseOrderDetailPage({
           </div>
           {po.notes ? (
             <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Notes</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Notes</p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--ink)]">{po.notes}</p>
             </div>
           ) : null}

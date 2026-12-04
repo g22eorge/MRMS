@@ -49,7 +49,7 @@ export function PlanBanner({ plan, limits, usage }: Props) {
     <section className="dc-card p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Plan</p>
+          <p className="text-xs font-semibold text-[var(--ink-muted)]">Plan</p>
           <p className="mt-0.5 font-semibold text-[var(--ink)]">{PLAN_LABELS[plan]}</p>
         </div>
         {upgradeTo && (

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Modal, ModalHeader } from "@/components/ui/Modal";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { submitAfterConfirm, useConfirm } from "@/components/shared/useConfirm";
 type AdjustType = "IN" | "OUT" | "ADJUST";
 
 type Props = {
@@ -29,6 +30,7 @@ const inputCls =
 export function StockAdjustModal({ partId, currentQty, action }: Props) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<AdjustType>("IN");
+  const [ask, confirmDialog] = useConfirm();
 
   const isCorrect = type === "ADJUST";
   const reasonLabel = type === "OUT" ? "Reason" : isCorrect ? "Reason (recommended)" : "Reference / note";
@@ -101,11 +103,8 @@ export function StockAdjustModal({ partId, currentQty, action }: Props) {
             </label>
 
             <div className="flex gap-2 pt-1">
-              <SubmitButton bare onClick={(e) => {
- if (type === "OUT" && !window.confirm("Write off this stock? It removes units from on-hand and can't be undone.")) {
- e.preventDefault();
- }
- }}
+              <SubmitButton bare
+ onClick={submitAfterConfirm(ask, { title: "Write off this stock?", description: "The units come off the shelf count. This cannot be undone.", confirmLabel: "Write off", variant: "danger" }, () => type === "OUT")}
  className="btn-premium flex-1 rounded-lg px-4 py-2 text-sm font-semibold">
                 {type === "IN" ? "Receive stock" : type === "OUT" ? "Issue stock" : "Correct count"}
               </SubmitButton>
@@ -120,6 +119,7 @@ export function StockAdjustModal({ partId, currentQty, action }: Props) {
           </form>
         </div>
       </Modal>
+      {confirmDialog}
     </>
   );
 }

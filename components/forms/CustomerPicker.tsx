@@ -50,7 +50,7 @@ export function CustomerPicker({
   return (
     <section className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Customer</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Customer</p>
         {(selectedClient || mode === "new") ? (
           <button
             type="button"

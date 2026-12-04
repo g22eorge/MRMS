@@ -202,7 +202,6 @@ export default async function FieldPage({
     <ListPageLayout
       topBar={<ServiceHubNav />}
       header={{
-        title: "Field Visits",
         description: isManager ? "All scheduled field visits" : "Your assigned field visits",
         kpis: [
           { label: "Today's Visits", value: kpiToday, sub: "scheduled today" },
@@ -232,7 +231,7 @@ export default async function FieldPage({
 
           {/* Visit type breakdown */}
           <div className="dc-card px-3 py-2.5">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Visit Types — This Month</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Visit Types — This Month</p>
             {typeBreakdown.length === 0 ? (
               <p className="mt-3 text-sm text-[var(--ink-muted)]">No visits this month.</p>
             ) : (
@@ -258,7 +257,7 @@ export default async function FieldPage({
           {/* Staff breakdown */}
           <div className="lg:col-span-2 dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/50 px-4 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Staff Performance — This Month</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Staff Performance — This Month</p>
             </div>
             <DataTable
               frameless

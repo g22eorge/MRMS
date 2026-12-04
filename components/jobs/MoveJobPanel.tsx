@@ -65,7 +65,7 @@ export function MoveJobPanel({
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Move job to another account" panelClassName="p-5">
-        <p className="text-[0.8125rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Move job to another account</p>
+        <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">Move job to another account</p>
         <p className="mb-3 mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
           Currently on <span className="font-semibold text-[var(--ink)]">{currentClientName}</span>. The job&rsquo;s quotations, invoice and receipts move with it.
         </p>

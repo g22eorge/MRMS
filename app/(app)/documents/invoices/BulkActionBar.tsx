@@ -4,10 +4,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useBulkSelection } from "./BulkSelectionProvider";
+import { useConfirm } from "@/components/shared/useConfirm";
 
 export function BulkActionBar() {
   const { selected, toggleAllOnPage, allSelectedOnPage, pageIds } = useBulkSelection();
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
   const count = selected.size;
 
   if (count === 0) return null;
@@ -58,17 +60,17 @@ export function BulkActionBar() {
   }
 
   const handleBulkEmail = async () => {
-    if (!confirm(`Send email for ${count} invoice(s)?`)) return;
+    if (!(await ask({ title: `Email ${count} ${count === 1 ? "invoice" : "invoices"}?`, description: "Each client gets their own email.", confirmLabel: "Send email" }))) return;
     await run("/api/invoices/bulk-email", "emailed");
   };
 
   const handleBulkWhatsApp = async () => {
-    if (!confirm(`Send WhatsApp for ${count} invoice(s)?`)) return;
+    if (!(await ask({ title: `Send ${count} ${count === 1 ? "invoice" : "invoices"} by WhatsApp?`, description: "Each client gets their own message.", confirmLabel: "Send" }))) return;
     await run("/api/invoices/bulk-whatsapp", "sent");
   };
 
   const handleBulkVoid = async () => {
-    if (!confirm(`Void ${count} invoice(s)? This cannot be undone.`)) return;
+    if (!(await ask({ title: `Void ${count} ${count === 1 ? "invoice" : "invoices"}?`, description: "This cannot be undone.", confirmLabel: "Void", variant: "danger" }))) return;
     await run("/api/invoices/bulk-void", "voided", { reason: "Bulk void from list" });
   };
 
@@ -106,6 +108,7 @@ export function BulkActionBar() {
           WhatsApp
         </button>
       </div>
+      {confirmDialog}
     </div>
   );
 }

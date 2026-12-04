@@ -58,7 +58,7 @@ export function CreateTaxRateDialog({ action }: Props) {
           <div className="grid grid-cols-2 gap-2">
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Code <span className="text-red-500">*</span>
-              <input name="code" required placeholder="VAT" className={`mt-1 ${field} uppercase`} />
+              <input name="code" required placeholder="VAT" className={`mt-1 ${field}`} />
             </label>
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Rate % <span className="text-red-500">*</span>

@@ -61,7 +61,10 @@ export function formatEATDate(value: Date | string) {
 export function formatEATDateTime(value: Date | string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString(EAT_LOCALE, { timeZone: EAT_TIMEZONE });
+  // To the minute: nobody reads the seconds on "Last seen" or "Created".
+  return date.toLocaleString(EAT_LOCALE, {
+    timeZone: EAT_TIMEZONE, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).replace(" at ", ", ");
 }
 
 /** Short document date: "12 Jan 25" — used in PDF headers. */

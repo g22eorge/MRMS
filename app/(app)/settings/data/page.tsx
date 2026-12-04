@@ -23,7 +23,6 @@ export default async function SettingsDataPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-bold text-[var(--ink)]">Your data</h1>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">Bring it in, take it out.</p>
       </div>
 

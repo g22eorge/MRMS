@@ -267,7 +267,7 @@ export function NewSupplierBillForm({
               {/* A list, not free text. This accepted anything typed into it,
                   so a bill could be stored against a currency that does not
                   exist and every conversion against it would score zero. */}
-              <select name="currency" value={billCurrency} onChange={(e) => setBillCurrency(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] uppercase text-[var(--ink)]">
+              <select name="currency" value={billCurrency} onChange={(e) => setBillCurrency(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
                 {SUPPORTED_CURRENCIES.map((c) => (
                   <option key={c} value={c}>{c}{c === baseCurrency ? " · your books" : ""}</option>
                 ))}

@@ -207,7 +207,7 @@ export default async function StockTransfersPage({
 
           {locations.length < 2 ? (
             <div className="dc-card px-3 py-2.5">
-              <p className="mb-1 text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Add a location</p>
+              <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Add a location</p>
               <p className="mb-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
                 A transfer moves stock between two locations, so you need at least two.
                 You have {locations.length === 0 ? "none" : "one"} — add {locations.length === 0 ? "a couple" : "one more"} to start transferring.
@@ -219,7 +219,7 @@ export default async function StockTransfersPage({
             </div>
           ) : (
           <div className="dc-card px-3 py-2.5">
-            <p className="mb-2.5 text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Request Transfer</p>
+            <p className="mb-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Request Transfer</p>
             <form action={createStockTransferAction} className="grid gap-2 lg:grid-cols-[1fr_1fr_1.4fr_0.55fr_1fr_auto]">
               <select name="fromLocationId" required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
                 <option value="">From location</option>

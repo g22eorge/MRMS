@@ -7,17 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
+import { plainCode, plainDetails } from "@/lib/ui/plain-words";
 
 export const dynamic = "force-dynamic";
-
-function compactJson(value: string | null) {
-  if (!value) return "-";
-  try {
-    return JSON.stringify(JSON.parse(value), null, 0).slice(0, 180);
-  } catch {
-    return value.slice(0, 180);
-  }
-}
 
 export default async function SettingsAuditPage({
   searchParams,
@@ -119,7 +111,7 @@ export default async function SettingsAuditPage({
             className: "align-top",
             cell: (event) => (
               <>
-                <p className="mono font-semibold text-[var(--ink)]">{event.action}</p>
+                <p className="font-semibold text-[var(--ink)]">{plainCode(event.action)}</p>
                 <p className="mt-1 max-w-[240px] text-[0.75rem] text-[var(--ink-muted)]">{event.summary ?? "-"}</p>
               </>
             ),
@@ -143,16 +135,16 @@ export default async function SettingsAuditPage({
             className: "align-top",
             cell: (event) => (
               <>
-                <p className="font-semibold text-[var(--ink)]">{event.entityType}</p>
-                <p className="mono text-[var(--ink-muted)]">{event.entityId}</p>
+                {/* The record id is kept for tracing, on hover, not in the row. */}
+                <p className="font-semibold text-[var(--ink)]" title={event.entityId ?? undefined}>{plainCode(event.entityType)}</p>
               </>
             ),
           },
           {
             key: "after",
             header: "After",
-            className: "max-w-[260px] align-top mono text-[0.75rem] text-[var(--ink-muted)]",
-            cell: (event) => compactJson(event.afterJson),
+            className: "max-w-[260px] align-top text-[0.75rem] text-[var(--ink-muted)]",
+            cell: (event) => plainDetails(event.afterJson),
           },
         ]}
         renderMobileCard={(event) => {
@@ -160,12 +152,12 @@ export default async function SettingsAuditPage({
           return (
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-3">
-                <p className="mono truncate font-semibold text-[var(--ink)]">{event.action}</p>
+                <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{plainCode(event.action)}</p>
                 <span className="shrink-0 whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{fmt(event.createdAt)}</span>
               </div>
               {event.summary && <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{event.summary}</p>}
-              <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{actor ? actor.name : event.actorUserId ?? "-"} · {event.entityType}</p>
-              <p className="mono mt-1 truncate text-[0.75rem] text-[var(--ink-muted)]">{compactJson(event.afterJson)}</p>
+              <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{actor ? actor.name : event.actorUserId ?? "-"} · {plainCode(event.entityType)}</p>
+              <p className="mt-1 line-clamp-2 text-[0.75rem] text-[var(--ink-muted)]">{plainDetails(event.afterJson)}</p>
             </div>
           );
         }}

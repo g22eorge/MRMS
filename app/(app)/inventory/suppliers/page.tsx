@@ -70,7 +70,6 @@ export default async function SuppliersPage({
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
       header={{
-        title: "Suppliers",
         description: `${suppliersTotal} registered`,
         actions: (
           <>
@@ -129,7 +128,7 @@ export default async function SuppliersPage({
           ) : null}
         </form>
         <div className="dc-card px-3 py-2.5">
-          <p className="mb-2.5 text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Add Supplier</p>
+          <p className="mb-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Add Supplier</p>
           <form
             action={async (formData: FormData) => {
               "use server";

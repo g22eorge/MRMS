@@ -91,7 +91,6 @@ export default async function StockCountsPage({
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
       header={{
-        title: "Stock Counts",
         description: `${countsTotal} counts`,
         actions: (
           <Link href="/inventory/stock-counts/new" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">New Count</Link>

@@ -27,7 +27,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-2 border-t border-[var(--line)] pt-3">
-      <p className="text-[0.625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]/60">{label}</p>
+      <p className="text-[0.625rem] font-bold text-[var(--ink-muted)]/60">{label}</p>
       {children}
     </div>
   );
@@ -138,7 +138,6 @@ export default async function PartDetailPage({
       {/* ── Header ── */}
       <RecordActionBar
         backHref="/inventory"
-        eyebrow="Inventory"
         title={part.name}
         status={
           !part.isActive ? { label: "Inactive", tone: "neutral" }
@@ -192,7 +191,7 @@ export default async function PartDetailPage({
           {/* Movement log */}
           <div className="dc-card overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Movement Log</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Movement Log</p>
               <p className="text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">{transactions.length} entries</p>
             </div>
             <DataTable
@@ -222,7 +221,7 @@ export default async function PartDetailPage({
                   cell: (txn) => (
                     <StatusBadge
                       tone={txn.type === "IN" ? "success" : txn.type === "OUT" ? "danger" : "warning"}
-                      className="uppercase tracking-wide"
+                      className="tracking-wide"
                     >
                       {txn.type === "IN" ? "Inbound" : txn.type === "OUT" ? "Write-off" : "Correction"}
                     </StatusBadge>
@@ -281,7 +280,7 @@ export default async function PartDetailPage({
         <div className="space-y-4">
           <div className="dc-card overflow-hidden">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Item Details</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Item Details</p>
               <span className="mono text-[0.6875rem] text-[var(--ink-muted)]">{part.sku}</span>
             </div>
 
@@ -359,7 +358,7 @@ export default async function PartDetailPage({
           {part.reservations.length > 0 && (
             <div className="dc-card overflow-hidden">
               <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-2.5">
-                <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Reserved For Jobs</p>
+                <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Reserved For Jobs</p>
                 <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[0.6875rem] font-bold text-amber-700">
                   {part.reservations.length}
                 </span>

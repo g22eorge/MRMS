@@ -18,6 +18,8 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { recordAudit } from "@/lib/audit/record";
+import { formatEATDateTime } from "@/lib/date-eat";
+import { plainCode } from "@/lib/ui/plain-words";
 async function createArticleAction(formData: FormData) {
   "use server";
   const { user, orgId, org } = await requireOrgSession();
@@ -184,10 +186,10 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             {feedback.length === 0 ? <p className="text-sm text-[var(--ink-muted)]">No AI feedback yet.</p> : null}
             {feedback.map((item) => (
               <article key={item.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-                <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-                  <span>{item.feature}</span>
-                  <span className={item.rating === "HELPFUL" ? "text-emerald-600" : "text-amber-600"}>{item.rating.replace("_", " ")}</span>
-                  <span>{item.createdAt.toLocaleString()}</span>
+                <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
+                  <span>{plainCode(item.feature)}</span>
+                  <span className={item.rating === "HELPFUL" ? "text-emerald-600" : "text-amber-600"}>{plainCode(item.rating)}</span>
+                  <span>{formatEATDateTime(item.createdAt)}</span>
                 </div>
                 <p className="mt-2 text-xs font-semibold text-[var(--ink)]">Q: {item.question}</p>
                 <p className="mt-1 line-clamp-3 text-xs text-[var(--ink-muted)]">A: {item.answer}</p>
@@ -205,7 +207,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-[var(--ink)]">{article.title}</p>
-                  <p className="mt-1 text-[0.8125rem] uppercase tracking-[0.12em] text-[var(--ink-muted)]">{article.module} · {article.orgId ? "Workspace" : "Global"}</p>
+                  <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{plainCode(article.module)}, {article.orgId ? "your workspace" : "all workspaces"}</p>
                 </div>
                 <form action={toggleArticleAction}>
                   <input type="hidden" name="id" value={article.id} />

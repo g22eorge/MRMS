@@ -130,7 +130,7 @@ export async function MobileActivityFeed({ orgId, limit = 20 }: Props) {
 
   return (
     <section className="lg:hidden">
-      <p className="mb-2 px-1 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+      <p className="mb-2 px-1 text-[0.75rem] font-bold text-[var(--ink-muted)]">
         Recent Activity
       </p>
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
@@ -138,7 +138,7 @@ export async function MobileActivityFeed({ orgId, limit = 20 }: Props) {
           <div key={group.label}>
             {/* Section label */}
             <div className={`px-4 py-2 ${gi > 0 ? "border-t border-[var(--line)]" : ""}`}>
-              <p className="text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[var(--ink-muted)]/60">
+              <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]/60">
                 {group.label}
               </p>
             </div>

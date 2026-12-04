@@ -238,7 +238,7 @@ export function DocumentSourcePicker({
               ) : (
                 filtered.map((g) => (
                   <div key={g.label}>
-                    <p className="sticky top-0 bg-[var(--panel-strong)] px-3 py-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                    <p className="sticky top-0 bg-[var(--panel-strong)] px-3 py-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">
                       {g.label}
                     </p>
                     {g.options.map((o) => {

@@ -268,7 +268,7 @@ export default async function FinancePage({
       {/* ── Needs action ── */}
       {attentionItems.length > 0 ? (
         <section aria-label="Needs action" className="dc-card overflow-hidden">
-          <p className="px-4 pt-2.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+          <p className="px-4 pt-2.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
             Needs action
           </p>
           <div className="mt-1 divide-y divide-[var(--line)]">
@@ -292,7 +292,7 @@ export default async function FinancePage({
       {revTotal > 0 && channels.length > 0 ? (
         <div className="dc-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Collection mix</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Collection mix</p>
             <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatMoney(revTotal, currency)} collected</p>
           </div>
           {/* Bar on its own line on a phone: sharing a row with the legend
@@ -319,7 +319,7 @@ export default async function FinancePage({
       {(cashFlowTotalIn > 0 || cashFlowTotalOut > 0) ? (
         <div className="dc-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">
               Cash flow · {rangeKey === "6m" ? "6 months" : rangeKey === "1y" ? "12 months" : "3 years"}
             </p>
             <div className="flex items-center gap-2">

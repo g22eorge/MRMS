@@ -8,7 +8,7 @@ import { buttonClasses } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 const input =
   "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none transition placeholder:text-[var(--ink-muted)]/50 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
-const label = "mb-1 block text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]";
+const label = "mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 
 /** A styled on/off toggle that also submits its state via a hidden input. */
 function Toggle({ name, defaultOn, children }: { name: string; defaultOn: boolean; children: React.ReactNode }) {

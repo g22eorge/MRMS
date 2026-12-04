@@ -165,7 +165,7 @@ export default async function TrialBalancePage({
           <div className="dc-card overflow-x-auto">
             <table className="w-full text-sm sm:min-w-[520px]">
               <thead>
-                <tr className="border-b border-[var(--line)] text-[0.75rem] uppercase tracking-wide text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--line)] text-[0.75rem] text-[var(--ink-muted)]">
                   <th className="px-2.5 sm:px-4 py-2.5 text-left font-bold">Account</th>
                   <th className="hidden px-4 py-2.5 text-left font-bold sm:table-cell">Type</th>
                   <th className="px-2.5 sm:px-4 py-2.5 text-right font-bold">Debit</th>

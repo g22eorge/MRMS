@@ -518,7 +518,7 @@ export default async function RefundsPage({
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">Issue New Refund</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Issue New Refund</p>
             </div>
             <DisclosureButton
               label="Cancel"
@@ -528,7 +528,7 @@ export default async function RefundsPage({
           {hasRefundSources ? (
           <form action={createRefundAction} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1 sm:col-span-2">
-              <label className="text-[0.8125rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Refund Source
               </label>
               <DocumentSourcePicker
@@ -540,7 +540,7 @@ export default async function RefundsPage({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Amount ({currency})
               </label>
               <input
@@ -554,7 +554,7 @@ export default async function RefundsPage({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Method
               </label>
               <select
@@ -575,7 +575,7 @@ export default async function RefundsPage({
                 is chosen in the browser after this markup is built; the action
                 ignores it when the document is already in {currency}. */}
             <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Exchange rate to {currency}
               </label>
               <input
@@ -588,7 +588,7 @@ export default async function RefundsPage({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Reference
               </label>
               <input
@@ -598,7 +598,7 @@ export default async function RefundsPage({
               />
             </div>
             <div className="space-y-1 sm:col-span-2 lg:col-span-3">
-              <label className="text-[0.8125rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Note
               </label>
               <input

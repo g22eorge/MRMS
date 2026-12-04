@@ -58,7 +58,7 @@ function Chevron() {
 const CARD = "mx-2 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]";
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <p className="px-4 pb-1.5 pt-5 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]/70">{children}</p>;
+  return <p className="px-4 pb-1.5 pt-5 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">{children}</p>;
 }
 
 /** Plain row: label, optional hint on the right. */
@@ -218,7 +218,7 @@ export function MoreMenu({
             <div className="border-t border-[var(--line)]">
               {sections.map(([section, list]) => (
                 <div key={section}>
-                  <p className="bg-[var(--panel-strong)]/50 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">{section}</p>
+                  <p className="bg-[var(--panel-strong)]/50 px-4 py-1.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{section}</p>
                   <div className="divide-y divide-[var(--line)]/50">
                     {list.map((i) => <Row key={i.href} item={i} />)}
                   </div>

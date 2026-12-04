@@ -17,6 +17,7 @@ import { JobInvoiceResolutionFailed, listJobsAwaitingInvoice, resolveJobAwaiting
 import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { flash, flashError } from "@/lib/flash";
+import { formatEATDateTime } from "@/lib/date-eat";
 export default async function DataHealPage({
   searchParams,
 }: {
@@ -121,7 +122,7 @@ export default async function DataHealPage({
               {unresolved} unresolved
             </span>
             <span className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-              Last: {lastHealedAt ? new Date(lastHealedAt.createdAt).toLocaleString() : "Never"}
+              Last: {lastHealedAt ? formatEATDateTime(lastHealedAt.createdAt) : "Never"}
             </span>
           </div>
         </div>
@@ -205,7 +206,7 @@ export default async function DataHealPage({
         </div>
         {(preview.resyncedInvoiceNumbers ?? []).length > 0 ? (
           <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-emerald-600">
+            <p className="text-[0.75rem] font-bold text-emerald-600">
               Paid-in-full invoices stranded as collectable ({preview.resyncedInvoiceNumbers.length})
             </p>
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
@@ -216,7 +217,7 @@ export default async function DataHealPage({
         ) : null}
         {(preview.noChargeJobsInvoiced ?? []).length > 0 ? (
           <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-emerald-600">
+            <p className="text-[0.75rem] font-bold text-emerald-600">
               No-charge jobs without an invoice ({preview.noChargeJobsInvoiced.length})
             </p>
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">{preview.noChargeJobsInvoiced.join(", ")}</p>
@@ -225,7 +226,7 @@ export default async function DataHealPage({
         ) : null}
         {(preview.paidJobsRecorded ?? []).length > 0 ? (
           <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-emerald-600">
+            <p className="text-[0.75rem] font-bold text-emerald-600">
               Jobs marked paid by hand, with no invoice ({preview.paidJobsRecorded.length})
             </p>
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">{preview.paidJobsRecorded.join(", ")}</p>

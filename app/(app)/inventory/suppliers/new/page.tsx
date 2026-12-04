@@ -25,7 +25,7 @@ export default function NewSupplierPage() {
       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Inventory · Supplier</p>
+            <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Inventory · Supplier</p>
             <h1 className="text-base font-bold text-[var(--ink)]">New supplier</h1>
           </div>
           <div className="flex items-center gap-2">

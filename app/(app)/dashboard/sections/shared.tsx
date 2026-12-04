@@ -37,11 +37,11 @@ export function CardHead({ title, note }: HeadProps) {
   );
 }
 
-/** Section eyebrow — small uppercase label above a group of cards. */
+/** Section eyebrow — small label above a group of cards. */
 export function SectionHead({ title, note }: HeadProps) {
   return (
     <div className="mb-2.5 flex items-baseline gap-2 px-1">
-      <h3 className="text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-[var(--dc-ink-3)]">{title}</h3>
+      <h3 className="text-[0.6875rem] font-bold text-[var(--dc-ink-3)]">{title}</h3>
       {note}
     </div>
   );
@@ -79,7 +79,7 @@ export function RepairStatusReference({
   return (
     <section className="panel-shadow overflow-hidden rounded-xl border border-[var(--line)] bg-[linear-gradient(135deg,rgba(201, 162, 39,0.06),rgba(201, 162, 39,0.02))]">
       <div className="border-b border-[var(--line)] px-4 py-3">
-        <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Repair Status Guide</p>
+        <p className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Repair Status Guide</p>
         <p className="mt-1 text-sm font-semibold text-[var(--ink)]">{title}</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">{guidance}</p>
       </div>
@@ -269,7 +269,7 @@ export function RevenueMarginTrendSection({
                 href={href}
                 className="w-[92px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-2 text-center transition hover:border-[var(--accent)]/40 hover:bg-[var(--accent)]/5"
               >
-                <p className="text-[0.8125rem] uppercase tracking-[0.1em] text-[var(--ink-muted)]">{m.key.slice(5)}</p>
+                <p className="text-[0.8125rem] text-[var(--ink-muted)]">{m.key.slice(5)}</p>
                 <p className="mt-0.5 text-xs font-semibold text-[var(--accent)]">{formatMoneyCompact(m.revenue, currency)}</p>
                 <p className={`text-[0.75rem] ${m.margin >= 0 ? "text-emerald-600" : "text-[var(--ink)]"}`}>{formatMoneyCompact(m.margin, currency)}</p>
               </Link>

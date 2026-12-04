@@ -197,7 +197,7 @@ export default async function SupplierBillsPage({
                     <span className="tabular-nums">{t.count}</span>
                   </Link>
                 ))}
-                <p className="mt-1 border-t border-[var(--line)] px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Sort</p>
+                <p className="mt-1 border-t border-[var(--line)] px-3 pb-1 pt-2 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Sort</p>
                 {([{ key: "newest", label: "Newest first" }, { key: "due", label: "Due first" }] as const).map((o) => (
                   <Link key={o.key} href={filterHref({ sort: o.key })} className={`flex items-center rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${sort === o.key ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
                     {o.label}

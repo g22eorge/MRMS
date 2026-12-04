@@ -177,10 +177,10 @@ export default async function StockLocationsPage({
           </form>
 
           <div className="dc-card px-3 py-2.5">
-            <p className="mb-2.5 text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Add Location</p>
+            <p className="mb-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Add Location</p>
             <form action={createStockLocationAction} className="grid gap-2 md:grid-cols-[1.4fr_0.7fr_1fr_auto]">
               <input name="name" placeholder="Location name *" required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-              <input name="code" placeholder="Code" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] uppercase outline-none focus:border-[var(--accent)]/60" />
+              <input name="code" placeholder="Code" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
               <select name="branchId" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
                 <option value="">No branch</option>
                 {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
@@ -277,7 +277,7 @@ export default async function StockLocationsPage({
               <input name="name" defaultValue={editLocation.name} required className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />
             </label>
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Code
-              <input name="code" defaultValue={editLocation.code ?? ""} placeholder="Optional" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm uppercase outline-none focus:border-[var(--accent)]/50" />
+              <input name="code" defaultValue={editLocation.code ?? ""} placeholder="Optional" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />
             </label>
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Branch
               <select name="branchId" defaultValue={editLocation.branchId ?? ""} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50">

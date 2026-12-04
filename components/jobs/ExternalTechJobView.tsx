@@ -72,7 +72,7 @@ export function ExternalTechJobView({
     <div className="min-w-0 space-y-4">
       <div className="dc-card overflow-hidden p-4">
         <div className="mb-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3 py-2">
-          <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">External Work Brief</p>
+          <p className="text-[0.8125rem] font-semibold text-[var(--accent)]">External Work Brief</p>
           <p className="mt-1 text-sm text-[var(--ink)]">Diagnosis, parts and ETA only. The client&apos;s identity is hidden.</p>
         </div>
         <h2 className="text-lg font-semibold">{job.jobNumber}</h2>

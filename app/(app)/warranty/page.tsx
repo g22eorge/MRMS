@@ -141,7 +141,7 @@ export default async function WarrantyClaimsPage({
     <ListPageLayout>
       <section aria-label="Cost of honouring claims" className="dc-card p-3.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+          <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
             Cost of honouring claims
           </p>
           <div className="flex flex-wrap gap-1">
@@ -169,19 +169,19 @@ export default async function WarrantyClaimsPage({
           <>
             <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Total cost</dt>
+                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Total cost</dt>
                 <dd className="mt-0.5 truncate text-sm font-bold tabular-nums text-[var(--ink)]">{formatMoney(cost.totalCost)}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Parts</dt>
+                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Parts</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.partsCost)}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Labour</dt>
+                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Labour</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.payoutCost + cost.externalCost)}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Per claim</dt>
+                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Per claim</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.averagePerClaim)}</dd>
               </div>
             </dl>

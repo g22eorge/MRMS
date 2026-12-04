@@ -15,7 +15,7 @@ export function ClientWhatsAppSwitch({ enabled }: { enabled: boolean }) {
   return (
     <form action={action} className="dc-card space-y-3 p-5">
       <div>
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Client updates</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Client updates</p>
         <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
           For everyone in your business. Staff notification settings do not change what clients receive.
         </p>

@@ -151,7 +151,7 @@ export default async function ServiceHubPage() {
       <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
         <div className="dc-card overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Today&apos;s Field Visits</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Today&apos;s Field Visits</p>
             <Link href="/field" className="text-xs font-semibold text-[var(--accent)] hover:underline">All visits</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">
@@ -180,7 +180,7 @@ export default async function ServiceHubPage() {
 
         <div className="dc-card overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Open Complaints</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Open Complaints</p>
             <Link href="/complaints" className="text-xs font-semibold text-[var(--accent)] hover:underline">All complaints</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">

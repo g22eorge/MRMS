@@ -21,7 +21,7 @@ export function BranchList({ branches }: { branches: Branch[] }) {
     <div className="space-y-4">
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--line)]">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             Locations ({branches.length})
           </p>
           <button

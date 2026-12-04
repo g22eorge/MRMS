@@ -83,7 +83,7 @@ export default async function ScheduleVisitPage({
     <div className="mx-auto max-w-2xl space-y-4 p-6">
       <div className="dc-card overflow-hidden">
         <div className="px-4 py-3">
-          <p className="text-[0.75rem] uppercase tracking-[0.16em] text-[var(--ink-muted)]">Field</p>
+          <p className="text-[0.75rem] text-[var(--ink-muted)]">Field</p>
           <p className="text-[0.8125rem] font-bold text-[var(--ink)]">{heading}{linkedJob ? ` · ${linkedJob.jobNumber}` : ""}</p>
         </div>
       </div>

@@ -98,7 +98,7 @@ export default async function VatReportPage({
         <div className={`rounded-xl border px-5 py-4 ${netVatPayable >= 0 ? "border-amber-500/30 bg-amber-500/8" : "border-emerald-500/30 bg-emerald-500/8"}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
                 Net VAT {netVatPayable >= 0 ? "Payable" : "Reclaimable"} — {periodLabel}
               </p>
               <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${netVatPayable >= 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
@@ -110,11 +110,11 @@ export default async function VatReportPage({
             </div>
             <div className="flex flex-wrap gap-4">
               <div>
-                <p className="text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">Net Revenue (ex-VAT)</p>
+                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Net Revenue (ex-VAT)</p>
                 <p className="text-[1.0625rem] font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoneyCompact(netRevenue, currency)}</p>
               </div>
               <div>
-                <p className="text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">Gross Revenue</p>
+                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Gross Revenue</p>
                 <p className="text-[1.0625rem] font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(grossRevenue, currency)}</p>
               </div>
             </div>
@@ -175,7 +175,7 @@ export default async function VatReportPage({
           {/* ── OUTPUT VAT BY CHANNEL ──────────────────────────────────────── */}
           <section className="dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] px-4 py-2.5">
-              <p className="text-[0.6875rem] font-bold uppercase tracking-[0.18em] text-[var(--ink-muted)]/70">Output VAT — Sales Collected in {periodLabel}</p>
+              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Output VAT — Sales Collected in {periodLabel}</p>
             </div>
             <DataTable
               frameless
@@ -217,7 +217,7 @@ export default async function VatReportPage({
           {/* ── INPUT VAT / NET POSITION ───────────────────────────────────── */}
           <section className="dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] px-4 py-2.5">
-              <p className="text-[0.6875rem] font-bold uppercase tracking-[0.18em] text-[var(--ink-muted)]/70">Input VAT — Purchases (bills issued in {periodLabel})</p>
+              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Input VAT — Purchases (bills issued in {periodLabel})</p>
             </div>
             <dl className="divide-y divide-[var(--line)]">
               {[

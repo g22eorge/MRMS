@@ -86,7 +86,7 @@ function ScoreTile({
       className={`relative flex flex-col gap-1 px-4 py-3 ${href ? "group transition-colors hover:bg-[var(--panel-strong)]" : ""}`}
     >
       {marked ? <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] ${SEVERITY[tone].stripe}`} /> : null}
-      <p className="flex items-center gap-1 text-[0.6875rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+      <p className="flex items-center gap-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">
         {title}
         {href ? <span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">&rarr;</span> : null}
       </p>
@@ -644,7 +644,7 @@ export default async function ReportsPage({
 
   const ExportGrid = ({ items }: { items: { title: string; caption: string; href: string }[] }) => (
     <section className="dc-card px-3 py-2.5">
-      <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Downloads</p>
+      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Downloads</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((item) => (
           <a key={item.href} href={item.href}
@@ -667,7 +667,7 @@ export default async function ReportsPage({
           reports" link back to this same page. */}
       <div className="space-y-4 lg:hidden">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
             {period === "year" ? `${selectedYear}` : "This period"}
           </p>
           <MonthSelectForm
@@ -789,7 +789,7 @@ export default async function ReportsPage({
       <div className="hidden lg:block">
       <section className="dc-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
             Executive Overview &middot; {periodLabel}
           </p>
           {teamTargetPct !== null && (
@@ -882,7 +882,7 @@ export default async function ReportsPage({
           <section className="dc-card overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
               <div>
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">P&amp;L Summary</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">P&amp;L Summary</p>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Cash-basis profit &amp; loss — period vs year-to-date</p>
               </div>
               <Link href="/finance/reports/pl" className="text-xs font-semibold text-[var(--accent)] hover:underline">Full P&amp;L →</Link>
@@ -1021,12 +1021,12 @@ export default async function ReportsPage({
           {/* Business KPI strip */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Avg Job Value</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Avg Job Value</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{avgJobValue > 0 ? formatMoneyCompact(avgJobValue, currency) : "—"}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">revenue per completed repair</p>
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Repeat Clients</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Repeat Clients</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{uniqueClientsCount > 0 ? `${repeatClientRate}%` : "—"}</p>
               {uniqueClientsCount > 0 ? (
                 <span className="mt-1 block"><ToneNote tone={rateTone(repeatClientRate, 50, 25)}>{returningClientRows.length} of {uniqueClientsCount} returning</ToneNote></span>
@@ -1035,12 +1035,12 @@ export default async function ReportsPage({
               )}
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">YTD Revenue</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">YTD Revenue</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(ytdRevenue, currency)}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">Jan 1 – today</p>
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">YTD Net Profit</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">YTD Net Profit</p>
               <p className={`mt-1 text-lg font-bold ${ytdNetProfit >= 0 ? "text-emerald-500" : "text-red-500"}`}>{formatMoneyCompact(ytdNetProfit, currency)}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">{ytdGrossMarginPct}% gross margin YTD</p>
             </div>
@@ -1049,17 +1049,17 @@ export default async function ReportsPage({
           {/* Cash Flow + Revenue vs Target */}
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Cash In</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash In</p>
               <p className="mt-1 text-lg font-bold text-emerald-500">{formatMoneyCompact(cashIn, currency)}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">payments received</p>
             </div>
             <div className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Cash Out</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash Out</p>
               <p className="mt-1 text-lg font-bold text-red-500">{formatMoneyCompact(cashOutExternal + cashOutRefunds, currency)}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">payouts + refunds</p>
             </div>
             <div className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Net Cash</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Net Cash</p>
               <p className={`mt-1 text-lg font-bold ${cashNet >= 0 ? "text-[var(--ink)]" : "text-red-500"}`}>{formatMoneyCompact(cashNet, currency)}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">in − out</p>
             </div>
@@ -1069,7 +1069,7 @@ export default async function ReportsPage({
           {teamTargetRevenue > 0 && (
             <section className="dc-card px-4 py-4">
               <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Revenue vs Target</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Revenue vs Target</p>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${teamTargetPct !== null && teamTargetPct >= 100 ? "bg-emerald-500/15 text-emerald-600" : teamTargetPct !== null && teamTargetPct >= 80 ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-600"}`}>
                   {teamTargetPct ?? 0}%
                 </span>
@@ -1097,12 +1097,12 @@ export default async function ReportsPage({
           {/* Balance Position: Receivables vs Payables */}
           <section className="dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] px-4 py-3">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Balance Position</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Balance Position</p>
               <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Client receivables vs supplier and expense payables</p>
             </div>
             <div className="grid grid-cols-2 divide-x divide-[var(--line)]">
               <div className="px-4 py-4">
-                <p className="text-[0.75rem] font-bold uppercase tracking-wide text-emerald-600">Accounts Receivable</p>
+                <p className="text-[0.75rem] font-bold text-emerald-600">Accounts Receivable</p>
                 <p className="mt-1 text-2xl font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(receivables.total, currency)}</p>
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">{receivables.invoiceCount + receivables.saleCount} open invoices &amp; sales</p>
                 {receivables.total > 0 && (
@@ -1112,7 +1112,7 @@ export default async function ReportsPage({
                 )}
               </div>
               <div className="px-4 py-4">
-                <p className="text-[0.75rem] font-bold uppercase tracking-wide text-amber-600">Accounts Payable</p>
+                <p className="text-[0.75rem] font-bold text-amber-600">Accounts Payable</p>
                 <p className={`mt-1 text-2xl font-black tabular-nums ${payablesOutstanding > 0 ? "text-amber-500" : "text-[var(--ink)]"}`}>{formatMoneyCompact(payablesOutstanding, currency)}</p>
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">outstanding supplier bills</p>
                 {payablesOutstanding > 0 && (
@@ -1160,7 +1160,7 @@ export default async function ReportsPage({
           {/* KPI strip */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Completed</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Completed</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{completedSelected.length}</p>
               {completedPrev.length > 0 && (
                 <p className={`mt-1 text-xs font-semibold ${completedSelected.length >= completedPrev.length ? "text-emerald-500" : "text-red-500"}`}>
@@ -1169,7 +1169,7 @@ export default async function ReportsPage({
               )}
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Repair Revenue</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair Revenue</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(revenueSelected, currency)}</p>
               {revenuePrev > 0 && (
                 <p className={`mt-1 text-xs font-semibold ${revenueDelta >= 0 ? "text-emerald-500" : "text-red-500"}`}>
@@ -1178,19 +1178,19 @@ export default async function ReportsPage({
               )}
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Avg Turnaround</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Avg Turnaround</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{avgTurnaround > 0 ? turnaroundLabel(avgTurnaround) : "—"}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">all-time avg</p>
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Open Pipeline</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Open Pipeline</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{openJobs.length}</p>
               <p className={`mt-1 text-xs font-semibold ${delayedJobs.length > 0 ? "text-red-500" : "text-[var(--ink-muted)]"}`}>
                 {delayedJobs.length > 0 ? `${delayedJobs.length} aging 3+ days` : "no aging jobs"}
               </p>
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Repair Path</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair Path</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{externalCount}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">ext &nbsp;·&nbsp; {inHouseCount} in-house</p>
             </div>
@@ -1199,7 +1199,7 @@ export default async function ReportsPage({
           {/* Job Pipeline */}
           <section className="dc-card overflow-hidden">
             <div className="border-b border-[var(--line)] px-4 py-3">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Job Pipeline — Current State</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Job Pipeline — Current State</p>
             </div>
             <div className="flex overflow-x-auto">
               {statusData.map((s) => (
@@ -1215,7 +1215,7 @@ export default async function ReportsPage({
           {/* Device Breakdown + Fault Keywords */}
           <div className="grid gap-3 lg:grid-cols-2">
             <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Device Breakdown</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Device Breakdown</p>
               <div className="mt-3">
                 <DataTable
                   frameless
@@ -1234,7 +1234,7 @@ export default async function ReportsPage({
               </div>
             </section>
             <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Common Fault Keywords</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Common Fault Keywords</p>
               <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Extracted from all completed diagnosis notes</p>
               {commonFaults.length === 0 ? (
                 <p className="mt-4 text-center text-xs text-[var(--ink-muted)]">Not enough data yet</p>
@@ -1254,7 +1254,7 @@ export default async function ReportsPage({
           {delayedJobs.length > 0 && (
             <section className="dc-card px-3 py-2.5">
               <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Aging Jobs (3+ days open)</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Aging Jobs (3+ days open)</p>
                 <Link href="/jobs" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">View all</Link>
               </div>
               <div className="mt-3">
@@ -1298,7 +1298,7 @@ export default async function ReportsPage({
             <section className="dc-card px-3 py-2.5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Supply Risk</p>
+                  <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Supply Risk</p>
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
                     {lowStockItems.filter((p) => p.qtyOnHand === 0).length} out of stock &middot; {lowStockItems.filter((p) => p.qtyOnHand > 0).length} low
                   </p>
@@ -1330,7 +1330,7 @@ export default async function ReportsPage({
               </div>
             </section>
             <div className="dc-card px-4 py-3.5">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Stock &amp; Payables</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Stock &amp; Payables</p>
               <div className="mt-3 space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-[var(--ink-muted)]">Stock Value (all active items)</p>
@@ -1372,12 +1372,12 @@ export default async function ReportsPage({
           {/* KPI strip */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">POS Revenue</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">POS Revenue</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(posSalesTotal, currency)}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">{salesByPeriod.length} sales this period</p>
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Lead Conversion</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Lead Conversion</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{totalLeads > 0 ? `${leadConversion}%` : "—"}</p>
               {totalLeads > 0 ? (
                 <span className="mt-1 block"><ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} leads</ToneNote></span>
@@ -1386,12 +1386,12 @@ export default async function ReportsPage({
               )}
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">New Clients</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">New Clients</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{newClientsCount}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">joined this period</p>
             </div>
             <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Quotes Approved</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Quotes Approved</p>
               <p className="mt-1 text-lg font-bold text-[var(--ink)]">{quotationsApproved}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">{quotationTotal > 0 ? `${quotationConversionPct}% conversion rate` : "no quotes this period"}</p>
             </div>
@@ -1401,7 +1401,7 @@ export default async function ReportsPage({
           <section className="dc-card px-3 py-2.5">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Lead Funnel</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Lead Funnel</p>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">All-time leads by stage</p>
               </div>
               <div className="text-right">
@@ -1418,15 +1418,15 @@ export default async function ReportsPage({
             <div className="mt-3 grid grid-cols-3 gap-2">
               <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
                 <p className="text-xl font-bold text-[var(--ink)]">{totalLeads}</p>
-                <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Total</p>
+                <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Total</p>
               </div>
               <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
                 <p className="text-xl font-bold text-emerald-500">{wonLeads}</p>
-                <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Won</p>
+                <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Won</p>
               </div>
               <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
                 <p className="text-xl font-bold text-red-500">{leadCountMap.get("LOST") ?? 0}</p>
-                <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Lost</p>
+                <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Lost</p>
               </div>
             </div>
             {totalLeads > 0 ? (
@@ -1453,23 +1453,23 @@ export default async function ReportsPage({
           {/* Quotation pipeline */}
           {quotationTotal > 0 && (
             <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Quotation Pipeline</p>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quotation Pipeline</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
                   <p className="text-xl font-bold text-[var(--ink)]">{quotationsSent}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Sent</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Sent</p>
                 </div>
                 <div className="rounded-lg border border-emerald-200 bg-emerald-500/10 p-3 text-center">
                   <p className="text-xl font-bold text-emerald-600">{quotationsApproved}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-emerald-700">Approved</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-emerald-700">Approved</p>
                 </div>
                 <div className="rounded-lg border border-red-200 bg-red-500/10 p-3 text-center">
                   <p className="text-xl font-bold text-red-500">{quotationsExpired}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-red-600">Expired</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-red-600">Expired</p>
                 </div>
                 <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
                   <p className="text-xl font-bold tabular-nums text-[var(--ink)]">{quotationConversionPct}%</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Conversion</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Conversion</p>
                   <span className="mt-1 flex justify-center">
                     <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>
                       {quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low"}
@@ -1484,7 +1484,7 @@ export default async function ReportsPage({
           {staffRevRows.length > 0 && (
             <section className="dc-card px-3 py-2.5">
               <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Staff Revenue vs Target</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Staff Revenue vs Target</p>
                 {teamTargetRevenue > 0 && (
                   <span className="text-xs text-[var(--ink-muted)]">Team target: {formatMoneyCompact(teamTargetRevenue, currency)}</span>
                 )}
@@ -1539,7 +1539,7 @@ export default async function ReportsPage({
           <section className="dc-card px-3 py-2.5">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Technician Performance</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Technician Performance</p>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Jobs assigned in selected period</p>
               </div>
               {techPerf.length > 0 && (
@@ -1592,7 +1592,7 @@ export default async function ReportsPage({
           {approvalDelays.length > 0 && (
             <section className="dc-card px-3 py-2.5">
               <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Awaiting Client Approval</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Awaiting Client Approval</p>
                 <Link href="/jobs?status=AWAITING_APPROVAL" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">View all</Link>
               </div>
               <div className="mt-3">

@@ -73,7 +73,7 @@ export function RecordSummaryRail({
   return (
     <aside className="flex flex-col gap-4 lg:order-first">
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-        <p className="text-[0.65625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+        <p className="text-[0.65625rem] font-bold text-[var(--ink-muted)]">
           {headline.label}
         </p>
         <p className={`mt-1 break-words text-[1.5rem] font-black leading-none tracking-[-0.02em] tabular-nums ${headlineColor}`}>
@@ -83,7 +83,7 @@ export function RecordSummaryRail({
 
       {rows.length > 0 && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.65625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Details</p>
+          <p className="mb-2 text-[0.65625rem] font-bold text-[var(--ink-muted)]">Details</p>
           <dl className="flex flex-col gap-1.5">
             {rows.map((r) => (
               <div key={r.label} className="flex items-baseline justify-between gap-3 text-[0.78125rem]">
@@ -97,7 +97,7 @@ export function RecordSummaryRail({
 
       {resolvedParty && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.65625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+          <p className="mb-2 text-[0.65625rem] font-bold text-[var(--ink-muted)]">
             {resolvedParty.title ?? "Client"}
           </p>
           <p className="text-[0.8125rem] font-semibold">{resolvedParty.name}</p>
@@ -114,7 +114,7 @@ export function RecordSummaryRail({
 
       {related && related.length > 0 && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.65625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Related documents</p>
+          <p className="mb-2 text-[0.65625rem] font-bold text-[var(--ink-muted)]">Related documents</p>
           <div className="flex flex-col gap-2">
             {related.map((d, i) => {
               const inner = (
@@ -138,7 +138,7 @@ export function RecordSummaryRail({
 
       {activity && activity.length > 0 && (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-3 text-[0.65625rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Activity</p>
+          <p className="mb-3 text-[0.65625rem] font-bold text-[var(--ink-muted)]">Activity</p>
           <ol className="flex flex-col gap-3">
             {activity.map((a, i) => (
               <li key={`${a.label}-${i}`} className="grid grid-cols-[10px_1fr] gap-2 text-[0.75rem]">

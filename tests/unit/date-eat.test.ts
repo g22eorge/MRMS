@@ -43,6 +43,10 @@ describe("formatEATDateTime()", () => {
     expect(result).toMatch(/\d:\d/);
   });
 
+  it("shows the time to the minute, in Kampala time, without seconds", () => {
+    expect(formatEATDateTime("2025-03-10T06:07:42Z")).toBe("10 Mar 2025, 09:07");
+  });
+
   it("accepts an ISO string", () => {
     const result = formatEATDateTime("2025-03-10T06:00:00Z");
     expect(result).toContain("2025");

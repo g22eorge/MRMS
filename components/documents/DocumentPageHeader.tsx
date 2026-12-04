@@ -8,8 +8,8 @@ import type { DocumentKpiTile } from "./DocumentKpiStrip";
  *  `components/ui/PageHeader` directly in new code. */
 
 type DocumentPageHeaderProps = {
-  title: string;
-  eyebrow?: string;
+  /** Omit where the tab row already names the page. */
+  title?: string;
   action?: ReactNode;
   kpis?: DocumentKpiTile[];
   /** `embedded` — KPI row inside the header card (receipts). `cards` — separate tile grid. */
@@ -18,7 +18,6 @@ type DocumentPageHeaderProps = {
 
 export function DocumentPageHeader({
   title,
-  eyebrow = "Documents",
   action,
   kpis,
   kpiLayout = "embedded",
@@ -27,7 +26,6 @@ export function DocumentPageHeader({
     <>
       <PageHeader
         title={title}
-        eyebrow={eyebrow}
         actions={action}
         kpis={kpiLayout === "embedded" ? kpis : undefined}
       />

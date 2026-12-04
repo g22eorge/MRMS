@@ -40,27 +40,27 @@ Measured but not faults (no change):
 
 ## B. Looks machine-made
 
-- [ ] B1. The same title twice or three times at the top of about 60 pages (the
-      strip under the top bar, then the page's own header, sometimes a third
-      bar). Worst: all of Settings, all of Finance and Inventory sub-pages, job,
-      client, sale, Targets, Field. One title per page.
-- [ ] B2. Developer words shown to customers:
-      - Billing: "Pesapal (sandbox)", "Credentials configured",
-        "Callback: /api/billing/callback".
-      - Backups: "BACKUP_INTERVAL", "database".
-      - Audit log: record ids, raw dates (2026-12-20T00...), action names in
-        capitals (BRANDING_UPDATED), raw data in braces.
-      - Outbox: "NOT_CONFIGURED". AI Knowledge: "FRONT_DESK".
-      - Accounts and Journal: record ids in the text.
-      - Sale page and Users page: times with seconds.
+- [x] B1. One title per page. The module-name line above titles is gone from
+      every list and record page; a title equal to the active tab is removed
+      (Purchase Orders, Goods Received, Suppliers, Stock Counts, Field Visits,
+      Campaigns, Delivery Notes, Tax Rates, Accounts, all of Settings).
+      Left: Billing still has a "Billing & Plan" bar; Clients, Sales and
+      Campaigns keep their own phone header (the strip is hidden there).
+- [x] B2. Developer words. Billing says "Pesapal (test mode)" and "Connected";
+      the callback address is gone. Audit log shows "Branding updated", readable
+      details and no record ids. Outbox drops the error code. AI Knowledge and
+      feedback show words. Times are to the minute everywhere.
+      Left: Backups page (system owner only); record ids in Accounts and
+      Journal text.
 - [ ] B3. Several empty boxes repeating the same sentence: Targets (3), job,
       client, sale, AI Knowledge. One message with one button.
-- [ ] B4. Spaced capital labels used heavily: job cards on a phone (80), profit
-      and loss (43), cash flow (40), accounts (35), journal, reports.
-- [ ] B5. Browser pop-up boxes ("OK / Cancel") for confirmations in 7 places
-      (invoice menu, bulk actions on invoices and quotations, send campaign,
-      WhatsApp settings, stock adjust, credit note). Use the app's own dialog.
+- [x] B4. Spaced capital labels: removed across the staff app and the client
+      portal (492 labels in 145 files). Sign-in, the public pages and the
+      platform console were left as they are.
+- [x] B5. Browser pop-up confirmations: all eleven now use the app's dialog.
 - [ ] B6. Billing shows the plan twice.
+- [ ] B7. An error from a stock adjustment shows twice at the top of the item
+      page (found while checking B5).
 
 ## C. Makes the job harder
 

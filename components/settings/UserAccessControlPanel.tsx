@@ -105,7 +105,7 @@ export function UserAccessControlPanel({
       <input type="hidden" name="role" value={role} />
 
       <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3 panel-shadow">
-        <label htmlFor="role-select" className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Role</label>
+        <label htmlFor="role-select" className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Role</label>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <div className="relative">
             <select

@@ -220,7 +220,7 @@ export function Header({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <p className="truncate text-[0.8125rem] font-bold text-[var(--dc-ink)]">{userName}</p>
-                        <span className={`shrink-0 rounded-full px-1.5 py-[2px] text-[0.625rem] font-bold uppercase tracking-wide leading-none ${roleAccent(role)}`}>
+                        <span className={`shrink-0 rounded-full px-1.5 py-[2px] text-[0.625rem] font-bold leading-none ${roleAccent(role)}`}>
                           {roleDisplay(role)}
                         </span>
                       </div>
@@ -390,7 +390,7 @@ function ThemePicker() {
           role="menu"
           className="absolute right-0 z-50 mt-2 w-52 rounded-xl border border-[var(--dc-line)] bg-[var(--dc-panel)] p-1.5 shadow-xl"
         >
-          <p className="px-2.5 py-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-[var(--dc-ink-3)]">Theme</p>
+          <p className="px-2.5 py-1.5 text-[0.6875rem] font-bold text-[var(--dc-ink-3)]">Theme</p>
           {THEME_OPTIONS.map((o) => {
             const isActive = o.key === theme;
             return (

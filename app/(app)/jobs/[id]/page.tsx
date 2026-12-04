@@ -461,7 +461,7 @@ export default async function JobDetailPage({
   // Client portal thread — visible to staff; two-way with the customer's portal.
   const portalPanel = portalMessages.length > 0 ? (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-      <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Client Portal Messages</p>
+      <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Client Portal Messages</p>
       <ul className="mb-3 space-y-2">
         {portalMessages.map((m) => {
           const staff = m.authorType === "STAFF";
@@ -487,7 +487,7 @@ export default async function JobDetailPage({
   const assessmentPanel = (
     <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Assessment Report</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Assessment Report</p>
           <div className="flex items-center gap-2">
               {assessments.length > 0 && canAssess ? (
                 <>
@@ -548,7 +548,7 @@ export default async function JobDetailPage({
         )}
 
         <div className="border-t border-[var(--line)] pt-3">
-          <p className="mb-1.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Warranty</p>
+          <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
           <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
             {warrantyInfo?.warrantyExpiresAt
               ? `Covered for ${warrantyInfo.warrantyMonths} month${warrantyInfo.warrantyMonths === 1 ? "" : "s"} — until ${eatDateKey(warrantyInfo.warrantyExpiresAt)}.`

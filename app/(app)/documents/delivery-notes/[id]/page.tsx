@@ -22,7 +22,7 @@ import Link from "next/link";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 const clientSelect = { fullName: true, phone: true, email: true, organization: true, address: true } as const;
 
 export default async function DeliveryNoteDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
@@ -163,7 +163,6 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
     <section className="space-y-4 pb-20">
       <DocumentActionBar
         backHref="/documents/delivery-notes"
-        eyebrow="Documents · Delivery Notes"
         title={`Delivery note ${note.deliveryNoteNumber}`}
         status={status}
         secondary={secondary}
@@ -199,30 +198,30 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
             <div className={cardHeadClass}>Handover</div>
             <div className="grid grid-cols-1 gap-4 p-4 min-[600px]:grid-cols-2">
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Delivered by</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Delivered by</p>
                 <p className="text-[0.8125rem] font-medium">{note.deliveredByName}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Received by</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Received by</p>
                 <p className="text-[0.8125rem] font-medium">{note.receivedByName}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Delivered on</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Delivered on</p>
                 <p className="text-[0.8125rem] font-medium">{formatEATDate(note.deliveredAt)} · {formatEATTime(note.deliveredAt)}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Method</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
                 <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
               </div>
               {note.receivedBySignatureText && (
                 <div className="min-[600px]:col-span-2">
-                  <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Signature</p>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Signature</p>
                   <p className="text-[0.8125rem] font-medium italic">{sanitizeText(note.receivedBySignatureText)}</p>
                 </div>
               )}
               {note.note && (
                 <div className="min-[600px]:col-span-2">
-                  <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Note</p>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Note</p>
                   <p className="whitespace-pre-wrap text-[0.8125rem] text-[var(--ink-muted)]">{sanitizeText(note.note)}</p>
                 </div>
               )}
@@ -234,7 +233,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
               <div className={cardHeadClass}>Delivery for</div>
               <div className="flex items-center justify-between gap-3 p-4">
                 <div>
-                  <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{source.kind}</p>
+                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{source.kind}</p>
                   <p className="mono text-[0.875rem] font-semibold">{source.label}</p>
                 </div>
                 <a href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()} →</a>
@@ -259,10 +258,10 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
               <div key={item.id} className="flex flex-wrap items-end gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3">
                 <form action={updateDeliveryItem} className="flex flex-1 flex-wrap items-end gap-2">
                   <input type="hidden" name="itemId" value={item.id} />
-                  <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Description
+                  <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold text-[var(--ink-muted)]">Description
                     <input name="description" defaultValue={item.description} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </label>
-                  <label className="w-16 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Qty
+                  <label className="w-16 text-[0.625rem] font-bold text-[var(--ink-muted)]">Qty
                     <input name="quantity" type="number" min={1} step={1} defaultValue={item.quantity} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </label>
                   <SubmitButton bare className="btn-premium-secondary h-9 rounded-md px-3 text-[0.75rem] font-semibold">Save</SubmitButton>

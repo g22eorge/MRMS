@@ -41,7 +41,6 @@ export default async function StockCountDetailPage({ params }: { params: Promise
     <div className="space-y-4">
       <RecordActionBar
         backHref="/inventory/stock-counts"
-        eyebrow="Inventory · Stock Count"
         title={count.countNumber}
         status={{ label: count.status, tone: count.status === "APPROVED" ? "success" : count.status === "CANCELLED" ? "danger" : "sky" }}
         primary={
@@ -119,16 +118,16 @@ export default async function StockCountDetailPage({ params }: { params: Promise
 
         <aside className="min-w-0 space-y-4">
           <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Related</p>
+            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
             <div className="divide-y divide-[var(--line)]">
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Location</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Location</p>
                 <Link href="/inventory/locations" className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                   {count.location.name}{count.location.code ? ` (${count.location.code})` : ""}
                 </Link>
               </div>
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Counted by</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Counted by</p>
                 <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{count.createdBy.name || count.createdBy.email}</p>
                 {count.approvedBy ? (
                   <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">Approved by {count.approvedBy.name || count.approvedBy.email}{count.approvedAt ? ` · ${fmt(count.approvedAt)}` : ""}</p>

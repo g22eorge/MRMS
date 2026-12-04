@@ -65,7 +65,7 @@ export function StatStrip({ tiles, variant = "embedded", columns }: StatStripPro
     <div className={`grid grid-cols-2 divide-x divide-y divide-[var(--line)] ${cols} sm:divide-y-0`}>
       {tiles.map(({ label, value, sub, accent, valueClass }) => (
         <div key={label} className="px-4 py-2.5">
-          <p className="text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]/70">{label}</p>
+          <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">{label}</p>
           <p className={`mt-0.5 text-[0.9375rem] font-black tabular-nums leading-tight ${valueClass ?? (accent ? "text-[var(--accent)]" : "text-[var(--ink)]")}`}>
             {value}
           </p>

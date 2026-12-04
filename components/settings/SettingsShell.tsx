@@ -52,12 +52,9 @@ export function SettingsShell({
 
   return (
     <section className="space-y-4">
-      {/* Shared app-wide header so the settings title matches every other hub. */}
-      <PageHeader
-        eyebrow="Settings"
-        title={activeItem?.label ?? "Overview"}
-        description={activeItem?.description}
-      />
+      {/* The strip above and the highlighted section already name the page;
+          this adds only the one line saying what the section is for. */}
+      {activeItem?.description ? <PageHeader description={activeItem.description} /> : null}
 
       {/* Mobile: a single compact horizontally-scrollable pill row (grouping
           collapses to the flat pill list). */}
@@ -87,7 +84,7 @@ export function SettingsShell({
           <nav className="space-y-5">
             {groups.map((group) => (
               <div key={group.title} className="space-y-1.5">
-                <p className="px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                <p className="px-3 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
                   {group.title}
                 </p>
                 <div className="flex flex-col gap-0.5">

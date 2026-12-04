@@ -581,7 +581,7 @@ export default async function NotificationTemplatesPage({
       </details>
 
       <section>
-        <p className="mb-2 px-1 text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]/70">Message templates</p>
+        <p className="mb-2 px-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">Message templates</p>
         {templates.length === 0 ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-6 py-12 text-center text-sm text-[var(--ink-muted)]">No templates yet.</div>
         ) : (
@@ -606,7 +606,7 @@ export default async function NotificationTemplatesPage({
 
                   {vars.length > 0 ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[0.75rem] font-bold uppercase tracking-[0.13em] text-[var(--ink-muted)]">Variables:</span>
+                      <span className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Variables:</span>
                       {vars.map((v, i) => (
                         <span key={v} className="flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-[0.8125rem] mono">
                           <span className="text-[var(--accent)] font-bold">{`{{${i + 1}}}`}</span>
@@ -657,7 +657,7 @@ export default async function NotificationTemplatesPage({
                     />
                     {t.channel === "WHATSAPP" ? (
                       <div className="rounded-lg border border-[var(--accent)]/20 bg-[var(--accent)]/5 p-3 md:col-span-2 xl:col-span-6">
-                        <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--accent)]/80">
+                        <p className="mb-2 text-[0.75rem] font-bold text-[var(--accent)]/80">
                           Meta Approved Template (optional)
                         </p>
                         <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
@@ -712,7 +712,7 @@ export default async function NotificationTemplatesPage({
       </section>
 
       <section id="policies">
-        <p className="mb-1 px-1 text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]/70">When to message customers</p>
+        <p className="mb-1 px-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">When to message customers</p>
         <p className="mb-2 px-1 text-[0.75rem] text-[var(--ink-muted)]">
           For each status: where the update shows, which message, and when to follow up.
         </p>

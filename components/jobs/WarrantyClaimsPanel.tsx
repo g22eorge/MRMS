@@ -77,7 +77,7 @@ export function WarrantyClaimsPanel({
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Warranty claims</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty claims</p>
         <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
           {coverageExpiresAt
             ? expired
@@ -92,7 +92,7 @@ export function WarrantyClaimsPanel({
           {claims.map((claim) => (
             <li key={claim.id} className="rounded-lg border border-[var(--line)] p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase ${statusChip(claim.status)}`}>
+                <span className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold ${statusChip(claim.status)}`}>
                   {claim.status}
                 </span>
                 <span className="text-[0.75rem] text-[var(--ink-muted)]">Opened {fmt(claim.openedAt)}</span>

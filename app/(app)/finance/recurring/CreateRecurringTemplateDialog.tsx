@@ -117,7 +117,7 @@ export function CreateRecurringTemplateDialog({
               Line Items <span className="text-red-500">*</span>
             </p>
             <div className="space-y-1.5">
-              <div className="grid grid-cols-[1fr_60px_80px] gap-1 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+              <div className="grid grid-cols-[1fr_60px_80px] gap-1 text-[0.75rem] font-bold text-[var(--ink-muted)]">
                 <span>Description</span><span className="text-right">Qty</span><span className="text-right">Price</span>
               </div>
               {([0, 1, 2] as const).map((i) => (

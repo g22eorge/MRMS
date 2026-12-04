@@ -93,7 +93,7 @@ export default async function WhatsAppSettingsPage() {
           <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-[var(--line)]/60 sm:grid-cols-4">
             {stats.map((s) => (
               <div key={s.label} className="bg-[var(--panel-strong)] px-3 py-2.5">
-                <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]/70">{s.label}</p>
+                <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">{s.label}</p>
                 <p className="mt-1 truncate mono text-[0.8125rem] font-semibold text-[var(--ink)]" title={s.value}>{s.value}</p>
               </div>
             ))}

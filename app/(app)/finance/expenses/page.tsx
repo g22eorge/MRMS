@@ -537,7 +537,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             {!expense.paidAt && canWrite ? (
               <form action={markExpensePaidAction} className="space-y-2 border-b border-[var(--line)] px-3 py-2.5">
                 <input type="hidden" name="expenseId" value={expense.id} />
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
                   Record payment · {expense.currency} {(expense.amount - expense.paidAmount).toLocaleString()} due
                   {expense.paidAmount > 0 ? ` (paid ${expense.paidAmount.toLocaleString()} so far)` : ""}
                 </p>

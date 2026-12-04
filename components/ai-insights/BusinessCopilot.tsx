@@ -38,7 +38,7 @@ function FormattedText({ text }: { text: string }) {
 
     if (isHeader) {
       elements.push(
-        <p key={key++} className="mt-3 mb-0.5 text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--accent)]">
+        <p key={key++} className="mt-3 mb-0.5 text-[0.75rem] font-bold text-[var(--accent)]">
           {trimmed.replace(/:$/, "")}
         </p>
       );
@@ -256,7 +256,7 @@ export function BusinessCopilot() {
           you were meant to have pressed. */}
       {messages.length === 0 ? (
       <div className="border-t border-[var(--line)] px-4 py-3">
-        <p className="mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]/70">
+        <p className="mb-2 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">
           Start with
         </p>
         <div className="flex flex-wrap gap-1.5">

@@ -51,7 +51,7 @@ export function SupplierActivityFeed({
   return (
     <section className="dc-card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">History ({items.length})</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">History ({items.length})</p>
         <div className="flex gap-1.5">
           <Link href={newPoHref} className="rounded-md bg-[var(--accent)]/15 px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25">New PO</Link>
           <Link href={newBillHref} className="rounded-md bg-[var(--accent)]/15 px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25">New Bill</Link>
@@ -87,7 +87,7 @@ export function SupplierActivityFeed({
             <Link key={item.key} href={item.href} className="flex items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-[var(--panel-strong)]/40">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">{item.type}</span>
+                  <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">{item.type}</span>
                   <span className="mono truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{item.label}</span>
                 </div>
                 <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{item.dateLabel}{item.sub ? ` · ${item.sub}` : ""}</p>

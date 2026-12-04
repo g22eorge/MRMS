@@ -4,6 +4,7 @@ import { useActionState, useTransition } from "react";
 import { saveWhatsAppConfigAction, deleteWhatsAppConfigAction } from "@/app/(app)/settings/notifications/whatsapp/actions";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { useConfirm } from "@/components/shared/useConfirm";
 /**
  * Only the non-secret identifiers. This is a Client Component, so whatever it
  * receives is serialised into the RSC payload embedded in the page HTML — and
@@ -29,10 +30,11 @@ type State = { ok: boolean; error?: string } | null;
 export function WhatsAppConfigForm({ orgId, current }: Props) {
   const [saveState, saveAction, saving] = useActionState<State, FormData>(saveWhatsAppConfigAction, null);
   const [, startDelete] = useTransition();
+  const [ask, confirmDialog] = useConfirm();
 
   return (
     <div className="dc-card p-5">
-      <p className="mb-1 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+      <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]">
         {current ? "Update Credentials" : "Connect WhatsApp Business"}
       </p>
       <p className="mb-4 text-xs text-[var(--ink-muted)]">
@@ -121,8 +123,8 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
           {current && (
             <button
               type="button"
-              onClick={() => {
-                if (!confirm("Remove your WhatsApp configuration? Notifications will stop working.")) return;
+              onClick={async () => {
+                if (!(await ask({ title: "Disconnect WhatsApp?", description: "Clients stop getting WhatsApp messages until you connect it again.", confirmLabel: "Disconnect", variant: "danger" }))) return;
                 startDelete(async () => {
                   await deleteWhatsAppConfigAction();
                 });
@@ -134,6 +136,7 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
           )}
         </div>
       </form>
+      {confirmDialog}
     </div>
   );
 }

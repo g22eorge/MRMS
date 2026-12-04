@@ -28,7 +28,7 @@ export function BankAccountsEditor({ initial }: { initial: BankAccount[] }) {
       {accounts.map((acc, i) => (
         <div key={i} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
               Bank account {i + 1}
             </span>
             {accounts.length > 1 ? (

@@ -146,7 +146,7 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
       {(overdueWithDays.length > 0 || unassignedCount > 0) && (
         <section className="panel-shadow rounded-xl border border-[var(--accent)]/25 bg-[var(--panel)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="text-[0.8125rem] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">Attention Required</span>
+            <span className="text-[0.8125rem] font-bold text-[var(--accent)]">Attention Required</span>
             {unassignedCount > 0 && <Link href="/jobs?assignedToId=unassigned" className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--ink)]">{unassignedCount} unassigned</Link>}
             {overdueWithDays.length > 0 && <span className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueWithDays.length} overdue 3+ days</span>}
           </div>
@@ -198,7 +198,7 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
               ))}
               {overdueWithDays.length > 0 && (
                 <div className="mt-2 border-t border-[var(--line)] pt-2">
-                  <p className="mb-1.5 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Overdue Jobs</p>
+                  <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Overdue Jobs</p>
                   {overdueWithDays.slice(0, 4).map(j => (
                     <Link key={j.id} href={`/jobs/${j.id}`} className="mb-1 flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-amber-500/30">
                       <p className="mono truncate text-xs font-bold text-[var(--accent)]">{j.jobNumber}</p>

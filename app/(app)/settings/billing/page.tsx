@@ -290,7 +290,7 @@ export default async function BillingPage({
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-[var(--ink)]">{PLAN_LABELS[key]}</p>
                     {highlight && (
-                      <span className="rounded-full bg-[var(--accent)]/20 px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--accent)] uppercase tracking-wide">
+                      <span className="rounded-full bg-[var(--accent)]/20 px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--accent)]">
                         Popular
                       </span>
                     )}
@@ -334,10 +334,10 @@ export default async function BillingPage({
 
         {isAdmin ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Payment provider</p>
-            <p className="mt-1 text-sm text-[var(--ink)]">Pesapal ({pesapalMode})</p>
+            <p className="text-xs font-semibold text-[var(--ink-muted)]">Payment provider</p>
+            <p className="mt-1 text-sm text-[var(--ink)]">Pesapal{pesapalMode === "live" ? "" : " (test mode)"}</p>
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              {pesapalConfigured ? "Credentials configured." : "Missing Pesapal credentials. Set PESAPAL_CONSUMER_KEY and PESAPAL_CONSUMER_SECRET in Platform Settings or environment variables."}
+              {pesapalConfigured ? "Connected and ready to take payments." : "Not connected yet. Online payment is switched on by the system owner."}
             </p>
             {org.flwSubscriptionId ? (
               <p className="mt-2 text-xs text-[var(--ink-muted)]">Last payment reference: <span className="mono">{org.flwSubscriptionId}</span></p>
@@ -443,17 +443,14 @@ export default async function BillingPage({
         <section className="dc-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Payment provider</p>
-              <p className="mt-1 text-sm text-[var(--ink)]">Pesapal ({pesapalMode})</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Payment provider</p>
+              <p className="mt-1 text-sm text-[var(--ink)]">Pesapal{pesapalMode === "live" ? "" : " (test mode)"}</p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                {pesapalConfigured ? "Credentials configured." : "Missing Pesapal credentials. Set PESAPAL_CONSUMER_KEY and PESAPAL_CONSUMER_SECRET in Platform Settings or environment variables."}
+                {pesapalConfigured ? "Connected and ready to take payments." : "Not connected yet. Online payment is switched on by the system owner."}
               </p>
               {org.flwSubscriptionId ? (
                 <p className="mt-2 text-xs text-[var(--ink-muted)]">Last payment reference: <span className="mono">{org.flwSubscriptionId}</span></p>
               ) : null}
-            </div>
-            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-xs text-[var(--ink-muted)]">
-              Callback: <span className="mono">/api/billing/callback</span>
             </div>
           </div>
         </section>
@@ -463,7 +460,7 @@ export default async function BillingPage({
       <section className="dc-card p-5 space-y-3">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Current plan</p>
+            <p className="text-xs font-semibold text-[var(--ink-muted)]">Current plan</p>
             <p className="mt-1 text-lg font-bold text-[var(--ink)]">{PLAN_LABELS[org.plan]}</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -524,7 +521,7 @@ export default async function BillingPage({
       {/* Enabled modules */}
       <section className="dc-card p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Enabled modules</p>
+          <p className="text-xs font-semibold text-[var(--ink-muted)]">Enabled modules</p>
           <span className="rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
             {enabledModuleList.length} / 10
           </span>

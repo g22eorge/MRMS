@@ -203,7 +203,6 @@ export default async function AccountLedgerPage({
       {/* ── HEADER ───────────────────────────────────────────────────────── */}
       <RecordActionBar
         backHref="/finance/accounts"
-        eyebrow="Finance · Account"
         title={`${account.code} · ${account.name}`}
         status={{ label: account.type, tone: toneFor(TYPE_TONES, account.type) }}
         secondary={
@@ -263,7 +262,7 @@ export default async function AccountLedgerPage({
       {/* ── KPI TILES ────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             All-Time Balance
           </p>
           <p className={`mt-1 text-lg font-bold tabular-nums ${allTimeBalance >= 0 ? "text-[var(--ink)]" : "text-red-500"}`}>
@@ -274,7 +273,7 @@ export default async function AccountLedgerPage({
         </div>
 
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             {periodLabel} — Debits
           </p>
           <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">
@@ -283,7 +282,7 @@ export default async function AccountLedgerPage({
         </div>
 
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             {periodLabel} — Credits
           </p>
           <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">
@@ -292,7 +291,7 @@ export default async function AccountLedgerPage({
         </div>
 
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Closing Balance</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Closing Balance</p>
           <p className={`mt-1 text-lg font-bold tabular-nums ${closingBalance >= 0 ? "text-emerald-600" : "text-red-500"}`}>
             {closingBalance < 0 ? "−" : ""}
             {formatMoneyCompact(Math.abs(closingBalance), currency)}

@@ -4,7 +4,7 @@ import { type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLA
 // Shared class builders
 // ---------------------------------------------------------------------------
 
-const labelBase = "block font-bold uppercase tracking-[0.13em] text-[var(--ink-muted)]";
+const labelBase = "block font-bold text-[var(--ink-muted)]";
 const inputBase =
   "w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] outline-none transition " +
   "focus:border-[var(--accent)]/60 focus:ring-1 focus:ring-[var(--accent)]/14 " +

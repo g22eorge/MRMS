@@ -72,7 +72,7 @@ export function NeedsActionCard({
 
   const renderGroup = (group: NeedGroup) => (
     <div key={group.key} className="mb-3">
-      <p className="px-2 pb-1 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--dc-ink-3)]">{group.title}</p>
+      <p className="px-2 pb-1 text-[0.625rem] font-semibold text-[var(--dc-ink-3)]">{group.title}</p>
       <div className="space-y-0.5">
         {group.rows.map((row) => (
           <Link
@@ -85,7 +85,7 @@ export function NeedsActionCard({
               <p className="flex items-center gap-1.5 text-[0.8125rem] text-[var(--dc-ink)]">
                 {row.label}
                 {row.key === startHere ? (
-                  <span className="rounded-full bg-[var(--dc-accent)]/15 px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--dc-accent-2)]">
+                  <span className="rounded-full bg-[var(--dc-accent)]/15 px-1.5 py-px text-[0.625rem] font-semibold text-[var(--dc-accent-2)]">
                     Start here
                   </span>
                 ) : null}

@@ -312,7 +312,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const hasFilters = Boolean(statusFilter) || Boolean(q);
   const field =
     "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
-  const cardLabel = "text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70";
+  const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
 
   const statusChips = [
     { key: "all", short: "All", long: `${total} all`, count: total, url: href({ status: null }), active: !statusFilter },
@@ -421,7 +421,6 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
           {/* ══ DESKTOP HEADER ══ */}
           <div className="hidden lg:block">
             <PageHeader
-              title="Campaigns"
               actions={
                 <DisclosureTrigger
                   className={buttonClasses("primary", "sm", { className: "px-4 font-bold" })}
@@ -652,12 +651,12 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                 />
 
                 <div className="border-t border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5">
-                  <p className="text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]/70">Message</p>
+                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Message</p>
                   <p className="mt-0.5 whitespace-pre-wrap text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{selected.body}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] p-3">
-                  <span className="text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Add contacts</span>
+                  <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Add contacts</span>
                   <form action={addLeadsToCampaign}>
                     <input type="hidden" name="campaignId" value={selected.id} />
                     <input type="hidden" name="source" value="all_leads" />

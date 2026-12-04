@@ -82,7 +82,6 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
     <div className="space-y-4">
       <RecordActionBar
         backHref="/inventory/supplier-bills"
-        eyebrow="Inventory · Supplier Bill"
         title={bill.billNumber}
         status={{ label: bill.status, tone: bill.status === "PAID" ? "success" : bill.status === "CANCELLED" ? "danger" : bill.status === "PART_PAID" ? "warning" : "sky" }}
         secondary={
@@ -114,10 +113,10 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
       <p className="text-sm text-[var(--ink-muted)]">Supplier: <Link href={`/inventory/suppliers/${bill.supplier.id}`} className="text-[var(--accent)] hover:underline">{bill.supplier.name}</Link></p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Issued</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.issuedAt)}</p></div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Due</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.dueAt)}</p></div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Total</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)] tabular-nums">{bill.currency} {bill.totalAmount.toLocaleString()}</p></div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Balance</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)] tabular-nums">{bill.currency} {balance.toLocaleString()}</p></div>
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Issued</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.issuedAt)}</p></div>
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Due</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.dueAt)}</p></div>
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Total</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)] tabular-nums">{bill.currency} {bill.totalAmount.toLocaleString()}</p></div>
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Balance</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)] tabular-nums">{bill.currency} {balance.toLocaleString()}</p></div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -125,7 +124,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-hidden">
         {showLanded ? (
           <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-5 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Landed cost · for pricing</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Landed cost · for pricing</p>
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
               Goods <span className="font-semibold tabular-nums">{formatMoney(landed.goodsBase, baseCurrency)}</span>
               {" + "}charges <span className="font-semibold tabular-nums">{formatMoney(landed.feesBase, baseCurrency)}</span>
@@ -151,7 +150,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
           </div>
         ) : null}
         <div className="px-5 py-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Bill Lines</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Bill Lines</p>
           <div className="flex gap-2 text-xs font-semibold">
             {bill.po ? <Link href={`/inventory/purchase-orders/${bill.po.id}`} className="text-[var(--accent)] hover:underline">{bill.po.reference ?? "Purchase Order"}</Link> : null}
             {bill.grn ? <Link href={`/inventory/goods-received/${bill.grn.id}`} className="text-[var(--accent)] hover:underline">{bill.grn.grnNumber}</Link> : null}
@@ -198,11 +197,11 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         />
       </div>
 
-      {bill.notes ? <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4"><p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)] mb-1">Notes</p><p className="text-sm text-[var(--ink)] whitespace-pre-wrap">{bill.notes}</p></div> : null}
+      {bill.notes ? <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-1">Notes</p><p className="text-sm text-[var(--ink)] whitespace-pre-wrap">{bill.notes}</p></div> : null}
 
       <div id="payments" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-hidden scroll-mt-4">
         <div className="px-5 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Payments ({bill.payments.length})</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Payments ({bill.payments.length})</p>
           <p className="text-xs font-semibold text-[var(--ink-muted)]">Paid {bill.currency} {bill.paidAmount.toLocaleString()}</p>
         </div>
         {balance > 0 && bill.status !== "CANCELLED" ? (
@@ -252,16 +251,16 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
 
         <aside className="min-w-0 space-y-4">
           <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Related</p>
+            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
             <div className="divide-y divide-[var(--line)]">
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Supplier</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
                 <Link href={`/inventory/suppliers/${bill.supplier.id}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                   {bill.supplier.name}
                 </Link>
               </div>
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Purchase order</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Purchase order</p>
                 {bill.po ? (
                   <Link href={`/inventory/purchase-orders/${bill.po.id}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
                     {bill.po.reference ?? "Purchase order"}
@@ -271,7 +270,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                 )}
               </div>
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Goods receipt</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Goods receipt</p>
                 {bill.grn ? (
                   <Link href={`/inventory/goods-received/${bill.grn.id}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
                     {bill.grn.grnNumber}
@@ -281,7 +280,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                 )}
               </div>
               <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Posted by</p>
+                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Posted by</p>
                 <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{bill.createdBy.name || bill.createdBy.email}</p>
               </div>
             </div>

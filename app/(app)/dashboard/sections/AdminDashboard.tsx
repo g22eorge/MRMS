@@ -217,7 +217,7 @@ export async function AdminDashboard({
           <SectionHead title="Today" />
           <div className={`grid gap-4 ${hasJobs ? "grid-cols-[1.6fr_1fr_1fr_1fr]" : "grid-cols-[1.6fr_1fr]"}`}>
             <Link href="/documents/receipts" className="dc-card dc-lift block px-6 py-5">
-              <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.03em] text-[var(--dc-ink-3)]">Revenue today</p>
+              <p className="text-[0.6875rem] font-semibold text-[var(--dc-ink-3)]">Revenue today</p>
               <p className="mt-2 text-[2.5rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--dc-accent-2)]">
                 {formatMoneyCompact(revenueTodayValue, currency)}
               </p>
@@ -307,7 +307,7 @@ export async function AdminDashboard({
           {/* Row 1 — cash in and the overall position */}
           <Card className="flex flex-col p-5">
             <CardHead title="Cash this month" href="/finance" hrefLabel="Finance →" />
-            <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.03em] text-[var(--dc-ink-3)]">Collected</p>
+            <p className="text-[0.6875rem] font-semibold text-[var(--dc-ink-3)]">Collected</p>
             <p className="mt-1 text-[1.6875rem] font-bold leading-none tracking-[-0.025em] tabular-nums text-[var(--dc-accent-2)]">{formatMoneyCompact(totalMtd, currency)}</p>
             <p className="mt-1.5 text-[0.6875rem] text-[var(--dc-ink-3)]">
               Today {formatMoneyCompact(revenueTodayValue, currency)} · yesterday {formatMoneyCompact(cashYesterdayValue, currency)}

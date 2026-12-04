@@ -72,7 +72,7 @@ export default async function PortalDashboardPage() {
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3.5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-[0.6875rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Balance due</p>
+            <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Balance due</p>
             <p className={`text-2xl font-black tabular-nums ${statement.totals.outstanding > 0 ? "text-red-500" : "text-emerald-600"}`}>
               {formatMoney(statement.totals.outstanding, statement.currency)}
             </p>
@@ -89,7 +89,7 @@ export default async function PortalDashboardPage() {
       {/* Recent repairs */}
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Recent repairs</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Recent repairs</p>
         </div>
         {recent.length === 0 ? (
           <p className="px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No repairs on record yet.</p>

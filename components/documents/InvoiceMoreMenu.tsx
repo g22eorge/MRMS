@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { RowActionsMenu } from "@/components/shared/RowActionsMenu";
+import { useConfirm } from "@/components/shared/useConfirm";
 
 /**
  * InvoiceMoreMenu — the ⋮ overflow for invoice detail. Holds the rare/destructive
@@ -21,13 +22,14 @@ export function InvoiceMoreMenu({
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
 
   // Nothing to offer → render nothing so the bar doesn't show an empty ⋮.
   if (!canVoid || isVoid) return null;
 
   async function voidInvoice() {
     if (pending) return;
-    if (!window.confirm("Void this invoice? Product stock from this invoice will be restored. This cannot be undone.")) return;
+    if (!(await ask({ title: "Void this invoice?", description: "Product stock from this invoice goes back on the shelf. This cannot be undone.", confirmLabel: "Void invoice", variant: "danger" }))) return;
     setPending(true);
     try {
       const res = await fetch(`/api/invoices/${invoiceId}/actions`, {
@@ -51,6 +53,7 @@ export function InvoiceMoreMenu({
   }
 
   return (
+    <>
     <RowActionsMenu label="More actions">
       <button
         type="button"
@@ -62,5 +65,7 @@ export function InvoiceMoreMenu({
         <span className="min-w-0 flex-1">{pending ? "Voiding…" : "Void invoice"}</span>
       </button>
     </RowActionsMenu>
+      {confirmDialog}
+    </>
   );
 }

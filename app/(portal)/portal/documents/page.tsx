@@ -61,7 +61,7 @@ export default async function PortalDocumentsPage() {
   const companyName = client.organization || client.fullName;
   const dlClass = "rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]";
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-  const headClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]";
+  const headClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]";
   const emptyClass = "px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]";
   const rowClass = "flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)]/60 px-4 py-2.5 text-[0.8125rem] last:border-0";
 
@@ -76,7 +76,7 @@ export default async function PortalDocumentsPage() {
       <section className={cardClass}>
         <div className="flex flex-wrap items-end justify-between gap-3 px-4 py-3.5">
           <div>
-            <p className="text-[0.6875rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Balance due</p>
+            <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Balance due</p>
             <p className={`text-2xl font-black tabular-nums ${statement.totals.outstanding > 0 ? "text-red-500" : "text-emerald-600"}`}>
               {formatMoney(statement.totals.outstanding, statement.currency)}
             </p>

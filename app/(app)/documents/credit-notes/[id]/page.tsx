@@ -19,7 +19,7 @@ import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 const clientSelect = { fullName: true, phone: true, email: true, organization: true, address: true } as const;
 
 export default async function CreditNoteDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ [key: string]: string | string[] | undefined }> }) {
@@ -125,7 +125,6 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
     <section className="space-y-4 pb-20">
       <DocumentActionBar
         backHref="/documents/credit-notes"
-        eyebrow="Documents · Credit Notes"
         title={`Credit note ${creditNote.creditNoteNumber}`}
         status={status}
         secondary={secondary}

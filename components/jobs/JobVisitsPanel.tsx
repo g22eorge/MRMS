@@ -58,7 +58,7 @@ export function JobVisitsPanel({
 
   return (
     <div className="dc-card p-4">
-      <p className="mb-3 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-[var(--ink-muted)]">Collection &amp; delivery</p>
+      <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">Collection &amp; delivery</p>
 
       {visits.length > 0 ? (
         <ul className="mb-3 divide-y divide-[var(--line)]/60">

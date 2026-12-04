@@ -66,7 +66,7 @@ export default async function PortalRepairsPage({
 
       {pending.length > 0 ? (
         <div className="mb-3 overflow-hidden rounded-xl border border-amber-400/30 bg-amber-500/5">
-          <p className="border-b border-amber-400/20 px-4 py-2 text-[0.6875rem] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">Awaiting review ({pending.length})</p>
+          <p className="border-b border-amber-400/20 px-4 py-2 text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300">Awaiting review ({pending.length})</p>
           <ul>
             {pending.map((r) => (
               <li key={r.id} className="flex items-center justify-between px-4 py-2.5 text-[0.8125rem]">

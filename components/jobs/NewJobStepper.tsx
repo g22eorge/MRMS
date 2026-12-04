@@ -304,7 +304,7 @@ export function NewJobStepper({
                 : idx === step ? "bg-[var(--accent)] ring-[var(--accent)]/50"
                 : "bg-[var(--panel-strong)] ring-[var(--line)]"
               }`} />
-              <p className={`mt-1 text-center text-[0.8125rem] font-bold uppercase leading-none tracking-wide ${
+              <p className={`mt-1 text-center text-[0.8125rem] font-bold leading-none ${
                 idx === step ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
               }`}>{label}</p>
             </button>

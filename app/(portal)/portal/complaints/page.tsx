@@ -130,7 +130,7 @@ export default async function PortalComplaintsPage({
 
       {/* Raise a complaint */}
       <div className="dc-card p-4">
-        <p className="mb-3 text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Raise a complaint</p>
+        <p className="mb-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Raise a complaint</p>
         <form action={submitPortalComplaintAction} className="space-y-3">
           <div>
             <label className={labelCls} htmlFor="jobId">Which repair? <span className="font-normal">(optional)</span></label>
@@ -169,7 +169,7 @@ export default async function PortalComplaintsPage({
 
       {/* Their complaints */}
       <div className="mt-5">
-        <p className="mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Your complaints</p>
+        <p className="mb-2 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Your complaints</p>
         {complaints.length === 0 ? (
           <div className="dc-card px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No complaints on record. We hope it stays that way.</div>
         ) : (

@@ -24,7 +24,7 @@ export function WhatsAppTestPanel({ from, verifiedName }: Props) {
     <div className="dc-card space-y-5 p-5">
       {/* Header */}
       <div>
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
           Send Test Message
         </p>
         <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
@@ -34,7 +34,7 @@ export function WhatsAppTestPanel({ from, verifiedName }: Props) {
 
       {/* From display */}
       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3">
-        <p className="mb-1 text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+        <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]">
           From (WhatsApp Business Number)
         </p>
         <div className="flex items-center gap-2.5">

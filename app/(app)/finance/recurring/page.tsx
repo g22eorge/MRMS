@@ -438,7 +438,7 @@ export default async function RecurringInvoicesPage({
                     {fmt(rec.nextDueAt)}
                   </p>
                   {isDue && (
-                    <p className="text-[0.75rem] font-bold uppercase text-amber-600">Due Now</p>
+                    <p className="text-[0.75rem] font-bold text-amber-600">Due Now</p>
                   )}
                 </>
               );

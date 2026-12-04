@@ -4,10 +4,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useBulkSelection } from "./BulkSelectionProvider";
+import { useConfirm } from "@/components/shared/useConfirm";
 
 export function BulkActionBar() {
   const { selected, toggleAllOnPage, allSelectedOnPage, pageIds } = useBulkSelection();
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
   const count = selected.size;
 
   if (count === 0) return null;
@@ -45,17 +47,17 @@ export function BulkActionBar() {
   }
 
   const handleBulkEmail = async () => {
-    if (!confirm(`Send email for ${count} quotation(s)?`)) return;
+    if (!(await ask({ title: `Email ${count} ${count === 1 ? "quotation" : "quotations"}?`, description: "Each client gets their own email.", confirmLabel: "Send email" }))) return;
     await run("/api/quotations/bulk-email", "emailed");
   };
 
   const handleBulkWhatsApp = async () => {
-    if (!confirm(`Send WhatsApp for ${count} quotation(s)?`)) return;
+    if (!(await ask({ title: `Send ${count} ${count === 1 ? "quotation" : "quotations"} by WhatsApp?`, description: "Each client gets their own message.", confirmLabel: "Send" }))) return;
     await run("/api/quotations/bulk-whatsapp", "sent");
   };
 
   const handleBulkConvert = async () => {
-    if (!confirm(`Convert ${count} quotation(s) to invoice(s)?`)) return;
+    if (!(await ask({ title: `Convert ${count} ${count === 1 ? "quotation" : "quotations"}?`, description: "Each one becomes an invoice.", confirmLabel: "Convert" }))) return;
     await run("/api/quotations/bulk-convert", "converted");
   };
 
@@ -93,6 +95,7 @@ export function BulkActionBar() {
           WhatsApp
         </button>
       </div>
+      {confirmDialog}
     </div>
   );
 }

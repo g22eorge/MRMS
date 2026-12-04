@@ -149,7 +149,7 @@ export default async function PortalRepairDetail({
 
       {/* Progress */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-        <p className="mb-3 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Progress</p>
+        <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Progress</p>
         <ol className="space-y-2">
           {STEPS.map((step, i) => {
             const done = i < currentStep;
@@ -166,7 +166,7 @@ export default async function PortalRepairDetail({
         </ol>
         {history.length > 0 ? (
           <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <p className="mb-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">History</p>
+            <p className="mb-1.5 text-[0.6875rem] font-bold text-[var(--ink-muted)]">History</p>
             <ul className="space-y-1">
               {history.map((h, i) => (
                 <li key={i} className="flex justify-between text-[0.75rem] text-[var(--ink-muted)]">
@@ -183,7 +183,7 @@ export default async function PortalRepairDetail({
       {reports.length > 0 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Assessment Report</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Assessment Report</p>
             <a href={`/api/portal/assessment/${job.id}`} target="_blank" rel="noopener" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold text-white">
               ↓ Download PDF
             </a>
@@ -197,7 +197,7 @@ export default async function PortalRepairDetail({
       {/* Repair photos shared by the shop */}
       {job.photos.length > 0 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Repair Photos ({job.photos.length})</p>
+          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair Photos ({job.photos.length})</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {job.photos.map((ph) => (
               <a key={ph.id} href={`/api/photos/${ph.id}`} target="_blank" rel="noopener" className="group relative block overflow-hidden rounded-lg border border-[var(--line)]">
@@ -212,7 +212,7 @@ export default async function PortalRepairDetail({
       {/* Quotation */}
       {job.quotations.length > 0 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Quotation</p>
+          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Quotation</p>
           {job.quotations.map((q) => (
             <div key={q.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)]/60 py-2 text-[0.8125rem] last:border-0">
               <div>
@@ -245,7 +245,7 @@ export default async function PortalRepairDetail({
       {invoice ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Billing</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Billing</p>
             <a href={`/api/portal/invoice/${job.id}`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">↓ Invoice</a>
             <ShareButton url={`/api/portal/invoice/${job.id}`} />
           </div>
@@ -256,7 +256,7 @@ export default async function PortalRepairDetail({
           </div>
           {invoice.payments.length > 0 ? (
             <div className="mt-3 border-t border-[var(--line)] pt-3">
-              <p className="mb-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Receipts</p>
+              <p className="mb-1.5 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Receipts</p>
               <ul className="space-y-1">
                 {invoice.payments.map((p) => (
                   <li key={p.id} className="flex items-center justify-between text-[0.75rem]">
@@ -273,7 +273,7 @@ export default async function PortalRepairDetail({
 
       {/* Messages / notes */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-        <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Messages</p>
+        <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Messages</p>
         {messages.length === 0 ? (
           <p className="mb-3 text-[0.8125rem] text-[var(--ink-muted)]">No messages yet. Ask a question or leave a note for the team.</p>
         ) : (
@@ -314,7 +314,7 @@ export default async function PortalRepairDetail({
           const active = job.warrantyExpiresAt >= new Date();
           return (
             <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-              <p className="mb-1 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Warranty</p>
+              <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
               <p className="text-[0.8125rem]">
                 <span className={`mr-2 rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${active ? "bg-emerald-500/15 text-emerald-600" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
                   {active ? "Active" : "Expired"}
@@ -331,7 +331,7 @@ export default async function PortalRepairDetail({
       {/* Warranty claims */}
       {warranties.length > 0 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Warranty</p>
+          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
           {warranties.map((w) => (
             <div key={w.id} className="text-[0.8125rem]">
               <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${w.status === "OPEN" ? "bg-amber-500/15 text-amber-600" : "bg-emerald-500/15 text-emerald-600"}`}>{w.status}</span>

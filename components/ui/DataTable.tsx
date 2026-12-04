@@ -256,7 +256,7 @@ export function DataTable<T>({
                 return (
                   <div key={c.key} className="flex items-start justify-between gap-3 text-[0.8125rem]">
                     {c.header ? (
-                      <span className="shrink-0 pt-0.5 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                      <span className="shrink-0 pt-0.5 text-[0.6875rem] font-medium text-[var(--ink-muted)]">
                         {c.header}
                       </span>
                     ) : null}
@@ -279,7 +279,7 @@ export function DataTable<T>({
                   override per call site. */}
               {/* Quiet header: small muted labels on the panel itself, one
                   hairline under them, so the rows carry the weight. */}
-              <tr className="border-b border-[var(--line)] text-[0.6875rem] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+              <tr className="border-b border-[var(--line)] text-[0.6875rem] text-[var(--ink-muted)]">
                 {columns.map((c) => {
                   const sortable = Boolean(sort && c.sortKey && c.header);
                   const active = sortable && sort!.key === c.sortKey;
@@ -335,7 +335,7 @@ export function DataTable<T>({
               return (
                 <Fragment key={`s-${getRowKey(row, i)}`}>
                   <tr className="bg-[var(--panel-strong)]/50">
-                    <td colSpan={columns.length + (actions ? 1 : 0)} className={`${dense ? "px-3 py-1.5" : "px-4 py-2"} text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]`}>
+                    <td colSpan={columns.length + (actions ? 1 : 0)} className={`${dense ? "px-3 py-1.5" : "px-4 py-2"} text-[0.6875rem] font-semibold text-[var(--ink-muted)]`}>
                       {section}
                     </td>
                   </tr>

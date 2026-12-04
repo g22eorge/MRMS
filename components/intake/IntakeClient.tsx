@@ -67,7 +67,7 @@ function DRow({ label, value }: { label: string; value?: string | null }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-6">
-      <p className="text-[0.75rem] font-bold tracking-widest uppercase text-[var(--ink-muted)] mb-2">{title}</p>
+      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-2">{title}</p>
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-1">{children}</div>
     </div>
   );
@@ -211,7 +211,7 @@ function RequestDrawer({
         {/* header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] bg-[var(--panel)]">
           <div>
-            <p className="text-[0.8125rem] font-bold tracking-widest uppercase text-[var(--ink-muted)]">Repair Request</p>
+            <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">Repair Request</p>
             <h2 className="text-lg font-bold text-[var(--ink)]">{req.requestNumber}</h2>
           </div>
           <div className="flex items-center gap-3">
@@ -297,7 +297,7 @@ function RequestDrawer({
         <div className="flex-1 overflow-y-auto px-6 py-5">
           {editMode && canManageIntake ? (
             <form action={saveEdits} className="mb-6 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 panel-shadow">
-              <p className="text-[0.75rem] font-bold tracking-widest uppercase text-[var(--ink-muted)] mb-3">Edit Request</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-3">Edit Request</p>
               <div className="grid grid-cols-1 gap-3">
                 <input
                   name="customerName"

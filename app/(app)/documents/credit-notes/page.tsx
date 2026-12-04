@@ -581,12 +581,12 @@ export default async function CreditNotesPage({
               <form action={issueRefundFromCreditNoteAction} className="space-y-2">
                 <input type="hidden" name="creditNoteId" value={cn.id} />
                 <div>
-                  <label className="mb-0.5 block text-[0.75rem] font-semibold uppercase text-[var(--ink-muted)]">Amount</label>
+                  <label className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Amount</label>
                   <input name="amount" type="number" step="0.01" max={outstanding} defaultValue={outstanding} className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]" />
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Max: {formatMoney(outstanding, cn.currency)}</p>
                 </div>
                 <div>
-                  <label className="mb-0.5 block text-[0.75rem] font-semibold uppercase text-[var(--ink-muted)]">Method</label>
+                  <label className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Method</label>
                   <select name="method" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]">
                     {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
                   </select>
@@ -600,7 +600,7 @@ export default async function CreditNotesPage({
         <MenuSection label="Edit Credit Note" />
         <form action={updateCreditNoteDateAction} className="p-3">
           <input type="hidden" name="creditNoteId" value={cn.id} />
-          <label className="block text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Issue date
+          <label className="block text-[0.625rem] font-bold text-[var(--ink-muted)]">Issue date
             <input name="issueDate" type="date" defaultValue={eatDateKey(new Date(cn.issuedAt))} className="mt-0.5 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 outline-none focus:border-[var(--accent)]/50" />
           </label>
           <div className="mt-2"><MenuActionButton icon="save" tone="accent" className="bg-[var(--accent)]/8">Save issue date</MenuActionButton></div>

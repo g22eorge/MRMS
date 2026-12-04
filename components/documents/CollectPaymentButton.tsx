@@ -89,12 +89,12 @@ export function CollectPaymentButton({
         <ModalHeader title="Collect payment" subtitle={`Balance ${new Intl.NumberFormat().format(Math.max(0, Math.round(balance)))} ${currency}`} onClose={() => setOpen(false)} />
         <div className="flex flex-col gap-3 p-4">
           <div>
-            <label className="mb-1 block text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Amount ({currency})</label>
+            <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Amount ({currency})</label>
             <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0" className={inputClass} autoFocus />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Method</label>
+              <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</label>
               <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m} value={m}>{m.replaceAll("_", " ")}</option>
@@ -102,13 +102,13 @@ export function CollectPaymentButton({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Reference</label>
+              <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</label>
               <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" className={inputClass} />
             </div>
           </div>
           {isForeign && (
             <div>
-              <label className="mb-1 block text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Exchange rate to {baseCurrency}</label>
+              <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Exchange rate to {baseCurrency}</label>
               <input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" placeholder={`1 ${currency} = ? ${baseCurrency}`} className={inputClass} />
             </div>
           )}

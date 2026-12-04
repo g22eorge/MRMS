@@ -30,7 +30,7 @@ export default async function PortalChangePasswordPage({
     <div className="min-h-screen bg-[var(--bg)] px-4 py-12">
       <div className="mx-auto w-full max-w-md space-y-4">
         <div>
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             {portalUser.name}
           </p>
           <h1 className="mt-1 text-xl font-black text-[var(--ink)]">
@@ -54,14 +54,14 @@ export default async function PortalChangePasswordPage({
 
         <form action={changePortalPasswordAction} className="dc-card space-y-3 p-4">
           <label className="block space-y-1">
-            <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
               {forced ? "The password you were given" : "Current password"}
             </span>
             <input type="password" name="currentPassword" required autoComplete="current-password" className={field} />
           </label>
 
           <label className="block space-y-1">
-            <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
               New password
             </span>
             <input
@@ -76,7 +76,7 @@ export default async function PortalChangePasswordPage({
           </label>
 
           <label className="block space-y-1">
-            <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+            <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
               Confirm new password
             </span>
             <input

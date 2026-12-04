@@ -587,7 +587,7 @@ export default async function JournalPage({
                     tableFooter={
                       <>
                         <tr>
-                          <td colSpan={2} className="px-3 py-2 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                          <td colSpan={2} className="px-3 py-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">
                             Totals
                           </td>
                           <td className="px-3 py-2 text-right font-semibold text-[var(--ink)]">

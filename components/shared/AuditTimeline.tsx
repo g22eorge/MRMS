@@ -131,7 +131,7 @@ export function AuditTimeline({ items }: { items: AuditItem[] }) {
               <dl className="mt-2 grid gap-2 sm:grid-cols-2">
                 {detailEntries.map(([key, value]) => (
                   <div key={key} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5">
-                    <dt className="text-[0.8125rem] uppercase tracking-[0.08em] text-[var(--ink-muted)]">{formatDetailKey(key)}</dt>
+                    <dt className="text-[0.8125rem] text-[var(--ink-muted)]">{formatDetailKey(key)}</dt>
                     <dd className="mt-0.5 break-words text-xs font-medium text-[var(--ink)]">{formatDetailValue(value)}</dd>
                   </div>
                 ))}

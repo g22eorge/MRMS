@@ -337,7 +337,7 @@ export default async function QuotationDetailPage({
     "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const cellInput =
     "w-full min-w-0 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
-  const cardLabel = "text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70";
+  const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
   const iconBtn =
     "flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]";
   const iconBtnDanger =
@@ -357,7 +357,6 @@ export default async function QuotationDetailPage({
     <div className="space-y-4 pb-24 lg:pb-8">
       <RecordActionBar
         backHref="/sales?tab=quotations"
-        eyebrow="Quotation"
         title={quotation.quoteNumber}
         status={{ label: quotation.status, tone: toneFor(QUOTATION_STATUS_TONES, quotation.status) }}
         secondary={
@@ -645,7 +644,7 @@ export default async function QuotationDetailPage({
 
       {quotation.notes ? (
         <section className="dc-card overflow-hidden px-4 py-2.5">
-          <p className="text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]/70">Notes</p>
+          <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Notes</p>
           <p className="mt-0.5 whitespace-pre-wrap text-[0.8125rem] text-[var(--ink)]">{quotation.notes}</p>
         </section>
       ) : null}

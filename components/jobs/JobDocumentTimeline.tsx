@@ -40,11 +40,11 @@ export function JobDocumentTimeline({
         <div key={entry.id} className="flex items-start gap-3 border-t border-[var(--line)] py-3 first:border-t-0">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-[0.06em] ${KIND_CHIP_CLASS[entry.kind]}`}>
+              <span className={`rounded-full px-2 py-0.5 text-[0.625rem] font-bold ${KIND_CHIP_CLASS[entry.kind]}`}>
                 {JOB_DOCUMENT_KIND_LABELS[entry.kind]}
               </span>
               {entry.status ? (
-                <span className="text-[0.65625rem] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+                <span className="text-[0.65625rem] font-semibold text-[var(--ink-muted)]">
                   {entry.status.replaceAll("_", " ")}
                 </span>
               ) : null}

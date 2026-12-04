@@ -78,7 +78,7 @@ export default async function NotificationSettingsPage() {
       {canSeeOutbox ? (
         <div className="dc-card flex items-center justify-between px-4 py-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Outbox</p>
+            <p className="text-xs font-semibold text-[var(--ink-muted)]">Outbox</p>
             <p className="text-xs text-[var(--ink-muted)]">Delivery status for WhatsApp and email.</p>
           </div>
           <Link

@@ -362,7 +362,7 @@ export default async function OutboxPage({
             cell: (r) =>
               r.lastError ? (
                 <span className="text-red-600 dark:text-red-400" title={`${r.lastErrorCode ? `[${r.lastErrorCode}] ` : ""}${r.lastError}`}>
-                  {r.lastErrorCode ? `${r.lastErrorCode}: ` : ""}{r.lastError}
+                  {r.lastError}
                 </span>
               ) : r.providerDeliveryStatus ? (
                 <span className={isGoodDelivery(r.providerDeliveryStatus) ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--ink-muted)]"}>

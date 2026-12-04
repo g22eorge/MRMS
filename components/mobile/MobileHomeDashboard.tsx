@@ -143,7 +143,7 @@ export function MobileHomeDashboard(p: MobileHomeProps) {
       {/* ── Today's money ── */}
       <Link href="/documents/receipts" className="block rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 pb-3 pt-4 active:bg-[var(--panel-strong)]">
         <div className="flex items-center justify-between">
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">Revenue today</p>
+          <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Revenue today</p>
           {revPct !== null ? (
             <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${revPct >= 0 ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
               {revPct >= 0 ? "↑" : "↓"} {Math.abs(revPct)}% vs yesterday

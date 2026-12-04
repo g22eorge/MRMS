@@ -301,7 +301,7 @@ export function NewQuotationForm({
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(280px,0.75fr)_minmax(0,1.55fr)]">
         <div className="min-w-0 space-y-4">
           <section className="dc-card min-w-0 p-3">
-            <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Date</p>
+            <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Date</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-[var(--ink-muted)]">
                 Issue Date
@@ -315,7 +315,7 @@ export function NewQuotationForm({
           </section>
           <section className="dc-card min-w-0 p-3">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Customer</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Customer</p>
               {(selectedSource || customerMode === "new") ? (
                 <button
                   type="button"
@@ -335,7 +335,7 @@ export function NewQuotationForm({
                     <p className="truncate text-[0.8125rem] font-bold text-[var(--ink)]">{selectedSource.title}</p>
                     <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{selectedSource.meta || selectedSource.detail || ""}</p>
                   </div>
-                  <span className="shrink-0 rounded-full border border-[var(--line)] px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{selectedSource.badge}</span>
+                  <span className="shrink-0 rounded-full border border-[var(--line)] px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">{selectedSource.badge}</span>
                 </div>
               </div>
             ) : customerMode === "new" ? (
@@ -397,7 +397,7 @@ export function NewQuotationForm({
                             <span className="block truncate text-[0.8125rem] font-bold text-[var(--ink)]">{source.title}</span>
                             <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">{source.meta || source.detail}</span>
                           </span>
-                          <span className="shrink-0 rounded-full border border-[var(--line)] px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{source.badge}</span>
+                          <span className="shrink-0 rounded-full border border-[var(--line)] px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">{source.badge}</span>
                         </span>
                       </button>
                     ))}
@@ -418,7 +418,7 @@ export function NewQuotationForm({
           </section>
 
           <section className="dc-card min-w-0 p-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Currency</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Currency</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <select
                 value={docCurrency}
@@ -452,7 +452,7 @@ export function NewQuotationForm({
 
           <section className="dc-card min-w-0 p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Totals</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Totals</p>
               <Link href="/finance/tax-rates" className="text-xs font-semibold text-[var(--accent)] hover:underline">Tax rates</Link>
             </div>
             <LineItemTotals

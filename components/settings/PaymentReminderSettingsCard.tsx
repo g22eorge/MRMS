@@ -28,7 +28,7 @@ type Settings = {
 
 const field =
   "mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50";
-const label = "text-[0.625rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]";
+const label = "text-[0.625rem] font-bold text-[var(--ink-muted)]";
 
 export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string; settings: Settings | null }) {
   const s: Settings = settings ?? {

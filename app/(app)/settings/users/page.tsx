@@ -1127,12 +1127,12 @@ export default async function UsersPage({
       <DisclosurePanel>
         <section className="dc-card p-3">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Add User</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Add User</p>
             <DisclosureButton label="✕ Close" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]" />
           </div>
           <InvitePanel inviteAction={inviteUser} roleOptions={roleOptions} />
           <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-[0.18em] text-[var(--ink-muted)]/60">Or create directly</p>
+            <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]/60">Or create directly</p>
             <form action={createUser} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
               <input required name="name" placeholder="Name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
               <input required type="email" name="email" placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
@@ -1153,7 +1153,7 @@ export default async function UsersPage({
         {/* Left: search + user list */}
         <section className="dc-card">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Users</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Users</p>
             <DisclosureButton
               label="+ Add"
               openLabel="Close"
@@ -1292,7 +1292,7 @@ export default async function UsersPage({
                   />
                   {user.role === "ADMIN" ? (
                     <section className="dc-card p-3">
-                      <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Access mode</p>
+                      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Access mode</p>
                       <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Read-only users can view but not change anything.</p>
                       <form action={setUserAccessMode} className="mt-2 flex flex-wrap items-center gap-2">
                         <input type="hidden" name="userId" value={selectedUser.id} />

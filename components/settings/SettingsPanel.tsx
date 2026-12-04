@@ -230,7 +230,7 @@ export function SettingsPanel({
 
           {/* Profile section */}
           <details className="border-b border-[var(--line)] p-4">
-            <summary className="cursor-pointer text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)] hover:text-[var(--ink)]">
+            <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
               Your Profile
             </summary>
             <ProfileForm
@@ -245,7 +245,7 @@ export function SettingsPanel({
 
           {/* Password section */}
           <details ref={passwordSectionRef} className="border-b border-[var(--line)] p-4">
-            <summary className="cursor-pointer text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)] hover:text-[var(--ink)]">
+            <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
               Password
             </summary>
             <form action={passwordFormAction} className="mt-3 space-y-2">
@@ -270,7 +270,7 @@ export function SettingsPanel({
 
           {isAdmin ? (
             <details className="border-b border-[var(--line)] p-4">
-              <summary className="cursor-pointer text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)] hover:text-[var(--ink)]">
+              <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
                 Admin password reset
               </summary>
               <form action={adminPasswordFormAction} className="mt-3 space-y-2">
@@ -304,7 +304,7 @@ export function SettingsPanel({
           {/* Quick links */}
           {quickLinks.length > 0 ? (
             <div className="border-b border-[var(--line)] p-4">
-              <p className="mb-3 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+              <p className="mb-3 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
                 {isAdmin ? "Workspace" : "Notifications"}
               </p>
               <div className="flex flex-col gap-1">

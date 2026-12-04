@@ -380,7 +380,7 @@ export default async function CashFlowPage({
       {/* ── KPI Strip ─────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Cash Inflow</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash Inflow</p>
           <p className="mt-1 text-lg font-bold text-emerald-600">{formatMoneyCompact(totalInflow, currency)}</p>
           <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
             {pctChange(totalInflow, priorInflow) ? (
@@ -389,7 +389,7 @@ export default async function CashFlowPage({
           </p>
         </div>
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Cash Outflow</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash Outflow</p>
           <p className="mt-1 text-lg font-bold text-red-500">{formatMoneyCompact(totalOutflow, currency)}</p>
           <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
             {pctChange(totalOutflow, priorOutflow) ? (
@@ -398,14 +398,14 @@ export default async function CashFlowPage({
           </p>
         </div>
         <div className={`panel-shadow rounded-xl border px-4 py-3 ${netOperating >= 0 ? "border-emerald-400/30 bg-emerald-500/10" : "border-red-400/30 bg-red-500/10"}`}>
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Net Cash Flow</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Net Cash Flow</p>
           <p className={`mt-1 text-lg font-bold ${netOperating >= 0 ? "text-emerald-700" : "text-red-600"}`}>
             {netOperating >= 0 ? "+" : ""}{formatMoneyCompact(netOperating, currency)}
           </p>
           <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{operatingMarginPct}% operating margin</p>
         </div>
         <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Net Bank Activity</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Net Bank Activity</p>
           <p className={`mt-1 text-lg font-bold ${netBank >= 0 ? "text-emerald-600" : "text-amber-600"}`}>
             {netBank >= 0 ? "+" : ""}{formatMoneyCompact(netBank, currency)}
           </p>
@@ -416,7 +416,7 @@ export default async function CashFlowPage({
       {/* ── Statement Table ────────────────────────────────────────────────── */}
       <div className="dc-card overflow-hidden">
         <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/60 px-4 py-2.5">
-          <p className="text-[0.8125rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+          <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">
             Statement of Cash Flows — {periodLabel}
           </p>
         </div>
@@ -466,7 +466,7 @@ export default async function CashFlowPage({
       {topExpenseCategories.length > 0 && (
         <div className="dc-card overflow-hidden">
           <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/60 px-4 py-2.5">
-            <p className="text-[0.8125rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Expense Breakdown — {periodLabel}</p>
+            <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">Expense Breakdown — {periodLabel}</p>
           </div>
           <div className="divide-y divide-[var(--line)]">
             {topExpenseCategories.map(([cat, amount]) => {

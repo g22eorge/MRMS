@@ -46,7 +46,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 
 /* Edit handled via ?edit=1 query param */
 export const dynamic = "force-dynamic";
@@ -386,7 +386,6 @@ export default async function InvoiceDetailPage({
       <section className="space-y-4 pb-20">
         <DocumentActionBar
           backHref="/documents/invoices"
-          eyebrow="Documents · Invoices"
           title={`Invoice ${invoice.invoiceNumber}`}
           status={status}
           primary={primary}

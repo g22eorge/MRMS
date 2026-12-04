@@ -326,7 +326,6 @@ export default async function ClientDetailPage({
       <FormErrorBanner message={filters.error} />
       <RecordActionBar
         backHref="/clients"
-        eyebrow="Clients"
         // The organisation is the account; the contact shows in the details below.
         title={clientDisplayName(client)}
         secondary={canEdit && hasJobs ? (
@@ -362,7 +361,7 @@ export default async function ClientDetailPage({
       {hasJobs ? (
       <div className="dc-card px-3 py-2.5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Job History</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Job History</p>
           <div className="flex items-center gap-2">
             {/* Status filter chips */}
             <div className="flex flex-wrap items-center gap-0.5">
@@ -425,7 +424,7 @@ export default async function ClientDetailPage({
         <div className="dc-card px-3 py-2.5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Statement of Account</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Statement of Account</p>
               {/* Same document the customer downloads from the portal. */}
               <a
                 href={`/api/clients/${id}/statement`}
@@ -467,7 +466,7 @@ export default async function ClientDetailPage({
             <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
               <table className="w-full min-w-[520px] text-[0.8125rem]">
                 <thead>
-                  <tr className="border-b border-[var(--line)] text-[0.6875rem] uppercase tracking-wide text-[var(--ink-muted)]">
+                  <tr className="border-b border-[var(--line)] text-[0.6875rem] text-[var(--ink-muted)]">
                     <th className="px-3 py-2 text-left font-bold">Document</th>
                     <th className="px-3 py-2 text-left font-bold">Date</th>
                     <th className="px-3 py-2 text-right font-bold">Billed</th>
@@ -481,7 +480,7 @@ export default async function ClientDetailPage({
                   {statement.lines.map((l) => (
                     <tr key={`${l.type}-${l.number}`} className="border-b border-[var(--line)]/60 last:border-0">
                       <td className="px-3 py-2">
-                        <span className="mr-2 rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.625rem] font-bold uppercase text-[var(--ink-muted)]">{l.type}</span>
+                        <span className="mr-2 rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">{l.type}</span>
                         <span className="mono text-[var(--ink)]">{l.number}</span>
                       </td>
                       <td className="px-3 py-2 text-[var(--ink-muted)]">{eatDateKey(l.date)}</td>
@@ -504,7 +503,7 @@ export default async function ClientDetailPage({
       {canEdit ? (
         <div className="dc-card px-3 py-2.5">
           <div className="mb-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Portal Access</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Portal Access</p>
           </div>
 
           {portalUsers.length > 0 && (
@@ -568,7 +567,7 @@ export default async function ClientDetailPage({
                   </details>
                   {/* Multi-account: this login also manages these client accounts. */}
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--ink-muted)]/80">Also manages</span>
+                    <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]/80">Also manages</span>
                     {pu.linkedClients.length === 0 ? (
                       <span className="text-[0.75rem] text-[var(--ink-muted)]">— this account only</span>
                     ) : (
@@ -664,7 +663,7 @@ export default async function ClientDetailPage({
           />
           <div className="dc-card overflow-hidden">
             <div className="flex items-baseline gap-2 px-4 py-2.5">
-              <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Client Notes</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Client Notes</p>
               <span className="text-[0.6875rem] text-[var(--ink-muted)]/70">internal</span>
             </div>
             <form action={addClientNote} className="flex flex-col gap-2 p-4">

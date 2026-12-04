@@ -236,7 +236,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         <div className="dc-card px-3 py-2.5">
           <Disclosure>
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]/70">Groups</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Groups</p>
             <DisclosureButton
               label="+ New"
               openLabel="✕ Cancel"
@@ -277,7 +277,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
             <>
               <div className="dc-card px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Group</p>
+                  <p className="text-xs font-semibold text-[var(--ink-muted)]">Group</p>
                   <RowActionsMenu label="Group actions" size="compact">
                     <MenuDestructiveRow>
                       <form action={deleteGroupAction}>
@@ -300,7 +300,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
               </div>
 
               <div className="dc-card px-3 py-2.5">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Members</p>
+                <p className="text-xs font-semibold text-[var(--ink-muted)]">Members</p>
                 <form action={addMemberAction} className="mt-3 flex flex-wrap items-center gap-2">
                   <input type="hidden" name="id" value={selected.id} />
                   <select name="userId" className="min-w-[240px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none">
@@ -365,7 +365,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
               </div>
 
               <div className="dc-card px-3 py-2.5">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Permissions</p>
+                <p className="text-xs font-semibold text-[var(--ink-muted)]">Permissions</p>
                 <form action={saveGroupPermissionsAction} className="mt-3 space-y-2">
                   <input type="hidden" name="id" value={selected.id} />
                   <div className="grid gap-2 md:grid-cols-2">

@@ -48,7 +48,7 @@ export function InvitePanel({ inviteAction, roleOptions }: Props) {
 
   return (
     <section className="dc-card p-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">Invite Team Member</p>
+      <p className="text-xs font-semibold text-[var(--ink-muted)]">Invite Team Member</p>
       <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
         Create a 7-day invite link and send it any way you like.
       </p>

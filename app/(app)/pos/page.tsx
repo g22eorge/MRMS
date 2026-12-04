@@ -500,7 +500,7 @@ export default async function PosPage({
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
             </summary>
             <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
-              <p className="px-3 pb-1 pt-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Sort</p>
+              <p className="px-3 pb-1 pt-1.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Sort</p>
               {sortOptions.map((o) => (
                 <Link key={o.value} href={sortHref(o.value)} className={`flex items-center rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${sort === o.value ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
                   {o.label}
