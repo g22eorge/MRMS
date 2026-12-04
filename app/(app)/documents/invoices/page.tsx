@@ -16,6 +16,7 @@ import {
 } from "@/lib/currency";
 import { JobStatus } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
+import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -288,6 +289,7 @@ export default async function InvoicesPage({
         data: {
           orgId,
           clientId: resolvedClientId,
+          createdById: user.id,
           invoiceType,
           subject: invoiceSubject,
           invoiceNumber,
@@ -358,7 +360,8 @@ export default async function InvoicesPage({
 
   // ── Data fetching ────────────────────────────────────────────────────────────
 
-  const where: Prisma.InvoiceWhereInput = {};
+  // Sales staff see the invoices they raised; see lib/nav/page-guards.
+  const where: Prisma.InvoiceWhereInput = ownDocumentsOnly(user) ? { createdById: user.id } : {};
   if (typeFilter !== "all") where.invoiceType = typeFilter as InvoiceType;
   // "OVERDUE" is a chip, not a stored status (invoices are DRAFT, ISSUED,
   // PAID or VOID): it narrows to issued ones here and to past-due below.

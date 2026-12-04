@@ -10,6 +10,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
+import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { computeVat } from "@/lib/commercial/vat";
 import { formatEATDate, eatDateKey } from "@/lib/date-eat";
@@ -58,10 +59,13 @@ export default async function InvoiceDetailPage({
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { user } = await getCurrentUserRole();
+  // Whoever may open the invoices list may open an invoice on it; sales staff
+  // are limited to the ones they raised by the query below.
   if (
     !(
       can.viewFinancials(user) ||
-      ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)
+      ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role) ||
+      can.createInvoices(user)
     )
   ) {
     redirect("/dashboard");
@@ -75,7 +79,8 @@ export default async function InvoiceDetailPage({
   const db = prisma;
 
   const invoice = await db.invoice.findFirst({
-    where: { id, orgId: orgId },
+    // Sales staff open only the invoices they raised.
+    where: { id, orgId: orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       invoiceNumber: true,

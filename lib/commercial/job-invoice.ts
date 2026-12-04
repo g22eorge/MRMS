@@ -102,6 +102,7 @@ async function issueIn(
           orgId,
           jobId,
           clientId: job.clientId,
+          createdById: actorUserId ?? null,
           invoiceNumber,
           issuedAt,
           currency,

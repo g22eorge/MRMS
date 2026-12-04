@@ -239,6 +239,7 @@ model User {
   creditNotesCreated        CreditNote[]             @relation("CreditNoteCreatedBy")
   creditNotesReceivedBack   CreditNote[]             @relation("CreditNoteReceivedBackBy")
   salesCreated              Sale[]                   @relation("SaleCreatedBy")
+  invoicesCreated           Invoice[]                @relation("InvoiceCreatedBy")
   accessAuditEntries        UserAccessAudit[]        @relation("AccessAuditTarget")
   accessAuditChanges        UserAccessAudit[]        @relation("AccessAuditActor")
   invitesSent               UserInvite[]             @relation("InvitedBy")
@@ -800,6 +801,10 @@ model Invoice {
   notes String?
 
   poNumber      String?
+  // Who raised it. Empty on invoices older than the column and on ones the
+  // system raises itself (recurring invoices).
+  createdById   String?
+  createdBy     User?   @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   lines            InvoiceLine[]
   payments         Payment[]
   refunds          Refund[]
@@ -814,6 +819,7 @@ model Invoice {
   @@index([orgId, status])
   @@index([orgId, invoiceType])
   @@index([orgId, createdAt])
+  @@index([orgId, createdById])
   @@index([clientId])
 }
 

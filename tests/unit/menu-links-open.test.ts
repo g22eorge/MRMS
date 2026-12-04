@@ -104,6 +104,22 @@ describe("opening a page does not widen what is on it", () => {
   });
 });
 
+describe("an invoice belongs to whoever raised it", () => {
+  it("records the author wherever a person raises an invoice", () => {
+    expect(readFileSync("app/(app)/documents/invoices/page.tsx", "utf8")).toContain("createdById: user.id,");
+    expect(readFileSync("lib/commercial/document-workflow.ts", "utf8")).toContain("createdById: quotation.createdById,");
+    expect(readFileSync("lib/commercial/job-invoice.ts", "utf8")).toContain("createdById: actorUserId ?? null,");
+  });
+
+  it("limits sales staff to their own on the list, the invoice page and its PDF", () => {
+    expect(readFileSync("app/(app)/documents/invoices/page.tsx", "utf8")).toContain("ownDocumentsOnly(user) ? { createdById: user.id } : {}");
+    expect(readFileSync("app/(app)/documents/invoices/[id]/page.tsx", "utf8")).toContain("...(ownDocumentsOnly(user) ? { createdById: user.id } : {})");
+    const pdf = readFileSync("app/api/invoices/[id]/pdf/route.ts", "utf8");
+    expect(pdf).toContain("if (ownDocumentsOnly(user)) {");
+    expect(pdf).toContain("where: { id, orgId, createdById: user.id }");
+  });
+});
+
 describe("the pages ask the shared rule", () => {
   const uses: Record<string, string[]> = {
     "/intake": ["app/(app)/intake/page.tsx", "app/(app)/intake/actions.ts"],

@@ -6,6 +6,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextRequest, NextResponse } from "next/server";
 
 import { authRateLimitBypassed, checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { isKnownAddress } from "@/lib/nav/known-sections";
 
 const PUBLIC_PATHS = [
   // Auth
@@ -175,6 +176,9 @@ export async function proxy(req: NextRequest) {
   }
 
   if (!session) {
+    // An address the app does not serve gets the not-found page, not a
+    // sign-in prompt for a page that does not exist (lib/nav/known-sections).
+    if (!isKnownAddress(pathname)) return NextResponse.next();
     const loginUrl = new URL("/login", req.url);
     loginUrl.searchParams.set("callbackURL", pathname);
     return NextResponse.redirect(loginUrl);
