@@ -70,9 +70,10 @@ export function rateTone(pct: number, good: number, fair: number): Severity {
 export function ToneNote({ tone, children }: { tone: Severity; children: ReactNode }) {
   const s = SEVERITY[tone];
   return (
-    <span className={`flex items-center gap-1.5 text-[0.75rem] font-semibold ${s.chip}`}>
-      <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} />
-      {children}
+    <span className={`flex items-start gap-1.5 text-[0.75rem] font-semibold leading-[1.125rem] ${s.chip}`}>
+      {/* On the first line of text, so a note that wraps on a phone keeps its dot at the start. */}
+      <span aria-hidden className={`mt-[0.375rem] h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} />
+      <span className="min-w-0">{children}</span>
     </span>
   );
 }

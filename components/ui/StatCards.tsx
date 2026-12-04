@@ -71,6 +71,13 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
   if (cards.length === 0) return null;
   const columnCount = columns ?? Math.min(cards.length, 5);
   const cols = COLS[columnCount] ?? "lg:grid-cols-4";
+  // One size for the whole row, set by its longest figure. Sized one by one,
+  // a row read as five different weights and the figures sat on five lines.
+  const longest = cards.reduce((a, c) => {
+    const text = typeof c.value === "string" || typeof c.value === "number" ? String(c.value) : "";
+    return text.length > a.length ? text : a;
+  }, "");
+  const valueSize = statValueSize(longest, columnCount);
 
   return (
     <div className={`hidden gap-3 lg:grid ${cols}`}>
@@ -89,7 +96,7 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
             <p className={`text-[0.6875rem] font-semibold ${card.active ? "text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
               {card.label}
             </p>
-            <p className={`mt-1 whitespace-nowrap ${statValueSize(card.value, columnCount)} font-bold leading-tight tracking-[-0.02em] tabular-nums ${value}`}>
+            <p className={`mt-1 whitespace-nowrap ${valueSize} font-bold leading-tight tracking-[-0.02em] tabular-nums ${value}`}>
               {card.value}
             </p>
             {/* Muted means "nothing to do here", so the word is suppressed with

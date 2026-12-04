@@ -194,6 +194,23 @@ owns it? If yes it was removed, not folded.
       Each prints on job cards, quotations or invoices, or feeds payables and
       the jobs list filters, so removing the box would empty a printed line.
 
+## F. Lined up after the trim
+
+Taking sections away left gaps and uneven edges. Fixed on 2026-12-04:
+
+- [x] Dashboard: the Revenue chart fills the height of the list beside it
+      instead of leaving an empty band; the three top figures keep their label
+      on one line.
+- [x] Figure tiles: one size for the whole row, set by its longest figure, so
+      the figures sit on one line (Finance, Inventory, Payables and others).
+- [x] AI Insights: the Collected, Spent and Net labels share a baseline.
+- [x] Reports header: Month/Year, the arrows, the month list and Download are
+      one height. On a phone they take two rows instead of three. The "look
+      back to" line is now the list's tooltip.
+- [x] A coloured note that wraps on a phone keeps its dot on the first line.
+- [x] Job: an open section joins its heading; "View money" lines up with the
+      figures above it.
+
 ## Not measured, to be checked while fixing
 
 - Client portal pages other than its dashboard (repairs, documents, complaints,

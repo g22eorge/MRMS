@@ -540,10 +540,10 @@ export default async function ReportsPage({
   const DownloadMenu = ({ items }: { items: { title: string; caption: string; href: string }[] }) =>
     items.length === 0 ? null : (
       <details className="group relative">
-        <summary className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
+        <summary className="flex h-9 cursor-pointer max-sm:h-10 list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
           Download
         </summary>
-        <div className="absolute right-0 top-full z-20 mt-1 w-72 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2.5rem)] rounded-xl max-sm:left-0 max-sm:right-auto border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
           {items.map((item) => (
             <a key={item.href} href={item.href} className="block rounded-lg px-3 py-2 transition-colors hover:bg-[var(--panel-strong)]">
               <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.title}</span>
@@ -563,16 +563,16 @@ export default async function ReportsPage({
           actions={
             <>
               {/* Period toggle */}
-              <div className="flex rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5">
+              <div className="flex h-9 items-stretch rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5 max-sm:h-10">
                 <Link
                   href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}`}
-                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+                  className={`flex items-center rounded-md px-3 text-xs font-semibold transition max-sm:!min-h-0 ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
                 >
                   Month
                 </Link>
                 <Link
                   href={`/reports?period=year&year=${selectedYear}&tab=${tab}`}
-                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${period === "year" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+                  className={`flex items-center rounded-md px-3 text-xs font-semibold transition max-sm:!min-h-0 ${period === "year" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
                 >
                   Year
                 </Link>
@@ -583,6 +583,7 @@ export default async function ReportsPage({
                 name={period === "year" ? "year" : "month"}
                 value={period === "year" ? String(selectedYear) : selectedMonthString}
                 hiddenFields={{ period, tab }}
+                className="max-sm:order-last max-sm:basis-full"
               />
               <DownloadMenu items={tabExports} />
             </>

@@ -22,7 +22,8 @@ describe("the headline figure on a tile is shown whole", () => {
 
   it("the tile uses the rule and no longer cuts the figure or the line under it", () => {
     const src = readFileSync("components/ui/StatCards.tsx", "utf8");
-    expect(src).toContain("statValueSize(card.value, columnCount)");
+    // One size for the row, taken from its longest figure.
+    expect(src).toContain("statValueSize(longest, columnCount)");
     expect(src).not.toContain("truncate text-[1.625rem]");
     expect(src).not.toContain('mt-1 truncate text-[0.75rem]');
   });

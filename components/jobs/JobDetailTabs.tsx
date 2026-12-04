@@ -1396,7 +1396,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Paid</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(totalClientPaid, orgBaseCurrency)}</span></div>
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Balance due</span><span className={`text-[0.8125rem] font-bold tabular-nums ${clientBalanceDue > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>{formatMoney(clientBalanceDue, orgBaseCurrency)}</span></div>
             </div>
-            <button type="button" onClick={() => setSegment("money")} className="mt-3 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">View money</button>
+            <button type="button" onClick={() => setSegment("money")} className="mt-3 !px-0 text-left text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">View money</button>
           </div>
         ) : null}
 

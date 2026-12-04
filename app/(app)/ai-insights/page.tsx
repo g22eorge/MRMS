@@ -53,7 +53,7 @@ function TodayStrip({
       </p>
       <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
         <div className="min-w-0">
-          <Link href="/finance" className="text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Collected</Link>
+          <Link href="/finance" className="block leading-5 text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Collected</Link>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.collected, currency)}</p>
           <p className="text-[0.75rem] text-[var(--ink-muted)]">
             {today.collectedYesterday === 0 && today.collected === 0
@@ -63,7 +63,7 @@ function TodayStrip({
         </div>
 
         <div className="min-w-0">
-          <Link href="/finance/expenses" className="text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Spent</Link>
+          <Link href="/finance/expenses" className="block leading-5 text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Spent</Link>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.spent, currency)}</p>
           <p className="text-[0.75rem] text-[var(--ink-muted)]">
             {formatMoneyCompact(today.expensesPaid, currency)} expenses · {formatMoneyCompact(today.supplierPaid, currency)} suppliers
@@ -71,7 +71,7 @@ function TodayStrip({
         </div>
 
         <div className="min-w-0">
-          <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Net</p>
+          <p className="block leading-5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Net</p>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.netCash, currency)}</p>
           <p className="text-[0.75rem] text-[var(--ink-muted)]">collected less spent</p>
         </div>

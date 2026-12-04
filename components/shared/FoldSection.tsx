@@ -33,7 +33,7 @@ export function FoldSection({
       <input id={id} type="checkbox" defaultChecked={open} className={`peer sr-only ${always ? "" : "lg:hidden"}`} aria-label={`Show ${title}`} />
       <label
         htmlFor={id}
-        className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm font-semibold text-[var(--ink)] peer-checked:mb-3 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)] peer-checked:[&>svg]:rotate-90 ${always ? "" : "lg:hidden"}`}
+        className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm font-semibold text-[var(--ink)] ${always ? "peer-checked:rounded-b-none peer-checked:border-b-0 peer-checked:bg-[var(--panel-strong)]/50" : "peer-checked:mb-3"} peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)] peer-checked:[&>svg]:rotate-90 ${always ? "" : "lg:hidden"}`}
       >
         <span className="min-w-0">
           {title}
@@ -43,7 +43,7 @@ export function FoldSection({
           <path d="m9 6 6 6-6 6" />
         </svg>
       </label>
-      <div className={`hidden peer-checked:block [:target>&]:block ${always ? "" : "lg:block"}`}>{children}</div>
+      <div className={`hidden peer-checked:block [:target>&]:block ${always ? "[&>*:first-child]:rounded-t-none" : "lg:block"}`}>{children}</div>
     </div>
   );
 }

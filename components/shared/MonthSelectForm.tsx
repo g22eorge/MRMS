@@ -29,8 +29,10 @@ export function MonthSelectForm({
     () => options.findIndex((option) => option.value === value),
     [options, value],
   );
-  const oldest = options[options.length - 1];
-  const newest = options[0];
+  // How far back the list goes, as a tooltip: a line of text under the select
+  // made this control taller than the buttons beside it, and the list itself
+  // already shows the range.
+  const oldest = options.length > 1 ? options[options.length - 1] : null;
 
   function submitMonth(nextValue: string) {
     if (!selectRef.current) return;
@@ -53,7 +55,7 @@ export function MonthSelectForm({
             submitMonth(options[currentIndex + 1].value);
           }}
           disabled={currentIndex < 0 || currentIndex >= options.length - 1}
-          className="btn-premium-secondary rounded-lg px-2 py-1 text-xs disabled:opacity-40"
+          className="btn-premium-secondary inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-xs disabled:opacity-40 max-sm:h-10 max-sm:w-10"
           aria-label="Previous month"
           title="Previous month"
         >
@@ -63,9 +65,10 @@ export function MonthSelectForm({
           ref={selectRef}
           name={name}
           aria-label={name === "year" ? "Year" : "Month"}
+          title={oldest ? `You can look back to ${oldest.label}` : undefined}
           defaultValue={value}
           onChange={() => formRef.current?.requestSubmit()}
-          className={selectClassName}
+          className={selectClassName ?? "h-9 min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] max-sm:h-10 max-sm:flex-1 font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"}
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -80,18 +83,13 @@ export function MonthSelectForm({
             submitMonth(options[currentIndex - 1].value);
           }}
           disabled={currentIndex <= 0}
-          className="btn-premium-secondary rounded-lg px-2 py-1 text-xs disabled:opacity-40"
+          className="btn-premium-secondary inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-xs disabled:opacity-40 max-sm:h-10 max-sm:w-10"
           aria-label="Next month"
           title="Next month"
         >
           →
         </button>
       </div>
-      {oldest && newest && oldest.value !== newest.value ? (
-        <p className="mt-1 hidden text-[0.8125rem] text-[var(--ink-muted)] sm:block">
-          You can look back to {oldest.label}
-        </p>
-      ) : null}
       <noscript>
         <button className="btn-premium-secondary ml-2 rounded-lg px-3 py-1 text-sm">Go</button>
       </noscript>

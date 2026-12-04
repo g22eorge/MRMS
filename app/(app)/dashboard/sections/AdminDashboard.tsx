@@ -204,7 +204,7 @@ export async function AdminDashboard({
         <section>
           <SectionHead title="Today" />
           <div className={`grid gap-4 ${hasJobs ? "grid-cols-[1.6fr_1fr_1fr_1fr]" : "grid-cols-[1.6fr_1fr]"}`}>
-            <Link href="/documents/receipts" className="dc-card dc-lift block px-6 py-5">
+            <Link href="/documents/receipts" className="dc-card dc-lift block px-4 py-2.5">
               <p className="text-[0.75rem] font-semibold text-[var(--dc-ink-3)]">Revenue today</p>
               <p className="mt-2 text-[2.5rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--dc-accent-2)]">
                 {formatMoneyCompact(revenueTodayValue, currency)}
@@ -284,7 +284,7 @@ export async function AdminDashboard({
             takes the left column at full height. The right two columns pair
             cards of similar weight on shared rows, and the grid stretches both
             sides to the same bottom edge instead of leaving one column ragged. */}
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-3 xl:grid-rows-[auto_1fr]">
 
           {/* Below xl the columns are too narrow for three; Needs action goes
               full width on top and splits its own groups into two columns. */}
@@ -339,7 +339,7 @@ export async function AdminDashboard({
           </Card>
 
           {/* Row 2 — revenue by month, across both columns */}
-          <Card className="col-span-2 p-5">
+          <Card className="col-span-2 flex flex-col p-5">
             <CardHead
               title="Revenue by month"
               href="/reports"
@@ -360,7 +360,7 @@ export async function AdminDashboard({
               ) : null}
             </div>
             {ytdRevenue > 0 ? (
-              <div className="mt-4 flex h-32 items-end gap-1.5">
+              <div className="mt-4 flex min-h-32 flex-1 items-end gap-1.5">
                 {rev.map((m, i) => {
                   const current = i === rev.length - 1;
                   const pct = Math.max(2, Math.round((m.revenue / maxRev) * 100));
