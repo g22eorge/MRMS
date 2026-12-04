@@ -319,8 +319,8 @@ export default async function PurchaseOrdersPage({
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-3">
                 <Link href={`/inventory/purchase-orders/${po.id}`} className="min-w-0 active:opacity-70">
-                  <p className="mono truncate font-bold text-[var(--ink)]">{poNumber(po)}</p>
-                  <p className="mt-0.5 truncate text-[var(--ink-muted)]">{po.supplier.name} · {receivedQty}/{orderedQty} received · {formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency)}</p>
+                  <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{poNumber(po)}</p>
+                  <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{po.supplier.name} · {receivedQty}/{orderedQty} received · {formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency)}</p>
                 </Link>
                 <span className="flex shrink-0 items-center gap-1">
                   <StatusBadge tone={toneFor(STATUS_TONES, po.status)}>{po.status}</StatusBadge>

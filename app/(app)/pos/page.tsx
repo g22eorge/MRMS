@@ -545,8 +545,8 @@ export default async function PosPage({
                     </div>
                   </Link>
                   <Link href={`/pos/${s.id}`} className="min-w-0 flex-1 active:opacity-70">
-                    <p className="truncate font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
-                    <p className="mt-0.5 truncate text-[var(--ink-muted)]">
+                    <p className="line-clamp-2 font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
+                    <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                       <span className="mono">{s.saleNumber}</span>
                       {" · "}{formatEATDate(s.createdAt)}
                       {s.createdBy ? <> · {s.createdBy.name}</> : null}

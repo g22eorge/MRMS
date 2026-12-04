@@ -131,7 +131,7 @@ export function Stat({
   const s = tone ? SEVERITY[tone] : null;
   const body = (
     <>
-      <dt className="flex min-w-0 items-center gap-1.5 truncate text-[0.8125rem] text-[var(--ink-muted)] group-hover:text-[var(--ink)]">
+      <dt className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-[var(--ink-muted)] group-hover:text-[var(--ink)]">
         {s && tone !== "neutral" ? <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} /> : null}
         {label}
       </dt>

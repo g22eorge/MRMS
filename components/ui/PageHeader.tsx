@@ -37,7 +37,7 @@ export function PageHeader({ title, eyebrow, description, actions, kpis }: PageH
           buttons read as dead. Nothing in a header is full-bleed, so nothing
           here needs clipping. */}
       <div className={`dc-card ${bare ? "max-lg:!border-0 max-lg:!bg-transparent max-lg:!shadow-none" : ""}`}>
-        <div className={`flex items-center justify-between gap-3 px-4 py-2.5 ${bare ? "max-lg:!p-0" : ""}`}>
+        <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 ${bare ? "max-lg:!p-0" : ""}`}>
           <div className="min-w-0">
             {eyebrow ? (
               <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">{eyebrow}</p>
@@ -51,7 +51,9 @@ export function PageHeader({ title, eyebrow, description, actions, kpis }: PageH
               second line level with the neighbouring button and made it read as
               floating text belonging to nothing. Top-aligned, the controls line
               up and the helper sits under its own control. */}
-          {actions ? <div className="flex shrink-0 items-start gap-2">{actions}</div> : null}
+          {/* Both rows wrap: four buttons beside a title do not fit a phone, and
+              unwrapped they ran off the right edge and squeezed the title out. */}
+          {actions ? <div className="flex min-w-0 flex-wrap items-start gap-2">{actions}</div> : null}
         </div>
       </div>
       {kpis && kpis.length > 0 ? <StatCards cards={kpis} /> : null}

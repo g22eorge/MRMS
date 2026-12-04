@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { statValueSize } from "@/lib/ui/stat-value-size";
+
 /**
  * StatCards — the app-wide flat KPI band (the jobs list "attention strip"
  * design, generalized).
@@ -67,7 +69,8 @@ const COLS: Record<number, string> = {
 
 export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 | 3 | 4 | 5 }) {
   if (cards.length === 0) return null;
-  const cols = COLS[columns ?? Math.min(cards.length, 5)] ?? "lg:grid-cols-4";
+  const columnCount = columns ?? Math.min(cards.length, 5);
+  const cols = COLS[columnCount] ?? "lg:grid-cols-4";
 
   return (
     <div className={`hidden gap-3 lg:grid ${cols}`}>
@@ -86,7 +89,7 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
             <p className={`text-[0.6875rem] font-semibold ${card.active ? "text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>
               {card.label}
             </p>
-            <p className={`mt-1 truncate text-[1.625rem] font-bold leading-none tracking-[-0.02em] tabular-nums ${value}`}>
+            <p className={`mt-1 whitespace-nowrap ${statValueSize(card.value, columnCount)} font-bold leading-tight tracking-[-0.02em] tabular-nums ${value}`}>
               {card.value}
             </p>
             {/* Muted means "nothing to do here", so the word is suppressed with
@@ -98,7 +101,7 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
                 {tone.word}
               </span>
             ) : null}
-            {card.sub ? <p className="mt-1 truncate text-[0.75rem] text-[var(--dc-ink-3)]">{card.sub}</p> : null}
+            {card.sub ? <p className="mt-1 text-[0.75rem] leading-snug text-[var(--dc-ink-3)]">{card.sub}</p> : null}
           </>
         );
 

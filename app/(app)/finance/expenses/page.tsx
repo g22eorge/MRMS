@@ -810,8 +810,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
               header: "Expense",
               cell: (expense) => (
                 <div className="min-w-[14rem] max-w-[22rem]">
-                  <p className="truncate font-semibold text-[var(--ink)]" title={expense.description}>{expense.description}</p>
-                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
+                  <p className="line-clamp-2 font-semibold text-[var(--ink)]" title={expense.description}>{expense.description}</p>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     <span className="mono">{expense.expenseNumber}</span>
                     {" · "}{fmt(expense.createdAt)}
                     {expense.reference ? ` · Ref ${expense.reference}` : ""}
@@ -890,11 +890,11 @@ export default async function ExpensesPage({ searchParams }: Props) {
           renderMobileCard={(expense) => (
             <div className="flex items-center gap-2 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold text-[var(--ink)]">{expense.description}</span>
+                <p className="flex items-start justify-between gap-2">
+                  <span className="line-clamp-2 min-w-0 font-semibold text-[var(--ink)]">{expense.description}</span>
                   <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{expense.currency} {expense.amount.toLocaleString()}</span>
                 </p>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                   {CATEGORY_LABELS[expense.category]}
                   {expense.supplier?.name ? ` · ${expense.supplier.name}` : ""}
                   {" · "}

@@ -577,7 +577,7 @@ export function JobTable({
 
                   {/* Line 2: who it belongs to, then the one coloured element. */}
                   <div className="mt-1 flex items-center justify-between gap-3">
-                    <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">
+                    <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                       {metaParts.join(" · ")}
                       {showStale && (
                         <span className="ml-1 text-amber-600 dark:text-amber-400">· no update {formatElapsedHours(updatedAgo)}</span>

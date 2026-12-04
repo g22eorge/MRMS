@@ -654,10 +654,10 @@ export default async function ReceiptsPage({
             <div key={p.id} className={`relative ${i > 0 ? "border-t border-[var(--line)]" : ""}`}>
               <Link href={`/documents/receipts/${p.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{payerName(p)}</p>
+                  <p className="line-clamp-2 text-[0.9375rem] font-semibold text-[var(--ink)]">{payerName(p)}</p>
                   <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(p.amount, currency)}</p>
                 </div>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                   {paymentLabel(p)} · {enumLabel(p.method)} · {formatEATDate(p.receivedAt)}
                 </p>
               </Link>

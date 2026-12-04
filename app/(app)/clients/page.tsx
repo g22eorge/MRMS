@@ -524,8 +524,8 @@ export default async function ClientsPage({
                   </div>
                 </Link>
                 <Link href={`/clients/${client.id}`} className="min-w-0 flex-1 active:opacity-70">
-                  <p className="truncate font-bold text-[var(--ink)]">{clientDisplayName(client)}</p>
-                  <p className="mt-0.5 truncate text-[var(--ink-muted)]">
+                  <p className="line-clamp-2 font-bold text-[var(--ink)]">{clientDisplayName(client)}</p>
+                  <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     {formatPhoneDisplay(client.phone)}
                     {/* The organisation is the label above, so the sub-line
                         carries the contact instead of repeating it. */}

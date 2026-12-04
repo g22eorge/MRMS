@@ -309,11 +309,11 @@ export default async function InventoryPage({
             return (
               <Link href={`/inventory/${part.id}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{part.name}</p>
+                  <p className="line-clamp-2 min-w-0 text-[0.9375rem] font-semibold leading-snug text-[var(--ink)]">{part.name}</p>
                   <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{part.qtyOnHand} <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">on hand</span></p>
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
-                  <p className="min-w-0 truncate text-[var(--ink-muted)]">
+                  <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     {[part.manufacturer, canSeeCost && part.unitCost != null ? formatMoney(part.unitCost) : null].filter(Boolean).join(" · ") || "—"}
                   </p>
                   <p className={`shrink-0 font-semibold ${!part.isActive ? "text-[var(--ink-muted)]" : isOut ? "text-red-500" : isLow ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink-muted)]"}`}>{stockText}</p>

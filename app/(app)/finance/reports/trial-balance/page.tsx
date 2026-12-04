@@ -163,33 +163,34 @@ export default async function TrialBalancePage({
 
           {/* ── LEDGER TABLE ─────────────────────────────────────────────── */}
           <div className="dc-card overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table className="w-full text-sm sm:min-w-[520px]">
               <thead>
                 <tr className="border-b border-[var(--line)] text-[0.75rem] uppercase tracking-wide text-[var(--ink-muted)]">
-                  <th className="px-4 py-2.5 text-left font-bold">Account</th>
-                  <th className="px-4 py-2.5 text-left font-bold">Type</th>
-                  <th className="px-4 py-2.5 text-right font-bold">Debit</th>
-                  <th className="px-4 py-2.5 text-right font-bold">Credit</th>
+                  <th className="px-2.5 sm:px-4 py-2.5 text-left font-bold">Account</th>
+                  <th className="hidden px-4 py-2.5 text-left font-bold sm:table-cell">Type</th>
+                  <th className="px-2.5 sm:px-4 py-2.5 text-right font-bold">Debit</th>
+                  <th className="px-2.5 sm:px-4 py-2.5 text-right font-bold">Credit</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.code} className="border-b border-[var(--line)]/60 last:border-0 odd:bg-[var(--bg)]/40">
-                    <td className="px-4 py-2.5">
+                    <td className="px-2.5 sm:px-4 py-2.5">
                       <span className="mr-2 mono text-xs text-[var(--accent)]">{r.code}</span>
                       <span className="text-[var(--ink)]">{r.name}</span>
                     </td>
-                    <td className="px-4 py-2.5 text-[0.75rem] text-[var(--ink-muted)]">{r.type}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.debit ? formatMoney(r.debit, currency) : "—"}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.credit ? formatMoney(r.credit, currency) : "—"}</td>
+                    <td className="hidden px-4 py-2.5 text-[0.75rem] text-[var(--ink-muted)] sm:table-cell">{r.type}</td>
+                    <td className="px-2.5 sm:px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.debit ? formatMoney(r.debit, currency) : "—"}</td>
+                    <td className="px-2.5 sm:px-4 py-2.5 text-right tabular-nums whitespace-nowrap">{r.credit ? formatMoney(r.credit, currency) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-[var(--line)] font-bold">
-                  <td className="px-4 py-3" colSpan={2}>Totals</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatMoney(totalDebit, currency)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatMoney(totalCredit, currency)}</td>
+                  <td className="px-2.5 sm:px-4 py-3">Totals</td>
+                  <td className="hidden sm:table-cell" />
+                  <td className="px-2.5 sm:px-4 py-3 text-right tabular-nums">{formatMoney(totalDebit, currency)}</td>
+                  <td className="px-2.5 sm:px-4 py-3 text-right tabular-nums">{formatMoney(totalCredit, currency)}</td>
                 </tr>
               </tfoot>
             </table>

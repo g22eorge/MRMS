@@ -47,7 +47,7 @@ export function RecordActionBar({
           {eyebrow}
         </p>
         <div className="flex min-w-0 items-center gap-2">
-          <h1 className="truncate text-[1rem] font-bold leading-tight">{title}</h1>
+          <h1 className="min-w-0 text-[1rem] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate">{title}</h1>
           {status ? (
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
           ) : null}

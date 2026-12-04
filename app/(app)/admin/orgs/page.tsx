@@ -75,7 +75,7 @@ export default async function AdminOrgsPage() {
               {/* Module toggles */}
               <form action={setOrgModulesAction} className="p-4">
                 <input type="hidden" name="orgId" value={org.id} />
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {ALL_MODULES.map((mod) => {
                     const on = granted.has(mod as OrgModule);
                     return (
@@ -95,7 +95,7 @@ export default async function AdminOrgsPage() {
                           className="h-3.5 w-3.5 accent-[var(--accent)]"
                         />
                         <ModuleIcon module={mod as OrgModule} className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                        <span className="truncate">{MODULE_LABELS[mod as OrgModule]}</span>
+                        <span className="min-w-0">{MODULE_LABELS[mod as OrgModule]}</span>
                       </label>
                     );
                   })}

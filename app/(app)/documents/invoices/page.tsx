@@ -892,11 +892,11 @@ export default async function InvoicesPage({
                     <div className="relative">
                       <Link href={`/documents/invoices/${row.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                         <div className="flex items-baseline justify-between gap-3">
-                          <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
+                          <p className="line-clamp-2 text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
                           <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}</p>
                         </div>
                         <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
-                          <p className="truncate text-[var(--ink-muted)]">
+                          <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                             {row.invoiceNumber} · {row.due !== "—" ? `due ${row.due}` : row.issued}
                           </p>
                           <p className={`shrink-0 font-semibold ${
