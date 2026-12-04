@@ -1,3 +1,4 @@
+import { ICON_VERSION } from "@/lib/brand/icon-version";
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Toaster } from "sonner";
@@ -80,8 +81,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Duuka ProMax", statusBarStyle: "black" },
   icons: {
-    icon: [{ url: "/brand/duuka-icon-64.png", type: "image/png", sizes: "64x64" }],
-    apple: [{ url: "/apple-icon", type: "image/png" }],
+    icon: [{ url: `/brand/duuka-icon-64.png?v=${ICON_VERSION}`, type: "image/png", sizes: "64x64" }],
+    apple: [{ url: `/apple-icon?v=${ICON_VERSION}`, type: "image/png" }],
   },
   robots: {
     index: true,
