@@ -211,6 +211,12 @@ Taking sections away left gaps and uneven edges. Fixed on 2026-12-04:
 - [x] Job: an open section joins its heading; "View money" lines up with the
       figures above it.
 
+- [x] Reports, seen with real figures on the live sites: the line under Money
+      in compared completed repairs, not money in, and disagreed with Finance;
+      it now compares money in with the period before. On a phone a longer
+      figure broke in two beside one that did not; figures now scale with the
+      screen and stay on one line.
+
 ## Not measured, to be checked while fixing
 
 - Client portal pages other than its dashboard (repairs, documents, complaints,

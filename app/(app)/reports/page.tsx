@@ -218,8 +218,12 @@ export default async function ReportsPage({
   ]);
 
   // The period's profit: one definition for every screen (lib/finance/period-figures.ts).
-  const [figures, billedByChannel] = await Promise.all([
+  // The period before, by the same definition, so "up/down" under Money in
+  // compares money in with money in. It used to compare completed-job revenue,
+  // which read "Down 100%" under a month that had taken money.
+  const [figures, prevFigures, billedByChannel] = await Promise.all([
     loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: selectedRange }),
+    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: prevRange }),
     loadBilledTotals({ orgId, range: selectedRange }),
   ]);
   const collectionsByChannel = figures.collections;
@@ -261,8 +265,6 @@ export default async function ReportsPage({
   const revenueFor = (jobs: Array<{ clientBill: number | null }>) =>
     jobs.filter((j) => getClientBill(j) !== null).reduce((s, j) => s + (getClientBill(j) ?? 0), 0);
   const revenueSelected = revenueFor(completedSelected);
-  const revenuePrev = revenueFor(completedPrev);
-  const revenueDelta = revenueSelected - revenuePrev;
 
   // Money in is the same figure the channel breakdown shows (incoming kinds
   // only, plus legacy job payments), so the two never disagree.
@@ -348,6 +350,8 @@ export default async function ReportsPage({
   const posSalesTotal = collectionsByChannel.products;
   const invoicesPaidTotal = collectionsByChannel.corporate + collectionsByChannel.merchandise + collectionsByChannel.service + collectionsByChannel.unallocated;
   const totalAllChannels = collectionsByChannel.total;
+  const moneyInPrev = prevFigures.collections.total;
+  const moneyInChangePct = moneyInPrev > 0 ? Math.round(((totalAllChannels - moneyInPrev) / moneyInPrev) * 100) : null;
   const totalBilledAllChannels = billedByChannel.total;
   const expensesTotal = figures.expenses;
   const cogsTotal = figures.costOfGoods;
@@ -509,18 +513,20 @@ export default async function ReportsPage({
     return `${Math.floor(hrs / 24)}d ${Math.floor(hrs % 24)}h`;
   };
 
+  // On a phone the figure scales with the screen and stays on one line: at a
+  // fixed size "UGX 338.5K" broke in two beside a tile that did not.
   const Figure = ({ label, value, note, href, loss }: { label: string; value: ReactNode; note?: ReactNode; href?: string; loss?: boolean }) => {
     const body = (
       <>
         <p className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">{label}</p>
-        <p className={`mt-1 text-[1.5rem] font-bold leading-tight tabular-nums ${loss ? "text-red-500" : "text-[var(--ink)]"}`}>{value}</p>
+        <p className={`mt-1 whitespace-nowrap text-[clamp(0.875rem,4.6vw,1.125rem)] font-bold leading-tight tabular-nums sm:text-[1.5rem] ${loss ? "text-red-500" : "text-[var(--ink)]"}`}>{value}</p>
         {note ? <div className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{note}</div> : null}
       </>
     );
     return href ? (
-      <Link href={href} className="dc-card block px-4 py-3.5 transition-colors hover:bg-[var(--panel-strong)]">{body}</Link>
+      <Link href={href} className="dc-card block px-3 py-3.5 transition-colors hover:bg-[var(--panel-strong)] sm:px-4">{body}</Link>
     ) : (
-      <div className="dc-card px-4 py-3.5">{body}</div>
+      <div className="dc-card px-3 py-3.5 sm:px-4">{body}</div>
     );
   };
 
@@ -620,7 +626,7 @@ export default async function ReportsPage({
               label="Money in"
               value={formatMoneyCompact(totalAllChannels, currency)}
               href="/finance"
-              note={revenuePrev > 0 ? `${revenueDelta >= 0 ? "Up" : "Down"} ${Math.abs(Math.round((revenueDelta / revenuePrev) * 100))}% on the period before` : "Repairs, shop sales and invoices"}
+              note={moneyInChangePct === null ? "Repairs, shop sales and invoices" : moneyInChangePct === 0 ? "Same as the period before" : `${moneyInChangePct > 0 ? "Up" : "Down"} ${Math.abs(moneyInChangePct)}% on the period before`}
             />
             <Figure label="Money out" value={formatMoneyCompact(totalAllChannels - netProfit, currency)} note="Costs, running costs and refunds" />
             <Figure
