@@ -930,7 +930,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const nextActionByStatus: Record<ReturnType<typeof normalizeJobStatus>, string> = {
     RECEIVED: "Start diagnosis",
     DIAGNOSING: "Record what is wrong",
-    REFERRED: "Capture referral notes and handoff details",
+    REFERRED: "Record who it was sent to and why",
     AWAITING_APPROVAL: "Record client approval decision",
     IN_REPAIR: "Update repair log and progress",
     READY_FOR_PICKUP: "Confirm delivery to client",
@@ -1575,7 +1575,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
       {segment === "work" ? (
         <div className="space-y-4">
-          <FoldSection title="Diagnosis" open={openSections.includes("diagnosis")}>
+          <FoldSection always title="Diagnosis" open={openSections.includes("diagnosis")}>
           <form
             onSubmit={(event) => {
               // Keep entered values on success or validation errors. A React
@@ -1800,7 +1800,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           </FoldSection>
 
           {showOneTimeExternalPanel ? (
-            <FoldSection title="Outside technician" open={showOneTimeForm || openSections.includes("external")}>
+            <FoldSection always title="Outside technician" open={showOneTimeForm || openSections.includes("external")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -1935,11 +1935,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           It also sits outside the repair-log form: this panel submits its own
           forms, and a form cannot be nested inside another. */}
       {segment === "work" && partsSlot ? (
-        <FoldSection title="Parts used" open={openSections.includes("parts")}><div className={panelShellClass}>{partsSlot}</div></FoldSection>
+        <FoldSection always title="Parts used" open={openSections.includes("parts")}><div className={panelShellClass}>{partsSlot}</div></FoldSection>
       ) : null}
 
       {segment === "work" ? (
-        <FoldSection title="Repair log" open={openSections.includes("repair")}>
+        <FoldSection always title="Repair log" open={openSections.includes("repair")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -2548,7 +2548,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       ) : null}
 
       {segment === "work" && ["ADMIN", "OPS", "FRONT_DESK"].includes(role) ? (
-        <FoldSection title="Client decision and updates" open={openSections.includes("client")}>
+        <FoldSection always title="Client decision and updates" open={openSections.includes("client")}>
         <div className={`${panelShellClass} space-y-4`}>
           {canUpdateClientCommunication ? (
             <form
@@ -2747,7 +2747,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               );
             });
           }}
-          className={`${panelShellClass} flex flex-wrap gap-2 [&_*]:min-w-0`}
+          className={`${panelShellClass} flex flex-wrap gap-2 [&_*]:min-w-0 ${job.status === "READY_FOR_PICKUP" ? "" : "lg:hidden"}`}
         >
           {job.workflowReason && job.workflowReason !== "NONE" ? (
             <p className="w-full text-xs text-[var(--ink-muted)]">
@@ -2808,7 +2808,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 href={mobilePrimaryAction.href}
                 target="_blank"
                 rel="noreferrer"
-                className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-center text-sm font-bold"
+                className="btn-premium-secondary flex-1 rounded-xl px-4 py-2.5 text-center text-sm font-bold"
               >
                 {mobilePrimaryAction.label}
               </a>

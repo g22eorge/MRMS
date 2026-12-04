@@ -204,7 +204,7 @@ export default async function PurchaseRequestsPage({
             cell: (request) => (
               <>
                 <p className="mono font-bold text-[var(--ink)]">{request.requestNumber}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{request.priority} · {fmt(request.createdAt)}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{request.priority.charAt(0) + request.priority.slice(1).toLowerCase()} priority · {fmt(request.createdAt)}</p>
               </>
             ),
           },
@@ -220,7 +220,7 @@ export default async function PurchaseRequestsPage({
             header: "Supplier",
             headerClassName: "hidden md:table-cell",
             className: "hidden text-[var(--ink-muted)] md:table-cell",
-            cell: (request) => request.supplier?.name ?? "No preference",
+            cell: (request) => request.supplier?.name ?? "Any supplier",
           },
           {
             key: "needed",
@@ -241,8 +241,8 @@ export default async function PurchaseRequestsPage({
           <div className="px-4 py-3">
             <div className="flex items-start justify-between gap-3">
               <Link href={`/inventory/purchase-requests/${request.id}`} className="min-w-0 active:opacity-70">
-                <p className="mono truncate font-bold text-[var(--ink)]">{request.requestNumber}</p>
-                <p className="mt-0.5 truncate text-[var(--ink-muted)]">{request.priority} · {request.supplier?.name ?? "No preference"} · {request._count.items} item{request._count.items === 1 ? "" : "s"}</p>
+                <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{request.requestNumber}</p>
+                <p className="mt-0.5 text-[var(--ink-muted)]">{request.priority.charAt(0) + request.priority.slice(1).toLowerCase()} priority · {request.supplier?.name ?? "Any supplier"} · {request._count.items} item{request._count.items === 1 ? "" : "s"}</p>
               </Link>
               <StatusBadge tone={toneFor(STATUS_TONES, request.status, "sky")}>{request.status}</StatusBadge>
             </div>

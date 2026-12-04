@@ -101,7 +101,9 @@ describe("money in excludes refunds", () => {
   });
   it("reports cash in agrees with the channel breakdown", () => {
     const src = read("app/(app)/reports/page.tsx");
-    expect(src).toContain("const cashIn = collectionsByChannel.total;");
+    // "Money in" on the page is this total; the old separate cashIn figure
+    // went with the six-figure strip.
+    expect(src).toContain("const totalAllChannels = collectionsByChannel.total;");
     // Refund documents and refund-kind payments are both money out; the
     // union lives with the profit rule now (#26).
     expect(src).toContain("const cashOutRefunds = figures.refunds;");

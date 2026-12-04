@@ -4,13 +4,14 @@ import { useId, type ReactNode } from "react";
  * A less-used part of a long page. On a phone it starts closed behind its
  * title so the page is a few screens, not seven; tapping the title opens it.
  * On a laptop there is room, so it is always open and the title row is hidden
- * (the section keeps its own heading). Plain CSS: nothing moves after load.
+ * (the section keeps its own heading), unless `always` is set. Plain CSS: nothing moves after load.
  */
 export function FoldSection({
   title,
   hint,
   open = false,
   id: anchor,
+  always = false,
   children,
   className = "",
 }: {
@@ -19,6 +20,8 @@ export function FoldSection({
   hint?: string;
   /** Start open on a phone: for the first of several equal parts. */
   open?: boolean;
+  /** Fold on a laptop too: for a page whose parts are used one at a time. */
+  always?: boolean;
   /** An address other pages link to (#id); arriving by it opens the part. */
   id?: string;
   children: ReactNode;
@@ -27,10 +30,10 @@ export function FoldSection({
   const id = useId();
   return (
     <div id={anchor} className={className}>
-      <input id={id} type="checkbox" defaultChecked={open} className="peer sr-only lg:hidden" aria-label={`Show ${title}`} />
+      <input id={id} type="checkbox" defaultChecked={open} className={`peer sr-only ${always ? "" : "lg:hidden"}`} aria-label={`Show ${title}`} />
       <label
         htmlFor={id}
-        className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm font-semibold text-[var(--ink)] peer-checked:mb-3 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)] peer-checked:[&>svg]:rotate-90 lg:hidden"
+        className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm font-semibold text-[var(--ink)] peer-checked:mb-3 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)] peer-checked:[&>svg]:rotate-90 ${always ? "" : "lg:hidden"}`}
       >
         <span className="min-w-0">
           {title}
@@ -40,7 +43,7 @@ export function FoldSection({
           <path d="m9 6 6 6-6 6" />
         </svg>
       </label>
-      <div className="hidden peer-checked:block lg:block [:target>&]:block">{children}</div>
+      <div className={`hidden peer-checked:block [:target>&]:block ${always ? "" : "lg:block"}`}>{children}</div>
     </div>
   );
 }

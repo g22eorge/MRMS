@@ -141,6 +141,59 @@ readers (41), dashes are gone from sentences (40 of 44; the rest are the empty
 value mark in tables), link labels no longer end in an arrow (38), and each
 animation names what it animates (11).
 
+## D. Reports on a laptop, and what the first walk left out
+
+- [x] D1. Reports was clogged on a laptop: a strip of six figures repeated on
+      every tab, then up to eight boxes. Now each tab (Money, Repairs, Sales,
+      Team) is four figures and one table; the lesser boxes wait under "More
+      detail"; one Download menu at the top replaces the boxes of download
+      links. Plain words: Money in, Money out, Profit, Owed to you.
+- [x] D2. Walked as front desk, in-house technician, outside technician and
+      finance, phone and laptop (752 views): no failed page, nothing off the
+      screen. The outside technician's pages carry no client details. Their
+      job brief showed the device type as a stored code; it shows words.
+- [x] D3. Record pages that had no test data (delivery note, field visit,
+      purchase request, stock count, supplier bill, lead) were made through
+      the app's own forms and walked. Found and fixed: a new stock count
+      showed the first item as chosen when nothing was, and refused to save;
+      request and count numbers were cut off on a phone; priority showed as a
+      code; Cancel Visit sat against the main button and did not ask first.
+- [x] D4. Long descriptions that end in "..." on the jobs list and credit
+      notes show in full on hover. A job on a phone has one gold button.
+
+## E. Trimmed: what repeated another page is gone
+
+The test for each block: is the same thing one click away on the page that
+owns it? If yes it was removed, not folded.
+
+- [x] E1. Dashboard (administrator, laptop): Top technicians, Recent jobs and
+      the sales and stock line are gone (Technicians, Jobs, Sales and Inventory
+      own them). It ends at Cash this month, Money position and Revenue by
+      month, which is the only view of the whole year.
+- [x] E2. AI Insights: the four health cards, the figures by area and the
+      breakdown charts are gone (Reports, Finance and the dashboard own them).
+      It keeps Today, Needs your attention, What to do next and the assistant.
+- [x] E3. Finance home: "How clients paid" and the cash flow chart are gone
+      (the dashboard shows the split; Cash flow is a report, now linked from
+      the top line). The line of page links dropped the four that repeat the
+      tabs. Five figures and what needs action remain.
+- [x] E4. Reports, under More detail: diagnosis words, Other figures and Stock
+      running low are gone from Repairs, and the chart is gone from Team (the
+      table above it has the same numbers). Their database queries went too.
+- [x] E5. Message templates: the eight rows of boxes for "when to message
+      customers" are a list of stages; each opens on its own and says in one
+      line what is set.
+- [x] E6. A job on a laptop: the Work tab opens only the form for the current
+      stage, and the second row of status buttons is gone except when a
+      finished job needs its handover details.
+- [x] E8. Reports on a phone is the same four tabs as on a laptop (four
+      figures, one table as cards, More detail). The separate phone summary,
+      its list of finance links and the audit feed under it are gone.
+- [ ] E7. Kept on purpose after checking where they are used: on a job, the
+      two parts note boxes, Recommendation, Workflow reason and Repair path.
+      Each prints on job cards, quotations or invoices, or feeds payables and
+      the jobs list filters, so removing the box would empty a printed line.
+
 ## Not measured, to be checked while fixing
 
 - Client portal pages other than its dashboard (repairs, documents, complaints,

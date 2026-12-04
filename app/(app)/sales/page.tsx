@@ -451,7 +451,7 @@ export default async function SalesPage({
               <div className="min-w-0">
                 <h1 className="text-[1.375rem] font-black text-[var(--ink)]">Sales</h1>
                 <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  {totalLeads} leads · {quoteCount} quotations · {currency}
+                  {totalLeads} {totalLeads === 1 ? "lead" : "leads"} · {quoteCount} {quoteCount === 1 ? "quotation" : "quotations"} · amounts in {currency}
                 </p>
               </div>
               {canNewLead ? (

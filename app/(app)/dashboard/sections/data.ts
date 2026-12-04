@@ -140,6 +140,6 @@ export function yearOptions(count: number, zone?: string) {
   const thisYear = calendarDateIn(new Date(), zone).year;
   return Array.from({ length: count }, (_, index) => {
     const year = thisYear - index;
-    return { value: String(year), label: `${year} Annual Package` };
+    return { value: String(year), label: `${year}, full year` };
   });
 }

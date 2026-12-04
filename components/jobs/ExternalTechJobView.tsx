@@ -1,5 +1,6 @@
 "use client";
 
+import { plainCode } from "@/lib/ui/plain-words";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -88,7 +89,7 @@ export function ExternalTechJobView({
           </div>
         ) : null}
         <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-          {job.deviceType}{[job.brand, job.model].filter(v => v && v !== "Unknown").length > 0 ? " / " + [job.brand, job.model].filter(v => v && v !== "Unknown").join(" ") : ""}
+          {[job.brand, job.model].filter(v => v && v !== "Unknown").join(" ") || plainCode(job.deviceType)}
         </p>
         <p className="mt-1 text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Serial/IMEI: {job.serialOrImei ?? "-"}</p>
         <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Accessories: {job.accessories ?? "-"}</p>

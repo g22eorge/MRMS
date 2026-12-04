@@ -87,9 +87,9 @@ export function MonthSelectForm({
           →
         </button>
       </div>
-      {oldest && newest ? (
+      {oldest && newest && oldest.value !== newest.value ? (
         <p className="mt-1 hidden text-[0.8125rem] text-[var(--ink-muted)] sm:block">
-          Reporting window: {oldest.label} to {newest.label}
+          You can look back to {oldest.label}
         </p>
       ) : null}
       <noscript>

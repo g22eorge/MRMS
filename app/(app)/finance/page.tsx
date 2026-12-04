@@ -17,19 +17,10 @@ import {
   loadOverdueInvoiceTotals,
 } from "@/lib/finance/reconciliation";
 import { StatCards } from "@/components/ui/StatCards";
-import { CashFlowChart } from "@/components/finance/CashFlowChart";
 
-export default async function FinancePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ range?: string }>;
-}) {
+export default async function FinancePage() {
   const { user, orgId, org } = await requireOrgSession();
   if (!can.viewFinancials(user)) redirect("/dashboard");
-
-  const sp = await searchParams;
-  // Cash-flow window: 6 months, 1 year (monthly) or 3 years (quarterly).
-  const rangeKey = sp.range === "1y" ? "1y" : sp.range === "3y" ? "3y" : "6m";
 
   const now = new Date();
   const currency = org.baseCurrency;
@@ -39,20 +30,8 @@ export default async function FinancePage({
   const lastMonthStart = startOfMonthIn(now, tz, -1);
   const lastMonthEnd   = startOfMonthIn(now, tz);
 
-  /* ── cash-flow chart (collections vs paid expenses per period) ──────────── */
-  const periodCount = rangeKey === "6m" ? 6 : 12;
-  const periodMonths = rangeKey === "3y" ? 3 : 1;
-  const cashFlowMonths = Array.from({ length: periodCount }, (_, i) => {
-    const start = startOfMonthIn(now, tz, -(periodCount - 1 - i) * periodMonths);
-    const end = startOfMonthIn(now, tz, -(periodCount - 1 - i) * periodMonths + periodMonths);
-    const label = periodMonths === 1
-      ? start.toLocaleDateString("en-UG", { month: "short" })
-      : `Q${Math.floor(start.getMonth() / 3) + 1} '${String(start.getFullYear()).slice(2)}`;
-    return { key: `${label}-${start.getFullYear()}-${start.getMonth()}`, label, start, end, inflow: 0, outflow: 0 };
-  });
-  // One wide fetch per stream covers MTD, last month AND every chart period —
-  // bucketed in JS instead of 2 queries per period (up to 24 round-trips).
-  const wideStart = new Date(Math.min(cashFlowMonths[0].start.getTime(), lastMonthStart.getTime()));
+  // One fetch per stream covers this month and last month, bucketed in JS.
+  const wideStart = lastMonthStart;
 
   /* ── parallel data fetch ──────────────────────────────────────────────── */
   const [
@@ -88,30 +67,6 @@ export default async function FinancePage({
     ? Math.round(((revTotal - collectionsLastMonth) / collectionsLastMonth) * 100)
     : null;
 
-
-  for (const m of cashFlowMonths) {
-    m.inflow = bucketCashCollections(collectionRows, currency, { start: m.start, end: m.end }).total;
-    m.outflow = bucketExpenses(expenseRows, currency, { start: m.start, end: m.end });
-  }
-  const cashFlowTotalIn = cashFlowMonths.reduce((s, m) => s + m.inflow, 0);
-  const cashFlowTotalOut = cashFlowMonths.reduce((s, m) => s + m.outflow, 0);
-  const cashFlowData = cashFlowMonths.map((m) => {
-    const endInclusive = new Date(m.end.getTime() - 1);
-    const isQuarter = periodMonths !== 1;
-    const title = isQuarter
-      ? `Q${Math.floor(m.start.getMonth() / 3) + 1} ${m.start.getFullYear()}`
-      : m.start.toLocaleDateString("en-UG", { month: "long", year: "numeric" });
-    const range = `${m.start.toLocaleDateString("en-UG", { day: "numeric", month: "short" })} – ${endInclusive.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" })}`;
-    return {
-      key: m.key,
-      label: m.label,
-      title,
-      range,
-      inflow: m.inflow,
-      outflow: m.outflow,
-      net: m.inflow - m.outflow,
-    };
-  });
 
   /* ── payables + attention (base currency) ───────────────────────────────── */
   const overdueBillsBase = payables.bills.overdue;
@@ -159,15 +114,6 @@ export default async function FinancePage({
     } : null,
   ].filter((x): x is AttentionItem => x !== null);
 
-  /* ── channel bars ─────────────────────────────────────────────────────── */
-  const channels = [
-    { label: "Repairs",     value: collectionsMtd.repairs,     color: "bg-sky-500"    },
-    { label: "Products",    value: collectionsMtd.products,    color: "bg-[var(--accent)]" },
-    { label: "Merchandise", value: collectionsMtd.merchandise, color: "bg-violet-500" },
-    { label: "Services",    value: collectionsMtd.service,     color: "bg-teal-500"   },
-    { label: "Corporate",   value: collectionsMtd.corporate,   color: "bg-amber-500"  },
-    { label: "Unallocated", value: collectionsMtd.unallocated, color: "bg-slate-400"  },
-  ].filter(c => c.value > 0);
 
   const revPctStr = revPct !== null ? `${revPct >= 0 ? "+" : "-"}${Math.abs(revPct)}% vs last month` : null;
   /** Money for the tight mobile strip — currency lives in the header line. */
@@ -208,11 +154,8 @@ export default async function FinancePage({
           {([
             { label: "Collections", href: "/payout-followups" },
             { label: "Payables", href: "/payables" },
-            { label: "Expenses", href: "/finance/expenses" },
             { label: "Invoices", href: "/documents/invoices" },
-            { label: "P&L", href: "/finance/reports/pl" },
-            { label: "Balance sheet", href: "/finance/reports/balance-sheet" },
-            { label: "Journal", href: "/finance/journal" },
+            { label: "Cash flow", href: "/finance/reports/cash-flow" },
           ] as const).map(({ label, href }) => (
             <Link key={href} href={href} className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0">
               {label}
@@ -288,69 +231,9 @@ export default async function FinancePage({
         <p className="text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">All clear: nothing overdue or owed.</p>
       )}
 
-      {/* ── Collection mix ── */}
-      {revTotal > 0 && channels.length > 0 ? (
-        <div className="dc-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">How clients paid</p>
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatMoney(revTotal, currency)} collected</p>
-          </div>
-          {/* Bar on its own line on a phone: sharing a row with the legend
-              squeezed it to a dot. */}
-          <div className="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--panel-strong)] sm:w-auto sm:flex-1">
-              {channels.map((c) => (
-                <div key={c.label} className={`h-full ${c.color}`} style={{ width: `${Math.round((c.value / revTotal) * 100)}%` }} />
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {channels.map((c) => (
-                <span key={c.label} className="flex items-center gap-1.5 text-[0.75rem] text-[var(--ink-muted)]">
-                  <span className={`h-2 w-2 rounded-full ${c.color}`} />
-                  {c.label} {Math.round((c.value / revTotal) * 100)}%
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* ── Cash flow ── */}
-      {(cashFlowTotalIn > 0 || cashFlowTotalOut > 0) ? (
-        <div className="dc-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">
-              Cash flow · {rangeKey === "6m" ? "6 months" : rangeKey === "1y" ? "12 months" : "3 years"}
-            </p>
-            <div className="flex items-center gap-2">
-              {([
-                { label: "6M", value: "6m" },
-                { label: "1Y", value: "1y" },
-                { label: "3Y", value: "3y" },
-              ] as const).map(({ label, value }) => (
-                <Link
-                  key={value}
-                  href={value === "6m" ? "/finance" : `/finance?range=${value}`}
-                  className={`rounded-full border px-2.5 py-1 text-[0.6875rem] font-semibold transition ${rangeKey === value ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-                >
-                  {label}
-                </Link>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 px-4 pt-2.5 text-[0.75rem] text-[var(--ink-muted)]">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--accent)]" /> In {formatMoneyCompact(cashFlowTotalIn, currency)}</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-red-400" /> Out {formatMoneyCompact(cashFlowTotalOut, currency)}</span>
-            <span className={`font-bold ${cashFlowTotalIn - cashFlowTotalOut >= 0 ? "text-emerald-600" : "text-red-500"}`}>
-              Net {cashFlowTotalIn - cashFlowTotalOut >= 0 ? "+" : "−"}{formatMoneyCompact(Math.abs(cashFlowTotalIn - cashFlowTotalOut), currency)}
-            </span>
-          </div>
-          <div className="px-4 py-3">
-            <CashFlowChart data={cashFlowData} currency={currency} />
-          </div>
-        </div>
-      ) : null}
-
+      {/* The "How clients paid" bar and the cash flow chart were here. The
+          dashboard shows the split by channel and Reports has the Cash flow
+          report, so this page keeps the five figures and what needs action. */}
       {/* Module navigation now lives in the finance hub tabs (shell), so the
           redundant launcher grid was removed — the overview stays focused on
           the numbers + what needs action. */}

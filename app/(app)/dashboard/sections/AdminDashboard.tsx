@@ -63,7 +63,6 @@ export async function AdminDashboard({
     statusData, activeJobsCount, receivedMtdCount, completedMtdCount,
     repairsMtd, productsMtd, corporateMtd, totalMtd, revenueTrend,
     totalBankBalance, payablesValue, expensesValue, technicianPayoutsDue,
-    leadCountMap, lowStockItems, outOfStockCount, techLeaderboard,
   } = data;
 
   // Mobile has no floating FAB — New Job is the primary tile here (and in the
@@ -112,8 +111,6 @@ export async function AdminDashboard({
   // A business without the repair module gets the money, sales and stock
   // parts of this page and none of the job ones.
   const hasJobs = enabledModules.has("JOBS");
-  const hasSalesCrm = enabledModules.has("SALES");
-  const hasInventory = enabledModules.has("INVENTORY");
 
   // Cash channels
   const channels = [
@@ -152,17 +149,8 @@ export async function AdminDashboard({
     ? `· ${completedMtdCount} completed, ${receivedMtdCount} received this month`
     : null;
 
-  // Sales funnel snapshot
-  const funnel = [
-    { label: "New", status: "NEW", value: leadCountMap.get("NEW") ?? 0 },
-    { label: "Qualified", status: "QUALIFIED", value: leadCountMap.get("QUALIFIED") ?? 0 },
-    { label: "Proposal", status: "PROPOSAL_SENT", value: leadCountMap.get("PROPOSAL_SENT") ?? 0 },
-  ] as const;
-  const wonCount = leadCountMap.get("WON") ?? 0;
-  const lostCount = leadCountMap.get("LOST") ?? 0;
-
   // Rows on the right of the bottom grid; Needs action spans all of them.
-  const rightRows = 2 + (hasJobs ? 1 : 0) + (hasSalesCrm || hasInventory ? 1 : 0);
+  const rightRows = 2;
 
   const hotStages = new Set(["AWAITING_APPROVAL", "READY_FOR_PICKUP"]);
 
@@ -401,88 +389,9 @@ export async function AdminDashboard({
             )}
           </Card>
 
-          {/* Row 3 — people and recent work */}
-          {hasJobs ? (
-            <Card className="p-5">
-              <CardHead title="Top technicians" href="/technicians" hrefLabel="Leaderboard →" note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">this month</span>} />
-              {techLeaderboard.length === 0 ? (
-                <p className="rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No completed jobs this month.</p>
-              ) : (
-                <div className="space-y-0.5">
-                  {techLeaderboard.slice(0, 4).map((tech, i) => {
-                    const avg = tech.count > 0 ? `${(tech.totalDays / tech.count).toFixed(1)}d avg` : null;
-                    return (
-                      <div key={tech.name} className="flex items-center gap-3 rounded-xl px-2 py-1.5">
-                        <span className="w-4 text-center text-[0.75rem] font-bold text-[var(--dc-ink-3)]">{i + 1}</span>
-                        <div className="min-w-0">
-                          <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]">{tech.name}</p>
-                          <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{[avg, tech.pending > 0 ? `${tech.pending} in hand` : null].filter(Boolean).join(" · ")}</p>
-                        </div>
-                        <p className="ml-auto text-[0.8125rem] font-bold tabular-nums text-[var(--dc-ink)]">{tech.count} <span className="text-[0.75rem] font-normal text-[var(--dc-ink-3)]">done</span></p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </Card>
-          ) : null}
-
-          {hasJobs ? (
-            <Card className="p-5">
-              <CardHead title="Recent jobs" href="/jobs" hrefLabel={`${routeLabel("/jobs")} →`} note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">last updated</span>} />
-              {recentJobs.length === 0 ? (
-                <p className="rounded-lg bg-[var(--dc-panel-2)] px-3 py-2 text-[0.75rem] text-[var(--dc-ink-3)]">No jobs yet.</p>
-              ) : (
-                <div className="space-y-0.5">
-                  {recentJobs.map((j) => (
-                    <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-[var(--dc-panel-2)]">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${j.dot}`} aria-hidden />
-                      <div className="min-w-0">
-                        <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]">{j.device || "Unnamed device"}</p>
-                        <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{j.statusLabel}</p>
-                      </div>
-                      <p className="ml-auto shrink-0 text-[0.75rem] tabular-nums text-[var(--dc-ink-3)]">{j.ago}</p>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </Card>
-          ) : null}
-
-          {/* Row 4 — sales funnel and stock on one line */}
-          {hasSalesCrm || hasInventory ? (
-            <Card className="col-span-2 flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-              <Link
-                href={hasSalesCrm ? "/sales/leads" : "/inventory"}
-                className="text-[0.8125rem] font-semibold text-[var(--dc-ink)] transition hover:opacity-80"
-              >
-                {hasSalesCrm && hasInventory ? "Sales & stock" : hasSalesCrm ? "Sales" : "Stock"}
-              </Link>
-              {hasSalesCrm ? (
-                <div className="flex items-center gap-1">
-                  {funnel.map((f, i) => (
-                    <React.Fragment key={f.label}>
-                      <Link href={`/sales/leads?status=${f.status}`} className="flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition hover:bg-[var(--dc-panel-2)]">
-                        <span className="text-[0.875rem] font-bold tabular-nums text-[var(--dc-ink)]">{f.value}</span>
-                        <span className="text-[0.75rem] text-[var(--dc-ink-3)]">{f.label}</span>
-                      </Link>
-                      {i < funnel.length - 1 ? <span className="text-[var(--dc-ink-3)]">›</span> : null}
-                    </React.Fragment>
-                  ))}
-                  <span className="mx-2 h-4 w-px bg-[var(--dc-line)]" aria-hidden />
-                  <Link href="/sales/leads?status=WON" className="rounded-lg px-2 py-1 text-[0.75rem] text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)]"><b className="font-bold text-[var(--dc-good)]">{wonCount}</b> won</Link>
-                  <Link href="/sales/leads?status=LOST" className="rounded-lg px-2 py-1 text-[0.75rem] text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)]"><b className="font-bold text-[var(--dc-crit)]">{lostCount}</b> lost</Link>
-                </div>
-              ) : null}
-              {hasInventory ? (
-                <Link href="/inventory?stock=low" className="ml-auto rounded-lg px-2 py-1 text-[0.75rem] text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)]">
-                  Low stock <b className={`font-bold ${lowStockItems.length > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]"}`}>{lowStockItems.length}</b>
-                  {" · "}out <b className={`font-bold ${outOfStockCount > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]"}`}>{outOfStockCount}</b>
-                </Link>
-              ) : null}
-            </Card>
-          ) : null}
-
+          {/* Top technicians, recent jobs and the sales and stock line used to
+              follow. Each repeated a page one click away (Technicians, Jobs,
+              Sales, Inventory), so the dashboard stops at money. */}
         </div>
       </div>
     </div>

@@ -4,25 +4,17 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { KpiCard, Stat, SummaryCard, SEVERITY, SEVERITY_ORDER, type Severity } from "@/components/insights/severity";
+import { SEVERITY, SEVERITY_ORDER, type Severity } from "@/components/insights/severity";
 import { redirect } from "next/navigation";
 import { plural } from "@/lib/plural";
 
 import { BusinessCopilot } from "@/components/ai-insights/BusinessCopilot";
 import { InsightsWorkspace } from "@/components/ai-insights/InsightsWorkspace";
-import { buildBusinessDataPack, pctChange, trendLabel } from "@/lib/ai/business-metrics";
+import { buildBusinessDataPack, pctChange } from "@/lib/ai/business-metrics";
 import { formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { getCurrentUserRole } from "@/lib/session";
-import { FoldSection } from "@/components/shared/FoldSection";
 
-function statusLabel(status: string) {
-  return status
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
 
 // Risk carries a severity assigned where it is built, from the condition that
 // produced it — not inferred from its wording later.
@@ -90,12 +82,6 @@ function TodayStrip({
 
 
 
-/** A short delta, for beside a figure. The long form wrapped every first row. */
-function delta(current: number, previous: number): string | undefined {
-  if (previous === 0 && current === 0) return undefined;
-  const change = pctChange(current, previous);
-  return `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(0)}%`;
-}
 
 /**
  * The risk list: ordered by severity, and showing it.
@@ -217,133 +203,16 @@ export default async function AiInsightsPage() {
         <>
       <TodayStrip today={data.today} currency={currency} />
 
-      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          href="/finance"
-          title="Cash Received"
-          value={formatMoneyCompact(finance.cashReceived, currency)}
-          caption={`${trendLabel(finance.cashReceived, finance.cashReceivedPrev)} · ${formatMoneyCompact(finance.completedRepairValue, currency)} completed repair value`}
-          tone={finance.cashReceived >= finance.cashReceivedPrev ? "good" : "serious"}
-        />
-        <KpiCard href="/finance" title="Cash after costs" value={formatMoneyCompact(finance.cashMarginSignal, currency)} caption={`Expenses: ${formatMoneyCompact(finance.expenses, currency)} (${trendLabel(finance.expenses, finance.expensesPrev)})`} tone={finance.cashMarginSignal >= 0 ? "good" : "critical"} />
-        <KpiCard href="/jobs" title="Open Pipeline" value={String(repairs.openJobs)} caption={`${repairs.overdueJobs} older than 7 days; ${repairs.staleJobs} stale updates`} tone={repairs.overdueJobs ? "serious" : "neutral"} />
-        <KpiCard href="/inventory" title="Low stock" value={String(inventory.lowStockParts)} caption={`${formatMoneyCompact(inventory.inventoryValue, currency)} stock value; ${plural(inventory.openPurchaseOrders, "open purchase order")}`} tone={inventory.lowStockParts ? "warning" : "good"} />
-      </section>
+      {/* Four health cards, the boxes of figures by area and the breakdown
+          charts used to sit here. All of them repeated Reports, Finance or the
+          dashboard; this page keeps what only it has: today, what needs
+          attention, what to do next and the assistant. */}
 
       <div className="grid gap-4 xl:grid-cols-2">
         <RiskCard title="Needs your attention" items={risks} empty="Nothing needs chasing right now." />
         <ActionCard title="What to do next" items={recommendations} empty="Nothing to act on today." />
       </div>
 
-      <FoldSection title="This month by area" hint="repairs, sales, money, stock">
-      <section className="grid gap-4 xl:grid-cols-4">
-        {/* Destinations are only attached where the route is known to show that
-            figure. Rows without one — an average, a value that is not itself a
-            list — stay plain, because a link that lands on an unfiltered page is
-            a small betrayal each time someone follows it. */}
-        <SummaryCard title="Repairs" href="/jobs">
-          <Stat label="New jobs" value={String(repairs.jobsThisMonth)} sub={delta(repairs.jobsThisMonth, repairs.jobsPrevMonth)} href="/jobs" />
-          <Stat label="Completed" value={String(repairs.completedThisMonth)} href="/jobs" />
-          <Stat label="Avg turnaround" value={`${repairs.averageTurnaroundDays.toFixed(1)} days`} />
-          <Stat label="Completed repair value" value={formatMoneyCompact(finance.completedRepairValue, currency)} />
-          <Stat label="Repair collections" value={formatMoneyCompact(finance.cashReceivedByChannel.repairs, currency)} />
-        </SummaryCard>
-
-        <SummaryCard title="Sales" href="/sales">
-          <Stat label="POS cash received" value={formatMoneyCompact(sales.posCashReceived, currency)} href="/pos" />
-          <Stat label="Invoice payments" value={formatMoneyCompact(sales.invoiceCashReceived, currency)} href="/documents/invoices" />
-          <Stat label="Open leads" value={String(sales.openLeads)} href="/sales/leads" />
-          <Stat label="Pipeline value" value={formatMoneyCompact(sales.pipelineValue, currency)} href="/sales/leads" />
-          <Stat label="Won leads" value={String(sales.wonLeads)} href="/sales/leads" />
-        </SummaryCard>
-
-        <SummaryCard title="Finance" href="/finance">
-          <Stat label="Expenses" value={formatMoneyCompact(finance.expenses, currency)} href="/finance/expenses" />
-          <Stat label="Receivables" value={formatMoneyCompact(finance.receivables, currency)} href="/documents/invoices" />
-          <Stat label="Payables" value={formatMoneyCompact(finance.payables, currency)} href="/finance" />
-          <Stat label="Target progress" value={targetProgress === null ? "No target" : `${targetProgress.toFixed(1)}%`} href="/targets" />
-        </SummaryCard>
-
-        <SummaryCard title="Inventory" href="/inventory">
-          <Stat label="Active parts" value={String(inventory.activeParts)} href="/inventory" />
-          <Stat label="Low stock" value={String(inventory.lowStockParts)} href="/inventory" />
-          <Stat label="Stock value" value={formatMoneyCompact(inventory.inventoryValue, currency)} href="/inventory" />
-          <Stat label="Open POs" value={String(inventory.openPurchaseOrders)} href="/inventory/purchase-orders" />
-        </SummaryCard>
-      </section>
-      </FoldSection>
-
-      <FoldSection title="Breakdowns" hint="job stages and more">
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="dc-card px-3 py-2.5">
-          <Link href="/jobs" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Job Status Distribution<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
-          {/* A distribution, drawn as one. As nine "status: count" rows you had
-              to read every number and hold them in your head to see where work
-              was piling up; the bar shows that shape before you read anything.
-              Sorted by size for the same reason — the pile is the question.
-
-              One series, so no legend: the card title names it. The count stays
-              in ink beside the bar rather than inside it, because a number on a
-              coloured fill stops being legible the moment the bar is short. */}
-          {(() => {
-            const rows = [...repairs.statusDistribution].sort((a, b) => b.count - a.count);
-            const max = Math.max(1, ...rows.map((r) => r.count));
-            return (
-              <div className="mt-3 space-y-1.5">
-                {rows.map((item) => (
-                  <div key={item.status} className="flex items-center gap-2.5 text-sm">
-                    <span className="w-[42%] shrink-0 truncate text-[0.8125rem] text-[var(--ink-muted)]">{statusLabel(item.status)}</span>
-                    <span className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--panel-strong)] ring-1 ring-inset ring-[var(--line)]">
-                      <span
-                        className="block h-full rounded-full bg-[var(--accent)]"
-                        style={{ width: `${Math.max(item.count > 0 ? 6 : 0, (item.count / max) * 100)}%` }}
-                      />
-                    </span>
-                    <span className="w-7 shrink-0 text-right text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{item.count}</span>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="dc-card px-3 py-2.5">
-          <Link href="/inventory" className="group inline-flex items-center gap-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Top Low-Stock Parts<span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">→</span></Link>
-          {/* Not a distribution — a quantity against a threshold. "12/20" makes
-              you do the arithmetic for every row; the bar shows how far below
-              reorder level each part is, which is the actual question.
-
-              The fill is capped at the reorder level, so a full bar means "at
-              the line" rather than "plenty". Out of stock is the reserved
-              critical colour and says so in words, because a bar of zero width
-              is indistinguishable from a bar that failed to render. */}
-          <div className="mt-3 space-y-2">
-            {inventory.topLowStockParts.slice(0, 8).map((part) => {
-              const level = Math.max(1, part.reorderLevel);
-              const pct = Math.min(100, (part.qtyOnHand / level) * 100);
-              const out = part.qtyOnHand <= 0;
-              return (
-                <div key={part.sku} className="text-sm">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-[0.8125rem] text-[var(--ink)]">{part.name}</span>
-                    <span className={`shrink-0 text-[0.75rem] font-semibold tabular-nums ${out ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>
-                      {out ? "Out of stock" : `${part.qtyOnHand} of ${part.reorderLevel}`}
-                    </span>
-                  </div>
-                  <span className="mt-1 block h-2 w-full overflow-hidden rounded-full bg-[var(--panel-strong)] ring-1 ring-inset ring-[var(--line)]">
-                    <span
-                      className={`block h-full rounded-full ${out ? "bg-red-500" : "bg-amber-500"}`}
-                      style={{ width: `${out ? 100 : Math.max(4, pct)}%` }}
-                    />
-                  </span>
-                </div>
-              );
-            })}
-            {!inventory.lowStockParts ? <p className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink-muted)]">Every part is above its reorder level.</p> : null}
-          </div>
-        </div>
-      </section>
-      </FoldSection>
         </>
       }
     />

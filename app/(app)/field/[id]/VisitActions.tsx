@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/shared/useConfirm";
 import { useState, useTransition } from "react";
 import type { FieldVisitStatus } from "@prisma/client";
 
@@ -16,6 +17,7 @@ type Props = {
 
 export function VisitActions({ visitId, status, isManager, isFieldTech, visitType }: Props) {
   const signoffLabel = visitType === "COLLECTION" ? "Device handed over by" : visitType === "DELIVERY" ? "Device received by" : "Signoff Name";
+  const [ask, dialog] = useConfirm();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export function VisitActions({ visitId, status, isManager, isFieldTech, visitTyp
 
   return (
     <div className="space-y-4">
+      {dialog}
       {error && (
         <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3 text-sm text-red-600">
           {error}
@@ -147,9 +150,11 @@ export function VisitActions({ visitId, status, isManager, isFieldTech, visitTyp
       {isManager && (status === "SCHEDULED" || status === "EN_ROUTE" || status === "ARRIVED") && (
         <button
           type="button"
-          onClick={() => handleStatusUpdate("CANCELLED")}
+          onClick={async () => {
+            if (await ask({ title: "Cancel this visit?", description: "The visit is marked cancelled and the technician is no longer expected. This cannot be undone.", confirmLabel: "Cancel visit", variant: "danger" })) handleStatusUpdate("CANCELLED");
+          }}
           disabled={isPending}
-          className="inline-flex items-center gap-2 rounded-lg border border-red-400/30 bg-red-500/5 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-50 dark:text-red-400"
+          className="ml-3 inline-flex items-center gap-2 rounded-lg border border-red-400/30 bg-red-500/5 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-50 dark:text-red-400"
         >
           Cancel Visit
         </button>

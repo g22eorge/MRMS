@@ -332,7 +332,7 @@ export function JobTable({
             <span className="block max-w-[12rem] truncate 2xl:max-w-[15rem] font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">
               {deviceName(job.brand, job.model) ?? (deviceLabel[job.deviceType] ?? job.deviceType)}
             </span>
-            <span className="block max-w-[12rem] truncate 2xl:max-w-[15rem] text-[0.75rem] text-[var(--ink-muted)]">
+            <span title={job.issue || undefined} className="block max-w-[12rem] truncate 2xl:max-w-[15rem] text-[0.75rem] text-[var(--ink-muted)]">
               {job.issue || (deviceLabel[job.deviceType] ?? job.deviceType)}
             </span>
           </span>

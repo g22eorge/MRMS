@@ -78,7 +78,9 @@ export function PartSelect({
 }: PartSelectProps) {
   return (
     <select aria-label={ariaLabel} value={value} onChange={(event) => onChange(event.target.value)} className={className}>
-      {allowCustom ? <option value="">{customLabel}</option> : null}
+      {/* Without a blank choice the box showed the first item while nothing
+          was chosen, and saving was refused for a line that looked filled in. */}
+      {allowCustom ? <option value="">{customLabel}</option> : value === "" ? <option value="" disabled>{customLabel === "Custom" ? "Select item" : customLabel}</option> : null}
       {showCreateOption ? <option value="__new__">{createOptionLabel}</option> : null}
       {parts.map((part) => (
         <option key={part.id} value={part.id}>

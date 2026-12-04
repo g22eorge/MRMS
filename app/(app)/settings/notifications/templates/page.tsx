@@ -21,6 +21,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { recordAudit } from "@/lib/audit/record";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
+import { plainCode } from "@/lib/ui/plain-words";
 function supportsCommsTemplates() {
   return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationTemplate"));
 }
@@ -712,7 +713,7 @@ export default async function NotificationTemplatesPage({
       <section>
         <p className="mb-1 px-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">When to message customers</p>
         <p className="mb-2 px-1 text-[0.75rem] text-[var(--ink-muted)]">
-          For each status: where the update shows, which message, and when to follow up.
+          Open a stage to choose where its update shows, which message is sent, and when to remind. The message is used for both WhatsApp and email.
         </p>
 
         <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
@@ -727,13 +728,27 @@ export default async function NotificationTemplatesPage({
               nudge2Hours: null,
             };
 
+            const statusWords = status === "REFERRED" ? "Sent to another technician" : plainCode(status);
+            const places = [p.dashboardEnabled ? "Dashboard" : null, p.whatsappEnabled ? "WhatsApp" : null, p.emailEnabled ? "Email" : null].filter(Boolean);
+            const summary = [
+              places.length > 0 ? places.join(", ") : "No update sent",
+              p.templateKey ? `message "${p.templateKey}"` : null,
+              p.nudge1Hours ? `reminder after ${p.nudge1Hours} hours` : null,
+            ].filter(Boolean).join(" · ");
+
             return (
-              <form key={status} action={upsertPolicy} className={`grid items-center gap-2 p-3 md:grid-cols-[1fr_auto_auto_auto_1fr_110px_110px_auto] ${si > 0 ? "border-t border-[var(--line)]/50" : ""}`}>
+              <details key={status} className={`group ${si > 0 ? "border-t border-[var(--line)]/50" : ""}`}>
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-[var(--ink)]">{statusWords}</span>
+                    <span className="block text-[0.8125rem] text-[var(--ink-muted)]">{summary}</span>
+                  </span>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-90">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </summary>
+              <form action={upsertPolicy} className="grid items-center gap-3 border-t border-[var(--line)]/50 bg-[var(--panel-strong)]/40 p-4 md:grid-cols-[auto_auto_auto_1fr_150px_150px_auto]">
                 <input type="hidden" name="status" value={status} />
-                <div>
-                  <p className="text-sm font-semibold text-[var(--ink)]">{status.replaceAll("_", " ")}</p>
-                  <p className="text-[0.8125rem] text-[var(--ink-muted)]">Template key applies to both channels.</p>
-                </div>
                 <label className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
                   <input type="checkbox" name="dashboardEnabled" defaultChecked={p.dashboardEnabled} className="h-4 w-4 rounded border border-[var(--line)]" />
                   Dashboard
@@ -747,7 +762,7 @@ export default async function NotificationTemplatesPage({
                   Email
                 </label>
                 <select name="templateKey" aria-label={`Message template for ${status.replaceAll("_", " ").toLowerCase()}`} defaultValue={p.templateKey ?? ""} className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50">
-                  <option value="">(no template)</option>
+                  <option value="">No message chosen</option>
                   {templateKeys.map((k) => (
                     <option key={k} value={k}>{k}</option>
                   ))}
@@ -755,7 +770,7 @@ export default async function NotificationTemplatesPage({
                 <input
                   name="nudge1Hours"
                   defaultValue={p.nudge1Hours ?? ""}
-                  placeholder="Reminder after (hrs)"
+                  placeholder="Remind after (hours)"
                   title="Send a reminder this many hours later"
                   inputMode="numeric"
                   className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
@@ -763,13 +778,14 @@ export default async function NotificationTemplatesPage({
                 <input
                   name="nudge2Hours"
                   defaultValue={p.nudge2Hours ?? ""}
-                  placeholder="2nd reminder (hrs)"
+                  placeholder="Again after (hours)"
                   title="Send a second reminder this many hours later"
                   inputMode="numeric"
                   className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
                 />
                 <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-sm">Save</SubmitButton>
               </form>
+              </details>
             );
           })}
         </div>

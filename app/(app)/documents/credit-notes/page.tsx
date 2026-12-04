@@ -779,8 +779,8 @@ export default async function CreditNotesPage({
           {
             key: "reason",
             header: "Reason",
-            className: "max-w-[180px] truncate text-[var(--ink-muted)]",
-            cell: (cn) => cn.reason,
+            className: "max-w-[180px] text-[var(--ink-muted)]",
+            cell: (cn) => <span title={cn.reason || undefined} className="block truncate">{cn.reason}</span>,
           },
           {
             key: "value",

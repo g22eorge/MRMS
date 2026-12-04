@@ -2,15 +2,14 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SEVERITY, ToneNote, rateTone, type Severity } from "@/components/insights/severity";
+import { MoreDetail } from "@/components/shared/MoreDetail";
+import { ToneNote, rateTone } from "@/components/insights/severity";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { redirect } from "next/navigation";
 
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
 import { DataTable } from "@/components/ui/DataTable";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { TechnicianBarChart } from "@/components/reports/ReportsCharts";
-import { MobileActivityFeed } from "@/components/reports/MobileActivityFeed";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
@@ -21,7 +20,6 @@ import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { loadPayables } from "@/lib/finance/payables";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
 import { requireModule, OrgModule } from "@/lib/module-access";
@@ -49,7 +47,7 @@ function yearOptions(startYear: number, endYear: number) {
   const safeEnd = Math.max(startYear, endYear);
   const out: Array<{ value: string; label: string }> = [];
   for (let year = safeEnd; year >= safeStart; year--) {
-    out.push({ value: String(year), label: `${year} Annual Package` });
+    out.push({ value: String(year), label: `${year}, full year` });
   }
   return out;
 }
@@ -59,51 +57,11 @@ function yearOptions(startYear: number, endYear: number) {
  * so external-repair and waiting-parts jobs are not silently dropped (the old
  * six-status copy disagreed with the dashboard's own "open work" figure).
  *
- * Shared with the scorecard's link so the destination shows the same jobs the
+ * Shared with the figure's link so the destination shows the same jobs the
  * figure counted. When the two drift the tile becomes a lie that is very hard
  * to notice, because both halves look right on their own.
  */
 const OPEN_JOB_STATUSES = ACTIVE_JOB_STATUSES;
-
-/**
- * One cell of the executive scorecard.
- *
- * These were six copies of the same markup, which is why the label styling had
- * drifted and why not one of them was clickable. The scorecard is the first
- * thing anyone reads and was a dead end — you could learn that eleven jobs were
- * aging and then had to go and find them yourself.
- */
-function ScoreTile({
-  title, href, tone = "neutral", children,
-}: { title: string; href?: string; tone?: Severity; children: ReactNode }) {
-  const Wrapper = (href ? Link : "div") as React.ElementType;
-  /* Only the tiles that want something get a stripe. Six stripes is wallpaper;
-     one or two is a place for the eye to land. */
-  const marked = tone === "critical" || tone === "serious";
-  return (
-    <Wrapper
-      {...(href ? { href } : {})}
-      className={`relative flex flex-col gap-1 px-4 py-3 ${href ? "group transition-colors hover:bg-[var(--panel-strong)]" : ""}`}
-    >
-      {marked ? <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] ${SEVERITY[tone].stripe}`} /> : null}
-      <p className="flex items-center gap-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">
-        {title}
-        {href ? <span aria-hidden className="opacity-0 transition-opacity group-hover:opacity-100">&rarr;</span> : null}
-      </p>
-      {children}
-    </Wrapper>
-  );
-}
-
-/**
- * The figure itself, always in ink — the state is said beside it, not in it.
- *
- * nowrap because "UGX 4.8M" was breaking after the currency whenever a
- * sparkline shared the row, which reads as two figures rather than one.
- */
-function TileValue({ children }: { children: ReactNode }) {
-  return <p className="whitespace-nowrap text-xl font-black tabular-nums text-[var(--ink)]">{children}</p>;
-}
 
 const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
@@ -170,12 +128,9 @@ export default async function ReportsPage({
   const [
     statusGroup,
     avgTurnaroundHours,
-    faultSample,
     completedSelected,
     completedPrev,
     openJobs,
-    externalCount,
-    inHouseCount,
     earliestJob,
     latestJob,
     periodJobs,
@@ -183,13 +138,11 @@ export default async function ReportsPage({
     salesByPeriod,
     salesTargetsForPeriod,
     leadFunnel,
-    lowStockParts,
     payables,
   ] = await Promise.all([
     prisma.job.groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
     // Turnaround average is a DB-side AVG over the rolling window (exact at
     // any volume — the old take:5000 silently dropped jobs past the cap).
-    // Fault keywords come from a small recent text sample below.
     (async () => {
       if (isPostgresEngine()) {
         const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
@@ -202,12 +155,6 @@ export default async function ReportsPage({
         FROM "Job" WHERE "orgId" = ${orgId} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
       return Number(rows[0]?.avgH ?? 0) || 0;
     })(),
-    prisma.job.findMany({
-      where: { orgId, status: "COMPLETED", completedAt: { gte: rollingStart } },
-      select: { diagnosisNotes: true, externalDiagnosis: true },
-      orderBy: { completedAt: "desc" },
-      take: 300,
-    }),
     prisma.job.findMany({
       where: { orgId, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       // One scan serves revenue, margin AND staff-revenue below (same filter
@@ -224,22 +171,6 @@ export default async function ReportsPage({
         status: { in: [...OPEN_JOB_STATUSES] as JobStatus[] },
       },
       select: { id: true, jobNumber: true, status: true, receivedAt: true, updatedAt: true },
-    }),
-    prisma.job.count({
-      where: {
-        orgId,
-        repairPath: "EXTERNAL",
-        status: "COMPLETED",
-        completedAt: { gte: selectedRange.start, lte: selectedRange.end },
-      },
-    }),
-    prisma.job.count({
-      where: {
-        orgId,
-        repairPath: "IN_HOUSE",
-        status: "COMPLETED",
-        completedAt: { gte: selectedRange.start, lte: selectedRange.end },
-      },
     }),
     prisma.job.findFirst({ where: { orgId }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } }),
     prisma.job.findFirst({ where: { orgId }, orderBy: { receivedAt: "desc" }, select: { receivedAt: true } }),
@@ -283,11 +214,6 @@ export default async function ReportsPage({
     prisma.salesTarget.findMany({ where: { orgId, period: selectedMonthString } }),
     prisma.lead
       .groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
-    prisma.part
-      .findMany({
-        where: { orgId, isActive: true, reorderLevel: { gt: 0 } },
-        select: { name: true, sku: true, qtyOnHand: true, reorderLevel: true, unitCost: true },
-      }),
     loadPayables(orgId, currency),
   ]);
 
@@ -340,10 +266,8 @@ export default async function ReportsPage({
 
   // Money in is the same figure the channel breakdown shows (incoming kinds
   // only, plus legacy job payments), so the two never disagree.
-  const cashIn = collectionsByChannel.total;
   const cashOutRefunds = figures.refunds;
   const cashOutExternal = figures.technicianCost;
-  const cashNet = cashIn - cashOutExternal - cashOutRefunds;
 
   const statusCount = new Map(
     statusGroup.map((s) => [normalizeJobStatus(s.status as JobStatus), s._count.status]),
@@ -369,7 +293,6 @@ export default async function ReportsPage({
    * whether eight jobs were stuck or eighty — and the worse the backlog got the
    * more reassuring the number looked, because it stopped moving.
    */
-  const agingCount = agingJobs.length;
   const delayedJobs = agingJobs.slice(0, 8);
 
   const approvalDelays = approvalDelayJobs.map((j) => ({
@@ -441,7 +364,6 @@ export default async function ReportsPage({
   const ytdCashOutRefunds = ytdFigures.refunds;
   const ytdCogsTotal = ytdFigures.costOfGoods;
   const ytdGrossProfit = ytdFigures.grossProfit;
-  const ytdGrossMarginPct = ytdRevenue > 0 ? Math.round((ytdGrossProfit / ytdRevenue) * 100) : 0;
   const ytdNetProfit = ytdFigures.netProfit;
 
   // 6-month revenue sparkline (monthly buckets)
@@ -462,7 +384,6 @@ export default async function ReportsPage({
 
   // Avg job value + repeat client rate
   const avgJobValue = completedSelected.length > 0 ? Math.round(revenueSelected / completedSelected.length) : 0;
-  const repeatClientRate = uniquePeriodClientIds.length > 0 ? Math.round((returningClientRows.length / uniquePeriodClientIds.length) * 100) : 0;
   const uniqueClientsCount = uniquePeriodClientIds.length;
 
   // Quotation pipeline
@@ -542,43 +463,6 @@ export default async function ReportsPage({
     }))
     .sort((a, b) => b.total - a.total);
 
-  // Fault keywords
-  const STOP_WORDS = new Set([
-    "about", "after", "also", "before", "being", "between", "could", "during",
-    "every", "found", "having", "large", "later", "least", "might", "never",
-    "often", "other", "place", "quite", "rather", "since", "small", "still",
-    "their", "there", "these", "thing", "think", "those", "three", "through",
-    "under", "until", "using", "which", "while", "whose", "would", "where",
-    "when", "then", "them", "than", "should", "machine", "device", "phone",
-    "client", "customer", "repair", "technician", "laptop", "computer", "tablet",
-    "unit", "issue", "problem", "service", "parts", "spare", "component",
-    "check", "checked", "testing", "working", "replace", "replaced", "repaired",
-    "confirmed", "reported", "returned", "failed", "failure", "faulty", "damaged",
-    "broken", "bicoz", "becoz", "enters", "enter", "makes", "takes", "turns",
-    "comes", "gives", "shows", "brings", "wants", "tries", "start", "stops",
-    "works", "opens", "close", "power", "press", "click", "touch", "boots",
-  ]);
-  const commonFaults = (() => {
-    const source = faultSample
-      .map((j) => `${j.diagnosisNotes ?? ""} ${j.externalDiagnosis ?? ""}`)
-      .join(" ")
-      .toLowerCase();
-    const tokens = source
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length > 5 && !STOP_WORDS.has(w));
-    const freq = new Map<string, number>();
-    for (const t of tokens) freq.set(t, (freq.get(t) ?? 0) + 1);
-    return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  })();
-
-  // Inventory
-  const lowStockItems = lowStockParts.filter((p) => p.qtyOnHand <= p.reorderLevel);
-  // Value ALL active stock — the low-stock list is filtered to reorderLevel > 0,
-  // so reducing over it silently omitted every part without a reorder level.
-  const stockValueRows = await prisma.part
-    .findMany({ where: { orgId, isActive: true }, select: { qtyOnHand: true, unitCost: true } });
-  const totalStockValue = stockValueRows.reduce((s, p) => s + p.qtyOnHand * (p.unitCost ?? 0), 0);
   const payablesOutstanding = payables.bills.total;
 
   // Leads
@@ -614,9 +498,9 @@ export default async function ReportsPage({
     `/reports?period=${period}&${period === "year" ? `year=${selectedYear}` : `month=${selectedMonthString}`}&tab=${t}`;
 
   const TABS = [
-    { key: "business",    label: "Business Health" },
-    { key: "operations",  label: "Operations" },
-    { key: "commercial",  label: "Commercial" },
+    { key: "business",    label: "Money" },
+    { key: "operations",  label: "Repairs" },
+    { key: "commercial",  label: "Sales" },
     { key: "team",        label: "Team" },
   ] as const;
 
@@ -625,114 +509,55 @@ export default async function ReportsPage({
     return `${Math.floor(hrs / 24)}d ${Math.floor(hrs % 24)}h`;
   };
 
-  const SparkLine = ({ values, positive }: { values: number[]; positive: boolean }) => {
-    const max = Math.max(...values);
-    const min = Math.min(...values);
-    const range = max - min || 1;
-    const W = 72, H = 20;
-    const pts = values
-      .map((v, i) => `${Math.round((i / (values.length - 1)) * W)},${Math.round(H - ((v - min) / range) * (H - 2) - 1)}`)
-      .join(" ");
-    const trend = values[values.length - 1] - values[0];
-    const color = trend >= 0 ? (positive ? "#10b981" : "#ef4444") : (positive ? "#ef4444" : "#10b981");
-    return (
-      <svg aria-hidden="true" width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible opacity-70">
-        <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+  const Figure = ({ label, value, note, href, loss }: { label: string; value: ReactNode; note?: ReactNode; href?: string; loss?: boolean }) => {
+    const body = (
+      <>
+        <p className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">{label}</p>
+        <p className={`mt-1 text-[1.5rem] font-bold leading-tight tabular-nums ${loss ? "text-red-500" : "text-[var(--ink)]"}`}>{value}</p>
+        {note ? <div className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{note}</div> : null}
+      </>
+    );
+    return href ? (
+      <Link href={href} className="dc-card block px-4 py-3.5 transition-colors hover:bg-[var(--panel-strong)]">{body}</Link>
+    ) : (
+      <div className="dc-card px-4 py-3.5">{body}</div>
     );
   };
 
-  const ExportGrid = ({ items }: { items: { title: string; caption: string; href: string }[] }) => (
-    <section className="dc-card px-3 py-2.5">
-      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Downloads</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {items.map((item) => (
-          <a key={item.href} href={item.href}
-            className="flex flex-col rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-3 transition hover:border-[var(--accent)]/40 hover:bg-[var(--panel)]">
-            <p className="text-sm font-semibold text-[var(--ink)]">{item.title}</p>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{item.caption}</p>
-            <p className="mt-2 text-[0.75rem] font-semibold text-[var(--accent)]">↓ Download CSV</p>
-          </a>
-        ))}
-      </div>
-    </section>
+  const FourFigures = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{children}</div>;
+
+  const SectionTitle = ({ children, aside }: { children: ReactNode; aside?: ReactNode }) => (
+    <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+      <h2 className="text-sm font-semibold text-[var(--ink)]">{children}</h2>
+      {aside}
+    </div>
   );
+
+  /** The lesser boxes of a tab, closed until asked for. */
+  const tabExports = tab === "business" ? businessExports : tab === "operations" ? operationsExports : tab === "commercial" ? commercialExports : teamExports;
+
+  /** This tab's files, in one menu instead of a row of boxes under the report. */
+  const DownloadMenu = ({ items }: { items: { title: string; caption: string; href: string }[] }) =>
+    items.length === 0 ? null : (
+      <details className="group relative">
+        <summary className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
+          Download
+        </summary>
+        <div className="absolute right-0 top-full z-20 mt-1 w-72 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+          {items.map((item) => (
+            <a key={item.href} href={item.href} className="block rounded-lg px-3 py-2 transition-colors hover:bg-[var(--panel-strong)]">
+              <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.title}</span>
+              <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.caption} (CSV file)</span>
+            </a>
+          ))}
+        </div>
+      </details>
+    );
 
   return (
     <div className="space-y-4">
-      {/* ── MOBILE (lg:hidden) ─────────────────────────────────────────────
-          The desktop tabs are too wide for a phone, so this is a summary for
-          the chosen month, with links on to the reports that do work on a
-          phone. It used to open with the audit log and end in a "Full
-          reports" link back to this same page. */}
-      <div className="space-y-4 lg:hidden">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-            {period === "year" ? `${selectedYear}` : "This period"}
-          </p>
-          <MonthSelectForm
-            options={selectableMonths}
-            name={period === "year" ? "year" : "month"}
-            value={period === "year" ? String(selectedYear) : selectedMonthString}
-            hiddenFields={{ period, tab }}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {([
-            { label: "Cash received", value: formatMoneyCompact(totalAllChannels, currency), accent: true },
-            { label: "Jobs completed", value: String(completedSelected.length) },
-            { label: "Repair value", value: formatMoneyCompact(revenueSelected, currency) },
-            { label: "Expenses", value: formatMoneyCompact(expensesTotal, currency) },
-          ] as { label: string; value: string; accent?: boolean }[]).map(({ label, value, accent }) => (
-            <div key={label} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">{label}</p>
-              <p className={`mt-1 text-[1.25rem] font-bold tabular-nums tracking-[-0.02em] ${accent ? "text-[var(--accent)]" : "text-[var(--ink)]"}`}>{value}</p>
-            </div>
-          ))}
-        </div>
-
-        {deviceRows.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.875rem] font-semibold text-[var(--ink)]">Top device types</p>
-            <div className="divide-y divide-[var(--line)]/60">
-              {deviceRows.slice(0, 4).map((d) => (
-                <div key={d.device} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{deviceLabel[d.device] ?? d.device}</span>
-                    <span className="block text-[0.75rem] text-[var(--ink-muted)]">{d.total} {d.total === 1 ? "job" : "jobs"}</span>
-                  </span>
-                  <span className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(d.revenue, currency)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {can.viewFinancials(user) && canAccessFinanceHub(user.role) ? (
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.875rem] font-semibold text-[var(--ink)]">Financial reports</p>
-            <div className="divide-y divide-[var(--line)]/60">
-              {[
-                { href: "/finance/reports/pl", label: "Profit and loss" },
-                { href: "/finance/reports/balance-sheet", label: "Balance sheet" },
-                { href: "/finance/reports/cash-flow", label: "Cash flow" },
-                { href: "/finance/reports/vat", label: "VAT summary" },
-              ].map((r) => (
-                <Link key={r.href} href={r.href} className="flex items-center justify-between px-4 py-3 text-[0.875rem] font-medium text-[var(--ink)] active:bg-[var(--panel-strong)]">
-                  {r.label}
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[var(--ink-muted)]/50" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
-                </Link>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        <MobileActivityFeed orgId={orgId} limit={6} />
-      </div>
-
-      {/* ── HEADER (desktop) ─────────────────────────────────────────────────── */}
-      <div className="hidden lg:block">
+      {/* ── HEADER ─────────────────────────────────────────────────── */}
+      <div>
         <PageHeader
           description={period === "year" ? `${selectedYear}, full year` : periodLabel}
           actions={
@@ -743,13 +568,13 @@ export default async function ReportsPage({
                   href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}`}
                   className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
                 >
-                  Monthly
+                  Month
                 </Link>
                 <Link
                   href={`/reports?period=year&year=${selectedYear}&tab=${tab}`}
                   className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${period === "year" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
                 >
-                  Annual
+                  Year
                 </Link>
               </div>
               {/* Month / year selector */}
@@ -759,19 +584,14 @@ export default async function ReportsPage({
                 value={period === "year" ? String(selectedYear) : selectedMonthString}
                 hiddenFields={{ period, tab }}
               />
-              <Link
-                href="/jobs"
-                className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"
-              >
-                View Jobs
-              </Link>
+              <DownloadMenu items={tabExports} />
             </>
           }
         />
-      </div>{/* end hidden lg:block header */}
+      </div>
 
-      {/* ── TAB NAV (desktop only) ──────────────────────────────────────────── */}
-      <div className="hidden lg:block">
+      {/* ── TAB NAV: the same four tabs on a phone and a laptop ── */}
+      <div>
       <div className="flex gap-1 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-1">
         {TABS.map((t) => (
           <Link
@@ -783,110 +603,44 @@ export default async function ReportsPage({
           </Link>
         ))}
       </div>
-      </div>{/* end hidden lg:block tab nav */}
-
-      {/* ── EXECUTIVE SCORECARD ─────────────────────────────────────────────── */}
-      <div className="hidden lg:block">
-      <section className="dc-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-            Executive Overview &middot; {periodLabel}
-          </p>
-          {teamTargetPct !== null && (
-            <ToneNote tone={rateTone(teamTargetPct, 100, 80)}>
-              {teamTargetPct}% of revenue target &middot; {teamTargetPct >= 100 ? "met" : teamTargetPct >= 80 ? "close" : "behind"}
-            </ToneNote>
-          )}
-        </div>
-        <div className="grid grid-cols-3 divide-x divide-[var(--line)] lg:grid-cols-6">
-          {/* Revenue + sparkline */}
-          <ScoreTile title="Cash received" href="/finance">
-            <div className="flex items-end justify-between gap-2">
-              <TileValue>{formatMoneyCompact(totalAllChannels, currency)}</TileValue>
-              {sparklineMonths.some((m) => m.revenue > 0) && (
-                <SparkLine values={sparklineMonths.map((m) => m.revenue)} positive={true} />
-              )}
-            </div>
-            {revenuePrev > 0 ? (
-              <p className={`text-[0.75rem] font-semibold ${revenueDelta >= 0 ? "text-emerald-500" : "text-red-500"}`}>
-                {revenueDelta >= 0 ? "▲" : "▼"} {Math.abs(Math.round((revenueDelta / revenuePrev) * 100))}% vs prior
-              </p>
-            ) : (
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">6-month trend</p>
-            )}
-          </ScoreTile>
-          {/* Net Profit */}
-          <ScoreTile title="Net Profit" href="/finance/reports/pl" tone={rateTone(grossMarginPct, 60, 40)}>
-            <TileValue>{formatMoneyCompact(netProfit, currency)}</TileValue>
-            {/* Margin graded in words. Three hues on the identical sentence
-                "{n}% gross margin" told a reader who does not separate red from
-                green precisely nothing. */}
-            <ToneNote tone={rateTone(grossMarginPct, 60, 40)}>
-              {grossMarginPct}% margin &middot; {grossMarginPct >= 60 ? "healthy" : grossMarginPct >= 40 ? "thin" : "low"}
-            </ToneNote>
-          </ScoreTile>
-          {/* Jobs Completed */}
-          <ScoreTile title="Jobs Completed" href="/jobs?status=COMPLETED">
-            <TileValue>{completedSelected.length}</TileValue>
-            {completedPrev.length > 0 ? (
-              /* Left in colour deliberately: the triangle and the number carry
-                 the direction on their own, so the hue is emphasis rather than
-                 the whole message. */
-              <p className={`text-[0.75rem] font-semibold ${completedSelected.length >= completedPrev.length ? "text-emerald-500" : "text-red-500"}`}>
-                {completedSelected.length >= completedPrev.length ? "▲" : "▼"} {Math.abs(completedSelected.length - completedPrev.length)} vs prior
-              </p>
-            ) : (
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">this period</p>
-            )}
-          </ScoreTile>
-          {/* Avg Job Value — no filtered destination exists for "the average",
-              so it stays plain text rather than linking somewhere approximate. */}
-          <ScoreTile title="Avg Job Value">
-            <TileValue>{avgJobValue > 0 ? formatMoneyCompact(avgJobValue, currency) : "—"}</TileValue>
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">revenue per repair</p>
-          </ScoreTile>
-          {/* Open Pipeline */}
-          <ScoreTile title="Open Pipeline" href={`/jobs?status=${OPEN_JOB_STATUSES.join(",")}`} tone={agingCount === 0 ? "neutral" : agingCount >= 5 ? "critical" : "serious"}>
-            <TileValue>{openJobs.length}</TileValue>
-            {agingCount > 0 ? (
-              <ToneNote tone={agingCount >= 5 ? "critical" : "serious"}>{agingCount} aging 3+ days</ToneNote>
-            ) : (
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">no aging jobs</p>
-            )}
-          </ScoreTile>
-          {/* Repeat Client Rate */}
-          <ScoreTile title="Repeat Clients" href="/clients" tone={uniqueClientsCount > 0 ? rateTone(repeatClientRate, 50, 25) : "neutral"}>
-            <TileValue>{uniqueClientsCount > 0 ? `${repeatClientRate}%` : "—"}</TileValue>
-            {uniqueClientsCount > 0 ? (
-              <ToneNote tone={rateTone(repeatClientRate, 50, 25)}>
-                {returningClientRows.length} of {uniqueClientsCount} returning
-              </ToneNote>
-            ) : (
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">no clients yet</p>
-            )}
-          </ScoreTile>
-        </div>
-      </section>
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════════
-          TAB CONTENT: desktop only (mobile has summary above)
+          TAB CONTENT: one layout for every screen size.
+          Each tab is four figures and one table. Everything else waits under
+          "More detail", so the page answers its main question on one screen.
       ══════════════════════════════════════════════════════════════════════ */}
-      <div className="hidden lg:block space-y-4">
+      <div className="space-y-4">
 
-      {/* ── TAB: BUSINESS HEALTH
-      ══════════════════════════════════════════════════════════════════════ */}
       {tab === "business" && (
         <>
-          {/* P&L Summary — Period vs YTD */}
+          <FourFigures>
+            <Figure
+              label="Money in"
+              value={formatMoneyCompact(totalAllChannels, currency)}
+              href="/finance"
+              note={revenuePrev > 0 ? `${revenueDelta >= 0 ? "Up" : "Down"} ${Math.abs(Math.round((revenueDelta / revenuePrev) * 100))}% on the period before` : "Repairs, shop sales and invoices"}
+            />
+            <Figure label="Money out" value={formatMoneyCompact(totalAllChannels - netProfit, currency)} note="Costs, running costs and refunds" />
+            <Figure
+              label="Profit"
+              value={formatMoneyCompact(netProfit, currency)}
+              loss={netProfit < 0}
+              href="/finance/reports/pl"
+              note={netProfit < 0 ? "More went out than came in" : <ToneNote tone={rateTone(grossMarginPct, 60, 40)}>{grossMarginPct}% left after direct costs, {grossMarginPct >= 60 ? "healthy" : grossMarginPct >= 40 ? "thin" : "low"}</ToneNote>}
+            />
+            <Figure
+              label="Owed to you"
+              value={formatMoneyCompact(receivables.total, currency)}
+              href="/documents/invoices"
+              note={receivables.invoiceCount + receivables.saleCount === 0 ? "Nothing is unpaid" : `${receivables.invoiceCount + receivables.saleCount} unpaid`}
+            />
+          </FourFigures>
+
           <section className="dc-card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-              <div>
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">P&amp;L Summary</p>
-                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Cash-basis profit &amp; loss — period vs year-to-date</p>
-              </div>
-              <Link href="/finance/reports/pl" className="text-xs font-semibold text-[var(--accent)] hover:underline">Full P&amp;L</Link>
-            </div>
+            <SectionTitle aside={<Link href="/finance/reports/pl" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full profit and loss</Link>}>
+              Where the money went
+            </SectionTitle>
             {(() => {
               type PlRow = {
                 key: string;
@@ -897,21 +651,21 @@ export default async function ReportsPage({
                 kind: "negative" | "subtotal" | "total";
               };
               const plRows: PlRow[] = [
-                { key: "revenue", label: "Total Revenue", hint: "Repairs · POS · Invoices", period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
+                { key: "revenue", label: "Money in", hint: "Repairs, shop sales and invoices", period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
                 ...(cashOutExternal > 0 || ytdCashOutExternal > 0
-                  ? [{ key: "externalCost", label: "Cost of External Repairs", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
+                  ? [{ key: "externalCost", label: "Paid to outside technicians", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
                   : []),
                 ...(cogsTotal > 0 || ytdCogsTotal > 0
-                  ? [{ key: "cogs", label: "Cost of Goods Sold", hint: "Inventory cost of items sold", period: cogsTotal, ytd: ytdCogsTotal, kind: "negative" } as PlRow]
+                  ? [{ key: "cogs", label: "Cost of items sold", hint: "What the stock you sold cost you", period: cogsTotal, ytd: ytdCogsTotal, kind: "negative" } as PlRow]
                   : []),
-                { key: "grossProfit", label: "Gross Profit", hint: `Margin: ${grossMarginPct}% period · ${ytdGrossMarginPct}% YTD`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
+                { key: "grossProfit", label: "Left after direct costs", hint: `${grossMarginPct}% of money in`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
                 ...(expensesTotal > 0 || ytdExpensesTotal > 0
-                  ? [{ key: "expenses", label: "Operating Expenses", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
+                  ? [{ key: "expenses", label: "Running costs", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
                   : []),
                 ...(cashOutRefunds > 0 || ytdCashOutRefunds > 0
-                  ? [{ key: "refunds", label: "Refunds Issued", period: cashOutRefunds, ytd: ytdCashOutRefunds, kind: "negative" } as PlRow]
+                  ? [{ key: "refunds", label: "Refunds given", period: cashOutRefunds, ytd: ytdCashOutRefunds, kind: "negative" } as PlRow]
                   : []),
-                { key: "netProfit", label: "Net Profit", hint: "Revenue − costs − expenses − refunds", period: netProfit, ytd: ytdNetProfit, kind: "total" },
+                { key: "netProfit", label: "Profit", hint: "Money in less every cost", period: netProfit, ytd: ytdNetProfit, kind: "total" },
               ];
 
               /**
@@ -976,7 +730,7 @@ export default async function ReportsPage({
                      */
                     {
                       key: "share",
-                      header: "Share of revenue",
+                      header: "Share of money in",
                       className: "hidden w-40 md:table-cell",
                       cell: (row) => {
                         if (totalAllChannels <= 0 || row.key === "revenue") return null;
@@ -1005,78 +759,32 @@ export default async function ReportsPage({
                       className: "w-32 whitespace-nowrap tabular-nums",
                       cell: (row) => amountCell(row, row.period),
                     },
-                    {
+                    // A whole year beside "this year so far" is the same column twice.
+                    ...(period === "year" ? [] : [{
                       key: "ytd",
-                      header: `${new Date().getFullYear()} YTD`,
-                      align: "right",
+                      header: `${new Date().getFullYear()} so far`,
+                      align: "right" as const,
                       className: "w-32 whitespace-nowrap tabular-nums",
-                      cell: (row) => amountCell(row, row.ytd),
-                    },
+                      cell: (row: (typeof plRows)[number]) => amountCell(row, row.ytd),
+                    }]),
                   ]}
                 />
               );
             })()}
           </section>
 
-          {/* Business KPI strip */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Avg Job Value</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{avgJobValue > 0 ? formatMoneyCompact(avgJobValue, currency) : "—"}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">revenue per completed repair</p>
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Repeat Clients</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{uniqueClientsCount > 0 ? `${repeatClientRate}%` : "—"}</p>
-              {uniqueClientsCount > 0 ? (
-                <span className="mt-1 block"><ToneNote tone={rateTone(repeatClientRate, 50, 25)}>{returningClientRows.length} of {uniqueClientsCount} returning</ToneNote></span>
-              ) : (
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">no clients yet</p>
-              )}
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">YTD Revenue</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(ytdRevenue, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">Jan 1 to today</p>
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">YTD Net Profit</p>
-              <p className={`mt-1 text-lg font-bold ${ytdNetProfit >= 0 ? "text-emerald-500" : "text-red-500"}`}>{formatMoneyCompact(ytdNetProfit, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">{ytdGrossMarginPct}% gross margin YTD</p>
-            </div>
-          </div>
-
-          {/* Cash Flow + Revenue vs Target */}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash In</p>
-              <p className="mt-1 text-lg font-bold text-emerald-500">{formatMoneyCompact(cashIn, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">payments received</p>
-            </div>
-            <div className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash Out</p>
-              <p className="mt-1 text-lg font-bold text-red-500">{formatMoneyCompact(cashOutExternal + cashOutRefunds, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">payouts + refunds</p>
-            </div>
-            <div className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Net Cash</p>
-              <p className={`mt-1 text-lg font-bold ${cashNet >= 0 ? "text-[var(--ink)]" : "text-red-500"}`}>{formatMoneyCompact(cashNet, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">in − out</p>
-            </div>
-          </div>
-
-          {/* Revenue vs Target */}
+          <MoreDetail>
           {teamTargetRevenue > 0 && (
             <section className="dc-card px-4 py-4">
               <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Revenue vs Target</p>
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Money in against target</p>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${teamTargetPct !== null && teamTargetPct >= 100 ? "bg-emerald-500/15 text-emerald-600" : teamTargetPct !== null && teamTargetPct >= 80 ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-600"}`}>
                   {teamTargetPct ?? 0}%
                 </span>
               </div>
               <div className="mt-3 space-y-1.5">
                 <div className="flex justify-between text-xs text-[var(--ink-muted)]">
-                  <span>{formatMoneyCompact(totalAllChannels, currency)} collected</span>
+                  <span>{formatMoneyCompact(totalAllChannels, currency)} in</span>
                   <span>Target: {formatMoneyCompact(teamTargetRevenue, currency)}</span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-strong)]">
@@ -1087,177 +795,59 @@ export default async function ReportsPage({
                 </div>
                 {(teamTargetPct ?? 0) < 100 && (
                   <p className="text-xs text-[var(--ink-muted)]">
-                    {formatMoneyCompact(Math.max(0, teamTargetRevenue - totalAllChannels), currency)} remaining to hit target
+                    {formatMoneyCompact(Math.max(0, teamTargetRevenue - totalAllChannels), currency)} to go
                   </p>
                 )}
               </div>
             </section>
           )}
-
-          {/* Balance Position: Receivables vs Payables */}
-          <section className="dc-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-3">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Balance Position</p>
-              <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Client receivables vs supplier and expense payables</p>
-            </div>
-            <div className="grid grid-cols-2 divide-x divide-[var(--line)]">
-              <div className="px-4 py-4">
-                <p className="text-[0.75rem] font-bold text-emerald-600">Accounts Receivable</p>
-                <p className="mt-1 text-2xl font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(receivables.total, currency)}</p>
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">{receivables.invoiceCount + receivables.saleCount} open invoices &amp; sales</p>
-                {receivables.total > 0 && (
-                  <Link href="/documents/invoices" className="mt-3 inline-block text-xs font-semibold text-emerald-600 hover:underline">
-                    View outstanding invoices
-                  </Link>
-                )}
+            <section className="dc-card px-4 py-3.5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">You owe suppliers</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(payablesOutstanding, currency)}</p>
+                </div>
+                <div className="flex flex-wrap justify-end gap-x-5 gap-y-1 text-[0.8125rem] font-semibold">
+                  <Link href="/inventory/supplier-bills" className="text-[var(--accent)] hover:underline">Supplier bills</Link>
+                  <Link href="/finance/reports/balance-sheet" className="text-[var(--accent)] hover:underline">Balance sheet</Link>
+                  <Link href="/finance/bank" className="text-[var(--accent)] hover:underline">Bank accounts</Link>
+                </div>
               </div>
-              <div className="px-4 py-4">
-                <p className="text-[0.75rem] font-bold text-amber-600">Accounts Payable</p>
-                <p className={`mt-1 text-2xl font-black tabular-nums ${payablesOutstanding > 0 ? "text-amber-500" : "text-[var(--ink)]"}`}>{formatMoneyCompact(payablesOutstanding, currency)}</p>
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">outstanding supplier bills</p>
-                {payablesOutstanding > 0 && (
-                  <Link href="/inventory/supplier-bills" className="mt-3 inline-block text-xs font-semibold text-amber-600 hover:underline">
-                    Review supplier bills
-                  </Link>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Finance quick links */}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Link href="/finance/reports/pl" className="dc-card flex items-center justify-between px-4 py-3.5 transition hover:bg-[var(--panel-strong)]">
-              <div>
-                <p className="text-sm font-semibold text-[var(--ink)]">P&amp;L Report</p>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Full profit &amp; loss statement</p>
-              </div>
-              <span className="text-lg text-[var(--ink-muted)]">→</span>
-            </Link>
-            <Link href="/finance/reports/balance-sheet" className="dc-card flex items-center justify-between px-4 py-3.5 transition hover:bg-[var(--panel-strong)]">
-              <div>
-                <p className="text-sm font-semibold text-[var(--ink)]">Balance Sheet</p>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Assets, liabilities &amp; equity</p>
-              </div>
-              <span className="text-lg text-[var(--ink-muted)]">→</span>
-            </Link>
-            <Link href="/finance/bank" className="dc-card flex items-center justify-between px-4 py-3.5 transition hover:bg-[var(--panel-strong)]">
-              <div>
-                <p className="text-sm font-semibold text-[var(--ink)]">Bank Accounts</p>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Balances &amp; reconciliation</p>
-              </div>
-              <span className="text-lg text-[var(--ink-muted)]">→</span>
-            </Link>
-          </div>
-
-          {businessExports.length > 0 && <ExportGrid items={businessExports} />}
+            </section>
+          </MoreDetail>
         </>
       )}
 
-      {/* ── TAB: OPERATIONS
-      ══════════════════════════════════════════════════════════════════════ */}
       {tab === "operations" && (
         <>
-          {/* KPI strip */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Completed</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{completedSelected.length}</p>
-              {completedPrev.length > 0 && (
-                <p className={`mt-1 text-xs font-semibold ${completedSelected.length >= completedPrev.length ? "text-emerald-500" : "text-red-500"}`}>
-                  {completedSelected.length >= completedPrev.length ? "▲" : "▼"} {Math.abs(completedSelected.length - completedPrev.length)} vs prior
-                </p>
-              )}
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair Revenue</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(revenueSelected, currency)}</p>
-              {revenuePrev > 0 && (
-                <p className={`mt-1 text-xs font-semibold ${revenueDelta >= 0 ? "text-emerald-500" : "text-red-500"}`}>
-                  {revenueDelta >= 0 ? "▲" : "▼"} {Math.abs(Math.round((revenueDelta / revenuePrev) * 100))}% vs prior
-                </p>
-              )}
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Avg Turnaround</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{avgTurnaround > 0 ? turnaroundLabel(avgTurnaround) : "—"}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">all-time avg</p>
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Open Pipeline</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{openJobs.length}</p>
-              <p className={`mt-1 text-xs font-semibold ${delayedJobs.length > 0 ? "text-red-500" : "text-[var(--ink-muted)]"}`}>
-                {delayedJobs.length > 0 ? `${delayedJobs.length} aging 3+ days` : "no aging jobs"}
-              </p>
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair Path</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{externalCount}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">ext &nbsp;·&nbsp; {inHouseCount} in-house</p>
-            </div>
-          </div>
+          <FourFigures>
+            <Figure
+              label="Jobs finished"
+              value={completedSelected.length}
+              href="/jobs?status=COMPLETED"
+              note={completedPrev.length > 0 ? `${Math.abs(completedSelected.length - completedPrev.length)} ${completedSelected.length >= completedPrev.length ? "more" : "fewer"} than the period before` : "In this period"}
+            />
+            <Figure
+              label="Money from repairs"
+              value={formatMoneyCompact(revenueSelected, currency)}
+              note={avgJobValue > 0 ? `About ${formatMoneyCompact(avgJobValue, currency)} a job` : "No finished jobs yet"}
+            />
+            <Figure
+              label="Jobs in progress"
+              value={openJobs.length}
+              href={`/jobs?status=${OPEN_JOB_STATUSES.join(",")}`}
+              note={delayedJobs.length > 0 ? <ToneNote tone={delayedJobs.length >= 5 ? "critical" : "serious"}>{delayedJobs.length} open more than 3 days</ToneNote> : "None open more than 3 days"}
+            />
+            <Figure label="Usual time to finish" value={avgTurnaround > 0 ? turnaroundLabel(avgTurnaround) : "—"} note="Across all finished jobs" />
+          </FourFigures>
 
-          {/* Job Pipeline */}
           <section className="dc-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-3">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Job Pipeline, Current State</p>
-            </div>
-            <div className="flex overflow-x-auto">
-              {statusData.map((s) => (
-                <Link key={s.key} href={`/jobs?status=${s.key}`}
-                  className="flex min-w-[88px] shrink-0 flex-col items-center border-r border-[var(--line)] px-3 py-3.5 text-center transition hover:bg-[var(--panel-strong)] last:border-r-0">
-                  <span className="text-xl font-bold text-[var(--ink)]">{s.value}</span>
-                  <span className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">{s.name}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          {/* Device Breakdown + Fault Keywords */}
-          <div className="grid gap-3 lg:grid-cols-2">
-            <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Device Breakdown</p>
-              <div className="mt-3">
-                <DataTable
-                  frameless
-                  dense
-                  rows={deviceRows}
-                  getRowKey={(row) => row.device}
-                  empty="No jobs in this period"
-                  columns={[
-                    { key: "device", header: "Device", className: "font-medium text-[var(--ink)]", cell: (row) => row.device },
-                    { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.total },
-                    { key: "done", header: "Done", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.completed },
-                    { key: "rate", header: "Rate", align: "right", className: "text-[var(--ink-muted)]", cell: (row) => `${Math.round(row.completionRate)}%` },
-                    { key: "revenue", header: "Revenue", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => (row.revenue > 0 ? formatMoneyCompact(row.revenue, currency) : "—") },
-                  ]}
-                />
-              </div>
-            </section>
-            <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Common Fault Keywords</p>
-              <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Extracted from all completed diagnosis notes</p>
-              {commonFaults.length === 0 ? (
-                <p className="mt-4 text-center text-xs text-[var(--ink-muted)]">Not enough data yet</p>
-              ) : (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {commonFaults.map(([word, count]) => (
-                    <span key={word} className="inline-flex max-w-full min-w-0 items-center rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-xs font-medium text-[var(--ink)]">
-                      <span className="min-w-0 break-all">{word} ({count})</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Aging alerts */}
-          {delayedJobs.length > 0 && (
-            <section className="dc-card px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Aging Jobs (3+ days open)</p>
-                <Link href="/jobs" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">View all</Link>
-              </div>
-              <div className="mt-3">
+            <SectionTitle aside={<Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">All jobs</Link>}>
+              Jobs open more than 3 days
+            </SectionTitle>
+            {delayedJobs.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">No job has been open more than 3 days.</p>
+            ) : (
                 <DataTable
                   frameless
                   dense
@@ -1289,207 +879,80 @@ export default async function ReportsPage({
                     },
                   ]}
                 />
-              </div>
-            </section>
-          )}
+            )}
+          </section>
 
-          {/* Supply Chain */}
-          <div className="grid gap-3 lg:grid-cols-2">
+          <MoreDetail>
+          <section className="dc-card overflow-hidden">
+            <div className="border-b border-[var(--line)] px-4 py-3">
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Jobs by stage now</p>
+            </div>
+            <div className="flex overflow-x-auto">
+              {statusData.map((s) => (
+                <Link key={s.key} href={`/jobs?status=${s.key}`}
+                  className="flex min-w-[88px] shrink-0 flex-col items-center border-r border-[var(--line)] px-3 py-3.5 text-center transition hover:bg-[var(--panel-strong)] last:border-r-0">
+                  <span className="text-xl font-bold text-[var(--ink)]">{s.value}</span>
+                  <span className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">{s.name}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+            <div className="grid gap-4">
             <section className="dc-card px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Supply Risk</p>
-                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-                    {lowStockItems.filter((p) => p.qtyOnHand === 0).length} out of stock &middot; {lowStockItems.filter((p) => p.qtyOnHand > 0).length} low
-                  </p>
-                </div>
-                <Link href="/inventory" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">Manage</Link>
-              </div>
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Device types</p>
               <div className="mt-3">
                 <DataTable
                   frameless
                   dense
-                  rows={lowStockItems.slice(0, 6)}
-                  getRowKey={(part) => part.sku ?? part.name}
-                  empty="All inventory items stocked above reorder level"
+                  rows={deviceRows}
+                  getRowKey={(row) => row.device}
+                  empty="No jobs in this period"
                   columns={[
-                    { key: "item", header: "Item", className: "font-medium text-[var(--ink)]", cell: (part) => part.name },
-                    { key: "onHand", header: "On Hand", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (part) => part.qtyOnHand },
-                    {
-                      key: "status",
-                      header: "Status",
-                      align: "right",
-                      cell: (part) => (
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${part.qtyOnHand === 0 ? "bg-red-500/15 text-red-600" : "bg-amber-500/15 text-amber-600"}`}>
-                          {part.qtyOnHand === 0 ? "Out of stock" : "Low"}
-                        </span>
-                      ),
-                    },
+                    { key: "device", header: "Device", className: "font-medium text-[var(--ink)]", cell: (row) => row.device },
+                    { key: "total", header: "Jobs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.total },
+                    { key: "done", header: "Finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.completed },
+                    { key: "rate", header: "Finished %", align: "right", className: "text-[var(--ink-muted)]", cell: (row) => `${Math.round(row.completionRate)}%` },
+                    { key: "revenue", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => (row.revenue > 0 ? formatMoneyCompact(row.revenue, currency) : "—") },
                   ]}
                 />
               </div>
             </section>
-            <div className="dc-card px-4 py-3.5">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Stock &amp; Payables</p>
-              <div className="mt-3 space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-[var(--ink-muted)]">Stock Value (all active items)</p>
-                  <p className="text-sm font-bold text-[var(--ink)]">{formatMoneyCompact(totalStockValue, currency)}</p>
-                </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-[var(--ink-muted)]">Outstanding Supplier Bills</p>
-                  <p className={`text-sm font-bold ${payablesOutstanding > 0 ? "text-amber-500" : "text-[var(--ink)]"}`}>{formatMoneyCompact(payablesOutstanding, currency)}</p>
-                </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-[var(--ink-muted)]">Items at or Below Reorder</p>
-                  {/* No emerald on zero: "0 of 140" already says everything
-                      good, and a green figure that appears whenever nothing is
-                      wrong trains the eye to skip the row it lives in. */}
-                  {lowStockItems.length > 0 ? (
-                    <ToneNote tone="critical">{lowStockItems.length} of {lowStockParts.length} &middot; reorder</ToneNote>
-                  ) : (
-                    <p className="text-sm font-bold tabular-nums text-[var(--ink)]">0 of {lowStockParts.length}</p>
-                  )}
-                </div>
-              </div>
-              <div className="mt-4 flex gap-3">
-                <Link href="/stock/purchase-orders" className="text-xs font-semibold text-[var(--accent)] hover:underline">Purchase orders</Link>
-                <span className="text-xs text-[var(--ink-muted)]">·</span>
-                <Link href="/inventory/supplier-bills" className="text-xs font-semibold text-[var(--accent)] hover:underline">Supplier bills</Link>
-              </div>
             </div>
-          </div>
-
-          {operationsExports.length > 0 && <ExportGrid items={operationsExports} />}
+          </MoreDetail>
         </>
       )}
 
-      {/* ══════════════════════════════════════════════════════════════════════
-          TAB: COMMERCIAL
-      ══════════════════════════════════════════════════════════════════════ */}
       {tab === "commercial" && (
         <>
-          {/* KPI strip */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">POS Revenue</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{formatMoneyCompact(posSalesTotal, currency)}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">{salesByPeriod.length} sales this period</p>
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Lead Conversion</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{totalLeads > 0 ? `${leadConversion}%` : "—"}</p>
-              {totalLeads > 0 ? (
-                <span className="mt-1 block"><ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} leads</ToneNote></span>
-              ) : (
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">no leads this period</p>
-              )}
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">New Clients</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{newClientsCount}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">joined this period</p>
-            </div>
-            <div className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Quotes Approved</p>
-              <p className="mt-1 text-lg font-bold text-[var(--ink)]">{quotationsApproved}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">{quotationTotal > 0 ? `${quotationConversionPct}% conversion rate` : "no quotes this period"}</p>
-            </div>
-          </div>
+          <FourFigures>
+            <Figure label="Shop sales" value={formatMoneyCompact(posSalesTotal, currency)} href="/pos" note={`${salesByPeriod.length} ${salesByPeriod.length === 1 ? "sale" : "sales"} in this period`} />
+            <Figure
+              label="New clients"
+              value={newClientsCount}
+              href="/clients"
+              note={uniqueClientsCount > 0 ? `${returningClientRows.length} of ${uniqueClientsCount} clients came back` : "Joined in this period"}
+            />
+            <Figure
+              label="Leads won"
+              value={totalLeads > 0 ? `${leadConversion}%` : "—"}
+              href="/sales/leads"
+              note={totalLeads > 0 ? <ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} leads</ToneNote> : "No leads yet"}
+            />
+            <Figure
+              label="Quotes accepted"
+              value={quotationsApproved}
+              href="/documents/quotations"
+              note={quotationTotal > 0 ? `${quotationConversionPct}% of quotes sent` : "No quotes in this period"}
+            />
+          </FourFigures>
 
-          {/* Lead funnel */}
-          <section className="dc-card px-3 py-2.5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Lead Funnel</p>
-                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">All-time leads by stage</p>
-              </div>
-              <div className="text-right">
-                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Conversion rate</p>
-                {/* Graded through rateTone with the same thresholds as the KPI
-                    strip above. The two renderings of this one number had
-                    drifted — 20% showed as plain ink there and red here. */}
-                <p className="text-lg font-black tabular-nums text-[var(--ink)]">{totalLeads > 0 ? `${leadConversion}%` : "—"}</p>
-                {totalLeads > 0 ? (
-                  <span className="mt-0.5 flex justify-end"><ToneNote tone={rateTone(leadConversion, 50, 25)}>{leadConversion >= 50 ? "strong" : leadConversion >= 25 ? "fair" : "low"}</ToneNote></span>
-                ) : null}
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                <p className="text-xl font-bold text-[var(--ink)]">{totalLeads}</p>
-                <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Total</p>
-              </div>
-              <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                <p className="text-xl font-bold text-emerald-500">{wonLeads}</p>
-                <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Won</p>
-              </div>
-              <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                <p className="text-xl font-bold text-red-500">{leadCountMap.get("LOST") ?? 0}</p>
-                <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Lost</p>
-              </div>
-            </div>
-            {totalLeads > 0 ? (
-              <div className="mt-3 overflow-hidden rounded-xl border border-[var(--line)]">
-                <div className="flex overflow-x-auto">
-                  {(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"] as const).map((key) => {
-                    const labels: Record<string, string> = { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", PROPOSAL: "Proposal", WON: "Won", LOST: "Lost" };
-                    const count = leadCountMap.get(key) ?? 0;
-                    return (
-                      <Link key={key} href={`/sales/leads?status=${key}`}
-                        className="flex min-w-[88px] shrink-0 flex-col items-center border-r border-[var(--line)] px-3 py-3.5 text-center transition hover:bg-[var(--panel-strong)] last:border-r-0">
-                        <span className="text-xl font-bold text-[var(--ink)]">{count}</span>
-                        <span className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">{labels[key]}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
+          <section className="dc-card overflow-hidden">
+            <SectionTitle aside={teamTargetRevenue > 0 ? <span className="text-[0.8125rem] text-[var(--ink-muted)]">Team target: {formatMoneyCompact(teamTargetRevenue, currency)}</span> : null}>
+              Money brought in by each person
+            </SectionTitle>
+            {staffRevRows.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">Nobody has brought in money in this period yet.</p>
             ) : (
-              <p className="mt-4 text-center text-xs text-[var(--ink-muted)]">No leads recorded yet</p>
-            )}
-          </section>
-
-          {/* Quotation pipeline */}
-          {quotationTotal > 0 && (
-            <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quotation Pipeline</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                  <p className="text-xl font-bold text-[var(--ink)]">{quotationsSent}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Sent</p>
-                </div>
-                <div className="rounded-lg border border-emerald-200 bg-emerald-500/10 p-3 text-center">
-                  <p className="text-xl font-bold text-emerald-600">{quotationsApproved}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-emerald-700">Approved</p>
-                </div>
-                <div className="rounded-lg border border-red-200 bg-red-500/10 p-3 text-center">
-                  <p className="text-xl font-bold text-red-500">{quotationsExpired}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-red-600">Expired</p>
-                </div>
-                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                  <p className="text-xl font-bold tabular-nums text-[var(--ink)]">{quotationConversionPct}%</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Conversion</p>
-                  <span className="mt-1 flex justify-center">
-                    <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>
-                      {quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low"}
-                    </ToneNote>
-                  </span>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* Staff Revenue vs Target */}
-          {staffRevRows.length > 0 && (
-            <section className="dc-card px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Staff Revenue vs Target</p>
-                {teamTargetRevenue > 0 && (
-                  <span className="text-xs text-[var(--ink-muted)]">Team target: {formatMoneyCompact(teamTargetRevenue, currency)}</span>
-                )}
-              </div>
-              <div className="mt-3">
                 <DataTable
                   frameless
                   dense
@@ -1498,12 +961,12 @@ export default async function ReportsPage({
                   columns={[
                     { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (row) => row.name },
                     { key: "repairs", header: "Repairs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.repairRev, currency) },
-                    { key: "pos", header: "POS", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.posRev, currency) },
+                    { key: "pos", header: "Shop sales", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.posRev, currency) },
                     { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (row) => formatMoneyCompact(row.total, currency) },
                     { key: "target", header: "Target", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => (row.target > 0 ? formatMoneyCompact(row.target, currency) : "—") },
                     {
                       key: "pct",
-                      header: "%",
+                      header: "Of target",
                       align: "right",
                       cell: (row) => {
                         const pct = row.target > 0 ? Math.round((row.total / row.target) * 100) : null;
@@ -1522,41 +985,83 @@ export default async function ReportsPage({
                     },
                   ]}
                 />
+            )}
+          </section>
+
+          <MoreDetail>
+            <section className="dc-card overflow-hidden">
+              <SectionTitle>Leads by stage, all time</SectionTitle>
+              {totalLeads > 0 ? (
+                <div className="flex overflow-x-auto">
+                  {(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"] as const).map((key) => {
+                    const labels: Record<string, string> = { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", PROPOSAL: "Proposal", WON: "Won", LOST: "Lost" };
+                    const count = leadCountMap.get(key) ?? 0;
+                    return (
+                      <Link key={key} href={`/sales/leads?status=${key}`}
+                        className="flex min-w-[88px] shrink-0 flex-col items-center border-r border-[var(--line)] px-3 py-3.5 text-center transition hover:bg-[var(--panel-strong)] last:border-r-0">
+                        <span className="text-xl font-bold text-[var(--ink)]">{count}</span>
+                        <span className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">{labels[key]}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="px-4 py-6 text-center text-sm text-[var(--ink-muted)]">No leads recorded yet.</p>
+              )}
+            </section>
+            <section className="dc-card px-3 py-2.5">
+              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quotes</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
+                  <p className="text-xl font-bold text-[var(--ink)]">{quotationsSent}</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Sent</p>
+                </div>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-500/10 p-3 text-center">
+                  <p className="text-xl font-bold text-emerald-600">{quotationsApproved}</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-emerald-700">Accepted</p>
+                </div>
+                <div className="rounded-lg border border-red-200 bg-red-500/10 p-3 text-center">
+                  <p className="text-xl font-bold text-red-500">{quotationsExpired}</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-red-600">Expired</p>
+                </div>
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
+                  <p className="text-xl font-bold tabular-nums text-[var(--ink)]">{quotationConversionPct}%</p>
+                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Accepted of sent</p>
+                  <span className="mt-1 flex justify-center">
+                    <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>
+                      {quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low"}
+                    </ToneNote>
+                  </span>
+                </div>
               </div>
             </section>
-          )}
-
-          {commercialExports.length > 0 && <ExportGrid items={commercialExports} />}
+          </MoreDetail>
         </>
       )}
 
-      {/* ══════════════════════════════════════════════════════════════════════
-          TAB: TEAM
-      ══════════════════════════════════════════════════════════════════════ */}
       {tab === "team" && (
         <>
-          {/* Technician Performance */}
-          <section className="dc-card px-3 py-2.5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Technician Performance</p>
-                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Jobs assigned in selected period</p>
-              </div>
-              {techPerf.length > 0 && (
-                <div className="text-right">
-                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">Top: <span className="font-semibold text-[var(--ink)]">{techPerf[0].name}</span></p>
-                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{techPerf.filter((t) => t.completionRate >= 80).length} of {techPerf.length} at 80%+ completion</p>
-                </div>
-              )}
-            </div>
+          <FourFigures>
+            <Figure label="People with jobs" value={techPerf.length} href="/technicians" note={techPerf.length > 0 ? `Most jobs: ${techPerf[0].name}` : "Nobody was given a job"} />
+            <Figure label="Jobs given out" value={techPerf.reduce((sum, t) => sum + t.total, 0)} note="In this period" />
+            <Figure
+              label="Jobs finished"
+              value={techPerf.reduce((sum, t) => sum + t.completed, 0)}
+              note={techPerf.length > 0 ? `${techPerf.filter((t) => t.completionRate >= 80).length} of ${techPerf.length} finished 80% or more of their jobs` : "In this period"}
+            />
+            <Figure
+              label="Waiting on a client"
+              value={approvalDelays.length}
+              href="/jobs?status=AWAITING_APPROVAL"
+              note={approvalDelays.length > 0 ? "Need the client's yes" : "No job is waiting"}
+            />
+          </FourFigures>
+
+          <section className="dc-card overflow-hidden">
+            <SectionTitle>Work by each person</SectionTitle>
             {techPerf.length === 0 ? (
-              <p className="mt-4 text-center text-xs text-[var(--ink-muted)]">No assigned jobs in this period</p>
+              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">Nobody was given a job in this period.</p>
             ) : (
-              <>
-                <div className="mt-4 h-40">
-                  <TechnicianBarChart data={techPerf.map((t) => ({ name: t.name, completed: t.completed, total: t.total }))} />
-                </div>
-                <div className="mt-4">
                   <DataTable
                     frameless
                     dense
@@ -1564,12 +1069,12 @@ export default async function ReportsPage({
                     getRowKey={(t) => t.name}
                     columns={[
                       { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (t) => t.name },
-                      { key: "role", header: "Role", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (t) => (t.role === "TECHNICIAN_EXTERNAL" ? "External" : "Internal") },
-                      { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.total },
-                      { key: "done", header: "Done", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.completed },
+                      { key: "role", header: "Role", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (t) => (t.role === "TECHNICIAN_EXTERNAL" ? "Outside" : "In-house") },
+                      { key: "total", header: "Given", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.total },
+                      { key: "done", header: "Finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.completed },
                       {
                         key: "rate",
-                        header: "Rate",
+                        header: "Finished %",
                         align: "right",
                         cell: (t) => (
                           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-bold tabular-nums ${t.completionRate >= 80 ? "bg-emerald-500/15 text-emerald-600" : t.completionRate >= 50 ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-600"}`}>
@@ -1579,23 +1084,20 @@ export default async function ReportsPage({
                           </span>
                         ),
                       },
-                      { key: "avgTime", header: "Avg Time", align: "right", className: "text-[var(--ink-muted)]", cell: (t) => (t.avgTurnaround > 0 ? turnaroundLabel(t.avgTurnaround) : "—") },
-                      { key: "revenue", header: "Revenue", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => (t.revenue > 0 ? formatMoneyCompact(t.revenue, currency) : "—") },
+                      { key: "avgTime", header: "Usual time", align: "right", className: "text-[var(--ink-muted)]", cell: (t) => (t.avgTurnaround > 0 ? turnaroundLabel(t.avgTurnaround) : "—") },
+                      { key: "revenue", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => (t.revenue > 0 ? formatMoneyCompact(t.revenue, currency) : "—") },
                     ]}
                   />
-                </div>
-              </>
             )}
           </section>
 
-          {/* Approval Queue */}
-          {approvalDelays.length > 0 && (
-            <section className="dc-card px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Awaiting Client Approval</p>
-                <Link href="/jobs?status=AWAITING_APPROVAL" className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]">View all</Link>
-              </div>
-              <div className="mt-3">
+          {approvalDelays.length > 0 ? (
+            <MoreDetail>
+              {approvalDelays.length > 0 ? (
+                <section className="dc-card overflow-hidden">
+                  <SectionTitle aside={<Link href="/jobs?status=AWAITING_APPROVAL" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Open these jobs</Link>}>
+                    Waiting for the client to say yes
+                  </SectionTitle>
                 <DataTable
                   frameless
                   dense
@@ -1617,7 +1119,7 @@ export default async function ReportsPage({
                     },
                     {
                       key: "pending",
-                      header: "Pending",
+                      header: "Waiting",
                       align: "right",
                       cell: (job) => (
                         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${job.daysPending >= 3 ? "bg-red-500/15 text-red-600" : "bg-amber-500/15 text-amber-600"}`}>
@@ -1627,15 +1129,14 @@ export default async function ReportsPage({
                     },
                   ]}
                 />
-              </div>
-            </section>
-          )}
-
-          {teamExports.length > 0 && <ExportGrid items={teamExports} />}
+                </section>
+              ) : null}
+            </MoreDetail>
+          ) : null}
         </>
       )}
 
-      </div>{/* end hidden lg:block tab content */}
+      </div>
     </div>
   );
 }
