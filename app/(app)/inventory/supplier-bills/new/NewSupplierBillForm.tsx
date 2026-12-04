@@ -175,12 +175,13 @@ export function NewSupplierBillForm({
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="block text-xs font-semibold text-[var(--ink-muted)]">
             <div className="flex items-center justify-between gap-2">
-              <span>Supplier</span>
+              <label htmlFor="bill-supplier">Supplier</label>
               <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="text-[0.6875rem] font-semibold text-[var(--accent)] hover:underline">
                 {addingSupplier ? "Cancel" : "+ New"}
               </button>
             </div>
             <select
+              id="bill-supplier"
               name="supplierId"
               required
               value={supplierId}
@@ -308,7 +309,7 @@ export function NewSupplierBillForm({
             {
               key: "description",
               header: "Description",
-              cell: (line) => <input value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} required className={lineItemInputClass} />,
+              cell: (line, index) => <input aria-label={`Description for line ${index + 1}`} value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} required className={lineItemInputClass} />,
             },
             {
               key: "qty",
@@ -316,7 +317,7 @@ export function NewSupplierBillForm({
               align: "right",
               headerClassName: "w-24",
               className: "w-24",
-              cell: (line) => <input type="number" min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "unitCost",
@@ -324,7 +325,7 @@ export function NewSupplierBillForm({
               align: "right",
               headerClassName: "w-32",
               className: "w-32",
-              cell: (line) => <input type="number" min={0} step={0.01} value={line.unitCost} onChange={(e) => updateLine(line.key, { unitCost: parseFloat(e.target.value) || 0 })} className={`${lineItemInputClass} text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`Unit cost for line ${index + 1}`} min={0} step={0.01} value={line.unitCost} onChange={(e) => updateLine(line.key, { unitCost: parseFloat(e.target.value) || 0 })} className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "total",

@@ -329,10 +329,10 @@ export function JobTable({
             <DeviceIcon type={job.deviceType} />
           </span>
           <span className="min-w-0">
-            <span className="block max-w-[15rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">
+            <span className="block max-w-[12rem] truncate 2xl:max-w-[15rem] font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">
               {deviceName(job.brand, job.model) ?? (deviceLabel[job.deviceType] ?? job.deviceType)}
             </span>
-            <span className="block max-w-[15rem] truncate text-[0.75rem] text-[var(--ink-muted)]">
+            <span className="block max-w-[12rem] truncate 2xl:max-w-[15rem] text-[0.75rem] text-[var(--ink-muted)]">
               {job.issue || (deviceLabel[job.deviceType] ?? job.deviceType)}
             </span>
           </span>
@@ -343,13 +343,15 @@ export function JobTable({
       key: "jobNumber",
       header: "Job #",
       // The device and client carry a row; the number is a reference, so it
-      // gives way first on narrower screens.
+      // gives way first on narrower screens. Beside the sidebar a 1366px
+      // laptop leaves about 1060px, so a long number wraps there; kept on one
+      // line it pushed the row's actions off the right edge.
       headerClassName: "hidden xl:table-cell",
       className: "hidden xl:table-cell",
       sortKey: "job_number",
       sortFirst: "desc",
       cell: (job) => (
-        <Link href={`/jobs/${job.id}`} className="mono whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">
+        <Link href={`/jobs/${job.id}`} className="mono block max-w-[9.5rem] text-[0.75rem] text-[var(--ink-muted)] transition-colors [overflow-wrap:anywhere] hover:text-[var(--accent)] 2xl:max-w-none 2xl:whitespace-nowrap">
           {job.jobNumber}
         </Link>
       ),
@@ -367,7 +369,7 @@ export function JobTable({
           sortKey: "client",
           cell: (job: JobRow) => (
             <div className="min-w-0">
-              <p className="max-w-[13rem] truncate text-[var(--ink)]">{job.clientName ?? <span className="text-[var(--ink-muted)]">—</span>}</p>
+              <p className="max-w-[10rem] truncate text-[var(--ink)] 2xl:max-w-[13rem]">{job.clientName ?? <span className="text-[var(--ink-muted)]">—</span>}</p>
               {job.clientPhone ? <p className="truncate text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{job.clientPhone}</p> : null}
             </div>
           ),

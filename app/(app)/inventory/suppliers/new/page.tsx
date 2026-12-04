@@ -85,10 +85,11 @@ export default function NewSupplierPage() {
 function Field({ name, label, required, type = "text" }: { name: string; label: string; required?: boolean; type?: string }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">
+      <label htmlFor={`f-${name}`} className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">
         {label}{required && <span className="text-red-500 ml-0.5">*</span>}
       </label>
       <input
+        id={`f-${name}`}
         name={name}
         type={type}
         required={required}

@@ -927,7 +927,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <form action={addItemAction} className={`grid gap-2 md:grid-cols-[1.3fr_1.7fr_72px_120px_auto] ${barClass}`}>
             <input type="hidden" name="saleId" value={sale.id} />
             <PosAddItemFields parts={toClientSafe(parts)} currency={saleCurrency} fieldClass={field} />
-            <SubmitButton size="sm" className="px-4" pendingLabel="Adding…">Add</SubmitButton>
+            <SubmitButton size="sm" variant="secondary" className="px-4" pendingLabel="Adding…">Add</SubmitButton>
           </form>
         ) : null}
 
@@ -1095,7 +1095,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
               ))}
             </select>
             <input name="reference" placeholder="Ref (optional)" className={field} />
-            <SubmitButton size="sm" className="px-4" pendingLabel="Adding…">Add</SubmitButton>
+            <SubmitButton size="sm" variant="secondary" className="px-4" pendingLabel="Adding…">Add</SubmitButton>
           </form>
         ) : null}
 

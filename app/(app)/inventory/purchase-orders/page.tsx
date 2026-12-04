@@ -150,7 +150,7 @@ export default async function PurchaseOrdersPage({
         actions: (
           <>
             <Link href="/inventory" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Inventory</Link>
-            <Link href="/api/procurement/export?type=purchase-orders" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
+            <Link prefetch={false} href="/api/procurement/export?type=purchase-orders" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
             <Link href="/inventory/purchase-orders/new" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">New PO</Link>
             <Link href="/inventory/purchase-orders/new?fast=1" className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold">Buy & Receive</Link>
           </>
@@ -199,7 +199,7 @@ export default async function PurchaseOrdersPage({
               placeholder="PO #, supplier…"
               className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
             />
-            <select name="sort" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
+            <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
               <option value="newest">Newest</option>
               <option value="expected">Expected first</option>
             </select>

@@ -10,6 +10,7 @@ import { orgDb } from "@/lib/db";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
+import { StatusSelect } from "@/components/shared/StatusFilter";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -331,7 +332,12 @@ export default async function FieldPage({
         </form>
       </div>
 
-      <div className="flex gap-1 border-b border-[var(--line)]">
+      <StatusSelect
+        className="w-full sm:hidden"
+        active={activeTab}
+        options={TAB_OPTIONS.map((tab) => ({ key: tab.key, label: tab.label, href: `/field?status=${tab.key}${q ? `&q=${encodeURIComponent(q)}` : ""}` }))}
+      />
+      <div className="hidden gap-1 border-b border-[var(--line)] sm:flex">
         {TAB_OPTIONS.map((tab) => (
           <Link
             key={tab.key}

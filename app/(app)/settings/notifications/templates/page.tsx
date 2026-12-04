@@ -537,7 +537,7 @@ export default async function NotificationTemplatesPage({
               {knownKeys.map((k) => <option key={k} value={k} />)}
             </datalist>
           </div>
-          <select name="channel" defaultValue="WHATSAPP" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
+          <select name="channel" aria-label="Channel" defaultValue="WHATSAPP" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
             <option value="WHATSAPP">WhatsApp</option>
             <option value="EMAIL">Email</option>
           </select>
@@ -626,7 +626,7 @@ export default async function NotificationTemplatesPage({
                         className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
                       />
                     </div>
-                    <select name="channel" defaultValue={t.channel} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
+                    <select name="channel" aria-label="Channel" defaultValue={t.channel} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
                       <option value="WHATSAPP">WhatsApp</option>
                       <option value="EMAIL">Email</option>
                     </select>
@@ -746,7 +746,7 @@ export default async function NotificationTemplatesPage({
                   <input type="checkbox" name="emailEnabled" defaultChecked={p.emailEnabled} className="h-4 w-4 rounded border border-[var(--line)]" />
                   Email
                 </label>
-                <select name="templateKey" defaultValue={p.templateKey ?? ""} className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50">
+                <select name="templateKey" aria-label={`Message template for ${status.replaceAll("_", " ").toLowerCase()}`} defaultValue={p.templateKey ?? ""} className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50">
                   <option value="">(no template)</option>
                   {templateKeys.map((k) => (
                     <option key={k} value={k}>{k}</option>

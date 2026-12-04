@@ -129,7 +129,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
         </form>
       )}
-      <Link href={`/api/payments/${payment.id}/receipt`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
+      <Link prefetch={false} href={`/api/payments/${payment.id}/receipt`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
       {canEdit && !isEdit ? (
         <Link href={`/documents/receipts/${payment.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link>
       ) : null}

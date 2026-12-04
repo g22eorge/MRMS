@@ -90,7 +90,7 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
           </p>
         </div>
         {step === "idle" ? (
-          <button type="button" className={enabled ? quiet : primary} onClick={() => { setError(null); setStep(enabled ? "turnOff" : "password"); }}>
+          <button type="button" className={quiet} onClick={() => { setError(null); setStep(enabled ? "turnOff" : "password"); }}>
             {enabled ? "Turn off" : "Turn on"}
           </button>
         ) : null}

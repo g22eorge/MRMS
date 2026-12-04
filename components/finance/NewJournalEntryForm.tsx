@@ -251,10 +251,10 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
         {/* Meta row */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
+            <label htmlFor="journal-1" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
               Date *
             </label>
-            <input
+            <input id="journal-1"
               name="date"
               type="date"
               required
@@ -264,10 +264,10 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
+            <label htmlFor="journal-2" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
               Description / Narration *
             </label>
-            <input
+            <input id="journal-2"
               name="description"
               required
               value={description}
@@ -277,10 +277,10 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
+            <label htmlFor="journal-3" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
               Reference / Source Doc
             </label>
-            <input
+            <input id="journal-3"
               name="reference"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
@@ -324,6 +324,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
                 cell: (line, i) => (
                   <select
                     name={`lines[${i}][accountId]`}
+                    aria-label={`Account for line ${i + 1}`}
                     value={line.accountId}
                     onChange={(e) => setLine(i, { accountId: e.target.value })}
                     className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5"

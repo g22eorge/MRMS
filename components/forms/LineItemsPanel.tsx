@@ -61,6 +61,7 @@ type PartSelectProps = {
   showCreateOption?: boolean;
   createOptionLabel?: string;
   className?: string;
+  ariaLabel?: string;
 };
 
 export function PartSelect({
@@ -73,9 +74,10 @@ export function PartSelect({
   showCreateOption = false,
   createOptionLabel = "+ Create new…",
   className = "w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-xs text-[var(--ink)]",
+  ariaLabel = "Item",
 }: PartSelectProps) {
   return (
-    <select value={value} onChange={(event) => onChange(event.target.value)} className={className}>
+    <select aria-label={ariaLabel} value={value} onChange={(event) => onChange(event.target.value)} className={className}>
       {allowCustom ? <option value="">{customLabel}</option> : null}
       {showCreateOption ? <option value="__new__">{createOptionLabel}</option> : null}
       {parts.map((part) => (

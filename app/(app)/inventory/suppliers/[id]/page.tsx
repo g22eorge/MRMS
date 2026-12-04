@@ -270,8 +270,8 @@ export default async function SupplierDetailPage({
       {String(qs.priceCreated ?? "") === "1" ? <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600">Supplier price added.</div> : null}
       {String(qs.priceSaved ?? "") === "1" ? <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600">Supplier price updated.</div> : null}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.4fr)]">
-        <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.4fr)]">
+        <div className="min-w-0 space-y-4">
           <section className="dc-card p-4">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
               <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Contact</p>
@@ -301,7 +301,7 @@ export default async function SupplierDetailPage({
           </details>
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <section id="price-list" className="dc-card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
               <div>
@@ -317,7 +317,7 @@ export default async function SupplierDetailPage({
               </summary>
               <form action={createSupplierPriceAction} className="grid gap-2 border-b border-[var(--line)] p-3 md:grid-cols-[1.2fr_1fr_0.7fr_0.55fr_0.55fr_0.55fr_auto]">
                 <input type="hidden" name="supplierId" value={supplier.id} />
-                <select name="partId" className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
+                <select name="partId" aria-label="Linked item" className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
                   <option value="">No linked item</option>
                   {parts.map((part) => <option key={part.id} value={part.id}>{part.name}</option>)}
                 </select>
@@ -326,7 +326,7 @@ export default async function SupplierDetailPage({
                 <input name="unitCost" placeholder="Cost *" required inputMode="decimal" className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
                 <input name="minQuantity" placeholder="MOQ" inputMode="numeric" className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
                 <input name="leadTimeDays" placeholder="Lead" inputMode="numeric" className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-                <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold">Add</SubmitButton>
+                <SubmitButton bare className="btn-premium-secondary rounded-lg px-4 py-2 text-[0.8125rem] font-semibold">Add</SubmitButton>
               </form>
             </details>
 

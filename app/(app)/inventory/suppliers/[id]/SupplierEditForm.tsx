@@ -76,7 +76,7 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
       <button
         type="submit"
         disabled={pending}
-        className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
+        className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
       >
         {pending ? "Saving…" : "Save Changes"}
       </button>
@@ -91,10 +91,11 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">
+      <label htmlFor={`supplier-${name}`} className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">
         {label}{required && <span className="text-red-500 ml-0.5">*</span>}
       </label>
       <input
+        id={`supplier-${name}`}
         name={name}
         type={type}
         required={required}

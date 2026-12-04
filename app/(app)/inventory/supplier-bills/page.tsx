@@ -175,7 +175,7 @@ export default async function SupplierBillsPage({
               <Link href="/inventory/supplier-bills" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
             ) : null}
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              <Link href="/api/procurement/export?type=supplier-bills" className="rounded-[10px] border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
+              <Link prefetch={false} href="/api/procurement/export?type=supplier-bills" className="rounded-[10px] border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
               <Link href="/inventory/supplier-bills/new" className="btn-premium rounded-[10px] px-3.5 py-1.5 text-[0.8125rem] font-semibold">+ New Bill</Link>
             </div>
           </div>

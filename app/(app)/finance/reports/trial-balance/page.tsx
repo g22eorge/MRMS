@@ -117,12 +117,12 @@ export default async function TrialBalancePage({
 
       {/* ── PERIOD SELECTOR ──────────────────────────────────────────────── */}
       <form method="GET" className="no-print flex items-center gap-2">
-        <select name="month" defaultValue={month} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]">
+        <select name="month" aria-label="Month" defaultValue={month} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]">
           {MONTHS.map((m, i) => (
             <option key={i} value={i + 1}>{m}</option>
           ))}
         </select>
-        <select name="year" defaultValue={year} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]">
+        <select name="year" aria-label="Year" defaultValue={year} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]">
           {[year - 2, year - 1, year, year + 1].map((y) => (
             <option key={y} value={y}>{y}</option>
           ))}

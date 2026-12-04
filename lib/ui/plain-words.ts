@@ -35,6 +35,11 @@ function plainValue(value: unknown): string {
       return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     }
   }
+  // A stored code (PAST_DUE, PREMIUM) reads as words. Short capitals are left:
+  // they are currencies and abbreviations (UGX, VAT), not codes.
+  if (typeof value === "string" && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(value) && (value.includes("_") || value.length >= 5)) {
+    return plainCode(value);
+  }
   return String(value);
 }
 

@@ -634,13 +634,14 @@ export default async function RefundsPage({
         extraQuery={{ method: methodFilter, type: typeFilter }}
         searchPlaceholder="Search invoice, sale, client, reference…"
       >
-        <form method="GET" className="flex gap-2">
+        <form method="GET" className="flex flex-wrap gap-2">
           <input type="hidden" name="period" value={periodFilter} />
           {q ? <input type="hidden" name="q" value={q} /> : null}
           <select
             name="type"
+            aria-label="Refund type"
             defaultValue={typeFilter}
-            className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
           >
             <option value="all">All Types</option>
             <option value="invoice">Invoice Refunds</option>
@@ -648,8 +649,9 @@ export default async function RefundsPage({
           </select>
           <select
             name="method"
+            aria-label="Payment method"
             defaultValue={methodFilter}
-            className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
           >
             <option value="all">All Methods</option>
             {PAYMENT_METHODS.map((m) => (

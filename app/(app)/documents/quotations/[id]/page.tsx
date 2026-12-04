@@ -196,7 +196,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
         </form>
       )}
       {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
-      <Link href={`/api/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
+      <Link prefetch={false} href={`/api/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
       {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${quotation.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link> : null}
     </>
   );

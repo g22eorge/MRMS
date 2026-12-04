@@ -583,10 +583,10 @@ export default async function ClientDetailPage({
                       ))
                     )}
                     {mergeCandidates.length > 0 ? (
-                      <form action={linkPortalUserToClientAction} className="inline-flex items-center gap-1">
+                      <form action={linkPortalUserToClientAction} className="flex w-full min-w-0 items-center gap-1 sm:inline-flex sm:w-auto">
                         <input type="hidden" name="portalUserId" value={pu.id} />
                         <input type="hidden" name="fromClientId" value={client.id} />
-                        <select name="clientId" defaultValue="" className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 text-[0.71875rem]">
+                        <select name="clientId" aria-label="Add another client account to this login" defaultValue="" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 text-[0.71875rem]">
                           <option value="" disabled>+ add account…</option>
                           {mergeCandidates.map((c) => (
                             <option key={c.id} value={c.id}>{c.organization ? `${c.organization} — ${c.fullName}` : c.fullName}</option>
@@ -612,7 +612,7 @@ export default async function ClientDetailPage({
                 <input type="hidden" name="clientId" value={client.id} />
                 <input name="name" required placeholder="Full name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
                 <input name="email" type="email" required placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-                <select name="role" defaultValue="IT_OFFICER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]">
+                <select name="role" aria-label="Role" defaultValue="IT_OFFICER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]">
                   <option value="IT_OFFICER">IT Officer</option>
                   <option value="ORG_ADMIN">Organization Administrator</option>
                   <option value="MEMBER">Member</option>

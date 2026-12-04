@@ -84,7 +84,7 @@ export function UnderlineTabs({
 /** Quiet "Filters" button that opens a small panel; marks itself when a filter is on. */
 export function FilterDisclosure({ active, children }: { active: boolean; children: ReactNode }) {
   return (
-    <details className="group relative">
+    <details className="group relative max-sm:static">
       <summary
         className={`flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-[10px] border px-3 text-[0.8125rem] font-medium transition [&::-webkit-details-marker]:hidden ${
           active
@@ -97,7 +97,11 @@ export function FilterDisclosure({ active, children }: { active: boolean; childr
         </svg>
         Filters
       </summary>
-      <div className="absolute right-0 top-full z-20 mt-1 w-64 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3 shadow-lg">
+      {/* On a phone the button is rarely at the right edge, so a panel hung
+          from it ran off the left of the screen. There the panel is not tied
+          to the button: it keeps its place under it and spans the width of
+          whatever holds the toolbar. */}
+      <div className="absolute right-0 top-full z-20 mt-1 w-64 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3 shadow-lg max-sm:inset-x-3 max-sm:top-auto max-sm:w-auto">
         {children}
       </div>
     </details>

@@ -62,6 +62,7 @@ export function MonthSelectForm({
         <select
           ref={selectRef}
           name={name}
+          aria-label={name === "year" ? "Year" : "Month"}
           defaultValue={value}
           onChange={() => formRef.current?.requestSubmit()}
           className={selectClassName}

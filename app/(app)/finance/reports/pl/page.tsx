@@ -286,7 +286,7 @@ export default async function PLPage({
         <form method="GET" className="no-print flex items-center gap-2">
           <input type="hidden" name="mode" value={mode} />
           <select
-            name="month"
+            name="month" aria-label="Month"
             defaultValue={month}
             className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
           >
@@ -295,7 +295,7 @@ export default async function PLPage({
             ))}
           </select>
           <select
-            name="year"
+            name="year" aria-label="Year"
             defaultValue={year}
             className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
           >

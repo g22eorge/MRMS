@@ -90,9 +90,9 @@ export function SupplierActivityFeed({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">{TYPE_WORDS[item.type]}</span>
-                  <span className="mono truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{item.label}</span>
+                  <span className="mono min-w-0 text-[0.8125rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.label}</span>
                 </div>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{item.dateLabel}{item.sub ? ` · ${item.sub}` : ""}</p>
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{item.dateLabel}{item.sub ? ` · ${item.sub}` : ""}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {item.amount ? <span className="text-[0.8125rem] font-bold tabular-nums text-[var(--ink)]">{item.amount}</span> : null}

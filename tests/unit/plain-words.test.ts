@@ -31,6 +31,12 @@ describe("plain words for stored codes", () => {
     expect(plainDetails('{"lines":[{"a":1},{"a":2}],"meta":{"x":1},"note":null}')).toBe("Lines: 2 items, Meta: 1 detail, Note: none");
   });
 
+  it("shows a stored code inside a record as words, and leaves short capitals such as a currency alone", () => {
+    expect(plainDetails('{"plan":"PREMIUM","billingStatus":"PAST_DUE","currency":"UGX"}')).toBe(
+      "Plan: Premium, Billing status: Past due, Currency: UGX",
+    );
+  });
+
   it("shows a dash for nothing and keeps unreadable text as it is", () => {
     expect(plainDetails(null)).toBe("-");
     expect(plainDetails("plain note")).toBe("plain note");

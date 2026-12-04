@@ -219,9 +219,10 @@ export function CommercialLineItemsEditor({
       align: "right",
       headerClassName: "w-20",
       className: "w-20 align-top",
-      cell: (item) => (
+      cell: (item, index) => (
         <input
           type="number"
+          aria-label={`Quantity for line ${index + 1}`}
           min={1}
           value={item.quantity}
           onChange={(event) => onUpdateLine(item.key, { quantity: Number(event.target.value) })}
@@ -235,7 +236,7 @@ export function CommercialLineItemsEditor({
       align: "right",
       headerClassName: "w-28",
       className: "w-28 align-top",
-      cell: (item) => {
+      cell: (item, index) => {
         // A stocked product's selling price is the minimum for the line: it can
         // be negotiated up, never below. Mirrors the server rule so staff see it
         // before submitting. Custom lines (no partId) have no floor.
@@ -245,6 +246,7 @@ export function CommercialLineItemsEditor({
           <div>
             <input
               type="number"
+              aria-label={`Price for line ${index + 1}`}
               min={floor ?? 0}
               step="any"
               value={item.unitPrice}
@@ -268,9 +270,10 @@ export function CommercialLineItemsEditor({
           align: "right" as const,
           headerClassName: "w-20",
           className: "w-20 align-top",
-          cell: (item: Item) => (
+          cell: (item: Item, index: number) => (
             <input
               type="number"
+              aria-label={`Discount percent for line ${index + 1}`}
               min={0}
               max={100}
               step="any"

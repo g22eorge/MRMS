@@ -117,12 +117,12 @@ export function NewPurchaseOrderForm({
         <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className={labelClass}>Supplier</span>
+              <label htmlFor="po-supplier" className={labelClass}>Supplier</label>
               <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="text-[0.6875rem] font-semibold text-[var(--accent)] hover:underline">
                 {addingSupplier ? "Cancel" : "+ New"}
               </button>
             </div>
-            <select name="supplierId" required value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
+            <select id="po-supplier" name="supplierId" required value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
               <option value="">{supplierList.length ? "Select supplier" : "No suppliers yet — add one"}</option>
               {supplierList.map((supplier) => (
                 <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
@@ -211,8 +211,9 @@ export function NewPurchaseOrderForm({
               key: "item",
               header: "Inventory item",
               className: "align-top",
-              cell: (line) => (
+              cell: (line, index) => (
                 <PartSelect
+                  ariaLabel={`Inventory item for line ${index + 1}`}
                   value={line.partId}
                   parts={parts}
                   onChange={(partId) => onPartSelect(line.key, partId)}
@@ -235,8 +236,8 @@ export function NewPurchaseOrderForm({
               align: "right",
               headerClassName: "w-24",
               className: "w-24 align-top",
-              cell: (line) => (
-                <input type="number" min={1} value={line.qtyOrdered} onChange={(event) => updateLine(line.key, { qtyOrdered: Math.max(1, Math.floor(parseFormNumber(event.target.value, 1))) })} className={`${lineItemInputClass} text-right tabular-nums`} />
+              cell: (line, index) => (
+                <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.qtyOrdered} onChange={(event) => updateLine(line.key, { qtyOrdered: Math.max(1, Math.floor(parseFormNumber(event.target.value, 1))) })} className={`${lineItemInputClass} text-right tabular-nums`} />
               ),
             },
             {
@@ -245,8 +246,8 @@ export function NewPurchaseOrderForm({
               align: "right",
               headerClassName: "w-32",
               className: "w-32 align-top",
-              cell: (line) => (
-                <input type="number" min={0} step={0.01} value={line.unitCost} onChange={(event) => updateLine(line.key, { unitCost: Math.max(0, parseFormNumber(event.target.value)) })} className={`${lineItemInputClass} text-right tabular-nums`} />
+              cell: (line, index) => (
+                <input type="number" aria-label={`Unit cost for line ${index + 1}`} min={0} step={0.01} value={line.unitCost} onChange={(event) => updateLine(line.key, { unitCost: Math.max(0, parseFormNumber(event.target.value)) })} className={`${lineItemInputClass} text-right tabular-nums`} />
               ),
             },
             {

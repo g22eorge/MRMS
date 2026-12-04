@@ -81,10 +81,10 @@ export default async function SettingsAuditPage({
       <form className="dc-card px-3 py-2.5">
         {source === "job" ? <input type="hidden" name="source" value="job" /> : null}
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-          <select name="action" defaultValue={action} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
+          <select name="action" aria-label="Action" defaultValue={action} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
             <option value="">All actions</option>
             {actionOptions.map((item) => (
-              <option key={item} value={item}>{item}</option>
+              <option key={item} value={item}>{plainCode(item)}</option>
             ))}
           </select>
           <button type="submit" className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-semibold">

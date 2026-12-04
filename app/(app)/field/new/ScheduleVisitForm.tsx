@@ -81,10 +81,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-1" className="block text-sm font-medium text-[var(--ink)]">
             Linked Job <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
           </label>
-          <select
+          <select id="visit-1"
             value={jobId}
             onChange={(e) => setJobId(e.target.value)}
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
@@ -99,10 +99,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-2" className="block text-sm font-medium text-[var(--ink)]">
             Assign To <span className="text-red-500">*</span>
           </label>
-          <select
+          <select id="visit-2"
             value={assignedToId}
             onChange={(e) => setAssignedToId(e.target.value)}
             required
@@ -118,10 +118,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-3" className="block text-sm font-medium text-[var(--ink)]">
             Visit Type <span className="text-red-500">*</span>
           </label>
-          <select
+          <select id="visit-3"
             value={type}
             onChange={(e) => setType(e.target.value as FieldVisitType)}
             required
@@ -136,10 +136,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-4" className="block text-sm font-medium text-[var(--ink)]">
             Scheduled Date & Time <span className="text-red-500">*</span>
           </label>
-          <input
+          <input id="visit-4"
             type="datetime-local"
             value={scheduledAt}
             onChange={(e) => setScheduledAt(e.target.value)}
@@ -149,10 +149,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-5" className="block text-sm font-medium text-[var(--ink)]">
             Address <span className="text-red-500">*</span>
           </label>
-          <input
+          <input id="visit-5"
             type="text"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
@@ -163,10 +163,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-6" className="block text-sm font-medium text-[var(--ink)]">
             Contact Name <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
           </label>
-          <input
+          <input id="visit-6"
             type="text"
             value={contactName}
             onChange={(e) => setContactName(e.target.value)}
@@ -176,10 +176,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-7" className="block text-sm font-medium text-[var(--ink)]">
             Contact Phone <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
           </label>
-          <input
+          <input id="visit-7"
             type="tel"
             value={contactPhone}
             onChange={(e) => setContactPhone(e.target.value)}
@@ -189,10 +189,10 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="block text-sm font-medium text-[var(--ink)]">
+          <label htmlFor="visit-8" className="block text-sm font-medium text-[var(--ink)]">
             Notes <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
           </label>
-          <textarea
+          <textarea id="visit-8"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}

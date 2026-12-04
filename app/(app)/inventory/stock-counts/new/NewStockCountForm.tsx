@@ -100,12 +100,12 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="block text-xs font-semibold text-[var(--ink-muted)]">
             <div className="flex items-center justify-between gap-2">
-              <span>Location</span>
+              <label htmlFor="count-location">Location</label>
               <button type="button" onClick={() => { setAddingLocation((v) => !v); setError(null); }} className="text-[0.6875rem] font-semibold text-[var(--accent)] hover:underline">
                 {addingLocation ? "Cancel" : "+ New"}
               </button>
             </div>
-            <select name="locationId" required value={locationId} onChange={(e) => changeLocation(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]"><option value="">{locationList.length ? "Select location" : "No locations yet — add one"}</option>{locationList.map((location) => <option key={location.id} value={location.id}>{location.name}{location.code ? ` (${location.code})` : ""}</option>)}</select>
+            <select id="count-location" name="locationId" required value={locationId} onChange={(e) => changeLocation(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]"><option value="">{locationList.length ? "Select location" : "No locations yet — add one"}</option>{locationList.map((location) => <option key={location.id} value={location.id}>{location.name}{location.code ? ` (${location.code})` : ""}</option>)}</select>
             {addingLocation ? (
               <div className="mt-2 flex gap-2">
                 <input value={newLocationName} onChange={(e) => setNewLocationName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddLocation(); } }} placeholder="e.g. Main Store" autoFocus className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
@@ -131,7 +131,7 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
             {
               key: "item",
               header: "Item",
-              cell: (line) => <PartSelect value={line.partId} parts={parts.map((p) => ({ ...p, unitCost: null }))} onChange={(partId) => selectPart(line.key, partId)} allowCustom={false} customLabel="Select item" />,
+              cell: (line, index) => <PartSelect ariaLabel={`Item for line ${index + 1}`} value={line.partId} parts={parts.map((p) => ({ ...p, unitCost: null }))} onChange={(partId) => selectPart(line.key, partId)} allowCustom={false} customLabel="Select item" />,
             },
             {
               key: "system",
@@ -144,7 +144,7 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
               key: "counted",
               header: "Counted",
               align: "right",
-              cell: (line) => <input type="number" min={0} value={line.countedQty} onChange={(e) => updateLine(line.key, { countedQty: parseInt(e.target.value, 10) || 0 })} className={`${lineItemInputClass} w-24 text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`Counted quantity for line ${index + 1}`} min={0} value={line.countedQty} onChange={(e) => updateLine(line.key, { countedQty: parseInt(e.target.value, 10) || 0 })} className={`${lineItemInputClass} w-24 text-right`} />,
             },
             {
               key: "variance",
@@ -156,7 +156,7 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
             {
               key: "note",
               header: "Note",
-              cell: (line) => <input value={line.note} onChange={(e) => updateLine(line.key, { note: e.target.value })} className={lineItemInputClass} />,
+              cell: (line, index) => <input aria-label={`Note for line ${index + 1}`} value={line.note} onChange={(e) => updateLine(line.key, { note: e.target.value })} className={lineItemInputClass} />,
             },
           ]}
           actions={(line) =>

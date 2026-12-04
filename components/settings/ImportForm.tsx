@@ -33,6 +33,7 @@ export function ImportForm({
         <input
           type="file"
           name="file"
+          aria-label={`${title}: choose a file`}
           accept=".csv,text/csv"
           required
           className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-[0.8125rem] text-[var(--ink)] file:mr-3 file:rounded-md file:border-0 file:bg-[var(--panel)] file:px-2.5 file:py-1 file:text-[0.8125rem] file:font-semibold file:text-[var(--ink)]"

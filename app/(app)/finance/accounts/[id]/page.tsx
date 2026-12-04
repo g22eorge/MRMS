@@ -226,7 +226,7 @@ export default async function AccountLedgerPage({
       {/* ── PERIOD SELECTOR ──────────────────────────────────────────────── */}
       <form method="GET" className="hidden lg:flex flex-wrap items-center gap-2">
         <select
-          name="month"
+          name="month" aria-label="Month"
           defaultValue={month}
           className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
         >
@@ -236,7 +236,7 @@ export default async function AccountLedgerPage({
           ))}
         </select>
         <select
-          name="year"
+          name="year" aria-label="Year"
           defaultValue={year}
           className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
         >

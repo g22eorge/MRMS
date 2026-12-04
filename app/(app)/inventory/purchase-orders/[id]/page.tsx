@@ -121,7 +121,7 @@ export default async function PurchaseOrderDetailPage({
           <>
             {isOverdue ? <span className="self-center rounded-full border border-red-500/25 bg-red-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-red-600">Late</span> : null}
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/purchase-order/${po.id}`} title={`Purchase Order ${poNumber(po)}`} />
-            <Link href={`/api/procurement/documents/purchase-order/${po.id}`} target="_blank" className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Print / PDF</Link>
+            <Link prefetch={false} href={`/api/procurement/documents/purchase-order/${po.id}`} target="_blank" className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Print / PDF</Link>
           </>
         }
         primary={
@@ -290,7 +290,7 @@ export default async function PurchaseOrderDetailPage({
             <div className="divide-y divide-[var(--line)]">
               <div className="px-3 py-2">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
-                <Link href={`/inventory/suppliers/${po.supplier.id}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+                <Link href={`/inventory/suppliers/${po.supplier.id}`} className="mt-0.5 block text-sm font-semibold text-[var(--ink)] [overflow-wrap:anywhere] hover:text-[var(--accent)]">
                   {po.supplier.name}
                 </Link>
               </div>

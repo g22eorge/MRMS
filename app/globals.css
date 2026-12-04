@@ -840,7 +840,7 @@ a:hover .nav-icon-premium {
    compact size. Padding, not display, so no layout changes shape. */
 @media (max-width: 639px), (pointer: coarse) {
   main :is(a, button, summary):is([class~="py-1"], [class~="py-1.5"], [class~="py-2"], [class~="py-2.5"]):is(
-      [class*="rounded-lg"], [class*="rounded-md"], [class*="rounded-xl"], [class*="rounded-full"], [class*="btn-premium"]
+      [class*="rounded"], [class*="btn-premium"]
     ) {
     /* At least 40px tall whatever the text size: half of what the line of
        text leaves over, and never less than the padding it had. */
@@ -858,11 +858,12 @@ a:hover .nav-icon-premium {
 
   /* A link that is only words is as tall as its line of text, about 18px.
      The words stay where they are; the area that takes the tap grows to 40px.
-     Links that are already a block, a button or a positioned layer are left. */
-  main a:not([class*="p-"], [class*="py-"], [class*="h-"], [class*="block"], [class*="flex"], [class*="grid"], [class*="absolute"], [class*="fixed"], [class*="inset"], [class*="after:"], [class*="btn-"]) {
+     Links that already have padding, a fixed height, a background or rounded
+     corners (buttons, cards, rows) or are a positioned layer are left. */
+  main :is(a, summary):not([class*="py-"], [class~="p-1"], [class~="p-2"], [class~="p-3"], [class~="p-4"], [class~="p-5"], [class~="p-6"], [class^="h-"], [class*=" h-"], [class*="min-h-"], [class*="absolute"], [class*="fixed"], [class*="inset"], [class*="after:"], [class*="btn-"], [class*="rounded"], [class*="bg-"]) {
     position: relative;
   }
-  main a:not([class*="p-"], [class*="py-"], [class*="h-"], [class*="block"], [class*="flex"], [class*="grid"], [class*="absolute"], [class*="fixed"], [class*="inset"], [class*="after:"], [class*="btn-"])::after {
+  main :is(a, summary):not([class*="py-"], [class~="p-1"], [class~="p-2"], [class~="p-3"], [class~="p-4"], [class~="p-5"], [class~="p-6"], [class^="h-"], [class*=" h-"], [class*="min-h-"], [class*="absolute"], [class*="fixed"], [class*="inset"], [class*="after:"], [class*="btn-"], [class*="rounded"], [class*="bg-"])::after {
     content: "";
     position: absolute;
     inset: calc((1lh - 2.5rem) / 2) 0;

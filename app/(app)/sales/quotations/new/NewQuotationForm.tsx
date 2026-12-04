@@ -418,9 +418,10 @@ export function NewQuotationForm({
           </section>
 
           <section className="dc-card min-w-0 p-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Currency</p>
+            <p id="quote-currency-label" className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Currency</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <select
+                aria-labelledby="quote-currency-label"
                 value={docCurrency}
                 onChange={(e) => setDocCurrency(e.target.value)}
                 className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/60"
@@ -477,6 +478,7 @@ export function NewQuotationForm({
               />
               {taxEnabled ? (
                 <select
+                  aria-label="Tax rate"
                   value={selectedTaxKey}
                   onChange={(event) => setSelectedTaxKey(event.target.value)}
                   className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"

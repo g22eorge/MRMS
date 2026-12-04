@@ -81,7 +81,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
               header: "Item",
               headerClassName: "w-48",
               className: "w-48",
-              cell: (line) => <PartSelect value={line.partId} parts={parts} onChange={(partId) => selectPart(line.key, partId)} />,
+              cell: (line, index) => <PartSelect ariaLabel={`Item for line ${index + 1}`} value={line.partId} parts={parts} onChange={(partId) => selectPart(line.key, partId)} />,
             },
             {
               key: "description",
@@ -94,7 +94,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
               align: "right",
               headerClassName: "w-20",
               className: "w-20",
-              cell: (line) => <input type="number" min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "estCost",

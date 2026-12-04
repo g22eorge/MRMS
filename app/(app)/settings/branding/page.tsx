@@ -428,7 +428,7 @@ export default async function BrandingPage({
             ].map(({ label, name, value, allowed, locked }) => (
               <div key={name}>
                 <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">{label}</p>
-                <select name={name} defaultValue={value} className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
+                <select name={name} aria-label={`${label} template`} defaultValue={value} className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
                   {allowed.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                   {locked.map((t) => <option key={t.key} value={t.key} disabled>{t.label} (Upgrade to {planLabel(t.minPlan)})</option>)}
                 </select>
@@ -441,11 +441,11 @@ export default async function BrandingPage({
         <details className="border-b border-[var(--line)]">
           <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">VAT &amp; signatures <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— optional</span></summary>
           <div className="grid gap-2 px-4 pb-4 lg:grid-cols-2">
-            <select name="vatDefaultApplicable" defaultValue={settings.vatDefaultApplicable ? "true" : "false"} className={brandingFieldClass}>
+            <select name="vatDefaultApplicable" aria-label="Charge VAT on sales" defaultValue={settings.vatDefaultApplicable ? "true" : "false"} className={brandingFieldClass}>
               <option value="false">Charge VAT on sales: off (default)</option>
               <option value="true">Charge VAT on sales: on</option>
             </select>
-            <select name="vatInclusive" defaultValue={settings.vatInclusive ? "true" : "false"} className={brandingFieldClass}>
+            <select name="vatInclusive" aria-label="Prices include or exclude VAT" defaultValue={settings.vatInclusive ? "true" : "false"} className={brandingFieldClass}>
               <option value="false">Prices exclude VAT (add on top)</option>
               <option value="true">Prices include VAT (extract from price)</option>
             </select>
@@ -469,8 +469,8 @@ export default async function BrandingPage({
               { name: "borderColor", label: "Border", value: settings.borderColor },
             ].map(({ name, label, value }) => (
               <div key={name} className="flex items-center gap-2">
-                <input type="color" name={name} defaultValue={value} className="h-8 w-10 cursor-pointer rounded border" />
-                <span className="text-[0.8125rem] text-[var(--ink-muted)]">{label}</span>
+                <input type="color" id={`brand-${name}`} name={name} defaultValue={value} className="h-8 w-10 cursor-pointer rounded border" />
+                <label htmlFor={`brand-${name}`} className="text-[0.8125rem] text-[var(--ink-muted)]">{label}</label>
               </div>
             ))}
           </div>
@@ -508,11 +508,12 @@ export default async function BrandingPage({
           <input
             type="file"
             name="logo"
+            aria-label="Logo file"
             accept="image/png,image/jpeg,image/webp"
             className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-xs sm:text-sm outline-none"
             required
           />
-          <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-sm">Upload Logo</SubmitButton>
+          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-sm">Upload Logo</SubmitButton>
         </form>
 
         {settings.companyLogoUrl ? (

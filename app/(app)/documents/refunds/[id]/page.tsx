@@ -92,7 +92,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
         </form>
       )}
-      <Link href={`/api/refunds/${refund.id}`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
+      <Link prefetch={false} href={`/api/refunds/${refund.id}`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
     </>
   );
 
