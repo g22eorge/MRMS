@@ -217,6 +217,10 @@ Taking sections away left gaps and uneven edges. Fixed on 2026-12-04:
       figure broke in two beside one that did not; figures now scale with the
       screen and stay on one line.
 
+- [x] Dashboard: the boxes in "Cash this month" take the spare height; they
+      used to leave an empty band under the figure. Finance on a phone no
+      longer repeats its name under the tabs.
+
 ## Not measured, to be checked while fixing
 
 - Client portal pages other than its dashboard (repairs, documents, complaints,

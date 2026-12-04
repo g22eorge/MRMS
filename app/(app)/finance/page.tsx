@@ -124,12 +124,11 @@ export default async function FinancePage() {
 
       {/* ══ MOBILE HEADER ══ */}
       <div className="space-y-3 lg:hidden">
-        <div>
-          <h1 className="text-[1.375rem] font-black text-[var(--ink)]">Finance</h1>
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            {now.toLocaleDateString("en-UG", { month: "long", year: "numeric" })} · amounts in {currency}
-          </p>
-        </div>
+        {/* The layout header already names the page ("Finance Hub"); a second
+            heading under the tabs said it twice. */}
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          {now.toLocaleDateString("en-UG", { month: "long", year: "numeric" })} · amounts in {currency}
+        </p>
         <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
           {([
             { label: "In", value: compactAmount(revTotal) },

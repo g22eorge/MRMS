@@ -300,7 +300,10 @@ export async function AdminDashboard({
             <p className="mt-1.5 text-[0.75rem] text-[var(--dc-ink-3)]">
               Today {formatMoneyCompact(revenueTodayValue, currency)} · yesterday {formatMoneyCompact(cashYesterdayValue, currency)}
             </p>
-            <div className="mt-auto pt-4">
+            {/* The channel boxes take the spare height. Pinned to the bottom,
+                they left an empty band under the figure when the card beside
+                this one was taller. */}
+            <div className="flex flex-1 flex-col pt-4">
             {channelTotal > 0 ? (
               <div className="mb-3 flex h-2 overflow-hidden rounded-full bg-[var(--dc-panel-2)]" aria-hidden>
                 {channels.map((c, i) => (
@@ -308,9 +311,9 @@ export async function AdminDashboard({
                 ))}
               </div>
             ) : null}
-            <div className={`grid gap-2 ${channels.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+            <div className={`grid flex-1 gap-2 ${channels.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
               {channels.map((c, i) => (
-                <Link key={c.label} href={c.href} className="min-w-0 rounded-[11px] bg-[var(--dc-panel-2)] px-2.5 py-2.5 transition hover:opacity-80">
+                <Link key={c.label} href={c.href} className="flex min-w-0 flex-col justify-center rounded-[11px] bg-[var(--dc-panel-2)] px-2.5 py-2.5 transition hover:opacity-80">
                   <p className="flex items-center gap-1.5 truncate text-[0.75rem] text-[var(--dc-ink-3)]">
                     <span className={`h-1.5 w-1.5 rounded-full ${CHANNEL_SWATCH[i]}`} aria-hidden />
                     {c.label}
