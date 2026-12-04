@@ -78,3 +78,28 @@ test("110: hasValidImageSignature accepts a valid WebP magic header (RIFF....WEB
   ]);
   expect(hasValidImageSignature("image/webp", validWebp)).toBe(true);
 });
+
+// Found on the running app: a photo over 10 MB failed with a server error and
+// no message although the stated limit is 15 MB, and a file that is not an
+// image was told "storage is not configured" where storage was missing.
+test("a full-size photo fits in one request, and a larger request is refused with a message", async () => {
+  const { readFileSync } = await import("node:fs");
+  const config = readFileSync("next.config.ts", "utf8");
+  const limit = config.match(/proxyClientMaxBodySize:\s*"(\d+)mb"/);
+  expect(limit).not.toBeNull();
+  expect(Number(limit![1]) * 1024 * 1024).toBeGreaterThan(MAX_BYTES);
+  const route = readFileSync("app/api/upload/route.ts", "utf8");
+  expect(route).toContain("return NextResponse.json({ error: UPLOAD_TOO_LARGE_MESSAGE }, { status: 413 });");
+});
+
+test("a file is checked before storage is, for photos and logos", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync("lib/blob-storage.ts", "utf8");
+  for (const fn of ["export async function uploadJobImage", "export async function uploadOrgLogo"]) {
+    const body = source.slice(source.indexOf(fn));
+    const signature = body.indexOf("hasValidImageSignature(file.type, bytes)");
+    const storage = body.indexOf("photoStorageConfigured()");
+    expect(signature).toBeGreaterThan(-1);
+    expect(storage).toBeGreaterThan(signature);
+  }
+});

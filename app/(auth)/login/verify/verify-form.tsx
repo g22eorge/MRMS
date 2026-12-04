@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { twoStepRefusal } from "@/lib/auth/two-step-messages";
 import { useState } from "react";
 
 const field =
@@ -27,15 +28,8 @@ export function VerifyCodeForm() {
         window.location.href = "/dashboard";
         return;
       }
-      setError(
-        res.status === 429
-          ? "Too many attempts. Wait a few minutes."
-          : res.status === 401
-            ? "Your sign-in timed out. Start again."
-            : mode === "app"
-              ? "That code isn't right. Codes change every 30 seconds."
-              : "That backup code isn't right, or was already used.",
-      );
+      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      setError(twoStepRefusal(res.status, body?.code, mode));
     } catch {
       setError("Couldn't check the code. Try again.");
     }

@@ -235,6 +235,8 @@ export default async function RecurringInvoicesPage({
         data: {
           orgId,
           clientId: rec.clientId,
+          // Belongs to whoever set the recurring invoice up, whoever generates it.
+          createdById: rec.createdById,
           invoiceType: rec.invoiceType,
           subject: rec.subject,
           invoiceNumber,

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { sanitizeText } from "@/lib/sanitize";
 import { getUploadsRoot } from "@/lib/storage";
+import { UPLOAD_TOO_LARGE_MESSAGE } from "@/lib/upload-limits";
 import { uploadJobImage, deleteBlobObject } from "@/lib/blob-storage";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -35,7 +36,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const formData = await req.formData();
+  // A request larger than the server accepts arrives cut short and cannot be
+  // read as a form. Say so, instead of failing with no message.
+  let formData: FormData;
+  try {
+    formData = await req.formData();
+  } catch {
+    return NextResponse.json({ error: UPLOAD_TOO_LARGE_MESSAGE }, { status: 413 });
+  }
   const jobId = String(formData.get("jobId") ?? "");
   const rawLabel = sanitizeText(String(formData.get("label") ?? "other")).toLowerCase();
   const label = ALLOWED_LABELS.has(rawLabel) ? rawLabel : "other";

@@ -30,6 +30,10 @@ describe("a new organisation's document code", () => {
   it("is chosen at sign-up against the codes in use, and nowhere else", () => {
     const onboarding = readFileSync("app/(onboarding)/onboarding/actions.ts", "utf8");
     expect(onboarding).toContain("shortDocumentCode(businessName, slug, await documentCodesInUse(tx))");
+    // Two sign-ups at once wait their turn, so the second sees the first one's code.
+    const lock = onboarding.indexOf("pg_advisory_xact_lock(hashtext('new-organisation-document-code'))");
+    expect(lock).toBeGreaterThan(-1);
+    expect(onboarding.indexOf("documentCodesInUse(tx)")).toBeGreaterThan(lock);
     // An organisation without a saved code keeps the slug code its documents already carry.
     expect(readFileSync("lib/document-branding.ts", "utf8")).toContain("defaultDocumentCodeForSlug(org.slug)");
   });

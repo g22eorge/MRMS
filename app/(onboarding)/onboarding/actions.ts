@@ -101,6 +101,9 @@ export async function createOrganization(
     // tenants while counters are per tenant, so two must never share a code:
     // this one is the name's initials, numbered if another org has them, and
     // the slug if neither works. The admin can change it in Settings -> Branding.
+    // One sign-up picks a code at a time: a second one waits here and then
+    // sees the first one's code, so two new organisations cannot share one.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('new-organisation-document-code'))`;
     await updateBranding(
       org.id,
       {

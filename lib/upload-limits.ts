@@ -15,6 +15,9 @@ export const MAX_BYTES = 15 * 1024 * 1024; // 15 MB
 
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
 
+/** Shown when a whole upload request is too large to be read at all. */
+export const UPLOAD_TOO_LARGE_MESSAGE = "That upload is too large. Each image must be 15 MB or smaller; send large photos one at a time.";
+
 const HEIC_TYPES = new Set(["image/heic", "image/heif"]);
 export const isHeicType = (mimeType: string): boolean => HEIC_TYPES.has(mimeType);
 

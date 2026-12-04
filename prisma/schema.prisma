@@ -801,8 +801,7 @@ model Invoice {
   notes String?
 
   poNumber      String?
-  // Who raised it. Empty on invoices older than the column and on ones the
-  // system raises itself (recurring invoices).
+  // Who raised it. Empty on invoices older than the column.
   createdById   String?
   createdBy     User?   @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   lines            InvoiceLine[]

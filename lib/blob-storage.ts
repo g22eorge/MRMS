@@ -105,9 +105,6 @@ export type UploadedImage = { url: string; key: string; mimeType: string; sizeBy
  * result; the caller decides how to surface `error` (e.g. skip this file).
  */
 export async function uploadJobImage(jobId: string, file: File): Promise<{ ok: true; image: UploadedImage } | { ok: false; error: string }> {
-  if (!photoStorageConfigured()) {
-    return { ok: false, error: "Photo storage is not configured yet (UPLOADTHING_TOKEN or BLOB_READ_WRITE_TOKEN)." };
-  }
   if (!file || !file.size) return { ok: false, error: "Empty file." };
   if (!ALLOWED_TYPES.has(file.type)) {
     return { ok: false, error: `Only JPG, PNG, WebP or HEIC images are allowed${file.type ? ` (got ${file.type})` : ""}.` };
@@ -116,6 +113,11 @@ export async function uploadJobImage(jobId: string, file: File): Promise<{ ok: t
 
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (!hasValidImageSignature(file.type, bytes)) return { ok: false, error: "That file is not a valid image." };
+  // Checked after the file itself, so a file that would be refused anyway is
+  // told why, wherever it is sent.
+  if (!photoStorageConfigured()) {
+    return { ok: false, error: "Photo storage is not configured yet (UPLOADTHING_TOKEN or BLOB_READ_WRITE_TOKEN)." };
+  }
 
   // iPhone photos arrive as HEIC, which no browser can display — convert to JPEG
   // so the job page and the customer portal can actually render them.
@@ -202,9 +204,6 @@ export async function uploadOrgLogo(
   orgId: string,
   file: File,
 ): Promise<{ ok: true; image: UploadedImage } | { ok: false; error: string }> {
-  if (!photoStorageConfigured()) {
-    return { ok: false, error: "File storage is not configured yet (UPLOADTHING_TOKEN or BLOB_READ_WRITE_TOKEN)." };
-  }
   if (!file || !file.size) return { ok: false, error: "Select a logo file." };
   if (!LOGO_TYPES.has(file.type)) {
     return { ok: false, error: `Use a PNG, JPEG or WebP image${file.type ? ` (got ${file.type})` : ""}.` };
@@ -214,6 +213,9 @@ export async function uploadOrgLogo(
   const bytes = new Uint8Array(await file.arrayBuffer());
   // Magic bytes, not the declared type: a renamed file would otherwise pass.
   if (!hasValidImageSignature(file.type, bytes)) return { ok: false, error: "That file is not a valid image." };
+  if (!photoStorageConfigured()) {
+    return { ok: false, error: "File storage is not configured yet (UPLOADTHING_TOKEN or BLOB_READ_WRITE_TOKEN)." };
+  }
 
   const ext = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "png";
   const key = `org-logos/${orgId}/${Date.now()}-${randomUUID()}.${ext}`;

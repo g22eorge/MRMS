@@ -86,6 +86,10 @@ const nextConfig: NextConfig = {
     // Run the dev server on an in-memory cache only — no disk cache to go stale.
     // Dev-only (name says ForDev); production `next build` is unaffected.
     turbopackFileSystemCacheForDev: false,
+    // Job photos may be 15 MB each (lib/upload-limits). The default request
+    // limit of 10 MB cut a larger photo short and the upload failed with no
+    // message; this leaves room for one full-size photo and its form fields.
+    proxyClientMaxBodySize: "20mb",
   },
   async redirects() {
     // Communications is absorbed into Settings → Communications; the real pages
