@@ -121,7 +121,7 @@ export function Header({
               href="/dashboard"
               className="flex items-center lg:hidden transition-opacity hover:opacity-75"
             >
-              <AppLogo height={40} priority />
+              <AppLogo height={36} priority />
             </Link>
           )}
 

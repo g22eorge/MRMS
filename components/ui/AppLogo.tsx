@@ -1,28 +1,59 @@
 "use client";
 /**
- * AppLogo — renders the correct Duuka ProMax logo for the current theme.
- * Client component so it responds to live theme changes and only ever mounts
- * ONE <img> at a time (no CSS hide/show tricks that can be clobbered by
- * framework styles).
+ * AppLogo — the Duuka ProMax logo, in the right colours for the current theme.
  *
- * AppLogo      → switches between logo-light.png and logo-dark.png
- * AppLogoDark  → always shows logo-dark.png (auth pages, always-dark panels)
+ * The files in public/brand/ are cut tight to the artwork on a transparent
+ * background, so a logo is exactly as tall as `height` and sits on whatever is
+ * behind it. (The old files were the artwork centred in a wide blank canvas —
+ * white on the light one — so a "48px" logo drew about 30px of logo in a white
+ * box.)
  *
- * The logo is 2 : 1 (width : height). Pass `height` in px; width is computed.
+ * variant
+ *   "lockup"  mark beside the name, wide and short: bars (the sidebar)
+ *   "stack"   mark above the name: sign-in pages, the phone header
+ *   "mark"    the D alone: where there is only room for a square
+ *
+ * AppLogo      follows the theme
+ * AppLogoDark  always the version for dark surfaces (sign-in pages)
  */
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useTheme } from "@/components/layout/ThemeProvider";
 
+export type LogoVariant = "lockup" | "stack" | "mark";
+
+/** Pixel size of each file; the ratio sets the width for a given height. */
+const SIZE: Record<LogoVariant, { width: number; height: number }> = {
+  lockup: { width: 1110, height: 168 },
+  stack: { width: 805, height: 399 },
+  mark: { width: 264, height: 179 },
+};
+
 type Props = {
   height?: number;
+  variant?: LogoVariant;
   className?: string;
   priority?: boolean;
 };
 
-export function AppLogo({ height = 40, className = "", priority = false }: Props) {
+function LogoImage({ tone, height = 40, variant = "stack", className = "", priority = false }: Props & { tone: "light" | "dark" }) {
+  const size = SIZE[variant];
+  const width = Math.round((height * size.width) / size.height);
+  return (
+    <Image
+      src={`/brand/duuka-${variant}-${tone}.png`}
+      alt="Duuka ProMax"
+      width={width}
+      height={height}
+      className={className}
+      style={{ width, height }}
+      priority={priority}
+    />
+  );
+}
+
+export function AppLogo(props: Props) {
   const { theme } = useTheme();
-  const w = height * 2;
 
   // Initialise from the cookie-derived theme so SSR and first paint match
   // (no flash for users who have explicitly picked a theme). Both black+gold
@@ -38,31 +69,10 @@ export function AppLogo({ height = 40, className = "", priority = false }: Props
     return () => mq.removeEventListener("change", calc);
   }, [theme]);
 
-  return (
-    <Image
-      src={isDark ? "/logo-dark.png" : "/logo-light.png"}
-      alt="Duuka ProMax"
-      width={w}
-      height={height}
-      className={className}
-      style={{ width: w, height }}
-      priority={priority}
-    />
-  );
+  return <LogoImage {...props} tone={isDark ? "dark" : "light"} />;
 }
 
 /** For surfaces that are always dark (auth pages, dark hero panels). */
-export function AppLogoDark({ height = 40, className = "", priority = false }: Props) {
-  const w = height * 2;
-  return (
-    <Image
-      src="/logo-dark.png"
-      alt="Duuka ProMax"
-      width={w}
-      height={height}
-      className={className}
-      style={{ width: w, height }}
-      priority={priority}
-    />
-  );
+export function AppLogoDark(props: Props) {
+  return <LogoImage {...props} tone="dark" />;
 }

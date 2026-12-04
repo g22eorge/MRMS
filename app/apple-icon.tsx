@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+import { DUUKA_MARK_SIZE, duukaMark } from "@/lib/brand/duuka-mark";
+
 export const size = {
   width: 180,
   height: 180,
@@ -14,27 +16,13 @@ export default function AppleIcon() {
         style={{
           width: "100%",
           height: "100%",
-          background: "#000",
+          background: "#0F1115",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <div
-          style={{
-            width: 128,
-            height: 128,
-            borderRadius: 32,
-            background: "#000",
-            border: "1px solid rgba(255,255,255,0.12)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            boxShadow: "0 18px 55px rgba(0,0,0,0.55)",
-          }}
-        >
-          <span style={{ color: "#C9A227", fontWeight: 900, fontSize: 44, letterSpacing: 3 }}>EIS</span>
-        </div>
+        <img src={duukaMark} alt="" width={96} height={(96 * DUUKA_MARK_SIZE.height) / DUUKA_MARK_SIZE.width} />
       </div>
     ),
     size,

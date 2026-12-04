@@ -221,6 +221,18 @@ Taking sections away left gaps and uneven edges. Fixed on 2026-12-04:
       used to leave an empty band under the figure. Finance on a phone no
       longer repeats its name under the tabs.
 
+## G. The logo
+
+The two logo files were the artwork centred in a wide blank canvas, white on
+the light one and faintly hazed on the dark one, so the logo drew small inside
+a visible box. Rebuilt from the same artwork on 2026-12-04, in `public/brand/`:
+
+- [x] Cut tight to the artwork on a clear background, light and dark versions
+      with identical shapes.
+- [x] Three arrangements, one per place: mark beside the name (sidebar), mark
+      above the name (sign-in pages, phone header), mark alone (browser tab and
+      home-screen icons, which used to say "EIS").
+
 ## Not measured, to be checked while fixing
 
 - Client portal pages other than its dashboard (repairs, documents, complaints,

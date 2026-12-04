@@ -80,7 +80,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Duuka ProMax", statusBarStyle: "black" },
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    icon: [{ url: "/brand/duuka-icon-64.png", type: "image/png", sizes: "64x64" }],
     apple: [{ url: "/apple-icon", type: "image/png" }],
   },
   robots: {

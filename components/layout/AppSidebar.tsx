@@ -241,7 +241,7 @@ export function AppSidebar({
         href="/"
         className="flex h-14 shrink-0 items-center border-b border-[var(--dc-line-soft)] px-5 hover:opacity-80 transition-opacity"
       >
-        <AppLogo height={48} priority />
+        <AppLogo variant="lockup" height={30} priority />
       </Link>
 
       {/* ── Navigation ── */}
