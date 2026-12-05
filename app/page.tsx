@@ -133,7 +133,7 @@ const MODULES = [
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
       </svg>
     ),
-    items: ["9 Role-Based Access Levels", "Full Audit Trail", "User Management", "Data Heal & Diagnostics"],
+    items: ["15 Role-Based Access Levels", "Full Audit Trail", "User Management", "Data Heal & Diagnostics"],
   },
 ];
 
@@ -367,7 +367,7 @@ function DuukaSaasLanding() {
             { v: "99.9%", l: "Uptime target", d: "Always-on cloud hosting" },
             { v: "Encrypted", l: "Data & connections", d: "Private by default" },
             { v: "Backups", l: "Automatic", d: "Your work stays safe" },
-            { v: "Audit trail", l: "Every action logged", d: "9 role-based access levels" },
+            { v: "Audit trail", l: "Every action logged", d: "15 role-based access levels" },
           ].map((t) => (
             <div key={t.l} className="dl-fact">
               <p className="dl-fact__value">{t.v}</p>
@@ -535,16 +535,16 @@ export default async function Page() {
     "https://wa.me/256772006344?text=Hi%20Eagle%20Info%2C%20I%20have%20a%20device%20I%20need%20repaired.";
 
   return (
-    <main className="landing-shopfront min-h-screen overflow-x-hidden bg-[#0B0A08] font-body text-[#EDE6D6]">
+    <main className="landing-shopfront min-h-screen overflow-x-hidden bg-[var(--sf-ground)] font-body text-[var(--sf-bone)]">
 
       {/* ── Utility bar: the three things people phone to ask ── */}
-      <div className="border-b border-[#EDE6D6]/14 text-[13.5px] text-[#8C8579]">
+      <div className="border-b border-[var(--sf-bone)]/14 text-[13.5px] text-[var(--sf-muted)]">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-7 gap-y-1 px-5 py-2.5 sm:px-10">
-          <span>Mon–Sat <b className="font-semibold text-[#DCD2BD]">9:00–19:00</b></span>
+          <span>Mon–Sat <b className="font-semibold text-[var(--sf-bone-2)]">9:00–19:00</b></span>
           <span className="hidden sm:inline">Shop L28, Nalubega Complex, Bombo Road</span>
           <span className="ml-auto flex gap-5">
-            <Link href="/feedback" className="transition-colors hover:text-[#EDE6D6]">Complaint</Link>
-            <Link href="/login" className="transition-colors hover:text-[#EDE6D6]">Staff login</Link>
+            <Link href="/feedback" className="transition-colors hover:text-[var(--sf-bone)]">Complaint</Link>
+            <Link href="/login" className="transition-colors hover:text-[var(--sf-bone)]">Staff login</Link>
           </span>
         </div>
       </div>
@@ -565,14 +565,14 @@ export default async function Page() {
               <b className="block font-cond text-[25px] font-bold uppercase leading-none tracking-[0.02em]">
                 Eagle Info Solutions
               </b>
-              <span className="mt-px block text-[11.5px] uppercase tracking-[0.14em] text-[#8C8579]">
+              <span className="mt-px block text-[13px] text-[var(--sf-muted)]">
                 Device repair · Kampala
               </span>
             </span>
           </div>
           <a
             href="tel:+256772006344"
-            className="hidden shrink-0 bg-[#C9962C] px-6 py-3 font-cond text-[17px] font-bold uppercase tracking-[0.03em] text-[#191204] transition-colors hover:bg-[#E0B457] sm:inline-block"
+            className="hidden shrink-0 bg-[var(--sf-brass)] px-6 py-3 font-cond text-[17px] font-bold uppercase tracking-[0.03em] text-[var(--sf-on-brass)] transition-colors hover:bg-[var(--sf-brass-hi)] sm:inline-block"
           >
             Call 0772 006 344
           </a>
@@ -581,50 +581,48 @@ export default async function Page() {
         {/* ── Hero: the promise takes the room, the slip stays small ── */}
         <div className="grid items-start gap-11 py-12 lg:grid-cols-[1.28fr_0.72fr] lg:gap-15 lg:py-14">
           <div>
-            <p className="text-[13px] font-semibold uppercase tracking-[0.2em] text-[#C9962C]">
-              Phones · Laptops · Tablets · Desktops
-            </p>
-            <h1 className="mt-4 text-[clamp(46px,7.4vw,88px)] font-bold uppercase leading-[0.92] text-balance">
-              You&apos;ll know the price <em className="not-italic text-[#C9962C]">before</em> we open it.
+            <h1 className="text-[clamp(46px,7.4vw,88px)] font-bold uppercase leading-[0.92] text-balance">
+              You&apos;ll know the price <span className="text-[var(--sf-brass)]">before</span> we open it.
             </h1>
-            <p className="mt-5 max-w-[44ch] text-[18.5px] leading-[1.5] text-[#DCD2BD]">
+            <p className="mt-5 max-w-[44ch] text-[18.5px] leading-[1.5] text-[var(--sf-bone-2)]">
               Bring it to the counter, send it by courier, or we come and collect it anywhere in
               Kampala. Either way you get a{" "}
-              <b className="font-semibold text-[#EDE6D6]">written quote first</b>, and we don&apos;t
+              <b className="font-semibold text-[var(--sf-bone)]">written quote first</b>, and we don&apos;t
               start until you say so.
             </p>
+            <p className="mt-3 text-[15.5px] text-[var(--sf-muted)]">Phones, laptops, tablets and desktops.</p>
 
-            <dl className="mt-8 border-t border-[#EDE6D6]/16">
+            <dl className="mt-8 border-t border-[var(--sf-bone)]/16">
               {[
                 ["No fix, no fee", "If we can’t repair it, you pay nothing. Not a diagnostic charge, nothing."],
                 ["30 days", "Warranty on every repair we do, parts and labour."],
                 ["4.9 on Google", "From reviews by people who walked in off Bombo Road."],
                 ["Same day", "Quote back within a few hours. Most repairs done in one to three days."],
               ].map(([term, detail]) => (
-                <div key={term} className="flex items-baseline gap-4 border-b border-[#EDE6D6]/9 py-3">
-                  <dt className="w-[118px] shrink-0 font-cond text-[20px] font-bold uppercase tracking-[0.02em] text-[#C9962C]">
+                <div key={term} className="flex items-baseline gap-4 border-b border-[var(--sf-bone)]/9 py-3">
+                  <dt className="w-[118px] shrink-0 font-cond text-[20px] font-bold uppercase tracking-[0.02em] text-[var(--sf-brass)]">
                     {term}
                   </dt>
-                  <dd className="text-[15.5px] text-[#DCD2BD]">{detail}</dd>
+                  <dd className="text-[15.5px] text-[var(--sf-bone-2)]">{detail}</dd>
                 </div>
               ))}
             </dl>
           </div>
 
           {/* The slip. Bone stock, set down a half-degree askew. */}
-          <div id="book" className="scroll-mt-6 -rotate-[0.5deg] bg-[#EDE6D6] p-6 text-[#221E17] shadow-[0_14px_34px_rgba(0,0,0,0.55)]">
+          <div id="book" className="scroll-mt-6 -rotate-[0.5deg] bg-[var(--sf-bone)] p-6 text-[var(--sf-slip-ink)] [box-shadow:var(--sf-slip-shadow)]">
             <RepairRequestForm />
           </div>
         </div>
       </div>
 
       {/* ── The sign above the bench ── */}
-      <div className="border-y border-[#EDE6D6]/16 bg-[#141210]">
+      <div className="border-y border-[var(--sf-bone)]/16 bg-[var(--sf-band)]">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-7 px-5 py-7 sm:px-10">
-          <p className="font-cond text-[clamp(30px,4.4vw,50px)] font-bold uppercase leading-[0.94] tracking-[0.01em] text-[#C9962C]">
+          <p className="font-cond text-[clamp(30px,4.4vw,50px)] font-bold uppercase leading-[0.94] tracking-[0.01em] text-[var(--sf-brass)]">
             Nothing gets touched<br />without a quote.
           </p>
-          <p className="max-w-[40ch] text-[16px] text-[#DCD2BD]">
+          <p className="max-w-[40ch] text-[16px] text-[var(--sf-bone-2)]">
             Written, itemised, sent by WhatsApp before any work starts. That&apos;s how the counter
             has run since 2019.
           </p>
@@ -634,36 +632,36 @@ export default async function Page() {
       {/* ── Where we are, and how else to reach us ── */}
       <div className="mx-auto grid max-w-[1120px] gap-9 px-5 py-12 sm:px-10 md:grid-cols-3 md:gap-11">
         <section>
-          <h2 className="mb-3 border-b border-[#EDE6D6]/16 pb-2 text-[19px] font-bold uppercase">
+          <h2 className="mb-3 border-b border-[var(--sf-bone)]/16 pb-2 text-[19px] font-bold uppercase">
             Come to us
           </h2>
-          <p className="text-[15.5px] leading-[1.55] text-[#DCD2BD]">
+          <p className="text-[15.5px] leading-[1.55] text-[var(--sf-bone-2)]">
             Shop L28, Nalubega Complex<br />1st floor, Bombo Road<br />Opposite Watoto Church
           </p>
-          <p className="mt-2 text-[15.5px] text-[#DCD2BD]">Monday to Saturday, 9 till 7.</p>
-          <Link href="/address" className="mt-2 inline-block text-[15px] text-[#C9962C] underline underline-offset-4">
+          <p className="mt-2 text-[15.5px] text-[var(--sf-bone-2)]">Monday to Saturday, 9 till 7.</p>
+          <Link href="/address" className="mt-2 inline-block text-[15px] text-[var(--sf-brass)] underline underline-offset-4">
             Directions to the shop
           </Link>
         </section>
         <section>
-          <h2 className="mb-3 border-b border-[#EDE6D6]/16 pb-2 text-[19px] font-bold uppercase">
+          <h2 className="mb-3 border-b border-[var(--sf-bone)]/16 pb-2 text-[19px] font-bold uppercase">
             Or don&apos;t
           </h2>
-          <p className="text-[15.5px] leading-[1.55] text-[#DCD2BD]">
+          <p className="text-[15.5px] leading-[1.55] text-[var(--sf-bone-2)]">
             Send it with any courier, or ask us to collect. We cover Kampala — choose “Request a
             pickup” on the slip and we&apos;ll arrange it.
           </p>
         </section>
         <section>
-          <h2 className="mb-3 border-b border-[#EDE6D6]/16 pb-2 text-[19px] font-bold uppercase">
+          <h2 className="mb-3 border-b border-[var(--sf-bone)]/16 pb-2 text-[19px] font-bold uppercase">
             Talk to a person
           </h2>
-          <a href="tel:+256772006344" className="block font-cond text-[31px] font-bold tracking-[0.01em] text-[#EDE6D6]">
+          <a href="tel:+256772006344" className="block font-cond text-[31px] font-bold tracking-[0.01em] text-[var(--sf-bone)]">
             0772 006 344
           </a>
-          <p className="mt-1 text-[15.5px] leading-[1.55] text-[#DCD2BD]">
+          <p className="mt-1 text-[15.5px] leading-[1.55] text-[var(--sf-bone-2)]">
             Call, or{" "}
-            <a href={WA_LINK} target="_blank" rel="noreferrer" className="text-[#C9962C] underline underline-offset-4">
+            <a href={WA_LINK} target="_blank" rel="noreferrer" className="text-[var(--sf-brass)] underline underline-offset-4">
               message us on WhatsApp
             </a>
             . Someone at the counter answers, not a queue.
@@ -672,12 +670,12 @@ export default async function Page() {
       </div>
 
       {/* ── Footer. The software gets one line. ── */}
-      <footer className="border-t border-[#EDE6D6]/14">
-        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-5 pb-7 pt-5 text-[13.5px] text-[#8C8579] sm:px-10">
+      <footer className="border-t border-[var(--sf-bone)]/14">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-5 pb-7 pt-5 text-[13.5px] text-[var(--sf-muted)] sm:px-10">
           <p>© {new Date().getFullYear()} Eagle Info Solutions · Kampala</p>
           <p>
             Repairs here are tracked in{" "}
-            <a href={commercialOrigin()} className="text-[#DCD2BD] underline underline-offset-4">
+            <a href={commercialOrigin()} className="text-[var(--sf-bone-2)] underline underline-offset-4">
               Duuka ProMax
             </a>
             , our own system. Runs a shop like this? Ask us.

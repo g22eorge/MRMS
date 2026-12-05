@@ -323,6 +323,20 @@ pre,
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
+:root {
+  /* The repair shop's own landing page (app/page.tsx): its shopfront palette. */
+  --sf-ground: #0B0A08;
+  --sf-band: #141210;
+  --sf-bone: #EDE6D6;
+  --sf-bone-2: #DCD2BD;
+  --sf-muted: #8C8579;
+  --sf-brass: #C9962C;
+  --sf-brass-hi: #E0B457;
+  --sf-on-brass: #191204;
+  --sf-slip-ink: #221E17;
+  --sf-slip-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
 /* Public repair landing (app/page.tsx): signage-weight headings.
    Declared here, unlayered, rather than as Tailwind utilities on the elements —
    the `:where(h1..h4)` rule above is unlayered too, and unlayered CSS beats

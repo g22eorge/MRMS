@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { addressAliases } from "@/lib/routing/address-alias";
 
@@ -22,6 +22,27 @@ export function SwapAddress({ from, to }: { from: string; to: string }) {
   // Read so this runs again whenever the router's address changes.
   const routerPath = usePathname();
   useSearchParams();
+
+  // Bumped to run the swap again when nothing this component reads changed.
+  const [, again] = useState(0);
+
+  // A link to a place on the same page (#notes) changes only the hash: the
+  // router writes its own address back, and none of the values above change.
+  // Run the swap once more after any such click.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!link || !(link.getAttribute("href") ?? "").includes("#")) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => again((n) => n + 1), 80);
+    };
+    document.addEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("click", onClick);
+      clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const target = encodeURIComponent(to);
