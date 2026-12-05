@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { JobClientVoice } from "@/components/jobs/JobClientVoice";
 import { notFound } from "next/navigation";
 import { Role } from "@prisma/client";
 
@@ -613,10 +614,24 @@ export default async function JobDetailPage({
     />
   );
 
+  // What the client said about this job. Staff who deal with clients only:
+  // a technician's view of a job carries no client feedback.
+  const clientVoice = canSeeMessages
+    ? await Promise.all([
+        prisma.jobFeedback.findFirst({ where: { orgId, jobId: job.id }, select: { rating: true, comment: true, createdAt: true } }),
+        prisma.complaint.findMany({
+          where: { orgId, jobId: job.id },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, complaintNumber: true, status: true, satisfactionRating: true },
+        }),
+      ]).then(([rating, complaints]) => (rating || complaints.length ? { rating, complaints } : null))
+    : null;
+
   return (
     <>
       <RecordAddress kind="job" id={id} orgId={orgId} />
     <FormErrorBanner message={jobError} />
+    {clientVoice ? <JobClientVoice rating={clientVoice.rating} complaints={clientVoice.complaints} /> : null}
     <JobDetailTabs
       role={user.role}
       permissions={user.permissions}

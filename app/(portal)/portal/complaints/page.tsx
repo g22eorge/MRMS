@@ -1,3 +1,4 @@
+import { complaintOpened } from "@/lib/complaint-loop";
 import Link from "next/link";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { redirect } from "next/navigation";
@@ -87,7 +88,7 @@ export default async function PortalComplaintsPage({
       : ("OTHER" as ComplaintCategory);
     const complaintNumber = await generateComplaintNumber(o.id);
 
-    await prisma.complaint.create({
+    const created = await prisma.complaint.create({
       data: {
         orgId: o.id,
         complaintNumber,
@@ -101,7 +102,9 @@ export default async function PortalComplaintsPage({
         description,
         expectedResolution: expectedResolution || null,
       },
+      select: { id: true },
     });
+    await complaintOpened(o.id, created.id);
 
     redirect(`/portal/complaints?submitted=${encodeURIComponent(complaintNumber)}`);
   }

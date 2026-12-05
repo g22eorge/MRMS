@@ -121,6 +121,7 @@ model Organization {
   stockCounts             StockCount[]
   userGroups              UserGroup[]
   complaints              Complaint[]
+  jobFeedback             JobFeedback[]
   salesTargets            SalesTarget[]
   moduleGrants            OrgModuleGrant[]
   leads                   Lead[]
@@ -749,6 +750,8 @@ model Job {
 
   invoice    Invoice?
   complaints Complaint[]
+  /// What the client said about the service after delivery. One per job.
+  feedback   JobFeedback?
 
   @@index([orgId])
   @@index([orgId, status])
@@ -1333,6 +1336,7 @@ enum NotificationType {
   PAYABLE_DUE
   BILLING
   PORTAL_MESSAGE
+  COMPLAINT_RECEIVED
 }
 
 enum NotificationChannel {
@@ -1376,6 +1380,7 @@ enum OutboundMessageType {
   INVOICE_REMINDER
   WARRANTY_CLAIM_UPDATE
   CAMPAIGN_MESSAGE
+  COMPLAINT_UPDATE
 }
 
 model Notification {
@@ -2741,6 +2746,9 @@ model Complaint {
   closedAt        DateTime?
 
   // Satisfaction follow-up
+  /// The after-delivery rating that opened this complaint, if one did.
+  fromFeedback JobFeedback?
+
   satisfactionRating  Int?
   satisfactionComment String?
   ratedAt             DateTime?
@@ -2751,6 +2759,26 @@ model Complaint {
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
   @@index([jobId])
+}
+
+/// The client's rating of a finished job, 1 to 5, given from the link in the
+/// delivery message. One per job; a low rating opens a complaint.
+model JobFeedback {
+  id    String       @id @default(cuid())
+  orgId String
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  jobId String       @unique
+  job   Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  rating  Int
+  comment String?
+
+  complaintId String?    @unique
+  complaint   Complaint? @relation(fields: [complaintId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([orgId, createdAt])
 }
 
 // ── Sales Targets ───────────────────────────────────────────────────────────

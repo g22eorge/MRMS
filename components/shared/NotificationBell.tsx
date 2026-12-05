@@ -129,6 +129,7 @@ function typeIcon(type: string) {
           </svg>
         </span>
       );
+    case "COMPLAINT_RECEIVED":
     case "CREDIT_NOTE_ISSUED":
     case "REFUND_ISSUED":
       return (
@@ -281,7 +282,9 @@ export function NotificationBell() {
   async function handleClick(n: Notification) {
     await markRead(n);
     setIsOpen(false);
-    if (n.job?.id) {
+    if (n.type === "COMPLAINT_RECEIVED") {
+      router.push("/complaints");
+    } else if (n.job?.id) {
       router.push(`/jobs/${n.job.id}`);
     } else if (n.type === "STOCK_LOW" || n.type === "STOCK_OUT") {
       // Extract partId embedded in message as [...partId...]

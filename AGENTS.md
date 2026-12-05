@@ -125,6 +125,7 @@ Desired behavior:
 - Dashboard notification is created for ADMIN/OPS users whose preferences allow status-change notifications.
 - Client WhatsApp/email messages use `CommunicationPolicy` when enabled for the new status.
 - Whether clients get WhatsApp status updates at all is the org setting `Organization.clientStatusWhatsApp` (Settings > Notifications > WhatsApp, on by default; ADR-007). Staff notification preferences do not affect clients. Where no `CommunicationPolicy` enables WhatsApp for the status, the built-in update still goes through `OutboundMessage` so the job Messages tab shows the attempt.
+- When a job is completed the client message carries a link to rate it 1 to 5 (`lib/feedback/`, ADR-010). A 1 or 2 opens a complaint linked to the job; a 4 or 5 is then offered the public review link. Every way a complaint is opened calls `complaintOpened` in `lib/complaint-loop.ts`, which alerts staff and tells the client it arrived; resolving one tells the client and asks whether it is settled.
 - Ready-for-pickup nudges are scheduled only when configured and should be cancelled when a job leaves `READY_FOR_PICKUP`.
 - Status-triggered outbound messages must be linked to `jobId` and `orgId`.
 
@@ -182,7 +183,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 112 models, 67 enums.
+- `prisma/schema.prisma`: source of model truth. 114 models, 67 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -544,7 +545,7 @@ Which skill for which job:
 | New behaviour or a fix that needs a test | `tdd` |
 | Before asking to push `main` | `code-review` |
 
-Work one area at a time. The schema has 112 models across jobs, documents,
+Work one area at a time. The schema has 114 models across jobs, documents,
 finance, inventory and messaging, and a whole-codebase pass produces shallow
 findings.
 

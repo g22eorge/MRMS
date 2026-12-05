@@ -1,3 +1,5 @@
+import { serviceFeedbackSummary } from "@/lib/feedback/summary";
+import { complaintResolved } from "@/lib/complaint-loop";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -70,10 +72,16 @@ export default async function ComplaintsPage({
     if (!id || !STATUSES.includes(status)) return;
 
     const now = new Date();
+    const before = await prisma.complaint.findFirst({ where: { id, orgId }, select: { status: true } });
+    if (!before) return;
+    // Resolved now, and was not a moment ago: the client is told, once, and
+    // may answer whether it is settled (again, if an earlier answer reopened it).
+    const becameResolved = status === "RESOLVED" && before.status !== "RESOLVED";
     await prisma.complaint.updateMany({
       where: { id, orgId },
       data: {
         status,
+        ...(becameResolved ? { satisfactionRating: null, satisfactionComment: null, ratedAt: null } : {}),
         ...(resolution ? { resolution } : {}),
         ...(internalNotes ? { internalNotes } : {}),
         ...(status === "ACKNOWLEDGED" ? { acknowledgedAt: now } : {}),
@@ -82,6 +90,7 @@ export default async function ComplaintsPage({
         ...(status === "CLOSED" ? { closedAt: now } : {}),
       },
     });
+    if (becameResolved) await complaintResolved(orgId, id);
     revalidatePath("/complaints");
     // Close the edit dialog: a plain revalidate would leave ?edit= set.
     redirect("/complaints");
@@ -121,6 +130,8 @@ export default async function ComplaintsPage({
         resolvedAt: true,
         closedAt: true,
         createdAt: true,
+        satisfactionRating: true,
+        ratedAt: true,
         job: { select: { id: true, jobNumber: true } },
       },
     }).catch(() => [] as never[]),
@@ -131,6 +142,7 @@ export default async function ComplaintsPage({
     }).catch(() => [] as Array<{ status: ComplaintStatus; _count: { status: number } }>),
   ]);
 
+  const feedback = await serviceFeedbackSummary(orgId);
   const pageView = paginationView(page, complaintsTotal, pageSize);
   const complaintsHrefFilters = { status: filterStatus ?? "", q: qSearch,
     size: pageSize !== PAGE_SIZE ? pageSize : "",
@@ -187,6 +199,24 @@ export default async function ComplaintsPage({
               { key: "ack", label: "Acknowledged", value: byStatus["ACKNOWLEDGED"] ?? 0, sub: "in progress", muted: (byStatus["ACKNOWLEDGED"] ?? 0) === 0 },
             ]}
           />
+          {/* What clients said after delivery, and how fast complaints end. */}
+          <div className="dc-card flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+            <p className="font-semibold text-[var(--ink)]">Last {feedback.days} days</p>
+            {feedback.ratings > 0 ? (
+              <p>
+                Clients rated us <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.average} out of 5</span> across {feedback.ratings} {feedback.ratings === 1 ? "job" : "jobs"}
+                {feedback.low > 0 ? <span className="font-semibold text-red-600 dark:text-red-400"> · {feedback.low} rated 1 or 2</span> : null}
+              </p>
+            ) : (
+              <p>No ratings yet. Clients are asked to rate each job when it is completed.</p>
+            )}
+            {feedback.averageDaysToResolve !== null ? (
+              <p>
+                {feedback.resolved} {feedback.resolved === 1 ? "complaint" : "complaints"} resolved, in <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.averageDaysToResolve} {feedback.averageDaysToResolve === 1 ? "day" : "days"}</span> on average
+              </p>
+            ) : null}
+            {feedback.reopened > 0 ? <p className="font-semibold text-amber-700 dark:text-amber-400">{feedback.reopened} reopened by the client</p> : null}
+          </div>
           {/* Toolbar: search and the feedback form link, then underline status tabs. */}
           <div className="dc-card">
             <div className="flex items-center gap-2 px-3 pt-3">
@@ -309,6 +339,7 @@ export default async function ComplaintsPage({
                   <StatusBadge tone={toneFor(STATUS_TONES, c.status)}>{COMPLAINT_STATUS_LABELS[c.status]}</StatusBadge>
                   {sla === "overdue-ack" && <p className="mt-1 text-[0.75rem] font-semibold text-red-600 dark:text-red-400">Not acknowledged in time</p>}
                   {sla === "overdue-res" && <p className="mt-1 text-[0.75rem] font-semibold text-amber-700 dark:text-amber-400">Resolution overdue</p>}
+                  {c.ratedAt && c.satisfactionRating ? <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Client: {c.satisfactionRating} out of 5</p> : null}
                 </>
               );
             },

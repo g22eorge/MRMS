@@ -1,3 +1,4 @@
+import { complaintOpened } from "@/lib/complaint-loop";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { clientIpFrom } from "@/lib/client-ip";
@@ -112,7 +113,7 @@ export default async function FeedbackPage({
 
     const complaintNumber = await generateComplaintNumber(job.orgId);
 
-    await prisma.complaint.create({
+    const created = await prisma.complaint.create({
       data: {
         orgId: job.orgId,
         complaintNumber,
@@ -125,7 +126,9 @@ export default async function FeedbackPage({
         description,
         expectedResolution: expectedResolution || null,
       },
+      select: { id: true },
     });
+    await complaintOpened(job.orgId, created.id);
 
     redirect(`/feedback?submitted=${encodeURIComponent(complaintNumber)}`);
   }

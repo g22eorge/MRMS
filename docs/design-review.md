@@ -283,3 +283,18 @@ and sales, each on a phone and a laptop.
       them.
 - [x] H14. Jobs has one view. The Table and Board switch and the board are
       gone; an old board link opens the list.
+
+## I. Feedback and complaints (2026-12-05)
+
+- [x] I1. The completion message asks the client to rate the job, 1 to 5, on
+      a page that needs no sign-in. One rating per job.
+- [x] I2. A 1 or 2 opens a complaint linked to the job. A 4 or 5 is offered
+      the Google review link; the link is no longer in the message itself.
+- [x] I3. A new complaint, from the public form, the portal or a low rating,
+      alerts staff in the bell and tells the client it arrived, with its
+      reference.
+- [x] I4. Resolving a complaint tells the client what was done and asks
+      whether it is settled. A 1 or 2 reopens it and alerts staff.
+- [x] I5. The job page shows the client's rating and its complaints; the
+      Complaints page shows the average rating and days to resolve over the
+      last 90 days.

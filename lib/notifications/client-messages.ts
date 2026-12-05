@@ -12,6 +12,7 @@
  * functions in lib/notifications/index.ts decide which of the two an event
  * needs.
  */
+import { jobRatingUrl } from "@/lib/feedback/job-rating";
 import { prisma } from "@/lib/prisma";
 import { JobStatus, OutboundMessageType } from "@prisma/client";
 
@@ -81,7 +82,7 @@ function nudge2KeyFrom(nudge1Key: string): string {
 }
 
 // Eagle Info Solutions' Google review link. Used as the default for the care
-// rollout — safe to hold in code because the reviewUrl below is gated to the
+// rollout — safe to hold in code because publicReviewUrl below is gated to the
 // EIS org, so it can never be sent for any other tenant. GOOGLE_REVIEW_URL
 // overrides it. When commercial orgs get reviews, move this to a per-org
 // branding setting and drop the org gate.
@@ -91,25 +92,32 @@ const EIS_GOOGLE_REVIEW_URL = "https://g.page/EagleInfoSolutions/review?rc";
  * Links appended to a client status update.
  * - complaintUrl: the public complaint form, job number pre-filled (no login).
  *   Built from NEXT_PUBLIC_APP_URL; omitted when that isn't configured.
- * - reviewUrl: a Google review ask, ONLY on completion (COMPLETED/CLOSED) and —
- *   for now — ONLY for Eagle's own repair business (scoped by org id so it can
- *   never leak into another tenant's messages). Generalise to a per-org branding
- *   setting when rolling out to commercial orgs.
+ * - ratingUrl: the page where the client rates the finished job, ONLY on
+ *   completion (COMPLETED/CLOSED), for every business.
  */
-function statusMessageLinks(orgId: string, jobNumber: string, newStatus: JobStatus) {
+function statusMessageLinks(orgId: string, job: { id: string; jobNumber: string }, newStatus: JobStatus) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || process.env.APP_URL?.replace(/\/$/, "");
   // Keep the ref human-readable in the link: encode the genuinely unsafe
   // characters but leave "/" literal (it's valid in a query value), so a job
   // number like EIS-3/2025/0042 reads cleanly instead of EIS-3%2F2025%2F0042.
   // /feedback reads params.ref back verbatim, so the DB lookup still matches.
-  const ref = encodeURIComponent(jobNumber).replace(/%2F/gi, "/");
+  const ref = encodeURIComponent(job.jobNumber).replace(/%2F/gi, "/");
   const complaintUrl = appUrl ? `${appUrl}/feedback?ref=${ref}` : "";
   const isServiceDone = newStatus === JobStatus.COMPLETED || newStatus === JobStatus.CLOSED;
-  const reviewUrl = isServiceDone && orgId === EIS_ORG_ID
-    ? (process.env.GOOGLE_REVIEW_URL?.trim() || EIS_GOOGLE_REVIEW_URL)
-    : "";
-  const trackingUrl = buildTrackingUrl(appUrl, jobNumber);
-  return { complaintUrl, reviewUrl, trackingUrl };
+  // Once the work is done the client is asked to rate it. The public review
+  // link is no longer in the message: the rating page offers it after a 4 or 5.
+  const ratingUrl = isServiceDone ? jobRatingUrl(appUrl, job) : "";
+  const trackingUrl = buildTrackingUrl(appUrl, job.jobNumber);
+  return { complaintUrl, ratingUrl, trackingUrl };
+}
+
+/**
+ * Where a client who rated the service 4 or 5 is invited to leave a public
+ * review. Eagle Info's own repair business only, scoped by org id so it can
+ * never appear for another tenant; none for anyone else.
+ */
+export function publicReviewUrl(orgId: string): string {
+  return orgId === EIS_ORG_ID ? (process.env.GOOGLE_REVIEW_URL?.trim() || EIS_GOOGLE_REVIEW_URL) : "";
 }
 
 /**
@@ -129,21 +137,21 @@ export function buildTrackingUrl(appUrl: string | undefined, jobNumber: string):
  * Append the review/complaint/tracking links to a rendered message body when
  * they aren't already present. These links are a care-level footer, so they must survive
  * whether the body came from a custom CommunicationTemplate or the built-in
- * fallback: a template that never references {complaintUrl}/{reviewUrl} would
+ * fallback: a template that never references {complaintUrl}/{ratingUrl} would
  * otherwise silently drop them (the fallback carries them, but a resolved
  * template pre-empts the fallback). A link already in the body — a custom
  * template that opts in — is skipped so it isn't duplicated.
  */
-function appendClientLinks(body: string, complaintUrl: string, reviewUrl: string, trackingUrl?: string): string {
+function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string, trackingUrl?: string): string {
   const extra: string[] = [];
   if (trackingUrl && !body.includes(trackingUrl)) {
     extra.push(`Track your repair live: ${trackingUrl}`);
   }
-  if (reviewUrl && !body.includes(reviewUrl)) {
-    extra.push(`Enjoyed our service? A quick Google review means a lot: ${reviewUrl}`);
+  if (ratingUrl && !body.includes(ratingUrl)) {
+    extra.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
   }
   if (complaintUrl && !body.includes(complaintUrl)) {
-    extra.push(`${reviewUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
+    extra.push(`${ratingUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
   }
   if (extra.length === 0) return body;
   return `${body.trimEnd()}\n\n${extra.join("\n\n")}`;
@@ -171,19 +179,19 @@ export async function sendClientWhatsAppForStatusChange(input: {
     ? (templateKey as OutboundMessageType)
     : OutboundMessageType.JOB_STATUS_UPDATE;
 
-  const { complaintUrl, reviewUrl, trackingUrl: fullTrackingUrl } = statusMessageLinks(input.orgId, input.jobNumber, input.newStatus);
+  const { complaintUrl, ratingUrl, trackingUrl: fullTrackingUrl } = statusMessageLinks(input.orgId, { id: input.jobId, jobNumber: input.jobNumber }, input.newStatus);
   // SPEC-001: the tracking link rides with every client status message unless
   // the org opted out. Empty flows through the same skip-if-present paths as a
   // missing app URL — one mechanism, no branches downstream.
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) ? fullTrackingUrl : "";
 
-  // On completion we offer both — a review if they're happy, a complaint if not
-  // (honest routing, not review-gating). Mid-repair updates carry just the
+  // On completion we ask for a rating and still offer the complaint form.
+  // Mid-repair updates carry just the
   // complaint link.
   const blocks = [`Hi ${client.fullName}, update on job ${input.jobNumber}: status is now ${input.newStatus.replaceAll("_", " ")}.`];
   if (trackingUrl) blocks.push(`Track your repair live: ${trackingUrl}`);
-  if (reviewUrl) blocks.push(`Enjoyed our service? A quick Google review means a lot: ${reviewUrl}`);
-  if (complaintUrl) blocks.push(`${reviewUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
+  if (ratingUrl) blocks.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
+  if (complaintUrl) blocks.push(`${ratingUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
   blocks.push("- Your Repair Team");
   const fallback = blocks.join("\n\n");
 
@@ -194,9 +202,13 @@ export async function sendClientWhatsAppForStatusChange(input: {
     newStatus: input.newStatus,
     oldStatusLabel: input.oldStatus.replaceAll("_", " "),
     newStatusLabel: input.newStatus.replaceAll("_", " "),
-    // Available to custom/policy templates as {{complaintUrl}} / {{reviewUrl}} / {{trackingUrl}}.
+    // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
-    reviewUrl,
+    ratingUrl,
+    // A template written before ratings existed says "review us: {{reviewUrl}}".
+    // It now leads to the rating page, which offers the public review after a
+    // 4 or 5.
+    reviewUrl: ratingUrl,
     trackingUrl,
   };
 
@@ -208,7 +220,7 @@ export async function sendClientWhatsAppForStatusChange(input: {
     fallback: { body: fallback },
   });
 
-  const body = appendClientLinks(rendered.body, complaintUrl, reviewUrl, trackingUrl);
+  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl);
 
   await sendMessage({
     channel: "WHATSAPP",
@@ -447,7 +459,7 @@ export async function sendClientEmailForStatusChange(input: {
     ? (templateKey as OutboundMessageType)
     : OutboundMessageType.JOB_STATUS_UPDATE;
 
-  const { complaintUrl, reviewUrl, trackingUrl: fullTrackingUrl } = statusMessageLinks(input.orgId, input.jobNumber, input.newStatus);
+  const { complaintUrl, ratingUrl, trackingUrl: fullTrackingUrl } = statusMessageLinks(input.orgId, { id: input.jobId, jobNumber: input.jobNumber }, input.newStatus);
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) ? fullTrackingUrl : "";
 
   const vars = {
@@ -457,17 +469,21 @@ export async function sendClientEmailForStatusChange(input: {
     newStatus: input.newStatus,
     oldStatusLabel: input.oldStatus.replaceAll("_", " "),
     newStatusLabel: input.newStatus.replaceAll("_", " "),
-    // Available to custom/policy templates as {{complaintUrl}} / {{reviewUrl}} / {{trackingUrl}}.
+    // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
-    reviewUrl,
+    ratingUrl,
+    // A template written before ratings existed says "review us: {{reviewUrl}}".
+    // It now leads to the rating page, which offers the public review after a
+    // 4 or 5.
+    reviewUrl: ratingUrl,
     trackingUrl,
   };
 
   const fallbackSubject = `Update on Job #${input.jobNumber}`;
   const bodyBlocks = [`Hello ${client.fullName},`, `Update on Job #${input.jobNumber}: status is now ${vars.newStatusLabel}.`];
   if (trackingUrl) bodyBlocks.push(`Track your repair live: ${trackingUrl}`);
-  if (reviewUrl) bodyBlocks.push(`Enjoyed our service? A quick Google review means a lot: ${reviewUrl}`);
-  if (complaintUrl) bodyBlocks.push(`${reviewUrl ? "Something not right? Tell us: " : "Not happy with something? Let us know: "}${complaintUrl}`);
+  if (ratingUrl) bodyBlocks.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
+  if (complaintUrl) bodyBlocks.push(`${ratingUrl ? "Something not right? Tell us: " : "Not happy with something? Let us know: "}${complaintUrl}`);
   bodyBlocks.push("Your Repair Team");
   const fallbackBody = bodyBlocks.join("\n\n");
 
@@ -479,7 +495,7 @@ export async function sendClientEmailForStatusChange(input: {
     fallback: { subject: fallbackSubject, body: fallbackBody },
   });
 
-  const body = appendClientLinks(rendered.body, complaintUrl, reviewUrl, trackingUrl);
+  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl);
 
   await sendMessage({
     channel: "EMAIL",
