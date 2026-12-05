@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { recordRef, type RecordKind } from "@/lib/routing/record-ref";
 
 import { SwapAddress } from "./SwapAddress";
@@ -11,5 +13,9 @@ import { SwapAddress } from "./SwapAddress";
 export async function RecordAddress({ kind, id, orgId }: { kind: RecordKind; id: string; orgId: string | null | undefined }) {
   const ref = await recordRef(kind, id, orgId);
   if (!ref || ref === id) return null;
-  return <SwapAddress from={id} to={ref} />;
+  return (
+    <Suspense fallback={null}>
+      <SwapAddress from={id} to={ref} />
+    </Suspense>
+  );
 }

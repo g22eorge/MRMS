@@ -142,6 +142,10 @@ test("repair parts move inventory while free-text boxes stay notes-only", async 
     .poll(async () => (await prisma.part.findUniqueOrThrow({ where: { id: part.id } })).qtyReserved)
     .toBe(2);
 
+  // The address now shows the job number, and saving has not rebuilt the
+  // page: the section opened above is still open, so its new line is in reach.
+  await expect(page).toHaveURL(/\/jobs\/E2E-PARTS-0001$/);
+
   // Fit them: reservation consumed, shelf stock down, ledger row written.
   await page.getByRole("button", { name: "Mark fitted" }).click();
 
@@ -160,11 +164,33 @@ test("repair parts move inventory while free-text boxes stay notes-only", async 
     .poll(async () => prisma.partStockTransaction.count({ where: { jobId: job.id, partId: part.id } }))
     .toBeGreaterThan(0);
 
+  // Coming back to the job with the Back button is the same page again:
+  // saving there must not rebuild it either.
+  await page.getByRole("link", { name: "Jobs", exact: true }).first().click();
+  await page.waitForURL(/\/jobs(\?.*)?$/);
+  await page.goBack();
+  await page.waitForURL(/\/jobs\/E2E-PARTS-0001$/);
+  if (!(await page.locator('select[name="partId"]').isVisible())) {
+    const box = await page.getByLabel("Show Parts used").getAttribute("id");
+    await page.locator(`label[for="${box}"]`).first().click();
+  }
+  await page.locator('select[name="partId"]').selectOption(part.id);
+  await page.locator('input[name="quantity"]').fill("1");
+  await page.getByRole("button", { name: "Add part" }).click();
+  await expect
+    .poll(async () => prisma.partReservation.count({ where: { jobId: job.id, partId: part.id, status: "RESERVED" } }))
+    .toBe(1);
+  await expect(page.getByRole("button", { name: "Mark fitted" })).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs\/E2E-PARTS-0001$/);
+
   // ADR-003 distinction: the free-text boxes declare themselves notes-only.
   await page.goto(`/jobs/${job.id}?tab=diagnosis`);
   await expect(page.getByText("Parts needed (notes only)")).toBeVisible();
   const workTab = page.getByRole("button", { name: /^Repair|Work/ }).first();
   if (await workTab.isVisible()) await workTab.click();
+  // The repair log is a folded section at this stage; the label is inside it.
+  const repairLog = await page.getByLabel("Show Repair log").getAttribute("id");
+  if (!(await page.getByLabel("Show Repair log").isChecked())) await page.locator(`label[for="${repairLog}"]`).first().click();
   await expect(page.getByText("Parts replaced (notes only)")).toBeVisible();
   // The UI flow above wrote reservations, not free text: the notes columns stay null.
   const freshJob = await prisma.job.findUniqueOrThrow({ where: { id: job.id } });
