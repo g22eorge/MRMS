@@ -29,6 +29,8 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { StatusSelect } from "@/components/shared/StatusFilter";
 const CAMPAIGN_TYPES: CampaignType[] = ["EMAIL", "SMS", "CALL", "WHATSAPP"];
 const CAMPAIGN_STATUSES: CampaignStatus[] = ["DRAFT", "ACTIVE", "PAUSED", "COMPLETED", "CANCELLED"];
+import { CAMPAIGN_TYPE_LABEL, wallTimeIn } from "@/lib/campaigns/rules";
+import { loadOrgZone } from "@/lib/org-zone";
 const CONTACT_STATUSES: CampaignContactStatus[] = ["PENDING", "SENT", "OPENED", "RESPONDED", "OPTED_OUT"];
 
 const STATUS_TONES: Record<string, BadgeTone> = {
@@ -121,7 +123,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     await db.campaign.create({
       data: {
         orgId: actorOrgId, name, type, subject, body, createdById: actor.id,
-        scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+        scheduledAt: wallTimeIn(scheduledAt, await loadOrgZone(actorOrgId)),
       },
     });
     revalidatePath("/sales/campaigns");
@@ -188,7 +190,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     });
     if (source === "all_leads") {
       const taken = new Set(existing.map((e) => e.leadId).filter(Boolean));
-      const leads = await db.lead.findMany({ where: { status: { notIn: ["WON", "LOST"] } }, select: { id: true } });
+      const leads = await db.lead.findMany({ where: { status: { notIn: ["WON", "LOST", "STALE"] }, campaignOptOutAt: null }, select: { id: true } });
       const fresh = leads.filter((l) => !taken.has(l.id));
       if (fresh.length > 0) {
         await prisma.campaignContact.createMany({
@@ -197,7 +199,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       }
     } else {
       const taken = new Set(existing.map((e) => e.clientId).filter(Boolean));
-      const clients = await db.client.findMany({ where: {}, select: { id: true } });
+      const clients = await db.client.findMany({ where: { campaignOptOutAt: null }, select: { id: true } });
       const fresh = clients.filter((c) => !taken.has(c.id));
       if (fresh.length > 0) {
         await prisma.campaignContact.createMany({
@@ -221,6 +223,13 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     if (status === "RESPONDED") updates.repliedAt = new Date();
     // Tenant scope — an id from another org must not be writable.
     await prisma.campaignContact.updateMany({ where: { id, orgId: actorOrgId }, data: { status, ...updates } });
+    // Opted out by hand (they rang, or answered an SMS) is the same promise
+    // as a STOP reply: no later campaign reaches that person either.
+    if (status === "OPTED_OUT") {
+      const contact = await prisma.campaignContact.findFirst({ where: { id, orgId: actorOrgId }, select: { clientId: true, leadId: true } });
+      if (contact?.clientId) await prisma.client.updateMany({ where: { id: contact.clientId, orgId: actorOrgId, campaignOptOutAt: null }, data: { campaignOptOutAt: new Date() } });
+      if (contact?.leadId) await prisma.lead.updateMany({ where: { id: contact.leadId, orgId: actorOrgId, campaignOptOutAt: null }, data: { campaignOptOutAt: new Date() } });
+    }
     revalidatePath("/sales/campaigns");
   }
 
@@ -480,10 +489,10 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
             <div className="grid gap-2 sm:grid-cols-2">
               <input name="name" required placeholder="Campaign name *" aria-label="Campaign name" className={field} />
               <select name="type" aria-label="Type" className={field}>
-                {CAMPAIGN_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                {CAMPAIGN_TYPES.map((t) => <option key={t} value={t}>{CAMPAIGN_TYPE_LABEL[t]}</option>)}
               </select>
               <input name="subject" placeholder="Subject (email)" aria-label="Subject" className={field} />
-              <input name="scheduledAt" type="datetime-local" title="Schedule date" aria-label="Schedule date" className={field} />
+              <input name="scheduledAt" type="datetime-local" title="Send at (optional)" aria-label="Send at (optional)" className={field} />
               <textarea
                 name="body"
                 required
@@ -493,6 +502,10 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                 className={`${field} sm:col-span-2`}
               />
             </div>
+            <p className="mt-2 text-[0.75rem] text-[var(--ink-muted)]">
+              With a send time, the campaign goes out by itself then, to everyone added to it by that time. Without one, press Send
+              when you are ready. A phone-call campaign is a list to work through by hand.
+            </p>
             <div className="mt-2 flex items-center gap-2">
               <SubmitButton size="sm" className="px-4 font-bold">Create Campaign</SubmitButton>
               <DisclosureClose className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</DisclosureClose>
@@ -587,7 +600,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
                       <span className="flex items-center gap-1.5">
                         <CampaignTypeIcon type={selected.type} className="h-3.5 w-3.5" />
-                        {selected.type}
+                        {CAMPAIGN_TYPE_LABEL[selected.type]}
                       </span>
                       <span className="opacity-40">·</span>
                       <span>{selected._count.contacts} contacts</span>
@@ -601,7 +614,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {selected.type === "WHATSAPP" ? (
+                    {selected.type !== "CALL" && selectedPending > 0 && selected.status !== "CANCELLED" && selected.status !== "COMPLETED" ? (
                       <SendCampaignButton campaignId={selected.id} pendingCount={selectedPending} />
                     ) : null}
                     <RowActionsMenu label="Campaign actions">

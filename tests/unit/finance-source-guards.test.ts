@@ -34,25 +34,9 @@ describe("invoice list KPI", () => {
   });
 });
 
-describe("campaign send", () => {
-  const src = read("app/api/campaigns/[id]/send/route.ts");
-  // The contact is claimed (marked SENT) before sending, so two Send requests
-  // cannot both message it. What must hold is that a send that failed, or
-  // threw, puts the contact back to PENDING.
-  it("claims a pending contact before sending", () => {
-    const claim = src.indexOf('where: { id: contact.id, orgId, status: "PENDING" }');
-    expect(claim).toBeGreaterThan(-1);
-    expect(claim).toBeLessThan(src.indexOf("await sendMessage("));
-  });
-  it("puts the contact back when delivery fails or throws", () => {
-    const failed = src.indexOf('if (sent.status === "FAILED") {');
-    expect(failed).toBeGreaterThan(-1);
-    expect(src.slice(failed, failed + 80)).toContain("await unclaim();");
-    const thrown = src.indexOf("} catch (err) {", failed);
-    expect(src.slice(thrown, thrown + 60)).toContain("await unclaim();");
-    expect(src).toContain('data: { status: "PENDING", sentAt: null }');
-  });
-});
+// Campaign sending is checked by what it does, against the database, in
+// tests/unit/campaign-send.test.ts: a contact is claimed before it is
+// messaged, and a refused send puts it back to pending.
 
 describe("campaign actions", () => {
   const src = read("app/(app)/sales/campaigns/page.tsx");

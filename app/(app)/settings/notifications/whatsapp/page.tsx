@@ -7,6 +7,7 @@ import { assessWhatsAppRenewal } from "@/lib/notifications/whatsapp-renewal";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { WhatsAppConfigForm } from "@/components/settings/WhatsAppConfigForm";
 import { WhatsAppTestPanel } from "@/components/settings/WhatsAppTestPanel";
+import { CampaignTemplateForm } from "@/components/settings/CampaignTemplateForm";
 import { ClientWhatsAppSwitch } from "@/components/settings/ClientWhatsAppSwitch";
 import { prisma } from "@/lib/prisma";
 
@@ -20,7 +21,7 @@ export default async function WhatsAppSettingsPage() {
     getOrgWhatsAppConfig(orgId),
     whatsappConfigSummaryForOrg(orgId),
     assessWhatsAppRenewal(orgId),
-    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true } }),
+    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true, campaignWhatsAppTemplate: true, campaignWhatsAppTemplateLanguage: true } }),
   ]);
   const health = summary.configured ? await whatsappHealthCheckForOrg(orgId) : null;
 
@@ -112,6 +113,8 @@ export default async function WhatsAppSettingsPage() {
       </div>
 
       <ClientWhatsAppSwitch enabled={orgFlags?.clientStatusWhatsApp ?? true} />
+
+      <CampaignTemplateForm name={orgFlags?.campaignWhatsAppTemplate ?? null} language={orgFlags?.campaignWhatsAppTemplateLanguage ?? null} />
 
       {/* Send test — only if connected */}
       {summary.configured ? (

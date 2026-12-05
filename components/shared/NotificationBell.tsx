@@ -284,6 +284,8 @@ export function NotificationBell() {
     setIsOpen(false);
     if (n.type === "COMPLAINT_RECEIVED") {
       router.push("/complaints");
+    } else if (n.type === "LEAD_FOLLOW_UP") {
+      router.push("/sales?tab=leads&overdue=1");
     } else if (n.job?.id) {
       router.push(`/jobs/${n.job.id}`);
     } else if (n.type === "STOCK_LOW" || n.type === "STOCK_OUT") {

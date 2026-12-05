@@ -197,3 +197,43 @@ export async function setClientStatusWhatsAppAction(
   revalidateCommunicationsWhatsapp();
   return { ok: true };
 }
+
+/**
+ * The Meta-approved template campaigns use for people who have not written
+ * in the last 24 hours, when WhatsApp refuses free text. ADMIN only.
+ */
+export async function setCampaignTemplateAction(
+  _prev: { ok: boolean; error?: string } | null,
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string }> {
+  const { user, orgId, org } = await requireOrgSession();
+  if (user.role !== "ADMIN") return { ok: false, error: "Forbidden" };
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+
+  const name = String(formData.get("campaignWhatsAppTemplate") ?? "").trim();
+  const language = String(formData.get("campaignWhatsAppTemplateLanguage") ?? "").trim();
+  // Meta names templates in lower case letters, digits and underscores.
+  if (name && !/^[a-z0-9_]{1,512}$/.test(name)) {
+    return { ok: false, error: "A template name uses lower case letters, digits and underscores only, as Meta shows it." };
+  }
+  if (language && !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(language)) {
+    return { ok: false, error: "Write the language as Meta shows it, for example en or en_US." };
+  }
+
+  const before = await prisma.organization.findUnique({ where: { id: orgId }, select: { campaignWhatsAppTemplate: true, campaignWhatsAppTemplateLanguage: true } });
+  const after = { campaignWhatsAppTemplate: name || null, campaignWhatsAppTemplateLanguage: name ? language || "en" : null };
+  await prisma.organization.update({ where: { id: orgId }, data: after });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "CAMPAIGN_WHATSAPP_TEMPLATE_SET",
+    summary: name ? `Campaign WhatsApp template set to ${name}` : "Campaign WhatsApp template removed",
+    before: before ?? {},
+    after,
+  }).catch(() => null);
+
+  revalidateCommunicationsWhatsapp();
+  return { ok: true };
+}

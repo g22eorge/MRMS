@@ -1,0 +1,186 @@
+/**
+ * Campaign sending against the database, with stand-in providers: who is
+ * messaged, by what, and what a reply does. The rules being protected are
+ * that a person who opted out is never messaged, that free WhatsApp text only
+ * goes to someone who wrote in the last day, and that nobody is marked sent
+ * who was not.
+ */
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+
+import { setMessageProvidersForTests } from "@/lib/notifications/providers";
+
+type Call = { via: "text" | "template" | "sms" | "email"; to: string; body: string; template?: string; params?: string[] };
+let calls: Call[] = [];
+let smsWorks = true;
+
+const restoreProviders = setMessageProvidersForTests({
+  whatsappConfigFor: async () => ({ businessNumber: "+256700000000", provider: "meta", accessToken: "test-token-value", phoneNumberId: "123456789" }),
+  sendWhatsAppText: async (to, body) => { calls.push({ via: "text", to, body }); return { success: true, messageId: "wamid.t" }; },
+  sendWhatsAppTemplate: async (to, template, _language, params) => { calls.push({ via: "template", to, body: "", template, params }); return { success: true, messageId: "wamid.tpl" }; },
+  sendSms: async (to, body) => { calls.push({ via: "sms", to, body }); return smsWorks ? { success: true, messageId: "sms1" } : { success: false, error: "SMS quota exceeded" }; },
+  emailConfigured: () => true,
+  sendEmail: async (message) => { calls.push({ via: "email", to: String(message.to), body: message.text }); return { success: true, messageId: "em1" }; },
+});
+
+const { sendCampaignBatch, sendDueCampaigns } = await import("@/lib/campaigns/send");
+const { campaignReplyReceived } = await import("@/lib/campaigns/replies");
+const { OPT_OUT_LINE } = await import("@/lib/campaigns/rules");
+const { setupTestDb, teardownTestDb, createOrg, createUser } = await import("./helpers");
+
+type Db = Awaited<ReturnType<typeof setupTestDb>>;
+let db: Db;
+let orgId: string;
+let userId: string;
+let seq = 0;
+
+beforeAll(async () => {
+  db = await setupTestDb();
+  orgId = (await createOrg(db, `campaign-send-${Date.now()}`)).id;
+  userId = (await createUser(db, orgId, { role: "ADMIN" })).id;
+});
+afterAll(async () => {
+  restoreProviders();
+  await teardownTestDb();
+});
+beforeEach(() => {
+  calls = [];
+  smsWorks = true;
+});
+
+/** A fresh local number each time, so tests cannot see each other's replies. */
+function phone() {
+  seq += 1;
+  return `07${String(Date.now()).slice(-6)}${String(seq).padStart(2, "0")}`;
+}
+const international = (local: string) => `256${local.slice(1)}`;
+
+async function campaignFor(type: "WHATSAPP" | "SMS" | "EMAIL" | "CALL", people: { phone: string; name: string; email?: string }[], extra: { scheduledAt?: Date } = {}) {
+  const campaign = await db.campaign.create({ data: { orgId, name: `Offer ${seq}`, type, body: "Hi {name}, 10% off screens.", createdById: userId, ...extra } });
+  const clients = [];
+  for (const p of people) {
+    const client = await db.client.create({ data: { orgId, fullName: p.name, phone: p.phone, email: p.email ?? null } });
+    await db.campaignContact.create({ data: { orgId, campaignId: campaign.id, clientId: client.id } });
+    clients.push(client);
+  }
+  return { campaign, clients };
+}
+const statuses = async (campaignId: string) =>
+  (await db.campaignContact.findMany({ where: { campaignId }, orderBy: { createdAt: "asc" }, select: { status: true } })).map((c) => c.status);
+
+test("WhatsApp: free text to someone who wrote today, and nothing to the rest without a template", async () => {
+  const wrote = phone();
+  const silent = phone();
+  const { campaign } = await campaignFor("WHATSAPP", [{ phone: wrote, name: "Amina" }, { phone: silent, name: "Brian" }]);
+  await db.inboundMessage.create({ data: { orgId, wamid: `w-${wrote}`, from: international(wrote), body: "hello", timestamp: new Date(Date.now() - 60 * 60 * 1000) } });
+
+  const result = await sendCampaignBatch(orgId, campaign.id);
+
+  expect(result).toMatchObject({ sent: 1, skipped: 1, failed: 0 });
+  expect(calls).toEqual([{ via: "text", to: wrote, body: `Hi Amina, 10% off screens.\n\n${OPT_OUT_LINE}` }]);
+  expect(await statuses(campaign.id)).toEqual(["SENT", "PENDING"]);
+  expect("errors" in result && result.errors[0]).toContain("Brian: has not written on WhatsApp in the last 24 hours");
+});
+
+test("WhatsApp: the approved template reaches someone who has not written", async () => {
+  await db.organization.update({ where: { id: orgId }, data: { campaignWhatsAppTemplate: "shop_offer", campaignWhatsAppTemplateLanguage: "en" } });
+  const silent = phone();
+  const { campaign } = await campaignFor("WHATSAPP", [{ phone: silent, name: "Brian" }]);
+
+  const result = await sendCampaignBatch(orgId, campaign.id);
+  await db.organization.update({ where: { id: orgId }, data: { campaignWhatsAppTemplate: null } });
+
+  expect(result).toMatchObject({ sent: 1, skipped: 0 });
+  expect(calls).toEqual([{ via: "template", to: silent, body: "", template: "shop_offer", params: ["Brian", "Hi Brian, 10% off screens."] }]);
+  expect(await statuses(campaign.id)).toEqual(["SENT"]);
+});
+
+test("SMS: sent through the outbox, without a reply line nobody could answer", async () => {
+  const to = phone();
+  const { campaign } = await campaignFor("SMS", [{ phone: to, name: "Carol" }]);
+
+  const result = await sendCampaignBatch(orgId, campaign.id);
+
+  expect(result).toMatchObject({ sent: 1 });
+  expect(calls).toEqual([{ via: "sms", to, body: "Hi Carol, 10% off screens." }]);
+  const row = await db.outboundMessage.findFirstOrThrow({ where: { orgId, to, channel: "SMS" } });
+  expect(row.status).toBe("SENT");
+  expect(row.type).toBe("CAMPAIGN_MESSAGE");
+});
+
+test("SMS: a refused message leaves the contact pending and the reason on the outbox", async () => {
+  smsWorks = false;
+  const to = phone();
+  const { campaign } = await campaignFor("SMS", [{ phone: to, name: "Dan" }]);
+
+  const result = await sendCampaignBatch(orgId, campaign.id);
+
+  expect(result).toMatchObject({ sent: 0, failed: 1 });
+  expect(await statuses(campaign.id)).toEqual(["PENDING"]);
+  const row = await db.outboundMessage.findFirstOrThrow({ where: { orgId, to, channel: "SMS" } });
+  expect(row.status).toBe("DEAD");
+  expect(row.lastError).toContain("SMS quota exceeded");
+});
+
+test("someone who replied STOP is never messaged again, and START lets them back in", async () => {
+  const to = phone();
+  const first = await campaignFor("SMS", [{ phone: to, name: "Eve" }]);
+  await sendCampaignBatch(orgId, first.campaign.id);
+
+  expect(await campaignReplyReceived({ orgId, from: international(to), body: "Stop", at: new Date() })).toBe("opted-out");
+  expect(await statuses(first.campaign.id)).toEqual(["OPTED_OUT"]);
+  expect((await db.client.findUniqueOrThrow({ where: { id: first.clients[0].id } })).campaignOptOutAt).not.toBeNull();
+
+  calls = [];
+  const second = await db.campaign.create({ data: { orgId, name: "Second", type: "SMS", body: "Again {name}", createdById: userId } });
+  await db.campaignContact.create({ data: { orgId, campaignId: second.id, clientId: first.clients[0].id } });
+  const blocked = await sendCampaignBatch(orgId, second.id);
+  expect(blocked).toMatchObject({ sent: 0, skipped: 1 });
+  expect(calls).toEqual([]);
+  expect(await statuses(second.id)).toEqual(["OPTED_OUT"]);
+
+  expect(await campaignReplyReceived({ orgId, from: international(to), body: "START", at: new Date() })).toBe("opted-in");
+  expect((await db.client.findUniqueOrThrow({ where: { id: first.clients[0].id } })).campaignOptOutAt).toBeNull();
+});
+
+test("an ordinary reply marks the contact as replied; a stranger's message changes nothing", async () => {
+  const to = phone();
+  const { campaign } = await campaignFor("SMS", [{ phone: to, name: "Fay" }]);
+  await sendCampaignBatch(orgId, campaign.id);
+
+  expect(await campaignReplyReceived({ orgId, from: international(phone()), body: "How much?", at: new Date() })).toBe("none");
+  expect(await statuses(campaign.id)).toEqual(["SENT"]);
+  expect(await campaignReplyReceived({ orgId, from: international(to), body: "How much is a screen?", at: new Date() })).toBe("replied");
+  expect(await statuses(campaign.id)).toEqual(["RESPONDED"]);
+});
+
+test("a reply in another organisation does not touch this one's contacts", async () => {
+  const to = phone();
+  const { campaign } = await campaignFor("SMS", [{ phone: to, name: "Gus" }]);
+  await sendCampaignBatch(orgId, campaign.id);
+  const other = await createOrg(db, `campaign-other-${Date.now()}`);
+
+  expect(await campaignReplyReceived({ orgId: other.id, from: international(to), body: "STOP", at: new Date() })).toBe("none");
+  expect(await statuses(campaign.id)).toEqual(["SENT"]);
+});
+
+test("a scheduled campaign goes out when its time has come, once", async () => {
+  const to = phone();
+  const due = await campaignFor("SMS", [{ phone: to, name: "Hal" }], { scheduledAt: new Date(Date.now() - 60_000) });
+  const later = await campaignFor("SMS", [{ phone: phone(), name: "Ivy" }], { scheduledAt: new Date(Date.now() + 3_600_000) });
+
+  await sendDueCampaigns();
+  await sendDueCampaigns();
+
+  expect(calls.filter((c) => c.to === to)).toHaveLength(1);
+  expect((await db.campaign.findUniqueOrThrow({ where: { id: due.campaign.id } })).status).toBe("ACTIVE");
+  expect((await db.campaign.findUniqueOrThrow({ where: { id: later.campaign.id } })).status).toBe("DRAFT");
+  expect(await statuses(later.campaign.id)).toEqual(["PENDING"]);
+});
+
+test("a call campaign messages nobody", async () => {
+  const { campaign } = await campaignFor("CALL", [{ phone: phone(), name: "Jo" }]);
+  const result = await sendCampaignBatch(orgId, campaign.id);
+  expect(result).toMatchObject({ sent: 0, skipped: 1 });
+  expect(calls).toEqual([]);
+  expect(await statuses(campaign.id)).toEqual(["PENDING"]);
+});

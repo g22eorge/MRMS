@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 
 import { emailIsConfigured, sendEmail } from "@/lib/notifications/email";
+import { getAtConfig, sendSms } from "@/lib/notifications/sms";
+import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import {
   getWhatsAppConfigForOrg,
   sendCustomWhatsAppMessage,
@@ -41,6 +43,8 @@ export interface MessageProviders {
   sendWhatsAppPdf(to: string, file: { filename: string; content: Buffer }, caption: string, cfg: WhatsAppConfig): Promise<ProviderResult>;
   emailConfigured(): boolean;
   sendEmail(message: EmailMessage): Promise<ProviderResult>;
+  /** One SMS through the org's sender, counted against its allowance. */
+  sendSms(to: string, body: string, orgId: string): Promise<ProviderResult>;
 }
 
 export const metaAndResend: MessageProviders = {
@@ -56,6 +60,11 @@ export const metaAndResend: MessageProviders = {
   async sendEmail(message) {
     const sent = await sendEmail(message);
     return sent.success ? { success: true, messageId: sent.messageId } : { success: false, error: sent.error };
+  },
+  async sendSms(to, body, orgId) {
+    const cfg = await getAtConfig(await getOrgWhatsAppConfig(orgId));
+    if (!cfg) return { success: false, error: "SMS is not set up", errorCode: "NOT_CONFIGURED" };
+    return sendSms(to, body, cfg, orgId);
   },
 };
 

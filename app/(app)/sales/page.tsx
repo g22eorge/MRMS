@@ -31,6 +31,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { StatusSelect } from "@/components/shared/StatusFilter";
+import { leadScore, leadTemperature } from "@/lib/leads/score";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -196,6 +197,8 @@ export default async function SalesPage({
           where: leadsWhere,
           include: {
             assignedTo: { select: { id: true, name: true } },
+            // The latest entry only: when the lead was last touched.
+            activities: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
           },
           orderBy: { updatedAt: "desc" },
           skip: (page - 1) * pageSize,
@@ -830,6 +833,17 @@ export default async function SalesPage({
                   cell: (lead) => (
                     <StatusBadge tone={toneFor(LEAD_STATUS_TONES, lead.status)}>{LEAD_STATUS_LABELS[lead.status]}</StatusBadge>
                   ),
+                },
+                {
+                  key: "interest",
+                  header: "Interest",
+                  headerClassName: "hidden lg:table-cell",
+                  className: "hidden whitespace-nowrap text-[0.75rem] lg:table-cell",
+                  cell: (lead) => {
+                    if (TERMINAL_STATUSES.includes(lead.status)) return <span className="opacity-30">—</span>;
+                    const heat = leadTemperature(leadScore({ status: lead.status, estimatedValue: lead.estimatedValue, lastTouchAt: lead.activities[0]?.createdAt ?? lead.createdAt, followUpAt: lead.followUpAt }, now));
+                    return <StatusBadge tone={heat === "Hot" ? "danger" : heat === "Warm" ? "warning" : "neutral"}>{heat}</StatusBadge>;
+                  },
                 },
                 {
                   key: "assignedTo",

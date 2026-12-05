@@ -34,8 +34,8 @@ export function SendCampaignButton({ campaignId, pendingCount }: { campaignId: s
       }
       setResult(data as SendResult);
       setState("done");
-      // Reload to show updated statuses
-      setTimeout(() => window.location.reload(), 1200);
+      // Reload to show the new statuses, unless there are reasons to read first.
+      if (!(data as SendResult).errors?.length) setTimeout(() => window.location.reload(), 1200);
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : "Network error");
       setState("error");
@@ -57,9 +57,21 @@ export function SendCampaignButton({ campaignId, pendingCount }: { campaignId: s
         )}
       </button>
       {state === "done" && result && (
-        <p className="text-xs text-emerald-700">
-          ✓ Queued {result.sent} · Skipped {result.skipped}{result.failed > 0 ? ` · Failed ${result.failed}` : ""}
-        </p>
+        <div className="text-xs" role="status">
+          <p className="text-emerald-700 dark:text-emerald-400">
+            Sent {result.sent}{result.skipped + result.failed > 0 ? ` · Not sent ${result.skipped + result.failed}` : ""}
+          </p>
+          {result.errors.length > 0 ? (
+            <>
+              <ul className="mt-1 space-y-0.5 text-[var(--ink-muted)]">
+                {result.errors.map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+              <button type="button" onClick={() => window.location.reload()} className="mt-1 font-semibold text-[var(--accent)]">
+                Refresh the list
+              </button>
+            </>
+          ) : null}
+        </div>
       )}
       {state === "error" && errMsg && (
         <p className="text-xs text-red-600">✕ {errMsg}</p>

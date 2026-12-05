@@ -126,6 +126,8 @@ Desired behavior:
 - Client WhatsApp/email messages use `CommunicationPolicy` when enabled for the new status.
 - Whether clients get WhatsApp status updates at all is the org setting `Organization.clientStatusWhatsApp` (Settings > Notifications > WhatsApp, on by default; ADR-007). Staff notification preferences do not affect clients. Where no `CommunicationPolicy` enables WhatsApp for the status, the built-in update still goes through `OutboundMessage` so the job Messages tab shows the attempt.
 - When a job is completed the client message carries a link to rate it 1 to 5 (`lib/feedback/`, ADR-010). A 1 or 2 opens a complaint linked to the job; a 4 or 5 is then offered the public review link. Every way a complaint is opened calls `complaintOpened` in `lib/complaint-loop.ts`, which alerts staff and tells the client it arrived; resolving one tells the client and asks whether it is settled.
+- Campaigns (`lib/campaigns/`, ADR-011) send by WhatsApp, SMS or email through the outbox, by the Send button or at their send time (`/api/cron/campaigns`). A person who replied STOP (`campaignOptOutAt`) is never sent one; that blocks campaigns only. WhatsApp free text goes only to someone who wrote in the last 24 hours; everyone else needs the org's approved template (`Organization.campaignWhatsAppTemplate`) and is otherwise left pending with the reason.
+- Leads: `/api/cron/leads` reminds each owner once a day of follow-ups due and marks open leads stale after 30 quiet days. Interest (Hot, Warm, Cold) is calculated in `lib/leads/score.ts`, not stored.
 - Ready-for-pickup nudges are scheduled only when configured and should be cancelled when a job leaves `READY_FOR_PICKUP`.
 - Status-triggered outbound messages must be linked to `jobId` and `orgId`.
 
@@ -563,7 +565,7 @@ Be extra careful around:
 - Dashboard metrics and cross-org aggregation.
 - The Decimal boundary in `lib/prisma.ts` and the generated `lib/prisma-decimal.ts`.
 - The importer's duplicate-resolution policies (`docs/pg-migration/import-map.json`).
-- The `scheduler` service: if it stops, four scheduled jobs stop silently.
+- The `scheduler` service: if it stops, every scheduled job in `scripts/scheduler.mjs` stops silently, including scheduled campaigns and lead reminders.
 
 ## Production Readiness Standard
 

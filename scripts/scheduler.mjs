@@ -29,6 +29,10 @@ const JOBS = [
   // here, so the route came across with nothing to invoke it — recurring
   // expenses would never have been raised and no payables digest sent.
   { name: "payables",               path: "/api/cron/payables",               schedule: "0 6 * * *" },
+  // Campaigns with a schedule date are sent when it arrives.
+  { name: "campaigns",              path: "/api/cron/campaigns",              schedule: "*/15 * * * *" },
+  // 05:00 UTC, 08:00 Kampala: follow-up reminders, and quiet leads go stale.
+  { name: "leads",                  path: "/api/cron/leads",                  schedule: "0 5 * * *" },
 ];
 
 if (!CRON_SECRET) {

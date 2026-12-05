@@ -1,6 +1,7 @@
 // Reads the live session and org-scoped DB rows, so it must never be
 // prerendered at build time. Aligns with the force-dynamic convention used
 // across the app.
+import { leadScore, leadTemperature } from "@/lib/leads/score";
 export const dynamic = "force-dynamic";
 
 import { linkRef, shortId } from "@/lib/routing/short-ref";
@@ -373,6 +374,13 @@ export default async function LeadDetailPage({
                 </span>
               ),
             },
+            ...(isTerminal
+              ? []
+              : [{
+                  label: "Interest",
+                  value: leadTemperature(leadScore({ status: lead.status, estimatedValue: lead.estimatedValue, lastTouchAt: lead.activities[0]?.createdAt ?? lead.createdAt, followUpAt: lead.followUpAt }, new Date())),
+                }]),
+            ...(lead.campaignOptOutAt ? [{ label: "Offers", value: `Asked to stop, ${formatEATDate(lead.campaignOptOutAt)}` }] : []),
             { label: "Activities", value: lead.activities.length },
             ...(lead.client ? [{ label: "Customer", value: lead.client.fullName }] : []),
             ...(lead.status === "LOST" && lead.lostReason ? [{ label: "Lost reason", value: lead.lostReason }] : []),

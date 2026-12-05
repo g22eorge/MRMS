@@ -84,6 +84,10 @@ model Organization {
   // used otherwise. Staff notification preferences used to decide this
   // instead (ADR-007).
   clientStatusWhatsApp Boolean @default(true)
+  /// Meta-approved marketing template campaigns use for people who have not
+  /// written in the last 24 hours. Its body takes two values: name, message.
+  campaignWhatsAppTemplate         String?
+  campaignWhatsAppTemplateLanguage String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -576,6 +580,8 @@ model Client {
   accountNumber String?
   taxId         String?
   notes         String?
+  /// Set when the client replies STOP to a campaign. Blocks campaigns only.
+  campaignOptOutAt DateTime?
   orgId        String
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdAt    DateTime     @default(now())
@@ -1337,6 +1343,7 @@ enum NotificationType {
   BILLING
   PORTAL_MESSAGE
   COMPLAINT_RECEIVED
+  LEAD_FOLLOW_UP
 }
 
 enum NotificationChannel {
@@ -1348,6 +1355,7 @@ enum NotificationChannel {
 enum OutboundMessageChannel {
   WHATSAPP
   EMAIL
+  SMS
 }
 
 enum OutboundMessageStatus {
@@ -2892,6 +2900,8 @@ model Lead {
   score          Int        @default(0) // 0-100 lead quality score
   notes          String?
   lostReason     String? // e.g. "Price", "Competitor", "No Budget", "Timing", "Other"
+  /// Set when the lead replies STOP to a campaign.
+  campaignOptOutAt DateTime?
 
   clientId String?
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)

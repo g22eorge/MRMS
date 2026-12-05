@@ -100,7 +100,8 @@ export type SendMessageInput =
       /** JSON array of the template's positional parameter values. */
       metaTemplateVars?: string | null;
     } & SendCommon)
-  | ({ channel: "EMAIL"; to: string | string[]; subject: string } & SendCommon);
+  | ({ channel: "EMAIL"; to: string | string[]; subject: string } & SendCommon)
+  | ({ channel: "SMS"; to: string } & SendCommon);
 
 /**
  * SENT: the provider accepted it. QUEUED: the row is waiting (scheduled, or
@@ -126,6 +127,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   const rebuild = input.attachment && "rebuildFromJob" in input.attachment ? input.attachment.rebuildFromJob : null;
   if (rebuild && !input.jobId) throw new Error("A job document needs the jobId it is rebuilt from");
   if (file && input.sendAt) throw new Error("An in-memory file is sent now; it cannot be scheduled");
+  if (input.channel === "SMS" && input.attachment) throw new Error("An SMS cannot carry a file");
 
   const outboxId = await writeRow(input, { file: Boolean(file), rebuild });
   if (input.preview) return { outboxId, status: "PREVIEW" };
@@ -154,7 +156,11 @@ async function writeRow(
       metaTemplateName: input.channel === "WHATSAPP" ? (input.metaTemplateName ?? null) : null,
       metaTemplateLanguage: input.channel === "WHATSAPP" ? (input.metaTemplateLanguage ?? null) : null,
       metaTemplateVars: input.channel === "WHATSAPP" ? (input.metaTemplateVars ?? null) : null,
-      provider: isEmail ? "resend" : (input.provider ?? (hasAttachment ? "meta" : undefined)),
+      provider: isEmail
+        ? "resend"
+        : input.channel === "SMS"
+          ? "africastalking"
+          : (input.provider ?? (hasAttachment ? "meta" : undefined)),
       repairRequestId: input.repairRequestId,
       jobId: input.jobId,
       invoiceId: input.invoiceId,
@@ -345,7 +351,11 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
                 whatsappCfg ?? undefined,
               )
             : await messageProviders().sendWhatsAppText(row.to, row.body, whatsappCfg ?? undefined)
-          : await deliverEmail(row);
+          : row.channel === "SMS"
+            ? row.orgId
+              ? await messageProviders().sendSms(row.to, row.body, row.orgId)
+              : { success: false, error: "An SMS needs its organisation" }
+            : await deliverEmail(row);
 
   if (result.success) {
     await prisma.outboundMessage.update({
@@ -384,7 +394,9 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
           ? result.error?.startsWith("WhatsApp API error")
             ? `API_ERROR_${metaCode ?? "UNKNOWN"}`
             : "SEND_ERROR"
-          : "EMAIL_ERROR",
+          : row.channel === "SMS"
+            ? "SMS_ERROR"
+            : "EMAIL_ERROR",
       lastError: result.error?.slice(0, 500) ?? "Unknown error",
       lockedAt: null,
     },

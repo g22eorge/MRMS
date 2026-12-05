@@ -316,3 +316,30 @@ and sales, each on a phone and a laptop.
 
 Left: Jobs, Receipts, Credit Notes and Bank are wider than a 1280 or 1366
 laptop, so their headings pin only on larger screens.
+
+## K. Campaigns and leads (2026-12-06)
+
+- [x] K1. A campaign with a send time goes out by itself at that time, read
+      in the business's own time zone. It is tried once; what is left waits
+      for the Send button.
+- [x] K2. SMS and email campaigns have a Send button and are sent; before,
+      only WhatsApp had one. Campaign types read Email, SMS, Phone calls,
+      WhatsApp.
+- [x] K3. After Send, the page says how many went and why each of the others
+      did not, and waits for you to refresh.
+- [x] K4. A client who replies STOP gets no more campaigns (repair updates
+      still reach them); START lets them back in. A reply to a campaign marks
+      the contact as replied. Marking someone Opted out by hand does the same.
+      People who opted out are not added to new campaigns.
+- [x] K5. WhatsApp only takes a business's own words to someone who wrote in
+      the last 24 hours. Others get the approved template named in Settings,
+      Notifications, WhatsApp; with none set they are listed, not sent.
+- [x] K6. Each morning the owner of a lead due a follow-up gets one reminder
+      in the bell, which opens the list of leads due. An open lead with nothing
+      recorded for 30 days becomes Stale.
+- [x] K7. Leads show Interest: Hot, Warm or Cold, worked out from the stage,
+      how recently they were spoken to and whether the follow-up is overdue.
+
+Left: an SMS reply cannot be received, so STOP works on WhatsApp only. The
+campaign template must be approved in Meta before it can be named here. A
+failed SMS shows the provider's own wording.

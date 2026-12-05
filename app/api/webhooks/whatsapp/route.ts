@@ -6,6 +6,7 @@ import { normalizeUgPhone } from "@/lib/phone";
 import { findOrgIdByWhatsAppPhoneNumberId } from "@/lib/org-whatsapp-config";
 import { recordProviderDeliveryStatus } from "@/lib/notifications/whatsapp-outbox";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { campaignReplyReceived } from "@/lib/campaigns/replies";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,10 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
     jobId = latestJob?.id ?? null;
   }
 
+  // Meta redelivers a webhook it thinks was missed. Only a message seen for
+  // the first time counts as a reply, or one STOP would be confirmed twice.
+  const seenBefore = await prisma.inboundMessage.findUnique({ where: { wamid }, select: { id: true } });
+
   await prisma.inboundMessage.upsert({
     where: { wamid },
     create: {
@@ -152,6 +157,13 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
     },
     update: {},
   });
+
+  if (!seenBefore) {
+    // Never let campaign bookkeeping lose the message, which is already stored.
+    await campaignReplyReceived({ orgId, from, body, at: timestamp }).catch((err) => {
+      console.error("[whatsapp webhook] campaign reply handling failed:", err);
+    });
+  }
 }
 
 export async function POST(request: NextRequest) {

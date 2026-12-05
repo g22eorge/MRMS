@@ -47,11 +47,13 @@ const STATUS_STYLES: Record<string, string> = {
 const CHANNEL_DOT: Record<string, string> = {
   WHATSAPP: "bg-[#25D366]",
   EMAIL:    "bg-blue-500",
+  SMS:      "bg-amber-500",
 };
 
 const CHANNEL_LABEL: Record<string, string> = {
   WHATSAPP: "WhatsApp",
   EMAIL:    "Email",
+  SMS:      "SMS",
 };
 
 function isGoodDelivery(status: string | null | undefined) {
