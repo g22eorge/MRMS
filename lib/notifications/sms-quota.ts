@@ -76,34 +76,3 @@ export async function checkSmsQuota(orgId: string): Promise<SmsQuota> {
     return { allowed: true, used: 0, limit: 200, remaining: 200, plan: "STARTER", percentUsed: 0 };
   }
 }
-
-export async function getAllOrgsSmsBudgetThisMonth(): Promise<
-  Array<{ orgId: string; orgName: string; plan: string; count: number; limit: number }>
-> {
-  try {
-    const { year, month } = thisMonth();
-    const rows = await prisma.smsUsage.findMany({
-      where: { year, month },
-      orderBy: { count: "desc" },
-    });
-    if (!rows.length) return [];
-    const orgs = await prisma.organization.findMany({
-      where: { id: { in: rows.map((r) => r.orgId) } },
-      select: { id: true, name: true, plan: true },
-    });
-    const byId = new Map(orgs.map((o) => [o.id, o]));
-    return rows.map((r) => {
-      const org = byId.get(r.orgId);
-      const plan = org?.plan ?? "STARTER";
-      return {
-        orgId: r.orgId,
-        orgName: org?.name ?? "Unknown",
-        plan,
-        count: r.count,
-        limit: SMS_PLAN_QUOTAS[plan as OrgPlan] ?? 200,
-      };
-    });
-  } catch {
-    return [];
-  }
-}

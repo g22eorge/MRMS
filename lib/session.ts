@@ -46,22 +46,6 @@ export async function requireSession() {
   return session;
 }
 
-export async function requireRole(allowed: Role[]) {
-  const session = await requireSession();
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { role: true, isActive: true },
-  });
-
-  const role = user ? normalizeRole(user.role) : null;
-
-  if (!user?.isActive || !role || !allowed.includes(role)) {
-    redirect("/dashboard");
-  }
-
-  return { session, role };
-}
-
 /**
  * The signed-in user as every door reads them: role, organisation, the
  * temporary-password flag, and their permissions.

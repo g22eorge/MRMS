@@ -37,11 +37,6 @@ export function parsePage(value: string | string[] | undefined): number {
   return Number.isFinite(n) && n > 0 ? n : 1;
 }
 
-/** Prisma `skip` for a given page. */
-export function pageSkip(page: number, size: number = PAGE_SIZE): number {
-  return (Math.max(1, page) - 1) * size;
-}
-
 /**
  * Derive the values `TablePagination` needs from a page number and total count.
  * Use for the explicit `<TablePagination {...paginationView(page, total)} .../>`

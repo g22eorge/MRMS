@@ -125,29 +125,6 @@ export async function getClientStatement(orgId: string, clientId: string, curren
   return finalize(raw, currency);
 }
 
-/** Supplier payables statement: their non-cancelled bills. */
-export async function getSupplierStatement(orgId: string, supplierId: string, currency: string): Promise<Statement> {
-  const bills = await prisma.supplierBill.findMany({
-    where: { orgId, supplierId, status: { not: "CANCELLED" } },
-    select: { billNumber: true, issuedAt: true, status: true, totalAmount: true, paidAmount: true },
-  });
-
-  const raw: Omit<StatementLine, "running">[] = bills
-    .map((b) => ({
-      type: "Bill",
-      number: b.billNumber,
-      date: b.issuedAt,
-      status: b.status,
-      billed: round2(b.totalAmount),
-      credited: 0,
-      paid: round2(b.paidAmount),
-      balance: round2(b.totalAmount - b.paidAmount),
-    }))
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
-
-  return finalize(raw, currency);
-}
-
 function finalize(raw: Omit<StatementLine, "running">[], currency: string): Statement {
   let running = 0;
   const lines: StatementLine[] = raw.map((l) => {

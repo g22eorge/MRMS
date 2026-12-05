@@ -1,5 +1,5 @@
 import { OutboundMessageType } from "@prisma/client";
-import React, { createElement } from "react";
+import { createElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
@@ -16,9 +16,7 @@ import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { generateStatementBuffer } from "@/lib/pdf/generate-statement";
-import { ReceiptTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
-import { EagleInfoDocument, type EagleInfoLineItem } from "@/lib/pdf/EagleInfoDocument";
-import { DeliveryNoteDocument } from "@/lib/pdf/DeliveryNoteDocument";
+import type { EagleInfoLineItem } from "@/lib/pdf/EagleInfoDocument";
 import { clientContactName } from "@/lib/client-name";
 import { creditNoteTerms } from "@/lib/quote-terms";
 
@@ -305,48 +303,6 @@ async function renderReceiptPDF(
       vatLabel,
       amountWords: amountInWords(payment.amount, currency),
     });
-    const pdf = await renderToBuffer(element as never);
-    return Buffer.from(pdf);
-  } catch {
-    return null;
-  }
-}
-
-async function renderSaleReceiptPDF(
-  orgId: string,
-  sale: {
-    id: string;
-    saleNumber: string;
-    name: string | null;
-    status: string | null;
-    currency: string | null;
-    subtotal: number;
-    discountAmount: number | null;
-    vatAmount: number | null;
-    totalAmount: number;
-    paidAmount: number | null;
-    createdAt: Date;
-    branch: { name: string | null } | null;
-    client: { fullName: string | null; phone: string | null; organization: string | null; address: string | null; accountNumber: string | null } | null;
-    items: { description: string; quantity: number; unitPrice: number; lineTotal: number }[];
-    payments: { id: string; amount: number; method: string | null; reference: string | null; receivedAt: Date | null }[];
-  },
-): Promise<Buffer | null> {
-  try {
-    const { ReceiptTemplateComponent, resolveTemplateKey } = await import("@/lib/pdf/templates");
-    const [brandingRaw, logoUrl] = await Promise.all([
-      getDocumentBrandingSettings(orgId).catch(() => null),
-      resolveInvoiceLogo(orgId).catch(() => undefined),
-    ]);
-    const branding = { ...(brandingRaw ?? DEFAULT_BRANDING), companyLogoUrl: logoUrl ?? null };
-    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, baseCurrency: true } }).catch(() => null);
-    const templateKey = resolveTemplateKey({
-      kind: "RECEIPT",
-      requestedKey: (branding as unknown as { receiptTemplateKey?: string | null }).receiptTemplateKey,
-      plan: org?.plan ?? "STARTER",
-    });
-    const ReceiptDoc = ReceiptTemplateComponent(templateKey);
-    const element = createElement(ReceiptDoc as never, { sale, branding, baseCurrency: org?.baseCurrency });
     const pdf = await renderToBuffer(element as never);
     return Buffer.from(pdf);
   } catch {
@@ -695,51 +651,6 @@ export async function shareReceiptDocument(params: {
     emailSubject: `Receipt for ${source}`,
     emailBody: `Hi ${recipient.fullName},\n\nYour receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
-}
-
-/** Share a POS sale receipt (the whole-sale receipt, not a single payment). */
-export async function shareSaleReceiptDocument(params: {
-  orgId: string;
-  saleId: string;
-  channel: DocumentShareChannel;
-}): Promise<boolean> {
-  const sale = await prisma.sale.findFirst({
-    where: { id: params.saleId, orgId: params.orgId },
-    select: {
-      id: true, saleNumber: true, name: true, status: true, currency: true, exchangeRateToBase: true,
-      subtotal: true, discountAmount: true, vatAmount: true, totalAmount: true,
-      paidAmount: true, createdAt: true,
-      creditNotes: { select: { totalAmount: true, currency: true, exchangeRateToBase: true } },
-      branch: { select: { name: true } },
-      client: { select: { fullName: true, phone: true, email: true, organization: true, address: true, accountNumber: true } },
-      items: { select: { description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
-      payments: { select: { id: true, amount: true, method: true, reference: true, receivedAt: true }, orderBy: { receivedAt: "asc" } },
-    },
-  });
-  if (!sale) return false;
-
-  const recipient = resolveLinkedDocumentRecipient({ saleClient: sale.client });
-  if (!recipient) return false;
-
-  const amountLine = `Total: ${formatMoney(sale.totalAmount, sale.currency ?? "UGX")}`;
-
-  // Try to send the actual PDF; fall back to link-only share.
-  const buffer = await renderSaleReceiptPDF(params.orgId, sale as never);
-  if (buffer) {
-    const sent = await sendDocumentAsPDF({
-      orgId: params.orgId,
-      channel: params.channel,
-      recipient,
-      buffer,
-      filename: `receipt-${sale.saleNumber}.pdf`,
-      caption: `Hi ${recipient.fullName}, your receipt for sale ${sale.saleNumber} is ready.\n\n${amountLine}`,
-    });
-    if (sent) return true;
-  }
-
-  // No PDF went. A text saying the document is ready, with no document and
-  // nowhere to open it, misleads the customer: report the failure instead.
-  return false;
 }
 
 export async function shareCreditNoteDocument(params: {

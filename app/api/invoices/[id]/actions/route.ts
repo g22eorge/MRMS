@@ -8,7 +8,6 @@ import { revalidatePath } from "next/cache";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { sendInvoiceViaWhatsAppAction } from "@/app/(app)/jobs/[id]/actions";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import type { DeliveryMethod } from "@prisma/client";
 import { apiModuleDenied } from "@/lib/module-access";
 import { voidInvoice } from "@/lib/commercial/invoice-stock";

@@ -369,32 +369,6 @@ export async function loadCashCollectionsByChannelWide(params: {
   };
 }
 
-export async function loadRefundsTotal(params: {
-  orgId: string;
-  baseCurrency: string;
-  range: DateRange;
-}) {
-  const refunds = await prisma.refund.findMany({
-    where: { orgId: params.orgId, refundedAt: dateWhere(params.range) },
-    select: { amount: true, currency: true, exchangeRateToBase: true },
-  });
-
-  return refunds.reduce((sum, refund) => sum + baseAmount(refund, params.baseCurrency), 0);
-}
-
-export async function loadExpensesTotal(params: {
-  orgId: string;
-  baseCurrency: string;
-  range: DateRange;
-}) {
-  const expenses = await prisma.expense.findMany({
-    where: { orgId: params.orgId, paidAt: dateWhere(params.range) },
-    select: { amount: true, currency: true, exchangeRateToBase: true },
-  });
-
-  return expenses.reduce((sum, expense) => sum + baseAmount(expense, params.baseCurrency), 0);
-}
-
 /**
  * What customers owe, in base currency. Invoices count once issued (not DRAFT
  * or VOID); sales unless VOID.

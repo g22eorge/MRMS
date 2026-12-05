@@ -2,7 +2,6 @@ import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
 import { prisma } from "@/lib/prisma";
-import { whatsappHealthCheck } from "@/lib/notifications/whatsapp";
 import { messageProviders } from "@/lib/notifications/providers";
 import {
   WHATSAPP_PDF_DOCUMENT_KEY,
@@ -478,32 +477,6 @@ async function deliverEmail(row: {
 
   const legacySubject = row.body.split("\n")[0] ?? "MRMS Notification";
   return messageProviders().sendEmail({ to, subject: legacySubject, text: row.body, from });
-}
-
-export async function retryDueWhatsApp(limit = 25) {
-  const lockCutoff = new Date(Date.now() - LOCK_TTL_MS);
-  const due = await prisma.outboundMessage.findMany({
-    where: {
-      channel: "WHATSAPP",
-      status: { in: ["PENDING", "FAILED"] },
-      nextAttemptAt: { lte: new Date() },
-      OR: [{ lockedAt: null }, { lockedAt: { lt: lockCutoff } }],
-    },
-    orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }],
-    take: limit,
-    select: { id: true },
-  });
-
-  let sent = 0;
-  let failed = 0;
-  for (const item of due) {
-    const res = (await deliverOutboundMessage(item.id)) as DeliveryResult;
-    if (res.ok && "sent" in res && res.sent) sent += 1;
-    if (!res.ok) failed += 1;
-  }
-
-  const health = await whatsappHealthCheck().catch((e) => ({ ok: false, error: String(e) }));
-  return { ok: true, processed: due.length, sent, failed, health };
 }
 
 export async function retryDueOutboundMessages(limit = 25, opts?: { orgId?: string }) {

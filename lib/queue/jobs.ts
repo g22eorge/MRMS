@@ -71,11 +71,6 @@ export interface LandedCostRecalcPayload {
   triggeredBy: string;
 }
 
-export interface StockReorderCheckPayload {
-  orgId: string;
-  branchId?: string;
-}
-
 export interface NotificationSendPayload {
   orgId: string;
   userId: string;

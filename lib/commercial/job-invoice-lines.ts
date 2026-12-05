@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 
 import { roundMoney } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";

@@ -35,8 +35,7 @@ import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { computeLinesVat } from "@/lib/commercial/vat";
-import { saleCustomerName } from "@/lib/client-name";
-import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
+import { sanitizeOptionalText } from "@/lib/sanitize";
 
 import { flash } from "@/lib/flash";
 import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";

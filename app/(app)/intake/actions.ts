@@ -17,7 +17,7 @@ import {
   sendIntakeApprovalNotification,
   sendIntakeRejectionNotification,
 } from "@/lib/notifications/whatsapp";
-import { notifyRepairRequestReceived, notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
+import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
 
 const listSchema = z.object({

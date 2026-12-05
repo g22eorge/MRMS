@@ -48,7 +48,3 @@ export function matchesDocumentPeriod(date: Date, period: string, now = new Date
   }
   return true;
 }
-
-export function documentPeriodLabel(period: string): string {
-  return DOCUMENT_PERIOD_OPTIONS.find((opt) => opt.key === period)?.label ?? period;
-}

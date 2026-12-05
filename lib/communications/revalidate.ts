@@ -16,10 +16,3 @@ export function revalidateCommunicationsWhatsapp() {
   revalidatePath(COMMUNICATIONS_ROUTES.whatsapp);
   revalidatePath(COMMUNICATIONS_ROUTES.legacyWhatsapp);
 }
-
-export function revalidateCommunicationsAll() {
-  revalidateCommunicationsOutbox();
-  revalidateCommunicationsTemplates();
-  revalidateCommunicationsWhatsapp();
-  revalidatePath(COMMUNICATIONS_ROUTES.home);
-}

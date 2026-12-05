@@ -68,6 +68,3 @@ export const COMPLAINT_CATEGORIES = [
 ] as const;
 
 export const COMPLAINT_CHANNEL_WEB = "WEB" as const;
-
-export type ComplaintStatusValue = (typeof COMPLAINT_STATUSES)[number];
-export type ComplaintCategoryValue = (typeof COMPLAINT_CATEGORIES)[number];

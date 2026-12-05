@@ -256,8 +256,3 @@ export function receiptTerms(
 export function pickQuoteTerms(brandingTerms: string | null | undefined, isRepair: boolean): string {
   return quotationTerms(brandingTerms, isRepair ? "REPAIR" : "SALE");
 }
-
-/** @deprecated prefer TERMS_REPAIR / TERMS_SALE */
-export const QUOTE_TERMS_REPAIR = TERMS_REPAIR;
-/** @deprecated prefer TERMS_REPAIR / TERMS_SALE */
-export const QUOTE_TERMS_SALE = TERMS_SALE;

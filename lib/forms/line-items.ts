@@ -53,11 +53,3 @@ export type NewClientFields = {
   organization: string;
   address: string;
 };
-
-export const emptyNewClientFields = (): NewClientFields => ({
-  fullName: "",
-  phone: "",
-  email: "",
-  organization: "",
-  address: "",
-});

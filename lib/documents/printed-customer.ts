@@ -14,6 +14,3 @@ export function printedCustomerName(override: string | null | undefined, fallbac
 export function hasCustomerNameOverride(override: string | null | undefined): boolean {
   return Boolean(override?.trim());
 }
-
-/** Longest name accepted; enough for a full company name. */
-export const CUSTOMER_NAME_MAX = 120;

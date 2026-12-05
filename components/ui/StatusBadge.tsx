@@ -85,5 +85,3 @@ export function toneFor(map: Record<string, BadgeTone>, key: string | null | und
   if (!key) return fallback;
   return map[key] ?? fallback;
 }
-
-export const toneForInvoice = toneFor;

@@ -12,8 +12,3 @@
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
-
-/** The verb that agrees with `plural(count, ...)`. */
-export function verbFor(count: number, singular: string, pluralForm: string): string {
-  return count === 1 ? singular : pluralForm;
-}

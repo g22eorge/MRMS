@@ -76,31 +76,4 @@ export async function enqueue<T>(
   return null;
 }
 
-/**
- * Schedule a job to run after a delay.
- * @param delayMs Milliseconds from now.
- */
-export async function enqueueDelayed<T>(
-  jobName: JobName,
-  data: T,
-  delayMs: number,
-  opts?: JobsOptions,
-): Promise<string | null> {
-  return enqueue(jobName, data, { ...opts, delay: delayMs });
-}
-
-/**
- * Schedule a repeating job using a cron expression.
- * No-op when Redis is not available.
- */
-export async function enqueueRecurring<T>(
-  jobName: JobName,
-  data: T,
-  pattern: string,
-): Promise<void> {
-  const queue = getQueue();
-  if (!queue) return;
-  await queue.add(jobName, data, { repeat: { pattern } });
-}
-
 export { getQueue };

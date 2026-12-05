@@ -92,14 +92,6 @@ export async function getPlatformSettings(keys: string[]): Promise<Record<string
   }
 }
 
-// -- Anthropic AI (platform-wide) ----------------------------------------------------------------------------------------------------
-
-const AI_KEYS = [
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_GUIDE_MODEL",
-  "ANTHROPIC_COPILOT_MODEL",
-] as const;
-
 /**
  * Platform-wide Anthropic API key.
  *
@@ -130,25 +122,6 @@ export async function getCopilotModel(): Promise<string | null> {
   if (db?.trim()) return db.trim();
   return process.env.ANTHROPIC_COPILOT_MODEL?.trim() ?? null;
 }
-
-/**
- * Convenience check used by pages that only need to know whether the AI stack
- * has any usable configuration.
- */
-export async function aiPlatformConfigured(): Promise<boolean> {
-  return Boolean(await getAnthropicApiKey());
-}
-
-/**
- * AI settings keys currently managed through the platform settings UI.
- *
- * Keep this aligned with the forms and actions that read/write these keys. If
- * a new AI-related platform setting is added, add it here so the settings page
- * can enumerate the known keys instead of hard-coding the list in three places.
- */
-export const AI_SETTINGS_KEYS = [
-  ...AI_KEYS,
-] as const;
 
 export type AiSettingsRead = {
   apiKey: string | null;

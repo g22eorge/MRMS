@@ -143,10 +143,6 @@ export async function whatsappConfigSummaryForOrg(orgId?: string) {
   };
 }
 
-export async function whatsappIsConfiguredForOrg(orgId?: string): Promise<boolean> {
-  return Boolean(await getConfigForOrg(orgId));
-}
-
 async function healthCheckWithConfig(config: WhatsAppConfig): Promise<{ ok: boolean; error?: string }> {
   try {
     const response = await fetch(
@@ -180,29 +176,6 @@ export async function whatsappHealthCheck(): Promise<{ ok: boolean; error?: stri
   const config = getConfig();
   if (!config) return { ok: false, error: "WhatsApp not configured" };
   return healthCheckWithConfig(config);
-}
-
-export async function sendRepairRequestConfirmation(
-  phone?: string,
-  customerName?: string,
-  requestNumber?: string,
-  orgId?: string
-): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  if (!phone || !customerName || !requestNumber) {
-    return { success: false, error: "Missing required parameters" };
-  }
-  const cfg = await getConfigForOrg(orgId);
-  if (!cfg) return { success: false, error: "WhatsApp not configured" };
-
-  const fallback = `Hello ${customerName},\n\nThank you for submitting your repair request (${requestNumber}).\n\nWe have received your device and will contact you shortly.\n\nBest regards,\nYour Repair Team`;
-  const rendered = await renderCommunicationTemplate({
-    orgId: orgId ?? "",
-    key: "REPAIR_REQUEST_CONFIRMATION",
-    channel: "WHATSAPP",
-    variables: { customerName, requestNumber },
-    fallback: { body: fallback },
-  });
-  return sendRenderedWhatsApp(phone, rendered, cfg, orgId);
 }
 
 export async function sendIntakeApprovalNotification(
@@ -242,29 +215,6 @@ export async function sendIntakeRejectionNotification(
     key: "FRONT_DESK_REJECTED",
     channel: "WHATSAPP",
     variables: { customerName, requestNumber },
-    fallback: { body: fallback },
-  });
-  return sendRenderedWhatsApp(phone, rendered, cfg, orgId);
-}
-
-// NOTE: job-created client messaging moved to notifyClientJobCreated
-// (lib/notifications) — outbox-routed with tracking link (SPEC-001).
-
-export async function sendJobCompletionNotification(
-  phone: string,
-  customerName: string,
-  jobNumber: string,
-  orgId?: string
-): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const cfg = await getConfigForOrg(orgId);
-  if (!cfg) return { success: false, error: "WhatsApp not configured" };
-
-  const fallback = `Hello ${customerName},\n\nGreat news! Your device (Job #${jobNumber}) is ready for pickup.\n\nPlease visit our shop to collect your device.\n\nBest regards,\nYour Repair Team`;
-  const rendered = await renderCommunicationTemplate({
-    orgId: orgId ?? "",
-    key: "JOB_COMPLETED",
-    channel: "WHATSAPP",
-    variables: { customerName, jobNumber },
     fallback: { body: fallback },
   });
   return sendRenderedWhatsApp(phone, rendered, cfg, orgId);

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "bun:test";
+import { describe, it, expect } from "bun:test";
 import { can, asPermissionUser } from "../../lib/permissions";
 import type { PermissionUser } from "../../lib/permissions";
 

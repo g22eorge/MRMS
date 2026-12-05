@@ -30,13 +30,6 @@ export function pctChange(current: number, previous: number) {
   return ((current - previous) / previous) * 100;
 }
 
-/** UI caption helper, e.g. "+12.3% vs previous month" */
-export function trendLabel(current: number, previous: number, suffix = "%") {
-  const change = pctChange(current, previous);
-  const sign = change > 0 ? "+" : "";
-  return `${sign}${change.toFixed(1)}${suffix} vs previous month`;
-}
-
 export function changePhrase(current: number, previous: number) {
   const change = pctChange(current, previous);
   if (change === 0) return "flat versus last month";

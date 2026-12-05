@@ -111,26 +111,3 @@ export async function sendSms(
     return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
-
-export async function smsHealthCheck(
-  cfg?: AtSmsConfig | null,
-): Promise<{ ok: boolean; error?: string }> {
-  const config = cfg ?? (await getAtConfig());
-  if (!config) return { ok: false, error: "SMS not configured" };
-
-  try {
-    const res = await fetch(
-      `${atApiBase(config.username)}/version1/user?username=${encodeURIComponent(config.username)}`,
-      {
-        headers: { apiKey: config.apiKey, Accept: "application/json" },
-      },
-    );
-    if (!res.ok) {
-      const text = await res.text();
-      return { ok: false, error: `AT API error: ${res.status} ${text.slice(0, 200)}` };
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
-}
