@@ -224,9 +224,10 @@ export function DataTable<T>({
   // The page scrolls inside <main>, which pins sticky content below its top
   // padding; offset by that padding so the header meets the top edge.
   // Only from xl: below that a wide table needs its sideways scroller back.
-  // TableFitGuard marks the scroller data-wide when the columns do not fit;
-  // the header then lets go and the table scrolls sideways again.
-  const stick = stickyHeader ? "xl:sticky xl:top-[calc(-1*var(--mobile-shell-top,0px))] xl:z-10 bg-[var(--panel)] xl:group-data-[wide=true]/dts:static" : "";
+  // TableFitGuard marks the scroller data-wide when the columns do not fit:
+  // the table scrolls sideways again, and since a sideways scroller stops the
+  // browser pinning the header, the guard moves it by --dt-shift instead.
+  const stick = stickyHeader ? "xl:sticky xl:top-[calc(-1*var(--mobile-shell-top,0px))] xl:z-10 bg-[var(--panel)] xl:group-data-[wide=true]/dts:relative xl:group-data-[wide=true]/dts:top-0 xl:group-data-[wide=true]/dts:translate-y-[var(--dt-shift,0px)]" : "";
 
   const table = (
     <div className={frame}>

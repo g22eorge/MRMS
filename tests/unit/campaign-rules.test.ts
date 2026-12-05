@@ -93,3 +93,12 @@ describe("a send time typed in the organisation's own time", () => {
     expect(wallTimeIn("tomorrow", "Africa/Kampala")).toBeNull();
   });
 });
+
+describe("what staff are told when an SMS is refused", () => {
+  test("a refused sign-in points at the settings, not at a status code", async () => {
+    const { smsRequestFailure } = await import("@/lib/notifications/sms-format");
+    expect(smsRequestFailure(401)).toBe("The SMS account refused the sign-in. Check the SMS username and key in Settings, Notifications.");
+    expect(smsRequestFailure(503)).toBe("The SMS service is not answering. Try again later.");
+    expect(smsRequestFailure(400)).toBe("The SMS service refused the message (code 400).");
+  });
+});

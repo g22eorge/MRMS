@@ -96,7 +96,7 @@ export async function GET() {
   const blockers: string[] = [];
   if (verdict === "NO CREDENTIALS") {
     blockers.push(
-      "No Africa's Talking API key and username resolve, so every SMS is dropped with \"SMS not configured\" and nothing is sent.",
+      "No Africa's Talking API key and username resolve, so every SMS is dropped with \"SMS is not set up\" and nothing is sent.",
     );
   }
   if (verdict === "SETTINGS UNREADABLE") {

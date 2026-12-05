@@ -93,3 +93,18 @@ export function atStatusExplanation(statusCode: unknown, fallback?: string | nul
   const code = Number(statusCode);
   return AT_STATUS_MEANING[code] ?? fallback ?? `Unknown SMS status ${statusCode}`;
 }
+
+/**
+ * What to tell staff when the SMS service itself refuses the request, before
+ * any message status comes back. The provider's own reply goes to the server
+ * log; it is written for a developer.
+ */
+export function smsRequestFailure(httpStatus: number): string {
+  if (httpStatus === 401 || httpStatus === 403) {
+    return "The SMS account refused the sign-in. Check the SMS username and key in Settings, Notifications.";
+  }
+  if (httpStatus >= 500) return "The SMS service is not answering. Try again later.";
+  return `The SMS service refused the message (code ${httpStatus}).`;
+}
+
+export const SMS_UNREACHABLE = "Could not reach the SMS service. Check the connection and try again.";

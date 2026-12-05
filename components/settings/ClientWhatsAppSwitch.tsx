@@ -32,7 +32,7 @@ export function ClientWhatsAppSwitch({ enabled }: { enabled: boolean }) {
         <span>
           <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">Send clients WhatsApp updates</span>
           <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-            When their job changes status, and when a quote needs their approval. Off sends none of these.
+            When their job changes status, and when a quote needs their approval. Off sends none of these. A client who complains is still told it arrived and how it ended.
           </span>
         </span>
       </label>

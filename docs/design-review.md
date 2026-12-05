@@ -343,3 +343,21 @@ laptop, so their headings pin only on larger screens.
 Left: an SMS reply cannot be received, so STOP works on WhatsApp only. The
 campaign template must be approved in Meta before it can be named here. A
 failed SMS shows the provider's own wording.
+
+## L. Loose ends closed (2026-12-06)
+
+- [x] L1. Jobs, Receipts, Credit Notes and Bank keep their headings in view on
+      a small laptop too. A table wider than its screen still scrolls
+      sideways, and its headings now follow the page.
+- [x] L2. The client page no longer tells staff to run a database command
+      when notes cannot load; it says so in plain words.
+- [x] L3. Sales CRM's "open leads" counts every open lead. It counted only
+      those with an estimated value, so it could read 0 beside a list of leads.
+- [x] L4. A failed SMS says what to do (check the SMS sign-in in Settings, or
+      try later) instead of showing the provider's reply.
+- [x] L5. Internal technicians no longer create quotations or open Delivery
+      Notes (owner's decision). One can still be given quotations by name.
+- [x] L6. A client who complained is told it arrived and how it ended even
+      when routine WhatsApp updates are switched off (owner's decision).
+- [x] L7. Deleting a user keeps the access changes that were made to that
+      account, inside the deletion's own audit entry (owner's decision).

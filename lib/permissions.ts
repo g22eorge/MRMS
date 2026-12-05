@@ -150,7 +150,9 @@ export const can = {
     || hasExtraPermission(user, "can_view_all_sales"),
 
   createQuotations: (user: PermissionUser) =>
-    [...SALES_ROLES, "TECH_MANAGER", "TECHNICIAN_INTERNAL"].includes(user.role)
+    // Not internal technicians (owner, 2026-12-06): pricing stays with the
+    // front desk, sales and managers. One can still be granted it by name.
+    [...SALES_ROLES, "TECH_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_create_quotations"),
 
   approveQuotations: (user: PermissionUser) =>

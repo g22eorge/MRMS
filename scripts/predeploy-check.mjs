@@ -25,9 +25,19 @@ if (!process.env.PROD) {
 }
 
 if (process.env.PROD !== "true") {
-  process.env.DATABASE_URL =
-    process.env.PREDEPLOY_DATABASE_URL
-    ?? "postgresql://mrms:mrms_dev_password@localhost:5434/mrms_scratch?schema=public";
+  // The gate has a database of its own on the scratch server. It used to share
+  // mrms_scratch with the unit tests, whose leftover TEST- jobs (no audit
+  // entries, no bill) failed the data-integrity step for reasons that had
+  // nothing to do with the code being checked.
+  const GATE_SERVER = "postgresql://mrms:mrms_dev_password@localhost:5434";
+  if (!process.env.PREDEPLOY_DATABASE_URL) {
+    // Fails harmlessly when the database is already there.
+    spawnSync("bunx", ["prisma", "db", "execute", "--url", `${GATE_SERVER}/postgres`, "--stdin"], {
+      input: 'CREATE DATABASE "mrms_gate";',
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+  }
+  process.env.DATABASE_URL = process.env.PREDEPLOY_DATABASE_URL ?? `${GATE_SERVER}/mrms_gate?schema=public`;
   process.env.BETTER_AUTH_SECRET ??= "predeploy-local-better-auth-secret-32-chars";
   process.env.NEXT_PUBLIC_APP_URL ??= "http://127.0.0.1:4020";
   process.env.BETTER_AUTH_URL ??= process.env.NEXT_PUBLIC_APP_URL;
@@ -62,7 +72,16 @@ if (publicUrl.includes("localhost") || authUrl.includes("localhost")) {
 // script is gone.
 if (process.env.PROD !== "true") {
   run("bunx", ["prisma", "migrate", "deploy"]);
-  run("bun", ["run", process.env.PREDEPLOY_DEMO_SEED === "1" ? "seed" : "seed:base"]);
+  // The gate's own database is reseeded with the demo data each run, so the
+  // integrity and concurrency steps have jobs to check; on the base seed
+  // alone they found none and passed without looking. A database named by
+  // PREDEPLOY_DATABASE_URL is someone else's: it gets the demo seed only when
+  // PREDEPLOY_DEMO_SEED=1 asks, and never the override that lets it wipe rows.
+  if (!process.env.PREDEPLOY_DATABASE_URL) {
+    run("bun", ["run", "seed"], { ALLOW_DESTRUCTIVE_SEED: "1" });
+  } else {
+    run("bun", ["run", process.env.PREDEPLOY_DEMO_SEED === "1" ? "seed" : "seed:base"]);
+  }
 }
 // Drift gate: the target database must have every migration applied. Exits
 // non-zero when any migration is pending or the history has diverged.

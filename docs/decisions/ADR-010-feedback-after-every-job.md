@@ -20,8 +20,9 @@ every client, happy or not.
   is no longer in the message. A template that still uses `{{reviewUrl}}`
   leads to the rating page.
 - The client is told on WhatsApp when a complaint is received and when it is
-  resolved. Both go through the outbox and are not sent where the business has
-  switched client WhatsApp updates off.
+  resolved. Both go through the outbox. They are sent even where the business
+  has switched client WhatsApp updates off (changed 2026-12-06: that switch is
+  for routine status updates).
 - The resolved message asks whether it is settled, 1 to 5. A 1 or 2 reopens
   the complaint and alerts staff.
 - Staff alerts go to the roles in ADR-007.

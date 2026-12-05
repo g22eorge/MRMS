@@ -96,7 +96,8 @@ test("WON lead converts to a customer without re-typing", async ({ page }) => {
   // Customer exists from lead fields, lead stamped, conversion logged.
   const client = await prisma.client.findFirstOrThrow({ where: { orgId: org.id, phone: "08025550003" } });
   expect(client.fullName).toBe("Convert Client");
-  expect(page.url()).toContain(`/clients/${client.id}`);
+  // Addresses carry the short form of the id (its last eight characters).
+  expect(page.url()).toContain(`/clients/${client.id.slice(-8)}`);
   const fresh = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
   expect(fresh.clientId).toBe(client.id);
   await expect

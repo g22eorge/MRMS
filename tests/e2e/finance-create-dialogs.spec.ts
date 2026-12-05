@@ -156,7 +156,7 @@ test("receipts: the source-picker dropdown is not clipped by the modal panel", a
   // whatever the seed text is; the option count below still fails loudly when
   // none exist.
   const listbox = page.getByRole("listbox");
-  const input = dialog.getByPlaceholder(/Search by customer, invoice or sale number/);
+  const input = dialog.getByPlaceholder(/Customer, invoice or sale number/);
   await input.click();
   await expect(listbox).toBeVisible();
 

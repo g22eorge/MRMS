@@ -139,6 +139,8 @@ test.describe("Mobile bottom navigation at 390×844", () => {
     await page.waitForURL("**/more**", { timeout: 10000 });
     await waitSettled(page);
 
+    // Every page is listed under its group, and the groups start closed.
+    await page.locator("main summary", { hasText: "Business" }).first().click();
     const settingsHubLink = page.locator("main a[href='/settings']").first();
     await settingsHubLink.scrollIntoViewIfNeeded();
     await expect(settingsHubLink).toBeVisible();

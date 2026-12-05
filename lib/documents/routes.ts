@@ -57,7 +57,7 @@ export const DOCUMENTS_NAV: Array<{
     href: DOCUMENTS_ROUTES.deliveryNotes,
     label: "Delivery Notes",
     description: "Confirm devices handed back to client",
-    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FRONT_DESK", "FINANCE", "SALES_MANAGER", "TECHNICIAN_INTERNAL"],
+    roles: ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "FRONT_DESK", "FINANCE", "SALES_MANAGER"],
   },
   {
     key: "receipts",

@@ -59,3 +59,16 @@ test("open work reads as a sentence", () => {
   expect(describeOpenWork({ jobs: 1, leads: 0, visits: 0, complaints: 0 })).toBe("1 open job");
   expect(openWorkTotal({ jobs: 0, leads: 0, visits: 0, complaints: 0 })).toBe(0);
 });
+
+test("the access changes made to a deleted account are kept, with who made them", async () => {
+  const { accessChangesKept } = await import("@/lib/users/user-history");
+  expect(
+    accessChangesKept([
+      { action: "ROLE_CHANGED", detail: "OPS to FINANCE", createdAt: new Date("2026-11-01T08:00:00Z"), actorUser: { name: "Amina" } },
+      { action: "ARCHIVED", detail: null, createdAt: new Date("2026-11-02T08:00:00Z"), actorUser: null },
+    ]),
+  ).toEqual([
+    { at: "2026-11-01T08:00:00.000Z", action: "ROLE_CHANGED", detail: "OPS to FINANCE", by: "Amina" },
+    { at: "2026-11-02T08:00:00.000Z", action: "ARCHIVED", detail: null, by: "Unknown" },
+  ]);
+});

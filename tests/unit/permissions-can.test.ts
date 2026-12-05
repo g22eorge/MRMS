@@ -262,6 +262,12 @@ describe("can.createQuotations()", () => {
   it("denies CASHIER", () => {
     expect(can.createQuotations(user("CASHIER"))).toBe(false);
   });
+
+  it("denies an internal technician, unless granted it by name", () => {
+    expect(can.createQuotations(user("TECHNICIAN_INTERNAL"))).toBe(false);
+    expect(can.createQuotations({ ...user("TECHNICIAN_INTERNAL"), permissions: ["can_create_quotations"] })).toBe(true);
+    expect(can.createQuotations(user("TECH_MANAGER"))).toBe(true);
+  });
 });
 
 // ── can.approveQuotations() ──────────────────────────────────────────────────

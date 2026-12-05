@@ -4,8 +4,8 @@
  *
  * Every way a complaint is opened (the public form, the client portal, a low
  * rating after delivery) calls complaintOpened, so none of them can forget the
- * alert. Client messages go through the outbox, linked to the job, and are not
- * sent where the business has switched client WhatsApp updates off.
+ * alert. Client messages go through the outbox, linked to the job, and are
+ * sent even where the business has switched routine client updates off.
  *
  * Nothing here throws: a complaint that was saved stays saved when an alert or
  * a message cannot be written.
@@ -14,7 +14,6 @@ import { NotificationType, OutboundMessageType } from "@prisma/client";
 
 import { COMPLAINT_CATEGORY_LABELS } from "@/lib/complaints";
 import { feedbackKey } from "@/lib/feedback/token";
-import { clientStatusWhatsAppEnabled } from "@/lib/notifications/client-messages";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
@@ -64,7 +63,9 @@ async function loadComplaint(orgId: string, complaintId: string) {
 
 async function messageClient(orgId: string, complaint: { clientPhone: string; jobId: string | null }, body: string) {
   if (!complaint.clientPhone.trim()) return;
-  if (!(await clientStatusWhatsAppEnabled(orgId))) return;
+  // Sent whatever the client-updates switch says (owner, 2026-12-06): that
+  // switch is for routine status updates, and someone who complained is
+  // always told it arrived and how it ended.
   await sendMessage({
     channel: "WHATSAPP",
     orgId,

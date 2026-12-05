@@ -678,7 +678,7 @@ export default async function ClientDetailPage({
 
             <div className="space-y-2 px-4 pb-4">
               {!notesFeatureAvailable ? (
-                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes timeline needs the latest DB migration, run <code className="mono">bunx prisma migrate dev</code> and restart.</p>
+                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes could not be loaded just now. Try again in a moment; if it keeps happening, tell your administrator.</p>
               ) : null}
 
               {client.notesEntries.length === 0 ? (

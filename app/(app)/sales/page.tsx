@@ -31,7 +31,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { StatusSelect } from "@/components/shared/StatusFilter";
-import { leadScore, leadTemperature } from "@/lib/leads/score";
+import { OPEN_LEAD_STATUSES, leadScore, leadTemperature } from "@/lib/leads/score";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -289,7 +289,9 @@ export default async function SalesPage({
   const conversionRate = totalLeads > 0 ? Math.round(((statusCounts["WON"] ?? 0) / totalLeads) * 100) : 0;
 
   const pipelineValue  = pipelineStats._sum.estimatedValue ?? 0;
-  const activePipeline = (pipelineStats as { _count: number })._count;
+  // Every open lead, priced or not: the tile said "0 open leads" beside a
+  // list of leads that had no estimated value yet.
+  const activePipeline = OPEN_LEAD_STATUSES.reduce((n, s) => n + (statusCounts[s] ?? 0), 0);
   const quoteCount     = (quotationStats as { _count: number })._count;
   const quoteTotal     = quotationStats._sum.totalAmount ?? 0;
   const acceptedTotal  = acceptedQuoteStats._sum.totalAmount ?? 0;

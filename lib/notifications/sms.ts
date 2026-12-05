@@ -1,6 +1,6 @@
 import { checkSmsQuota, incrementSmsUsage } from "@/lib/notifications/sms-quota";
 import { normalizeUgPhone } from "@/lib/phone";
-import { atApiBase, atStatusAccepted, atStatusExplanation } from "@/lib/notifications/sms-format";
+import { SMS_UNREACHABLE, atApiBase, atStatusAccepted, atStatusExplanation, smsRequestFailure } from "@/lib/notifications/sms-format";
 import { getAtApiKey, getAtUsername, getAtSenderId } from "@/lib/platform-settings";
 
 export interface AtSmsConfig {
@@ -71,10 +71,10 @@ export async function sendSms(
   }
 
   const config = cfg ?? (await getAtConfig());
-  if (!config) return { success: false, error: "SMS not configured" };
+  if (!config) return { success: false, error: "SMS is not set up" };
 
   const to = normalizeUgPhone(phone, { format: "e164" });
-  if (!to) return { success: false, error: "Invalid phone" };
+  if (!to) return { success: false, error: "This phone number is not valid" };
   const params = new URLSearchParams({ username: config.username, to, message });
   if (config.senderId) params.set("from", config.senderId);
 
@@ -91,7 +91,8 @@ export async function sendSms(
 
     if (!res.ok) {
       const text = await res.text();
-      return { success: false, error: `AT SMS error: ${res.status} ${text.slice(0, 200)}` };
+      console.error("[SMS] provider refused the request:", res.status, text.slice(0, 200));
+      return { success: false, error: smsRequestFailure(res.status) };
     }
 
     const data = await res.json();
@@ -108,6 +109,7 @@ export async function sendSms(
       error: atStatusExplanation(recipient?.statusCode, recipient?.status),
     };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    console.error("[SMS] could not reach the provider:", err);
+    return { success: false, error: SMS_UNREACHABLE };
   }
 }

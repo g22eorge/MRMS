@@ -123,7 +123,14 @@ test("repair parts move inventory while free-text boxes stay notes-only", async 
   await page.goto(`/jobs/${job.id}`);
   await page.waitForLoadState("domcontentloaded");
 
-  // Reserve 2 through the parts panel (the stock-affecting path).
+  // Reserve 2 through the parts panel (the stock-affecting path). The panel
+  // is a section of the Work tab that starts folded.
+  const partPicker = page.locator('select[name="partId"]');
+  if (!(await partPicker.isVisible())) {
+    // The section opens by its heading, which is the label of a hidden tick box.
+    const box = await page.getByLabel("Show Parts used").getAttribute("id");
+    await page.locator(`label[for="${box}"]`).first().click();
+  }
   await page.locator('select[name="partId"]').selectOption(part.id);
   await page.locator('input[name="quantity"]').fill("2");
   await page.getByRole("button", { name: "Add part" }).click();

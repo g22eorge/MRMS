@@ -26,7 +26,8 @@ describe("documentsNavForRole", () => {
 
   it("returns job cards and quotations for TECHNICIAN_INTERNAL", () => {
     const keys = documentsNavForRole("TECHNICIAN_INTERNAL").map((item) => item.key);
-    expect(keys).toEqual(["job_cards", "quotations", "delivery_notes"]);
+    // Not delivery notes: handing a device back is the front desk's paperwork (owner, 2026-12-06).
+    expect(keys).toEqual(["job_cards", "quotations"]);
   });
 
   it("picks invoices as default when available", () => {

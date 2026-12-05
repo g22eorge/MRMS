@@ -32,7 +32,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { describeOpenWork, handOverOpenWork, openWork, openWorkTotal } from "@/lib/users/handover";
-import { historyMessage, userHistory } from "@/lib/users/user-history";
+import { historyMessage, userHistory, accessChangesKept } from "@/lib/users/user-history";
 type SearchParams = {
   q?: string;
   userId?: string;
@@ -878,6 +878,17 @@ export default async function UsersPage({
     const back = `/settings/users?${new URLSearchParams({ userId: targetId }).toString()}`;
     if (isPlatformAdminEmail(target.email)) redirect(flash(back, "That account cannot be deleted here.", "failed"));
 
+    // The access changes made to this account are removed with it, so they are
+    // read first and kept in the deletion's own audit entry.
+    const accessChanges = accessChangesKept(
+      await prisma.userAccessAudit.findMany({
+        where: { targetUserId: targetId },
+        select: { action: true, detail: true, createdAt: true, actorUser: { select: { name: true } } },
+        orderBy: { createdAt: "asc" },
+        take: 500,
+      }),
+    );
+
     // Only an account nothing else points at can go; see lib/users/user-history.
     let blocked: string[] = [];
     try {
@@ -901,7 +912,7 @@ export default async function UsersPage({
       entityId: targetId,
       action: "USER_DELETED",
       summary: `User ${target.name} deleted (no history)`,
-      before: { name: target.name, email: target.email, role: target.role, isActive: target.isActive, createdAt: target.createdAt.toISOString() },
+      before: { name: target.name, email: target.email, role: target.role, isActive: target.isActive, createdAt: target.createdAt.toISOString(), accessChanges },
       after: null,
     });
     revalidatePath("/settings/users");

@@ -118,3 +118,19 @@ export function historyMessage(name: string, kinds: string[]): string {
   const more = kinds.length > 3 ? " and more" : "";
   return `${name} has history here (${shown}${more}), so the account cannot be deleted. Archive it instead: that blocks sign-in and frees the seat.`;
 }
+
+export type AccessChangeRow = { action: string; detail: string | null; createdAt: Date; actorUser: { name: string } | null };
+
+/**
+ * The access changes made to an account, as they are kept when the account is
+ * deleted. The rows themselves go with the account (they point at it), so the
+ * deletion's own audit entry carries them: who changed what, and when.
+ */
+export function accessChangesKept(rows: AccessChangeRow[]): { at: string; action: string; detail: string | null; by: string }[] {
+  return rows.map((row) => ({
+    at: row.createdAt.toISOString(),
+    action: row.action,
+    detail: row.detail,
+    by: row.actorUser?.name ?? "Unknown",
+  }));
+}
