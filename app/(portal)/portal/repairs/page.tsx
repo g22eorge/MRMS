@@ -1,3 +1,4 @@
+import { portalStatusLabel } from "@/lib/portal/status-label";
 import Link from "next/link";
 
 import { requirePortalSession } from "@/lib/portal-auth";
@@ -53,7 +54,7 @@ export default async function PortalRepairsPage({
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-black text-[var(--ink)]">Repairs</h1>
-        <Link href="/portal/repairs/new" className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] text-white">
+        <Link href="/portal/repairs/new" className="btn-premium inline-flex min-h-10 items-center rounded-lg px-3 text-[0.8125rem] text-white">
           + Submit a repair
         </Link>
       </div>
@@ -84,6 +85,7 @@ export default async function PortalRepairsPage({
       <form method="GET" className="mb-3">
         <input
           name="q"
+          aria-label="Search your repairs"
           defaultValue={query}
           placeholder="Search by job number, device, or serial…"
           className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
@@ -99,14 +101,16 @@ export default async function PortalRepairsPage({
           <ul>
             {jobs.map((job) => (
               <li key={job.id} className="border-b border-[var(--line)]/60 last:border-0">
-                <Link href={`/portal/repairs/${job.id}`} className="flex items-center justify-between px-4 py-3 transition hover:bg-[var(--panel-strong)]/40">
+                <Link href={`/portal/repairs/${job.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/40">
                   <div className="min-w-0">
-                    <span className="mono text-[0.8125rem] font-semibold text-[var(--ink)]">{job.jobNumber}</span>
-                    <span className="ml-2 text-[0.8125rem] text-[var(--ink-muted)]">{[job.brand, job.model].filter(Boolean).join(" ") || "Device"}</span>
-                    {job.serialOrImei ? <span className="ml-2 text-[0.6875rem] text-[var(--ink-muted)]">· {job.serialOrImei}</span> : null}
+                    <span className="mono block whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--ink)]">{job.jobNumber}</span>
+                    <span className="block text-[0.8125rem] text-[var(--ink-muted)]">
+                      {[job.brand, job.model].filter(Boolean).join(" ") || "Device"}
+                      {job.serialOrImei ? <span className="text-[0.6875rem]"> · {job.serialOrImei}</span> : null}
+                    </span>
                   </div>
                   <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
-                    {job.status.replaceAll("_", " ")}
+                    {portalStatusLabel(job.status)}
                   </span>
                 </Link>
               </li>

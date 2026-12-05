@@ -21,6 +21,8 @@ export function parsePaymentMethod(
   return isPaymentMethod(trimmed) ? trimmed : fallback;
 }
 
+/** "MOBILE_MONEY" reads as "Mobile money". */
 export function formatPaymentMethodLabel(method: PaymentMethod | string): string {
-  return method.replaceAll("_", " ");
+  const words = method.replaceAll("_", " ").toLowerCase().trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { useRef, useActionState, useState } from "react";
 
 import { Modal, ModalHeader } from "@/components/ui/Modal";
@@ -59,7 +60,8 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
             name="sourceKey"
             required
             groups={sourceGroups}
-            placeholder="Search by customer, invoice or sale number…"
+            placeholder="Customer, invoice or sale number"
+            aria-label="Find the invoice or sale"
             emptyLabel="Nothing outstanding matches that"
           />
 
@@ -72,7 +74,7 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
                 type="number"
                 min="0.01"
                 step="0.01"
-                placeholder="How much was paid"
+                placeholder="0"
                 className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50 focus:ring-1 focus:ring-[var(--accent)]/20"
               />
             </label>
@@ -84,7 +86,7 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
                 className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)]"
               >
               {paymentMethods.map((m) => (
-                <option key={m} value={m}>{m.replaceAll("_", " ")}</option>
+                <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>
               ))}
               </select>
             </label>

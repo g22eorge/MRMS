@@ -103,8 +103,8 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
 
         {eligibleSources.length > 0 && selected ? (
           <form action={action} className="space-y-3 p-4">
-            <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
-              <label className="space-y-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.4fr_1fr]">
+              <label className="min-w-0 space-y-1">
                 <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Sale or invoice</span>
                 <DocumentSourcePicker
                   name="sourceKey"
@@ -119,7 +119,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                   emptyLabel="Nothing matches that"
                 />
               </label>
-              <label className="space-y-1">
+              <label className="min-w-0 space-y-1">
                 <label htmlFor="f-reason" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Reason</label>
                 <input id="f-reason"
                   name="reason"

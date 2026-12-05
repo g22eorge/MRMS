@@ -411,7 +411,7 @@ export default async function JournalPage({
           ))}
         </select>
         <input
-          name="q"
+          name="q" aria-label="Search"
           defaultValue={sp.q ?? ""}
           placeholder="Search description, reference…"
           className="min-w-[180px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"

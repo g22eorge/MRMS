@@ -218,21 +218,6 @@ export function CreateStandaloneInvoiceForm({
 
   return (
   <section className="overflow-hidden rounded-xl bg-[var(--panel)]">
-    <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-      <h2 className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Create Invoice</h2>
-      <button
-        type="button"
-        onClick={() => window.dispatchEvent(new CustomEvent("invoice-create-dialog:close"))}
-        className="flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--accent)]"
-        aria-label="Close"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-
     <form action={action} onSubmit={validateSubmit} className="max-h-[calc(100vh-120px)] overflow-y-auto" style={{ height: "calc(100vh - 160px)" }}>
         {error ? (
           <div className="mx-4 mt-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-700 dark:text-red-400">

@@ -326,7 +326,7 @@ export default async function FieldPage({
       <div className="flex flex-wrap items-center gap-2">
         <form method="GET" className="flex gap-2 flex-1 min-w-[200px]">
           {statusParam && <input type="hidden" name="status" value={statusParam} />}
-          <input name="q" defaultValue={q} placeholder="Search visit #, job, client, technician…"
+          <input name="q" aria-label="Search" defaultValue={q} placeholder="Search visit #, job, client, technician…"
             className="h-8 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
           <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</button>
           {q && <a href={`/field${statusParam ? `?status=${statusParam}` : ""}`} className="flex h-8 items-center rounded-lg border border-[var(--line)] px-3 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</a>}

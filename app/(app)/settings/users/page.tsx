@@ -1262,7 +1262,7 @@ export default async function UsersPage({
           <form method="GET" className="flex gap-1 border-b border-[var(--line)] px-2 py-2">
             {view === "archived" ? <input type="hidden" name="view" value="archived" /> : null}
             <input
-              name="q"
+              name="q" aria-label="Search"
               defaultValue={q}
               placeholder="Search…"
               className="min-w-0 flex-1 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"

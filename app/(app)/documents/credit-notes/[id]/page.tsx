@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
@@ -190,7 +191,7 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
                 columns={[
                   { key: "date", header: "Date", cell: (row) => formatEATDate(row.refundedAt) },
                   { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, currency) },
-                  { key: "method", header: "Method", cell: (row) => row.method.replaceAll("_", " ") },
+                  { key: "method", header: "Method", cell: (row) => formatPaymentMethodLabel(row.method) },
                   { key: "view", header: "", align: "right", cell: (row) => <Link href={`/documents/refunds/${shortId(row.id)}`} className="text-[var(--accent)] hover:underline">View →</Link> },
                 ]}
               />

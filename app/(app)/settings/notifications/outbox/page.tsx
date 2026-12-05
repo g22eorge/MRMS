@@ -280,7 +280,7 @@ export default async function OutboxPage({
               <path d="M10.5 10.5L13 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
             <input
-              name="q"
+              name="q" aria-label="Search"
               defaultValue={q}
               placeholder="Search recipient or error"
               className="h-9 w-40 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] pl-8 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15 sm:w-56"

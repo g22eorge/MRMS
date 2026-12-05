@@ -31,7 +31,7 @@ export function PortalHeader({
   const link = (href: string, label: string, key: "dashboard" | "repairs" | "documents" | "complaints") => (
     <Link
       href={href}
-      className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-semibold transition ${
+      className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-lg px-2.5 text-[0.8125rem] font-semibold transition ${
         active === key ? "bg-[var(--panel-strong)] text-[var(--ink)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
       }`}
     >
@@ -73,12 +73,12 @@ export function PortalHeader({
             only reach it by knowing the address. */}
         <Link
           href="/portal/change-password"
-          className="whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
+          className="inline-flex min-h-10 items-center whitespace-nowrap rounded-lg px-2.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
         >
           Change password
         </Link>
         <form action={portalLogoutAction}>
-          <SubmitButton bare className="ml-1 whitespace-nowrap rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[0.75rem] font-semibold hover:bg-[var(--panel-strong)]">
+          <SubmitButton bare className="ml-1 min-h-10 whitespace-nowrap rounded-lg border border-[var(--line)] px-2.5 text-[0.75rem] font-semibold hover:bg-[var(--panel-strong)]">
             Sign out
           </SubmitButton>
         </form>

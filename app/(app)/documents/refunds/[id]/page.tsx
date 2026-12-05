@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
@@ -57,7 +58,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
   const currency = normalizeCurrency(org?.baseCurrency, normalizeCurrency(refund.currency, "UGX"));
   const client = refund.invoice?.job?.client ?? refund.invoice?.client ?? refund.sale?.client ?? refund.creditNote?.sale?.client ?? null;
   const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role);
-  const methodLabel = refund.method.replaceAll("_", " ");
+  const methodLabel = formatPaymentMethodLabel(refund.method);
 
   const source = refund.invoice
     ? { label: refund.invoice.invoiceNumber, href: `/documents/invoices/${linkRef(refund.invoice.invoiceNumber, refund.invoice.id)}`, kind: "Invoice" }

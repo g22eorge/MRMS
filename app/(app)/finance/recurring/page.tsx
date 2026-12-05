@@ -367,7 +367,7 @@ export default async function RecurringInvoicesPage({
 
       {/* Search */}
       <form method="GET" className="flex gap-2">
-        <input name="q" defaultValue={q} placeholder="Search subject, client…"
+        <input name="q" aria-label="Search" defaultValue={q} placeholder="Search subject, client…"
           className="h-8 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
         <SubmitButton bare className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</SubmitButton>
         {q && <a href="/finance/recurring" className="flex h-8 items-center rounded-lg border border-[var(--line)] px-3 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</a>}

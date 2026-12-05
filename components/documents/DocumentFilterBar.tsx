@@ -109,7 +109,7 @@ export function DocumentFilterBar({
     return (
       <form method="GET" className="dc-card flex flex-wrap items-center gap-2 px-3 py-2.5">
         <input
-          name="q"
+          name="q" aria-label="Search"
           defaultValue={q}
           placeholder={searchPlaceholder}
           className="min-w-[120px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-1 focus:ring-[var(--accent)]/20"
@@ -141,7 +141,7 @@ export function DocumentFilterBar({
         )}
         <input type="hidden" name="period" value={period} />
         <input
-          name="q"
+          name="q" aria-label="Search"
           defaultValue={q}
           placeholder={searchPlaceholder}
           className="h-8 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"

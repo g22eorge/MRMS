@@ -1,3 +1,4 @@
+import { plainStatus } from "@/lib/portal/status-label";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
@@ -59,7 +60,7 @@ export default async function PortalDocumentsPage() {
   const statement = await getClientStatement(org.id, client.id, org.baseCurrency);
 
   const companyName = client.organization || client.fullName;
-  const dlClass = "rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]";
+  const dlClass = "inline-flex min-h-10 items-center whitespace-nowrap rounded-lg border border-[var(--line)] px-2.5 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]";
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
   const headClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]";
   const emptyClass = "px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]";
@@ -81,22 +82,22 @@ export default async function PortalDocumentsPage() {
               {formatMoney(statement.totals.outstanding, statement.currency)}
             </p>
           </div>
-          <div className="flex items-center gap-4 text-[0.8125rem]">
-            <span className="text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]">
+            <span className="whitespace-nowrap text-[var(--ink-muted)]">
               Billed <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(statement.totals.billed, statement.currency)}</span>
             </span>
             {statement.totals.credited ? (
-              <span className="text-[var(--ink-muted)]">
+              <span className="whitespace-nowrap text-[var(--ink-muted)]">
                 Credited <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(statement.totals.credited, statement.currency)}</span>
               </span>
             ) : null}
-            <span className="text-[var(--ink-muted)]">
+            <span className="whitespace-nowrap text-[var(--ink-muted)]">
               Paid <span className="font-semibold tabular-nums text-emerald-600">{formatMoney(statement.totals.paid, statement.currency)}</span>
             </span>
           </div>
           <a
             href="/api/portal/statement"
-            className="rounded-lg bg-[var(--accent)] px-3 py-2 text-[0.8125rem] font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90"
+            className="inline-flex min-h-10 items-center rounded-lg bg-[var(--accent)] px-3 text-[0.8125rem] font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90"
           >
             Download statement (PDF)
           </a>
@@ -105,11 +106,16 @@ export default async function PortalDocumentsPage() {
       </section>
 
       {/* Quotations */}
+      {quotations.length + invoices.length + receipts.length === 0 ? (
+        <section className={cardClass}>
+          <p className={emptyClass}>No documents yet. Quotations, invoices and receipts for your repairs appear here.</p>
+        </section>
+      ) : null}
+
+      {quotations.length > 0 ? (
       <section className={cardClass}>
         <p className={headClass}>Quotations ({quotations.length})</p>
-        {quotations.length === 0 ? (
-          <p className={emptyClass}>No quotations yet.</p>
-        ) : (
+        {(
           quotations.map((q) => (
             <div key={q.id} className={rowClass}>
               <div className="min-w-0">
@@ -118,7 +124,7 @@ export default async function PortalDocumentsPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(q.totalAmount, q.currency)}</span>
-                <span className="rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.6875rem] font-bold text-[var(--ink-muted)]">{q.status}</span>
+                <span className="rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.6875rem] font-bold text-[var(--ink-muted)]">{plainStatus(q.status)}</span>
                 <a href={`/api/portal/quotation/${q.jobId}`} target="_blank" rel="noopener" className={dlClass}>↓ PDF</a>
                 <ShareButton url={`/api/portal/quotation/${q.jobId}`} />
               </div>
@@ -126,13 +132,13 @@ export default async function PortalDocumentsPage() {
           ))
         )}
       </section>
+      ) : null}
 
       {/* Invoices */}
+      {invoices.length > 0 ? (
       <section className={cardClass}>
         <p className={headClass}>Invoices ({invoices.length})</p>
-        {invoices.length === 0 ? (
-          <p className={emptyClass}>No invoices yet.</p>
-        ) : (
+        {(
           invoices.map((inv) => {
             const outstanding = documentOwed(inv, org.baseCurrency).doc.owed;
             return (
@@ -154,18 +160,18 @@ export default async function PortalDocumentsPage() {
           })
         )}
       </section>
+      ) : null}
 
       {/* Receipts */}
+      {receipts.length > 0 ? (
       <section className={cardClass}>
         <p className={headClass}>Receipts ({receipts.length})</p>
-        {receipts.length === 0 ? (
-          <p className={emptyClass}>No receipts yet.</p>
-        ) : (
+        {(
           receipts.map((r) => (
             <div key={r.id} className={rowClass}>
               <div className="min-w-0">
                 <span className="text-[var(--ink)]">{fmtDate(r.receivedAt)}</span>
-                <span className="ml-2 text-[var(--ink-muted)]">{r.invoiceNumber} · {r.method.replaceAll("_", " ")}</span>
+                <span className="ml-2 text-[var(--ink-muted)]">{r.invoiceNumber} · {plainStatus(r.method)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(r.amount, r.currency)}</span>
@@ -176,6 +182,7 @@ export default async function PortalDocumentsPage() {
           ))
         )}
       </section>
+      ) : null}
 
       <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">
         Showing documents for {companyName} only.

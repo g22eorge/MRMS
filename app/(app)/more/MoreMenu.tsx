@@ -150,7 +150,7 @@ export function MoreMenu({
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[0.9375rem] font-bold text-black">{initials}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{account.name}</span>
-              <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">
+              <span className="block text-[0.75rem] text-[var(--ink-muted)]">
                 {account.role}{account.org ? ` · ${account.org}` : ""}
               </span>
             </span>

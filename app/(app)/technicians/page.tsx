@@ -445,7 +445,7 @@ export default async function TechniciansPage({
               >
                 <span className={`absolute inset-y-0 left-0 w-[3px] ${isSpotlight ? "bg-[var(--accent)]" : statusStripClass(job.status)}`} aria-hidden="true" />
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-[0.9375rem] font-bold text-[var(--ink)]">{device}</p>
+                  <p className="min-w-0 text-[0.9375rem] font-bold text-[var(--ink)]">{device}</p>
                   <JobStatusBadge status={job.status} />
                 </div>
                 <p className="mt-0.5 truncate text-[0.8125rem] text-[var(--ink-muted)]">

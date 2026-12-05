@@ -1,3 +1,4 @@
+import { portalStatusLabel } from "@/lib/portal/status-label";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
@@ -129,8 +130,8 @@ export default async function PortalRepairDetail({
       <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} />
 
       <div className="flex items-center justify-between gap-2">
-        <Link href="/portal/repairs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
-        <Link href={`/portal/complaints?ref=${job.id}`} className="text-[0.8125rem] font-semibold text-red-500 hover:text-red-600 hover:underline">Report an issue</Link>
+        <Link href="/portal/repairs" className="inline-flex min-h-10 items-center text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
+        <Link href={`/portal/complaints?ref=${job.id}`} className="inline-flex min-h-10 items-center text-[0.8125rem] font-semibold text-red-500 hover:text-red-600 hover:underline">Report an issue</Link>
       </div>
 
       {actionError ? (
@@ -145,7 +146,7 @@ export default async function PortalRepairDetail({
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">{device}{job.serialOrImei ? ` · ${job.serialOrImei}` : ""}</p>
           </div>
           <span className="rounded-full bg-[var(--accent)]/15 px-3 py-1 text-[0.75rem] font-bold text-[var(--accent)]">
-            {STEP_LABEL[job.status] ?? job.status.replaceAll("_", " ")}
+            {STEP_LABEL[job.status] ?? portalStatusLabel(job.status)}
           </span>
         </div>
         {job.statusNote ? <p className="mt-2 rounded-lg bg-[var(--panel-strong)]/50 px-3 py-2 text-[0.8125rem] text-[var(--ink)]">{job.statusNote}</p> : null}
@@ -174,7 +175,7 @@ export default async function PortalRepairDetail({
             <ul className="space-y-1">
               {history.map((h, i) => (
                 <li key={i} className="flex justify-between text-[0.75rem] text-[var(--ink-muted)]">
-                  <span>{STEP_LABEL[h.toStatus] ?? h.toStatus.replaceAll("_", " ")}</span>
+                  <span>{STEP_LABEL[h.toStatus] ?? portalStatusLabel(h.toStatus)}</span>
                   <span>{fmtDate(h.changedAt)}</span>
                 </li>
               ))}

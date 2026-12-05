@@ -61,7 +61,7 @@ export function WorkList({
               <Link href={row.href} className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-[var(--panel-strong)]/50">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{row.title}</span>
-                  {row.sub ? <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">{row.sub}</span> : null}
+                  {row.sub ? <span className="block text-[0.75rem] text-[var(--ink-muted)] sm:truncate">{row.sub}</span> : null}
                 </span>
                 {row.right || row.rightSub ? (
                   <span className="shrink-0 text-right">

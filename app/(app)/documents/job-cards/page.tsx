@@ -253,7 +253,7 @@ export default async function JobCardsPage({
       <form method="GET" className="flex flex-wrap gap-2">
         <input type="hidden" name="period" value={periodFilter === "all" ? "" : periodFilter} />
         <input
-          name="q"
+          name="q" aria-label="Search"
           defaultValue={q ?? ""}
           placeholder="Search job #, client, device…"
           className="flex-1 min-w-[180px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] placeholder-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50"

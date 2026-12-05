@@ -514,7 +514,7 @@ export default async function BankPage({
                   <form method="GET" className="flex gap-2 flex-1 min-w-0">
                     <input type="hidden" name="account" value={activeAccount.id} />
                     {sp.txperiod && <input type="hidden" name="txperiod" value={sp.txperiod} />}
-                    <input name="q" defaultValue={q} placeholder="Search…"
+                    <input name="q" aria-label="Search" defaultValue={q} placeholder="Search…"
                       className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none" />
                     <SubmitButton bare className="h-8 rounded-lg border border-[var(--line)] px-3 text-sm font-medium hover:bg-[var(--panel-strong)]">Search</SubmitButton>
                     {q && <a href={`/finance/bank?account=${activeAccount.id}`} className="h-8 rounded-lg border border-[var(--line)] px-3 text-sm font-medium leading-8 hover:bg-[var(--panel-strong)]">Clear</a>}

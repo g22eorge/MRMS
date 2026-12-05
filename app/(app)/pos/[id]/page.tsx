@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -1110,7 +1111,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           empty="No payments yet."
           columns={[
             { key: "date", header: "Date", className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]", cell: (p) => formatEATDateTime(p.receivedAt) },
-            { key: "method", header: "Method", cell: (p) => p.method.replaceAll("_", " ") },
+            { key: "method", header: "Method", cell: (p) => formatPaymentMethodLabel(p.method) },
             { key: "ref", header: "Ref", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (p) => p.reference ?? <span className="opacity-30">&mdash;</span> },
             { key: "amount", header: "Amount", className: "whitespace-nowrap font-semibold tabular-nums", cell: (p) => formatMoney(p.amount, normalizeCurrency(p.currency, saleCurrency)) },
           ]}
@@ -1278,7 +1279,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                     className: "mono text-[0.75rem] text-[var(--ink-muted)]",
                     cell: (r) => (r.creditNoteId ? (creditNotes.find((c) => c.id === r.creditNoteId)?.creditNoteNumber ?? "—") : "—"),
                   },
-                  { key: "method", header: "Method", cell: (r) => r.method.replaceAll("_", " ") },
+                  { key: "method", header: "Method", cell: (r) => formatPaymentMethodLabel(r.method) },
                   { key: "ref", header: "Ref", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (r) => r.reference ?? <span className="opacity-30">&mdash;</span> },
                   { key: "amount", header: "Amount", className: "whitespace-nowrap font-semibold tabular-nums", cell: (r) => formatMoney(r.amount, normalizeCurrency(r.currency, saleCurrency)) },
                 ]}

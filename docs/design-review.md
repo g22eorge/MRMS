@@ -244,12 +244,36 @@ a visible box. Rebuilt from the same artwork on 2026-12-04, in `public/brand/`:
 - [x] Job page: the assessment report downloads from the same place as the job
       card, quotation and invoice (document buttons on desktop, More on a phone).
 
-## Not measured, to be checked while fixing
+## H. What the first walk left out (measured 2026-12-05)
 
-- Client portal pages other than its dashboard (repairs, documents, complaints,
-  new repair, change password).
-- Pop-up dialogs and menus (they only show after a click).
-- Pages as seen by roles other than administrator. They are the same pages with
-  fewer links, so the same fixes apply.
+Client portal (8 pages), every pop-up dialog an administrator can open, and
+every page as front desk, finance, internal technician, external technician
+and sales, each on a phone and a laptop.
+
+- [x] H1. Portal on a phone: menu links, "Submit a repair", "All repairs",
+      "Report an issue" and the download buttons are full tap height.
+- [x] H2. Portal statuses read as words ("Ready for collection"), not the
+      stored value in capitals; one wording for the list, dashboard and repair.
+- [x] H3. Portal lists: the job number stays on one line with the device under
+      it. Documents: figures stay whole, and one line replaces three empty boxes.
+- [x] H4. New Invoice on a phone had two titles and two close buttons, in a
+      box inside a box. One header now, and the form uses the full width.
+- [x] H5. New Product: the tax switch was stretched into a block on a phone.
+- [x] H6. Create Credit Note: the first two fields ran past the right edge of
+      a phone.
+- [x] H7. Payment methods read "Mobile money", not "MOBILE MONEY", wherever
+      the shared wording is used. Receipt dialog placeholders fit.
+- [x] H8. Search boxes on 23 lists had no name for screen readers.
+- [x] H9. Lines cut off on a phone: front desk dashboard rows, the device on
+      Technicians, the role line on More, the email on Profile.
+- [x] H10. Reports, Download menu on a phone could open past the screen edge
+      for roles with fewer header buttons.
+
+Left, with reasons:
+- Portal Documents can show a billed total with no invoice listed: invoices
+  not tied to a repair are counted but have no client download. Needs a new
+  route; owner to decide.
+- Fields without a screen-reader name inside the invoice, quotation, receipt,
+  expense, recurring and journal forms (placeholders only).
 - The platform console pages show developer words on purpose; they are for the
   system owner only.

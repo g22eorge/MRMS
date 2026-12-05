@@ -109,7 +109,7 @@ export default async function GoodsReceivedPage({
           <label className="sr-only" htmlFor="grn-search">Search receipts</label>
           <input
             id="grn-search"
-            name="q"
+            name="q" aria-label="Search"
             defaultValue={q}
             placeholder="GRN #, supplier, PO…"
             className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"

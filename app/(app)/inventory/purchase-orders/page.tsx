@@ -195,7 +195,7 @@ export default async function PurchaseOrdersPage({
             <label className="sr-only" htmlFor="po-search">Search purchase orders</label>
             <input
               id="po-search"
-              name="q"
+              name="q" aria-label="Search"
               defaultValue={q}
               placeholder="PO #, supplier…"
               className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"

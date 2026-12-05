@@ -172,7 +172,7 @@ export default async function TechnicianPayoutsPage({
             }))}
           />
           <form className="grid gap-2 lg:grid-cols-4">
-            <input name="q" defaultValue={q} placeholder="Search job # / device" className={controlClass} />
+            <input name="q" aria-label="Search" defaultValue={q} placeholder="Search job # / device" className={controlClass} />
             <input type="hidden" name="paid" value={paidFilter} />
             <input type="month" name="month" defaultValue={filters.month} className={controlClass} />
             <select name="sort" defaultValue={sort} className={controlClass}>

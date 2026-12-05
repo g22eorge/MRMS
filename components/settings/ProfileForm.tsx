@@ -72,7 +72,7 @@ export function ProfileForm({
     "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
   const metaLabelClass = "text-[0.6875rem] font-bold text-[var(--ink-muted)]";
-  const metaValueClass = "mt-0.5 truncate text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const metaValueClass = "mt-0.5 break-all text-[0.8125rem] font-semibold text-[var(--ink)]";
 
   // ── Compact variant (settings popover) — unchanged shape ──
   if (isCompact) {

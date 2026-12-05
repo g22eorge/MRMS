@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { linkRef } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
@@ -92,7 +93,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   const canSend = canOpenPage("/documents/receipts", user);
   const canEdit = (can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role)) && !isVoid;
   const isEdit = sp.edit === "1" && canEdit;
-  const methodLabel = payment.method.replaceAll("_", " ");
+  const methodLabel = formatPaymentMethodLabel(payment.method);
 
   const source = payment.invoice
     ? { label: payment.invoice.invoiceNumber, href: `/documents/invoices/${linkRef(payment.invoice.invoiceNumber, payment.invoice.id)}`, kind: "Invoice" }

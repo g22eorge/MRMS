@@ -550,7 +550,7 @@ export default async function ReportsPage({
         <summary className="flex h-9 cursor-pointer max-sm:h-10 list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
           Download
         </summary>
-        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2.5rem)] rounded-xl max-sm:left-0 max-sm:right-auto border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
+        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2.5rem)] rounded-xl max-sm:fixed max-sm:left-4 max-sm:right-4 max-sm:top-auto max-sm:w-auto max-sm:max-w-none border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
           {items.map((item) => (
             <a key={item.href} href={item.href} className="block rounded-lg px-3 py-2 transition-colors hover:bg-[var(--panel-strong)]">
               <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.title}</span>

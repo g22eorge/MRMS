@@ -582,7 +582,7 @@ export default async function JobsPage({
             </svg>
             <input
               type="search"
-              name="q"
+              name="q" aria-label="Search"
               defaultValue={filters.q}
               placeholder={isExternalTech ? "Search job #…" : lookupByPhone ? "Name, phone or job #…" : "Search job #…"}
               className="h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-4 text-[0.8125rem] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 outline-none focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/14"
