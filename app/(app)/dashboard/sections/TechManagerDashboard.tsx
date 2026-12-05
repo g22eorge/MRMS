@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -200,7 +201,7 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
                 <div className="mt-2 border-t border-[var(--line)] pt-2">
                   <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Overdue Jobs</p>
                   {overdueWithDays.slice(0, 4).map(j => (
-                    <Link key={j.id} href={`/jobs/${j.id}`} className="mb-1 flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-amber-500/30">
+                    <Link key={j.id} href={`/jobs/${linkRef(j.jobNumber, j.id)}`} className="mb-1 flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-amber-500/30">
                       <p className="mono truncate text-xs font-bold text-[var(--accent)]">{j.jobNumber}</p>
                       <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${j.ageDays >= 8 ? "bg-red-500/15 text-red-400" : "bg-amber-500/15 text-amber-600"}`}>{j.ageDays}d</span>
                     </Link>

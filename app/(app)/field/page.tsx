@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfDayIn, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -366,7 +367,7 @@ export default async function FieldPage({
                 <StatusBadge tone={toneFor(TYPE_TONES, visit.type)}>{TYPE_LABELS[visit.type] ?? visit.type}</StatusBadge>
                 <StatusBadge tone={toneFor(STATUS_TONES, visit.status)}>{STATUS_LABELS[visit.status]}</StatusBadge>
               </div>
-              <Link href={`/field/${visit.id}`} className="shrink-0 text-xs font-semibold text-[var(--accent)] hover:underline">View →</Link>
+              <Link href={`/field/${shortId(visit.id)}`} className="shrink-0 text-xs font-semibold text-[var(--accent)] hover:underline">View →</Link>
             </div>
             <p className="mt-1 text-[0.75rem] text-[var(--ink)]">{formatEATDateTime(visit.scheduledAt)}</p>
             <p className="mt-0.5 line-clamp-1 text-[var(--ink-muted)]">{visit.address}</p>
@@ -374,7 +375,7 @@ export default async function FieldPage({
               {visit.contactName && <span>Contact: {visit.contactName}{visit.contactPhone ? ` (${visit.contactPhone})` : ""}</span>}
               {isManager && <span>Assigned: <span className="text-[var(--ink)]">{visit.assignedTo.name}</span></span>}
               {visit.job && (
-                <span>Job: <Link href={`/jobs/${visit.job.id}`} className="mono font-semibold text-[var(--accent)] hover:underline">{visit.job.jobNumber}</Link></span>
+                <span>Job: <Link href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">{visit.job.jobNumber}</Link></span>
               )}
             </div>
           </div>
@@ -427,7 +428,7 @@ export default async function FieldPage({
             className: "whitespace-nowrap",
             cell: (visit) =>
               visit.job ? (
-                <Link href={`/jobs/${visit.job.id}`} className="mono font-semibold text-[var(--accent)] hover:underline">
+                <Link href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">
                   {visit.job.jobNumber}
                 </Link>
               ) : (
@@ -442,7 +443,7 @@ export default async function FieldPage({
           },
         ]}
         actions={(visit) => (
-          <Link href={`/field/${visit.id}`} className="font-semibold text-[var(--accent)] hover:underline whitespace-nowrap">
+          <Link href={`/field/${shortId(visit.id)}`} className="font-semibold text-[var(--accent)] hover:underline whitespace-nowrap">
             View →
           </Link>
         )}

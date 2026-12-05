@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { FieldVisitStatus } from "@prisma/client";
@@ -130,7 +131,7 @@ export default async function FieldVisitDetailPage({
             <DetailRow
               label="Job Number"
               value={
-                <Link href={`/jobs/${visit.job.id}`} className="text-[var(--accent)] hover:underline">
+                <Link href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`} className="text-[var(--accent)] hover:underline">
                   {visit.job.jobNumber}
                 </Link>
               }
@@ -209,7 +210,7 @@ export default async function FieldVisitDetailPage({
               ? { title: "Contact", name: visit.contactName ?? "On-site contact", lines: [visit.contactPhone, visit.address] }
               : null
           }
-          related={visit.job ? [{ label: visit.job.jobNumber, href: `/jobs/${visit.job.id}`, sub: device || undefined }] : []}
+          related={visit.job ? [{ label: visit.job.jobNumber, href: `/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`, sub: device || undefined }] : []}
           activity={activity}
         />
       </div>

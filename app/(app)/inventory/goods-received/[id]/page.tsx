@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -151,7 +152,7 @@ export default async function GoodsReceivedDetailPage({
                     // thrown away here, so the page re-rendered unchanged and the
                     // operator was left to guess whether the click had registered.
                     const res = await reverseGoodsReceivedAction(fd);
-                    if (res?.error) redirect(flashError(`/inventory/goods-received/${grn.id}`, res.error));
+                    if (res?.error) redirect(flashError(`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`, res.error));
                     revalidatePath(`/inventory/goods-received/${grn.id}`);
                   }}
                 >
@@ -164,7 +165,7 @@ export default async function GoodsReceivedDetailPage({
         }
       />
       <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-        Received from <Link href={`/inventory/suppliers/${grn.supplier.id}`} className="font-semibold text-[var(--accent)] hover:underline">{grn.supplier.name}</Link> into {locationLabel}
+        Received from <Link href={`/inventory/suppliers/${shortId(grn.supplier.id)}`} className="font-semibold text-[var(--accent)] hover:underline">{grn.supplier.name}</Link> into {locationLabel}
       </p>
 
       <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
@@ -184,12 +185,12 @@ export default async function GoodsReceivedDetailPage({
             </div>
             <div className="mt-3 divide-y divide-[var(--line)]">
               <InfoRow label="Supplier">
-                <Link href={`/inventory/suppliers/${grn.supplier.id}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{grn.supplier.name}</Link>
+                <Link href={`/inventory/suppliers/${shortId(grn.supplier.id)}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{grn.supplier.name}</Link>
               </InfoRow>
               <InfoRow label="PO">
                 {grn.po ? (
                   <span className="flex flex-wrap items-center gap-2">
-                    <Link href={`/inventory/purchase-orders/${grn.po.id}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{poLabel}</Link>
+                    <Link href={`/inventory/purchase-orders/${shortId(grn.po.id)}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{poLabel}</Link>
                     <StatusBadge tone={toneFor(PO_STATUS_TONES, grn.po.status)}>{grn.po.status}</StatusBadge>
                   </span>
                 ) : "-"}
@@ -223,7 +224,7 @@ export default async function GoodsReceivedDetailPage({
                 {grn.supplierBills.map((bill) => {
                   const balance = Math.max(0, bill.totalAmount - bill.paidAmount);
                   return (
-                    <Link key={bill.id} href={`/inventory/supplier-bills/${bill.id}`} className="block px-4 py-3 hover:bg-[var(--panel-strong)]/40">
+                    <Link key={bill.id} href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="block px-4 py-3 hover:bg-[var(--panel-strong)]/40">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="mono text-xs font-bold text-[var(--ink)]">{bill.billNumber}</p>

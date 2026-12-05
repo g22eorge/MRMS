@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -153,7 +154,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
               <div className="px-4 py-3">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
                 {request.supplier ? (
-                  <Link href={`/inventory/suppliers/${request.supplier.id}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+                  <Link href={`/inventory/suppliers/${shortId(request.supplier.id)}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                     {request.supplier.name}
                   </Link>
                 ) : (
@@ -163,7 +164,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
               <div className="px-4 py-3">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Purchase order</p>
                 {request.convertedPo ? (
-                  <Link href={`/inventory/purchase-orders/${request.convertedPo.id}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
+                  <Link href={`/inventory/purchase-orders/${shortId(request.convertedPo.id)}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
                     {request.convertedPo.reference ?? "Purchase order"}
                   </Link>
                 ) : canConvert && request.supplierId ? (

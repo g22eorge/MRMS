@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { getOrgModules } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -79,7 +80,7 @@ export async function TechBenchDashboard({
     const age = daysSince(j.receivedAt, now);
     return {
       key: j.id,
-      href: `/jobs/${j.id}`,
+      href: `/jobs/${linkRef(j.jobNumber, j.id)}`,
       title: deviceName(j.brand, j.model, j.jobNumber),
       sub: `${j.jobNumber} · ${j.issueDescription.replace(/\s+/g, " ").slice(0, 90)}`,
       right: right ?? (statusLabel[j.status as keyof typeof statusLabel] ?? j.status),
@@ -100,7 +101,7 @@ export async function TechBenchDashboard({
             ? "Nothing assigned to you right now."
             : `${diagnose.length} to diagnose · ${repair.length} to repair · ${waiting.length} waiting${stuck > 0 ? ` · ${stuck} over ${STUCK_AFTER_DAYS} days` : ""}`
         }
-        primaryHref={next ? `/jobs/${next.id}` : "/jobs"}
+        primaryHref={next ? `/jobs/${linkRef(next.jobNumber, next.id)}` : "/jobs"}
         primaryLabel={next ? `Open next: ${next.jobNumber}` : "My jobs"}
         secondaryHref="/jobs"
         secondaryLabel="All my jobs"

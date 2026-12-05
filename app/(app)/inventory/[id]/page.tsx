@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -149,7 +150,7 @@ export default async function PartDetailPage({
           canManage ? (
             <div className="flex items-center gap-2">
               {!editMode ? (
-                <Link href={`/inventory/${part.id}?edit=1`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
+                <Link href={`/inventory/${linkRef(part.sku, part.id)}?edit=1`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
                   Edit
                 </Link>
               ) : null}
@@ -323,7 +324,7 @@ export default async function PartDetailPage({
 
                 <div className="flex gap-2 pt-1">
                   <SubmitButton bare className="btn-premium flex-1 rounded-lg px-4 py-2 text-sm font-semibold">Save details</SubmitButton>
-                  <Link href={`/inventory/${part.id}`} className="rounded-lg border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Cancel</Link>
+                  <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="rounded-lg border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Cancel</Link>
                 </div>
               </form>
             ) : (
@@ -373,7 +374,7 @@ export default async function PartDetailPage({
                   <li key={res.id} className="flex items-center justify-between gap-2 px-5 py-2.5">
                     <div className="min-w-0">
                       {res.job ? (
-                        <Link href={`/jobs/${res.job.id}`} className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
+                        <Link href={`/jobs/${linkRef(res.job.jobNumber, res.job.id)}`} className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
                           {res.job.jobNumber ?? `#${res.job.id.slice(-6)}`}
                         </Link>
                       ) : (

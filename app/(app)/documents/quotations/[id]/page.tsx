@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 /* Edit handled via ?edit=1 inline form */
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
 import { prisma, toClientSafe } from "@/lib/prisma";
@@ -200,7 +201,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       )}
       {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
       <Link prefetch={false} href={`/api/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
-      {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${quotation.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link> : null}
+      {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link> : null}
     </>
   );
 
@@ -229,8 +230,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   ];
 
   const related = [
-    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${quotation.job.id}`, sub: `${quotation.job.brand} ${quotation.job.model}`.trim() || "Job" }] : []),
-    ...(convertedInvoice ? [{ label: convertedInvoice.invoiceNumber, href: `/documents/invoices/${convertedInvoice.id}`, sub: "Converted invoice" }] : []),
+    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: `${quotation.job.brand} ${quotation.job.model}`.trim() || "Job" }] : []),
+    ...(convertedInvoice ? [{ label: convertedInvoice.invoiceNumber, href: `/documents/invoices/${linkRef(convertedInvoice.invoiceNumber, convertedInvoice.id)}`, sub: "Converted invoice" }] : []),
   ];
 
   const activity = [{ label: "Created", at: formatEATDate(quotation.createdAt) }];
@@ -501,7 +502,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 </>) : null}
                 <div className="flex items-center gap-2 border-t border-[var(--line)] px-4 py-3">
                   <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-bold">Save changes</SubmitButton>
-                  <Link href={`/documents/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Cancel</Link>
+                  <Link href={`/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Cancel</Link>
                 </div>
               </form>
             )}

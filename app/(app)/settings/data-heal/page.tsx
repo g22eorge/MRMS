@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -162,7 +163,7 @@ export default async function DataHealPage({
             {awaitingInvoice.map((job) => (
               <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <Link href={`/jobs/${job.id}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
+                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
                   <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">
                     {job.clientName ?? "No client"} · {job.invoiceNumber} · {job.completedAt ? `completed ${job.completedAt.toLocaleDateString("en-GB")}` : job.status.toLowerCase()}
                   </p>
@@ -245,7 +246,7 @@ export default async function DataHealPage({
               key: "job",
               header: "Job #",
               cell: (change) => (
-                <Link href={`/jobs/${change.id}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{change.jobNumber}</Link>
+                <Link href={`/jobs/${linkRef(change.jobNumber, change.id)}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{change.jobNumber}</Link>
               ),
             },
             {
@@ -263,7 +264,7 @@ export default async function DataHealPage({
           ]}
           renderMobileCard={(change) => (
             <div className="px-4 py-3">
-              <Link href={`/jobs/${change.id}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{change.jobNumber}</Link>
+              <Link href={`/jobs/${linkRef(change.jobNumber, change.id)}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{change.jobNumber}</Link>
               <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{change.from.brand} / {change.from.model} / {change.from.deviceType}</p>
               <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink)]">→ {change.to.brand} / {change.to.model} / {change.to.deviceType}</p>
             </div>

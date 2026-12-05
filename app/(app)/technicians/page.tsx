@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 
 
@@ -439,7 +440,7 @@ export default async function TechniciansPage({
             const device = deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType as keyof typeof deviceLabel] ?? job.deviceType;
             return (
               <Link
-                href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
+                href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=${encodeURIComponent(boardReturnTo)}`}
                 className={`relative block px-4 py-3 pl-5 transition-colors active:bg-[var(--panel-strong)]/50 ${isSpotlight ? "bg-[var(--accent)]/[0.04]" : "bg-[var(--panel)]"}`}
               >
                 <span className={`absolute inset-y-0 left-0 w-[3px] ${isSpotlight ? "bg-[var(--accent)]" : statusStripClass(job.status)}`} aria-hidden="true" />
@@ -475,7 +476,7 @@ export default async function TechniciansPage({
               cell: (job) => (
                 <div className="min-w-0 max-w-[18rem]">
                   <Link
-                    href={`/jobs/${job.id}?returnTo=${encodeURIComponent(dismissSpotlightReturnTo(job.id))}`}
+                    href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=${encodeURIComponent(dismissSpotlightReturnTo(job.id))}`}
                     className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]"
                   >
                     {deviceName(job.brand, job.model) ?? deviceLabel[job.deviceType as keyof typeof deviceLabel] ?? job.deviceType}
@@ -532,14 +533,14 @@ export default async function TechniciansPage({
           actions={(job) =>
             job.status === "IN_REPAIR" || job.status === "READY_FOR_PICKUP" ? (
               <Link
-                href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
+                href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=${encodeURIComponent(boardReturnTo)}`}
                 className="whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline"
               >
                 Complete →
               </Link>
             ) : (
               <Link
-                href={`/jobs/${job.id}?returnTo=${encodeURIComponent(boardReturnTo)}`}
+                href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=${encodeURIComponent(boardReturnTo)}`}
                 className="whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 Open

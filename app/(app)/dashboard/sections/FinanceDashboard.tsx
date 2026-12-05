@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -174,7 +175,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
               const balance = balanceOf(inv);
               const ageDays = Math.floor((today.getTime() - inv.issuedAt.getTime()) / 86400000);
               return (
-                <Link key={inv.id} href={`/documents/invoices/${inv.id}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
+                <Link key={inv.id} href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
                   <div className="min-w-0">
                     <p className="mono truncate text-xs font-bold text-[var(--accent)]">{inv.invoiceNumber}</p>
                     <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{clientDisplayName(inv.job?.client)} · {inv.job?.jobNumber ?? "—"}</p>

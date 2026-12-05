@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
@@ -131,7 +132,7 @@ export async function ExternalTechDashboard({
               const payState = cost > 0 && paid >= cost ? "Paid" : paid > 0 ? "Part paid" : "Unpaid";
               return (
                 <li key={job.id}>
-                  <Link href={`/jobs/${job.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
+                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[0.875rem] font-semibold text-[var(--ink)]">{[job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || job.jobNumber}</span>
                       <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{job.jobNumber}</span>

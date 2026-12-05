@@ -1,5 +1,6 @@
 "use client";
 
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import type { Role } from "@prisma/client";
 import Link from "next/link";
 import { formatMoney } from "@/lib/currency";
@@ -645,6 +646,8 @@ type Props = {
   };
   /** Server-rendered panels folded into the tab system instead of stacked below the page. */
   assessmentSlot?: ReactNode;
+  /** A report exists and this person may download it. */
+  assessmentReportReady?: boolean;
   partsSlot?: ReactNode;
   moveSlot?: ReactNode;
   /** Collection & delivery visits for the job, with schedule buttons. */
@@ -652,7 +655,7 @@ type Props = {
   portalSlot?: ReactNode;
 };
 
-export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, partsSlot, moveSlot, portalSlot, visitsSlot }: Props) {
+export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -849,7 +852,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   }
   const documentHints: string[] = [];
 
-  if (!showJobCardAction && !showQuotationAction && !showInvoiceAction) {
+  if (!showJobCardAction && !showQuotationAction && !showInvoiceAction && !assessmentReportReady) {
     documentHints.push("No document action is currently available for your role on this job.");
   }
   if (canGenerateQuotation && !quotationEligibleByStatus) {
@@ -1043,7 +1046,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <>
               <StatusShareButton jobNumber={job.jobNumber} />
               {role !== "TECHNICIAN_EXTERNAL" ? (
-                <button type="button" onClick={() => router.push(`/jobs/${job.id}/edit`)} className="btn-premium-secondary rounded-lg px-3.5 py-2 text-[0.8125rem] font-semibold">
+                <button type="button" onClick={() => router.push(`/jobs/${linkRef(job.jobNumber, job.id)}/edit`)} className="btn-premium-secondary rounded-lg px-3.5 py-2 text-[0.8125rem] font-semibold">
                   Edit
                 </button>
               ) : null}
@@ -1174,7 +1177,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </div>
           </div>
           {role !== "TECHNICIAN_EXTERNAL" ? (
-            <button type="button" onClick={() => router.push(`/jobs/${job.id}/edit`)}
+            <button type="button" onClick={() => router.push(`/jobs/${linkRef(job.jobNumber, job.id)}/edit`)}
               className="shrink-0 rounded-lg bg-[var(--panel-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition active:opacity-70">
               Edit
             </button>
@@ -1556,7 +1559,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             {job.client ? (
               <div className="flex items-center justify-between px-4 py-3">
                 <p className="text-xs text-[var(--ink-muted)]">Profile</p>
-                <a href={job.clientId ? `/clients/${job.clientId}` : `/clients`} className="text-sm font-medium text-[var(--accent)]">View client</a>
+                <a href={job.clientId ? `/clients/${shortId(job.clientId)}` : `/clients`} className="text-sm font-medium text-[var(--accent)]">View client</a>
               </div>
             ) : null}
             {/* Repeat customers are the common case in repair, and starting here
@@ -2509,6 +2512,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   Invoice PDF
                 </a>
               ) : null}
+              {assessmentReportReady ? (
+                <a href={`/api/jobs/${job.id}/assessment-pdf`} target="_blank" rel="noreferrer" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs font-semibold">
+                  Assessment Report PDF
+                </a>
+              ) : null}
               {canSendInvoiceDoc && job.client?.phone ? (
                 <button type="button" disabled={isSendingInvoiceDoc} onClick={() => sendInvoiceFromMoney("whatsapp")} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60">
                   {isSendingInvoiceDoc ? "Sending…" : "WhatsApp invoice"}
@@ -2847,7 +2855,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className="fixed inset-0 z-40" onClick={() => setMobileMoreOpen(false)} aria-hidden="true" />
               <div className="absolute bottom-14 right-0 z-50 w-52 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-[0_8px_40px_rgba(0,0,0,0.18)]">
                 {role !== "TECHNICIAN_EXTERNAL" ? (
-                  <button type="button" onClick={() => { setMobileMoreOpen(false); router.push(`/jobs/${job.id}/edit`); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
+                  <button type="button" onClick={() => { setMobileMoreOpen(false); router.push(`/jobs/${linkRef(job.jobNumber, job.id)}/edit`); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     Edit Job
                   </button>
@@ -2873,7 +2881,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     Documents
                   </button>
                 ) : null}
-                {showJobCardAction || showQuotationAction || showInvoiceAction ? (
+                {showJobCardAction || showQuotationAction || showInvoiceAction || assessmentReportReady ? (
                   <div className="mx-3 my-1 border-t border-[var(--line)]" />
                 ) : null}
                 {showJobCardAction ? (
@@ -2892,6 +2900,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   <a href={`/api/jobs/${job.id}/invoice`} target="_blank" rel="noreferrer" className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
                     Download Invoice
+                  </a>
+                ) : null}
+                {assessmentReportReady ? (
+                  <a href={`/api/jobs/${job.id}/assessment-pdf`} target="_blank" rel="noreferrer" className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+                    Download Report
                   </a>
                 ) : null}
               </div>

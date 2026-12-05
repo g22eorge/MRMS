@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
-import { DATABASE_ID, SAFE, SHORT_LENGTH, shortId, shortNumber } from "./short-ref";
+import { DATABASE_ID, PAGE_LIKE, SAFE, SHORT_LENGTH, shortId, shortNumber } from "./short-ref";
 
 /**
  * Readable addresses for record pages.
@@ -98,7 +98,11 @@ export async function recordId(kind: RecordKind, ref: string, orgId: string | nu
         orgSlug(orgId),
       ]);
       const wanted = ref.toUpperCase();
-      const matches = rows.filter((row) => row.id && shortNumber(row.number, slug)?.toUpperCase() === wanted);
+      // Links are built without knowing the company name, so the address may
+      // or may not still carry it; both forms name the same record.
+      const matches = rows.filter(
+        (row) => row.id && (shortNumber(row.number, slug)?.toUpperCase() === wanted || shortNumber(row.number, null)?.toUpperCase() === wanted),
+      );
       if (matches.length === 1) return matches[0].id;
       return (await idFromShortId(spec.table, idColumn, ref, orgId)) ?? ref;
     }
@@ -120,8 +124,9 @@ export async function recordRef(kind: RecordKind, id: string, orgId: string | nu
     );
     const value = rows[0]?.value;
     if (!value) return shortId(id);
-    if (spec.type === "coded") return SAFE.test(value) && !DATABASE_ID.test(value) ? value : shortId(id);
-    return shortNumber(value, await orgSlug(orgId)) ?? shortId(id);
+    if (spec.type === "coded") return SAFE.test(value) && !DATABASE_ID.test(value) && !PAGE_LIKE.test(value) ? value : shortId(id);
+    const short = shortNumber(value, await orgSlug(orgId));
+    return short && !PAGE_LIKE.test(short) ? short : shortId(id);
   } catch {
     return id;
   }

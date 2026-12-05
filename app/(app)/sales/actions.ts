@@ -1,5 +1,6 @@
 "use server";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { revalidatePath } from "next/cache";
 
 import { findRecentDuplicate } from "@/lib/dedup";
@@ -423,7 +424,7 @@ async function assertEditableQuotation(quotationId: string, orgId: string, user:
 
 export async function createQuotation(data: CreateQuotationInput) {
   const quotation = await createQuotationRecord(data);
-  redirect(`/sales/quotations/${quotation.id}`);
+  redirect(`/sales/quotations/${linkRef(quotation.quoteNumber, quotation.id)}`);
 }
 
 export async function updateQuotationStatus(quotationId: string, status: QuotationStatus) {

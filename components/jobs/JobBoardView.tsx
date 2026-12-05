@@ -1,5 +1,6 @@
 "use client";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { useMemo } from "react";
 import { normalizeJobStatus } from "@/lib/job-status";
@@ -91,7 +92,7 @@ export function JobBoardView({
                   return (
                     <Link
                       key={job.id}
-                      href={`/jobs/${job.id}`}
+                      href={`/jobs/${linkRef(job.jobNumber, job.id)}`}
                       className="flex overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)] transition hover:border-[var(--accent)]/40 hover:shadow-sm"
                     >
                       <span className={`w-1 shrink-0 ${col.strip}`} aria-hidden="true" />

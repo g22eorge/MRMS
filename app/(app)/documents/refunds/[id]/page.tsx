@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
@@ -59,11 +60,11 @@ export default async function RefundDetailPage({ params, searchParams }: { param
   const methodLabel = refund.method.replaceAll("_", " ");
 
   const source = refund.invoice
-    ? { label: refund.invoice.invoiceNumber, href: `/documents/invoices/${refund.invoice.id}`, kind: "Invoice" }
+    ? { label: refund.invoice.invoiceNumber, href: `/documents/invoices/${linkRef(refund.invoice.invoiceNumber, refund.invoice.id)}`, kind: "Invoice" }
     : refund.sale
-      ? { label: refund.sale.saleNumber, href: `/pos/${refund.sale.id}`, kind: "Sale" }
+      ? { label: refund.sale.saleNumber, href: `/pos/${linkRef(refund.sale.saleNumber, refund.sale.id)}`, kind: "Sale" }
       : refund.creditNote
-        ? { label: refund.creditNote.creditNoteNumber, href: `/documents/credit-notes/${refund.creditNote.id}`, kind: "Credit note" }
+        ? { label: refund.creditNote.creditNoteNumber, href: `/documents/credit-notes/${linkRef(refund.creditNote.creditNoteNumber, refund.creditNote.id)}`, kind: "Credit note" }
         : null;
 
   async function sendRefundWhatsAppAction() {
@@ -71,14 +72,14 @@ export default async function RefundDetailPage({ params, searchParams }: { param
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(actor.role))) return;
     const ok = await shareRefundDocument({ orgId: actorOrg, refundId: id, channel: "whatsapp" });
-    redirect(`/documents/refunds/${id}?sent=${ok ? "whatsapp" : "failed"}`);
+    redirect(`/documents/refunds/${shortId(id)}?sent=${ok ? "whatsapp" : "failed"}`);
   }
   async function sendRefundEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(actor.role))) return;
     const ok = await shareRefundDocument({ orgId: actorOrg, refundId: id, channel: "email" });
-    redirect(`/documents/refunds/${id}?sent=${ok ? "email" : "failed"}`);
+    redirect(`/documents/refunds/${shortId(id)}?sent=${ok ? "email" : "failed"}`);
   }
 
   const status: { label: string; tone: BadgeTone } = { label: methodLabel, tone: "accent" };
@@ -109,7 +110,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
 
   const related = [
     ...(source ? [{ label: source.label, href: source.href, sub: source.kind }] : []),
-    ...(refund.invoice?.job ? [{ label: refund.invoice.job.jobNumber, href: `/jobs/${refund.invoice.job.id}`, sub: "Job" }] : []),
+    ...(refund.invoice?.job ? [{ label: refund.invoice.job.jobNumber, href: `/jobs/${linkRef(refund.invoice.job.jobNumber, refund.invoice.job.id)}`, sub: "Job" }] : []),
   ];
 
   return (

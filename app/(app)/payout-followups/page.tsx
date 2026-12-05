@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { redirect } from "next/navigation";
@@ -267,7 +268,7 @@ export default async function PayoutFollowupsPage({
           <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-2.5 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Collect</SubmitButton>
         </form>
         <MenuSection label="More" />
-        <MenuActionLink href={`/documents/invoices/${inv.id}`} icon="open">View invoice</MenuActionLink>
+        <MenuActionLink href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} icon="open">View invoice</MenuActionLink>
         {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Invoice PDF</MenuActionLink> : null}
       </RowActionsMenu>
     );
@@ -364,7 +365,7 @@ export default async function PayoutFollowupsPage({
             const overdueDays = daysOverdue(inv.dueDate);
             return (
               <div className="flex items-center gap-2 px-4 py-3">
-                <Link href={`/documents/invoices/${inv.id}`} className="min-w-0 flex-1">
+                <Link href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-semibold text-[var(--ink)]">{clientDisplayName(inv.client, "—")}</span>
                     <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(balance, currency)}</span>
@@ -387,7 +388,7 @@ export default async function PayoutFollowupsPage({
               key: "client",
               header: "Client",
               cell: (inv) => (
-                <Link href={`/documents/invoices/${inv.id}`} className="block min-w-0">
+                <Link href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="block min-w-0">
                   <span className="block max-w-[14rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{clientDisplayName(inv.client, "—")}</span>
                   <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{inv.invoiceNumber}</span>
                 </Link>

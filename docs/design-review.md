@@ -235,8 +235,14 @@ a visible box. Rebuilt from the same artwork on 2026-12-04, in `public/brand/`:
 - [x] Record pages show a readable address: the record's own number where it
       has one (job, invoice, quotation, receipt, stock code, account code), a
       short code where it has none (client, supplier, lead). Old long
-      addresses still open the same page; links inside the app still carry
-      the long form until clicked (follow-up).
+      addresses still open the same page. Links inside the app carry the
+      readable form wherever the linking page already has the number; the
+      rest shorten on arrival.
+- [x] Settings, Users: Archive asks who takes over a person's open jobs,
+      leads, visits and complaints. Delete removes an account that has no
+      history; anyone with history gets a plain reason and is archived instead.
+- [x] Job page: the assessment report downloads from the same place as the job
+      card, quotation and invoice (document buttons on desktop, More on a phone).
 
 ## Not measured, to be checked while fixing
 

@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { monthRange } from "@/lib/date-ranges";
 import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
@@ -338,7 +339,7 @@ export default async function InvoicesPage({
       });
     }
     revalidatePath("/documents/invoices");
-    redirect(flash(`/documents/invoices/${invoice.id}?pay=1`, "Standalone invoice created"));
+    redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?pay=1`, "Standalone invoice created"));
   }
 
   // Row-menu Send — works for standalone AND job-linked invoices, logs to the
@@ -821,12 +822,12 @@ export default async function InvoicesPage({
               // a compile error rather than a silently falsy branch.
               const actions = (row: InvoiceRow) => (
                 <RowActionsMenu label={`Invoice ${row.invoiceNumber}`}>
-                  <MenuActionLink href={`/documents/invoices/${row.id}`} icon="open">View</MenuActionLink>
+                  <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} icon="open">View</MenuActionLink>
                   <PreviewButton invoiceId={row.id} />
-                  <MenuActionLink href={`/documents/invoices/${row.id}?edit=1`} icon="save">Edit</MenuActionLink>
+                  <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
                   <MenuActionLink href={`/api/invoices/${row.id}/pdf`} external icon="download">Print / PDF</MenuActionLink>
 {!row.isPaid && !row.isVoid ? (
-                  <MenuActionLink href={`/documents/invoices/${row.id}?pay=1`} icon="payment" tone="success">
+                  <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?pay=1`} icon="payment" tone="success">
                     Collect Payment
                   </MenuActionLink>
                 ) : null}
@@ -858,7 +859,7 @@ export default async function InvoicesPage({
                   ) : row.isVoid ? (
                     <span className="px-3 py-1.5 text-[0.8125rem] text-[var(--ink-muted)]">Voided</span>
 ) : (
-                  <MenuActionLink href={`/documents/invoices/${row.id}`} icon="delete" tone="danger">
+                  <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} icon="delete" tone="danger">
                     View to Void
                   </MenuActionLink>
                 )}
@@ -874,7 +875,7 @@ export default async function InvoicesPage({
                     { key: "select", header: "", className: "w-8", cell: (row: InvoiceRow) => <RowCheckbox invoiceId={row.id} /> },
                     // Customer first and bold; the invoice number quiet under it.
                     { key: "client", header: "Customer", className: "min-w-[220px]", cell: (row: InvoiceRow) => (
-                      <Link href={`/documents/invoices/${row.id}`} className="block min-w-0 group/link">
+                      <Link href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} className="block min-w-0 group/link">
                         <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
                         <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.invoiceNumber}</span>
                       </Link>
@@ -890,7 +891,7 @@ export default async function InvoicesPage({
                   // Selecting several invoices is a desktop task, so no checkbox.
                   renderMobileCard={(row: InvoiceRow) => (
                     <div className="relative">
-                      <Link href={`/documents/invoices/${row.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                      <Link href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                         <div className="flex items-baseline justify-between gap-3">
                           <p className="line-clamp-2 text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
                           <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}</p>

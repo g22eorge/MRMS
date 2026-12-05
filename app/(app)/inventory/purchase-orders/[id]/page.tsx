@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -294,7 +295,7 @@ export default async function PurchaseOrderDetailPage({
             <div className="divide-y divide-[var(--line)]">
               <div className="px-3 py-2">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
-                <Link href={`/inventory/suppliers/${po.supplier.id}`} className="mt-0.5 block text-sm font-semibold text-[var(--ink)] [overflow-wrap:anywhere] hover:text-[var(--accent)]">
+                <Link href={`/inventory/suppliers/${shortId(po.supplier.id)}`} className="mt-0.5 block text-sm font-semibold text-[var(--ink)] [overflow-wrap:anywhere] hover:text-[var(--accent)]">
                   {po.supplier.name}
                 </Link>
               </div>
@@ -304,7 +305,7 @@ export default async function PurchaseOrderDetailPage({
                   <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Raised directly, no request.</p>
                 ) : (
                   po.purchaseRequests.map((req) => (
-                    <Link key={req.id} href={`/inventory/purchase-requests/${req.id}`} className="mono mt-0.5 block truncate text-[0.8125rem] font-bold text-[var(--accent)] hover:underline">
+                    <Link key={req.id} href={`/inventory/purchase-requests/${linkRef(req.requestNumber, req.id)}`} className="mono mt-0.5 block truncate text-[0.8125rem] font-bold text-[var(--accent)] hover:underline">
                       {req.requestNumber}
                     </Link>
                   ))
@@ -316,7 +317,7 @@ export default async function PurchaseOrderDetailPage({
                   <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Not billed yet.</p>
                 ) : (
                   po.supplierBills.map((bill) => (
-                    <Link key={bill.id} href={`/inventory/supplier-bills/${bill.id}`} className="mt-0.5 flex items-baseline justify-between gap-2 text-[0.8125rem] hover:text-[var(--accent)]">
+                    <Link key={bill.id} href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="mt-0.5 flex items-baseline justify-between gap-2 text-[0.8125rem] hover:text-[var(--accent)]">
                       <span className="mono truncate font-bold text-[var(--accent)]">{bill.billNumber}</span>
                       <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">{bill.currency} {bill.totalAmount.toLocaleString()}</span>
                     </Link>
@@ -343,7 +344,7 @@ export default async function PurchaseOrderDetailPage({
                 {po.goodsReceivedNotes.map((grn) => {
                   const total = grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
                   return (
-                    <Link key={grn.id} href={`/inventory/goods-received/${grn.id}`} className="block px-3 py-2 hover:bg-[var(--panel-strong)]/40">
+                    <Link key={grn.id} href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="block px-3 py-2 hover:bg-[var(--panel-strong)]/40">
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-sm font-semibold text-[var(--ink)]">{grn.grnNumber}</p>
                         <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(total, po.currency)}</p>

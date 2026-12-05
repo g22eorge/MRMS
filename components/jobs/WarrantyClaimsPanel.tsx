@@ -1,5 +1,6 @@
 "use client";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -113,7 +114,7 @@ export function WarrantyClaimsPanel({
               {claim.warrantyJob ? (
                 <p className="mt-1 text-[0.8125rem]">
                   <span className="text-[var(--ink-muted)]">Repaired under warranty on </span>
-                  <Link href={`/jobs/${claim.warrantyJob.id}`} className="font-semibold text-[var(--accent)] underline">
+                  <Link href={`/jobs/${linkRef(claim.warrantyJob.jobNumber, claim.warrantyJob.id)}`} className="font-semibold text-[var(--accent)] underline">
                     {claim.warrantyJob.jobNumber}
                   </Link>
                 </p>

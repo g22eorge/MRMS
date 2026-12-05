@@ -1,4 +1,5 @@
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -241,7 +242,7 @@ export default async function ChartOfAccountsPage({
       <>
         {hasActivity && (
           <Link
-            href={`/finance/accounts/${acc.id}`}
+            href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
             className="rounded-lg border border-[var(--line)] px-2 py-1 font-medium text-[var(--ink-muted)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
           >
             Ledger
@@ -442,7 +443,7 @@ export default async function ChartOfAccountsPage({
                       <>
                         {hasActivity ? (
                           <Link
-                            href={`/finance/accounts/${acc.id}`}
+                            href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
                             className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
                           >
                             {acc.name}
@@ -473,7 +474,7 @@ export default async function ChartOfAccountsPage({
                     const balance = balanceMap.get(acc.id) ?? 0;
                     return balance !== 0 ? (
                       <Link
-                        href={`/finance/accounts/${acc.id}`}
+                        href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
                         className={`font-semibold tabular-nums hover:underline ${balance >= 0 ? "text-[var(--ink)]" : "text-red-600"}`}
                       >
                         {balance < 0 ? "−" : ""}

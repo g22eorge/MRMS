@@ -3,6 +3,7 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { checkPlanLimit } from "@/lib/plan-limits";
 import { posSalesTotals } from "@/lib/pos/sales-totals";
 import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
@@ -302,7 +303,7 @@ export default async function PosPage({
   const renderSaleActions = (s: (typeof sales)[number]) => (
     <RowActionsMenu label={`Actions for ${s.saleNumber}`} size="compact">
       <div className="py-1 text-left">
-        <MenuActionLink href={`/pos/${s.id}`} icon="open">Open sale</MenuActionLink>
+        <MenuActionLink href={`/pos/${linkRef(s.saleNumber, s.id)}`} icon="open">Open sale</MenuActionLink>
         <MenuActionLink href={`/api/sales/${s.id}/receipt`} external icon="receipt" tone="accent">Receipt PDF</MenuActionLink>
         {canDelete(s) ? (
           <form action={deleteSaleAction} className="border-t border-[var(--line)] px-3 py-2">
@@ -535,7 +536,7 @@ export default async function PosPage({
               return (
                 <div className="px-4 py-3">
                   <div className="flex items-center gap-3">
-                  <Link href={`/pos/${s.id}`} className="shrink-0">
+                  <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="shrink-0">
                     <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black ${
                       s.status === "PAID" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                       : s.status === "VOID" ? "bg-red-500/15 text-red-600"
@@ -544,7 +545,7 @@ export default async function PosPage({
                       {(saleCustomerName(s)[0] ?? "W").toUpperCase()}
                     </div>
                   </Link>
-                  <Link href={`/pos/${s.id}`} className="min-w-0 flex-1 active:opacity-70">
+                  <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="min-w-0 flex-1 active:opacity-70">
                     <p className="line-clamp-2 font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
                     <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                       <span className="mono">{s.saleNumber}</span>
@@ -571,7 +572,7 @@ export default async function PosPage({
                 key: "customer",
                 header: "Customer",
                 cell: (s) => (
-                  <Link href={`/pos/${s.id}`} className="block min-w-0">
+                  <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="block min-w-0">
                     <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
                       {saleCustomerName(s)}
                     </span>

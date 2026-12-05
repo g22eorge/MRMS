@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { flash, flashError } from "@/lib/flash";
 import { enumLabel } from "@/lib/labels";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -333,7 +334,7 @@ export default async function InvoiceDetailPage({
         </form>
       )}
       <Link prefetch={false} href={`/api/invoices/${invoice.id}/pdf`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
-      <Link href={`/documents/invoices/${invoice.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link>
+      <Link href={`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link>
       {!isVoid && canSend && (
         invoice.deliveryNotes.length > 0 ? (
           <Link
@@ -365,7 +366,7 @@ export default async function InvoiceDetailPage({
   );
 
   const related = invoice.job
-    ? [{ label: invoice.job.jobNumber, href: `/jobs/${invoice.job.id}`, sub: `${invoice.job.brand} ${invoice.job.model}`.trim() || "Job" }]
+    ? [{ label: invoice.job.jobNumber, href: `/jobs/${linkRef(invoice.job.jobNumber, invoice.job.id)}`, sub: `${invoice.job.brand} ${invoice.job.model}`.trim() || "Job" }]
     : [];
 
   const rows = [
@@ -537,7 +538,7 @@ export default async function InvoiceDetailPage({
                         key: "number",
                         header: "CN #",
                         cell: (row) => (
-                          <Link href={`/documents/credit-notes/${row.id}`} className="mono text-[var(--accent)] hover:underline">
+                          <Link href={`/documents/credit-notes/${linkRef(row.creditNoteNumber, row.id)}`} className="mono text-[var(--accent)] hover:underline">
                             {row.creditNoteNumber}
                           </Link>
                         ),
@@ -565,7 +566,7 @@ export default async function InvoiceDetailPage({
                         key: "refund",
                         header: "Refund",
                         cell: (row) => (
-                          <Link href={`/documents/refunds/${row.id}`} className="text-[var(--accent)] hover:underline">
+                          <Link href={`/documents/refunds/${shortId(row.id)}`} className="text-[var(--accent)] hover:underline">
                             {formatEATDate(row.refundedAt)}
                           </Link>
                         ),
@@ -605,7 +606,7 @@ export default async function InvoiceDetailPage({
                       key: "number",
                       header: "DN #",
                       cell: (row) => (
-                        <Link href={`/documents/delivery-notes/${row.id}`} className="mono text-[var(--accent)] hover:underline">
+                        <Link href={`/documents/delivery-notes/${linkRef(row.deliveryNoteNumber, row.id)}`} className="mono text-[var(--accent)] hover:underline">
                           {row.deliveryNoteNumber}
                         </Link>
                       ),

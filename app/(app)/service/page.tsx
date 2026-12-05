@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -156,7 +157,7 @@ export default async function ServiceHubPage() {
           </div>
           <div className="divide-y divide-[var(--line)]">
             {todaysVisits.map((visit) => (
-              <Link key={visit.id} href={`/field/${visit.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
+              <Link key={visit.id} href={`/field/${shortId(visit.id)}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">
                     {visit.contactName ?? visit.address}

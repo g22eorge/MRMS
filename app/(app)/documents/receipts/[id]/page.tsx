@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
@@ -94,9 +95,9 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   const methodLabel = payment.method.replaceAll("_", " ");
 
   const source = payment.invoice
-    ? { label: payment.invoice.invoiceNumber, href: `/documents/invoices/${payment.invoice.id}`, kind: "Invoice" }
+    ? { label: payment.invoice.invoiceNumber, href: `/documents/invoices/${linkRef(payment.invoice.invoiceNumber, payment.invoice.id)}`, kind: "Invoice" }
     : payment.sale
-      ? { label: payment.sale.saleNumber, href: `/pos/${payment.sale.id}`, kind: "Sale" }
+      ? { label: payment.sale.saleNumber, href: `/pos/${linkRef(payment.sale.saleNumber, payment.sale.id)}`, kind: "Sale" }
       : null;
 
   async function sendReceiptWhatsAppAction() {
@@ -149,7 +150,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
 
   const related = [
     ...(source ? [{ label: source.label, href: source.href, sub: source.kind }] : []),
-    ...(payment.invoice?.job ? [{ label: payment.invoice.job.jobNumber, href: `/jobs/${payment.invoice.job.id}`, sub: "Job" }] : []),
+    ...(payment.invoice?.job ? [{ label: payment.invoice.job.jobNumber, href: `/jobs/${linkRef(payment.invoice.job.jobNumber, payment.invoice.job.id)}`, sub: "Job" }] : []),
   ];
 
   return (

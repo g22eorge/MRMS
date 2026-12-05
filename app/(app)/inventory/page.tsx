@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { Button } from "@/components/ui/Button";
 import { NewProductModal } from "@/components/inventory/NewProductModal";
 import { StatCards } from "@/components/ui/StatCards";
@@ -307,7 +308,7 @@ export default async function InventoryPage({
             const available = part.qtyOnHand - part.qtyReserved;
             const stockText = !part.isActive ? "Inactive" : isOut ? "Out of stock" : isLow ? "Low stock" : `${available} available`;
             return (
-              <Link href={`/inventory/${part.id}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
+              <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="line-clamp-2 min-w-0 text-[0.9375rem] font-semibold leading-snug text-[var(--ink)]">{part.name}</p>
                   <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{part.qtyOnHand} <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">on hand</span></p>
@@ -332,7 +333,7 @@ export default async function InventoryPage({
                 return (
                   // Capped so a long spec sheet in the description cannot push the
                   // stock columns out of view.
-                  <Link href={`/inventory/${part.id}`} className="group flex max-w-[26rem] flex-col gap-0.5">
+                  <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="group flex max-w-[26rem] flex-col gap-0.5">
                     <span className="truncate font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors" title={part.name}>{part.name}</span>
                     {short ? (
                       <span className="truncate text-[0.6875rem] text-[var(--ink-muted)]">{short}</span>

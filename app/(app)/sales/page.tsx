@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -414,12 +415,12 @@ export default async function SalesPage({
   // Named so the quotation actions are reachable in the table AND the mobile card.
   const renderQuotationActions = (q: (typeof quotations)[number]) => (
     <RowActionsMenu label={`Quotation ${q.quoteNumber}`} size="compact">
-      <MenuActionLink href={`/sales/quotations/${q.id}`} icon="open">Open quotation</MenuActionLink>
+      <MenuActionLink href={`/sales/quotations/${linkRef(q.quoteNumber, q.id)}`} icon="open">Open quotation</MenuActionLink>
       <MenuActionLink href={`/api/quotations/${q.id}`} icon="download">Download PDF</MenuActionLink>
       {q.client ? (
-        <MenuActionLink href={`/clients/${q.client.id}`} icon="open">Open client</MenuActionLink>
+        <MenuActionLink href={`/clients/${shortId(q.client.id)}`} icon="open">Open client</MenuActionLink>
       ) : q.lead ? (
-        <MenuActionLink href={`/sales/leads/${q.lead.id}`} icon="open">Open lead</MenuActionLink>
+        <MenuActionLink href={`/sales/leads/${shortId(q.lead.id)}`} icon="open">Open lead</MenuActionLink>
       ) : null}
     </RowActionsMenu>
   );
@@ -742,12 +743,12 @@ export default async function SalesPage({
                 const isOverdue = lead.followUpAt != null && lead.followUpAt <= now && !TERMINAL_STATUSES.includes(lead.status);
                 return (
                   <div className="flex items-center gap-3 px-4 py-3">
-                    <Link href={`/sales/leads/${lead.id}`} className="shrink-0">
+                    <Link href={`/sales/leads/${shortId(lead.id)}`} className="shrink-0">
                       <div className={`flex h-11 w-11 items-center justify-center rounded-xl font-black ${LEAD_TILE_TONES[lead.status] ?? LEAD_TILE_TONES.STALE}`}>
                         {lead.fullName[0]?.toUpperCase() ?? "?"}
                       </div>
                     </Link>
-                    <Link href={`/sales/leads/${lead.id}`} className="min-w-0 flex-1 active:opacity-70">
+                    <Link href={`/sales/leads/${shortId(lead.id)}`} className="min-w-0 flex-1 active:opacity-70">
                       <p className="truncate font-bold text-[var(--ink)]">{lead.fullName}</p>
                       <p className="mt-0.5 truncate text-[var(--ink-muted)]">
                         {lead.phone}
@@ -771,7 +772,7 @@ export default async function SalesPage({
                       {!TERMINAL_STATUSES.includes(lead.status) ? (
                         <RowActionsMenu label={`Lead actions for ${lead.fullName}`} size="compact">
                           <div className="py-1 text-left">
-                            <MenuActionLink href={`/sales/leads/${lead.id}`} icon="open">Open Lead</MenuActionLink>
+                            <MenuActionLink href={`/sales/leads/${shortId(lead.id)}`} icon="open">Open Lead</MenuActionLink>
                             {NEXT_STAGE[lead.status as LeadStatus] ? (
                               <form action={advanceLeadStageAction}>
                                 <input type="hidden" name="leadId" value={lead.id} />
@@ -806,13 +807,13 @@ export default async function SalesPage({
                   header: "Lead",
                   cell: (lead) => (
                     <div className="flex items-center gap-3">
-                      <Link href={`/sales/leads/${lead.id}`} className="shrink-0">
+                      <Link href={`/sales/leads/${shortId(lead.id)}`} className="shrink-0">
                         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--panel-strong)] font-black text-[var(--ink-muted)]">
                           {lead.fullName[0]?.toUpperCase() ?? "?"}
                         </div>
                       </Link>
                       <div className="min-w-0">
-                        <Link href={`/sales/leads/${lead.id}`} className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                        <Link href={`/sales/leads/${shortId(lead.id)}`} className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
                           {lead.fullName}
                         </Link>
                         <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
@@ -864,7 +865,7 @@ export default async function SalesPage({
               actions={(lead) => (
                 <RowActionsMenu label={`Lead actions for ${lead.fullName}`}>
                   <div className="py-1 text-left">
-                    <MenuActionLink href={`/sales/leads/${lead.id}`} icon="open">Open Lead</MenuActionLink>
+                    <MenuActionLink href={`/sales/leads/${shortId(lead.id)}`} icon="open">Open Lead</MenuActionLink>
                     {!TERMINAL_STATUSES.includes(lead.status) && NEXT_STAGE[lead.status as LeadStatus] ? (
                       <form action={advanceLeadStageAction}>
                         <input type="hidden" name="leadId" value={lead.id} />
@@ -931,7 +932,7 @@ export default async function SalesPage({
               const isExpired = q.status !== "ACCEPTED" && q.validUntil != null && q.validUntil < now;
               return (
                 <div className="flex items-center gap-3 px-4 py-3">
-                  <Link href={`/sales/quotations/${q.id}`} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-black ${
+                  <Link href={`/sales/quotations/${linkRef(q.quoteNumber, q.id)}`} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-black ${
                     q.status === "ACCEPTED" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                     : q.status === "REJECTED" ? "bg-red-500/15 text-red-600"
                     : q.status === "SENT" ? "bg-sky-500/15 text-sky-600"
@@ -939,7 +940,7 @@ export default async function SalesPage({
                   }`}>
                     {(recipientName?.[0] ?? "Q").toUpperCase()}
                   </Link>
-                  <Link href={`/sales/quotations/${q.id}`} className="min-w-0 flex-1 active:opacity-70">
+                  <Link href={`/sales/quotations/${linkRef(q.quoteNumber, q.id)}`} className="min-w-0 flex-1 active:opacity-70">
                     <p className="truncate font-bold text-[var(--ink)]">{recipientName ?? "No recipient"}</p>
                     <p className="mt-0.5 truncate text-[var(--ink-muted)]">
                       <span className="mono">{q.quoteNumber}</span> · {formatEATDate(q.createdAt)}
@@ -962,7 +963,7 @@ export default async function SalesPage({
                 key: "recipient",
                 header: "Client / Lead",
                 cell: (q) => (
-                  <Link href={`/sales/quotations/${q.id}`} className="block min-w-0">
+                  <Link href={`/sales/quotations/${linkRef(q.quoteNumber, q.id)}`} className="block min-w-0">
                     <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
                       {q.client ? clientDisplayName(q.client) : q.lead?.fullName ?? "No recipient"}
                     </span>

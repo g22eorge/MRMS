@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -539,7 +540,7 @@ export default async function CreditNotesPage({
     return (
       <RowActionsMenu label={`Credit note actions for ${cn.creditNoteNumber}`}>
         <div className="py-1 text-left">
-          <MenuActionLink href={`/documents/credit-notes/${cn.id}`} icon="open">
+          <MenuActionLink href={`/documents/credit-notes/${linkRef(cn.creditNoteNumber, cn.id)}`} icon="open">
             View credit note
           </MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/credit-notes/${cn.id}`} title={`Credit note ${cn.creditNoteNumber}`} />

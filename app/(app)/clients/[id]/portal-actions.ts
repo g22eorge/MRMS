@@ -1,5 +1,6 @@
 "use server";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -34,10 +35,10 @@ export async function createPortalUserAction(formData: FormData): Promise<void> 
 
   if (!clientId) return;
   if (!name || !email) {
-    redirect(`/clients/${clientId}?error=${encodeURIComponent("A portal login needs a name and an email address.")}`);
+    redirect(`/clients/${shortId(clientId)}?error=${encodeURIComponent("A portal login needs a name and an email address.")}`);
   }
   if (password.length < 8) {
-    redirect(`/clients/${clientId}?error=${encodeURIComponent("The portal password must be at least 8 characters.")}`);
+    redirect(`/clients/${shortId(clientId)}?error=${encodeURIComponent("The portal password must be at least 8 characters.")}`);
   }
 
   // Client must belong to this org.
@@ -49,7 +50,7 @@ export async function createPortalUserAction(formData: FormData): Promise<void> 
   if (existing) {
     // Was a bare return, so the form just closed and the login never appeared —
     // with no hint that the address was already taken.
-    redirect(`/clients/${clientId}?error=${encodeURIComponent(`${email} already has a portal login in this workspace.`)}`);
+    redirect(`/clients/${shortId(clientId)}?error=${encodeURIComponent(`${email} already has a portal login in this workspace.`)}`);
   }
 
   const created = await prisma.portalUser.create({
@@ -196,7 +197,7 @@ export async function resetPortalUserPasswordAction(formData: FormData): Promise
   if (!id || !clientId) return;
 
   if (password.length < 8) {
-    redirect(`/clients/${clientId}?error=${encodeURIComponent("The portal password must be at least 8 characters.")}`);
+    redirect(`/clients/${shortId(clientId)}?error=${encodeURIComponent("The portal password must be at least 8 characters.")}`);
   }
 
   // Scoped to the org: a portal user id from another tenant matches nothing.
@@ -221,7 +222,7 @@ export async function resetPortalUserPasswordAction(formData: FormData): Promise
   });
 
   revalidatePath(`/clients/${clientId}`);
-  redirect(flash(`/clients/${clientId}`, `Password reset for ${target.email}. They choose their own at next sign-in.`));
+  redirect(flash(`/clients/${shortId(clientId)}`, `Password reset for ${target.email}. They choose their own at next sign-in.`));
 }
 
 /**

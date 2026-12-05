@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
@@ -10,14 +11,12 @@ import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { orgDb } from "@/lib/db";
-import { sanitizeText } from "@/lib/sanitize";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
 import { toClientSafe } from "@/lib/prisma";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
-import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { QuotationPreviewProvider } from "./QuotationPreviewProvider";
 import { PreviewButton } from "./PreviewButton";
 
@@ -301,7 +300,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         { key: "select", header: "", className: "w-8", cell: (row: QuotationRow) => <RowCheckbox quotationId={row.id} /> },
         // Customer first and bold; the quote number quiet under it.
         { key: "client", header: "Customer", className: "min-w-[220px]", cell: (row: QuotationRow) => (
-          <Link href={`/documents/quotations/${row.id}`} className="group/link block min-w-0">
+          <Link href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} className="group/link block min-w-0">
             <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
             <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.quoteNumber}</span>
           </Link>
@@ -313,9 +312,9 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       ];
       const actions = (row: QuotationRow) => (
         <RowActionsMenu label={`Quotation ${row.quoteNumber}`}>
-          <MenuActionLink href={`/documents/quotations/${row.id}`} icon="open">View</MenuActionLink>
+          <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} icon="open">View</MenuActionLink>
           <PreviewButton quotationId={row.id} />
-          <MenuActionLink href={`/documents/quotations/${row.id}?edit=1`} icon="save">Edit</MenuActionLink>
+          <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
           {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
           <MenuActionLink href={`/api/quotations/${row.id}`} external icon="download">Print / PDF</MenuActionLink>
           {quotationCanConvert(row.status) && (
@@ -366,7 +365,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           // No checkbox: bulk work is a desktop task.
           renderMobileCard={(row: QuotationRow) => (
             <div className="relative">
-              <Link href={`/documents/quotations/${row.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+              <Link href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
                   <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}</p>

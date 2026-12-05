@@ -3,7 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Prisma, QuotationStatus } from "@prisma/client";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ShareButton } from "@/components/shared/ShareButton";
 import { DataTable } from "@/components/ui/DataTable";
-import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { QuotationStages } from "@/components/documents/QuotationStages";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
@@ -287,7 +287,7 @@ export default async function QuotationDetailPage({
       });
       revalidatePath("/documents/invoices");
       revalidatePath("/documents/quotations");
-      redirect(flash(`/documents/invoices/${invoice.id}?pay=1`, "Quotation converted to invoice"));
+      redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?pay=1`, "Quotation converted to invoice"));
     }
     redirect(`/sales/quotations/${id}`);
   }
@@ -332,7 +332,7 @@ export default async function QuotationDetailPage({
       });
       revalidatePath("/documents/invoices");
       revalidatePath("/documents/quotations");
-      redirect(flash(`/documents/invoices/${invoice.id}?pay=1`, "Saved"));
+      redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?pay=1`, "Saved"));
     }
     redirect(`/sales/quotations/${id}`);
   }
@@ -369,7 +369,7 @@ export default async function QuotationDetailPage({
             <ShareButton url={pdfHref} />
             {canEditDraft ? (
               <Button
-                href={showEdit ? `/sales/quotations/${quotation.id}` : `/sales/quotations/${quotation.id}?edit=1`}
+                href={showEdit ? `/sales/quotations/${linkRef(quotation.quoteNumber, quotation.id)}` : `/sales/quotations/${linkRef(quotation.quoteNumber, quotation.id)}?edit=1`}
                 variant={showEdit ? "ghost" : "secondary"}
                 size="sm"
               >
@@ -385,7 +385,7 @@ export default async function QuotationDetailPage({
                   Download Quotation PDF
                 </MenuActionLink>
                 {quotation.job ? (
-                  <MenuActionLink href={`/jobs/${quotation.job.id}`} icon="job">
+                  <MenuActionLink href={`/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`} icon="job">
                     Open Job
                   </MenuActionLink>
                 ) : null}
@@ -638,8 +638,8 @@ export default async function QuotationDetailPage({
           ]}
           party={{ title: "Recipient", name: recipientName ?? "No recipient", lines: [recipientAddress] }}
           related={[
-            ...(quotation.lead ? [{ label: "Lead", href: `/sales/leads/${quotation.lead.id}`, sub: quotation.lead.fullName }] : []),
-            ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${quotation.job.id}`, sub: "Repair job" }] : []),
+            ...(quotation.lead ? [{ label: "Lead", href: `/sales/leads/${shortId(quotation.lead.id)}`, sub: quotation.lead.fullName }] : []),
+            ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: "Repair job" }] : []),
             ...(quotation.convertedToInvoiceId ? [{ label: "Invoice created", href: convertedInvoiceHref, tone: "success" as const }] : []),
           ]}
           activity={timeline.map((t) => ({ label: t.label, at: t.value }))}

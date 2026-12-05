@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -335,7 +336,7 @@ export default async function ComplaintsPage({
             header: "Job",
             cell: (c) =>
               c.job
-                ? <Link href={`/jobs/${c.job.id}`} className="mono text-[var(--ink-muted)] hover:text-[var(--ink)] hover:underline">{c.job.jobNumber}</Link>
+                ? <Link href={`/jobs/${linkRef(c.job.jobNumber, c.job.id)}`} className="mono text-[var(--ink-muted)] hover:text-[var(--ink)] hover:underline">{c.job.jobNumber}</Link>
                 : <span className="text-[var(--ink-muted)]">—</span>,
           },
         ]}

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
@@ -117,11 +118,11 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
   ];
 
   const related = [
-    ...(creditNote.sale ? [{ label: creditNote.sale.saleNumber, href: `/pos/${creditNote.sale.id}`, sub: "Sale" }] : []),
+    ...(creditNote.sale ? [{ label: creditNote.sale.saleNumber, href: `/pos/${linkRef(creditNote.sale.saleNumber, creditNote.sale.id)}`, sub: "Sale" }] : []),
     ...(creditNote.invoice
-      ? [{ label: creditNote.invoice.invoiceNumber, href: `/documents/invoices/${creditNote.invoice.id}`, sub: "Invoice" }]
+      ? [{ label: creditNote.invoice.invoiceNumber, href: `/documents/invoices/${linkRef(creditNote.invoice.invoiceNumber, creditNote.invoice.id)}`, sub: "Invoice" }]
       : []),
-    ...creditNote.refunds.map((r) => ({ label: formatMoney(r.amount, currency), href: `/documents/refunds/${r.id}`, sub: `Refund · ${r.method.replaceAll("_", " ")}` })),
+    ...creditNote.refunds.map((r) => ({ label: formatMoney(r.amount, currency), href: `/documents/refunds/${shortId(r.id)}`, sub: `Refund · ${r.method.replaceAll("_", " ")}` })),
   ];
 
   return (
@@ -190,7 +191,7 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
                   { key: "date", header: "Date", cell: (row) => formatEATDate(row.refundedAt) },
                   { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, currency) },
                   { key: "method", header: "Method", cell: (row) => row.method.replaceAll("_", " ") },
-                  { key: "view", header: "", align: "right", cell: (row) => <Link href={`/documents/refunds/${row.id}`} className="text-[var(--accent)] hover:underline">View →</Link> },
+                  { key: "view", header: "", align: "right", cell: (row) => <Link href={`/documents/refunds/${shortId(row.id)}`} className="text-[var(--accent)] hover:underline">View →</Link> },
                 ]}
               />
             </div>

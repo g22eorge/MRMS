@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -194,7 +195,7 @@ export default async function SupplierDetailPage({
         key: `po-${po.id}`,
         type: "PO" as const,
         label: po.reference ?? po.id.slice(-6).toUpperCase(),
-        href: `/inventory/purchase-orders/${po.id}`,
+        href: `/inventory/purchase-orders/${shortId(po.id)}`,
         dateMs: (po.orderedAt ?? po.createdAt).getTime(),
         dateLabel: fmt(po.orderedAt ?? po.createdAt),
         status: po.status,
@@ -207,7 +208,7 @@ export default async function SupplierDetailPage({
       key: `bill-${bill.id}`,
       type: "BILL" as const,
       label: bill.billNumber,
-      href: `/inventory/supplier-bills/${bill.id}`,
+      href: `/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`,
       dateMs: bill.issuedAt.getTime(),
       dateLabel: `${fmt(bill.issuedAt)} · due ${fmt(bill.dueAt)}`,
       status: bill.status,
@@ -219,7 +220,7 @@ export default async function SupplierDetailPage({
       key: `req-${request.id}`,
       type: "REQUEST" as const,
       label: request.requestNumber,
-      href: `/inventory/purchase-requests/${request.id}`,
+      href: `/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`,
       dateMs: request.createdAt.getTime(),
       dateLabel: `${request.priority} · needed ${fmt(request.neededBy)}`,
       status: request.status,
@@ -230,7 +231,7 @@ export default async function SupplierDetailPage({
       key: `grn-${grn.id}`,
       type: "GRN" as const,
       label: grn.grnNumber,
-      href: `/inventory/goods-received/${grn.id}`,
+      href: `/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`,
       dateMs: grn.receivedAt.getTime(),
       dateLabel: fmt(grn.receivedAt),
       status: grn.status,
@@ -357,7 +358,7 @@ export default async function SupplierDetailPage({
               ]}
               actions={(price) => (
                 <RowActionsMenu label={`Supplier price actions for ${price.description}`}>
-                  <MenuActionLink href={`/inventory/suppliers/${supplier.id}?price=${price.id}`} icon="open">Edit price</MenuActionLink>
+                  <MenuActionLink href={`/inventory/suppliers/${shortId(supplier.id)}?price=${price.id}`} icon="open">Edit price</MenuActionLink>
                   <MenuSection label="Danger zone" />
                   <div className="w-72 p-3">
                     <form action={deleteSupplierPriceAction}>
@@ -380,7 +381,7 @@ export default async function SupplierDetailPage({
       </div>
 
       {editPrice ? (
-        <EditDialog title="Edit price" closeHref={`/inventory/suppliers/${supplier.id}`}>
+        <EditDialog title="Edit price" closeHref={`/inventory/suppliers/${shortId(supplier.id)}`}>
           <form action={updateSupplierPriceAction} className="space-y-3">
             <input type="hidden" name="id" value={editPrice.id} />
             <input type="hidden" name="supplierId" value={supplier.id} />

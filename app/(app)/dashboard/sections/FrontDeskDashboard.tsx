@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn } from "@/lib/date-ranges";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -141,7 +142,7 @@ export async function FrontDeskDashboard({
     const waiting = daysSince(job.updatedAt, now);
     return {
       key: job.id,
-      href: `/jobs/${job.id}`,
+      href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
       title: job.client?.fullName || deviceName(job.brand, job.model, job.jobNumber),
       sub: `${deviceName(job.brand, job.model)} · ${job.jobNumber}${job.client?.phone ? ` · ${job.client.phone}` : ""}`,
       right: !showMoney ? null : owed > 0 ? `${formatMoney(owed, baseCurrency)} due` : "Paid",
@@ -155,7 +156,7 @@ export async function FrontDeskDashboard({
     const contacted = job.lastClientContactAt ? daysSince(job.lastClientContactAt, now) : null;
     return {
       key: job.id,
-      href: `/jobs/${job.id}`,
+      href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
       title: job.client?.fullName || job.jobNumber,
       sub: `${deviceName(job.brand, job.model)} · ${job.client?.phone ?? job.jobNumber}`,
       right: since.days === 0 ? "quoted today" : `${since.label}`,
@@ -166,7 +167,7 @@ export async function FrontDeskDashboard({
 
   const bookedRows: WorkRow[] = bookedJobs.map((job) => ({
     key: job.id,
-    href: `/jobs/${job.id}`,
+    href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
     title: job.client?.fullName || job.jobNumber,
     sub: `${deviceName(job.brand, job.model)} · ${job.jobNumber}`,
     right: formatEATTime(job.receivedAt),
@@ -181,7 +182,7 @@ export async function FrontDeskDashboard({
     const doc = p.invoice?.invoiceNumber || p.sale?.saleNumber || null;
     return {
       key: p.id,
-      href: p.invoice ? `/documents/invoices/${p.invoice.id}` : "/documents/receipts",
+      href: p.invoice ? `/documents/invoices/${linkRef(p.invoice.invoiceNumber, p.invoice.id)}` : "/documents/receipts",
       title: who,
       sub: [METHOD_LABEL[p.method] ?? p.method, doc, formatEATTime(p.receivedAt)].filter(Boolean).join(" · "),
       right: formatMoney(paymentBase(p), baseCurrency),
@@ -200,7 +201,7 @@ export async function FrontDeskDashboard({
 
   const visitRows: WorkRow[] = visits.map((v) => ({
     key: v.id,
-    href: v.job ? `/jobs/${v.job.id}` : "/jobs",
+    href: v.job ? `/jobs/${linkRef(v.job.jobNumber, v.job.id)}` : "/jobs",
     title: `${VISIT_LABEL[v.type] ?? v.type}${v.contactName ? ` · ${v.contactName}` : ""}`,
     sub: [v.job?.jobNumber, v.assignedTo?.name].filter(Boolean).join(" · ") || null,
     right: formatEATTime(v.scheduledAt),

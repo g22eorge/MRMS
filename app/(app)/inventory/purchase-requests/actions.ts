@@ -1,5 +1,6 @@
 "use server";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -249,5 +250,5 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
   revalidatePath("/inventory/purchase-requests");
   revalidatePath(`/inventory/purchase-requests/${id}`);
   revalidatePath("/inventory/purchase-orders");
-  redirect(flash(`/inventory/purchase-orders/${po.id}`, "Purchase order created from request"));
+  redirect(flash(`/inventory/purchase-orders/${shortId(po.id)}`, "Purchase order created from request"));
 }

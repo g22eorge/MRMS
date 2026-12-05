@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -194,7 +195,7 @@ export default async function SuppliersPage({
         ]}
         actions={(s) => (
           <RowActionsMenu label={`Supplier ${s.name}`}>
-            <MenuActionLink href={`/inventory/suppliers/${s.id}`} icon="open">View</MenuActionLink>
+            <MenuActionLink href={`/inventory/suppliers/${shortId(s.id)}`} icon="open">View</MenuActionLink>
             <MenuSection label="Create" />
             <MenuActionLink href={`/inventory/purchase-orders/new?supplierId=${s.id}`} icon="invoice" tone="accent">
               New purchase order
@@ -205,7 +206,7 @@ export default async function SuppliersPage({
           </RowActionsMenu>
         )}
         renderMobileCard={(s) => (
-          <Link href={`/inventory/suppliers/${s.id}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
+          <Link href={`/inventory/suppliers/${shortId(s.id)}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
             <div className="min-w-0">
               <p className="truncate font-bold text-[var(--ink)]">{s.name}</p>
               <p className="mt-0.5 truncate text-[var(--ink-muted)]">

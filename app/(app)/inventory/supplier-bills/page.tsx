@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -230,7 +231,7 @@ export default async function SupplierBillsPage({
             key: "supplier",
             header: "Supplier",
             cell: (bill) => (
-              <Link href={`/inventory/supplier-bills/${bill.id}`} className="block min-w-0">
+              <Link href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="block min-w-0">
                 <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{bill.supplier.name}</span>
                 <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={bill.billNumber}>{bill.billNumber}</span>
               </Link>
@@ -282,7 +283,7 @@ export default async function SupplierBillsPage({
           },
         ]}
         renderMobileCard={(bill) => (
-          <Link href={`/inventory/supplier-bills/${bill.id}`} className="block px-4 py-3 active:opacity-70">
+          <Link href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="block px-4 py-3 active:opacity-70">
             <div className="flex items-center justify-between gap-3">
               <p className="min-w-0 truncate font-bold text-[var(--ink)]">{bill.supplier.name}</p>
               <p className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]">{formatMoney(bill.totalAmount, bill.currency)}</p>
@@ -303,7 +304,7 @@ export default async function SupplierBillsPage({
             <div className="flex items-center justify-end">
               <RowActionsMenu label={`Actions for ${bill.billNumber}`}>
                 <div className="py-1 text-left">
-                  <MenuActionLink href={`/inventory/supplier-bills/${bill.id}`} icon="open">Open bill</MenuActionLink>
+                  <MenuActionLink href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} icon="open">Open bill</MenuActionLink>
                 </div>
               {payable ? (
                 <>

@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { formatEATDate } from "@/lib/date-eat";
 import { enumLabel } from "@/lib/labels";
@@ -267,7 +268,7 @@ export default async function WarrantyClaimsPage({
                     </p>
                     <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
                       {job ? (
-                        <Link href={`/jobs/${job.id}`} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
                       ) : null}
                       {job ? " · " : ""}opened {fmt(claim.openedAt)}
                       {claim.closedAt ? ` · closed ${fmt(claim.closedAt)}` : ""}
@@ -293,7 +294,7 @@ export default async function WarrantyClaimsPage({
                 {claim.warrantyJob ? (
                   <p className="mt-1 text-[0.8125rem]">
                     <span className="text-[var(--ink-muted)]">Repaired under warranty on </span>
-                    <Link href={`/jobs/${claim.warrantyJob.id}`} className="font-semibold text-[var(--accent)] underline">
+                    <Link href={`/jobs/${linkRef(claim.warrantyJob.jobNumber, claim.warrantyJob.id)}`} className="font-semibold text-[var(--accent)] underline">
                       {claim.warrantyJob.jobNumber}
                     </Link>
                   </p>

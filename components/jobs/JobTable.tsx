@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { Role } from "@prisma/client";
 import { DataTable, type DataTableColumn, type TableSort } from "@/components/ui/DataTable";
@@ -279,7 +280,7 @@ export function JobTable({
       <RowActionsMenu label={`More actions for ${job.jobNumber}`}>
         <div className="py-1 text-left">
           {canEditPage ? (
-            <MenuActionLink href={`/jobs/${job.id}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`} icon="edit">
+            <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`} icon="edit">
               Edit Job
             </MenuActionLink>
           ) : null}
@@ -324,7 +325,7 @@ export function JobTable({
       header: "Device",
       sortKey: "device",
       cell: (job) => (
-        <Link href={`/jobs/${job.id}`} className="flex items-center gap-3">
+        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--panel-strong)] text-[var(--ink-muted)] [&_svg]:h-4 [&_svg]:w-4">
             <DeviceIcon type={job.deviceType} />
           </span>
@@ -351,7 +352,7 @@ export function JobTable({
       sortKey: "job_number",
       sortFirst: "desc",
       cell: (job) => (
-        <Link href={`/jobs/${job.id}`} className="mono block max-w-[9.5rem] text-[0.75rem] text-[var(--ink-muted)] transition-colors [overflow-wrap:anywhere] hover:text-[var(--accent)] 2xl:max-w-none 2xl:whitespace-nowrap">
+        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono block max-w-[9.5rem] text-[0.75rem] text-[var(--ink-muted)] transition-colors [overflow-wrap:anywhere] hover:text-[var(--accent)] 2xl:max-w-none 2xl:whitespace-nowrap">
           {job.jobNumber}
         </Link>
       ),
@@ -538,7 +539,7 @@ export function JobTable({
                   and its 40px plus the gap was exactly the width the device and
                   client names were being clipped by. */}
               <Link
-                href={`/jobs/${job.id}`}
+                href={`/jobs/${linkRef(job.jobNumber, job.id)}`}
                 // pr clears the absolutely-positioned actions menu. At pr-14 the
                 // status badge finished 4px from it, close enough that a thumb
                 // aiming at one hits the other.

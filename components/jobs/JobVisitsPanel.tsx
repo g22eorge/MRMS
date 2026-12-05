@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 
 import { formatEATDateTime } from "@/lib/date-eat";
@@ -66,7 +67,7 @@ export function JobVisitsPanel({
             const st = STATUS[v.status] ?? { label: v.status, tone: "text-[var(--ink-muted)]" };
             return (
               <li key={v.id}>
-                <Link href={`/field/${v.id}`} className="flex items-start justify-between gap-3 py-2 transition hover:opacity-80">
+                <Link href={`/field/${shortId(v.id)}`} className="flex items-start justify-between gap-3 py-2 transition hover:opacity-80">
                   <span className="min-w-0">
                     <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{TYPE_LABEL[v.type] ?? v.type}</span>
                     <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">

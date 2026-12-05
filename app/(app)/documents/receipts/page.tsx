@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
@@ -524,7 +525,7 @@ export default async function ReceiptsPage({
   }
 
   function paymentLinkHref(p: PaymentRow) {
-    return p.invoice?.job?.id ? `/jobs/${p.invoice.job.id}` : p.sale?.id ? `/pos/${p.sale.id}` : null;
+    return p.invoice?.job?.id ? `/jobs/${linkRef(p.invoice.job.jobNumber, p.invoice.job.id)}` : p.sale?.id ? `/pos/${linkRef(p.sale.saleNumber, p.sale.id)}` : null;
   }
 
   function payerName(p: PaymentRow) {
@@ -570,7 +571,7 @@ export default async function ReceiptsPage({
     return (
       <RowActionsMenu label="Receipt actions">
         <div className="py-1 text-left">
-          <MenuActionLink href={`/documents/receipts/${p.id}`} icon="open">
+          <MenuActionLink href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} icon="open">
             View receipt
           </MenuActionLink>
           {linkHref ? (
@@ -652,7 +653,7 @@ export default async function ReceiptsPage({
           const currency = normalizeCurrency(p.currency, baseCurrency);
           return (
             <div key={p.id} className={`relative ${i > 0 ? "border-t border-[var(--line)]" : ""}`}>
-              <Link href={`/documents/receipts/${p.id}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+              <Link href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="line-clamp-2 text-[0.9375rem] font-semibold text-[var(--ink)]">{payerName(p)}</p>
                   <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(p.amount, currency)}</p>
@@ -680,7 +681,7 @@ export default async function ReceiptsPage({
               header: "Customer",
               className: "min-w-[200px]",
               cell: (p) => (
-                <Link href={`/documents/receipts/${p.id}`} className="group/link block min-w-0">
+                <Link href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} className="group/link block min-w-0">
                   <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{payerName(p)}</span>
                   {p.receipts[0]?.receiptNumber ? (
                     <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{p.receipts[0].receiptNumber}</span>

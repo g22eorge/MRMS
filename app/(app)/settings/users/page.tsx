@@ -30,6 +30,9 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
+import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
+import { describeOpenWork, handOverOpenWork, openWork, openWorkTotal } from "@/lib/users/handover";
+import { historyMessage, userHistory } from "@/lib/users/user-history";
 type SearchParams = {
   q?: string;
   userId?: string;
@@ -37,6 +40,8 @@ type SearchParams = {
   tab?: string;
   /** "archived" lists deactivated accounts; anything else lists active ones. */
   view?: string;
+  /** "1" while the archive step is asking who takes over open work. */
+  handover?: string;
 };
 
 type UserDetailsState = {
@@ -811,8 +816,29 @@ export default async function UsersPage({
     if (!targetId || targetId === session.user.id) return; // can't deactivate yourself
     const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, isActive: true } });
     if (!target) return;
+    const back = `/settings/users?${new URLSearchParams({ q, userId: targetId }).toString()}`;
+    let handedOver = "";
     if (target.isActive) {
-      await prisma.user.update({ where: { id: targetId }, data: { isActive: false } });
+      // "" = not asked yet, "none" = leave the work where it is, else the colleague taking it.
+      const handover = String(formData.get("handover") ?? "").trim();
+      if (!handover && openWorkTotal(await openWork(prisma, actorOrgId, targetId)) > 0) {
+        redirect(`${back}&handover=1`);
+      }
+      if (handover && handover !== "none") {
+        const receiver = await prisma.user.findFirst({
+          where: { id: handover, orgId: actorOrgId, isActive: true, role: { not: "TECHNICIAN_EXTERNAL" }, NOT: { id: targetId } },
+          select: { id: true, name: true },
+        });
+        if (!receiver) redirect(flash(`${back}&handover=1`, "Choose an active staff member to take over.", "failed"));
+        const moved = await prisma.$transaction(async (tx) => {
+          const work = await handOverOpenWork(tx, { orgId: actorOrgId, fromId: targetId, toId: receiver.id, byId: session.user.id });
+          await tx.user.update({ where: { id: targetId }, data: { isActive: false } });
+          return work;
+        });
+        handedOver = `${describeOpenWork(moved)} handed to ${receiver.name}`;
+      } else {
+        await prisma.user.update({ where: { id: targetId }, data: { isActive: false } });
+      }
     } else {
       // Coming back takes a seat, like a new user does.
       const seat = await prisma.$transaction(async (tx) => {
@@ -832,12 +858,54 @@ export default async function UsersPage({
       entityType: "User",
       entityId: targetId,
       action: target.isActive ? "USER_DEACTIVATED" : "USER_REACTIVATED",
-      summary: `User ${target.isActive ? "deactivated" : "reactivated"}`,
+      summary: `User ${target.isActive ? "deactivated" : "reactivated"}${handedOver ? `; ${handedOver}` : ""}`,
       before: { isActive: target.isActive },
       after: { isActive: !target.isActive },
     });
     revalidatePath("/settings/users");
-    redirect(flash(`/settings/users?${new URLSearchParams({ q, userId: targetId }).toString()}`, "Saved"));
+    redirect(flash(back, target.isActive ? (handedOver ? `Archived. ${handedOver}.` : "Archived") : "Saved"));
+  }
+
+  async function deleteUser(formData: FormData) {
+    "use server";
+    const { user: actor, orgId: actorOrgId, session, org } = await requireOrgSession();
+    if (actor.role !== "ADMIN") return;
+    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
+    const targetId = String(formData.get("userId") ?? "").trim();
+    if (!targetId || targetId === session.user.id) return; // can't delete yourself
+    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } });
+    if (!target) return;
+    const back = `/settings/users?${new URLSearchParams({ userId: targetId }).toString()}`;
+    if (isPlatformAdminEmail(target.email)) redirect(flash(back, "That account cannot be deleted here.", "failed"));
+
+    // Only an account nothing else points at can go; see lib/users/user-history.
+    let blocked: string[] = [];
+    try {
+      blocked = await prisma.$transaction(async (tx) => {
+        const kinds = await userHistory(tx, targetId);
+        if (kinds.length > 0) return kinds;
+        await tx.notification.deleteMany({ where: { userId: targetId } });
+        await tx.user.delete({ where: { id: targetId } });
+        return [];
+      });
+    } catch {
+      // A link the check does not know about refused the delete. Nothing was removed.
+      blocked = ["other records"];
+    }
+    if (blocked.length > 0) redirect(flash(back, historyMessage(target.name, blocked), "failed"));
+
+    await writeSystemAuditEvent({
+      orgId: actorOrgId,
+      actorUserId: session.user.id,
+      entityType: "User",
+      entityId: targetId,
+      action: "USER_DELETED",
+      summary: `User ${target.name} deleted (no history)`,
+      before: { name: target.name, email: target.email, role: target.role, isActive: target.isActive, createdAt: target.createdAt.toISOString() },
+      after: null,
+    });
+    revalidatePath("/settings/users");
+    redirect(flash("/settings/users", `${target.name} deleted`));
   }
 
   async function inviteUser(_prev: InviteState, formData: FormData): Promise<InviteState> {
@@ -1101,6 +1169,17 @@ export default async function UsersPage({
   const limitError = typeof params.limitError === "string" ? params.limitError : null;
   const tab = params.tab ?? "profile";
 
+  // Archive step two: this person still has open work, so ask who takes it.
+  const askHandover = params.handover === "1" && user.role === "ADMIN" && selectedUser !== null && selectedUser.isActive && selectedUser.id !== user.id;
+  const pendingWork = askHandover && selectedUser ? await openWork(prisma, orgId, selectedUser.id) : null;
+  const receivers = pendingWork && openWorkTotal(pendingWork) > 0
+    ? await prisma.user.findMany({
+        where: { orgId, isActive: true, role: { not: "TECHNICIAN_EXTERNAL" }, NOT: { id: selectedUser?.id } },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, role: true },
+      })
+    : [];
+
   function tabHref(t: string) {
     return `/settings/users?${new URLSearchParams({ ...(q && { q }), ...(view === "archived" && { view }), ...(selectedUser && { userId: selectedUser.id }), tab: t }).toString()}`;
   }
@@ -1210,7 +1289,7 @@ export default async function UsersPage({
             ))}
             {filteredUsers.length === 0 && (
               <p className="px-3 py-5 text-center text-[0.8125rem] text-[var(--ink-muted)]">
-                {q ? "No users found." : view === "archived" ? "No archived accounts. Deactivating a user moves them here." : "No active users."}
+                {q ? "No users found." : view === "archived" ? "No archived accounts. Archiving a user moves them here." : "No active users."}
               </p>
             )}
           </div>
@@ -1237,7 +1316,7 @@ export default async function UsersPage({
                         <form action={toggleUserActive}>
                           <input type="hidden" name="userId" value={selectedUser.id} />
                           <input type="hidden" name="q" value={q} />
-                          <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Deactivate User</SubmitButton>
+                          <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Archive User</SubmitButton>
                         </form>
                       </MenuDestructiveRow>
                     ) : (
@@ -1249,6 +1328,18 @@ export default async function UsersPage({
                         </form>
                       </div>
                     )}
+                    <MenuDestructiveRow>
+                      <form action={deleteUser}>
+                        <input type="hidden" name="userId" value={selectedUser.id} />
+                        <ConfirmSubmitButton
+                          message={`Delete ${selectedUser.name}? This removes the account for good. It only works for an account with no history; anyone who has done work here is archived instead.`}
+                          confirmLabel="Delete user"
+                          className="w-full text-left text-[0.75rem] text-red-600"
+                        >
+                          Delete User
+                        </ConfirmSubmitButton>
+                      </form>
+                    </MenuDestructiveRow>
                   </RowActionsMenu>
                 )}
                 <span className="text-[0.8125rem] text-[var(--ink-muted)]">
@@ -1256,6 +1347,28 @@ export default async function UsersPage({
                 </span>
               </div>
             </div>
+
+            {pendingWork && openWorkTotal(pendingWork) > 0 ? (
+              <form action={toggleUserActive} className="space-y-2 border-b border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-3">
+                <input type="hidden" name="userId" value={selectedUser.id} />
+                <input type="hidden" name="q" value={q} />
+                <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">
+                  {selectedUser.name} still has {describeOpenWork(pendingWork)}. Who takes over?
+                </p>
+                <p className="text-[0.8125rem] text-[var(--ink-muted)]">Finished work keeps {selectedUser.name}&apos;s name. Only open items move.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select name="handover" defaultValue="" aria-label="Who takes over" className="h-9 min-w-[12rem] rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 text-[0.8125rem] text-[var(--ink)]">
+                    <option value="" disabled>Choose a person</option>
+                    {receivers.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name} · {roleLabel(item.role)}</option>
+                    ))}
+                    <option value="none">Nobody: leave it in their name</option>
+                  </select>
+                  <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem]">Archive {selectedUser.name}</SubmitButton>
+                  <Link href={`/settings/users?${new URLSearchParams({ ...(q && { q }), userId: selectedUser.id }).toString()}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Cancel</Link>
+                </div>
+              </form>
+            ) : null}
 
             {/* Tab strip */}
             <div className="flex border-b border-[var(--line)]">

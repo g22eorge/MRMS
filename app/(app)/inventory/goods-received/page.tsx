@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -142,7 +143,7 @@ export default async function GoodsReceivedPage({
             key: "grn",
             header: "GRN",
             cell: (grn) => (
-              <Link href={`/inventory/goods-received/${grn.id}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+              <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                 {grn.grnNumber}
               </Link>
             ),
@@ -159,7 +160,7 @@ export default async function GoodsReceivedPage({
             headerClassName: "hidden md:table-cell",
             className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
             cell: (grn) => grn.po ? (
-              <Link href={`/inventory/purchase-orders/${grn.po.id}`} className="hover:text-[var(--accent)]">
+              <Link href={`/inventory/purchase-orders/${shortId(grn.po.id)}`} className="hover:text-[var(--accent)]">
                 {grn.po.reference ?? `PO-${grn.po.id.slice(-6).toUpperCase()}`}
               </Link>
             ) : "—",
@@ -188,12 +189,12 @@ export default async function GoodsReceivedPage({
         ]}
         actions={(grn) => (
           <RowActionsMenu label={`GRN ${grn.grnNumber}`}>
-            <MenuActionLink href={`/inventory/goods-received/${grn.id}`} icon="open">View</MenuActionLink>
+            <MenuActionLink href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} icon="open">View</MenuActionLink>
             <MenuActionLink href={`/api/procurement/documents/goods-received/${grn.id}`} external icon="download">Print / PDF</MenuActionLink>
           </RowActionsMenu>
         )}
         renderMobileCard={(grn) => (
-          <Link href={`/inventory/goods-received/${grn.id}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
+          <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
             <div className="min-w-0">
               <p className="font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{grn.grnNumber}</p>
               <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{grn.supplier.name} · {fmt(grn.receivedAt)}</p>

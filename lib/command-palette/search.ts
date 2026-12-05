@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { type Prisma } from "@prisma/client";
 
 import { DOCUMENTS_ROUTES } from "@/lib/documents/routes";
@@ -94,7 +95,7 @@ export async function searchCommandPalette(params: {
           kind: "job",
           label: job.jobNumber,
           description: device || job.status.replaceAll("_", " "),
-          href: `/jobs/${job.id}`,
+          href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
         });
       }
     } else {
@@ -122,7 +123,7 @@ export async function searchCommandPalette(params: {
           kind: "job",
           label: job.jobNumber,
           description: clientLine,
-          href: `/jobs/${job.id}`,
+          href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
         });
       }
     }
@@ -153,7 +154,7 @@ export async function searchCommandPalette(params: {
         kind: "client",
         label: clientDisplayName(client),
         description: [client.phone, client.email].filter(Boolean).join(" · ") || "Client",
-        href: `/clients/${client.id}`,
+        href: `/clients/${shortId(client.id)}`,
       });
     }
   }
@@ -238,7 +239,7 @@ export async function searchCommandPalette(params: {
         kind: "product",
         label: product.name,
         description: `${product.sku} · ${product.qtyOnHand} in stock`,
-        href: `/inventory/${product.id}`,
+        href: `/inventory/${linkRef(product.sku, product.id)}`,
       });
     }
     for (const supplier of suppliers) {
@@ -247,7 +248,7 @@ export async function searchCommandPalette(params: {
         kind: "supplier",
         label: supplier.name,
         description: supplier.phone ?? "Supplier",
-        href: `/inventory/suppliers/${supplier.id}`,
+        href: `/inventory/suppliers/${shortId(supplier.id)}`,
       });
     }
   }

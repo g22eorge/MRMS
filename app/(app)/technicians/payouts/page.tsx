@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -202,7 +203,7 @@ export default async function TechnicianPayoutsPage({
             header: "Job",
             className: "mono font-semibold",
             cell: (job) => (
-              <Link href={`/jobs/${job.id}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="text-[var(--ink)] hover:text-[var(--accent)]">
+              <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="text-[var(--ink)] hover:text-[var(--accent)]">
                 {job.jobNumber}
               </Link>
             ),
@@ -250,7 +251,7 @@ export default async function TechnicianPayoutsPage({
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <Link href={`/jobs/${job.id}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]">{job.jobNumber}</Link>
+                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]">{job.jobNumber}</Link>
                   <p className="truncate text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{s.device}</p>
                   <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
                     {(statusOptionLabel as Record<string, string>)[job.status] ?? job.status}

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MoreDetail } from "@/components/shared/MoreDetail";
@@ -10,7 +11,7 @@ import { redirect } from "next/navigation";
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
 import { DataTable } from "@/components/ui/DataTable";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getClientBill, getExternalTechBill } from "@/lib/billing";
+import { getClientBill } from "@/lib/billing";
 import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
 import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
@@ -865,7 +866,7 @@ export default async function ReportsPage({
                       key: "job",
                       header: "Job",
                       cell: (job) => (
-                        <Link href={`/jobs/${job.id}`} className="font-medium text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="font-medium text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
                       ),
                     },
                     {
@@ -1115,7 +1116,7 @@ export default async function ReportsPage({
                       key: "job",
                       header: "Job",
                       cell: (job) => (
-                        <Link href={`/jobs/${job.id}`} className="font-medium text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="font-medium text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
                       ),
                     },
                     {

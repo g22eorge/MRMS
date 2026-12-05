@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { LeadStatus } from "@prisma/client";
@@ -110,13 +111,13 @@ export default async function LeadDetailPage({
     const lostReason = String(formData.get("lostReason") ?? "") || undefined;
     const validStatuses: LeadStatus[] = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "WON", "LOST", "STALE"];
     if (!validStatuses.includes(status)) {
-      redirect(`/sales/leads/${id}?statusError=${encodeURIComponent("Invalid status")}`);
+      redirect(`/sales/leads/${shortId(id)}?statusError=${encodeURIComponent("Invalid status")}`);
     }
     try {
       await updateLeadStatus(id, status, note, lostReason);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to update status";
-      redirect(`/sales/leads/${id}?statusError=${encodeURIComponent(msg)}`);
+      redirect(`/sales/leads/${shortId(id)}?statusError=${encodeURIComponent(msg)}`);
     }
   }
 
@@ -124,12 +125,12 @@ export default async function LeadDetailPage({
     "use server";
     try {
       const { clientId } = await convertLeadToClient(id);
-      redirect(`/clients/${clientId}`);
+      redirect(`/clients/${shortId(clientId)}`);
     } catch (e) {
       // NEXT_REDIRECT (from the success redirect above) must propagate.
       if (e instanceof Error && "digest" in e) throw e;
       const msg = e instanceof Error ? e.message : "Failed to convert lead";
-      redirect(`/sales/leads/${id}?statusError=${encodeURIComponent(msg)}`);
+      redirect(`/sales/leads/${shortId(id)}?statusError=${encodeURIComponent(msg)}`);
     }
   }
 
@@ -150,9 +151,9 @@ export default async function LeadDetailPage({
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to update lead";
-      redirect(`/sales/leads/${id}?editError=${encodeURIComponent(msg)}`);
+      redirect(`/sales/leads/${shortId(id)}?editError=${encodeURIComponent(msg)}`);
     }
-    redirect(`/sales/leads/${id}`);
+    redirect(`/sales/leads/${shortId(id)}`);
   }
 
   async function addActivityAction(formData: FormData) {
@@ -160,15 +161,15 @@ export default async function LeadDetailPage({
     const type = String(formData.get("type") ?? "NOTE");
     const note = String(formData.get("note") ?? "");
     if (!note.trim()) {
-      redirect(`/sales/leads/${id}?activityError=${encodeURIComponent("Note is required")}`);
+      redirect(`/sales/leads/${shortId(id)}?activityError=${encodeURIComponent("Note is required")}`);
     }
     try {
       await addLeadActivity(id, { type, note });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to add activity";
-      redirect(`/sales/leads/${id}?activityError=${encodeURIComponent(msg)}`);
+      redirect(`/sales/leads/${shortId(id)}?activityError=${encodeURIComponent(msg)}`);
     }
-    redirect(`/sales/leads/${id}`);
+    redirect(`/sales/leads/${shortId(id)}`);
   }
 
   const isTerminal = ["WON", "LOST", "STALE"].includes(lead.status);
@@ -238,7 +239,7 @@ export default async function LeadDetailPage({
             <section className="dc-card overflow-hidden">
               <div className="border-b border-[var(--line)] px-4 py-2.5"><p className={cardLabel}>Customer</p></div>
               <div className="p-3">
-                <Link href={`/clients/${lead.client.id}`} className="font-semibold text-[var(--accent)] hover:underline">
+                <Link href={`/clients/${shortId(lead.client.id)}`} className="font-semibold text-[var(--accent)] hover:underline">
                   View customer: {lead.client.fullName}
                 </Link>
               </div>
@@ -382,7 +383,7 @@ export default async function LeadDetailPage({
           party={{ title: "Lead contact", name: lead.fullName, org: lead.organization, lines: [lead.phone, lead.email] }}
           related={lead.quotations.map((q) => ({
             label: q.quoteNumber,
-            href: `/sales/quotations/${q.id}`,
+            href: `/sales/quotations/${linkRef(q.quoteNumber, q.id)}`,
             sub: `${formatMoney(q.totalAmount, q.currency)} · ${q.status}`,
           }))}
         />

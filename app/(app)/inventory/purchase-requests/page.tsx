@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -93,7 +94,7 @@ export default async function PurchaseRequestsPage({
   // Named so the same actions render in the desktop table AND the mobile card.
   const renderRequestActions = (request: (typeof requests)[number]) => (
     <RowActionsMenu label={`Request ${request.requestNumber}`}>
-      <MenuActionLink href={`/inventory/purchase-requests/${request.id}`} icon="open">View</MenuActionLink>
+      <MenuActionLink href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} icon="open">View</MenuActionLink>
 
       {request.status === "SUBMITTED" || request.status === "DRAFT" ? (
         <form action={reviewPurchaseRequestAction}>
@@ -111,7 +112,7 @@ export default async function PurchaseRequestsPage({
             <MenuActionButton icon="invoice" tone="accent">Convert to PO</MenuActionButton>
           </form>
         ) : (
-          <MenuActionLink href={`/inventory/purchase-requests/${request.id}`} icon="invoice" tone="accent">Convert to PO…</MenuActionLink>
+          <MenuActionLink href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} icon="invoice" tone="accent">Convert to PO…</MenuActionLink>
         )
       ) : null}
 
@@ -240,7 +241,7 @@ export default async function PurchaseRequestsPage({
         renderMobileCard={(request) => (
           <div className="px-4 py-3">
             <div className="flex items-start justify-between gap-3">
-              <Link href={`/inventory/purchase-requests/${request.id}`} className="min-w-0 active:opacity-70">
+              <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="min-w-0 active:opacity-70">
                 <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{request.requestNumber}</p>
                 <p className="mt-0.5 text-[var(--ink-muted)]">{request.priority.charAt(0) + request.priority.slice(1).toLowerCase()} priority · {request.supplier?.name ?? "Any supplier"} · {request._count.items} item{request._count.items === 1 ? "" : "s"}</p>
               </Link>

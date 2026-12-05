@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -121,7 +122,7 @@ export default async function PurchaseOrdersPage({
     const receivable = ["ORDERED", "PARTIAL"].includes(po.status);
     return (
       <RowActionsMenu label={`PO ${poNumber(po)}`}>
-        <MenuActionLink href={`/inventory/purchase-orders/${po.id}`} icon="open">View</MenuActionLink>
+        <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}`} icon="open">View</MenuActionLink>
         <MenuActionLink href={`/api/procurement/documents/purchase-order/${po.id}`} external icon="download">Print / PDF</MenuActionLink>
         {po.status === "DRAFT" ? (
           <form action={setPurchaseOrderStatusAction}>
@@ -130,7 +131,7 @@ export default async function PurchaseOrdersPage({
             <MenuActionButton icon="delivery" tone="accent">Issue</MenuActionButton>
           </form>
         ) : receivable ? (
-          <MenuActionLink href={`/inventory/purchase-orders/${po.id}#receive`} icon="delivery" tone="accent">Receive stock</MenuActionLink>
+          <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}#receive`} icon="delivery" tone="accent">Receive stock</MenuActionLink>
         ) : null}
         <MenuSection label="Danger zone" />
         <MenuDestructiveRow>
@@ -243,7 +244,7 @@ export default async function PurchaseOrdersPage({
             key: "po",
             header: "PO",
             cell: (po) => (
-              <Link href={`/inventory/purchase-orders/${po.id}`} className="mono font-bold text-[var(--ink)] hover:text-[var(--accent)]">{poNumber(po)}</Link>
+              <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="mono font-bold text-[var(--ink)] hover:text-[var(--accent)]">{poNumber(po)}</Link>
             ),
           },
           {
@@ -310,7 +311,7 @@ export default async function PurchaseOrdersPage({
           return (
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-3">
-                <Link href={`/inventory/purchase-orders/${po.id}`} className="min-w-0 active:opacity-70">
+                <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="min-w-0 active:opacity-70">
                   <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{poNumber(po)}</p>
                   <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{po.supplier.name} · {receivedQty}/{orderedQty} received · {formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency)}</p>
                 </Link>

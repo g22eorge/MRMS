@@ -3,6 +3,7 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -294,7 +295,7 @@ export default async function JobCardsPage({
             header: "Job",
             cell: (job) => (
               <>
-                <Link href={`/jobs/${job.id}`} className="mono font-semibold text-[var(--accent)] hover:underline">
+                <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">
                   {job.jobNumber}
                 </Link>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] sm:hidden">{clientDisplayName(job.client)}</p>
@@ -341,7 +342,7 @@ export default async function JobCardsPage({
         actions={rowActions}
         renderMobileCard={(job) => (
           <div className="flex items-center gap-2 px-4 py-2.5">
-            <Link href={`/jobs/${job.id}`} className="block min-w-0 flex-1 py-1 active:opacity-70">
+            <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="block min-w-0 flex-1 py-1 active:opacity-70">
               <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <span className="mono font-semibold text-[var(--accent)] [overflow-wrap:anywhere]">{job.jobNumber}</span>
                 <JobStatusBadge status={normalizeJobStatus(job.status as never)} />

@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
@@ -159,7 +160,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
                 <div className="mt-2 border-t border-[var(--line)] pt-2">
                   <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Overdue Jobs</p>
                   {overdueWithDays.slice(0, 4).map(j => (
-                    <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-amber-500/30 mb-1">
+                    <Link key={j.id} href={`/jobs/${linkRef(j.jobNumber, j.id)}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-amber-500/30 mb-1">
                       <div className="min-w-0">
                         <p className="mono truncate text-xs font-bold text-[var(--accent)]">{j.jobNumber}</p>
                         <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{statusLabel[j.status as keyof typeof statusLabel] ?? j.status}</p>

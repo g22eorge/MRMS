@@ -1,5 +1,6 @@
 "use server";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { checkPlanLimit } from "@/lib/plan-limits";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -83,11 +84,11 @@ export async function createSupplierPriceAction(formData: FormData): Promise<voi
   const minQuantityRaw = String(formData.get("minQuantity") ?? "").trim();
   const leadTimeRaw = String(formData.get("leadTimeDays") ?? "").trim();
 
-  if (!supplierId || !description || !Number.isFinite(unitCost) || unitCost < 0) redirect(`/inventory/suppliers/${supplierId}?error=Invalid+price+input`);
+  if (!supplierId || !description || !Number.isFinite(unitCost) || unitCost < 0) redirect(`/inventory/suppliers/${shortId(supplierId)}?error=Invalid+price+input`);
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } });
   if (!supplier) redirect("/inventory/suppliers");
   if (partId && !(await prisma.part.findFirst({ where: { id: partId, orgId }, select: { id: true } }))) {
-    redirect(`/inventory/suppliers/${supplierId}?error=Inventory+item+not+found`);
+    redirect(`/inventory/suppliers/${shortId(supplierId)}?error=Inventory+item+not+found`);
   }
 
   await prisma.supplierPrice.create({
@@ -105,7 +106,7 @@ export async function createSupplierPriceAction(formData: FormData): Promise<voi
   });
 
   revalidatePath(`/inventory/suppliers/${supplierId}`);
-  redirect(flash(`/inventory/suppliers/${supplierId}?priceCreated=1`, "Supplier price created"));
+  redirect(flash(`/inventory/suppliers/${shortId(supplierId)}?priceCreated=1`, "Supplier price created"));
 }
 
 export async function updateSupplierPriceAction(formData: FormData): Promise<void> {
@@ -121,9 +122,9 @@ export async function updateSupplierPriceAction(formData: FormData): Promise<voi
   const leadTimeRaw = String(formData.get("leadTimeDays") ?? "").trim();
   const validToRaw = String(formData.get("validTo") ?? "").trim();
 
-  if (!id || !supplierId || !description || !Number.isFinite(unitCost) || unitCost < 0) redirect(`/inventory/suppliers/${supplierId}?error=Invalid+price+input`);
+  if (!id || !supplierId || !description || !Number.isFinite(unitCost) || unitCost < 0) redirect(`/inventory/suppliers/${shortId(supplierId)}?error=Invalid+price+input`);
   if (partId && !(await prisma.part.findFirst({ where: { id: partId, orgId }, select: { id: true } }))) {
-    redirect(`/inventory/suppliers/${supplierId}?error=Inventory+item+not+found`);
+    redirect(`/inventory/suppliers/${shortId(supplierId)}?error=Inventory+item+not+found`);
   }
 
   await prisma.supplierPrice.updateMany({
@@ -141,7 +142,7 @@ export async function updateSupplierPriceAction(formData: FormData): Promise<voi
   });
 
   revalidatePath(`/inventory/suppliers/${supplierId}`);
-  redirect(flash(`/inventory/suppliers/${supplierId}?priceSaved=1`, "Supplier price updated"));
+  redirect(flash(`/inventory/suppliers/${shortId(supplierId)}?priceSaved=1`, "Supplier price updated"));
 }
 
 export async function deleteSupplierPriceAction(formData: FormData): Promise<void> {

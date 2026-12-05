@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -514,7 +515,7 @@ export default async function ClientsPage({
             getRowKey={(client) => client.id}
             renderMobileCard={(client) => (
               <div className="flex items-center gap-3 px-4 py-3">
-                <Link href={`/clients/${client.id}`} className="shrink-0">
+                <Link href={`/clients/${shortId(client.id)}`} className="shrink-0">
                   <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black ${
                     client._count.jobs >= 3 ? "bg-[var(--accent)]/15 text-[var(--accent)]"
                     : client._count.jobs > 0 ? "bg-sky-500/15 text-sky-600"
@@ -523,7 +524,7 @@ export default async function ClientsPage({
                     {clientDisplayName(client)[0]?.toUpperCase() ?? "?"}
                   </div>
                 </Link>
-                <Link href={`/clients/${client.id}`} className="min-w-0 flex-1 active:opacity-70">
+                <Link href={`/clients/${shortId(client.id)}`} className="min-w-0 flex-1 active:opacity-70">
                   <p className="line-clamp-2 font-bold text-[var(--ink)]">{clientDisplayName(client)}</p>
                   <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     {formatPhoneDisplay(client.phone)}
@@ -566,7 +567,7 @@ export default async function ClientsPage({
                 header: "Client",
                 cell: (client) => (
                   <div className="flex items-center gap-3">
-                    <Link href={`/clients/${client.id}`} className="shrink-0">
+                    <Link href={`/clients/${shortId(client.id)}`} className="shrink-0">
                       <div className={`flex h-9 w-9 items-center justify-center rounded-xl text-[0.8125rem] font-black ${
                         client._count.jobs >= 3
                           ? "bg-[var(--accent)]/15 text-[var(--accent)]"
@@ -578,7 +579,7 @@ export default async function ClientsPage({
                       </div>
                     </Link>
                     <div className="min-w-0">
-                      <Link href={`/clients/${client.id}`} className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                      <Link href={`/clients/${shortId(client.id)}`} className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
                         {clientDisplayName(client)}
                       </Link>
                       <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
@@ -620,7 +621,7 @@ export default async function ClientsPage({
             actions={(client) => (
               <RowActionsMenu label={`Actions for ${clientDisplayName(client)}`}>
                 <div className="py-1 text-left">
-                  <MenuActionLink href={`/clients/${client.id}`} icon="open">View profile</MenuActionLink>
+                  <MenuActionLink href={`/clients/${shortId(client.id)}`} icon="open">View profile</MenuActionLink>
                   {hasJobs && client._count.jobs > 0 ? (
                     <MenuActionLink href={`/jobs?client=${client.id}`} icon="job">See jobs</MenuActionLink>
                   ) : null}

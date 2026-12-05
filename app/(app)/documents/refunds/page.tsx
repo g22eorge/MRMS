@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -443,7 +444,7 @@ export default async function RefundsPage({
     return (
       <RowActionsMenu label={`Refund actions for ${sourceLabel}`}>
         <div className="py-1 text-left">
-          <MenuActionLink href={`/documents/refunds/${r.id}`} icon="open">
+          <MenuActionLink href={`/documents/refunds/${shortId(r.id)}`} icon="open">
             View refund
           </MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/refunds/${r.id}`} title={`Refund · ${sourceLabel}`} />

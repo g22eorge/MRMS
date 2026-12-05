@@ -1,5 +1,6 @@
 "use client";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -81,7 +82,7 @@ export function MergeClientPanel({
         contact: createLogin ? { name: loginName, email: loginEmail, password: loginPassword } : undefined,
       });
       if (res.success) {
-        router.push(`/clients/${targetId}`);
+        router.push(`/clients/${shortId(targetId)}`);
         router.refresh();
       } else {
         setError(res.error ?? "Merge failed.");

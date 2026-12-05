@@ -1,5 +1,6 @@
 "use server";
 
+import { shortId } from "@/lib/routing/short-ref";
 import { checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -370,7 +371,7 @@ export async function setPurchaseOrderStatusAction(formData: FormData): Promise<
   // These were bare returns, so "Issue" on a draft with an unpriced line — the
   // ordinary case — did nothing at all and said nothing.
   // `redirect` throws, so these both narrow `po` and give the user a reason.
-  const poError = (msg: string) => `/inventory/purchase-orders/${id}?error=${encodeURIComponent(msg)}`;
+  const poError = (msg: string) => `/inventory/purchase-orders/${shortId(id)}?error=${encodeURIComponent(msg)}`;
   if (!po) redirect(poError("That purchase order could not be found."));
   if (po.status === "RECEIVED") redirect(poError("This order is already fully received."));
   if (status === "ORDERED" && po.items.some((item) => item.unitCost <= 0)) {

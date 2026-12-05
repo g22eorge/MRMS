@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
@@ -108,9 +109,9 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   const methodLabel = note.deliveryMethod ? note.deliveryMethod.charAt(0) + note.deliveryMethod.slice(1).toLowerCase() : "—";
 
   const source = note.invoice
-    ? { label: note.invoice.invoiceNumber, href: `/documents/invoices/${note.invoice.id}`, kind: "Invoice" }
+    ? { label: note.invoice.invoiceNumber, href: `/documents/invoices/${linkRef(note.invoice.invoiceNumber, note.invoice.id)}`, kind: "Invoice" }
     : note.sale
-      ? { label: note.sale.saleNumber, href: `/pos/${note.sale.id}`, kind: "Sale" }
+      ? { label: note.sale.saleNumber, href: `/pos/${linkRef(note.sale.saleNumber, note.sale.id)}`, kind: "Sale" }
       : null;
 
   async function sendDeliveryNoteWhatsAppAction() {
@@ -144,7 +145,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
       )}
       <a href={`/api/delivery-notes/${note.id}`} target="_blank" rel="noreferrer" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</a>
       {canEditItems && !isEdit ? (
-        <Link href={`/documents/delivery-notes/${note.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit items</Link>
+        <Link href={`/documents/delivery-notes/${linkRef(note.deliveryNoteNumber, note.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit items</Link>
       ) : null}
     </>
   );
@@ -159,7 +160,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
 
   const related = [
     ...(source ? [{ label: source.label, href: source.href, sub: source.kind }] : []),
-    ...(note.invoice?.job ? [{ label: note.invoice.job.jobNumber, href: `/jobs/${note.invoice.job.id}`, sub: "Job" }] : []),
+    ...(note.invoice?.job ? [{ label: note.invoice.job.jobNumber, href: `/jobs/${linkRef(note.invoice.job.jobNumber, note.invoice.job.id)}`, sub: "Job" }] : []),
   ];
 
   return (
@@ -256,7 +257,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
       </div>
 
       {isEdit ? (
-        <EditDialog title={`Edit items · ${note.deliveryNoteNumber}`} closeHref={`/documents/delivery-notes/${note.id}`}>
+        <EditDialog title={`Edit items · ${note.deliveryNoteNumber}`} closeHref={`/documents/delivery-notes/${linkRef(note.deliveryNoteNumber, note.id)}`}>
           <div className="space-y-3">
             {note.items.map((item) => (
               <div key={item.id} className="flex flex-wrap items-end gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3">

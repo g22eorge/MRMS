@@ -1,3 +1,4 @@
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { landedCost } from "@/lib/inventory/landed-cost";
 import { settlementPremium } from "@/lib/currency/reference-rate";
@@ -114,7 +115,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
           ) : undefined
         }
       />
-      <p className="text-sm text-[var(--ink-muted)]">Supplier: <Link href={`/inventory/suppliers/${bill.supplier.id}`} className="text-[var(--accent)] hover:underline">{bill.supplier.name}</Link></p>
+      <p className="text-sm text-[var(--ink-muted)]">Supplier: <Link href={`/inventory/suppliers/${shortId(bill.supplier.id)}`} className="text-[var(--accent)] hover:underline">{bill.supplier.name}</Link></p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Issued</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.issuedAt)}</p></div>
@@ -156,8 +157,8 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         <div className="px-5 py-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Bill Lines</p>
           <div className="flex gap-2 text-xs font-semibold">
-            {bill.po ? <Link href={`/inventory/purchase-orders/${bill.po.id}`} className="text-[var(--accent)] hover:underline">{bill.po.reference ?? "Purchase Order"}</Link> : null}
-            {bill.grn ? <Link href={`/inventory/goods-received/${bill.grn.id}`} className="text-[var(--accent)] hover:underline">{bill.grn.grnNumber}</Link> : null}
+            {bill.po ? <Link href={`/inventory/purchase-orders/${shortId(bill.po.id)}`} className="text-[var(--accent)] hover:underline">{bill.po.reference ?? "Purchase Order"}</Link> : null}
+            {bill.grn ? <Link href={`/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`} className="text-[var(--accent)] hover:underline">{bill.grn.grnNumber}</Link> : null}
           </div>
         </div>
         <DataTable
@@ -259,14 +260,14 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
             <div className="divide-y divide-[var(--line)]">
               <div className="px-4 py-3">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
-                <Link href={`/inventory/suppliers/${bill.supplier.id}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+                <Link href={`/inventory/suppliers/${shortId(bill.supplier.id)}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                   {bill.supplier.name}
                 </Link>
               </div>
               <div className="px-4 py-3">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Purchase order</p>
                 {bill.po ? (
-                  <Link href={`/inventory/purchase-orders/${bill.po.id}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
+                  <Link href={`/inventory/purchase-orders/${shortId(bill.po.id)}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
                     {bill.po.reference ?? "Purchase order"}
                   </Link>
                 ) : (
@@ -276,7 +277,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
               <div className="px-4 py-3">
                 <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Goods receipt</p>
                 {bill.grn ? (
-                  <Link href={`/inventory/goods-received/${bill.grn.id}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
+                  <Link href={`/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
                     {bill.grn.grnNumber}
                   </Link>
                 ) : (

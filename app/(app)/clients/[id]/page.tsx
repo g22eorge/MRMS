@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -237,7 +238,7 @@ export default async function ClientDetailPage({
     // rule as capturing a payment or sending an invoice.
     assertOrgCanMutate({ access: sendOrg.access, userRole: currentUser.role, userAccessMode: currentUser.accessMode, kind: "PAYMENT" });
     if (!can.viewFinancials(currentUser)) {
-      redirect(flashError(`/clients/${id}`, "You do not have permission to send statements."));
+      redirect(flashError(`/clients/${shortId(id)}`, "You do not have permission to send statements."));
     }
 
     const channel = String(formData.get("channel") ?? "") === "email" ? "email" : "whatsapp";
@@ -245,8 +246,8 @@ export default async function ClientDetailPage({
     revalidatePath(`/clients/${id}`);
     const via = channel === "email" ? "email" : "WhatsApp";
     redirect(sent
-      ? flash(`/clients/${id}`, `Statement sent by ${via}`)
-      : flashError(`/clients/${id}`, `Statement could not be sent by ${via}. Check the client's ${channel === "email" ? "email address" : "phone number"} and the message outbox.`));
+      ? flash(`/clients/${shortId(id)}`, `Statement sent by ${via}`)
+      : flashError(`/clients/${shortId(id)}`, `Statement could not be sent by ${via}. Check the client's ${channel === "email" ? "email address" : "phone number"} and the message outbox.`));
   }
 
   async function addClientNote(formData: FormData) {
@@ -370,7 +371,7 @@ export default async function ClientDetailPage({
             {/* Status filter chips */}
             <div className="flex flex-wrap items-center gap-0.5">
               <Link
-                href={`/clients/${id}`}
+                href={`/clients/${shortId(id)}`}
                 className={`relative px-2 py-1 text-[0.8125rem] font-medium transition-colors ${!filters.status ? "text-[var(--ink)] after:absolute after:inset-x-1.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
               >
                 All
@@ -378,7 +379,7 @@ export default async function ClientDetailPage({
               {UI_JOB_STATUSES.map((status) => (
                 <Link
                   key={status}
-                  href={`/clients/${id}?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), status }).toString()}`}
+                  href={`/clients/${shortId(id)}?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), status }).toString()}`}
                   className={`relative hidden whitespace-nowrap px-2 py-1 text-[0.8125rem] font-medium transition-colors sm:block ${filters.status === status ? "text-[var(--ink)] after:absolute after:inset-x-1.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
                 >
                   {statusOptionLabel[status]}
@@ -386,7 +387,7 @@ export default async function ClientDetailPage({
               ))}
             </div>
             <SearchToggle
-              basePath={`/clients/${id}`}
+              basePath={`/clients/${shortId(id)}`}
               defaultValue={filters.q}
               placeholder="Search job # or device"
               preserve={{ status: filters.status }}
@@ -404,7 +405,7 @@ export default async function ClientDetailPage({
               return (
                 <div key={job.id} className="relative border-b border-[var(--line)] bg-[var(--panel)] last:border-b-0 transition-colors hover:bg-[var(--panel-strong)]/40">
                   <span className={`absolute inset-y-0 left-0 w-[5px] ${strip}`} aria-hidden="true" />
-                  <Link href={`/jobs/${job.id}?returnTo=/clients/${client.id}&returnLabel=Client`} className="absolute inset-0 z-0" aria-label={`Open ${job.jobNumber}`} />
+                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/clients/${client.id}&returnLabel=Client`} className="absolute inset-0 z-0" aria-label={`Open ${job.jobNumber}`} />
                   <div className="pointer-events-none relative z-10 px-4 py-3 pl-6">
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <span className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]/50">{job.jobNumber}</span>

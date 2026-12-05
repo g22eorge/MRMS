@@ -487,16 +487,19 @@ export default async function JobDetailPage({
   ) : null;
 
   // Assessment report (AI-drafted, staff-reviewed) + warranty — surfaced to the client portal.
+  // The download sits with the job's other documents. Same rule as the PDF
+  // route: an internal technician only on their own job. (External technicians
+  // never reach this part of the page.)
+  const assessmentReportReady =
+    assessments.length > 0 && canAssess
+    && (user.role !== "TECHNICIAN_INTERNAL" || warrantyInfo?.assignedToId === user.id);
   const assessmentPanel = (
     <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Assessment Report</p>
           <div className="flex items-center gap-2">
               {assessments.length > 0 && canAssess ? (
-                <>
-                  <a href={`/api/jobs/${id}/assessment-pdf`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold hover:bg-[var(--panel-strong)]">↓ Download PDF</a>
-                  <ShareButton url={`/api/jobs/${id}/assessment-pdf`} />
-                </>
+                <ShareButton url={`/api/jobs/${id}/assessment-pdf`} />
               ) : null}
             {assessments.some((r) => r.visibility !== "INTERNAL") && canAssess && mayAssess && (job.client?.phone || job.client?.email) ? (
               <SendAssessmentButton jobId={id} hasPhone={Boolean(job.client?.phone)} hasEmail={Boolean(job.client?.email)} />
@@ -627,6 +630,7 @@ export default async function JobDetailPage({
       initialTab={tab}
       documentTimeline={documentTimeline}
       assessmentSlot={assessmentPanel}
+      assessmentReportReady={assessmentReportReady}
       partsSlot={partsPanel}
       moveSlot={movePanel}
       portalSlot={portalPanel}

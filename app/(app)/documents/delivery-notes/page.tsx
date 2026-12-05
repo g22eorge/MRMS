@@ -3,6 +3,7 @@
 // the force-dynamic convention on every other document list page.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -519,11 +520,11 @@ export default async function DeliveryNotesPage({
             className: "hidden md:table-cell",
             cell: (n) =>
               n.invoice ? (
-                <Link className="mono font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={n.invoice.job ? `/jobs/${n.invoice.job.id}` : "/documents/invoices"}>
+                <Link className="mono font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={n.invoice.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : "/documents/invoices"}>
                   {n.invoice.invoiceNumber}{n.invoice.job ? ` / ${n.invoice.job.jobNumber}` : ""}
                 </Link>
               ) : n.sale ? (
-                <Link className="mono font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={`/pos/${n.sale.id}`}>
+                <Link className="mono font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={`/pos/${linkRef(n.sale.saleNumber, n.sale.id)}`}>
                   {n.sale.invoiceNumber ?? n.sale.saleNumber}
                 </Link>
               ) : "-",
@@ -563,7 +564,7 @@ export default async function DeliveryNotesPage({
           const recipientEmail = n.invoice?.job?.client.email ?? n.invoice?.client?.email ?? n.sale?.client?.email ?? null;
           return (
             <>
-              <Link href={n.invoice?.job ? `/jobs/${n.invoice.job.id}` : n.sale ? `/pos/${n.sale.id}` : "/documents/delivery-notes"} title="View source" className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
+              <Link href={n.invoice?.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : n.sale ? `/pos/${linkRef(n.sale.saleNumber, n.sale.id)}` : "/documents/delivery-notes"} title="View source" className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
               </Link>
               <a href={`/api/delivery-notes/${n.id}`} target="_blank" rel="noreferrer" title="Download PDF" className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] transition hover:bg-[var(--accent)]/20">
@@ -571,7 +572,7 @@ export default async function DeliveryNotesPage({
               </a>
               <RowActionsMenu label="Delivery note actions">
                 <div className="py-1 text-left">
-                  <MenuActionLink href={`/documents/delivery-notes/${n.id}`} icon="open">View delivery note</MenuActionLink>
+                  <MenuActionLink href={`/documents/delivery-notes/${linkRef(n.deliveryNoteNumber, n.id)}`} icon="open">View delivery note</MenuActionLink>
                   <DocumentPreviewButton pdfUrl={`/api/delivery-notes/${n.id}`} title={`Delivery note ${n.deliveryNoteNumber}`} />
                   <MenuActionLink href={`/api/delivery-notes/${n.id}`} external icon="delivery" tone="accent">
                     Download Delivery Note

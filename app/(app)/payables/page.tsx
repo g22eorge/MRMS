@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Prisma, JobStatus, SupplierBillStatus } from "@prisma/client";
@@ -494,7 +495,7 @@ export default async function PayablesPage({
           <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-2.5 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Pay</SubmitButton>
         </form>
         <MenuSection label="More" />
-        <MenuActionLink href={`/inventory/supplier-bills/${bill.id}`} icon="open">Open bill</MenuActionLink>
+        <MenuActionLink href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} icon="open">Open bill</MenuActionLink>
         {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${bill.id}`} external icon="download">Bill PDF</MenuActionLink> : null}
       </RowActionsMenu>
     );
@@ -697,7 +698,7 @@ export default async function PayablesPage({
             const overdueDays = daysOverdue(bill.dueAt);
             return (
               <div className="flex items-center gap-2 px-4 py-3">
-                <Link href={`/inventory/supplier-bills/${bill.id}`} className="min-w-0 flex-1">
+                <Link href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-semibold text-[var(--ink)]">{bill.supplier.name}</span>
                     <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(balance, currency)}</span>
@@ -719,7 +720,7 @@ export default async function PayablesPage({
               key: "supplier",
               header: "Supplier",
               cell: (bill) => (
-                <Link href={`/inventory/supplier-bills/${bill.id}`} className="block min-w-0">
+                <Link href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="block min-w-0">
                   <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{bill.supplier.name}</span>
                   <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{bill.billNumber}</span>
                 </Link>

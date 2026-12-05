@@ -1,3 +1,4 @@
+import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 
 import { formatMoneyCompact } from "@/lib/currency";
@@ -143,7 +144,7 @@ export function SalesPerformanceGrid({
               {quotedJobs.slice(0, 5).map(j => {
                 const waitDays = Math.floor((today.getTime() - j.receivedAt.getTime()) / 86400000);
                 return (
-                  <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
+                  <Link key={j.id} href={`/jobs/${linkRef(j.jobNumber, j.id)}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
                     <div className="min-w-0">
                       <p className="mono truncate text-xs font-bold text-[var(--accent)]">{j.jobNumber}</p>
                       <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{clientDisplayName(j.client, "—")}</p>

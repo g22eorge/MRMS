@@ -40,3 +40,15 @@ describe("the reference shown in a record's address", () => {
     }
   });
 });
+
+it("a link carries the record's number when it has one, the id when it cannot", async () => {
+  const { linkRef } = await import("@/lib/routing/short-ref");
+  const id = "cmx822v37003g2la3my7clwec";
+  expect(linkRef("EIS/JOB/2026/12/0001", id)).toBe("EIS-JOB-2026-12-0001");
+  expect(linkRef("SKU-0002", id)).toBe("SKU-0002");
+  expect(linkRef(null, id)).toBe(id);
+  expect(linkRef("has space", id)).toBe(id);
+  // A code spelled like a page name would open that page instead.
+  expect(linkRef("new", id)).toBe(id);
+  expect(linkRef("stock-counts", id)).toBe(id);
+});
