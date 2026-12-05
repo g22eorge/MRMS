@@ -212,18 +212,18 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         {balance > 0 && bill.status !== "CANCELLED" ? (
           <form action={createSupplierPaymentAction} className="grid gap-2 border-b border-[var(--line)] p-4 sm:grid-cols-[0.8fr_0.8fr_1fr_1fr_auto]">
             <input type="hidden" name="billId" value={bill.id} />
-            <input name="amount" type="number" min={0.01} max={balance} step={0.01} placeholder={`Max ${balance.toLocaleString()}`} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-right text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-            <select name="method" defaultValue="BANK_TRANSFER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
+            <input aria-label="Amount" name="amount" type="number" min={0.01} max={balance} step={0.01} placeholder={`Max ${balance.toLocaleString()}`} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-right text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
+            <select aria-label="Method" name="method" defaultValue="BANK_TRANSFER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
               <option value="CASH">Cash</option>
               <option value="MOBILE_MONEY">Mobile money</option>
               <option value="BANK_TRANSFER">Bank transfer</option>
               <option value="CARD">Card</option>
               <option value="OTHER">Other</option>
             </select>
-            <input name="reference" placeholder="Reference" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-            <input name="paidAt" type="date" defaultValue={eatDateKey()} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
+            <input aria-label="Reference" name="reference" placeholder="Reference" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
+            <input aria-label="Date paid" name="paidAt" type="date" defaultValue={eatDateKey()} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
             <SubmitButton bare className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Record</SubmitButton>
-            <input name="note" placeholder="Payment note" className="sm:col-span-5 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
+            <input aria-label="Payment note" name="note" placeholder="Payment note" className="sm:col-span-5 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
           </form>
         ) : null}
         <DataTable

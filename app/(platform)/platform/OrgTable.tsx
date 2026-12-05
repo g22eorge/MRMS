@@ -1,5 +1,6 @@
 "use client";
 
+import { planLabel } from "@/lib/plan-labels";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { setPlanAction, setBillingStatusAction } from "./actions";
@@ -87,7 +88,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
           </svg>
           <input
             type="search"
-            placeholder="Search name or slug…"
+            placeholder="Search by name or address…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="w-44 sm:w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] pl-8 pr-3 py-1.5 text-sm text-[var(--ink)] placeholder-[var(--ink-muted)]/60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
@@ -101,7 +102,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
           <option value="all">All statuses</option>
           <option value="TRIALING">Trialing</option>
           <option value="ACTIVE">Active</option>
-          <option value="PAST_DUE">Past Due</option>
+          <option value="PAST_DUE">Payment overdue</option>
           <option value="CANCELLED">Cancelled</option>
         </select>
         <select
@@ -110,11 +111,11 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
           className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
         >
           <option value="all">All plans</option>
-          <option value="STARTER">Starter</option>
-          <option value="STANDARD">Standard</option>
-          <option value="GROWTH">Growth</option>
-          <option value="PREMIUM">Premium</option>
-          <option value="ENTERPRISE">Enterprise</option>
+          <option value="STARTER">{planLabel("STARTER")}</option>
+          <option value="STANDARD">{planLabel("STANDARD")}</option>
+          <option value="GROWTH">{planLabel("GROWTH")}</option>
+          <option value="PREMIUM">{planLabel("PREMIUM")}</option>
+          <option value="ENTERPRISE">{planLabel("ENTERPRISE")}</option>
         </select>
         {hasFilter && (
           <button
@@ -155,7 +156,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
             key: "plan",
             header: "Plan",
             cell: (org) => (
-              <StatusBadge tone={toneFor(PLATFORM_PLAN_TONE, org.plan)}>{org.plan}</StatusBadge>
+              <StatusBadge tone={toneFor(PLATFORM_PLAN_TONE, org.plan)}>{planLabel(org.plan)}</StatusBadge>
             ),
           },
           {
@@ -211,11 +212,11 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
                     defaultValue={org.plan}
                     className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-1.5 py-0.5 text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                   >
-                    <option value="STARTER">Starter</option>
-                    <option value="STANDARD">Standard</option>
-                    <option value="GROWTH">Growth</option>
-                    <option value="PREMIUM">Premium</option>
-                    <option value="ENTERPRISE">Enterprise</option>
+                    <option value="STARTER">{planLabel("STARTER")}</option>
+                    <option value="STANDARD">{planLabel("STANDARD")}</option>
+                    <option value="GROWTH">{planLabel("GROWTH")}</option>
+                    <option value="PREMIUM">{planLabel("PREMIUM")}</option>
+                    <option value="ENTERPRISE">{planLabel("ENTERPRISE")}</option>
                   </select>
                   <SubmitButton bare className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-1.5 py-0.5 font-semibold text-[var(--ink-muted)] hover:border-[var(--accent)]/60 hover:text-[var(--accent)]">
                     Plan
@@ -232,7 +233,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
                   >
                     <option value="TRIALING">Trialing</option>
                     <option value="ACTIVE">Active</option>
-                    <option value="PAST_DUE">Past Due</option>
+                    <option value="PAST_DUE">Payment overdue</option>
                     <option value="CANCELLED">Cancelled</option>
                   </select>
                   <SubmitButton bare className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-1.5 py-0.5 font-semibold text-[var(--ink-muted)] hover:border-sky-400/60 hover:text-sky-600">

@@ -305,13 +305,13 @@ function RequestDrawer({
                   className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
                   placeholder="Customer name"
                 />
-                <input
+                <input aria-label="Phone"
                   name="phone"
                   defaultValue={req.phone}
                   className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
                   placeholder="Phone"
                 />
-                <input
+                <input aria-label="Email"
                   name="email"
                   defaultValue={req.email ?? ""}
                   className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"

@@ -237,7 +237,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
           <form action={updateReceiptDetailsAction} className="space-y-3">
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">Reference and note only. Amount, method and date can&apos;t change.</p>
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Reference
-              <input
+              <input aria-label="Reference"
                 name="reference"
                 defaultValue={payment.reference ?? ""}
                 placeholder="Optional"

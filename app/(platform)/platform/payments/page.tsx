@@ -1,3 +1,4 @@
+import { plainStatus } from "@/lib/portal/status-label";
 import Link from "next/link";
 import { getRecentBillingEvents, getTotalRevenue, getMonthlyRevenue } from "@/lib/billing-events";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
@@ -47,7 +48,7 @@ export default async function PaymentsPage({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[var(--ink)]">Payments</h1>
-        <p className="mt-1 text-sm text-[var(--ink-muted)]">Payment events recorded from Pesapal webhooks</p>
+        <p className="mt-1 text-sm text-[var(--ink-muted)]">Subscription payments, as Pesapal reported them</p>
       </div>
 
       {/* These three answer the questions this table cannot: whether the
@@ -59,32 +60,32 @@ export default async function PaymentsPage({
         <a href="/api/admin/pesapal-health"
            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)] transition-colors">
           Payment readiness check
-          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Can this deployment take a real payment?</span>
+          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Can the system take a real payment right now?</span>
         </a>
         <a href="/api/admin/billing-reconcile"
            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)] transition-colors">
           Billing reconciliation
-          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Subscriptions against recorded events</span>
+          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Each subscription against the payments recorded for it</span>
         </a>
         <a href="/api/admin/verify-payments"
            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)] transition-colors">
           Verify Pesapal transactions
-          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Paste tracking ids — was each one honoured?</span>
+          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Paste Pesapal payment numbers to see whether each was applied</span>
         </a>
       </div>
 
       {/* Summary */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.15em] text-[var(--ink-muted)]">Revenue This Month</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Revenue This Month</p>
           <p className="mt-1 text-2xl font-bold text-[var(--ink)]">{formatMoney(monthRevenue)}</p>
         </div>
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.15em] text-[var(--ink-muted)]">Total Revenue</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Total Revenue</p>
           <p className="mt-1 text-2xl font-bold text-[var(--ink)]">{formatMoney(totalRevenue)}</p>
         </div>
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.15em] text-[var(--ink-muted)]">Successful Transactions</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Successful Transactions</p>
           <p className="mt-1 text-2xl font-bold text-[var(--ink)]">{successfulCount}</p>
         </div>
       </div>
@@ -93,7 +94,7 @@ export default async function PaymentsPage({
       <DataTable
         rows={pageRows}
         getRowKey={(e) => e.id}
-        empty="No payment events yet."
+        empty="No payments yet."
         columns={[
           {
             key: "date",
@@ -121,7 +122,7 @@ export default async function PaymentsPage({
             header: "Status",
             cell: (e) => (
               <StatusBadge tone={e.status === "successful" ? "success" : e.status === "cancelled" ? "neutral" : "danger"}>
-                {e.status}
+                {plainStatus(e.status)}
               </StatusBadge>
             ),
           },

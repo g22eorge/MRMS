@@ -42,7 +42,7 @@ export function VerifyCodeForm() {
         <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-white/50">
           {mode === "app" ? "Code from your authenticator app" : "Backup code"}
         </span>
-        <input
+        <input aria-label="Code"
           key={mode}
           name="code"
           required

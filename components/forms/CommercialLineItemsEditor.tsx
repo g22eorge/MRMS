@@ -115,7 +115,7 @@ export function CommercialLineItemsEditor({
     return (
       <div className="space-y-2 p-2">
         <form onSubmit={handleSubmit} className="space-y-2">
-          <input
+          <input aria-label="SKU"
             name="sku"
             value={sku}
             onChange={(e) => setSku(e.target.value)}
@@ -164,7 +164,7 @@ export function CommercialLineItemsEditor({
         const open = openComboKey === item.key;
         return (
           <div className="relative">
-            <input
+            <input aria-label="Product or service"
               value={item.description}
               onChange={(event) => onUpdateLine(item.key, { description: event.target.value, partId: "" })}
               onFocus={(event) => {

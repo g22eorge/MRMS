@@ -117,7 +117,7 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
             <input name="countedAt" type="date" defaultValue={eatDateKey()} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
           </label>
         </div>
-        <textarea name="note" rows={2} placeholder="Note (optional)" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
+        <textarea aria-label="Note" name="note" rows={2} placeholder="Note (optional)" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
       </div>
 
       <LineItemsPanel title="Items" onAddLine={addLine}>

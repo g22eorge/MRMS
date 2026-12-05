@@ -470,7 +470,7 @@ export default async function BankPage({
                     </div>
                     <div>
                       <label htmlFor="f-amount" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Amount *</label>
-                      <input id="f-amount"
+                      <input aria-label="Amount" id="f-amount"
                         name="amount"
                         type="number"
                         min="0.01"

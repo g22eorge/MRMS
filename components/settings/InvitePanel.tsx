@@ -54,14 +54,14 @@ export function InvitePanel({ inviteAction, roleOptions }: Props) {
       </p>
 
       <form action={action} className="mt-3 grid gap-2 md:grid-cols-[1fr_auto_auto]">
-        <input
+        <input aria-label="Email"
           required
           type="email"
           name="email"
           placeholder="teammate@example.com"
           className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
         />
-        <select
+        <select aria-label="Role"
           name="role"
           defaultValue="OPS"
           className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"

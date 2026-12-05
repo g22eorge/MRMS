@@ -8,7 +8,6 @@ import { revalidatePath } from "next/cache";
 
 import { JobTable, JobRow } from "@/components/jobs/JobTable";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
-import { JobBoardView } from "@/components/jobs/JobBoardView";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -37,7 +36,6 @@ type SearchParams = {
   page?: string;
   size?: string;
   sort?: string;
-  view?: string;
   adv?: string;
   overdue?: string;
   /** A "Needs action" row from the dashboard: stuck, unassigned, uncontacted, unpaid. */
@@ -341,39 +339,6 @@ export default async function JobsPage({
     prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("unpaid")] } }).catch(() => 0),
   ]);
 
-  const isBoard = filters.view === "board";
-
-  // Board view: load all active jobs (up to 200) without pagination.
-  let boardRows: JobRow[] = [];
-  if (isBoard) {
-    const boardActiveDbStatuses = uiStatuses.length
-      ? dbStatuses
-      : ([
-          "RECEIVED", "DIAGNOSING", "REFERRED",
-          "PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL",
-          "AWAITING_APPROVAL", "IN_REPAIR",
-          "IN_EXTERNAL_REPAIR", "WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL",
-        ] as JobStatus[]);
-    const boardWhere = { ...where, status: { in: boardActiveDbStatuses } };
-    const rawBoard = await prisma.job.findMany({ where: boardWhere, select: listSelect, orderBy: { receivedAt: "desc" }, take: 200 });
-    const fallbackFields = (j: (typeof rawBoard)[0]) => j as typeof j & { deviceType?: string; brand?: string | null; model?: string | null };
-    boardRows = rawBoard.map((job) => ({
-      id: job.id,
-      jobNumber: job.jobNumber,
-      status: job.status,
-      deviceType: job.device?.deviceType ?? fallbackFields(job).deviceType ?? "OTHER",
-      brand: job.device?.brand ?? fallbackFields(job).brand ?? "",
-      model: job.device?.model ?? fallbackFields(job).model ?? "",
-      clientName: "client" in job ? clientDisplayName((job as { client?: { fullName?: string; organization?: string | null } }).client, "") || undefined : undefined,
-      assignedTo: job.assignedTo?.name ?? (job as { oneTimeExternalAssignment?: { technicianName: string } }).oneTimeExternalAssignment?.technicianName,
-      receivedAt: job.receivedAt,
-      externalTechBill: getExternalTechBill(job),
-      clientBill: externalTechRole ? null : getClientBill(job),
-      clientPaid: (job as { clientPaid?: boolean | null }).clientPaid ?? null,
-      workflowReason: (job as { workflowReason?: JobRow["workflowReason"] }).workflowReason ?? null,
-    }));
-  }
-
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
   const pageStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const pageEnd = Math.min(page * pageSize, total);
@@ -569,7 +534,6 @@ export default async function JobsPage({
         {/* Row 2: Always-visible search bar */}
         <form method="GET" action="/jobs" className="mb-3 flex items-center gap-2">
           {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-          {filters.view ? <input type="hidden" name="view" value={filters.view} /> : null}
           {filters.deviceType ? <input type="hidden" name="deviceType" value={filters.deviceType} /> : null}
           {filters.repairPath ? <input type="hidden" name="repairPath" value={filters.repairPath} /> : null}
           {filters.pricing ? <input type="hidden" name="pricing" value={filters.pricing} /> : null}
@@ -729,7 +693,7 @@ export default async function JobsPage({
       ) : null}
 
       {/* ── Desktop filter bar (hidden on mobile) ──
-          Two rows: tools (search, view, filters, New job) and then status tabs.
+          Two rows: tools (search, filters, New job) and then status tabs.
           The tabs used to share one row with everything and ran off the edge;
           the less-used statuses now sit under "More". */}
       <div className="dc-card hidden lg:block">
@@ -756,34 +720,6 @@ export default async function JobsPage({
             </Link>
           ) : null}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {/* View toggle */}
-            <div className="flex items-center rounded-lg bg-[var(--panel-strong)] p-0.5">
-              {(["table", "board"] as const).map((v) => {
-                const active = v === (isBoard ? "board" : "table");
-                const params = new URLSearchParams({ ...preserved, view: v === "table" ? "" : v });
-                if (v === "table") params.delete("view");
-                return (
-                  <Link
-                    key={v}
-                    href={`/jobs?${params.toString()}`}
-                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.8125rem] font-semibold transition ${
-                      active ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                    }`}
-                  >
-                    {v === "table" ? (
-                      <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
-                        <path d="M0 3a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V3zm0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V8zm1 4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H1z"/>
-                      </svg>
-                    ) : (
-                      <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
-                        <path d="M1 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V2z"/>
-                      </svg>
-                    )}
-                    {v === "table" ? "Table" : "Board"}
-                  </Link>
-                );
-              })}
-            </div>
 
             {!isExternalTech ? (
               <Link
@@ -869,7 +805,6 @@ export default async function JobsPage({
           }`}>
             {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
             {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-            {filters.view ? <input type="hidden" name="view" value={filters.view} /> : null}
             <select name="deviceType" defaultValue={filters.deviceType} className={ctrlClass}>
               <option value="">All devices</option>
               <option value="PHONE_ANDROID">Android Phone</option>
@@ -912,21 +847,7 @@ export default async function JobsPage({
       </div>
 
       {/* ── Results ── */}
-      {isBoard ? (
-        boardRows.length === 0 ? (
-          <div className="dc-card flex flex-col items-center gap-2 py-14 text-center">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-8 w-8 text-[var(--ink-muted)]/40" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25Z" />
-            </svg>
-            <p className="text-sm font-medium text-[var(--ink-muted)]">No active jobs found</p>
-            {hasAnyFilter && (
-              <Link href="/jobs?view=board" className="mt-1 text-xs text-[var(--accent)] underline-offset-2 hover:underline">Clear filters</Link>
-            )}
-          </div>
-        ) : (
-          <JobBoardView jobs={boardRows} showClient={!isExternalTech} />
-        )
-      ) : rows.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="dc-card flex flex-col items-center gap-3 py-16 text-center">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-10 w-10 text-[var(--ink-muted)] opacity-30" aria-hidden><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
           <p className="text-[0.875rem] font-semibold text-[var(--ink-muted)]">No repairs found</p>

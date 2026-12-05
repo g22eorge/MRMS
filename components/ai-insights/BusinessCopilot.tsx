@@ -282,7 +282,7 @@ export function BusinessCopilot() {
 
       {/* Input */}
       <form onSubmit={submit} className="flex items-end gap-2 border-t border-[var(--line)] px-4 py-3">
-        <textarea
+        <textarea aria-label="Ask about your business"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {

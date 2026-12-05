@@ -221,7 +221,7 @@ export default async function LeadDetailPage({
                       <option key={s} value={s}>{LEAD_STATUS_LABELS[s]}</option>
                     ))}
                   </select>
-                  <input name="note" placeholder="Optional note" className={field} />
+                  <input aria-label="Note" name="note" placeholder="Optional note" className={field} />
                   <select name="lostReason" defaultValue={lead.lostReason ?? ""} aria-label="Lost reason" title="Lost reason (used when marking LOST)" className={field}>
                     <option value="">Lost reason…</option>
                     {LOST_REASONS.map((r) => (
@@ -333,7 +333,7 @@ export default async function LeadDetailPage({
                     <option value="EMAIL">Email</option>
                     <option value="MEETING">Meeting</option>
                   </select>
-                  <input name="note" required placeholder="Activity note" className={field} />
+                  <input aria-label="Activity note" name="note" required placeholder="Activity note" className={field} />
                   <SubmitButton variant="secondary" size="sm">Add</SubmitButton>
                 </div>
               </form>

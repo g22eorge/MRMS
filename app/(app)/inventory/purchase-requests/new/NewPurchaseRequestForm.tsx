@@ -86,7 +86,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
             {
               key: "description",
               header: "Name / description",
-              cell: (line) => <input required value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} placeholder="e.g. iPhone 11 screen" className={lineItemInputClass} />,
+              cell: (line) => <input aria-label="Item" required value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} placeholder="e.g. iPhone 11 screen" className={lineItemInputClass} />,
             },
             {
               key: "qty",
@@ -102,7 +102,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
               align: "right",
               headerClassName: "w-32",
               className: "w-32",
-              cell: (line) => <input type="number" min={0} step={0.01} value={line.estimatedUnitCost} onChange={(e) => updateLine(line.key, { estimatedUnitCost: parseFloat(e.target.value) || 0 })} placeholder="0" className={`${lineItemInputClass} text-right`} />,
+              cell: (line) => <input type="number" aria-label="Estimated unit cost" min={0} step={0.01} value={line.estimatedUnitCost} onChange={(e) => updateLine(line.key, { estimatedUnitCost: parseFloat(e.target.value) || 0 })} placeholder="0" className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "total",

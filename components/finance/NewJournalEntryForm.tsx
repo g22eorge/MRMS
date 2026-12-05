@@ -342,7 +342,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
                 key: "memo",
                 header: "Memo",
                 cell: (line, i) => (
-                  <input
+                  <input aria-label="Memo"
                     name={`lines[${i}][description]`}
                     value={line.description}
                     onChange={(e) => setLine(i, { description: e.target.value })}
@@ -357,7 +357,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
                 align: "right",
                 headerClassName: "!text-sky-600",
                 cell: (line, i) => (
-                  <input
+                  <input aria-label="Debit"
                     name={`lines[${i}][debit]`}
                     type="number"
                     min="0"
@@ -375,7 +375,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
                 align: "right",
                 headerClassName: "!text-emerald-600",
                 cell: (line, i) => (
-                  <input
+                  <input aria-label="Credit"
                     name={`lines[${i}][credit]`}
                     type="number"
                     min="0"

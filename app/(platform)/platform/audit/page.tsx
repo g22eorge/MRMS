@@ -1,3 +1,4 @@
+import { plainCode, plainDetails } from "@/lib/ui/plain-words";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { PLATFORM_ROUTES } from "@/lib/platform/routes";
@@ -6,15 +7,6 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
-
-function compactJson(value: string | null) {
-  if (!value) return "—";
-  try {
-    return JSON.stringify(JSON.parse(value), null, 0).slice(0, 220);
-  } catch {
-    return value.slice(0, 220);
-  }
-}
 
 export default async function PlatformAuditPage({
   searchParams,
@@ -71,6 +63,7 @@ export default async function PlatformAuditPage({
       : Promise.resolve([]),
   ]);
 
+  const allOrgs = await prisma.organization.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(() => []);
   const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
   const orgMap = new Map(orgs.map((org) => [org.id, org]));
   const actionOptions = Array.from(new Set(pageRows.map((event) => event.action))).sort();
@@ -87,7 +80,7 @@ export default async function PlatformAuditPage({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[var(--ink)]">System Audit</h1>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">Recent commercial and platform-sensitive events.</p>
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">What was changed across every business, newest first.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={exportHref} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
@@ -101,11 +94,16 @@ export default async function PlatformAuditPage({
 
       <form className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="grid gap-3 md:grid-cols-3">
-          <input name="orgId" defaultValue={orgId} placeholder="Filter by org ID" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
-          <select name="action" defaultValue={action} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
+          <select name="orgId" aria-label="Business" defaultValue={orgId} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
+            <option value="">All businesses</option>
+            {allOrgs.map((org) => (
+              <option key={org.id} value={org.id}>{org.name}</option>
+            ))}
+          </select>
+          <select name="action" aria-label="Action" defaultValue={action} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
             <option value="">All actions</option>
             {actionOptions.map((item) => (
-              <option key={item} value={item}>{item}</option>
+              <option key={item} value={item}>{plainCode(item)}</option>
             ))}
           </select>
           <button type="submit" className="rounded-lg bg-[var(--accent)]/20 px-3 py-2 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/30">
@@ -119,7 +117,7 @@ export default async function PlatformAuditPage({
         getRowKey={(event) => event.id}
         empty={
           <>
-            No audit events found. If the table is missing, the release&apos;s migration step did not run — see <span className="mono">/api/admin/db-health</span>.
+            Nothing recorded yet.
           </>
         }
         columns={[
@@ -135,49 +133,48 @@ export default async function PlatformAuditPage({
             className: "align-top",
             cell: (event) => (
               <>
-                <p className="mono font-semibold text-[var(--ink)]">{event.action}</p>
+                <p className="font-semibold text-[var(--ink)]">{plainCode(event.action)}</p>
                 <p className="mt-1 max-w-[220px] text-[0.75rem] text-[var(--ink-muted)]">{event.summary ?? "—"}</p>
               </>
             ),
           },
           {
             key: "org",
-            header: "Org",
+            header: "Business",
             className: "align-top",
             cell: (event) => {
               const org = event.orgId ? orgMap.get(event.orgId) : null;
               return org ? (
                 <Link href={PLATFORM_ROUTES.org(org.id)} className="font-medium text-[var(--ink)] hover:underline">{org.name}</Link>
               ) : (
-                <span className="mono text-[0.75rem] text-[var(--ink-muted)]">{event.orgId ?? "—"}</span>
+                <span className="text-[0.75rem] text-[var(--ink-muted)]">{event.orgId ? "A business that no longer exists" : "All businesses"}</span>
               );
             },
           },
           {
             key: "actor",
-            header: "Actor",
+            header: "Who",
             className: "align-top text-[0.75rem] text-[var(--ink-muted)]",
             cell: (event) => {
               const actor = event.actorUserId ? actorMap.get(event.actorUserId) : null;
-              return actor ? <span>{actor.name}<br /><span className="mono">{actor.email}</span></span> : event.actorUserId ?? "—";
+              return actor ? <span>{actor.name}<br /><span>{actor.email}</span></span> : event.actorUserId ? "Someone no longer here" : "The system";
             },
           },
           {
             key: "entity",
-            header: "Entity",
+            header: "Record",
             className: "align-top",
             cell: (event) => (
               <>
-                <p className="font-semibold text-[var(--ink)]">{event.entityType}</p>
-                <p className="mono text-[var(--ink-muted)]">{event.entityId}</p>
+                <p className="font-semibold text-[var(--ink)]" title={event.entityId ?? undefined}>{plainCode(event.entityType)}</p>
               </>
             ),
           },
           {
             key: "after",
-            header: "After",
-            className: "align-top max-w-[260px] mono text-[0.75rem] text-[var(--ink-muted)]",
-            cell: (event) => compactJson(event.afterJson),
+            header: "Details",
+            className: "align-top max-w-[260px] text-[0.75rem] text-[var(--ink-muted)]",
+            cell: (event) => plainDetails(event.afterJson),
           },
         ]}
       />

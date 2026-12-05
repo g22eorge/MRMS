@@ -26,14 +26,14 @@ export function UserDetailsForm({ id, name, email, phone, action }: UserDetailsF
       className="grid gap-2 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto]"
     >
       <input type="hidden" name="id" value={id} />
-      <input
+      <input aria-label="Full name"
         required
         name="name"
         defaultValue={name}
         placeholder="Full name"
         className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
       />
-      <input
+      <input aria-label="Email"
         required
         type="email"
         name="email"
@@ -41,7 +41,7 @@ export function UserDetailsForm({ id, name, email, phone, action }: UserDetailsF
         placeholder="Email"
         className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
       />
-      <input
+      <input aria-label="Phone"
         name="phone"
         defaultValue={phone ?? ""}
         placeholder="Phone"

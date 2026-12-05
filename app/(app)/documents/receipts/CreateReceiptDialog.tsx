@@ -61,7 +61,6 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
             required
             groups={sourceGroups}
             placeholder="Customer, invoice or sale number"
-            aria-label="Find the invoice or sale"
             emptyLabel="Nothing outstanding matches that"
           />
 
@@ -80,7 +79,7 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
             </label>
             <label className="block text-xs font-semibold text-[var(--ink-muted)]">
               Paid by
-              <select
+              <select aria-label="Method"
                 name="method"
                 defaultValue="CASH"
                 className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)]"
@@ -92,7 +91,7 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
             </label>
           </div>
 
-          <input
+          <input aria-label="Reference"
             name="reference"
             placeholder="Reference (optional)"
             className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50 focus:ring-1 focus:ring-[var(--accent)]/20"

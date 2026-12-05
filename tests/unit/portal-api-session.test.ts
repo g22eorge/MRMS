@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { portalDirectInvoiceWhere } from "@/lib/portal/invoices";
+
 const root = join(import.meta.dir, "..", "..");
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -30,5 +32,14 @@ describe("portal API routes", () => {
     expect(quotation).toContain('notIn: ["DRAFT", "VOID"]');
     const invoice = readFileSync(join(root, "app/api/portal/invoice/[jobId]/route.ts"), "utf8");
     expect(invoice).toContain('job.invoice.status === "DRAFT" || job.invoice.status === "VOID"');
+  });
+
+  test("an invoice with no repair is offered only to its own client, and never as a draft or voided", () => {
+    const where = portalDirectInvoiceWhere("org_a", "client_a");
+    expect(where).toEqual({ orgId: "org_a", clientId: "client_a", jobId: null, status: { notIn: ["DRAFT", "VOID"] } });
+    // The page and the download share that one rule.
+    for (const file of ["app/api/portal/invoice-pdf/[invoiceId]/route.ts", "app/(portal)/portal/documents/page.tsx"]) {
+      expect(readFileSync(join(root, file), "utf8")).toContain("portalDirectInvoiceWhere(");
+    }
   });
 });

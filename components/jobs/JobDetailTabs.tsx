@@ -2156,7 +2156,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                       <div className="grid gap-2 grid-cols-1 lg:grid-cols-3">
                         <div>
                           <label htmlFor="f-amount" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Amount</label>
-                          <input id="f-amount" name="amount" inputMode="decimal" placeholder="0.00" className={fieldClass} required />
+                          <input aria-label="Amount" id="f-amount" name="amount" inputMode="decimal" placeholder="0.00" className={fieldClass} required />
                         </div>
                         <div>
                           <label htmlFor="f-kind" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Payment type</label>
@@ -2171,7 +2171,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         </div>
                         <div>
                           <label htmlFor="f-method" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Method</label>
-                          <select id="f-method" name="method" defaultValue="CASH" className={fieldClass}>
+                          <select aria-label="Method" id="f-method" name="method" defaultValue="CASH" className={fieldClass}>
                             <option value="CASH">Cash</option>
                             <option value="MOBILE_MONEY">Mobile money</option>
                             <option value="CARD">Card</option>
@@ -2186,7 +2186,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                         <input type="hidden" name="exchangeRateToBase" value="1" />
                         <div>
                           <label htmlFor="f-reference" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Reference / receipt #</label>
-                          <input id="f-reference" name="reference" placeholder="Optional" className={fieldClass} />
+                          <input aria-label="Reference" id="f-reference" name="reference" placeholder="Optional" className={fieldClass} />
                         </div>
                       </div>
                       <div>
@@ -2786,7 +2786,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <div className="w-full border-t border-[var(--line)] pt-3 mt-2">
               <p className="text-xs font-medium text-[var(--ink)] mb-2">Delivery (Optional)</p>
               <div className="flex flex-wrap gap-2 items-center">
-                <select
+                <select aria-label="Delivery method"
                   name="deliveryMethod"
                   className="rounded-md border border-[var(--line)] px-2 py-1.5 text-sm bg-[var(--panel)]"
                 >

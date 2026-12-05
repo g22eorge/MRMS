@@ -247,8 +247,8 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           <DisclosurePanel>
             <div className="mt-3 border-t border-[var(--line)] pt-3">
               <form action={createGroupAction} className="space-y-2">
-                <input name="name" placeholder="Group name" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15" required />
-                <input name="description" placeholder="Description (optional)" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15" />
+                <input aria-label="Group name" name="name" placeholder="Group name" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15" required />
+                <input aria-label="Description" name="description" placeholder="Description (optional)" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15" />
                 <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem]">Create Group</SubmitButton>
               </form>
             </div>
@@ -291,7 +291,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
                   <form action={updateGroupAction} className="md:col-span-2 grid gap-2 md:grid-cols-2">
                     <input type="hidden" name="id" value={selected.id} />
                     <input name="name" defaultValue={selected.name} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none" required />
-                    <input name="description" defaultValue={selected.description ?? ""} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none" placeholder="Description" />
+                    <input aria-label="Description" name="description" defaultValue={selected.description ?? ""} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none" placeholder="Description" />
                     <div className="md:col-span-2 flex items-center justify-between gap-2">
                       <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm text-white">Save</SubmitButton>
                     </div>

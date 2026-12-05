@@ -68,7 +68,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
           <div className="grid grid-cols-2 gap-2">
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Amount <span className="text-red-500">*</span>
-              <input
+              <input aria-label="Amount"
                 name="amount"
                 type="number"
                 min="0.01"
@@ -97,7 +97,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
             </div>
             <div>
               <label htmlFor="f-method" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Payment Method</label>
-              <select id="f-method" name="method" className={field}>
+              <select aria-label="Method" id="f-method" name="method" className={field}>
                 <option value="">None</option>
                 {methods.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
@@ -119,13 +119,13 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
                   <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                     Date paid <span className="font-normal">(empty = owed)</span>
                   </span>
-                  <input name="paidAt" type="date" className={field} />
+                  <input aria-label="Date paid" name="paidAt" type="date" className={field} />
                 </div>
                 <div>
                   <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                     Due date <span className="font-normal">(optional)</span>
                   </span>
-                  <input name="dueAt" type="date" className={field} />
+                  <input aria-label="Due date" name="dueAt" type="date" className={field} />
                 </div>
               </div>
               {suppliers.length > 0 && (
@@ -143,7 +143,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
                 <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                   Reference / Receipt #
                 </span>
-                <input name="reference" placeholder="Invoice or receipt number" className={field} />
+                <input aria-label="Invoice or receipt number" name="reference" placeholder="Invoice or receipt number" className={field} />
               </div>
               <div>
                 <label htmlFor="f-notes" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Notes</label>

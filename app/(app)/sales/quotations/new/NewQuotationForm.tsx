@@ -376,7 +376,7 @@ export function NewQuotationForm({
             ) : (
               /* Smart search — one field for existing OR new */
               <div className="mt-3 space-y-2">
-                <input
+                <input aria-label="Customer"
                   value={sourceQuery}
                   onChange={(event) => setSourceQuery(event.target.value)}
                   placeholder="Type a name, phone, or company…"

@@ -544,7 +544,7 @@ export default async function RefundsPage({
               <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Amount ({currency})
               </label>
-              <input
+              <input aria-label="Amount"
                 name="amount"
                 type="number"
                 min="0.01"
@@ -558,7 +558,7 @@ export default async function RefundsPage({
               <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Method
               </label>
-              <select
+              <select aria-label="Method"
                 name="method"
                 className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm"
               >
@@ -579,7 +579,7 @@ export default async function RefundsPage({
               <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Exchange rate to {currency}
               </label>
-              <input
+              <input aria-label="Exchange rate to UGX"
                 name="exchangeRateToBase"
                 type="number"
                 min="0"
@@ -592,7 +592,7 @@ export default async function RefundsPage({
               <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Reference
               </label>
-              <input
+              <input aria-label="Reference"
                 name="reference"
                 placeholder="Optional"
                 className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"
@@ -602,7 +602,7 @@ export default async function RefundsPage({
               <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
                 Note
               </label>
-              <input
+              <input aria-label="Note"
                 name="note"
                 placeholder="Optional reason for refund"
                 className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"

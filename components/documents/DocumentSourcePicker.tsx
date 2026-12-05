@@ -189,6 +189,7 @@ export function DocumentSourcePicker({
           id={id}
           type="text"
           role="combobox"
+          aria-label={placeholder.replace("…", "")}
           aria-expanded={open}
           aria-controls={`${name}-listbox`}
           autoComplete="off"

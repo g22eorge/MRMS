@@ -93,7 +93,7 @@ export function CreateRecurringTemplateDialog({
             </label>
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Invoice Type
-              <select name="invoiceType" className={`mt-1 ${field}`}>
+              <select aria-label="Invoice type" name="invoiceType" className={`mt-1 ${field}`}>
                 {invoiceTypes.map((t) => (
                   <option key={t} value={t}>{typeLabels[t] ?? t}</option>
                 ))}
@@ -122,9 +122,9 @@ export function CreateRecurringTemplateDialog({
               </div>
               {([0, 1, 2] as const).map((i) => (
                 <div key={i} className="grid grid-cols-[1fr_60px_80px] gap-1">
-                  <input name="itemDescription" placeholder={i === 0 ? "Service description" : "Optional"} className={field} />
-                  <input name="itemQty" type="number" min="0.01" step="0.01" defaultValue={i === 0 ? "1" : ""} placeholder="1" className={`${field} text-right`} />
-                  <input name="itemPrice" type="number" min="0" step="0.01" placeholder="0.00" className={`${field} text-right`} />
+                  <input aria-label={`Description for line ${i + 1}`} name="itemDescription" placeholder={i === 0 ? "Service description" : "Optional"} className={field} />
+                  <input aria-label="Quantity" name="itemQty" type="number" min="0.01" step="0.01" defaultValue={i === 0 ? "1" : ""} placeholder="1" className={`${field} text-right`} />
+                  <input aria-label="Unit price" name="itemPrice" type="number" min="0" step="0.01" placeholder="0.00" className={`${field} text-right`} />
                   <input name="itemDiscount" type="hidden" defaultValue="0" />
                 </div>
               ))}

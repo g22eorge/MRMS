@@ -189,7 +189,7 @@ export default async function RecurringExpensesPage({
             </label>
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Amount ({currency}) <span className="text-red-500">*</span>
-              <input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" className={`mt-1 ${field}`} />
+              <input aria-label="Amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" className={`mt-1 ${field}`} />
             </label>
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Frequency

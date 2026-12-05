@@ -118,6 +118,7 @@ function BranchForm({
             Branch Name <span className="text-red-500">*</span>
           </label>
           <input
+            aria-label="Branch name"
             name="name"
             required
             defaultValue={branch?.name ?? ""}

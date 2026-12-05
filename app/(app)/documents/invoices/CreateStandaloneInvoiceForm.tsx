@@ -283,14 +283,14 @@ export function CreateStandaloneInvoiceForm({
 
             <div className="p-4">
               <div className="grid grid-cols-2 gap-2">
-        <select name="invoiceType" defaultValue={initialData?.invoiceType ?? "SERVICE"} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50">
+        <select aria-label="Invoice type" name="invoiceType" defaultValue={initialData?.invoiceType ?? "SERVICE"} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50">
           {["SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"].map((type) => (
             <option key={type} value={type}>
               {type.charAt(0) + type.slice(1).toLowerCase()}
             </option>
           ))}
         </select>
-        <input name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+        <input aria-label="Subject" name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
         {editInvoiceId && canRenameCustomer ? (
           <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
             Customer name on invoice
@@ -304,7 +304,7 @@ export function CreateStandaloneInvoiceForm({
             <span>Changes only the name printed. Leave empty to print the client&apos;s name.</span>
           </label>
         ) : null}
-        <input name="notes" placeholder="Notes or payment terms" defaultValue={initialData?.notes ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+        <input aria-label="Notes or payment terms" name="notes" placeholder="Notes or payment terms" defaultValue={initialData?.notes ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
               </div>
             </div>
           </div>

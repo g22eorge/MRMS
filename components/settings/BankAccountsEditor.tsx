@@ -42,11 +42,11 @@ export function BankAccountsEditor({ initial }: { initial: BankAccount[] }) {
             ) : null}
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <input className={inputClass} placeholder="Bank name (e.g. DFCU Bank)" value={acc.bankName} onChange={(e) => update(i, "bankName", e.target.value)} />
-            <input className={inputClass} placeholder="Branch (e.g. Bugolobi)" value={acc.branch} onChange={(e) => update(i, "branch", e.target.value)} />
-            <input className={inputClass} placeholder="Account name" value={acc.accountName} onChange={(e) => update(i, "accountName", e.target.value)} />
-            <input className={inputClass} placeholder="Account number" value={acc.accountNumber} onChange={(e) => update(i, "accountNumber", e.target.value)} />
-            <input className={inputClass} placeholder="SWIFT code (optional, for payments from abroad)" value={acc.swiftCode ?? ""} onChange={(e) => update(i, "swiftCode", e.target.value)} />
+            <input aria-label="Bank name" className={inputClass} placeholder="Bank name (e.g. DFCU Bank)" value={acc.bankName} onChange={(e) => update(i, "bankName", e.target.value)} />
+            <input aria-label="Bank branch" className={inputClass} placeholder="Branch (e.g. Bugolobi)" value={acc.branch} onChange={(e) => update(i, "branch", e.target.value)} />
+            <input aria-label="Account name" className={inputClass} placeholder="Account name" value={acc.accountName} onChange={(e) => update(i, "accountName", e.target.value)} />
+            <input aria-label="Account number" className={inputClass} placeholder="Account number" value={acc.accountNumber} onChange={(e) => update(i, "accountNumber", e.target.value)} />
+            <input aria-label="SWIFT code" className={inputClass} placeholder="SWIFT code (optional, for payments from abroad)" value={acc.swiftCode ?? ""} onChange={(e) => update(i, "swiftCode", e.target.value)} />
           </div>
         </div>
       ))}

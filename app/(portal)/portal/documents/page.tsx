@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { getClientStatement } from "@/lib/commercial/statements";
+import { portalDirectInvoiceWhere } from "@/lib/portal/invoices";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 
 import { ShareButton } from "@/components/shared/ShareButton";
@@ -19,6 +20,16 @@ function fmtDate(d: Date | null) {
 export default async function PortalDocumentsPage() {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
 
+  const invoiceSelect = {
+    id: true, invoiceNumber: true, subject: true, totalAmount: true, paidAmount: true, currency: true, status: true, issuedAt: true,
+    exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+    payments: {
+      where: { ...INCOMING_PAYMENT },
+      orderBy: { receivedAt: "desc" as const },
+      select: { id: true, amount: true, currency: true, receivedAt: true, method: true },
+    },
+  };
+
   // Every document is scoped to THIS client + shop, aggregated across all their
   // repairs into one place. Downloads reuse the per-repair portal PDF routes.
   const jobs = await prisma.job.findMany({
@@ -27,17 +38,7 @@ export default async function PortalDocumentsPage() {
     select: {
       id: true,
       jobNumber: true,
-      invoice: {
-        select: {
-          id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, status: true, issuedAt: true,
-          exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
-          payments: {
-            where: { ...INCOMING_PAYMENT },
-            orderBy: { receivedAt: "desc" },
-            select: { id: true, amount: true, currency: true, receivedAt: true, method: true },
-          },
-        },
-      },
+      invoice: { select: invoiceSelect },
       quotations: {
         // Internal drafts never reach the client.
         where: { status: { not: "DRAFT" } },
@@ -47,13 +48,37 @@ export default async function PortalDocumentsPage() {
     },
   });
 
-  const invoices = jobs
-    .filter((j) => j.invoice)
-    .map((j) => ({ ...j.invoice!, jobId: j.id, jobNumber: j.jobNumber }));
+  // Invoices raised straight to the customer, with no repair behind them. They
+  // count in the billed total below, so they are listed and downloadable too.
+  const directInvoices = await prisma.invoice.findMany({
+    where: portalDirectInvoiceWhere(org.id, client.id),
+    orderBy: { issuedAt: "desc" },
+    select: invoiceSelect,
+  });
+
+  const invoices = [
+    ...jobs
+      // A draft or voided repair invoice has no download, so it is not listed.
+      .filter((j) => j.invoice && j.invoice.status !== "DRAFT" && j.invoice.status !== "VOID")
+      .map((j) => ({ ...j.invoice!, about: j.jobNumber, href: `/api/portal/invoice/${j.id}` })),
+    ...directInvoices.map((inv) => ({ ...inv, about: inv.subject ?? "", href: `/api/portal/invoice-pdf/${inv.id}` })),
+  ].sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime());
   const quotations = jobs.flatMap((j) => j.quotations.map((q) => ({ ...q, jobId: j.id, jobNumber: j.jobNumber })));
-  const receipts = jobs.flatMap((j) =>
-    (j.invoice?.payments ?? []).map((p) => ({ ...p, jobNumber: j.jobNumber, invoiceNumber: j.invoice!.invoiceNumber })),
-  );
+  // Things bought over the counter. They are in the billed total as well; the
+  // paper for a purchase is its receipt, listed with the others below.
+  const purchases = await prisma.sale.findMany({
+    where: { orgId: org.id, clientId: client.id, status: { not: "VOID" } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true, saleNumber: true, totalAmount: true, paidAmount: true, currency: true, createdAt: true,
+      exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+      payments: invoiceSelect.payments,
+    },
+  });
+  const receipts = [
+    ...invoices.flatMap((inv) => inv.payments.map((p) => ({ ...p, invoiceNumber: inv.invoiceNumber }))),
+    ...purchases.flatMap((sale) => sale.payments.map((p) => ({ ...p, invoiceNumber: sale.saleNumber }))),
+  ].sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
 
   // Same builder the staff client page uses, so the customer and the shop
   // always quote the same balance.
@@ -106,9 +131,9 @@ export default async function PortalDocumentsPage() {
       </section>
 
       {/* Quotations */}
-      {quotations.length + invoices.length + receipts.length === 0 ? (
+      {quotations.length + invoices.length + purchases.length + receipts.length === 0 ? (
         <section className={cardClass}>
-          <p className={emptyClass}>No documents yet. Quotations, invoices and receipts for your repairs appear here.</p>
+          <p className={emptyClass}>No documents yet. Your quotations, invoices, purchases and receipts appear here.</p>
         </section>
       ) : null}
 
@@ -145,20 +170,44 @@ export default async function PortalDocumentsPage() {
               <div key={inv.id} className={rowClass}>
                 <div className="min-w-0">
                   <span className="mono font-semibold text-[var(--ink)]">{inv.invoiceNumber}</span>
-                  <span className="ml-2 text-[var(--ink-muted)]">{inv.jobNumber} · {fmtDate(inv.issuedAt)}</span>
+                  <span className="ml-2 text-[var(--ink-muted)]">{inv.about ? `${inv.about} · ` : ""}{fmtDate(inv.issuedAt)}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(inv.totalAmount, inv.currency)}</span>
                   <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${outstanding > 0 ? "bg-red-500/15 text-red-500" : "bg-emerald-500/15 text-emerald-600"}`}>
                     {outstanding > 0 ? `${formatMoney(outstanding, inv.currency)} due` : "Paid"}
                   </span>
-                  <a href={`/api/portal/invoice/${inv.jobId}`} target="_blank" rel="noopener" className={dlClass}>↓ PDF</a>
-                  <ShareButton url={`/api/portal/invoice/${inv.jobId}`} />
+                  <a href={inv.href} target="_blank" rel="noopener" className={dlClass}>↓ PDF</a>
+                  <ShareButton url={inv.href} />
                 </div>
               </div>
             );
           })
         )}
+      </section>
+      ) : null}
+
+      {/* Shop purchases */}
+      {purchases.length > 0 ? (
+      <section className={cardClass}>
+        <p className={headClass}>Shop purchases ({purchases.length})</p>
+        {purchases.map((sale) => {
+          const outstanding = documentOwed(sale, org.baseCurrency).doc.owed;
+          return (
+            <div key={sale.id} className={rowClass}>
+              <div className="min-w-0">
+                <span className="mono font-semibold text-[var(--ink)]">{sale.saleNumber}</span>
+                <span className="ml-2 text-[var(--ink-muted)]">{fmtDate(sale.createdAt)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(sale.totalAmount, sale.currency)}</span>
+                <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${outstanding > 0 ? "bg-red-500/15 text-red-500" : "bg-emerald-500/15 text-emerald-600"}`}>
+                  {outstanding > 0 ? `${formatMoney(outstanding, sale.currency)} due` : "Paid"}
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </section>
       ) : null}
 

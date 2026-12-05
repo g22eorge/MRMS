@@ -169,7 +169,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
             <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3 sm:grid-cols-[1fr_1.2fr]">
               <label className="space-y-1">
                 <label htmlFor="f-method" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refund method</label>
-                <select id="f-method"
+                <select aria-label="Method" id="f-method"
                   name="method"
                   defaultValue={paymentMethods[0]?.value ?? "CASH"}
                   className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)]"
@@ -188,7 +188,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
               {isForeign ? (
                 <label className="space-y-1 sm:col-span-2">
                   <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Exchange rate to {baseCurrency} <span className="font-normal normal-case">(required to refund now)</span></span>
-                  <input
+                  <input aria-label="Exchange rate to UGX"
                     name="exchangeRateToBase"
                     inputMode="decimal"
                     placeholder={`1 ${selected.currency} = ? ${baseCurrency}`}

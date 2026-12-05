@@ -588,11 +588,11 @@ export default async function CreditNotesPage({
                 </div>
                 <div>
                   <label htmlFor="f-method" className="mb-0.5 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Method</label>
-                  <select id="f-method" name="method" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]">
+                  <select aria-label="Method" id="f-method" name="method" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]">
                     {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
                   </select>
                 </div>
-                <input name="reference" placeholder="Reference (optional)" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]" />
+                <input aria-label="Reference" name="reference" placeholder="Reference (optional)" className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm text-[var(--ink)]" />
                 <SubmitButton bare pendingLabel="Issuing…" className="w-full rounded bg-[var(--accent)]/20 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/30 disabled:opacity-60">Issue Refund</SubmitButton>
               </form>
             </div>

@@ -58,7 +58,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-5">
       <div>
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Africa&apos;s Talking (SMS)</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Africa&apos;s Talking (SMS)</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
           Platform-wide SMS credentials. These override environment variables.
         </p>
@@ -73,7 +73,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-[var(--ink-muted)]">{f.label}</label>
                 <span className={`text-[0.75rem] font-semibold ${isSet ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}>
-                  {isSet ? (isInDb ? "✓ Configured (DB)" : "✓ Configured (env)") : "Not configured"}
+                  {isSet ? (isInDb ? "Saved here" : "Set on the server") : "Not set"}
                 </span>
               </div>
               <div className="flex items-center gap-2">

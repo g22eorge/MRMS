@@ -52,7 +52,7 @@ export function PosAddItemFields({ parts, currency, fieldClass }: { parts: Picke
         ))}
       </select>
 
-      <input name="description" placeholder="Description" className={fieldClass} />
+      <input aria-label="Description" name="description" placeholder="Description" className={fieldClass} />
       <input name="quantity" placeholder="Qty" defaultValue={1} inputMode="numeric" aria-label="Quantity" className={fieldClass} required />
 
       <div className="min-w-0">

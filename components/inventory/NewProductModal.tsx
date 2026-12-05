@@ -64,26 +64,26 @@ export function NewProductModal({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-1">
               <label className={label}>Product name</label>
-              <input name="name" required placeholder="e.g. HP EliteBook 14" className={input} />
+              <input aria-label="Product name" name="name" required placeholder="e.g. HP EliteBook 14" className={input} />
             </div>
             <div>
               <label className={label}>Category</label>
-              <input name="category" list="product-categories" placeholder="Search or add category…" className={input} />
+              <input aria-label="Category" name="category" list="product-categories" placeholder="Search or add category…" className={input} />
             </div>
           </div>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_0.8fr_auto] sm:items-end">
             <div>
               <label className={label}>Cost / base unit ({currency})</label>
-              <input name="unitCost" inputMode="decimal" placeholder="0.00" className={input} />
+              <input aria-label="Cost per base unit" name="unitCost" inputMode="decimal" placeholder="0.00" className={input} />
             </div>
             <div>
               <label className={label}>Selling / sale unit ({currency})</label>
-              <input name="sellingPrice" inputMode="decimal" placeholder="0.00" className={input} />
+              <input aria-label="Selling price" name="sellingPrice" inputMode="decimal" placeholder="0.00" className={input} />
             </div>
             <div>
               <label className={label}>Tax rate (%)</label>
-              <input name="taxRate" inputMode="decimal" defaultValue={String(defaultTaxRate)} className={input} />
+              <input aria-label="Tax rate" name="taxRate" inputMode="decimal" defaultValue={String(defaultTaxRate)} className={input} />
             </div>
             <Toggle name="taxable" defaultOn>Tax</Toggle>
           </div>
@@ -94,23 +94,23 @@ export function NewProductModal({
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div>
               <label className={label}>Qty in stock</label>
-              <input name="qtyOnHand" inputMode="numeric" placeholder="0" className={input} />
+              <input aria-label="Quantity in stock" name="qtyOnHand" inputMode="numeric" placeholder="0" className={input} />
             </div>
             <div>
               <label className={label}>Reorder level</label>
-              <input name="reorderLevel" inputMode="numeric" placeholder="0" className={input} />
+              <input aria-label="Reorder level" name="reorderLevel" inputMode="numeric" placeholder="0" className={input} />
             </div>
             <Toggle name="active" defaultOn>Active</Toggle>
           </div>
 
           <div className="mt-3">
             <label className={label}>Short line (table view)</label>
-            <input name="shortDescription" placeholder="One line for tables — e.g. Genuine 65W USB-C" className={input} />
+            <input aria-label="Short description" name="shortDescription" placeholder="One line for tables — e.g. Genuine 65W USB-C" className={input} />
           </div>
 
           <div className="mt-3">
             <label className={label}>Description</label>
-            <textarea name="description" rows={3} placeholder="Optional notes about this product…" className={`${input} resize-y`} />
+            <textarea aria-label="Description" name="description" rows={3} placeholder="Optional notes about this product…" className={`${input} resize-y`} />
           </div>
 
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">

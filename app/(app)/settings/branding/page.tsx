@@ -380,17 +380,17 @@ export default async function BrandingPage({
         <div className="border-b border-[var(--line)] p-4">
           <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Company details</p>
           <div className="grid gap-2 lg:grid-cols-2">
-            <input name="companyName" defaultValue={settings.companyName} placeholder="Company name" className={brandingFieldClass} />
-            <input name="companyTagline" defaultValue={settings.companyTagline ?? ""} placeholder="Tagline" className={brandingFieldClass} />
-            <input name="companyAddressLine1" defaultValue={settings.companyAddressLine1} placeholder="Address line 1" className={brandingFieldClass} />
-            <input name="companyAddressLine2" defaultValue={settings.companyAddressLine2} placeholder="Address line 2" className={brandingFieldClass} />
-            <input name="companyContacts" defaultValue={settings.companyContacts} placeholder="Phone / contacts" className={brandingFieldClass} />
-            <input name="companyEmail" defaultValue={settings.companyEmail ?? ""} placeholder="Company email" className={brandingFieldClass} />
-            <input name="companyWebsite" defaultValue={settings.companyWebsite ?? ""} placeholder="Company website" className={brandingFieldClass} />
+            <input aria-label="Company name" name="companyName" defaultValue={settings.companyName} placeholder="Company name" className={brandingFieldClass} />
+            <input aria-label="Tagline" name="companyTagline" defaultValue={settings.companyTagline ?? ""} placeholder="Tagline" className={brandingFieldClass} />
+            <input aria-label="Address line 1" name="companyAddressLine1" defaultValue={settings.companyAddressLine1} placeholder="Address line 1" className={brandingFieldClass} />
+            <input aria-label="Address line 2" name="companyAddressLine2" defaultValue={settings.companyAddressLine2} placeholder="Address line 2" className={brandingFieldClass} />
+            <input aria-label="Phone and contacts" name="companyContacts" defaultValue={settings.companyContacts} placeholder="Phone / contacts" className={brandingFieldClass} />
+            <input aria-label="Company email" name="companyEmail" defaultValue={settings.companyEmail ?? ""} placeholder="Company email" className={brandingFieldClass} />
+            <input aria-label="Company website" name="companyWebsite" defaultValue={settings.companyWebsite ?? ""} placeholder="Company website" className={brandingFieldClass} />
             {/* Printed in the company block on every document. Left blank by an
                 org that is not registered, which prints nothing rather than an
                 empty label. */}
-            <input name="companyTaxId" defaultValue={settings.companyTaxId ?? ""} placeholder="TIN (tax identification number)" className={brandingFieldClass} />
+            <input aria-label="TIN" name="companyTaxId" defaultValue={settings.companyTaxId ?? ""} placeholder="TIN (tax identification number)" className={brandingFieldClass} />
           </div>
         </div>
 
@@ -398,7 +398,7 @@ export default async function BrandingPage({
         <details className="border-b border-[var(--line)]">
           <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document numbering <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">optional, the default is fine</span></summary>
           <div className="grid gap-2 px-4 pb-4 lg:grid-cols-2">
-            <input name="documentTitle" defaultValue={settings.documentTitle} placeholder="Document title" className={brandingFieldClass} />
+            <input aria-label="Document title" name="documentTitle" defaultValue={settings.documentTitle} placeholder="Document title" className={brandingFieldClass} />
             <input
               name="quotePrefix"
               defaultValue={settings.quotePrefix}
@@ -411,8 +411,8 @@ export default async function BrandingPage({
               issue. It has to be different from every other workspace&rsquo;s, so your
               numbers stay yours.
             </p>
-            <input type="number" name="quoteValidityDays" defaultValue={settings.quoteValidityDays} placeholder="Validity days" className={brandingFieldClass} />
-            <input type="number" name="sequencePadLength" defaultValue={settings.sequencePadLength} placeholder="Sequence pad length" className={brandingFieldClass} />
+            <input aria-label="Validity days" type="number" name="quoteValidityDays" defaultValue={settings.quoteValidityDays} placeholder="Validity days" className={brandingFieldClass} />
+            <input aria-label="Sequence pad length" type="number" name="sequencePadLength" defaultValue={settings.sequencePadLength} placeholder="Sequence pad length" className={brandingFieldClass} />
           </div>
         </details>
 
@@ -449,10 +449,10 @@ export default async function BrandingPage({
               <option value="false">Prices exclude VAT (add on top)</option>
               <option value="true">Prices include VAT (extract from price)</option>
             </select>
-            <input type="number" step="0.01" name="vatRatePercent" defaultValue={settings.vatRatePercent} placeholder="VAT rate %" className={brandingFieldClass} />
-            <input name="vatLabel" defaultValue={settings.vatLabel} placeholder="VAT label" className={brandingFieldClass} />
-            <input name="signatureCompanyLabel" defaultValue={settings.signatureCompanyLabel} placeholder="Company signature label" className={brandingFieldClass} />
-            <input name="signatureClientLabel" defaultValue={settings.signatureClientLabel} placeholder="Client signature label" className={brandingFieldClass} />
+            <input aria-label="VAT rate (percent)" type="number" step="0.01" name="vatRatePercent" defaultValue={settings.vatRatePercent} placeholder="VAT rate %" className={brandingFieldClass} />
+            <input aria-label="VAT label" name="vatLabel" defaultValue={settings.vatLabel} placeholder="VAT label" className={brandingFieldClass} />
+            <input aria-label="Company signature label" name="signatureCompanyLabel" defaultValue={settings.signatureCompanyLabel} placeholder="Company signature label" className={brandingFieldClass} />
+            <input aria-label="Client signature label" name="signatureClientLabel" defaultValue={settings.signatureClientLabel} placeholder="Client signature label" className={brandingFieldClass} />
           </div>
         </details>
 
@@ -480,13 +480,13 @@ export default async function BrandingPage({
         <details>
           <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Terms &amp; footer <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— optional</span></summary>
           <div className="grid gap-2 px-4 pb-4">
-            <textarea name="termsText" defaultValue={settings.termsText} placeholder="Terms &amp; conditions shown on documents" className="min-h-28 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
+            <textarea aria-label="Terms and conditions" name="termsText" defaultValue={settings.termsText} placeholder="Terms &amp; conditions shown on documents" className="min-h-28 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
             {isShippedDefaultTerms(settings.termsText) ? (
               <p className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
                 Leave as is to print the standard terms for each document. Write your own to use them everywhere.
               </p>
             ) : null}
-            <input name="footerText" defaultValue={settings.footerText} placeholder="Footer text" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
+            <input aria-label="Footer text" name="footerText" defaultValue={settings.footerText} placeholder="Footer text" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
             <label className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Payment to (bank accounts shown on invoices &amp; receipts)</label>
             <BankAccountsEditor initial={parsePaymentAccounts(settings.paymentAccounts)} />
           </div>

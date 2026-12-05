@@ -102,7 +102,7 @@ export function MergeClientPanel({
       </p>
 
       <div className="relative mt-3">
-        <input
+        <input aria-label="Client to keep"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setTargetId(null); setPreview(null); }}
           placeholder="Search the client to keep (name, company or phone)…"

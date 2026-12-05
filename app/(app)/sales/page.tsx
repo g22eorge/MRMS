@@ -686,12 +686,12 @@ export default async function SalesPage({
               </p>
             ) : null}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <input name="fullName" required minLength={2} placeholder="Full name *" className={field} />
-              <input name="phone" required minLength={3} placeholder="Phone *" className={field} />
-              <input name="email" type="email" placeholder="Email" className={field} />
-              <input name="organization" placeholder="Organization" className={field} />
-              <input name="interest" placeholder="Interest / product" className={field} />
-              <input name="estimatedValue" type="number" placeholder={`Est. value (${currency})`} className={field} />
+              <input aria-label="Full name" name="fullName" required minLength={2} placeholder="Full name *" className={field} />
+              <input aria-label="Phone" name="phone" required minLength={3} placeholder="Phone *" className={field} />
+              <input aria-label="Email" name="email" type="email" placeholder="Email" className={field} />
+              <input aria-label="Organization" name="organization" placeholder="Organization" className={field} />
+              <input aria-label="Interest or product" name="interest" placeholder="Interest / product" className={field} />
+              <input aria-label="Estimated value" name="estimatedValue" type="number" placeholder={`Est. value (${currency})`} className={field} />
               <select name="source" aria-label="Source" className={field}>
                 <option value="WALK_IN">Walk-in</option>
                 <option value="REFERRAL">Referral</option>
@@ -709,7 +709,7 @@ export default async function SalesPage({
                 </select>
               ) : null}
               <input name="followUpAt" type="date" title="Follow-up date" aria-label="Follow-up date" className={field} />
-              <textarea name="notes" placeholder="Notes" rows={2} className={`${field} sm:col-span-2 lg:col-span-3`} />
+              <textarea aria-label="Notes" name="notes" placeholder="Notes" rows={2} className={`${field} sm:col-span-2 lg:col-span-3`} />
             </div>
             <div className="mt-2 flex items-center gap-2">
               <SubmitButton size="sm" className="px-4 font-bold" pendingLabel="Creating…">Create Lead</SubmitButton>

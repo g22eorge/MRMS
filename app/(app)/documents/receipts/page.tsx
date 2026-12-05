@@ -763,13 +763,13 @@ export default async function ReceiptsPage({
                 <input name="amount" required type="number" min="0.01" step="0.01" defaultValue={editPayment.amount} className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50" />
               </label>
               <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Method
-                <select name="method" defaultValue={editPayment.method} className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50">
+                <select aria-label="Method" name="method" defaultValue={editPayment.method} className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50">
                   {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{enumLabel(m)}</option>)}
                 </select>
               </label>
             </div>
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Reference
-              <input name="reference" defaultValue={editPayment.reference ?? ""} placeholder="Optional" className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50" />
+              <input aria-label="Reference" name="reference" defaultValue={editPayment.reference ?? ""} placeholder="Optional" className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50" />
             </label>
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Note
               <textarea name="note" defaultValue={editPayment.note ?? ""} placeholder="Optional" rows={3} className="mt-1 w-full resize-none rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />

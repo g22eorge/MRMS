@@ -292,7 +292,7 @@ export function JobCompletionFlowModal({
                     <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">
                       Method
                     </label>
-                    <select
+                    <select aria-label="Method"
                       name="method"
                       defaultValue="CASH"
                       className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
@@ -310,7 +310,7 @@ export function JobCompletionFlowModal({
                   <label className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">
                     Reference / receipt #
                   </label>
-                  <input
+                  <input aria-label="Reference"
                     name="reference"
                     placeholder="Optional"
                     className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"

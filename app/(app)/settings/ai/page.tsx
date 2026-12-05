@@ -157,7 +157,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
               {label}
             </label>
           ))}
-          <input name="model" defaultValue={settings?.model ?? ""} placeholder="Model override, e.g. gemini-1.5-flash" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none md:col-span-2" />
+          <input aria-label="Model override" name="model" defaultValue={settings?.model ?? ""} placeholder="Model override, e.g. gemini-1.5-flash" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none md:col-span-2" />
           <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm">Save AI Settings</SubmitButton>
         </div>
       </form>
@@ -172,8 +172,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         <form action={createArticleAction} className="dc-card space-y-3 px-3 py-2.5">
           <label htmlFor="f-title" className="block text-sm font-bold text-[var(--ink)]">Add Knowledge Article</label>
           <input id="f-title" name="title" required placeholder="Title" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
-          <input name="module" placeholder="Module, e.g. JOBS, FINANCE, AI" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
-          <textarea name="content" required rows={8} placeholder="Clear instructions the AI can cite when answering staff questions." className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
+          <input aria-label="Module" name="module" placeholder="Module, e.g. JOBS, FINANCE, AI" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
+          <textarea aria-label="Article text" name="content" required rows={8} placeholder="Clear instructions the AI can cite when answering staff questions." className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
           <select name="scope" aria-label="Who can use this article" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none">
             <option value="org">This workspace only</option>
             <option value="global">Global default</option>

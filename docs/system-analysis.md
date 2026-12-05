@@ -195,7 +195,6 @@ All repeat: header block, 4-tile KPI strip, period chips, search/filter form, de
 | Multiple PDF React templates (`lib/pdf/*`) | Tier/branding feature via `lib/pdf/templates.ts` |
 | Admin vs cron API routes | Different auth (platform admin vs `CRON_SECRET`) over shared libs |
 | Procurement HTML print route | Different stack from react-pdf |
-| `JobBoardView` vs `JobTable` | Different UX, not duplicate implementations |
 | Sales vs job quotation entities | Different data models; merge rendering, not entities |
 
 ---

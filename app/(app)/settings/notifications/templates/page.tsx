@@ -527,7 +527,7 @@ export default async function NotificationTemplatesPage({
         </summary>
         <form action={createTemplate} className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-6">
           <div className="xl:col-span-2">
-            <input
+            <input aria-label="Template key"
               name="key"
               required
               placeholder="Template key (e.g. JOB_CREATED)"
@@ -542,13 +542,13 @@ export default async function NotificationTemplatesPage({
             <option value="WHATSAPP">WhatsApp</option>
             <option value="EMAIL">Email</option>
           </select>
-          <input
+          <input aria-label="Label"
             name="label"
             required
             placeholder="Label"
             className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
           />
-          <input
+          <input aria-label="Email subject"
             name="subject"
             placeholder="Email subject (optional)"
             className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 xl:col-span-2"
@@ -557,18 +557,18 @@ export default async function NotificationTemplatesPage({
             <input type="checkbox" name="isActive" defaultChecked className="h-4 w-4 rounded border border-[var(--line)]" />
             Active
           </label>
-          <textarea
+          <textarea aria-label="Message body"
             name="body"
             required
             placeholder="Message body. Use placeholders like {customerName}"
             className="min-h-[120px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 md:col-span-2 xl:col-span-6"
           />
-          <input
+          <input aria-label="Meta template name"
             name="metaTemplateName"
             placeholder="Meta template name (e.g. job_created)"
             className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 md:col-span-1 xl:col-span-3"
           />
-          <input
+          <input aria-label="Language"
             name="metaLanguageCode"
             placeholder="Language (e.g. en)"
             defaultValue="en"

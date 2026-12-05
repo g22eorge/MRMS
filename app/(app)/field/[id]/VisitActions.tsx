@@ -112,6 +112,7 @@ export function VisitActions({ visitId, status, isManager, isFieldTech, visitTyp
               value={signoffName}
               onChange={(e) => setSignoffName(e.target.value)}
               required
+              aria-label="Name of person signing off"
               placeholder={visitType === "COLLECTION" || visitType === "DELIVERY" ? "Client or person present" : "Name of person signing off"}
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
             />
@@ -120,7 +121,7 @@ export function VisitActions({ visitId, status, isManager, isFieldTech, visitTyp
             <label className="block text-sm font-medium text-[var(--ink)]">
               Outcome Notes <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
             </label>
-            <textarea
+            <textarea aria-label="Outcome notes"
               value={outcomeNotes}
               onChange={(e) => setOutcomeNotes(e.target.value)}
               rows={3}

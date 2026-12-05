@@ -515,8 +515,6 @@ Search invoices | Tafuta ankara | Rechercher des factures
 Search quotations | Tafuta nukuu | Rechercher des devis
 Search suppliers | Tafuta wasambazaji | Rechercher des fournisseurs
 Mine | Zangu | Les miens
-Table | Jedwali | Tableau
-Board | Ubao | Tableau kanban
 Flag | Weka alama | Signaler
 Unknown | Haijulikani | Inconnu
 Money in this month | Fedha zilizoingia mwezi huu | Entrées du mois

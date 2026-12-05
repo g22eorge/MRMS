@@ -558,7 +558,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </label>
                 <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
                   Date paid
-                  <input
+                  <input aria-label="Date paid"
                     name="paidAt"
                     type="date"
                     defaultValue={todayInput}
@@ -568,7 +568,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </label>
                 <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
                   Method
-                  <select
+                  <select aria-label="Method"
                     name="method"
                     defaultValue={expense.method ?? ""}
                     className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem]"
@@ -981,7 +981,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">
                 Due date
-                <input
+                <input aria-label="Due date"
                   name="dueAt"
                   type="date"
                   defaultValue={editExpense.dueAt ? eatDateKey(new Date(editExpense.dueAt)) : ""}
@@ -990,7 +990,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
               </label>
               <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">
                 Reference
-                <input
+                <input aria-label="Reference"
                   name="reference"
                   defaultValue={editExpense.reference ?? ""}
                   placeholder="Optional"

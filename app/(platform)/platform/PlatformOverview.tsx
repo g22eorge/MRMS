@@ -53,7 +53,7 @@ function Figure({
 }) {
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3.5">
-      <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{label}</p>
+      <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{label}</p>
       <p className="mt-1.5 text-[1.625rem] font-bold leading-none tracking-[-0.02em] tabular-nums text-[var(--ink)]">{value}</p>
       <div className="mt-2 space-y-0.5">
         {lines.filter(Boolean).map((line) => (

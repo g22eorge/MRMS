@@ -99,7 +99,7 @@ export function CustomerPicker({
       ) : (
         /* Smart search — one field for existing OR new */
         <div className="mt-2 space-y-2">
-          <input
+          <input aria-label="Customer"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="Type a name, phone, or company…"

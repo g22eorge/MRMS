@@ -615,14 +615,14 @@ export default async function ClientDetailPage({
             <div className="mt-2">
               <form action={createPortalUserAction} className="grid gap-2 sm:grid-cols-2">
                 <input type="hidden" name="clientId" value={client.id} />
-                <input name="name" required placeholder="Full name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-                <input name="email" type="email" required placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <input aria-label="Full name" name="name" required placeholder="Full name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <input aria-label="Email" name="email" type="email" required placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
                 <select name="role" aria-label="Role" defaultValue="IT_OFFICER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]">
                   <option value="IT_OFFICER">IT Officer</option>
                   <option value="ORG_ADMIN">Organization Administrator</option>
                   <option value="MEMBER">Member</option>
                 </select>
-                <input name="password" type="text" required minLength={8} placeholder="Temporary password (min 8)" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <input aria-label="Temporary password" name="password" type="text" required minLength={8} placeholder="Temporary password (min 8)" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
                 <SubmitButton bare className="btn-premium-secondary justify-self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold sm:col-span-2">Create portal login</SubmitButton>
               </form>
             </div>
@@ -672,7 +672,7 @@ export default async function ClientDetailPage({
               <span className="text-[0.6875rem] text-[var(--ink-muted)]/70">internal</span>
             </div>
             <form action={addClientNote} className="flex flex-col gap-2 p-4">
-              <textarea name="body" required placeholder="Add note" className="min-h-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
+              <textarea aria-label="Note" name="body" required placeholder="Add note" className="min-h-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
               <SubmitButton bare disabled={!notesFeatureAvailable} className="btn-premium-secondary self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold disabled:opacity-60">Add note</SubmitButton>
             </form>
 

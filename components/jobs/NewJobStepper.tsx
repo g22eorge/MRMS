@@ -398,7 +398,7 @@ export function NewJobStepper({
             <FieldError msg={clientErrors.fullName} />
           </div>
           <div className="space-y-0.5">
-            <input
+            <input aria-label="Phone"
               name="phone"
               value={form.phone}
               onChange={onInput}
@@ -416,14 +416,14 @@ export function NewJobStepper({
             />
             <FieldError msg={clientErrors.phone} />
           </div>
-          <input
+          <input aria-label="Email"
             name="email"
             value={form.email}
             onChange={onInput}
             placeholder="Email"
             className={inputCls}
           />
-          <input
+          <input aria-label="Organization"
             name="organization"
             value={form.organization}
             onChange={onInput}

@@ -164,7 +164,7 @@ export function NewPurchaseOrderForm({
           <div className={showDetails ? "mt-3 grid gap-3 sm:grid-cols-2" : "hidden"}>
             <label className={labelClass}>
               Reference
-              <input name="reference" type="text" placeholder="Optional" className={fieldClass} />
+              <input aria-label="Reference" name="reference" type="text" placeholder="Optional" className={fieldClass} />
             </label>
             <label className={labelClass}>
               Order date
@@ -227,7 +227,7 @@ export function NewPurchaseOrderForm({
               header: "Description",
               className: "align-top",
               cell: (line) => (
-                <input value={line.description} onChange={(event) => updateLine(line.key, { description: event.target.value })} required placeholder="Description" className={`${lineItemInputClass}`} />
+                <input aria-label="Description" value={line.description} onChange={(event) => updateLine(line.key, { description: event.target.value })} required placeholder="Description" className={`${lineItemInputClass}`} />
               ),
             },
             {

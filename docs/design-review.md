@@ -269,11 +269,17 @@ and sales, each on a phone and a laptop.
 - [x] H10. Reports, Download menu on a phone could open past the screen edge
       for roles with fewer header buttons.
 
-Left, with reasons:
-- Portal Documents can show a billed total with no invoice listed: invoices
-  not tied to a repair are counted but have no client download. Needs a new
-  route; owner to decide.
-- Fields without a screen-reader name inside the invoice, quotation, receipt,
-  expense, recurring and journal forms (placeholders only).
-- The platform console pages show developer words on purpose; they are for the
-  system owner only.
+- [x] H11. Portal Documents lists invoices raised straight to the client (no
+      repair behind them) with a download, and shop purchases with their receipts, so
+      everything in the billed total is listed under it. Draft and voided
+      invoices are not listed.
+- [x] H12. Every field measured without a screen-reader name now has one: 150
+      across the invoice, quotation, receipt, refund, expense, recurring,
+      journal, client, lead, inventory, supplier, branding and settings forms.
+- [x] H13. Platform console: plans by their names (Duuka, Duuka Plus), roles
+      and payment results in words, the audit list readable with no record
+      ids, no spaced capital labels, and settings that say "Saved here" or
+      "Set on the server". Server setting names stay where the owner must type
+      them.
+- [x] H14. Jobs has one view. The Table and Board switch and the board are
+      gone; an old board link opens the list.

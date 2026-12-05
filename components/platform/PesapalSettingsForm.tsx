@@ -45,7 +45,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-5">
       <div>
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Pesapal Configuration</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Pesapal Configuration</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
           Your Pesapal credentials. Leave a field blank to keep it.
         </p>
@@ -60,7 +60,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-[var(--ink-muted)]">{f.label}</label>
                 <span className={`text-[0.75rem] font-semibold ${isSet ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}>
-                  {isSet ? (isInDb ? "✓ Configured (DB)" : "✓ Configured (env)") : "Not configured"}
+                  {isSet ? (isInDb ? "Saved here" : "Set on the server") : "Not set"}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -129,7 +129,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">IPN (Webhook) URL — expected</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Address Pesapal reports payments to</p>
             <p className="mt-0.5 mono text-xs text-[var(--ink)] break-all">{webhookUrl}</p>
           </div>
         </div>
@@ -137,7 +137,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
         <div className="flex items-center gap-3">
           <div>
             <p className="text-[0.75rem] text-[var(--ink-muted)]">
-              IPN ID:{" "}
+              Registration number:{" "}
               <span className={`mono font-semibold ${(ipnState?.ipnId ?? ipnId) ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}>
                 {ipnState?.ipnId ?? ipnId ?? "Not registered"}
               </span>
@@ -146,7 +146,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
           <form action={ipnAction}>
             <SubmitButton bare disabled={registering}
  className="rounded-md bg-[var(--accent)]/15 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25 transition-colors disabled:opacity-50">
-              {registering ? "Registering…" : (ipnState?.ipnId ?? ipnId) ? "Re-register IPN" : "Register IPN"}
+              {registering ? "Registering…" : (ipnState?.ipnId ?? ipnId) ? "Register again" : "Register with Pesapal"}
             </SubmitButton>
           </form>
           {configured.PESAPAL_IPN_ID_inDb && (
@@ -181,11 +181,11 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
         </div>
 
         {ipnState && !ipnState.ok && <p className="text-xs text-red-600">{ipnState.error}</p>}
-        {ipnState?.ok && <p className="text-xs text-emerald-600">IPN registered. ID: {ipnState.ipnId}</p>}
+        {ipnState?.ok && <p className="text-xs text-emerald-600">Registered. Number: {ipnState.ipnId}</p>}
 
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
-          Register this URL in your Pesapal dashboard, or click &quot;Register IPN&quot; above to do it automatically via the API.
-          Set <code className="mono">PESAPAL_ENV=production</code> in env vars for live payments.
+          Pesapal must know this address to report a payment. Register it with the button above, or enter it in your Pesapal account.
+          
         </p>
         {/* An ID here means one was stored, not that it points at the URL above.
             Nothing re-checks that after the first registration, so the check is

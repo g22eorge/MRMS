@@ -53,7 +53,7 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
             <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">
               Business Number <span className="text-red-500">*</span>
             </label>
-            <input
+            <input aria-label="Business number"
               name="businessNumber"
               type="text"
               required
@@ -67,7 +67,7 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
             <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">
               Phone Number ID <span className="text-red-500">*</span>
             </label>
-            <input
+            <input aria-label="Phone number ID"
               name="phoneNumberId"
               type="text"
               required
@@ -81,7 +81,7 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
             <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">
               Access Token <span className="text-red-500">*</span>
             </label>
-            <input
+            <input aria-label="Access token"
               name="accessToken"
               type="password"
               required={!current}
@@ -97,7 +97,7 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
             <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">
               Business Account ID <span className="text-[var(--ink-muted)]">(optional)</span>
             </label>
-            <input
+            <input aria-label="Business account ID"
               name="businessAccountId"
               type="text"
               placeholder="1234567890"

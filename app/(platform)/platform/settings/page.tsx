@@ -87,7 +87,7 @@ export default async function PlatformSettingsPage() {
       <div>
         <h1 className="text-2xl font-bold text-[var(--ink)]">Platform Settings</h1>
         <p className="mt-1 text-sm text-[var(--ink-muted)]">
-          Configure platform-wide integrations. Values saved here override environment variables.
+          Payment, SMS and AI accounts used by every business. What is saved here is used ahead of the server&apos;s own settings.
         </p>
       </div>
 
@@ -99,33 +99,33 @@ export default async function PlatformSettingsPage() {
 
       {/* Pricing reference */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-        <p className="mb-3 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Subscription Pricing (UGX)</p>
+        <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Subscription Pricing (UGX)</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {Object.keys(planPrices).map((plan) => (
             <div key={plan} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3">
-              <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--ink-muted)]">{planLabel(plan)}</p>
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{planLabel(plan)}</p>
               <p className="mt-0.5 mono text-sm font-semibold text-[var(--ink)]">{formatMoney(planPrices[plan])} / month</p>
             </div>
           ))}
         </div>
         <p className="mt-3 text-xs text-[var(--ink-muted)]">
-          These are the prices quoted and charged everywhere. The defaults are in <code className="mono">lib/plan-price-table.ts</code>.
+          These are the prices quoted and charged everywhere. A price changes with a release of the system.
         </p>
       </div>
 
       {/* Environment */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-        <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Environment</p>
+        <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Live or test payments</p>
         <div className="flex items-center gap-2">
           <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
             process.env.PESAPAL_ENV === "production"
               ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
               : "border-amber-400/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
           }`}>
-            {process.env.PESAPAL_ENV === "production" ? "Production" : "Sandbox"}
+            {process.env.PESAPAL_ENV === "production" ? "Live" : "Test"}
           </span>
           <p className="text-xs text-[var(--ink-muted)]">
-            Set <code className="mono">PESAPAL_ENV=production</code> in env vars to switch to live payments.
+            Live payments are switched on in the server&apos;s own settings (<code className="mono">PESAPAL_ENV=production</code>), not on this page.
           </p>
         </div>
       </div>

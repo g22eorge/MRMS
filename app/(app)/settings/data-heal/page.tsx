@@ -186,7 +186,7 @@ export default async function DataHealPage({
                   </label>
                   <label className="text-xs text-[var(--ink-muted)]">
                     Method
-                    <select name="method" defaultValue="CASH" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]">
+                    <select aria-label="Method" name="method" defaultValue="CASH" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]">
                       {PAYMENT_METHODS.map((method) => (
                         <option key={method} value={method}>{formatPaymentMethodLabel(method)}</option>
                       ))}

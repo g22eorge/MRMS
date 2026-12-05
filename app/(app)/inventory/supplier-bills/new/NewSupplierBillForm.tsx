@@ -216,7 +216,7 @@ export function NewSupplierBillForm({
           </label>
           <label className="block text-xs font-semibold text-[var(--ink-muted)]">
             Payment due
-            <input name="dueAt" type="date" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
+            <input aria-label="Due date" name="dueAt" type="date" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
           </label>
         </div>
 
@@ -283,7 +283,7 @@ export function NewSupplierBillForm({
                 </span>
               </label>
             ) : null}
-            <textarea name="notes" rows={2} placeholder="Notes" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] sm:col-span-2" />
+            <textarea aria-label="Notes" name="notes" rows={2} placeholder="Notes" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] sm:col-span-2" />
           </div>
         </div>
       </div>

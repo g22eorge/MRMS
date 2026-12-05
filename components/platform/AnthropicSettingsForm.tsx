@@ -54,7 +54,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-5">
       <div>
-        <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
           Anthropic AI (platform-wide)
         </p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
@@ -75,7 +75,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
                 <span
                   className={`text-[0.75rem] font-semibold ${configuredValue ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}
                 >
-                  {configuredValue ? (storedValue ? "✓ Configured (DB)" : "✓ Configured (env)") : "Not configured"}
+                  {configuredValue ? (storedValue ? "Saved here" : "Set on the server") : "Not set"}
                 </span>
               </div>
 

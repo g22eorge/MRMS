@@ -1,3 +1,5 @@
+import { plainCode } from "@/lib/ui/plain-words";
+import { planLabel } from "@/lib/plan-labels";
 import { SwapAddress } from "@/components/routing/SwapAddress";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -37,13 +39,13 @@ const STATUS_CHIP = PLATFORM_STATUS_CHIP;
 const PLAN_CHIP = PLATFORM_PLAN_CHIP;
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <p className="text-[0.75rem] font-bold uppercase tracking-[0.18em] text-[var(--ink-muted)]">{children}</p>;
+  return <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{children}</p>;
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">{label}</p>
+      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{label}</p>
       <p className="mt-0.5 text-sm font-medium text-[var(--ink)]">{value}</p>
     </div>
   );
@@ -126,7 +128,7 @@ export default async function OrgDetailPage({
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold text-[var(--ink)]">{org.name}</h1>
             <span className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold ${PLAN_CHIP[org.plan] ?? ""}`}>
-              {org.plan}
+              {planLabel(org.plan)}
             </span>
             <span className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold ${STATUS_CHIP[org.billingStatus] ?? ""}`}>
               {org.billingStatus}
@@ -159,7 +161,7 @@ export default async function OrgDetailPage({
           { label: `SMS ${smsUsed}/${smsLimit}`, value: `${smsPct}%` },
         ].map((m) => (
           <div key={m.label} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.15em] text-[var(--ink-muted)]">{m.label}</p>
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{m.label}</p>
             <p className="mt-1 text-xl font-bold text-[var(--ink)]">{m.value}</p>
           </div>
         ))}
@@ -169,10 +171,10 @@ export default async function OrgDetailPage({
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
         <SectionTitle>Billing Info</SectionTitle>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Plan" value={org.plan} />
+          <Field label="Plan" value={planLabel(org.plan)} />
           <Field label="Trial ends" value={fmt(org.trialEndsAt)} />
           <Field label="Renews" value={fmt(org.planRenewsAt)} />
-          <Field label="Pesapal ID" value={<span className="mono text-xs">{org.flwSubscriptionId ?? "—"}</span>} />
+          <Field label="Pesapal subscription number" value={<span className="mono text-xs">{org.flwSubscriptionId ?? "—"}</span>} />
         </div>
       </div>
 
@@ -200,11 +202,11 @@ export default async function OrgDetailPage({
             <input type="hidden" name="orgId" value={org.id} />
             <label className="text-xs font-semibold text-[var(--ink-muted)]">Plan</label>
             <select name="plan" defaultValue={org.plan} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]">
-              <option value="STARTER">Starter</option>
-              <option value="STANDARD">Standard</option>
-              <option value="GROWTH">Growth</option>
-              <option value="PREMIUM">Premium</option>
-              <option value="ENTERPRISE">Enterprise</option>
+              <option value="STARTER">{planLabel("STARTER")}</option>
+              <option value="STANDARD">{planLabel("STANDARD")}</option>
+              <option value="GROWTH">{planLabel("GROWTH")}</option>
+              <option value="PREMIUM">{planLabel("PREMIUM")}</option>
+              <option value="ENTERPRISE">{planLabel("ENTERPRISE")}</option>
             </select>
             <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
               Set Plan
@@ -220,7 +222,7 @@ export default async function OrgDetailPage({
             <select name="status" defaultValue={org.billingStatus} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]">
               <option value="TRIALING">Trialing</option>
               <option value="ACTIVE">Active</option>
-              <option value="PAST_DUE">Past Due</option>
+              <option value="PAST_DUE">Payment overdue</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
             <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
@@ -255,7 +257,7 @@ export default async function OrgDetailPage({
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
           <div>
             <SectionTitle>SMS Sender Name</SectionTitle>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Alphanumeric, max 11 chars. Pre-approved by Africa&apos;s Talking required. Leave blank for platform default.</p>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">Letters and numbers, 11 at most. Africa&apos;s Talking must approve the name first. Leave blank for platform default.</p>
           </div>
           <form action={setOrgSmsSenderAction} className="flex items-center gap-2">
             <input type="hidden" name="orgId" value={org.id} />
@@ -278,8 +280,8 @@ export default async function OrgDetailPage({
         {/* AI Model */}
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
           <div>
-            <SectionTitle>AI Model Override</SectionTitle>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Assign a specific Claude model. Leave blank for platform default.</p>
+            <SectionTitle>AI model</SectionTitle>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">Choose a model for this business, or leave it on the default.</p>
           </div>
           <form action={setOrgAiModelAction} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="orgId" value={org.id} />
@@ -328,7 +330,7 @@ export default async function OrgDetailPage({
             {
               key: "role",
               header: "Role",
-              cell: (u) => <StatusBadge tone="neutral">{u.role}</StatusBadge>,
+              cell: (u) => <StatusBadge tone="neutral">{plainCode(u.role)}</StatusBadge>,
             },
             {
               key: "status",
@@ -399,7 +401,7 @@ export default async function OrgDetailPage({
               key: "status",
               header: "Status",
               cell: (e) => (
-                <StatusBadge tone={e.status === "successful" ? "success" : "danger"}>{e.status}</StatusBadge>
+                <StatusBadge tone={e.status === "successful" ? "success" : "danger"}>{plainCode(e.status)}</StatusBadge>
               ),
             },
             {
@@ -476,7 +478,7 @@ export default async function OrgDetailPage({
                     <span className={`h-2 w-2 rounded-full ${isGranted ? "bg-emerald-500" : enabledModuleSet.size === 0 ? "bg-[var(--ink-muted)]/30" : "bg-red-400"}`} />
                   </div>
                   <p className="mt-1.5 text-[0.8125rem] font-bold leading-tight">{MODULE_LABELS[mod]}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-semibold uppercase tracking-wide opacity-60">
+                  <p className="mt-0.5 text-[0.75rem] font-semibold opacity-60">
                     {isGranted ? "ON — click to disable" : enabledModuleSet.size === 0 ? "default on" : "OFF — click to enable"}
                   </p>
                 </SubmitButton>
