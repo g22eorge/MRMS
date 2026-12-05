@@ -186,7 +186,7 @@ export default async function PurchaseRequestsPage({
         </form>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={requests}
         getRowKey={(request) => request.id}
         pagination={{ page: pageView.page, pageSize: PAGE_SIZE, total, hrefForPage: requestsHref,

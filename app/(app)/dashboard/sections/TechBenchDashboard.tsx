@@ -112,7 +112,7 @@ export async function TechBenchDashboard({
         tiles={[
           { label: "To diagnose", value: diagnose.length, href: "/jobs?status=RECEIVED,DIAGNOSING", tone: diagnose.some((j) => daysSince(j.receivedAt, now).days >= STUCK_AFTER_DAYS) ? "crit" : null },
           { label: "To repair", value: repair.length, href: "/jobs?status=IN_REPAIR", tone: repair.some((j) => daysSince(j.receivedAt, now).days >= STUCK_AFTER_DAYS) ? "crit" : null },
-          { label: "Waiting", value: waiting.length, href: "/jobs?status=WAITING_FOR_PARTS,AWAITING_APPROVAL", sub: "parts, approval or external" },
+          { label: "Waiting", value: waiting.length, href: "/jobs?status=WAITING_FOR_PARTS,AWAITING_APPROVAL", sub: "parts or approval" },
           canPrice
             ? { label: "Needs a price", value: needsPricing, href: "/jobs?pricing=needs&status=AWAITING_APPROVAL,IN_REPAIR,READY_FOR_PICKUP", tone: needsPricing > 0 ? "warn" : null }
             : { label: "Finished this week", value: finishedThisWeek, href: "/jobs?status=READY_FOR_PICKUP,COMPLETED", sub: `${ready.length} waiting for the client` },

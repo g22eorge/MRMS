@@ -355,7 +355,7 @@ export default async function PayoutFollowupsPage({
 
       {/* ── Invoice collections ────────────────────────────────────────────── */}
       {activeTab === "invoices" && canSeeInvoices && (
-        <DataTable
+        <DataTable stickyHeader
           rows={invoiceRows}
           getRowKey={(inv) => inv.id}
           empty={filters.q ? "No invoices match this search." : "No outstanding invoices. All settled."}
@@ -439,7 +439,7 @@ export default async function PayoutFollowupsPage({
 
       {/* ── Client payments (repairs without an invoice) ───────────────────── */}
       {activeTab === "repairs" && canSeeRepairs && (
-        <DataTable
+        <DataTable stickyHeader
           rows={clientRows}
           getRowKey={(job) => job.id}
           empty={filters.q || filters.tech ? "No repairs match these filters." : "All repair client payments are settled."}

@@ -79,6 +79,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
               <div className="flex items-center gap-2">
                 <input
                   name={f.key}
+                  aria-label={f.label}
                   type={f.type ?? "text"}
                   autoComplete="off"
                   placeholder={isSet ? "Leave blank to keep existing value" : f.placeholder}

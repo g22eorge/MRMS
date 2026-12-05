@@ -283,9 +283,9 @@ export default async function InventoryPage({
 
 
       {/* Items table */}
-      <div className="dc-card overflow-hidden">
+      <div className="dc-card overflow-hidden xl:overflow-clip">
 
-        <DataTable
+        <DataTable stickyHeader
           frameless
           rows={pageRows}
           getRowKey={(part) => part.id}

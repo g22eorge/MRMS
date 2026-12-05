@@ -257,11 +257,11 @@ export default async function FieldPage({
           </div>
 
           {/* Staff breakdown */}
-          <div className="lg:col-span-2 dc-card overflow-hidden">
+          <div className="lg:col-span-2 dc-card overflow-hidden xl:overflow-clip">
             <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/50 px-4 py-2.5">
               <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Staff Performance, This Month</p>
             </div>
-            <DataTable
+            <DataTable stickyHeader
               frameless
               rows={staffRows}
               getRowKey={(row) => row.id}
@@ -355,7 +355,7 @@ export default async function FieldPage({
       </div>
 
       {/* ── Visit list ── */}
-      <DataTable
+      <DataTable stickyHeader
         className="panel-shadow"
         rows={visits}
         getRowKey={(visit) => visit.id}

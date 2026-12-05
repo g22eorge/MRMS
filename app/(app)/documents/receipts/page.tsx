@@ -648,7 +648,7 @@ export default async function ReceiptsPage({
       />
 
       {/* Phone rows: who paid and how much, then what it was for. */}
-      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] md:hidden">
+      <div className="overflow-hidden xl:overflow-clip rounded-xl border border-[var(--line)] bg-[var(--panel)] md:hidden">
         {payments.map((p, i) => {
           const currency = normalizeCurrency(p.currency, baseCurrency);
           return (
@@ -670,7 +670,7 @@ export default async function ReceiptsPage({
       </div>
 
       <div className="hidden md:block">
-        <DataTable
+        <DataTable stickyHeader
           rows={payments}
           getRowKey={(p) => p.id}
           empty="No receipts yet. Record a payment with + New Receipt."

@@ -367,7 +367,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
               />
             </div>
 
-            <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
+            <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden xl:overflow-clip rounded-xl border border-[var(--line)]">
               {([
                 { label: "Total", value: total },
                 { label: "Active", value: totalActive },
@@ -472,7 +472,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
       {/* ── New campaign ── */}
       <DisclosurePanel>
-        <section className="dc-card overflow-hidden">
+        <section className="dc-card overflow-hidden xl:overflow-clip">
           <div className="border-b border-[var(--line)] px-4 py-2.5">
             <p className={cardLabel}>New Campaign</p>
           </div>
@@ -522,7 +522,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                 ) : null}
               </div>
             ) : (
-              <div className="dc-card divide-y divide-[var(--line)] overflow-hidden">
+              <div className="dc-card divide-y divide-[var(--line)] overflow-hidden xl:overflow-clip">
                 {pageCampaigns.map((c) => {
                   const sentCount = c.contacts.filter((cc) => SENT_LIKE.includes(cc.status)).length;
                   const repliedCount = c.contacts.filter((cc) => cc.status === "RESPONDED").length;
@@ -577,7 +577,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
             </div>
           ) : (
             <div className="space-y-4">
-              <section className="dc-card overflow-hidden">
+              <section className="dc-card overflow-hidden xl:overflow-clip">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -662,14 +662,14 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                 </div>
               </section>
 
-              <section className="dc-card overflow-hidden">
+              <section className="dc-card overflow-hidden xl:overflow-clip">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
                   <p className={cardLabel}>Contacts</p>
                   <p className="text-[0.75rem] text-[var(--ink-muted)]">
                     {contacts.length} total{selectedPending > 0 ? ` · ${selectedPending} pending` : ""}
                   </p>
                 </div>
-                <DataTable
+                <DataTable stickyHeader
                   frameless
                   dense
                   rows={contacts}

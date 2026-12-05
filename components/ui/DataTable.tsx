@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { PAGE_SIZES } from "@/lib/pagination";
 import { RememberPageSize } from "@/components/ui/RememberPageSize";
+import { TableFitGuard } from "@/components/ui/TableFitGuard";
 import { Fragment, type ReactNode } from "react";
 
 /**
@@ -134,9 +135,11 @@ onRowClick?: (row: T, index: number) => void;
   sort?: TableSort;
   /**
    * Keep the header in view while the page scrolls, from the xl breakpoint.
-   * There the table clips instead of scrolling sideways (a sideways scroller
-   * cannot pin a header), so use it on tables whose columns fit at xl; below
-   * xl the table scrolls sideways as usual and the header does not pin.
+   * A sideways scroller cannot pin a header, so there the table clips
+   * instead; when its columns do not fit, TableFitGuard gives the sideways
+   * scroll back and the header stops pinning. Below xl the table scrolls
+   * sideways as usual. A wrapper around the table must not be
+   * overflow-hidden at xl (use xl:overflow-clip), or the header cannot pin.
    */
   stickyHeader?: boolean;
 };
@@ -221,7 +224,9 @@ export function DataTable<T>({
   // The page scrolls inside <main>, which pins sticky content below its top
   // padding; offset by that padding so the header meets the top edge.
   // Only from xl: below that a wide table needs its sideways scroller back.
-  const stick = stickyHeader ? "xl:sticky xl:top-[calc(-1*var(--mobile-shell-top,0px))] xl:z-10 bg-[var(--panel)]" : "";
+  // TableFitGuard marks the scroller data-wide when the columns do not fit;
+  // the header then lets go and the table scrolls sideways again.
+  const stick = stickyHeader ? "xl:sticky xl:top-[calc(-1*var(--mobile-shell-top,0px))] xl:z-10 bg-[var(--panel)] xl:group-data-[wide=true]/dts:static" : "";
 
   const table = (
     <div className={frame}>
@@ -271,7 +276,11 @@ export function DataTable<T>({
       ) : null}
 
       {/* Table */}
-      <div className={`${stickyHeader ? "overflow-x-auto xl:overflow-visible" : "overflow-x-auto"} ${hasMobileView ? "hidden lg:block" : "block"}`}>
+      <div
+        data-dt-scroller={stickyHeader ? "" : undefined}
+        className={`${stickyHeader ? "group/dts overflow-x-auto xl:overflow-visible xl:data-[wide=true]:overflow-x-auto" : "overflow-x-auto"} ${hasMobileView ? "hidden lg:block" : "block"}`}
+      >
+        {stickyHeader ? <TableFitGuard /> : null}
         <table className="w-full text-left text-[0.8125rem]">
           {hideHeader ? null : (
             <thead>

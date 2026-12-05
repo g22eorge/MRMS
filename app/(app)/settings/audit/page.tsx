@@ -54,7 +54,7 @@ export default async function SettingsAuditPage({
 
   return (
     <div className="space-y-4">
-      <div className="dc-card overflow-hidden px-4 py-3">
+      <div className="dc-card overflow-hidden xl:overflow-clip px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Audit Timeline</p>
@@ -93,7 +93,7 @@ export default async function SettingsAuditPage({
         </div>
       </form>
 
-      <DataTable
+      <DataTable stickyHeader
         className="doc-list"
         rows={events}
         getRowKey={(event) => event.id}

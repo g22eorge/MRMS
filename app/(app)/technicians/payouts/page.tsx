@@ -174,8 +174,8 @@ export default async function TechnicianPayoutsPage({
           <form className="grid gap-2 lg:grid-cols-4">
             <input name="q" aria-label="Search" defaultValue={q} placeholder="Search job # / device" className={controlClass} />
             <input type="hidden" name="paid" value={paidFilter} />
-            <input type="month" name="month" defaultValue={filters.month} className={controlClass} />
-            <select name="sort" defaultValue={sort} className={controlClass}>
+            <input type="month" name="month" aria-label="Month" defaultValue={filters.month} className={controlClass} />
+            <select name="sort" aria-label="Sort by" defaultValue={sort} className={controlClass}>
               <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
               <option value="highest">Highest fee</option>
@@ -189,7 +189,7 @@ export default async function TechnicianPayoutsPage({
         </>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={jobs}
         getRowKey={(job) => job.id}
         empty="No payout records found for these filters."

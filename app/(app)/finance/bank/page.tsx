@@ -522,7 +522,7 @@ export default async function BankPage({
                 </div>
 
                 {/* ── TRANSACTION TABLE ───────────────────────────────── */}
-                <DataTable
+                <DataTable stickyHeader
                   rows={pageTransactions}
                   getRowKey={(tx) => tx.id}
                   empty={q ? "No transactions match your search." : "No transactions yet."}

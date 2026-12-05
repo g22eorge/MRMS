@@ -281,7 +281,7 @@ export default async function ComplaintsPage({
         </>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={complaints}
         getRowKey={(c) => c.id}
         empty={

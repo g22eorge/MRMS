@@ -135,10 +135,11 @@ export async function ExternalTechDashboard({
                   <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[0.875rem] font-semibold text-[var(--ink)]">{[job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || job.jobNumber}</span>
-                      <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
+                      <span className="mono block truncate text-[0.75rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
+                      <span className="block truncate text-[0.75rem] text-[var(--ink-muted)] sm:hidden">{statusLabel[job.status as keyof typeof statusLabel] ?? job.status}</span>
                     </span>
-                    <span className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{statusLabel[job.status as keyof typeof statusLabel] ?? job.status}</span>
-                    <span className="w-28 shrink-0 text-right">
+                    <span className="shrink-0 text-[0.75rem] text-[var(--ink-muted)] max-sm:hidden">{statusLabel[job.status as keyof typeof statusLabel] ?? job.status}</span>
+                    <span className="shrink-0 text-right sm:w-28">
                       <span className="block text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost, currency)}</span>
                       <span className={`block text-[0.75rem] ${payState === "Paid" ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--ink-muted)]"}`}>{payState}</span>
                     </span>

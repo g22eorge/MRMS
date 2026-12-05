@@ -419,7 +419,7 @@ export default async function ChartOfAccountsPage({
               No {type.toLowerCase()} accounts yet.
             </p>
           ) : (
-            <DataTable
+            <DataTable stickyHeader
               rows={items}
               getRowKey={(acc) => acc.id}
               columns={[

@@ -82,6 +82,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
               <div className="flex items-center gap-2">
                 <input
                   name={f.name}
+                  aria-label={f.label}
                   type={f.type ?? "text"}
                   autoComplete="off"
                   defaultValue={getValue(f.name)}

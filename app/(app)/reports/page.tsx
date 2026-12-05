@@ -570,7 +570,7 @@ export default async function ReportsPage({
           actions={
             <>
               {/* Period toggle */}
-              <div className="flex h-9 items-stretch rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5 max-sm:h-10">
+              <div className="flex h-9 items-stretch rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5 max-sm:h-11">
                 <Link
                   href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}`}
                   className={`flex items-center rounded-md px-3 text-xs font-semibold transition max-sm:!min-h-0 ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}

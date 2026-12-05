@@ -91,7 +91,7 @@ export default async function PaymentsPage({
       </div>
 
       {/* Event log */}
-      <DataTable
+      <DataTable stickyHeader
         rows={pageRows}
         getRowKey={(e) => e.id}
         empty="No payments yet."

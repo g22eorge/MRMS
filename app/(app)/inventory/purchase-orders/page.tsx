@@ -217,7 +217,7 @@ export default async function PurchaseOrdersPage({
         <p className="px-1 text-right text-xs font-semibold text-[var(--ink-muted)]">Raised this month: {thisMonthCount}</p>
       ) : null}
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={orders}
         getRowKey={(po) => po.id}
         pagination={{ page: pageView.page, pageSize: PAGE_SIZE, total, hrefForPage: poHref,

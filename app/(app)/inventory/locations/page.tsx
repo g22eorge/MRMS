@@ -184,7 +184,7 @@ export default async function StockLocationsPage({
         </>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={locations}
         getRowKey={(location) => location.id}
         pagination={{ page: pageView.page, pageSize, total: locationsTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "locations" }}

@@ -112,7 +112,7 @@ export default async function PlatformAuditPage({
         </div>
       </form>
 
-      <DataTable
+      <DataTable stickyHeader
         rows={pageRows}
         getRowKey={(event) => event.id}
         empty={

@@ -127,7 +127,7 @@ export default async function GoodsReceivedPage({
         </form>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={notes}
         getRowKey={(grn) => grn.id}
         pagination={{ page: pageView.page, pageSize, total: notesTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "notes" }}

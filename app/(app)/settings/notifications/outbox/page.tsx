@@ -305,7 +305,7 @@ export default async function OutboxPage({
       </div>
 
       {/* Table */}
-      <DataTable
+      <DataTable stickyHeader
         rows={rows}
         getRowKey={(r) => r.id}
         empty="No messages match these filters."

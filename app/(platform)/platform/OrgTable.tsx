@@ -65,7 +65,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
     <div className="space-y-3">
       {/* ── Filter bar ── */}
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Organisations" className="inline-flex overflow-hidden rounded-lg border border-[var(--line)] text-sm font-semibold">
+        <div role="tablist" aria-label="Organisations" className="inline-flex overflow-hidden xl:overflow-clip rounded-lg border border-[var(--line)] text-sm font-semibold">
           {([
             { key: "active", label: "Active", count: activeCount },
             { key: "deactivated", label: "Deactivated", count: deactivatedCount },
@@ -89,12 +89,14 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
           <input
             type="search"
             placeholder="Search by name or address…"
+            aria-label="Search businesses"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="w-44 sm:w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] pl-8 pr-3 py-1.5 text-sm text-[var(--ink)] placeholder-[var(--ink-muted)]/60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
           />
         </div>
         <select
+          aria-label="Status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
@@ -106,6 +108,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
           <option value="CANCELLED">Cancelled</option>
         </select>
         <select
+          aria-label="Plan"
           value={planFilter}
           onChange={(e) => setPlanFilter(e.target.value)}
           className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
@@ -131,7 +134,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
       </div>
 
       {/* ── Table ── */}
-      <DataTable
+      <DataTable stickyHeader
         rows={filtered}
         getRowKey={(org) => org.id}
         empty={
@@ -209,6 +212,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
                   <input type="hidden" name="orgId" value={org.id} />
                   <select
                     name="plan"
+                    aria-label={`Plan for ${org.name}`}
                     defaultValue={org.plan}
                     className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-1.5 py-0.5 text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                   >
@@ -228,6 +232,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
                   <input type="hidden" name="orgId" value={org.id} />
                   <select
                     name="status"
+                    aria-label={`Subscription status for ${org.name}`}
                     defaultValue={org.billingStatus}
                     className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-1.5 py-0.5 text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                   >
@@ -243,7 +248,8 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
 
                 <Link
                   href={PLATFORM_ROUTES.org(org.id)}
-                  className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-0.5 font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)]/50 hover:text-[var(--ink)]"
+                  aria-label={`Open ${org.name}`}
+                  className="inline-flex min-h-8 items-center rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-0.5 font-semibold max-sm:min-h-10 text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)]/50 hover:text-[var(--ink)]"
                 >
                   →
                 </Link>

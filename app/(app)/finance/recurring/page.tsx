@@ -374,7 +374,7 @@ export default async function RecurringInvoicesPage({
       </form>
 
       {/* List */}
-      <DataTable
+      <DataTable stickyHeader
         className="panel-shadow"
         rows={pageRows}
         getRowKey={(rec) => rec.id}

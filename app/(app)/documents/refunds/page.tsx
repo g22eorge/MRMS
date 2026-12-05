@@ -666,7 +666,7 @@ export default async function RefundsPage({
       </DocumentFilterBar>
 
       {/* Table */}
-      <DataTable
+      <DataTable stickyHeader
         rows={pageRows}
         getRowKey={(r) => r.id}
         empty="No refunds found"

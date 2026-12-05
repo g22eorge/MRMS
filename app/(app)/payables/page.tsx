@@ -688,7 +688,7 @@ export default async function PayablesPage({
 
       {/* ── Supplier bills ─────────────────────────────────────────────────── */}
       {activeTab === "bills" && canSeeBills && (
-        <DataTable
+        <DataTable stickyHeader
           rows={billRows}
           getRowKey={(bill) => bill.id}
           empty={filters.q ? "No bills match this search." : "No outstanding supplier bills. All settled."}
@@ -766,7 +766,7 @@ export default async function PayablesPage({
 
       {/* ── External tech payouts ──────────────────────────────────────────── */}
       {activeTab === "tech" && canSeeRepairs && (
-        <DataTable
+        <DataTable stickyHeader
           rows={techRows}
           getRowKey={(job) => job.id}
           empty={filters.q || filters.tech ? "No payouts match these filters." : "No pending external tech payouts. All settled."}
@@ -859,7 +859,7 @@ export default async function PayablesPage({
       {/* ── Payables (every open debt) ─────────────────────────────────────── */}
       {activeTab === "payables" && canSeePayables && (
         <section id="payables" className="space-y-2">
-          <DataTable
+          <DataTable stickyHeader
             rows={pagedPayablesRows}
             getRowKey={(r) => `${r.kind}-${r.id}`}
             empty={filters.q || bucketFilter !== "all" ? "No payables match these filters." : "Nothing owed. All settled."}

@@ -355,7 +355,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         </RowActionsMenu>
       );
       return (
-        <DataTable
+        <DataTable stickyHeader
           rows={rows}
           getRowKey={(r) => r.id}
           empty="No quotations found."

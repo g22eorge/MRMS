@@ -193,7 +193,7 @@ export default async function TaxRatesPage({
       </form>
 
       {/* Tax rate table */}
-      <DataTable
+      <DataTable stickyHeader
         className="panel-shadow"
         rows={filteredTaxRates}
         getRowKey={(rate) => rate.id}

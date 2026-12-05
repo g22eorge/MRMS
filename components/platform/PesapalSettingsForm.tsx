@@ -66,6 +66,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
               <div className="flex items-center gap-2">
                 <input
                   name={f.key}
+                  aria-label={f.label}
                   type="password"
                   autoComplete="off"
                   placeholder={isSet ? "Leave blank to keep existing value" : f.placeholder}

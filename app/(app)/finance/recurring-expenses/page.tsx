@@ -178,7 +178,7 @@ export default async function RecurringExpensesPage({
 
       {/* ── New schedule ─────────────────────────────────────────────── */}
       {canWrite ? (
-        <details className="dc-card overflow-hidden">
+        <details className="dc-card overflow-hidden xl:overflow-clip">
           <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-[var(--ink)]">
             + New schedule
           </summary>
@@ -234,8 +234,8 @@ export default async function RecurringExpensesPage({
       ) : null}
 
       {/* ── Schedules ────────────────────────────────────────────────── */}
-      <div className="dc-card overflow-hidden">
-        <DataTable
+      <div className="dc-card overflow-hidden xl:overflow-clip">
+        <DataTable stickyHeader
           frameless
           rows={templates}
           getRowKey={(t) => t.id}

@@ -467,7 +467,7 @@ export default async function SalesPage({
             </div>
 
             {/* Compact 4-number stat row */}
-            <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
+            <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden xl:overflow-clip rounded-xl border border-[var(--line)]">
               {([
                 { label: "Pipeline", value: compactAmount(pipelineValue) },
                 { label: "Won", value: String(wonThisMonth) },
@@ -668,7 +668,7 @@ export default async function SalesPage({
       {/* ── New lead form ── */}
       {activeTab === "leads" && can.createLeads(user) ? (
         <DisclosurePanel>
-        <div className="dc-card overflow-hidden">
+        <div className="dc-card overflow-hidden xl:overflow-clip">
           <div className="border-b border-[var(--line)] px-4 py-2.5">
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">New Lead</p>
           </div>
@@ -734,8 +734,8 @@ export default async function SalesPage({
             ) : null}
           </div>
         ) : (
-          <div className="dc-card overflow-hidden">
-            <DataTable
+          <div className="dc-card overflow-hidden xl:overflow-clip">
+            <DataTable stickyHeader
               frameless
               rows={leads}
               getRowKey={(lead) => lead.id}
@@ -922,8 +922,8 @@ export default async function SalesPage({
           ) : null}
         </div>
       ) : (
-        <div className="dc-card overflow-hidden">
-          <DataTable
+        <div className="dc-card overflow-hidden xl:overflow-clip">
+          <DataTable stickyHeader
             frameless
             rows={quotations}
             getRowKey={(q) => q.id}

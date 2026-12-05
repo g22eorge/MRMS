@@ -525,8 +525,8 @@ export default async function PosPage({
           ) : null}
         </div>
       ) : (
-        <div className="dc-card overflow-hidden">
-          <DataTable
+        <div className="dc-card overflow-hidden xl:overflow-clip">
+          <DataTable stickyHeader
             frameless
             rows={sales}
             getRowKey={(s) => s.id}

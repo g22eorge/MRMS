@@ -142,7 +142,7 @@ export default async function StockCountsPage({
         </form>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={counts}
         getRowKey={(count) => count.id}
         pagination={{ page: pageView.page, pageSize, total: countsTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "counts" }}

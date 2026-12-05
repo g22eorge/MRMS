@@ -716,7 +716,7 @@ export default async function CreditNotesPage({
       </DocumentFilterBar>
 
       {/* Table */}
-      <DataTable
+      <DataTable stickyHeader
         rows={creditNotes}
         getRowKey={(cn) => cn.id}
         empty={q || filter !== "all" ? "No credit notes match the filter." : "No credit notes yet. Create one from a paid sale or invoice."}

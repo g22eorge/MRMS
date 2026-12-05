@@ -284,7 +284,7 @@ export default async function JobCardsPage({
       </form>
 
       {/* Table */}
-      <DataTable
+      <DataTable stickyHeader
         rows={jobs}
         getRowKey={(job) => job.id}
         empty={q || statusFilter ? "No jobs match your filter." : "No jobs yet. Create a job first."}

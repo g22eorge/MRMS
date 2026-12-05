@@ -792,8 +792,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
       </div>
 
       {/* ── EXPENSE TABLE ────────────────────────────────────────────────── */}
-      <div className="dc-card overflow-hidden">
-        <DataTable
+      <div className="dc-card overflow-hidden xl:overflow-clip">
+        <DataTable stickyHeader
           frameless
           rows={expenses}
           getRowKey={(expense) => expense.id}

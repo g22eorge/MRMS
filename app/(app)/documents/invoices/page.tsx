@@ -867,7 +867,7 @@ export default async function InvoicesPage({
               );
 
               return (
-                <DataTable
+                <DataTable stickyHeader
                   rows={rows}
                   getRowKey={(r) => r.id}
                   empty="No invoices found."

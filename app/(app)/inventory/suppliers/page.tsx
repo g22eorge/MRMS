@@ -144,7 +144,7 @@ export default async function SuppliersPage({
         </div>
       }
     >
-      <DataTable
+      <DataTable stickyHeader
         rows={suppliers}
         getRowKey={(s) => s.id}
         pagination={{ page: pageView.page, pageSize, total: suppliersTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "suppliers" }}

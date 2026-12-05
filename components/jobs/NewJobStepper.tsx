@@ -361,6 +361,7 @@ export function NewJobStepper({
                 value={clientLookupQuery}
                 onChange={(e) => setClientLookupQuery(e.target.value)}
                 placeholder="Search by name or phone…"
+                aria-label="Find existing client"
                 className={inputCls}
               />
               {clientLookupLoading ? (
@@ -389,6 +390,7 @@ export function NewJobStepper({
           <div className="space-y-0.5">
             <input
               name="fullName"
+              aria-label="Full name"
               value={form.fullName}
               onChange={onInput}
               onBlur={() => touch("fullName")}

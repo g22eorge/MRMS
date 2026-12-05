@@ -298,3 +298,21 @@ and sales, each on a phone and a laptop.
 - [x] I5. The job page shows the client's rating and its complaints; the
       Complaints page shows the average rating and days to resolve over the
       last 90 days.
+
+## J. Pinned headings and the full walk (2026-12-05)
+
+- [x] J1. Column headings stay in view while a long list scrolls, on every
+      list that uses the shared table (38 lists), from laptop width up. A
+      table too wide for its screen keeps sideways scrolling instead, so no
+      column is cut off; headings are not pinned there.
+- [x] J2. Every page was opened as eight roles (admin, manager, ops, front
+      desk, internal and external technician, finance, sales) on a phone and
+      a laptop: 106 pages each. No error page, no sideways scrolling, nothing
+      off screen.
+- [x] J3. What that walk found, fixed: fields without a name for screen
+      readers on New Job, technician payouts and the platform console; two
+      small tap targets (Reports month/year switch, the open-business arrow);
+      the external technician's job list squeezed the device name on a phone.
+
+Left: Jobs, Receipts, Credit Notes and Bank are wider than a 1280 or 1366
+laptop, so their headings pin only on larger screens.

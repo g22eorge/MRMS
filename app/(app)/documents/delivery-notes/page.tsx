@@ -493,7 +493,7 @@ export default async function DeliveryNotesPage({
         </div>
       </DocumentFilterBar>
 
-      <DataTable
+      <DataTable stickyHeader
         className="doc-list"
         rows={pageRows}
         getRowKey={(n) => n.id}

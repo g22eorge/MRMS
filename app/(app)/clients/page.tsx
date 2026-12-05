@@ -506,10 +506,10 @@ export default async function ClientsPage({
           ) : null}
         </div>
       ) : (
-        <div className="dc-card overflow-hidden">
+        <div className="dc-card overflow-hidden xl:overflow-clip">
 
           {/* ── Rows: shared DataTable (desktop table + mobile cards) ── */}
-          <DataTable
+          <DataTable stickyHeader
             frameless
             rows={clients as ClientRow[]}
             getRowKey={(client) => client.id}
