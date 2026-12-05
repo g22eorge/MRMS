@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { RepairRequestForm } from "@/components/public/RepairRequestForm";
-import { AppLogoDark } from "@/components/ui/AppLogo";
+import "./landing.css";
 
 // Reads the live session and request headers; never prerender.
 export const dynamic = "force-dynamic";
@@ -207,490 +207,302 @@ const pricingFor = (prices: Record<string, number>): Array<{
 // WhatsApp SVG path shared across multiple links
 const WA_PATH = "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
 
-// Small check glyph for pricing feature lists
+// Small check glyph for feature lists
 function Check() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C9A227]/70" aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="dl-tick" aria-hidden>
       <path d="M20 6 9 17l-5-5" />
     </svg>
   );
 }
 
-// ── Shared pricing block — used on both the SaaS landing and the Eagle page ──
+function TalkToSales({ onNight = false }: { onNight?: boolean }) {
+  return (
+    <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20Duuka%20ProMax.%20Please%20send%20pricing%20and%20setup%20details." target="_blank" rel="noreferrer" className={`dl-btn ${onNight ? "dl-btn--onnight" : "dl-btn--quiet"}`}>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={WA_PATH}/></svg>
+      Talk to Sales
+    </a>
+  );
+}
+
+// ── Pricing block for the Duuka ProMax landing ──
 async function PricingPlans() {
   const PRICING = pricingFor(await getEffectivePlanPrices());
   return (
-    <div>
-      <div className="mb-9 max-w-2xl">
-        <p className="text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]">Pricing</p>
-        <h2 className="mt-2 text-2xl font-extrabold text-white md:text-3xl">One system. A plan for every size.</h2>
-        <p className="mt-3 text-sm leading-6 text-white/55">
-          Start on <span className="font-semibold text-white/75">Duuka</span> free — no card needed. Move up only when you
+    <div className="dl-section__grid">
+      <div>
+        <h2>One system. A plan for every size.</h2>
+        <p className="dl-section__intro">
+          Start on <b>Duuka</b> free — no card needed. Move up only when you
           outgrow it. Amounts in UGX per month.
         </p>
-      </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-stretch">
-        {PRICING.map((p) => (
-          <div
-            key={p.name}
-            className={`group relative flex flex-col rounded-2xl border p-5 transition duration-200 ${
-              p.popular
-                ? "border-[#C9A227]/45 bg-gradient-to-b from-[#C9A227]/[0.11] to-[#C9A227]/[0.02] shadow-[0_24px_60px_-24px_rgba(201, 162, 39,0.55)] lg:z-10 lg:scale-[1.04]"
-                : "border-white/10 bg-white/[0.02] hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.04]"
-            }`}
-          >
-            {p.popular && (
-              <span
-                className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide text-black"
-                style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}
-              >
-                Most popular
-              </span>
-            )}
+        <div className="dl-section__body dl-plans">
+          {PRICING.map((p) => (
+            <div key={p.name} className={`dl-plan ${p.popular ? "dl-plan--popular" : ""}`}>
+              {p.popular && <span className="dl-plan__flag">Most popular</span>}
+              <p className="dl-plan__name">{p.name}</p>
+              <p className="dl-plan__tagline">{p.tagline}</p>
 
-            <p className={`text-[0.8125rem] font-bold uppercase tracking-wide ${p.popular ? "text-[#DEBD54]" : "text-white/75"}`}>
-              {p.name}
-            </p>
-            <p className="mt-1 text-[0.75rem] leading-snug text-white/55">{p.tagline}</p>
+              <div className="dl-plan__price">
+                {p.price === null ? (
+                  <span className="dl-plan__amount">Free</span>
+                ) : (
+                  <>
+                    <span className="dl-plan__unit">UGX</span>
+                    <span className="dl-plan__amount">{p.price}</span>
+                    <span className="dl-plan__unit">/mo</span>
+                  </>
+                )}
+              </div>
 
-            <div className="mt-4 flex items-baseline gap-1">
-              {p.price === null ? (
-                <span className="text-[1.75rem] font-black tracking-tight text-white">Free</span>
-              ) : (
-                <>
-                  <span className="text-[0.8125rem] font-medium text-white/55">UGX</span>
-                  <span className="text-[1.75rem] font-black tabular-nums tracking-tight text-white">{p.price}</span>
-                  <span className="text-[0.75rem] text-white/55">/mo</span>
-                </>
+              <div className="dl-plan__rule" />
+
+              {p.inherits && (
+                <p className="dl-plan__inherits">
+                  Everything in <b>{p.inherits}</b>, plus:
+                </p>
               )}
+              <ul className="dl-plan__features">
+                {p.features.map((f) => (
+                  <li key={f}>
+                    <Check />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="dl-plan__cta">
+                {p.external ? (
+                  <a href={p.href} target="_blank" rel="noreferrer" className="dl-btn dl-btn--quiet dl-btn--small dl-btn--block">
+                    {p.cta}
+                  </a>
+                ) : (
+                  <Link href={p.href} className={`dl-btn dl-btn--small dl-btn--block ${p.popular ? "" : "dl-btn--quiet"}`}>
+                    {p.cta}
+                  </Link>
+                )}
+              </div>
             </div>
+          ))}
+        </div>
 
-            <div className="my-4 h-px bg-white/8" />
-
-            {p.inherits && (
-              <p className="mb-2 text-[0.75rem] leading-snug text-white/55">
-                Everything in <span className="font-semibold text-white/70">{p.inherits}</span>, plus:
-              </p>
-            )}
-            <ul className="space-y-2">
-              {p.features.map((f) => (
-                <li key={f} className="flex gap-2 text-[0.75rem] leading-snug text-white/65">
-                  <Check />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-auto pt-6">
-              {p.external ? (
-                <a
-                  href={p.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-center text-[0.8125rem] font-semibold text-white/75 transition active:scale-[0.98] hover:border-[#C9A227]/40 hover:text-white"
-                >
-                  {p.cta}
-                </a>
-              ) : (
-                <Link
-                  href={p.href}
-                  className={`block rounded-xl px-4 py-2.5 text-center text-[0.8125rem] font-bold transition active:scale-[0.98] ${
-                    p.popular
-                      ? "text-black shadow-[0_4px_20px_rgba(201, 162, 39,0.3)] hover:opacity-90"
-                      : "border border-white/15 bg-white/5 text-white/75 hover:border-[#C9A227]/40 hover:text-white"
-                  }`}
-                  style={p.popular ? { background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" } : undefined}
-                >
-                  {p.cta}
-                </Link>
-              )}
-            </div>
-          </div>
-        ))}
+        <p className="dl-plans__note">
+          Every plan includes the core system. Higher plans raise your limits and unlock extras like more branches and custom
+          branding. Cancel anytime.
+        </p>
       </div>
-
-      <p className="mt-6 text-[0.75rem] text-white/55">
-        Every plan includes the core system. Higher plans raise your limits and unlock extras like more branches and custom
-        branding. Cancel anytime.
-      </p>
+      <p className="dl-section__name">Pricing</p>
     </div>
   );
 }
 
+/**
+ * Duuka ProMax, the commercial product's landing page.
+ *
+ * Light, like the app a visitor meets after signing up, and it shows that app:
+ * the pictures are screenshots of the real screens on the demo data
+ * (public/landing/, taken from the seed, never from a customer's records).
+ * The drawn dashboard, phone and portal that stood here carried figures
+ * nobody had measured. Styles are app/landing.css, scoped to this
+ * page so the app's own system is untouched.
+ */
 function DuukaSaasLanding() {
   return (
-    <main className="theme-blackgold relative min-h-screen overflow-x-hidden bg-[#050505] text-white">
-      <div className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute left-1/2 top-0 h-[720px] w-[720px] -translate-x-1/2 rounded-full bg-[#C9A227]/8 blur-[150px]" />
-      </div>
-
-      <nav className="sticky top-0 z-40 border-b border-white/6 bg-[#050505]/90 px-4 py-3 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <AppLogoDark height={44} priority />
-          </div>
-          <div className="flex items-center gap-2">
-            <Link href="/register" className="hidden rounded-lg border border-[#C9A227]/30 bg-[#C9A227]/10 px-4 py-2 text-xs font-semibold text-[#C9A227] transition active:scale-[0.98] hover:bg-[#C9A227]/20 sm:inline-flex">
+    <main className="duuka-landing">
+      <nav className="dl-nav">
+        <div className="dl-container dl-nav__row">
+          <Image src="/brand/duuka-lockup-light.png" alt="Duuka ProMax" width={264} height={40} priority style={{ width: 264, height: 40 }} />
+          <div className="dl-nav__actions">
+            <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">
               Start Free
             </Link>
-            <Link href="/login" className="rounded-lg border border-white/12 bg-white/5 px-4 py-2 text-xs font-semibold text-white/70 transition active:scale-[0.98] hover:border-white/20 hover:text-white">
+            <Link href="/login" className="dl-btn dl-btn--quiet dl-btn--small">
               Login
             </Link>
           </div>
         </div>
       </nav>
 
-      <section className="mx-auto grid max-w-6xl gap-10 px-4 py-16 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-24">
+      <section className="dl-container dl-hero">
         <div>
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#C9A227]/25 bg-[#C9A227]/8 px-4 py-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#C9A227]" />
-            <span className="text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]">One system for your whole business</span>
-          </div>
-          <h1 className="display-serif max-w-2xl text-4xl leading-[0.95] tracking-tight text-white md:text-6xl">
-            Run everything from
-            <span className="block bg-gradient-to-r from-[#DEBD54] to-[#C9A020] bg-clip-text text-transparent">one workspace.</span>
-          </h1>
-          <p className="mt-5 max-w-lg text-lg leading-7 text-white/60">
+          <h1>Run everything from one workspace.</h1>
+          <p className="dl-hero__lead">
             Sell, stock, invoice, and get paid — everything your business does, in one place.
           </p>
-          {/* Scannable chips instead of a wall of text — skim in 2 seconds. */}
-          <div className="mt-5 flex flex-wrap gap-2">
-            {["POS", "Inventory", "Repairs", "CRM", "Invoicing", "Finance", "Comms"].map((c) => (
-              <span key={c} className="rounded-full border border-white/12 bg-white/5 px-3 py-1 text-[0.8125rem] font-medium text-white/65">{c}</span>
-            ))}
-          </div>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register" className="rounded-xl px-6 py-3 text-sm font-bold text-black shadow-[0_4px_20px_rgba(201, 162, 39,0.3)] transition hover:opacity-90 active:scale-[0.98]" style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}>
+          <div className="dl-actions">
+            <Link href="/register" className="dl-btn">
               Create Workspace
             </Link>
-            <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20Duuka%20ProMax.%20Please%20send%20pricing%20and%20setup%20details." target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white/70 transition active:scale-[0.98] hover:border-[#C9A227]/30 hover:text-white">
-              <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden><path d={WA_PATH}/></svg>
-              Talk to Sales
-            </a>
+            <TalkToSales />
           </div>
-          <p className="mt-5 text-[0.8125rem] text-white/55">
+        </div>
+        <div className="dl-shot">
+          <Image
+            src="/landing/dashboard.png" width={2880} height={1800} priority
+            sizes="(min-width: 64rem) 680px, 100vw"
+            alt="The Duuka ProMax dashboard: today's revenue, the repair pipeline, jobs that need action and the money position"
+          />
+        </div>
+      </section>
+
+      <section className="dl-container">
+        <div className="dl-covers">
+          <p className="dl-covers__claim">One system for your whole business</p>
+          <ul className="dl-chips">
+            {["POS", "Inventory", "Repairs", "CRM", "Invoicing", "Finance", "Comms"].map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <p className="dl-small dl-muted">
             Built for retail shops, service centres, wholesalers, clinics, workshops — any team that sells, stocks, or serves.
           </p>
         </div>
+      </section>
 
-        {/* Product mock — a live-looking ops dashboard so visitors see the system,
-            not another paragraph. */}
-        <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-3 shadow-2xl sm:p-4">
-          <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#C9A227]/12 blur-[70px]" />
-          <div className="relative rounded-2xl border border-white/8 bg-[#0b0b0b] p-4">
-
-            {/* Window chrome */}
-            <div className="flex items-center justify-between border-b border-white/8 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[#DEBD54]" />
-                <p className="text-[0.75rem] font-bold text-white">Operations Dashboard</p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live
-              </span>
+      {/* ── Reliability: what is promised, said as a promise ── */}
+      <section className="dl-container dl-section">
+        <div className="dl-facts">
+          {[
+            { v: "99.9%", l: "Uptime target", d: "Always-on cloud hosting" },
+            { v: "Encrypted", l: "Data & connections", d: "Private by default" },
+            { v: "Backups", l: "Automatic", d: "Your work stays safe" },
+            { v: "Audit trail", l: "Every action logged", d: "9 role-based access levels" },
+          ].map((t) => (
+            <div key={t.l} className="dl-fact">
+              <p className="dl-fact__value">{t.v}</p>
+              <p className="dl-fact__label">{t.l}</p>
+              <p className="dl-fact__detail">{t.d}</p>
             </div>
+          ))}
+        </div>
+        <p className="dl-facts__note">
+          Runs on managed cloud infrastructure with automatic backups and encrypted connections. Uptime shown is our
+          target service availability.
+        </p>
+      </section>
 
-            {/* KPI tiles */}
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {[
-                { v: "UGX 4.2M", l: "Revenue · mo", d: "▲ 12%", tone: "text-[#DEBD54]" },
-                { v: "18", l: "Open orders", d: "3 due today", tone: "text-white/55" },
-                { v: "UGX 1.1M", l: "Receivable", d: "7 invoices", tone: "text-white/55" },
-              ].map((k) => (
-                <div key={k.l} className="rounded-xl border border-white/8 bg-white/[0.03] p-3">
-                  <p className="text-[0.9375rem] font-extrabold text-white">{k.v}</p>
-                  <p className="mt-0.5 text-[0.625rem] text-white/55">{k.l}</p>
-                  <p className={`mt-1 text-[0.625rem] font-semibold ${k.tone}`}>{k.d}</p>
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div>
+            <h2>Everything your business needs to operate daily</h2>
+            <p className="dl-section__intro">Start with the modules you need, then expand into full operations, finance, reporting, and communications.</p>
+            <div className="dl-section__body dl-suite">
+              {MODULES.map((mod) => (
+                <div key={mod.group} className="dl-part">
+                  <div className="dl-part__icon">{mod.icon}</div>
+                  <p className="dl-part__name">{mod.group}</p>
+                  <p className="dl-part__blurb">{mod.blurb}</p>
+                  <p className="dl-part__count">{mod.items.length} tools</p>
                 </div>
               ))}
             </div>
-
-            {/* Revenue chart */}
-            <div className="mt-3 rounded-xl border border-white/8 bg-white/[0.02] p-3">
-              <div className="flex items-center justify-between">
-                <p className="text-[0.6875rem] font-semibold text-white/50">Revenue · last 7 days</p>
-                <p className="text-[0.6875rem] font-bold text-[#DEBD54]">▲ 12%</p>
-              </div>
-              <svg viewBox="0 0 240 64" className="mt-2 w-full" role="img" aria-label="Revenue trend chart">
-                <defs>
-                  <linearGradient id="barGold" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#DEBD54" />
-                    <stop offset="1" stopColor="#C9A020" stopOpacity="0.5" />
-                  </linearGradient>
-                </defs>
-                {[26, 34, 22, 44, 38, 52, 60].map((h, i) => (
-                  <rect key={i} x={6 + i * 34} y={64 - h} width="20" height={h} rx="3" fill="url(#barGold)" opacity={i === 6 ? 1 : 0.85} />
-                ))}
-              </svg>
-            </div>
-
-            {/* Needs attention feed */}
-            <div className="mt-3">
-              <p className="mb-1.5 text-[0.625rem] font-bold uppercase tracking-[0.16em] text-white/55">Needs attention</p>
-              <div className="space-y-1.5">
-                {[
-                  { dot: "bg-red-400/70", t: "Invoice #INV-000482 overdue", s: "2 days" },
-                  { dot: "bg-white/30", t: "5 items below reorder level", s: "restock" },
-                  { dot: "bg-[#DEBD54]", t: "7 invoices ready to chase", s: "UGX 1.1M" },
-                ].map((r) => (
-                  <div key={r.t} className="flex items-center gap-2 rounded-lg border border-white/6 bg-white/[0.02] px-2.5 py-1.5">
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.dot}`} />
-                    <p className="flex-1 truncate text-[0.6875rem] text-white/70">{r.t}</p>
-                    <p className="text-[0.6875rem] font-semibold text-white/55">{r.s}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
-        </div>
-      </section>
-
-      {/* ── Trust / reliability band — honest signals, no invented metrics ── */}
-      <section className="mx-auto max-w-6xl px-4 pb-16">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-6 sm:p-8">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-4">
-            {[
-              { v: "99.9%", l: "Uptime target", d: "Always-on cloud hosting" },
-              { v: "Encrypted", l: "Data & connections", d: "Private by default" },
-              { v: "Backups", l: "Automatic", d: "Your work stays safe" },
-              { v: "Audit trail", l: "Every action logged", d: "9 role-based access levels" },
-            ].map((t) => (
-              <div key={t.l} className="text-center sm:text-left">
-                <p className="text-xl font-black tracking-tight text-[#DEBD54] sm:text-2xl">{t.v}</p>
-                <p className="mt-1 text-[0.8125rem] font-semibold text-white/80">{t.l}</p>
-                <p className="mt-0.5 text-[0.75rem] leading-snug text-white/55">{t.d}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-6 text-[0.6875rem] leading-snug text-white/55">
-            Runs on managed cloud infrastructure with automatic backups and encrypted connections. Uptime shown is our
-            target service availability.
-          </p>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-4 pb-16">
-        <div className="mb-8 max-w-2xl">
-          <p className="text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]">Product Suite</p>
-          <h2 className="mt-2 text-2xl font-extrabold text-white md:text-3xl">Everything your business needs to operate daily</h2>
-          <p className="mt-3 text-sm leading-6 text-white/55">Start with the modules you need, then expand into full operations, finance, reporting, and communications.</p>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {MODULES.map((mod) => (
-            <div key={mod.group} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02] p-5 transition duration-200 hover:-translate-y-0.5 hover:border-[#C9A227]/30 hover:bg-white/[0.04]">
-              <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#C9A227]/20 bg-[#C9A227]/[0.06] text-[#C9A227] transition group-hover:border-[#C9A227]/35">{mod.icon}</div>
-              <p className="text-sm font-bold text-white">{mod.group}</p>
-              <p className="mt-1.5 text-[0.8125rem] leading-snug text-white/55">{mod.blurb}</p>
-              <p className="mt-3 text-[0.6875rem] font-semibold uppercase tracking-wide text-white/55">{mod.items.length} tools</p>
-            </div>
-          ))}
+          <p className="dl-section__name">Product Suite</p>
         </div>
       </section>
 
       {/* ── Mobile app ── */}
-      <section className="mx-auto max-w-6xl px-4 pb-16">
-        <div className="grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr]">
-          {/* Phone mock */}
-          <div className="order-2 flex justify-center lg:order-1">
-            <div className="relative w-[236px]">
-              <div className="pointer-events-none absolute -inset-6 rounded-[3rem] bg-[#C9A227]/10 blur-[60px]" />
-              <div className="relative rounded-[2.3rem] border border-white/12 bg-[#0b0b0b] p-2.5 shadow-2xl">
-                <div className="overflow-hidden rounded-[1.8rem] border border-white/8 bg-[#0d0d0d]">
-                  {/* status row */}
-                  <div className="flex items-center justify-between px-4 pb-2 pt-3">
-                    <span className="text-[0.625rem] font-medium text-white/55">9:41</span>
-                    <span className="h-1.5 w-14 rounded-full bg-white/8" />
-                    <span className="text-[0.625rem] font-medium text-white/55">Duuka</span>
-                  </div>
-                  <div className="px-3 pb-4">
-                    <div className="flex items-center justify-between border-b border-white/8 pb-2">
-                      <p className="text-[0.75rem] font-bold text-white">Dashboard</p>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[0.5rem] font-bold uppercase tracking-wide text-emerald-300">
-                        <span className="h-1 w-1 rounded-full bg-emerald-400" /> Live
-                      </span>
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5">
-                      <div className="rounded-lg border border-white/8 bg-white/[0.03] p-2">
-                        <p className="text-[0.8125rem] font-extrabold text-white">UGX 4.2M</p>
-                        <p className="mt-0.5 text-[0.5rem] text-white/55">Revenue · mo</p>
-                      </div>
-                      <div className="rounded-lg border border-white/8 bg-white/[0.03] p-2">
-                        <p className="text-[0.8125rem] font-extrabold text-[#DEBD54]">▲ 12%</p>
-                        <p className="mt-0.5 text-[0.5rem] text-white/55">vs last month</p>
-                      </div>
-                    </div>
-                    <div className="mt-1.5 rounded-lg border border-white/8 bg-white/[0.02] p-2">
-                      <p className="mb-1 text-[0.5rem] font-semibold text-white/55">Last 7 days</p>
-                      <svg viewBox="0 0 200 40" className="w-full" role="img" aria-label="Sales trend">
-                        {[14, 20, 12, 26, 22, 30, 36].map((h, i) => (
-                          <rect key={i} x={4 + i * 28} y={40 - h} width="16" height={h} rx="2" fill="#DEBD54" opacity={i === 6 ? 1 : 0.8} />
-                        ))}
-                      </svg>
-                    </div>
-                    <div className="mt-2 rounded-lg py-1.5 text-center text-[0.625rem] font-bold text-black" style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}>
-                      + New sale
-                    </div>
-                  </div>
-                </div>
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div className="dl-show dl-show--phone">
+            <div className="dl-phone">
+              <Image
+                src="/landing/phone.png" width={1170} height={2532}
+                sizes="300px"
+                alt="The Duuka ProMax dashboard on a phone: revenue today, quick actions and jobs that need action"
+              />
+            </div>
+            <div>
+              <h2>Run your business from your pocket</h2>
+              <p className="dl-section__intro">
+                Works on any Android or iOS device — sell, invoice, and check your numbers on the go. Everything syncs in
+                real time, so the shop and the field always see the same figures.
+              </p>
+              <ul className="dl-ticks">
+                {[
+                  "Works on any Android or iOS device",
+                  "Record a sale in seconds",
+                  "Create invoices & receipts on the go",
+                  "Real-time sync — no exports",
+                ].map((f) => (
+                  <li key={f}>
+                    <Check />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="dl-actions">
+                <Link href="/register" className="dl-btn">
+                  Start free
+                </Link>
+                <span className="dl-small dl-muted">Install straight from your phone&apos;s browser — no download needed.</span>
               </div>
             </div>
           </div>
-
-          {/* Copy */}
-          <div className="order-1 lg:order-2">
-            <p className="text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]">Mobile</p>
-            <h2 className="mt-2 text-2xl font-extrabold text-white md:text-3xl">Run your business from your pocket</h2>
-            <p className="mt-3 max-w-lg text-sm leading-6 text-white/50">
-              Works on any Android or iOS device — sell, invoice, and check your numbers on the go. Everything syncs in
-              real time, so the shop and the field always see the same figures.
-            </p>
-            <ul className="mt-5 grid gap-2.5 sm:grid-cols-2">
-              {[
-                "Works on any Android or iOS device",
-                "Record a sale in seconds",
-                "Create invoices & receipts on the go",
-                "Real-time sync — no exports",
-              ].map((f) => (
-                <li key={f} className="flex gap-2 text-[0.8125rem] leading-snug text-white/65">
-                  <Check />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link href="/register" className="rounded-xl px-6 py-3 text-sm font-bold text-black shadow-[0_4px_20px_rgba(201, 162, 39,0.3)] transition hover:opacity-90 active:scale-[0.98]" style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}>
-                Start free
-              </Link>
-              <span className="text-[0.75rem] text-white/55">Install straight from your phone&apos;s browser — no download needed.</span>
-            </div>
-          </div>
+          <p className="dl-section__name">Mobile</p>
         </div>
       </section>
 
       {/* ── Client Portal ── */}
-      <section className="mx-auto max-w-6xl px-4 pb-16">
-        <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-          {/* Copy */}
-          <div>
-            <p className="text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]">Client Portal</p>
-            <h2 className="mt-2 text-2xl font-extrabold text-white md:text-3xl">Give your customers their own window</h2>
-            <p className="mt-3 max-w-lg text-sm leading-6 text-white/50">
-              Every client gets a secure login to track their repairs live, submit new requests, and download their
-              receipts and invoices — so your team fields fewer &ldquo;is it ready yet?&rdquo; calls.
-            </p>
-            <ul className="mt-5 grid gap-2.5 sm:grid-cols-2">
-              {[
-                "Live repair status tracking",
-                "Submit repair requests online",
-                "Receipts, invoices & quotes",
-                "Automatic status updates",
-              ].map((f) => (
-                <li key={f} className="flex gap-2 text-[0.8125rem] leading-snug text-white/65">
-                  <Check />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link href="/register" className="rounded-xl px-6 py-3 text-sm font-bold text-black shadow-[0_4px_20px_rgba(201, 162, 39,0.3)] transition hover:opacity-90 active:scale-[0.98]" style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}>
-                Start free
-              </Link>
-              <span className="text-[0.75rem] text-white/55">Your customers sign in from any browser — nothing to install.</span>
-            </div>
-          </div>
-
-          {/* Portal mock — a client tracking their repair */}
-          <div className="relative">
-            <div className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-[#C9A227]/10 blur-[70px]" />
-            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b] shadow-2xl">
-              {/* Browser chrome */}
-              <div className="flex items-center gap-1.5 border-b border-white/8 px-4 py-2.5">
-                <span className="h-2 w-2 rounded-full bg-white/15" />
-                <span className="h-2 w-2 rounded-full bg-white/15" />
-                <span className="h-2 w-2 rounded-full bg-white/15" />
-                <span className="ml-2 truncate rounded-md bg-white/5 px-2.5 py-1 text-[0.5rem] text-white/40">care.eagleinfosolutions.com/portal</span>
-              </div>
-              <div className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[0.5rem] font-bold uppercase tracking-[0.16em] text-[#C9A227]">Client Portal</p>
-                    <p className="text-[0.8125rem] font-bold text-white">Welcome back, Sarah</p>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[0.5rem] font-bold uppercase tracking-wide text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Ready for pickup
-                  </span>
-                </div>
-
-                {/* Repair card with status timeline */}
-                <div className="mt-3 rounded-xl border border-white/8 bg-white/[0.03] p-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[0.6875rem] font-bold text-white">iPhone 13 · Screen repair</p>
-                    <p className="text-[0.5rem] text-white/40">EIS-3/2025/0042</p>
-                  </div>
-                  <div className="relative mt-3.5">
-                    <div className="absolute inset-x-1.5 top-[5px] h-0.5 rounded-full bg-[#DEBD54]/60" />
-                    <div className="relative flex justify-between">
-                      {["Received", "Diagnosed", "In repair", "Ready"].map((step) => (
-                        <div key={step} className="flex flex-col items-center">
-                          <span className="h-3 w-3 rounded-full border-2 border-[#0b0b0b] bg-[#DEBD54]" />
-                          <span className="mt-1 text-[0.4375rem] text-white/60">{step}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Documents row */}
-                <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  {["Receipt", "Invoice", "Quote"].map((d) => (
-                    <div key={d} className="flex items-center gap-1.5 rounded-lg border border-white/8 bg-white/[0.02] px-2 py-1.5">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 text-white/40" aria-hidden><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /></svg>
-                      <span className="text-[0.5rem] text-white/60">{d}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-2 rounded-lg py-1.5 text-center text-[0.5rem] font-bold text-black" style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}>
-                  + New repair request
-                </div>
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div className="dl-show">
+            <div>
+              <h2>Give your customers their own window</h2>
+              <p className="dl-section__intro">
+                Every client gets a secure login to track their repairs live, submit new requests, and download their
+                receipts and invoices — so your team fields fewer &ldquo;is it ready yet?&rdquo; calls.
+              </p>
+              <ul className="dl-ticks">
+                {[
+                  "Live repair status tracking",
+                  "Submit repair requests online",
+                  "Receipts, invoices & quotes",
+                  "Automatic status updates",
+                ].map((f) => (
+                  <li key={f}>
+                    <Check />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="dl-actions">
+                <Link href="/register" className="dl-btn">
+                  Start free
+                </Link>
+                <span className="dl-small dl-muted">Your customers sign in from any browser — nothing to install.</span>
               </div>
             </div>
+            <div className="dl-shot dl-shot--column">
+              <Image
+                src="/landing/portal.png" width={2560} height={1600}
+                sizes="(min-width: 64rem) 960px, 170vw"
+                alt="The client portal: a customer's repairs, the balance due and their recent jobs with a status on each"
+              />
+            </div>
           </div>
+          <p className="dl-section__name">Client Portal</p>
         </div>
       </section>
 
       {/* ── Pricing ── */}
-      <section className="mx-auto max-w-6xl px-4 pb-16">
+      <section className="dl-container dl-section">
         <PricingPlans />
       </section>
 
-      {/* ── Closing CTA — catches visitors who scrolled the whole page ── */}
-      <section className="mx-auto max-w-6xl px-4 pb-20">
-        <div
-          className="relative overflow-hidden rounded-3xl border border-[#C9A227]/25 p-8 text-center md:p-12"
-          style={{
-            background: "linear-gradient(135deg,#1f1b0e 0%,#141006 45%,#0c0c0c 100%)",
-            boxShadow: "0 0 0 1px rgba(201, 162, 39,0.12), 0 24px 60px rgba(0,0,0,0.5)",
-          }}
-        >
-          <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-96 -translate-x-1/2 rounded-full bg-[#C9A227]/12 blur-[90px]" />
-          <div className="relative">
-            <h2 className="text-2xl font-black tracking-tight text-white md:text-4xl">
-              Ready to run your business this way?
-            </h2>
-            <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-white/55">
-              Start free in minutes — or talk to us about setup, migration, and training.
-            </p>
-            <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Link href="/register" className="rounded-xl px-7 py-3 text-sm font-bold text-black shadow-[0_4px_20px_rgba(201, 162, 39,0.3)] transition hover:opacity-90 active:scale-[0.98]" style={{ background: "linear-gradient(180deg,#DEBD54 0%,#C9A020 100%)" }}>
-                Create Workspace
-              </Link>
-              <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20Duuka%20ProMax.%20Please%20send%20pricing%20and%20setup%20details." target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-7 py-3 text-sm font-semibold text-white/75 transition active:scale-[0.98] hover:border-[#C9A227]/30 hover:text-white">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden><path d={WA_PATH}/></svg>
-                Talk to Sales
-              </a>
-            </div>
+      {/* ── Closing call to action ── */}
+      <section className="dl-close">
+        <div className="dl-container">
+          <h2>Ready to run your business this way?</h2>
+          <p className="dl-close__lead">
+            Start free in minutes — or talk to us about setup, migration, and training.
+          </p>
+          <div className="dl-actions">
+            <Link href="/register" className="dl-btn">
+              Create Workspace
+            </Link>
+            <TalkToSales onNight />
           </div>
         </div>
       </section>

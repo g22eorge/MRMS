@@ -1,0 +1,321 @@
+/* Hallmark · shape: kept · genre: modern-minimal · theme: brand · redesign: full · copy: verbatim
+ * paper: oklch(96.4% 0.006 85) · accent: oklch(72% 0.14 90) · display: DM Serif Display · body: Manrope · hero: Stage · nav: edge-aligned, the logo and two actions · footer: kept (none) · signature: the real dashboard, on demo data, in the hero
+ * axes: light/high-contrast-serif/warm · posture: Stage · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P3 H4 E4 S4 R4 V3 · weakest: P, the order and every word were kept at the owner's request; the argument is carried by showing the real product instead of drawings */
+/* Hallmark · dropped barGold · it was the gradient of the drawn revenue chart, which real screenshots replaced */
+/* Hallmark · scoped: every rule sits under .duuka-landing so the app's own system (DESIGN.md) is untouched; the scaffold's global tokens.css and base.css were folded in here for that reason */
+
+/* Tokens. The values are the app's light palette (app/globals.css :root) and
+   its two faces (app/layout.tsx), fixed here so the page is light whatever
+   theme the visitor's device prefers. */
+:root {
+  --dl-paper: #F5F3EF;
+  --dl-panel: #FFFEFB;
+  --dl-panel-2: #E8E4DD;
+  --dl-ink: #111111;
+  --dl-ink-2: #4B4B4B;
+  --dl-rule: #D4CEC6;
+  --dl-accent: #C9A227;
+  --dl-accent-deep: #B38E1C;
+  --dl-accent-ink: #665214;
+  --dl-on-accent: #191204;
+  --dl-night: #14110A;
+  --dl-night-ink: #F5F3EF;
+  --dl-night-muted: #BDB6A7;
+  --dl-night-rule: #3A3426;
+  --dl-display: var(--font-display), Georgia, "Times New Roman", serif;
+  --dl-body: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dl-container: 1200px;
+  --dl-gutter: clamp(16px, 4vw, 48px);
+  --dl-gap: 32px;
+  --dl-section: clamp(72px, 9vw, 128px);
+  --dl-radius: 12px;
+  --dl-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.duuka-landing {
+  background: var(--dl-paper);
+  color: var(--dl-ink);
+  font-family: var(--dl-body);
+  font-size: 1rem;
+  line-height: 1.55;
+  min-height: 100vh;
+}
+
+html:has(.duuka-landing),
+html:has(.duuka-landing) body {
+  overflow-x: clip;
+  background: var(--dl-paper);
+}
+
+.duuka-landing *,
+.duuka-landing *::before,
+.duuka-landing *::after { box-sizing: border-box; }
+
+.duuka-landing :focus-visible {
+  outline: 2px solid var(--dl-accent-ink);
+  outline-offset: 2px;
+}
+
+.duuka-landing h1,
+.duuka-landing h2,
+.duuka-landing h3 {
+  margin: 0;
+  font-family: var(--dl-display);
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  color: var(--dl-ink);
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+.duuka-landing h1 { font-size: clamp(2.5rem, 3.4vw + 1rem, 4rem); max-width: 14ch; }
+.duuka-landing h2 { font-size: clamp(2rem, 2.4vw + 1rem, 3.25rem); max-width: 22ch; }
+/* :where keeps these resets weaker than every class below. */
+.duuka-landing :where(p) { margin: 0; text-wrap: pretty; }
+.duuka-landing :where(ul) { margin: 0; padding: 0; list-style: none; }
+.duuka-landing :where(img) { display: block; max-width: 100%; height: auto; }
+.duuka-landing :where(a) { color: inherit; text-decoration: none; }
+
+.dl-container {
+  width: 100%;
+  max-width: var(--dl-container);
+  margin-inline: auto;
+  padding-inline: var(--dl-gutter);
+}
+
+.dl-muted { color: var(--dl-ink-2); }
+.dl-small { font-size: 0.875rem; line-height: 1.5; }
+
+/* ── Controls ── */
+.dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid var(--dl-accent-deep);
+  border-radius: var(--dl-radius);
+  background: var(--dl-accent);
+  color: var(--dl-on-accent);
+  font-weight: 700;
+  font-size: 1rem;
+  transition: background-color 160ms var(--dl-ease), border-color 160ms var(--dl-ease), color 160ms var(--dl-ease), transform 160ms var(--dl-ease);
+}
+.dl-btn:hover { background: var(--dl-accent-deep); }
+.dl-btn:active { transform: translateY(1px); }
+.dl-btn svg { width: 18px; height: 18px; flex: none; }
+.dl-btn--quiet {
+  background: var(--dl-panel);
+  border-color: var(--dl-rule);
+  color: var(--dl-ink);
+  font-weight: 600;
+}
+.dl-btn--quiet:hover { background: var(--dl-panel-2); border-color: var(--dl-ink-2); }
+.dl-btn--small { min-height: 44px; padding: 0 16px; font-size: 0.9375rem; }
+.dl-btn--block { display: flex; width: 100%; }
+.dl-btn--onnight { border-color: var(--dl-night-rule); background: transparent; color: var(--dl-night-ink); font-weight: 600; }
+.dl-btn--onnight:hover { background: var(--dl-night-rule); border-color: var(--dl-night-muted); }
+
+/* ── Nav ── */
+.dl-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--dl-paper);
+  border-bottom: 1px solid var(--dl-rule);
+}
+.dl-nav__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+}
+.dl-nav__actions { display: flex; align-items: center; gap: 8px; }
+.dl-nav__start { display: none; }
+@media (min-width: 40rem) { .dl-nav__start { display: inline-flex; } }
+
+/* ── Hero: the head on the left, the product itself on the right ── */
+.dl-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+  padding-block: clamp(40px, 6vw, 72px);
+}
+@media (min-width: 64rem) {
+  .dl-hero { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; }
+}
+.dl-hero__lead {
+  margin-top: 20px;
+  max-width: 34ch;
+  font-size: clamp(1.125rem, 0.4vw + 1rem, 1.3125rem);
+  line-height: 1.45;
+  color: var(--dl-ink-2);
+}
+.dl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; }
+.dl-shot {
+  overflow: hidden;
+  border: 1px solid var(--dl-rule);
+  border-radius: var(--dl-radius);
+  background: var(--dl-panel);
+}
+.dl-shot img { width: 100%; }
+/* The portal is a narrow column on a wide screen: show the column, not the margins. */
+.dl-shot--column { aspect-ratio: 1.08; }
+.dl-shot--column img { width: 172%; max-width: none; margin-left: -36%; }
+
+/* ── What it covers: one ruled row under the hero ── */
+.dl-covers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-block: 28px;
+  border-block: 1px solid var(--dl-rule);
+}
+@media (min-width: 64rem) {
+  .dl-covers { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) minmax(0, 4fr); gap: var(--dl-gap); align-items: center; }
+}
+.dl-covers__claim { font-weight: 700; font-size: 1.0625rem; }
+.dl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-chips li {
+  padding: 4px 16px;
+  border: 1px solid var(--dl-rule);
+  border-radius: 999px;
+  background: var(--dl-panel);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* ── Sections: the name of the part in the margin, the part beside it ── */
+.dl-section { padding-top: var(--dl-section); }
+.dl-section__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px var(--dl-gap); }
+@media (min-width: 64rem) {
+  .dl-section__grid { grid-template-columns: minmax(0, 2fr) minmax(0, 10fr); }
+}
+/* The name follows its part in the source and is set in the margin beside it. */
+.dl-section__name { order: -1; font-size: 0.9375rem; font-weight: 600; color: var(--dl-accent-ink); }
+@media (min-width: 64rem) {
+  .dl-section__name { order: 0; grid-column: 1; grid-row: 1; padding-top: 0.6em; }
+  .dl-section__grid > :first-child { grid-column: 2; grid-row: 1; }
+}
+.dl-section__intro { margin-top: 16px; max-width: 60ch; color: var(--dl-ink-2); }
+.dl-section__body { margin-top: 40px; }
+
+/* ── Reliability: four facts on one rule ── */
+.dl-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--dl-ink);
+}
+@media (min-width: 48rem) { .dl-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.dl-fact { padding: 24px 20px 24px 0; border-bottom: 1px solid var(--dl-rule); }
+.dl-fact__value { font-family: var(--dl-display); font-size: clamp(1.75rem, 1.6vw + 1rem, 2.5rem); line-height: 1.1; }
+.dl-fact__label { margin-top: 8px; font-weight: 700; }
+.dl-fact__detail { margin-top: 2px; font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-facts__note { margin-top: 16px; max-width: 80ch; font-size: 0.875rem; color: var(--dl-ink-2); }
+
+/* ── Product suite: nine parts as a ruled index, not nine cards ── */
+.dl-suite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--dl-gap);
+  border-top: 1px solid var(--dl-ink);
+}
+@media (min-width: 40rem) { .dl-suite { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 64rem) { .dl-suite { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dl-part {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--dl-rule);
+}
+.dl-part__icon { grid-row: span 3; padding-top: 2px; color: var(--dl-ink); }
+.dl-part__icon svg { width: 22px; height: 22px; }
+.dl-part__name { font-weight: 700; font-size: 1.0625rem; }
+.dl-part__blurb { color: var(--dl-ink-2); font-size: 0.9375rem; line-height: 1.45; }
+.dl-part__count { margin-top: 4px; font-size: 0.875rem; color: var(--dl-ink-2); font-variant-numeric: tabular-nums; }
+
+/* ── Show and tell: a real screen beside what it does ── */
+.dl-show {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+}
+@media (min-width: 64rem) {
+  .dl-show { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; }
+  .dl-show--phone { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+  .dl-show--flip > :first-child { order: 2; }
+}
+.dl-phone {
+  width: min(300px, 78vw);
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--dl-rule);
+  border-radius: 28px;
+  background: var(--dl-panel);
+}
+.dl-ticks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; margin-top: 24px; }
+@media (min-width: 40rem) { .dl-ticks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dl-ticks li { display: flex; gap: 12px; font-size: 0.9375rem; line-height: 1.45; }
+.dl-tick { flex: none; width: 16px; height: 16px; margin-top: 4px; color: var(--dl-accent-ink); }
+
+/* ── Pricing: the five plans side by side ── */
+.dl-plans { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 40rem) { .dl-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 72rem) { .dl-plans { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; } }
+.dl-plan {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px 16px;
+  border: 1px solid var(--dl-rule);
+  border-top: 3px solid var(--dl-rule);
+  border-radius: var(--dl-radius);
+  background: var(--dl-panel);
+}
+.dl-plan--popular { border-color: var(--dl-accent-deep); border-top-color: var(--dl-accent); }
+.dl-plan__flag {
+  align-self: flex-start;
+  margin-bottom: 12px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--dl-accent);
+  color: var(--dl-on-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.dl-plan__name { font-weight: 800; font-size: 1.0625rem; }
+.dl-plan__tagline { margin-top: 2px; font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-plan__price { display: flex; align-items: baseline; gap: 4px; margin-top: 20px; white-space: nowrap; }
+.dl-plan__amount { font-family: var(--dl-display); font-size: clamp(1.5rem, 1.1vw + 0.75rem, 1.875rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.dl-plan__unit { font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-plan__rule { height: 1px; margin-block: 20px; background: var(--dl-rule); }
+.dl-plan__inherits { margin-bottom: 12px; font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-plan__inherits b { color: var(--dl-ink); font-weight: 700; }
+.dl-plan__features { display: grid; gap: 8px; }
+.dl-plan__features li { display: flex; gap: 8px; font-size: 0.875rem; line-height: 1.4; }
+.dl-plan__cta { margin-top: auto; padding-top: 24px; }
+.dl-plans__note { margin-top: 20px; max-width: 80ch; font-size: 0.875rem; color: var(--dl-ink-2); }
+
+/* ── The close: the one dark band on the page ── */
+.dl-close {
+  margin-top: var(--dl-section);
+  padding-block: clamp(64px, 8vw, 112px);
+  background: var(--dl-night);
+  color: var(--dl-night-ink);
+  text-align: center;
+}
+.duuka-landing .dl-close h2 { margin-inline: auto; color: var(--dl-night-ink); }
+.dl-close__lead { margin: 16px auto 0; max-width: 44ch; color: var(--dl-night-muted); }
+.dl-close .dl-actions { justify-content: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-btn { transition: none; }
+  .dl-btn:active { transform: none; }
+}
