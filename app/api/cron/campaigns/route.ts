@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
  * schedule date on a campaign used to be saved and shown, and nothing acted
  * on it.
  *
- * Re-runs are safe: a campaign leaves Draft before its first message goes, so
- * a second call finds nothing to do.
+ * Re-runs are safe: a campaign is marked as started by the schedule before
+ * its first message goes, so a second call finds nothing to do.
  */
 export async function POST(request: NextRequest) {
   const authError = assertCronAuthorized(request);

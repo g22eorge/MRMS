@@ -21,10 +21,10 @@ describe("updateBranding", () => {
   test("a first write for an organisation starts from its own blank details, not another company's", async () => {
     await prisma.organization.create({ data: { id: orgA, name: "Shop A", slug: `shop-a-${stamp}` } });
 
-    await updateBranding(orgA, { invoiceTemplateKey: "invoice_modern" });
+    await updateBranding(orgA, { invoiceTemplateKey: "invoice_itemized" });
 
     const row = await prisma.documentBrandingSettings.findUnique({ where: { orgId: orgA } });
-    expect(row?.invoiceTemplateKey).toBe("invoice_modern");
+    expect(row?.invoiceTemplateKey).toBe("invoice_itemized");
     expect(row?.companyName).toBe("");
     expect(row?.companyAddressLine1).toBe("");
     expect(row?.companyContacts).toBe("");
@@ -38,7 +38,7 @@ describe("updateBranding", () => {
     const row = await prisma.documentBrandingSettings.findUnique({ where: { orgId: orgA } });
     expect(row?.companyName).toBe("Shop A Ltd");
     expect(row?.companyLogoUrl).toBe("https://blob.example.test/a.png");
-    expect(row?.invoiceTemplateKey).toBe("invoice_modern");
+    expect(row?.invoiceTemplateKey).toBe("invoice_itemized");
   });
 
   test("reports the logo it replaced, so the caller can delete the old file", async () => {

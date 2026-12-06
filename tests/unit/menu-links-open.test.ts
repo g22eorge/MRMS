@@ -109,7 +109,7 @@ describe("an invoice belongs to whoever raised it", () => {
     expect(readFileSync("app/(app)/documents/invoices/page.tsx", "utf8")).toContain("createdById: user.id,");
     expect(readFileSync("lib/commercial/document-workflow.ts", "utf8")).toContain("createdById: quotation.createdById,");
     expect(readFileSync("lib/commercial/job-invoice.ts", "utf8")).toContain("createdById: actorUserId ?? null,");
-    expect(readFileSync("app/(app)/finance/recurring/page.tsx", "utf8")).toContain("createdById: rec.createdById,");
+    expect(readFileSync("lib/commercial/recurring-invoices.ts", "utf8")).toContain("createdById: rec.createdById,");
   });
 
   it("limits sales staff to their own on the list, the invoice page and its PDF", () => {

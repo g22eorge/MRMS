@@ -515,6 +515,7 @@ export default async function SalesPage({
     <section className="space-y-4 pb-24 lg:pb-8">
       <StatCards
         columns={4}
+        phone="compact"
         cards={[
           {
             key: "pipeline",

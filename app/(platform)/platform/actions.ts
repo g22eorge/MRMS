@@ -20,6 +20,7 @@ import {
   IMPERSONATION_MAX_AGE_MS,
 } from "@/lib/platform/impersonation";
 import { revalidatePlatformHome, revalidatePlatformOrg, revalidatePlatformOrgAndHome } from "@/lib/platform/revalidate";
+import { changeHomeCurrency } from "@/lib/currency/home-currency-change";
 
 export type PlatformResetState = { error?: string; success?: string };
 
@@ -105,6 +106,30 @@ export async function setOrgTimezoneAction(formData: FormData) {
     after: { timezone },
   });
   revalidatePlatformOrg(orgId);
+}
+
+/**
+ * Change a business's home currency after it has records. Only the platform
+ * owner can; the business's own administrators cannot. Nothing is converted,
+ * and a business holding records the change would misread is refused
+ * (lib/currency/home-currency-change).
+ */
+export async function changeOrgHomeCurrencyAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const orgId = String(formData.get("orgId") ?? "");
+  if (!orgId) return;
+  const result = await changeHomeCurrency(prisma, {
+    orgId,
+    actorUserId: admin.id,
+    newCurrency: String(formData.get("newCurrency") ?? ""),
+    confirmName: String(formData.get("confirmName") ?? ""),
+  });
+  if (result.status === "NOT_FOUND") redirect(PLATFORM_ROUTES.home);
+  if (result.status !== "CHANGED") {
+    redirect(`${PLATFORM_ROUTES.org(orgId)}?currencyError=${encodeURIComponent(result.message)}#home-currency`);
+  }
+  revalidatePlatformOrg(orgId);
+  redirect(`${PLATFORM_ROUTES.org(orgId)}?currencyChanged=${encodeURIComponent(`${result.from},${result.to}`)}#home-currency`);
 }
 
 /** A change the subscription module refused is shown on the organisation's page, with its reason. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, useFormStatus } from "react-dom";
 
 import { requestPdf } from "@/components/shared/PdfLinkHandler";
 
@@ -296,10 +296,15 @@ export function MenuActionButton({
         : tone === "danger"
           ? "text-red-600 dark:text-red-400"
           : "text-[var(--ink)]";
+  // Greys out while its form is being sent, so a second click cannot post,
+  // raise or pause the same thing twice.
+  const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition hover:bg-[var(--panel-strong)] ${toneClass} ${className}`}
+      disabled={pending}
+      aria-busy={pending || undefined}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition hover:bg-[var(--panel-strong)] disabled:cursor-progress disabled:opacity-60 ${toneClass} ${className}`}
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80">
         <MenuIconSvg icon={icon} />

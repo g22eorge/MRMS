@@ -423,6 +423,7 @@ Warranty | Dhamana | Garantie
 Warranty claims | Madai ya dhamana | Demandes de garantie
 Copy | Nakili | Copier
 Repair Requests | Maombi ya matengenezo | Demandes de réparation
+Repair requests | Maombi ya matengenezo | Demandes de réparation
 Done At | Imekamilika | Terminé le
 Amt | Kiasi | Mt
 Short line (table view) | Mstari mfupi (jedwali) | Ligne courte (tableau)
@@ -442,6 +443,7 @@ Stock Counts | Hesabu za bidhaa | Inventaires
 Transfers | Uhamisho | Transferts
 Targets | Malengo | Objectifs
 Service Hub | Kituo cha huduma | Service
+Service hub | Kituo cha huduma | Service
 Sales CRM | Mauzo | Ventes
 My Payouts | Malipo yangu | Mes paiements
 AI Insights | Maarifa ya AI | Analyses IA

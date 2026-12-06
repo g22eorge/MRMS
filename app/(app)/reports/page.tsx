@@ -25,6 +25,8 @@ import { requireOrgSession } from "@/lib/org-context";
 import { loadPayables } from "@/lib/finance/payables";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
 import { requireModule, OrgModule } from "@/lib/module-access";
+import { quoteAcceptance } from "@/lib/reports/quote-acceptance";
+import { barWidthPct, percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string };
 
@@ -314,7 +316,13 @@ export default async function ReportsPage({
         where: { orgId, status: "PAID", paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
         select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } },
       }),
-    prisma.salesTarget.findMany({ where: { orgId, period: selectedMonthString } }),
+    // A month matches its own targets; a year matches its own and those of its
+    // twelve months (lib/targets/target-math.ts). Both ways a target is stored
+    // are read: the period in `period`, or in `periodLabel`.
+    prisma.salesTarget.findMany({
+      where: { orgId, OR: [{ period: { in: targetPeriodKeys(selectedMonthString) } }, { periodLabel: { in: targetPeriodKeys(selectedMonthString) } }] },
+      select: { userId: true, departmentId: true, branchId: true, metric: true, period: true, periodLabel: true, targetRevenue: true, targetValue: true },
+    }),
     prisma.lead
       .groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
     loadPayables(orgId, currency),
@@ -496,11 +504,13 @@ export default async function ReportsPage({
   // Quotation pipeline
   const quotationCountMap = new Map<string, number>();
   for (const row of quotationsByStatus) quotationCountMap.set(row.status, row._count.status);
-  const quotationsSent = (quotationCountMap.get("SENT") ?? 0) + (quotationCountMap.get("DRAFT") ?? 0);
-  const quotationsApproved = quotationCountMap.get("APPROVED") ?? 0;
-  const quotationsExpired = quotationCountMap.get("EXPIRED") ?? 0;
-  const quotationTotal = quotationsSent + quotationsApproved;
-  const quotationConversionPct = quotationTotal > 0 ? Math.round((quotationsApproved / quotationTotal) * 100) : 0;
+  // Accepted out of the quotations a client received; drafts are not counted
+  // (lib/reports/quote-acceptance.ts).
+  const quotes = quoteAcceptance(quotationCountMap);
+  const quotationsSent = quotes.sent;
+  const quotationsApproved = quotes.accepted;
+  const quotationsExpired = quotes.expired;
+  const quotationConversionPct = quotes.ratePct ?? 0;
 
   // Staff revenue
   const staffRevenueMap = new Map<
@@ -535,19 +545,14 @@ export default async function ReportsPage({
     e.total = e.repairRev + e.posRev + e.invoiceRev;
     staffRevenueMap.set(s.createdById, e);
   }
-  for (const t of salesTargetsForPeriod) {
-    if (!t.userId) continue;
-    const e = staffRevenueMap.get(t.userId);
-    if (e) {
-      e.target = t.targetRevenue;
-      staffRevenueMap.set(t.userId, e);
-    }
+  const periodTargets = revenueTargetsForPeriod(salesTargetsForPeriod, selectedMonthString);
+  for (const [userId, target] of periodTargets.byUser) {
+    const e = staffRevenueMap.get(userId);
+    if (e) e.target = target;
   }
   const staffRevRows = [...staffRevenueMap.values()].sort((a, b) => b.total - a.total);
-  const teamTarget = salesTargetsForPeriod.find((t) => !t.userId);
-  const teamTargetRevenue = teamTarget?.targetRevenue ?? 0;
-  const teamTargetPct =
-    teamTargetRevenue > 0 ? Math.round((totalAllChannels / teamTargetRevenue) * 100) : null;
+  const teamTargetRevenue = periodTargets.team;
+  const teamTargetPct = percentOfTarget(totalAllChannels, teamTargetRevenue);
 
   // Device insights
   const deviceMap = new Map<string, { total: number; completed: number; revenue: number }>();
@@ -597,8 +602,16 @@ export default async function ReportsPage({
     ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with their stage and expected value", href: "/api/reports/export?type=leads" }] : []),
   ];
   const teamExports = [
-    { title: "Work by each technician", caption: "Jobs given and finished for each technician", href: "/api/reports/export?type=technician-performance" },
+    { title: "Work by each technician", caption: "Jobs given in this period and how many were finished", href: `/api/reports/export?type=technician-performance&month=${selectedMonthString}` },
   ];
+
+  // The finished-jobs list, limited to the days this page counted: the first
+  // and last day of the period in the business's calendar.
+  const dayKey = (at: Date) => {
+    const d = calendarDateIn(at, tz);
+    return `${monthLabel(d.year, d.month)}-${String(d.day).padStart(2, "0")}`;
+  };
+  const finishedJobsHref = `/jobs?status=COMPLETED&dateField=completedAt&from=${dayKey(selectedRange.start)}&to=${dayKey(selectedRange.end)}`;
 
   // Tab nav helper
   const tabHref = (t: string) =>
@@ -868,7 +881,7 @@ export default async function ReportsPage({
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-strong)]">
                     <div
                       className={`h-full rounded-full ${(teamTargetPct ?? 0) >= 100 ? "bg-emerald-500" : (teamTargetPct ?? 0) >= 80 ? "bg-amber-500" : "bg-red-500"}`}
-                      style={{ width: `${Math.min(teamTargetPct ?? 0, 100)}%` }}
+                      style={{ width: `${barWidthPct(teamTargetPct)}%` }}
                     />
                   </div>
                   {(teamTargetPct ?? 0) < 100 && (
@@ -901,7 +914,7 @@ export default async function ReportsPage({
               {
                 label: "Jobs finished",
                 value: completedSelected.length,
-                href: "/jobs?status=COMPLETED",
+                href: finishedJobsHref,
                 sub: completedPrev.length > 0 ? `${Math.abs(completedSelected.length - completedPrev.length)} ${completedSelected.length >= completedPrev.length ? "more" : "fewer"} than the period before` : "In this period",
               },
               {
@@ -1042,7 +1055,7 @@ export default async function ReportsPage({
                 label: "Quotes accepted",
                 value: quotationsApproved,
                 href: "/documents/quotations",
-                sub: quotationTotal > 0 ? `${quotationConversionPct}% of quotes sent` : "No quotes in this period",
+                sub: quotationsSent > 0 ? `${quotationConversionPct}% of quotes sent` : "No quotes sent in this period",
               },
             ]}
           />
@@ -1053,7 +1066,7 @@ export default async function ReportsPage({
             </CardHead>
             {(() => {
               const ofTarget = (row: (typeof staffRevRows)[number]) => {
-                const pct = row.target > 0 ? Math.round((row.total / row.target) * 100) : null;
+                const pct = percentOfTarget(row.total, row.target);
                 return pct !== null ? (
                   <StatusBadge tone={pct >= 100 ? "success" : "warning"} className="tabular-nums">
                     <span aria-hidden>{pct >= 100 ? "✓" : "↓"}</span>
@@ -1133,8 +1146,8 @@ export default async function ReportsPage({
                   { label: "Expired", value: quotationsExpired },
                   {
                     label: "Accepted of sent",
-                    value: `${quotationConversionPct}%`,
-                    note: <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>{quoteWord}</ToneNote>,
+                    value: quotes.ratePct === null ? "—" : `${quotationConversionPct}%`,
+                    note: quotes.ratePct === null ? undefined : <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>{quoteWord}</ToneNote>,
                   },
                 ]}
               />

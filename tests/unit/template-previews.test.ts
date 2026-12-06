@@ -28,7 +28,7 @@ describe("every document template", () => {
 
 describe("what a template is titled", () => {
   test("a receipt is never titled with the business's stored document title", () => {
-    for (const file of ["Thermal", "Branded", "Executive"]) {
+    for (const file of ["", "Thermal", "Itemized"]) {
       expect(readFileSync(`lib/pdf/SaleReceiptDocument${file}.tsx`, "utf8")).not.toContain("branding?.documentTitle ||");
     }
   });
@@ -37,14 +37,5 @@ describe("what a template is titled", () => {
     const preview = readFileSync("lib/pdf/template-preview.ts", "utf8");
     expect(preview).not.toContain("branding.documentTitle");
     expect(preview).toContain('documentTitle:     kind === "QUOTATION" ? "QUOTATION" : "INVOICE"');
-  });
-
-  test("an invoice prints its own number, not the quotation's", () => {
-    for (const file of ["Premium", "Executive", "Minimal"]) {
-      const src = readFileSync(`lib/pdf/InvoiceDocument${file}.tsx`, "utf8");
-      expect(src).toContain("props.invoiceNumber || props.quotationNumber");
-      expect(src).not.toContain("Valid until");
-      expect(src).not.toContain("Valid Until");
-    }
   });
 });

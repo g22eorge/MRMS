@@ -499,10 +499,11 @@ should find the rest easy.
       list as "Record a purchase already received"); a line that picks a
       stock item uses the item's name and no longer has a second box to
       reword it; on a supplier the filled button stays "Buy and receive".
-- [ ] O5. The same recipe for the rest of the system, one section at a time.
+- [x] O5. The same recipe for the rest of the system, one section at a time.
 
       Sales is done (section P). Still to do: Finance, Service (jobs,
       clients, technicians), Insights, Settings.
+      Closed 2026-12-06: every section is done (P to V).
 
 ## P. Sales matches Documents (2026-12-06)
 
@@ -533,15 +534,18 @@ on the test copy (no campaign was sent).
       the browser will not print from the page, the receipt opens in a new
       tab instead. The print window itself was not seen in a real browser:
       the automated browser has no PDF viewer.
-- [ ] P5. Owner to confirm: a campaign marked Active by hand before its send
+- [x] P5. Owner to confirm: a campaign marked Active by hand before its send
       time does not appear to send itself at that time, and a Paused
       campaign can still be sent with the Send button. Both were like this
       before the redesign.
-- [ ] P6. A quotation's status chip still shows the stored word (Draft,
+      Closed 2026-12-06: an Active campaign now sends at its send time, once, if that time was in the last day; a Paused campaign cannot be sent until it is resumed (owner's decision).
+- [x] P6. A quotation's status chip still shows the stored word (Draft,
       Sent) rather than what to do next; the "New Quotation" dialog title
       keeps its capital Q.
-- [ ] P7. On a phone the leads figures are hidden, as they are on Documents
+      Closed 2026-12-06: the dialog says "New quotation"; the list chip already shows Pending, Draft, Accepted, Rejected or Expired, the same kind of words as invoices.
+- [x] P7. On a phone the leads figures are hidden, as they are on Documents
       lists. Decide once for every list whether a phone shows them.
+      Closed 2026-12-06: owner's decision: leads and sales figures show on a phone as one compact block; other lists keep theirs for laptops.
 
 ## Q. The product is called ValuDuka (2026-12-06)
 
@@ -560,9 +564,10 @@ on the test copy (no campaign was sent).
 - [x] Q3. The default footer on documents says ValuDuka. An organisation that
       never changed its footer gets the new wording; an edited footer is left
       as it is.
-- [ ] Q4. Owner to decide: the plans are now ValuDuka, ValuDuka Plus,
+- [x] Q4. Owner to decide: the plans are now ValuDuka, ValuDuka Plus,
       ValuDuka Pro, ValuDuka Max and ValuDuka ProMax. The top one still
       carries "ProMax".
+      Closed 2026-12-06: owner's decision: the top plan keeps the name ValuDuka ProMax.
 - [ ] Q5. Not changed, waiting on the domain: the web address, the address
       emails are sent from, and the SMS and WhatsApp sender names registered
       with the providers.
@@ -590,16 +595,20 @@ on the test copy (no campaign was sent).
       card instead of being broken into cards that lost the section headings.
 - [x] R5. Bank lines no longer show the system's own reference codes; on a
       laptop the date sits under the description so the table fits.
-- [ ] R6. Owner to decide: an expense saved with no "Date paid" is recorded
+- [x] R6. Owner to decide: an expense saved with no "Date paid" is recorded
       as owed, even when "How it was paid" is chosen. Should the date start
       as today?
-- [ ] R7. Owner to decide: the Export button on Expenses always downloads
+      Closed 2026-12-06: choosing how an expense was paid fills today's date; a method with no date is saved as paid today (owner's decision).
+- [x] R7. Owner to decide: the Export button on Expenses always downloads
       the current month, whatever period is filtered.
-- [ ] R8. Owner to decide: a recurring invoice has an "auto-raise" tick but
+      Closed 2026-12-06: the Export button follows the period on screen (section X7).
+- [x] R8. Owner to decide: a recurring invoice has an "auto-raise" tick but
       no scheduled job was found that raises it.
-- [ ] R9. Owner to decide: voiding a journal entry has no "are you sure"
+      Closed 2026-12-07: a daily job raises each ticked, active recurring invoice once its date has come, one invoice however late (owner's decision). It sends no message.
+- [x] R9. Owner to decide: voiding a journal entry has no "are you sure"
       step; Post, Void, Raise and Pause in the row menus no longer grey out
       while they run.
+      Closed 2026-12-06: voiding a journal entry asks first; every row-menu button greys out while it runs.
 - [ ] R10. Not done: no statement can be exported to a spreadsheet, only
       printed; a journal entry has no page of its own.
 
@@ -625,18 +634,22 @@ on the test copy (no campaign was sent).
       job, client, technician, address and contact name.
 - [x] S6. The Service overview has four cards; unpaid technician payouts are
       one line under them.
-- [ ] S7. Owner to decide: on Jobs, "All" and "My jobs" do not clear each
+- [x] S7. Owner to decide: on Jobs, "All" and "My jobs" do not clear each
       other; the "Finished, not paid" card counts unpaid finished jobs but
       opens every completed job; "Overdue" means waiting more than 7 days,
       not past a promised date.
-- [ ] S8. Owner to decide: on a phone the extra job filters (device, repaired
+      Closed 2026-12-06: "All" and "My jobs" are one choice; the "Finished, not paid" card opens exactly the jobs it counts; a job is overdue when its promised time has passed, or after 7 days when it has none (owner's decision). The dashboard's "Stuck over 7 days" row keeps the 7-day rule.
+- [x] S8. Owner to decide: on a phone the extra job filters (device, repaired
       by, price, dates) cannot be reached.
-- [ ] S9. Owner to decide: the Technicians workload card counts only the jobs
+      Closed 2026-12-06: a phone has a Filters button with device, repaired by, price, order and dates.
+- [x] S9. Owner to decide: the Technicians workload card counts only the jobs
       on the page being shown; "Active jobs" follows whichever tab is open.
-- [ ] S10. Not done: the page names "Technician Portal", "Client Details",
+      Closed 2026-12-06: the workload card and "Active jobs" count every open job in the business, whatever tab or page is showing.
+- [x] S10. Not done: the page names "Technician Portal", "Client Details",
       "Repair Requests" and "Service Hub" in the top strip are set elsewhere
       and still in capitals; the job page itself was left as it is apart
       from wording.
+      Closed 2026-12-06: the four page names are in sentence case. The job page itself is unchanged.
 
 ## T. Currencies (2026-12-06)
 
@@ -684,6 +697,7 @@ on the test copy (no campaign was sent).
 - [ ] T11. Owner to decide: whether the platform owner should be able to
       change a business's home currency after it has records (today nobody
       can).
+      Part done 2026-12-07 (owner: the platform owner may change it): the platform console can change the home currency of a business that has no recorded money yet. A business with payments, expenses or ledger entries is refused, because old figures would be read in the new money. Lifting that needs the owner to choose: convert old figures at one rate, or treat it as correcting a wrong label.
 
 ## U. Insights matches Documents, and paying for the plan you are on (2026-12-06)
 
@@ -705,13 +719,15 @@ on the test copy (no campaign was sent).
       a lapse and "Renew" when it is active. Renewing early adds a month to
       the end of the paid time; nothing is lost.
 - [x] U6. Plan prices on Billing printed the currency twice ("UGX UGX").
-- [ ] U7. Not done on Reports: "Quotes accepted" divides by all quotations,
+- [x] U7. Not done on Reports: "Quotes accepted" divides by all quotations,
       drafts included; the "Jobs finished" card opens a list that is not
       limited to the period; several downloads ignore the chosen period; in
       year view no target is matched.
-- [ ] U8. Not done on Targets: the form offers Daily, Weekly and Yearly,
+      Closed 2026-12-07: "Quotes accepted" divides by quotations sent; "Jobs finished" opens that period; the team download follows the period; a year matches its yearly target or the sum of its months. Left on purpose: the leads and outside-technician-pay downloads cover all time, as their page sections do.
+- [x] U8. Not done on Targets: the form offers Daily, Weekly and Yearly,
       which have no tab; there is no way to look at a past period; a target
       beaten by more shows 100%.
+      Closed 2026-12-07: the form offers Monthly, Quarterly and Annual; a previous and next control shows other periods; a beaten target shows its real percentage. Still open: one person can hold only one monthly target in all (needs a data change).
 - [ ] U9. Not done on AI Insights: when the answer service is down the
       fallback answers still use technical words; a failed "was this
       useful" still says thank you.
@@ -747,9 +763,10 @@ on the test copy (no campaign was sent).
       tab; the data repair page says "up to 25" and handles 50; a deleted
       technician still appears in the technician filter on payables and
       payout follow-ups, because old payouts name them.
-- [ ] V9. Next batch, decided (ADR-012): a staff member's branch limits what
+- [x] V9. Next batch, decided (ADR-012): a staff member's branch limits what
       they see everywhere. Nothing of it is built yet; Settings, Users has
       no Branch box yet.
+      Closed 2026-12-06: the Branch box exists (W1); the limit itself is W7.
 
 ## W. Branches, groundwork (2026-12-07, ADR-012)
 
@@ -778,10 +795,11 @@ its branch, so the limit can be switched on area by area.
 - [ ] W7. Not done yet (next batches, one area each): lists, totals,
       reports, the dashboard and downloads limited to a person's branch; the
       branch picker for administrators; making the branch column required.
-- [ ] W8. Decided for later batches: profit and loss, balance sheet and
+- [x] W8. Decided for later batches: profit and loss, balance sheet and
       trial balance stay whole-business (ledger entries carry no branch);
       repair requests and complaints from the public go to the main branch;
       plan limits, document numbers and the full export stay whole-business.
+      Closed 2026-12-06: these are decisions, recorded here and in ADR-012; nothing to build.
 
 ## X. Documents and downloads (2026-12-06)
 
@@ -799,7 +817,7 @@ Fixed:
 
 Not done (owner's call):
 
-- X8. Cut the 22 templates to the eight that are really different.
+- X8. Done: the 22 templates are cut to eight (owner's decision). A business on a removed one gets the default.
 - X9. Missing downloads: clients, jobs, payments, quotations, stock movements, aged receivables, CSV for the statements.
 - X10. One shared spreadsheet writer with plain-word headers; fuller accountant's files.
 - X11. Receipt and refund running numbers; due date, received-by and date-promised fields on templates; purchasing documents as PDFs.

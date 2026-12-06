@@ -10,7 +10,7 @@
  * Everyone else gets the organisation's approved template; without one they
  * are left pending and named, never marked sent.
  */
-import type { CampaignType } from "@prisma/client";
+import type { CampaignType, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
@@ -24,6 +24,8 @@ export type CampaignSendResult = {
   remaining: boolean;
   errors: string[];
 };
+
+export const PAUSED_MESSAGE = "This campaign is paused. Resume it to send.";
 
 const BATCH_SIZE = 200;
 const CHUNK_SIZE = 10;
@@ -39,6 +41,8 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
   if (campaign.status === "CANCELLED" || campaign.status === "COMPLETED") {
     return { error: `This campaign is ${campaign.status.toLowerCase()}`, status: 400 };
   }
+  // Paused means nothing goes out, by the button or by the schedule.
+  if (campaign.status === "PAUSED") return { error: PAUSED_MESSAGE, status: 400 };
 
   const person = { fullName: true, phone: true, email: true, campaignOptOutAt: true } as const;
   const contacts = await prisma.campaignContact.findMany({
@@ -156,23 +160,57 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
 }
 
 /**
+ * Which campaigns the schedule should send now: those whose send time has
+ * come and that the schedule has not sent yet.
+ *
+ * A draft is due as soon as its time comes. An active campaign is due when
+ * it was made active before its send time (marked Active by hand, or partly
+ * sent with the Send button): its start is then earlier than its send time.
+ * The schedule moves the start to the moment it sends, which is at or after
+ * the send time, so the same campaign is not due a second time. Paused,
+ * completed and cancelled campaigns are never due.
+ */
+/** How late the schedule may be and still send a campaign made active by hand. */
+const ACTIVE_CATCH_UP_MS = 24 * 60 * 60 * 1000;
+
+export function dueCampaignsWhere(now: Date) {
+  return {
+    scheduledAt: { lte: now },
+    type: { not: "CALL" },
+    OR: [
+      { status: "DRAFT" },
+      // Only a send time in the last day. Without the limit, the first run
+      // after this rule shipped would send every old active campaign whose
+      // time passed long ago; those wait for the Send button instead.
+      {
+        status: "ACTIVE",
+        scheduledAt: { lte: now, gte: new Date(now.getTime() - ACTIVE_CATCH_UP_MS) },
+        OR: [{ startedAt: null }, { startedAt: { lt: prisma.campaign.fields.scheduledAt } }],
+      },
+    ],
+  } satisfies Prisma.CampaignWhereInput;
+}
+
+/**
  * Send every campaign whose scheduled time has come. A campaign is tried
- * once: it leaves Draft whether or not anything went, so a campaign that
- * cannot send (WhatsApp not connected, say) is not retried every few minutes
- * with a fresh pile of failed messages. Staff press Send for whatever is left.
+ * once: it is marked as started by the schedule whether or not anything
+ * went, so a campaign that cannot send (WhatsApp not connected, say) is not
+ * retried every few minutes with a fresh pile of failed messages. Staff
+ * press Send for whatever is left.
  */
 export async function sendDueCampaigns(now = new Date()): Promise<{ campaigns: number; sent: number; skipped: number; failed: number }> {
   const due = await prisma.campaign.findMany({
-    where: { status: "DRAFT", scheduledAt: { lte: now }, type: { not: "CALL" } },
+    where: dueCampaignsWhere(now),
     select: { id: true, orgId: true },
     orderBy: { scheduledAt: "asc" },
     take: 20,
   });
   const total = { campaigns: 0, sent: 0, skipped: 0, failed: 0 };
   for (const campaign of due) {
-    // Leaving Draft is the claim: a second scheduler tick finds nothing.
+    // The claim: the campaign is active and started now, so it is no longer
+    // due and a second scheduler tick finds nothing.
     const claimed = await prisma.campaign.updateMany({
-      where: { id: campaign.id, orgId: campaign.orgId, status: "DRAFT" },
+      where: { id: campaign.id, orgId: campaign.orgId, ...dueCampaignsWhere(now) },
       data: { status: "ACTIVE", startedAt: now },
     });
     if (claimed.count === 0) continue;

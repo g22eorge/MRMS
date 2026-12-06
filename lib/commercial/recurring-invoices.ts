@@ -1,0 +1,183 @@
+import type { InvoiceStatus } from "@prisma/client";
+
+import { prisma, type TxClient } from "@/lib/prisma";
+import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
+import { advanceRecurringDate, type RecurringFrequency } from "@/lib/commercial/recurring-schedule";
+import { findRecentDuplicate } from "@/lib/dedup";
+
+/** Recurring invoices do not offer MONTH_END; anything else repeats monthly. */
+const INVOICE_FREQUENCIES = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"] as const;
+
+function invoiceFrequency(value: string): RecurringFrequency {
+  return (INVOICE_FREQUENCIES as readonly string[]).includes(value) ? (value as RecurringFrequency) : "MONTHLY";
+}
+
+/** The first date on the invoice's own schedule that is after `now`. */
+export function nextScheduledDate(from: Date, frequency: RecurringFrequency, now: Date): Date {
+  let next = advanceRecurringDate(from, frequency);
+  // A recurring invoice left due for months raises one invoice, not a backlog.
+  for (let i = 0; i < 2000 && next.getTime() <= now.getTime(); i += 1) {
+    next = advanceRecurringDate(next, frequency);
+  }
+  return next;
+}
+
+export type RaiseRecurringInvoiceResult =
+  | { raised: true; invoiceId: string; invoiceNumber: string; nextDueAt: Date }
+  | { raised: false; reason: "not-found" | "duplicate" | "not-due" };
+
+/**
+ * Raises one invoice from a recurring invoice and moves its next date on.
+ * The only way a recurring invoice becomes an invoice: the "Raise the invoice
+ * now" button and the daily job both come here.
+ *
+ * By hand (`scheduledFor` not given): the next date is counted from today, and
+ * a second click within seconds raises nothing.
+ *
+ * By the daily job (`scheduledFor` is the next date the job read): the
+ * recurring invoice is claimed first, by moving its next date on only if it is
+ * still active, still ticked and still on that date. A run that loses the
+ * claim raises nothing, so two runs at once cannot bill the client twice. The
+ * next date stays on the invoice's own schedule.
+ */
+export async function raiseRecurringInvoice(input: {
+  orgId: string;
+  recurringId: string;
+  /** Who pressed the button; none for the daily job. */
+  actorUserId?: string | null;
+  /** Whose branch the invoice takes; none for the daily job (main branch). */
+  actor?: BranchActor;
+  scheduledFor?: Date;
+  now?: Date;
+}): Promise<RaiseRecurringInvoiceResult> {
+  const { orgId, recurringId, scheduledFor } = input;
+  const now = input.now ?? new Date();
+
+  const rec = await prisma.recurringInvoice.findFirst({
+    where: { id: recurringId, orgId },
+    include: { items: true },
+  });
+  if (!rec) return { raised: false, reason: "not-found" };
+
+  const totalAmount = rec.items.reduce((s, item) => s + item.lineTotal, 0);
+  const frequency = invoiceFrequency(rec.frequency);
+  const nextDueAt = scheduledFor
+    ? nextScheduledDate(scheduledFor, frequency, now)
+    : advanceRecurringDate(now, frequency);
+
+  return prisma.$transaction(async (tx: TxClient): Promise<RaiseRecurringInvoiceResult> => {
+    if (scheduledFor) {
+      const claim = await tx.recurringInvoice.updateMany({
+        where: { id: rec.id, orgId, isActive: true, autoIssue: true, nextDueAt: scheduledFor },
+        data: { lastIssuedAt: now, nextDueAt },
+      });
+      if (claim.count === 0) return { raised: false, reason: "not-due" };
+    } else {
+      // Generating the same recurring invoice twice bills the client twice and
+      // burns a document number. Inside the transaction so a racing second
+      // request sees the first one's row.
+      const dup = await findRecentDuplicate(tx.invoice, {
+        orgId, clientId: rec.clientId, totalAmount, subject: rec.subject,
+      });
+      if (dup) return { raised: false, reason: "duplicate" };
+    }
+
+    const invoiceNumber = await nextDocumentNumber(tx, "INV", "invoice", orgId);
+    const branchId = await branchForNewRecord(tx, orgId, input.actor ?? null);
+    const invoice = await tx.invoice.create({
+      data: {
+        orgId,
+        branchId,
+        clientId: rec.clientId,
+        // Belongs to whoever set the recurring invoice up, whoever generates it.
+        createdById: rec.createdById,
+        invoiceType: rec.invoiceType,
+        subject: rec.subject,
+        invoiceNumber,
+        currency: rec.currency,
+        status: "ISSUED" as InvoiceStatus,
+        totalAmount,
+        notes: rec.notes ?? undefined,
+        lines: {
+          create: rec.items.map((item) => ({
+            orgId,
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            discountAmount: item.discountAmount,
+            lineTotal: item.lineTotal,
+          })),
+        },
+      },
+    });
+
+    if (!scheduledFor) {
+      await tx.recurringInvoice.updateMany({
+        where: { id: rec.id, orgId },
+        data: { lastIssuedAt: now, nextDueAt },
+      });
+    }
+
+    await writeSystemAuditEvent({
+      orgId,
+      entityType: "Invoice",
+      entityId: invoice.id,
+      action: "RECURRING_INVOICE_ISSUED",
+      summary: scheduledFor
+        ? `Issued ${invoiceNumber} from recurring template, by the daily job — ${rec.subject}`
+        : `Issued ${invoiceNumber} from recurring template — ${rec.subject}`,
+      actorUserId: input.actorUserId ?? null,
+    });
+
+    return { raised: true, invoiceId: invoice.id, invoiceNumber, nextDueAt };
+  });
+}
+
+export type RecurringInvoiceRun = { due: number; raised: number; skipped: number; failed: number };
+
+/**
+ * The daily job for one business: raises every recurring invoice that is
+ * active, ticked to raise by itself, and whose next date has come. One that
+ * fails is logged and counted; the rest still run.
+ */
+export async function raiseDueRecurringInvoicesForOrg(orgId: string, now = new Date()): Promise<RecurringInvoiceRun> {
+  const run: RecurringInvoiceRun = { due: 0, raised: 0, skipped: 0, failed: 0 };
+  const due = await prisma.recurringInvoice.findMany({
+    where: { orgId, isActive: true, autoIssue: true, nextDueAt: { lte: now } },
+    select: { id: true, nextDueAt: true },
+    orderBy: { nextDueAt: "asc" },
+  });
+  run.due = due.length;
+  for (const rec of due) {
+    try {
+      const result = await raiseRecurringInvoice({ orgId, recurringId: rec.id, scheduledFor: rec.nextDueAt, now });
+      if (result.raised) run.raised += 1;
+      else run.skipped += 1;
+    } catch (error) {
+      console.error(`[recurring-invoices] raising ${rec.id} for org ${orgId} failed:`, error);
+      run.failed += 1;
+    }
+  }
+  return run;
+}
+
+/** The daily job for every business. One business's failure never stops the rest. */
+export async function raiseDueRecurringInvoices(now = new Date()): Promise<RecurringInvoiceRun & { organisations: number }> {
+  const orgs = await prisma.organization.findMany({ select: { id: true } });
+  const total = { due: 0, raised: 0, skipped: 0, failed: 0, organisations: orgs.length };
+  for (const { id } of orgs) {
+    try {
+      const run = await raiseDueRecurringInvoicesForOrg(id, now);
+      total.due += run.due;
+      total.raised += run.raised;
+      total.skipped += run.skipped;
+      total.failed += run.failed;
+    } catch (error) {
+      console.error(`[recurring-invoices] org ${id} failed:`, error);
+      total.failed += 1;
+    }
+  }
+  return total;
+}

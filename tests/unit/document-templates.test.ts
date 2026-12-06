@@ -91,10 +91,10 @@ describe("document template resolution", () => {
   it("never resolves a template above the org's plan", () => {
     const starter = resolveTemplateKey({
       kind: "INVOICE",
-      requestedKey: "invoice_executive",
+      requestedKey: "invoice_itemized",
       plan: "STARTER",
     });
-    expect(starter).not.toBe("invoice_executive");
+    expect(starter).not.toBe("invoice_itemized");
   });
 });
 
@@ -112,17 +112,9 @@ describe("document template resolution", () => {
 describe("every template carries the TIN and the amount in words", () => {
   const FILES: Record<string, string> = {
     invoice_classic:   "lib/pdf/EagleInfoInvoiceAdapter.tsx",
-    invoice_modern:    "lib/pdf/InvoiceDocumentV2.tsx",
-    invoice_premium:   "lib/pdf/InvoiceDocumentPremium.tsx",
-    invoice_minimal:   "lib/pdf/InvoiceDocumentMinimal.tsx",
     invoice_itemized:  "lib/pdf/InvoiceDocumentItemized.tsx",
-    invoice_executive: "lib/pdf/InvoiceDocumentExecutive.tsx",
     quote_classic:     "lib/pdf/EagleInfoQuotationAdapter.tsx",
-    quote_modern:      "lib/pdf/QuotationDocumentModern.tsx",
-    quote_minimal:     "lib/pdf/QuotationDocumentMinimal.tsx",
-    quote_detailed:    "lib/pdf/QuotationDocument.tsx",
     quote_technical:   "lib/pdf/QuotationDocumentTechnical.tsx",
-    quote_executive:   "lib/pdf/QuotationDocumentExecutive.tsx",
   };
 
   for (const [key, file] of Object.entries(FILES)) {
@@ -180,9 +172,7 @@ describe("receipts carry the TIN and the amount in words, whichever design is pi
   const RECEIPTS: Record<string, string> = {
     receipt_classic:   "lib/pdf/SaleReceiptDocument.tsx",
     receipt_thermal:   "lib/pdf/SaleReceiptDocumentThermal.tsx",
-    receipt_branded:   "lib/pdf/SaleReceiptDocumentBranded.tsx",
     receipt_itemized:  "lib/pdf/SaleReceiptDocumentItemized.tsx",
-    receipt_executive: "lib/pdf/SaleReceiptDocumentExecutive.tsx",
   };
 
   for (const [key, file] of Object.entries(RECEIPTS)) {
@@ -202,13 +192,9 @@ describe("receipts carry the TIN and the amount in words, whichever design is pi
 });
 
 describe("every template delivers what the catalogue sells it as", () => {
-  // job_card_premium advertised "Branded cover + checklist" and shipped without
-  // the checklist — the same shape as the tier gate: the catalogue promising
-  // something the document does not do, on the most expensive tier.
+  // A template once advertised a checklist and shipped without it: the
+  // catalogue promising something the document does not do.
   const PROMISES: Array<[string, string, RegExp]> = [
-    ["job_card_technical", "lib/pdf/JobCardDocumentTechnical.tsx", /INTAKE_CHECKS/],
-    ["job_card_premium",   "lib/pdf/JobCardDocumentPremium.tsx",   /INTAKE_CHECKS/],
-    ["quote_detailed",     "lib/pdf/QuotationDocument.tsx",        /signature/i],
     ["receipt_itemized",   "lib/pdf/SaleReceiptDocumentItemized.tsx", /sku/i],
     ["receipt_thermal",    "lib/pdf/SaleReceiptDocumentThermal.tsx",  /80mm|226|227/],
   ];

@@ -67,7 +67,33 @@ const COLS: Record<number, string> = {
   5: "lg:grid-cols-5",
 };
 
-export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 | 3 | 4 | 5 }) {
+/**
+ * The same figures on a phone, as one compact row: a small label over the
+ * number, two to a line, no sub-line. Opt in with `phone="compact"`; a list
+ * page without it shows its list first on a phone and no figures.
+ */
+function CompactRow({ cards }: { cards: StatCard[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--line)] lg:hidden">
+      {cards.map((card) => {
+        const tone = TONE[card.tone ?? (card.accent ? "accent" : "neutral")];
+        const value = card.muted ? "text-[var(--dc-ink-3)]" : (card.valueClass ?? tone.value);
+        const body = (
+          <>
+            <span className={`block truncate text-[0.6875rem] font-semibold ${card.active ? "text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)]"}`}>{card.label}</span>
+            <span className={`block truncate text-[0.9375rem] font-bold leading-tight tabular-nums ${value}`}>{card.value}</span>
+          </>
+        );
+        const className = "min-w-0 bg-[var(--panel)] px-3 py-2";
+        return card.href
+          ? <Link key={card.key ?? card.label} href={card.href} className={className}>{body}</Link>
+          : <div key={card.key ?? card.label} className={className}>{body}</div>;
+      })}
+    </div>
+  );
+}
+
+export function StatCards({ cards, columns, phone = "hidden" }: { cards: StatCard[]; columns?: 2 | 3 | 4 | 5; phone?: "hidden" | "compact" }) {
   if (cards.length === 0) return null;
   const columnCount = columns ?? Math.min(cards.length, 5);
   const cols = COLS[columnCount] ?? "lg:grid-cols-4";
@@ -80,6 +106,8 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
   const valueSize = statValueSize(longest, columnCount);
 
   return (
+    <>
+    {phone === "compact" ? <CompactRow cards={cards} /> : null}
     <div className={`hidden gap-3 lg:grid ${cols}`}>
       {cards.map((card) => {
         const key = card.key ?? card.label;
@@ -131,5 +159,6 @@ export function StatCards({ cards, columns }: { cards: StatCard[]; columns?: 2 |
         );
       })}
     </div>
+    </>
   );
 }

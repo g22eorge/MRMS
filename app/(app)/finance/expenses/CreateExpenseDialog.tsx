@@ -12,6 +12,8 @@ type Props = {
   methods: { value: string; label: string }[];
   suppliers: { id: string; name: string }[];
   currency: string;
+  /** Today in the business's time zone, "YYYY-MM-DD". */
+  today: string;
   /** The opening button's look: the list toolbar sizes it for laptop and phone. */
   triggerClassName?: string;
 };
@@ -22,9 +24,10 @@ const label = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
 const hint = "mt-1 text-[0.75rem] text-[var(--ink-muted)]";
 const star = <span className="text-red-500">*</span>;
 
-export function CreateExpenseDialog({ action, categories, methods, suppliers, currency, triggerClassName }: Props) {
+export function CreateExpenseDialog({ action, categories, methods, suppliers, currency, today, triggerClassName }: Props) {
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const paidAtRef = useRef<HTMLInputElement>(null);
   // Close and clear only on success — a rejected expense stays open with the
   // error visible. The old header popup redirected to ?error=…, which closed
   // the form and could scroll the message out of view.
@@ -97,7 +100,17 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
             </div>
             <div>
               <label htmlFor="f-method" className={label}>How it was paid</label>
-              <select id="f-method" name="method" className={field}>
+              <select
+                id="f-method"
+                name="method"
+                className={field}
+                // Choosing how it was paid says it was paid: start the date
+                // as today. A date already there is left alone.
+                onChange={(event) => {
+                  const date = paidAtRef.current;
+                  if (event.target.value && date && !date.value) date.value = today;
+                }}
+              >
                 <option value="">None</option>
                 {methods.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
@@ -108,8 +121,10 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
 
           <div>
             <label htmlFor="f-paidAt" className={label}>Date paid</label>
-            <input id="f-paidAt" name="paidAt" type="date" className={field} />
-            <p className={hint}>Leave empty if it is not paid yet. It is then kept as money you owe.</p>
+            <input ref={paidAtRef} id="f-paidAt" name="paidAt" type="date" className={field} />
+            <p className={hint}>
+              Starts as today when you choose how it was paid. If it is not paid yet, leave this and How it was paid empty. It is then kept as money you owe.
+            </p>
           </div>
 
           {/* Rarely-needed fields stay in the form (native <details> keeps them

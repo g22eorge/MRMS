@@ -5,7 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getBillingEventsByOrg } from "@/lib/billing-events";
-import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { SUPPORTED_CURRENCIES, currencyLabel, formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/currency";
+import { homeCurrencyChangeImpact } from "@/lib/currency/home-currency-change";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { PLATFORM_PLAN_CHIP, PLATFORM_ROUTES, PLATFORM_STATUS_CHIP } from "@/lib/platform/routes";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
@@ -21,6 +22,7 @@ import {
   setOrgAiModelAction,
   toggleOrgModuleAction,
   resetOrgAdminPasswordAction,
+  changeOrgHomeCurrencyAction,
 } from "../../actions";
 import { UserPasswordResetForm } from "@/components/settings/UserPasswordResetForm";
 import { getSmsUsage, SMS_PLAN_QUOTAS } from "@/lib/notifications/sms-quota";
@@ -56,7 +58,7 @@ export default async function OrgDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ error?: string; purgeError?: string }>;
+  searchParams?: Promise<{ error?: string; purgeError?: string; currencyError?: string; currencyChanged?: string }>;
 }) {
   const { id: ref } = await params;
   const sp = searchParams ? await searchParams : {};
@@ -101,6 +103,15 @@ export default async function OrgDetailPage({
     getOrgWhatsAppConfig(id).catch(() => null),
     prisma.orgModuleGrant.findMany({ where: { orgId: id }, select: { module: true } }).catch(() => []),
   ]);
+
+  // Read on its own so the page still opens on a database that predates the column.
+  const homeCurrency = await prisma.organization
+    .findUnique({ where: { id }, select: { baseCurrency: true } })
+    .then((row) => normalizeCurrency(row?.baseCurrency, "UGX"))
+    .catch(() => null);
+  const currencyImpact = homeCurrency ? await homeCurrencyChangeImpact(prisma, id, homeCurrency).catch(() => null) : null;
+  const [changedFrom, changedTo] = String(sp.currencyChanged ?? "").split(",");
+  const currencyChanged = isSupportedCurrency(changedTo ?? "") && changedTo === homeCurrency ? { from: changedFrom, to: changedTo } : null;
 
   const enabledModuleSet = new Set(moduleGrants.map((g) => g.module as string));
   const smsLimit  = SMS_PLAN_QUOTAS[org.plan] ?? 200;
@@ -443,6 +454,88 @@ export default async function OrgDetailPage({
           </SubmitButton>
         </form>
       </div>
+
+      {/* Home currency: only the platform owner can change it once records exist */}
+      {homeCurrency ? (
+        <div id="home-currency" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
+          <div>
+            <SectionTitle>Home currency</SectionTitle>
+            <p className="mt-1 text-sm font-semibold text-[var(--ink)]">{currencyLabel(homeCurrency)}</p>
+          </div>
+          {currencyChanged ? (
+            <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              Home currency changed from {currencyChanged.from} to {currencyChanged.to}. Nothing was converted.
+            </p>
+          ) : null}
+          {sp.currencyError ? <p role="alert" className="text-xs font-semibold text-red-600">{sp.currencyError}</p> : null}
+          <div className="space-y-1.5 text-xs leading-5 text-[var(--ink-muted)]">
+            <p>
+              The business&rsquo;s own administrators cannot change this once they have records. You can, from here.
+            </p>
+            <p>
+              Nothing is converted. Invoices, quotations, purchase orders and supplier bills keep the currency and the
+              figures they have. From then on they are records in another currency: they count as nothing in totals
+              until the business gives each one an exchange rate on Settings, Currencies.
+            </p>
+            <p>
+              Product costs and prices, sales targets and lead values have no currency of their own. They keep their
+              numbers and are read in the new currency, so the business must check them.
+            </p>
+            <p>
+              A business with money already recorded cannot be changed: its ledger, payments, expenses, job prices and
+              stock costs have no currency of their own and would be read in the new currency with the old figures.
+            </p>
+          </div>
+          {!currencyImpact ? (
+            <p className="text-xs font-semibold text-red-600">This business&rsquo;s records could not be checked, so the home currency cannot be changed now.</p>
+          ) : currencyImpact.blockers.length > 0 ? (
+            <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+              <p className="font-semibold">The home currency cannot be changed for this business. It has:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                {currencyImpact.blockers.map((blocker) => (
+                  <li key={blocker.key}>{blocker.label}: {blocker.count.toLocaleString("en-US")}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <>
+              <p className="text-xs text-[var(--ink)]">
+                If you change it now: {currencyImpact.keptInOldCurrency.toLocaleString("en-US")} record(s) stay in {homeCurrency} and
+                will need an exchange rate; {currencyImpact.relabelled.products.toLocaleString("en-US")} product(s),{" "}
+                {currencyImpact.relabelled.salesTargets.toLocaleString("en-US")} sales target(s) and{" "}
+                {currencyImpact.relabelled.leads.toLocaleString("en-US")} lead value(s) will be read in the new currency.
+              </p>
+              <form action={changeOrgHomeCurrencyAction} className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="orgId" value={org.id} />
+                <label htmlFor="newCurrency" className="text-xs font-semibold text-[var(--ink-muted)]">New home currency</label>
+                <select
+                  id="newCurrency"
+                  name="newCurrency"
+                  required
+                  defaultValue=""
+                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                >
+                  <option value="" disabled>Choose a currency</option>
+                  {SUPPORTED_CURRENCIES.filter((code) => code !== homeCurrency).map((code) => (
+                    <option key={code} value={code}>{currencyLabel(code)}</option>
+                  ))}
+                </select>
+                <input
+                  name="confirmName"
+                  required
+                  autoComplete="off"
+                  aria-label="Type the business's name to confirm"
+                  placeholder={`Type "${org.name}" to confirm`}
+                  className="min-w-[16rem] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-xs text-[var(--ink)] outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                />
+                <SubmitButton bare className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-500/20 dark:text-red-400">
+                  Change home currency
+                </SubmitButton>
+              </form>
+            </>
+          )}
+        </div>
+      ) : null}
 
       {/* Module access */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-4">

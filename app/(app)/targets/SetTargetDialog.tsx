@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { TargetEntityType, TargetMetric, TargetPeriod } from "@prisma/client";
+import type { TargetEntityType, TargetMetric } from "@prisma/client";
 
 import { Modal, ModalHeader } from "@/components/ui/Modal";
+import { plainTargetPeriod, type ShownTargetPeriod } from "@/lib/targets/target-math";
 
 import { setTarget } from "./actions";
 
@@ -15,6 +16,11 @@ type Props = {
   users: User[];
   departments: Department[];
   branches: Branch[];
+  /** The tab and the month, quarter or year the page is showing: the form starts there. */
+  period: ShownTargetPeriod;
+  periodLabel: string;
+  /** Today's month, quarter and year, for when "How often" is changed in the form. */
+  currentPeriodLabels: Record<ShownTargetPeriod, string>;
   /** The opening button's look: the list toolbar sizes it for laptop and phone. */
   triggerClassName?: string;
 };
@@ -36,50 +42,21 @@ const METRIC_LABELS: Record<TargetMetric, string> = {
   RESPONSE_TIME_HOURS: "Hours to reply",
 };
 
-const PERIOD_LABELS: Record<TargetPeriod, string> = {
-  DAILY: "Daily",
-  WEEKLY: "Weekly",
+// Only the periods the page has a tab for. A target saved as anything else
+// could never be seen again.
+const PERIOD_LABELS: Record<ShownTargetPeriod, string> = {
   MONTHLY: "Monthly",
   QUARTERLY: "Quarterly",
   ANNUAL: "Annual",
-  YEARLY: "Yearly",
 };
 
-function defaultPeriodLabel(period: TargetPeriod): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const quarter = Math.ceil((now.getMonth() + 1) / 3);
-  if (period === "MONTHLY") return `${year}-${month}`;
-  if (period === "QUARTERLY") return `${year}-Q${quarter}`;
-  if (period === "ANNUAL") return `${year}`;
-  if (period === "WEEKLY") {
-    const startOfYear = new Date(year, 0, 1);
-    const weekNum = Math.ceil(((now.getTime() - startOfYear.getTime()) / 86400000 + startOfYear.getDay() + 1) / 7);
-    return `${year}-W${String(weekNum).padStart(2, "0")}`;
-  }
-  return `${year}-${month}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
-// Plain-English name for the current period, so a starter never types a coded
-// label like "2026-Q2"; the machine label is still derived internally.
-function friendlyPeriod(period: TargetPeriod): string {
-  switch (period) {
-    case "DAILY": return "today";
-    case "WEEKLY": return "this week";
-    case "MONTHLY": return "this month";
-    case "QUARTERLY": return "this quarter";
-    default: return "this year";
-  }
-}
-
-export function SetTargetDialog({ users, departments, branches, triggerClassName }: Props) {
+export function SetTargetDialog({ users, departments, branches, period: shownPeriod, periodLabel: shownLabel, currentPeriodLabels, triggerClassName }: Props) {
   const [open, setOpen] = useState(false);
   const [entityType, setEntityType] = useState<TargetEntityType>("USER");
   const [entityId, setEntityId] = useState("");
   const [metric, setMetric] = useState<TargetMetric>("REVENUE");
-  const [period, setPeriod] = useState<TargetPeriod>("MONTHLY");
-  const [periodLabel, setPeriodLabel] = useState(() => defaultPeriodLabel("MONTHLY"));
+  const [period, setPeriod] = useState<ShownTargetPeriod>(shownPeriod);
+  const [periodLabel, setPeriodLabel] = useState(shownLabel);
   const [targetValue, setTargetValue] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -89,8 +66,8 @@ export function SetTargetDialog({ users, departments, branches, triggerClassName
     setEntityType("USER");
     setEntityId("");
     setMetric("REVENUE");
-    setPeriod("MONTHLY");
-    setPeriodLabel(defaultPeriodLabel("MONTHLY"));
+    setPeriod(shownPeriod);
+    setPeriodLabel(shownLabel);
     setTargetValue("");
     setNotes("");
     setError(null);
@@ -101,9 +78,11 @@ export function SetTargetDialog({ users, departments, branches, triggerClassName
     setOpen(false);
   }
 
-  function handlePeriodChange(p: TargetPeriod) {
+  // Back on the kind of period the page shows, the form returns to the one
+  // being looked at; any other kind starts at today's.
+  function handlePeriodChange(p: ShownTargetPeriod) {
     setPeriod(p);
-    setPeriodLabel(defaultPeriodLabel(p));
+    setPeriodLabel(p === shownPeriod ? shownLabel : currentPeriodLabels[p]);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -224,14 +203,14 @@ export function SetTargetDialog({ users, departments, branches, triggerClassName
               <select
                 id="t-period"
                 value={period}
-                onChange={(e) => handlePeriodChange(e.target.value as TargetPeriod)}
+                onChange={(e) => handlePeriodChange(e.target.value as ShownTargetPeriod)}
                 className={field}
               >
-                {(Object.keys(PERIOD_LABELS) as TargetPeriod[]).map((p) => (
+                {(Object.keys(PERIOD_LABELS) as ShownTargetPeriod[]).map((p) => (
                   <option key={p} value={p}>{PERIOD_LABELS[p]}</option>
                 ))}
               </select>
-              <p className={hint}>Applies to {friendlyPeriod(period)} ({periodLabel})</p>
+              <p className={hint}>For {plainTargetPeriod(periodLabel)}</p>
             </div>
             <div>
               <label htmlFor="t-targetValue" className={label}>Target to reach {star}</label>

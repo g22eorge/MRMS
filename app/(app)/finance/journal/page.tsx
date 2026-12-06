@@ -407,7 +407,13 @@ export default async function JournalPage({
         {canVoid && (
           <form action={voidEntry}>
             <input type="hidden" name="id" value={entry.id} />
-            <MenuActionButton icon="close">Void entry</MenuActionButton>
+            <ConfirmSubmitButton
+              message={`Void entry ${entry.entryNumber}? A reversing entry is posted to cancel it. This cannot be undone.`}
+              confirmLabel="Void entry"
+              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm font-semibold transition hover:bg-[var(--panel-strong)] disabled:opacity-60 text-[var(--ink)]"
+            >
+              Void entry
+            </ConfirmSubmitButton>
           </form>
         )}
         {entry.status === "DRAFT" && (

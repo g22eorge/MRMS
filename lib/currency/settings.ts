@@ -82,7 +82,7 @@ export async function saveCurrencySettings(
     if (before.baseCurrency.toUpperCase() !== home && (await countMoneyRecords(tx, input.orgId)) > 0) {
       return {
         status: "HOME_LOCKED",
-        message: "The home currency cannot change once invoices, sales, payments or expenses exist.",
+        message: "The home currency cannot be changed here once invoices, sales, payments or expenses exist. Ask the platform owner.",
       } as const;
     }
 

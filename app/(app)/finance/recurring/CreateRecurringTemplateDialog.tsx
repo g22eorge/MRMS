@@ -137,7 +137,7 @@ export function CreateRecurringTemplateDialog({
               </div>
               <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                 <input type="checkbox" name="autoIssue" className="h-4 w-4 rounded" />
-                Raise the invoice by itself when it is due (needs the scheduled job)
+                Raise the invoice by itself when it is due (checked once a day)
               </label>
               <label className={label}>
                 Notes

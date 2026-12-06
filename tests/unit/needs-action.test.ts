@@ -29,7 +29,9 @@ describe("needs action: one definition for the row and the list it opens", () =>
   it("is what the job list, its overdue chip and the dashboard use", () => {
     const jobs = readFileSync("app/(app)/jobs/page.tsx", "utf8");
     expect(jobs).toContain("...(need ? { AND: [needFilterWhere(need)] } : {})");
-    expect(jobs).toContain('...(filters.overdue === "1" ? needFilterWhere("stuck") : {})');
+    // The overdue chip has its own rule since 2026-12-06 (lib/jobs/overdue,
+    // tests/unit/job-overdue.test.ts): past the promised time, else 7 days.
+    expect(jobs).toContain('filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere');
     const admin = readFileSync("app/(app)/dashboard/sections/admin-data.ts", "utf8");
     expect(admin).toContain('needFilterWhere("stuck", today)');
   });

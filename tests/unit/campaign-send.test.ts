@@ -177,6 +177,47 @@ test("a scheduled campaign goes out when its time has come, once", async () => {
   expect(await statuses(later.campaign.id)).toEqual(["PENDING"]);
 });
 
+test("a campaign marked active by hand before its time goes out at that time, once", async () => {
+  const to = phone();
+  const notYet = phone();
+  const sendTime = new Date(Date.now() - 60_000);
+  // Marked Active an hour before the send time: the page stamps the start then.
+  const due = await campaignFor("SMS", [{ phone: to, name: "Kit" }], { scheduledAt: sendTime });
+  await db.campaign.update({ where: { id: due.campaign.id }, data: { status: "ACTIVE", startedAt: new Date(sendTime.getTime() - 3_600_000) } });
+  const later = await campaignFor("SMS", [{ phone: notYet, name: "Lee" }], { scheduledAt: new Date(Date.now() + 3_600_000) });
+  await db.campaign.update({ where: { id: later.campaign.id }, data: { status: "ACTIVE", startedAt: new Date() } });
+
+  await sendDueCampaigns();
+  // Someone added after the scheduled send waits for the Send button.
+  const lateClient = await db.client.create({ data: { orgId, fullName: "Mo", phone: phone() } });
+  await db.campaignContact.create({ data: { orgId, campaignId: due.campaign.id, clientId: lateClient.id } });
+  await sendDueCampaigns();
+
+  expect(calls.filter((c) => c.to === to)).toHaveLength(1);
+  expect(calls.filter((c) => c.to === notYet || c.to === lateClient.phone)).toEqual([]);
+  expect(await statuses(due.campaign.id)).toEqual(["SENT", "PENDING"]);
+  expect(await statuses(later.campaign.id)).toEqual(["PENDING"]);
+  const after = await db.campaign.findUniqueOrThrow({ where: { id: due.campaign.id } });
+  expect(after.status).toBe("ACTIVE");
+  expect(after.startedAt!.getTime()).toBeGreaterThanOrEqual(sendTime.getTime());
+});
+
+test("a paused campaign is not sent, by the button or at its send time, until it is resumed", async () => {
+  const to = phone();
+  const { campaign } = await campaignFor("SMS", [{ phone: to, name: "Nia" }], { scheduledAt: new Date(Date.now() - 60_000) });
+  await db.campaign.update({ where: { id: campaign.id }, data: { status: "PAUSED", startedAt: new Date(Date.now() - 3_600_000) } });
+
+  expect(await sendCampaignBatch(orgId, campaign.id)).toEqual({ error: "This campaign is paused. Resume it to send.", status: 400 });
+  await sendDueCampaigns();
+  expect(calls).toEqual([]);
+  expect(await statuses(campaign.id)).toEqual(["PENDING"]);
+  expect((await db.campaign.findUniqueOrThrow({ where: { id: campaign.id } })).status).toBe("PAUSED");
+
+  await db.campaign.update({ where: { id: campaign.id }, data: { status: "ACTIVE" } });
+  expect(await sendCampaignBatch(orgId, campaign.id)).toMatchObject({ sent: 1 });
+  expect(calls.filter((c) => c.to === to)).toHaveLength(1);
+});
+
 test("a call campaign messages nobody", async () => {
   const { campaign } = await campaignFor("CALL", [{ phone: phone(), name: "Jo" }]);
   const result = await sendCampaignBatch(orgId, campaign.id);

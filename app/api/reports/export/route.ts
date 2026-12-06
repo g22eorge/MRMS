@@ -16,6 +16,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { JOB_STATUSES, isOpenJobStatus } from "@/lib/job-status";
 import { eatDateKey } from "@/lib/date-eat";
 import { apiModuleDenied } from "@/lib/module-access";
+import { percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 
 type ExportType =
   | "pipeline-aging"
@@ -525,9 +526,18 @@ export async function GET(req: NextRequest) {
     // Revenue is money received in the month (lib/finance/staff-revenue.ts).
     const [received, targets] = await Promise.all([
       loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: month.start, end: month.end } }),
-      prisma.salesTarget.findMany({ where: { orgId, period: month.label, userId: { not: null } } }),
+      // A year is matched with its own target or its twelve monthly ones, as
+      // on the Reports page (lib/targets/target-math.ts).
+      prisma.salesTarget.findMany({
+        where: {
+          orgId,
+          userId: { not: null },
+          OR: [{ period: { in: targetPeriodKeys(month.label) } }, { periodLabel: { in: targetPeriodKeys(month.label) } }],
+        },
+        select: { userId: true, departmentId: true, branchId: true, metric: true, period: true, periodLabel: true, targetRevenue: true, targetValue: true },
+      }),
     ]);
-    const targetOf = new Map(targets.map((t) => [t.userId, t.targetRevenue]));
+    const targetOf = revenueTargetsForPeriod(targets, month.label).byUser;
     const rows = received.staff.map((s) => {
       const target = targetOf.get(s.userId) ?? 0;
       return {
@@ -540,7 +550,7 @@ export async function GET(req: NextRequest) {
         invoiceRevenue: s.otherInvoices.toFixed(2),
         totalRevenue: s.total.toFixed(2),
         target: target > 0 ? target.toFixed(2) : "",
-        targetPct: target > 0 ? Math.round((s.total / target) * 100) + "%" : "",
+        targetPct: target > 0 ? `${percentOfTarget(s.total, target)}%` : "",
       };
     });
     const csv = toCsv(rows, ["exportedAt", "month", "currency", "name", "repairRevenue", "posRevenue", "invoiceRevenue", "totalRevenue", "target", "targetPct"]);
@@ -553,8 +563,16 @@ export async function GET(req: NextRequest) {
   }
 
   // ── Technician Performance (fallback) ──────────────────────────────────────
+  // With `month`, the jobs received in that month or year, which is what the
+  // Reports page's Team tab counts. Without it, every job, as before.
+  const periodParam = req.nextUrl.searchParams.get("month");
+  const techPeriod = periodParam ? parseMonth(periodParam, zone) : null;
   const jobs = await prisma.job.findMany({
-    where: { orgId, assignedToId: { not: null } },
+    where: {
+      orgId,
+      assignedToId: { not: null },
+      ...(techPeriod ? { receivedAt: { gte: techPeriod.start, lte: techPeriod.end } } : {}),
+    },
     select: { status: true, completedAt: true, receivedAt: true, assignedTo: { select: { id: true, name: true, role: true } } },
     orderBy: { receivedAt: "asc" },
   });
@@ -595,6 +613,7 @@ export async function GET(req: NextRequest) {
 
   const rows = [...byTech.values()].map((tech) => ({
     exportedAt,
+    month: techPeriod?.label ?? "all",
     technician: tech.name,
     role: tech.role,
     assignedJobs: tech.assigned,
@@ -605,11 +624,11 @@ export async function GET(req: NextRequest) {
       : "0.00",
   }));
 
-  const csv = toCsv(rows, ["exportedAt", "technician", "role", "assignedJobs", "completedJobs", "completionRatePct", "avgTurnaroundHours"]);
+  const csv = toCsv(rows, ["exportedAt", "month", "technician", "role", "assignedJobs", "completedJobs", "completionRatePct", "avgTurnaroundHours"]);
   return new NextResponse(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="technician-performance-${eatDateKey()}.csv"`,
+      "content-disposition": `attachment; filename="technician-performance-${techPeriod?.label ?? eatDateKey()}.csv"`,
     },
   });
 }

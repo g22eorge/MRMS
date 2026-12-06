@@ -333,7 +333,8 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   // ══ A chosen campaign: the record ══
   if (selected) {
-    const canSend = selected.type !== "CALL" && selectedPending > 0 && selected.status !== "CANCELLED" && selected.status !== "COMPLETED";
+    // A paused campaign is not sent until it is resumed; the server refuses it too.
+    const canSend = selected.type !== "CALL" && selectedPending > 0 && selected.status !== "CANCELLED" && selected.status !== "COMPLETED" && selected.status !== "PAUSED";
     const canTest = selected.type !== "CALL" && selected.status !== "CANCELLED" && selected.status !== "COMPLETED";
     const canAddPeople = selected.status !== "CANCELLED" && selected.status !== "COMPLETED";
     const canEdit = selected.status === "DRAFT";

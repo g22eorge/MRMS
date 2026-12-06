@@ -20,7 +20,9 @@ import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/li
 import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
 import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
-import { NEED_FILTER_LABEL, STUCK_AFTER_DAYS, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
+import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
+import { OVERDUE_FALLBACK_DAYS, overdueJobWhere } from "@/lib/jobs/overdue";
+import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
 import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
 type SearchParams = {
   status?: string;
@@ -241,9 +243,6 @@ export default async function JobsPage({
           },
         }
       : {}),
-    // "Overdue" is the dashboard's "Stuck over 7 days": one definition, so the
-    // chip, the tile and the dashboard row show the same number.
-    ...(filters.overdue === "1" ? needFilterWhere("stuck") : {}),
     ...assignedScopeFilter,
     ...roleScopeFilter,
     // Last, and as an AND, so it narrows whatever else is set rather than
@@ -251,7 +250,7 @@ export default async function JobsPage({
     ...(need ? { AND: [needFilterWhere(need)] } : {}),
   };
 
-  const where =
+  const filteredWhere: Prisma.JobWhereInput =
     user.role === "TECHNICIAN_EXTERNAL"
       ? {
           ...whereBase,
@@ -288,6 +287,15 @@ export default async function JobsPage({
               }
             : {}),
         };
+
+  // "Overdue": past the promised time, or over seven days with no promise
+  // (lib/jobs/overdue). Worked out once, for this person's own jobs or the
+  // whole business as their role allows, and used by the card, the tab count
+  // and the list, so the number is the number of jobs it opens. ANDed on, so
+  // it narrows a chosen status or date range instead of replacing it.
+  const overdueWhere = await overdueJobWhere(prisma, { orgId, ...roleScopeFilter });
+  const where: Prisma.JobWhereInput =
+    filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere;
 
   const externalTechRole = user.role === "TECHNICIAN_EXTERNAL";
   const listSelect = {
@@ -335,7 +343,7 @@ export default async function JobsPage({
 
   // Attention counts — aggregate counts only (no rows), scoped to org + role.
   const [overdueCount, completedUnpaidCount] = await Promise.all([
-    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("stuck")] } }).catch(() => 0),
+    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [overdueWhere] } }).catch(() => 0),
     prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("unpaid")] } }).catch(() => 0),
   ]);
 
@@ -492,11 +500,24 @@ export default async function JobsPage({
   })();
 
   // "My jobs" is a phone control: jobs assigned to the person signed in.
+  // "All" and "My jobs" are one choice. "All" drops everything that picks out
+  // some of the jobs (status, mine, overdue, a dashboard row) and keeps the
+  // search and the extra filters; "My jobs" turns itself on, and off again
+  // when it is already on. Both used statusChipHref(""), which carried
+  // mine=1 along, so neither could clear the other.
   const isMine = filters.mine === "1";
-  const mineHref = isMine ? statusChipHref("") : (() => {
+  const allHref = (() => {
+    const p = new URLSearchParams(Object.fromEntries(
+      Object.entries(preservedWithoutStatus).filter(([k]) => k !== "mine" && k !== "overdue" && k !== "need"),
+    ));
+    const qs = p.toString();
+    return qs ? `/jobs?${qs}` : "/jobs";
+  })();
+  const mineHref = (() => {
     const p = new URLSearchParams(preservedWithoutStatus);
-    p.set("mine", "1"); p.delete("status");
-    return `/jobs?${p.toString()}`;
+    if (isMine) p.delete("mine"); else p.set("mine", "1");
+    const qs = p.toString();
+    return qs ? `/jobs?${qs}` : "/jobs";
   })();
   // The overdue filter also arrives from the dashboard as ?overdue=1. "All" is
   // only the lit tab when nothing else is narrowing the list.
@@ -510,7 +531,7 @@ export default async function JobsPage({
     ...UI_JOB_STATUSES.filter((st) => !(MAIN_TABS as readonly string[]).includes(st)),
   ];
   const tabs: DocListTab[] = [
-    { key: "all", label: "All", href: statusChipHref(""), count: allJobsCount || (total ?? 0), active: !statusValue && !isMine && !isOverdue && !need },
+    { key: "all", label: "All", href: allHref, count: allJobsCount || (total ?? 0), active: !statusValue && !isMine && !isOverdue && !need },
     ...tabStatuses.map((st) => ({
       key: st,
       label: TAB_LABEL[st] ?? statusOptionLabel[st],
@@ -522,6 +543,61 @@ export default async function JobsPage({
   ];
 
   const canFilterByPrice = !isExternalTech && can.approveInvoices(user);
+
+  // The extra filters, written once: a card on a laptop, a "Filters" panel on
+  // a phone. Each is its own form, so only one copy is ever sent.
+  const advancedFilterFields = (
+    <>
+      {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+      {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
+      <label className={filterLabelClass}>
+        Device
+        <select name="deviceType" defaultValue={filters.deviceType} className={ctrlClass}>
+          <option value="">All devices</option>
+          <option value="PHONE_ANDROID">Android phone</option>
+          <option value="PHONE_IPHONE">iPhone</option>
+          <option value="TABLET">Tablet</option>
+          <option value="WINDOWS_PC">Windows PC</option>
+          <option value="MAC">Mac</option>
+          <option value="OTHER">Other</option>
+        </select>
+      </label>
+      <label className={filterLabelClass}>
+        Repaired by
+        <select name="repairPath" defaultValue={filters.repairPath} className={ctrlClass}>
+          <option value="">Anyone</option>
+          <option value="IN_HOUSE">Our workshop</option>
+          <option value="EXTERNAL">Outside technician</option>
+        </select>
+      </label>
+      {canFilterByPrice ? (
+        <label className={filterLabelClass}>
+          Price
+          <select name="pricing" defaultValue={pricingFilter} className={ctrlClass}>
+            <option value="">Any</option>
+            <option value="needs">No price yet</option>
+            <option value="priced">Has a price</option>
+          </select>
+        </label>
+      ) : null}
+      <label className={filterLabelClass}>
+        Order
+        <select name="sort" defaultValue={sort} className={ctrlClass}>
+          <option value="received_desc">Newest first</option>
+          <option value="job_number_desc">Highest job number first</option>
+        </select>
+      </label>
+      <label className={filterLabelClass}>
+        From
+        <input type="date" name="from" defaultValue={filters.from} className={ctrlClass} />
+      </label>
+      <label className={filterLabelClass}>
+        To
+        <input type="date" name="to" defaultValue={filters.to} className={ctrlClass} />
+      </label>
+      {filters.dateField ? <input type="hidden" name="dateField" value={filters.dateField} /> : null}
+    </>
+  );
 
   return (
     <section className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+5.25rem)] sm:pb-4">
@@ -559,12 +635,13 @@ export default async function JobsPage({
       ) : (
         <JobsAttentionStrip
           cards={[
-            { key: "overdue", label: "Overdue", count: overdueCount, sub: `Waiting more than ${STUCK_AFTER_DAYS} days`, tone: "crit", href: overdueChipHref },
+            { key: "overdue", label: "Overdue", count: overdueCount, sub: `Past the promised time, or over ${OVERDUE_FALLBACK_DAYS} days`, tone: "crit", href: overdueChipHref },
             { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, sub: "The client has not answered yet", tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
             { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, sub: "Remind the client to collect", tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
-            // Money: only for roles that can act on it.
+            // Money: only for roles that can act on it. Opens the jobs it
+            // counts (needFilterWhere("unpaid")), not every completed job.
             ...(can.viewFinancials(user)
-              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, sub: "Money still to collect", tone: "accent" as const, href: statusChipHref("COMPLETED") }]
+              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, sub: "Money still to collect", tone: "accent" as const, href: "/jobs?need=unpaid" }]
               : []),
           ]}
         />
@@ -611,8 +688,8 @@ export default async function JobsPage({
         }
       />
 
-      {/* Phone only: the two controls the toolbar has no room for. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+      {/* Phone only: the controls the toolbar has no room for. */}
+      <div className="relative flex flex-wrap items-center gap-2 lg:hidden">
         <Link
           href={mineHref}
           aria-current={isMine ? "true" : undefined}
@@ -629,59 +706,28 @@ export default async function JobsPage({
             Clear search
           </Link>
         ) : null}
+        {/* The extra filters, as Expenses and Payables show theirs on a phone.
+            They were in a panel only a laptop could open. */}
+        {!isExternalTech ? (
+          <div className="ml-auto">
+            <FilterDisclosure active={hasAdvancedFilters}>
+              <form method="GET" action="/jobs" className="space-y-2">
+                {filters.mine === "1" ? <input type="hidden" name="mine" value="1" /> : null}
+                {advancedFilterFields}
+                <div className="flex items-center gap-3 pt-1">
+                  <button type="submit" className="btn-premium-secondary rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
+                  {hasAnyFilter ? <Link href="/jobs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link> : null}
+                </div>
+              </form>
+            </FilterDisclosure>
+          </div>
+        ) : null}
       </div>
 
       {/* More filters, on a laptop, when opened or in use. */}
-      {showAdv ? (
+      {showAdv && !isExternalTech ? (
         <form className={`${cardClass} hidden gap-3 p-3 lg:grid ${canFilterByPrice ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
-          {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-          {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-          <label className={filterLabelClass}>
-            Device
-            <select name="deviceType" defaultValue={filters.deviceType} className={ctrlClass}>
-              <option value="">All devices</option>
-              <option value="PHONE_ANDROID">Android phone</option>
-              <option value="PHONE_IPHONE">iPhone</option>
-              <option value="TABLET">Tablet</option>
-              <option value="WINDOWS_PC">Windows PC</option>
-              <option value="MAC">Mac</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </label>
-          <label className={filterLabelClass}>
-            Repaired by
-            <select name="repairPath" defaultValue={filters.repairPath} className={ctrlClass}>
-              <option value="">Anyone</option>
-              <option value="IN_HOUSE">Our workshop</option>
-              <option value="EXTERNAL">Outside technician</option>
-            </select>
-          </label>
-          {canFilterByPrice ? (
-            <label className={filterLabelClass}>
-              Price
-              <select name="pricing" defaultValue={pricingFilter} className={ctrlClass}>
-                <option value="">Any</option>
-                <option value="needs">No price yet</option>
-                <option value="priced">Has a price</option>
-              </select>
-            </label>
-          ) : null}
-          <label className={filterLabelClass}>
-            Order
-            <select name="sort" defaultValue={sort} className={ctrlClass}>
-              <option value="received_desc">Newest first</option>
-              <option value="job_number_desc">Highest job number first</option>
-            </select>
-          </label>
-          <label className={filterLabelClass}>
-            From
-            <input type="date" name="from" defaultValue={filters.from} className={ctrlClass} />
-          </label>
-          <label className={filterLabelClass}>
-            To
-            <input type="date" name="to" defaultValue={filters.to} className={ctrlClass} />
-          </label>
-          {filters.dateField ? <input type="hidden" name="dateField" value={filters.dateField} /> : null}
+          {advancedFilterFields}
           <div className="col-span-full flex items-center gap-3">
             <button type="submit" className="btn-premium-secondary rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
             {hasAnyFilter ? <Link href="/jobs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link> : null}
@@ -689,7 +735,7 @@ export default async function JobsPage({
         </form>
       ) : null}
       {filters.dateField === "completedAt" && (filters.from || filters.to) ? (
-        <p className="hidden rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem] text-[var(--ink)] lg:block">
+        <p className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem] text-[var(--ink)]">
           These dates are the day each job was finished.
         </p>
       ) : null}

@@ -24,13 +24,13 @@ function pageMeta(pathname: string) {
   }
   if (pathname === "/clients") return { title: "Clients" };
   if (parts[0] === "clients" && parts[1]) {
-    return { title: "Client Details" };
+    return { title: "Client details" };
   }
   if (pathname === "/reports") return { title: "Reports" };
   if (pathname === "/ai-insights") return { title: "AI Insights" };
   if (pathname === "/inventory") return { title: "Inventory" };
   if (pathname === "/payout-followups") return { title: "Collections & Payouts", description: "Collect client payments, pay external techs, track supplier bills." };
-  if (pathname === "/technicians") return { title: "Technician Portal" };
+  if (pathname === "/technicians") return { title: "Technician portal" };
   if (pathname === "/technicians/payouts") return { title: "Technician Payouts" };
   if (pathname === "/settings/users") return { title: "User Management" };
   if (pathname === "/documents/receipts") return { title: "Receipts" };
@@ -47,7 +47,7 @@ function pageMeta(pathname: string) {
   if (pathname === COMMUNICATIONS_ROUTES.templates) return { title: "Comms Templates", description: "Templates, follow-ups and status rules." };
   if (pathname === COMMUNICATIONS_ROUTES.whatsapp) return { title: "WhatsApp" };
   if (pathname.startsWith("/communications")) return { title: "Communications" };
-  if (pathname === "/intake") return { title: "Repair Requests" };
+  if (pathname === "/intake") return { title: "Repair requests" };
   if (pathname === "/documents/credit-notes") return { title: "Credit Notes" };
   if (pathname === "/documents/refunds") return { title: "Refunds" };
   if (pathname === "/documents/delivery-notes") return { title: "Delivery Notes" };
@@ -62,7 +62,7 @@ function pageMeta(pathname: string) {
   }
   if (pathname === "/finance") return { title: "Finance Hub" };
   if (pathname === "/sales") return { title: "Sales" };
-  if (pathname === "/service") return { title: "Service Hub" };
+  if (pathname === "/service") return { title: "Service hub" };
 
   // Fallback: derive a readable section name from the first path segment rather
   // than the generic "Workspace" (a nav super-group, not a page). Keeps unmapped

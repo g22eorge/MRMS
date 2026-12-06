@@ -36,6 +36,8 @@ import { EditDialog } from "@/components/ui/EditDialog";
 
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
+import { expensePaidDateKey } from "@/lib/finance/expense-paid-date";
+import { loadOrgZone } from "@/lib/org-zone";
 
 const CATEGORIES: ExpenseCategory[] = [
   "RENT", "UTILITIES", "SALARIES", "SUPPLIES", "MARKETING",
@@ -274,7 +276,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
       methodRaw && METHODS.includes(methodRaw as PaymentMethod)
         ? (methodRaw as PaymentMethod)
         : null;
-    const paidAt = paidAtRaw ? new Date(paidAtRaw) : null;
+    // A method with no date means paid today, in the business's own day.
+    const paidKey = expensePaidDateKey({ method, paidAtRaw, todayKey: eatDateKey(new Date(), org.timezone) });
+    const paidAt = paidKey ? new Date(paidKey) : null;
     const dueAtRaw = String(formData.get("dueAt") ?? "").trim();
     const dueAt = dueAtRaw ? new Date(`${dueAtRaw}T12:00:00.000Z`) : null;
     if (dueAt && Number.isNaN(dueAt.getTime())) {
@@ -772,6 +776,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     methods: METHODS.map((m) => ({ value: m, label: enumLabel(m, m) })),
     suppliers: suppliers.map((s) => ({ id: s.id, name: s.name })),
     currency,
+    today: eatDateKey(new Date(), await loadOrgZone(user.orgId)),
   };
 
   const editLabel = "block text-[0.8125rem] font-medium text-[var(--ink)]";

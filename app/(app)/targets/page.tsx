@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TargetMetric, TargetPeriod } from "@prisma/client";
+import { TargetMetric } from "@prisma/client";
 
 import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
@@ -14,6 +14,16 @@ import { requireOrgSession } from "@/lib/org-context";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { calendarDateIn } from "@/lib/date-ranges";
+import {
+  barWidthPct,
+  isTargetPeriodLabel,
+  percentOfTarget,
+  plainTargetPeriod as plainPeriod,
+  shiftTargetPeriodLabel,
+  targetPeriodLabel,
+  type ShownTargetPeriod,
+} from "@/lib/targets/target-math";
 import { SetTargetDialog } from "./SetTargetDialog";
 
 type SearchParams = Promise<{ period?: string; label?: string; q?: string }>;
@@ -29,21 +39,11 @@ const METRIC_LABELS: Record<TargetMetric, string> = {
   RESPONSE_TIME_HOURS: "Hours to reply",
 };
 
-const PERIOD_OPTIONS: { value: TargetPeriod; label: string }[] = [
-  { value: "MONTHLY", label: "Monthly" },
-  { value: "QUARTERLY", label: "Quarterly" },
-  { value: "ANNUAL", label: "Annual" },
+const PERIOD_OPTIONS: { value: ShownTargetPeriod; label: string; one: string }[] = [
+  { value: "MONTHLY", label: "Monthly", one: "month" },
+  { value: "QUARTERLY", label: "Quarterly", one: "quarter" },
+  { value: "ANNUAL", label: "Annual", one: "year" },
 ];
-
-function currentPeriodLabel(period: TargetPeriod): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const quarter = Math.ceil((now.getMonth() + 1) / 3);
-  if (period === "QUARTERLY") return `${year}-Q${quarter}`;
-  if (period === "ANNUAL") return `${year}`;
-  return `${year}-${month}`;
-}
 
 function progressColor(pct: number): string {
   if (pct >= 100) return "bg-emerald-500";
@@ -72,24 +72,12 @@ type TargetRecord = {
 
 type TargetRow = TargetRecord & { kind: string };
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-// "December 2026" for the stored "2026-12", "Quarter 4, 2026" for "2026-Q4".
-// Anything else is shown as it is stored.
-function plainPeriod(label: string): string {
-  const month = /^(\d{4})-(\d{2})$/.exec(label);
-  if (month && MONTHS[Number(month[2]) - 1]) return `${MONTHS[Number(month[2]) - 1]} ${month[1]}`;
-  const quarter = /^(\d{4})-Q([1-4])$/.exec(label);
-  if (quarter) return `Quarter ${quarter[2]}, ${quarter[1]}`;
-  return label;
-}
-
-// The same two figures the page has always drawn: the bar stops at 100, and
-// the colour goes by the uncapped share.
+// The share done is the real figure, however far past the target it is
+// (lib/targets/target-math.ts); only the bar stops at full.
 function progressOf(target: TargetRecord) {
-  const pct = target.targetValue > 0 ? Math.min(Math.round((target.actualValue / target.targetValue) * 100), 100) : 0;
+  // Colour and the Reached count still go by the unrounded share, as before.
   const rawPct = target.targetValue > 0 ? (target.actualValue / target.targetValue) * 100 : 0;
-  return { pct, rawPct, shown: rawPct >= 100 ? "100" : rawPct.toFixed(0) };
+  return { pct: barWidthPct(rawPct), rawPct, shown: String(percentOfTarget(target.actualValue, target.targetValue) ?? 0) };
 }
 
 export default async function TargetsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -103,13 +91,18 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
   }
 
   const params = await searchParams;
-  const period = (PERIOD_OPTIONS.find((o) => o.value === params.period)?.value ?? "MONTHLY") as TargetPeriod;
-  const label = params.label ?? currentPeriodLabel(period);
+  const periodOption = PERIOD_OPTIONS.find((o) => o.value === params.period) ?? PERIOD_OPTIONS[0];
+  const period = periodOption.value;
+  // The current period is the business's, not the server's. A label that is
+  // not a period of this kind (a month's label on the Annual tab) is ignored.
+  const currentLabel = targetPeriodLabel(period, calendarDateIn(new Date(), org.timezone));
+  const label = isTargetPeriodLabel(period, params.label) ? params.label : currentLabel;
   const currency = org.baseCurrency;
 
   const [rawTargets, allUsers, departments, branches] = await Promise.all([
     prisma.salesTarget.findMany({
-      where: { orgId, period, periodLabel: label },
+      // Targets stored as Yearly are the same period as Annual, so they show on that tab.
+      where: { orgId, period: period === "ANNUAL" ? { in: ["ANNUAL", "YEARLY"] } : period, periodLabel: label },
       include: {
         user: { select: { id: true, name: true } },
         department: { select: { id: true, name: true } },
@@ -193,16 +186,29 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
   }).length;
   const behind = allRows.length - reached - close;
 
-  const periodHref = (value: TargetPeriod) => {
+  const periodHref = (value: ShownTargetPeriod) => {
     const next = new URLSearchParams({ period: value });
     if (q) next.set("q", q);
     return `/targets?${next.toString()}`;
   };
-  const clearSearchHref = (() => {
+  // The page for one period of the kind being shown; the current one needs no label.
+  const labelHref = (nextLabel: string, keepSearch: boolean) => {
     const next = new URLSearchParams({ period });
-    if (params.label) next.set("label", params.label);
+    if (nextLabel !== currentLabel) next.set("label", nextLabel);
+    if (keepSearch && q) next.set("q", q);
     return `/targets?${next.toString()}`;
-  })();
+  };
+  const clearSearchHref = labelHref(label, false);
+  const stepClass =
+    "btn-premium-secondary inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-xs max-sm:h-10 max-sm:w-10";
+
+  // The period each kind of target is in today, for the form's "How often" box.
+  const todayInZone = calendarDateIn(new Date(), org.timezone);
+  const currentLabels = {
+    MONTHLY: targetPeriodLabel("MONTHLY", todayInZone),
+    QUARTERLY: targetPeriodLabel("QUARTERLY", todayInZone),
+    ANNUAL: targetPeriodLabel("ANNUAL", todayInZone),
+  };
 
   const doneOfTarget = (t: TargetRow) =>
     `${formatValue(t.metric, t.actualValue, currency)} of ${formatValue(t.metric, t.targetValue, currency)}`;
@@ -219,10 +225,26 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
         ]}
       />
 
+      {/* Which month, quarter or year: back and forward one at a time. */}
+      <nav aria-label={`Choose the ${periodOption.one}`} className="flex flex-wrap items-center gap-2">
+        <Link href={labelHref(shiftTargetPeriodLabel(period, label, -1), true)} className={stepClass} aria-label={`Previous ${periodOption.one}`} title={`Previous ${periodOption.one}`}>
+          <span aria-hidden>←</span>
+        </Link>
+        <p aria-live="polite" className="min-w-[9rem] text-center text-[0.875rem] font-semibold text-[var(--ink)] max-sm:flex-1">{plainPeriod(label)}</p>
+        <Link href={labelHref(shiftTargetPeriodLabel(period, label, 1), true)} className={stepClass} aria-label={`Next ${periodOption.one}`} title={`Next ${periodOption.one}`}>
+          <span aria-hidden>→</span>
+        </Link>
+        {label !== currentLabel ? (
+          <Link href={labelHref(currentLabel, true)} className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline max-sm:basis-full max-sm:text-center">
+            Back to this {periodOption.one}
+          </Link>
+        ) : null}
+      </nav>
+
       <DocListToolbar
         action="/targets"
         q={q}
-        hidden={{ period, label: params.label ?? "" }}
+        hidden={{ period, label: label === currentLabel ? "" : label }}
         clearHref={clearSearchHref}
         label="Search targets"
         placeholder="Search by name or what is measured"
@@ -239,6 +261,9 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
             users={allUsers}
             departments={departments}
             branches={branches}
+            period={period}
+            periodLabel={label}
+            currentPeriodLabels={currentLabels}
             triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"
           />
         ) : undefined}
@@ -247,6 +272,9 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
             users={allUsers}
             departments={departments}
             branches={branches}
+            period={period}
+            periodLabel={label}
+            currentPeriodLabels={currentLabels}
             triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold"
           />
         ) : undefined}
@@ -321,7 +349,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
                     <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--line)]">
                       <div className={`h-1.5 rounded-full ${progressColor(rawPct)}`} style={{ width: `${pct}%` }} />
                     </div>
-                    <span className={`w-10 shrink-0 text-right text-[0.8125rem] font-semibold tabular-nums ${progressTextColor(rawPct)}`}>{shown}%</span>
+                    <span className={`w-12 shrink-0 text-right text-[0.8125rem] font-semibold tabular-nums ${progressTextColor(rawPct)}`}>{shown}%</span>
                   </div>
                   {/* Below xl the two figure columns are hidden, so they are said here. */}
                   <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)] xl:hidden">{doneOfTarget(t)}</p>

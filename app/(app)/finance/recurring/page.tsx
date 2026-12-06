@@ -1,14 +1,13 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import type { InvoiceStatus, InvoiceType } from "@prisma/client";
+import type { InvoiceType } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
+import { raiseRecurringInvoice } from "@/lib/commercial/recurring-invoices";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
@@ -19,7 +18,6 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { clientDisplayName } from "@/lib/client-name";
-import { findRecentDuplicate } from "@/lib/dedup";
 import { CreateRecurringTemplateDialog, type RecurringFormState } from "./CreateRecurringTemplateDialog";
 export const dynamic = "force-dynamic";
 
@@ -44,17 +42,6 @@ const TYPE_LABELS: Record<string, string> = {
 
 const fmt = (d: Date | null) =>
   d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
-
-function nextDueDateFromFrequency(from: Date, freq: Frequency): Date {
-  const d = new Date(from);
-  switch (freq) {
-    case "WEEKLY":    d.setDate(d.getDate() + 7); break;
-    case "MONTHLY":   d.setMonth(d.getMonth() + 1); break;
-    case "QUARTERLY": d.setMonth(d.getMonth() + 3); break;
-    case "ANNUAL":    d.setFullYear(d.getFullYear() + 1); break;
-  }
-  return d;
-}
 
 export default async function RecurringInvoicesPage({
   searchParams,
@@ -227,70 +214,7 @@ export default async function RecurringInvoicesPage({
     const recurringId = String(formData.get("recurringId") ?? "").trim();
     if (!recurringId) return;
 
-    const rec = await prisma.recurringInvoice.findFirst({
-      where: { id: recurringId, orgId },
-      include: { items: true },
-    });
-    if (!rec) return;
-
-    const totalAmount = rec.items.reduce((s, item) => s + item.lineTotal, 0);
-    const frequency = (FREQUENCIES as readonly string[]).includes(rec.frequency)
-      ? (rec.frequency as Frequency)
-      : "MONTHLY";
-    const nextDue = nextDueDateFromFrequency(new Date(), frequency);
-
-    await prisma.$transaction(async (tx) => {
-      // Generating the same recurring invoice twice bills the client twice and
-      // burns a document number. Inside the transaction so a racing second
-      // request sees the first one's row.
-      const dup = await findRecentDuplicate(tx.invoice, {
-        orgId, clientId: rec.clientId, totalAmount, subject: rec.subject,
-      });
-      if (dup) return;
-
-      const invoiceNumber = await nextDocumentNumber(tx, "INV", "invoice", orgId);
-      const branchId = await branchForNewRecord(tx, orgId, user);
-      const invoice = await tx.invoice.create({
-        data: {
-          orgId,
-          branchId,
-          clientId: rec.clientId,
-          // Belongs to whoever set the recurring invoice up, whoever generates it.
-          createdById: rec.createdById,
-          invoiceType: rec.invoiceType,
-          subject: rec.subject,
-          invoiceNumber,
-          currency: rec.currency,
-          status: "ISSUED" as InvoiceStatus,
-          totalAmount,
-          notes: rec.notes ?? undefined,
-          lines: {
-            create: rec.items.map((item) => ({
-              orgId,
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              discountAmount: item.discountAmount,
-              lineTotal: item.lineTotal,
-            })),
-          },
-        },
-      });
-
-      await tx.recurringInvoice.update({
-        where: { id: recurringId },
-        data: { lastIssuedAt: new Date(), nextDueAt: nextDue },
-      });
-
-      await writeSystemAuditEvent({
-        orgId,
-        entityType: "Invoice",
-        entityId: invoice.id,
-        action: "RECURRING_INVOICE_ISSUED",
-        summary: `Issued ${invoiceNumber} from recurring template — ${rec.subject}`,
-        actorUserId: user.id,
-      });
-    });
+    await raiseRecurringInvoice({ orgId, recurringId, actorUserId: user.id, actor: user });
 
     revalidatePath("/finance/recurring");
     revalidatePath("/documents/invoices");

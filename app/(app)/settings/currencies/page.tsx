@@ -131,7 +131,8 @@ export default async function CurrenciesPage() {
               <>
                 <p className="text-[0.9375rem] font-semibold text-[var(--ink)]">{currencyLabel(home)}</p>
                 <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  This cannot change now that invoices, sales, payments or expenses exist.
+                  You cannot change this now that invoices, sales, payments or expenses exist. Ask the
+                  platform owner if it must change.
                 </p>
               </>
             ) : (
@@ -143,7 +144,8 @@ export default async function CurrenciesPage() {
                   ))}
                 </select>
                 <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  Choose it before you start. It cannot change after the first invoice, sale, payment or expense.
+                  Choose it before you start. After the first invoice, sale, payment or expense you cannot change it
+                  yourself, and the platform owner can only while no money has been recorded.
                   Prices already typed in keep their numbers and are read in the new currency.
                 </p>
               </>

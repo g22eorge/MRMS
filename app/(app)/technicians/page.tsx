@@ -19,9 +19,7 @@ import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { StatCards } from "@/components/ui/StatCards";
 import { icontains } from "@/lib/db/search";
-import { STUCK_AFTER_DAYS, needFilterWhere } from "@/lib/dashboard/needs-action-filters";
-
-const STUCK_WORK_STATUSES = new Set<string>(ACTIVE_JOB_STATUSES.filter((s) => s !== "READY_FOR_PICKUP"));
+import { OVERDUE_FACTS_SELECT, OVERDUE_FALLBACK_DAYS, isJobOverdue } from "@/lib/jobs/overdue";
 
 function deviceName(brand?: string | null, model?: string | null) {
   const b = brand && brand !== "Unknown" ? brand : "";
@@ -146,6 +144,15 @@ export default async function TechniciansPage({
           },
         };
 
+  // Every open job this person may see: the whole business for an admin or
+  // operations user, their own for a technician. The cards and the workload
+  // count these, whatever tab, search or page of the list is showing.
+  const openWhere = {
+    orgId,
+    ...where,
+    status: { in: ACTIVE_BOARD_STATUSES as JobStatus[] },
+  };
+
   const jobWhere = {
     orgId,
     ...where,
@@ -181,6 +188,7 @@ export default async function TechniciansPage({
     take: pageView.take,
   });
 
+  const now = new Date();
   const normalized = jobs
     .map((job) => {
     const extendedJob = job as typeof job & { timelineNote?: string | null };
@@ -189,11 +197,9 @@ export default async function TechniciansPage({
     const etaMinutes = job.timelineMaxMinutes ?? job.timelineMinMinutes ?? null;
     const etaProgress = etaMinutes ? clamp((elapsedMinutes / etaMinutes) * 100, 0, 180) : null;
     const ready = job.status === "IN_REPAIR" && job.clientApproved === true;
-    // The shared rule (lib/dashboard/needs-action-filters): in active work for
-    // more than a week. This page had its own ("approved, in repair, 3 days")
-    // and showed 0 overdue while Jobs and the dashboard showed 22.
-    const overdue = STUCK_WORK_STATUSES.has(job.status as string)
-      && Date.now() - job.receivedAt.getTime() > STUCK_AFTER_DAYS * 86_400_000;
+    // The shared rule (lib/jobs/overdue), the one the Jobs list uses: past the
+    // promised time, or over a week with no promise.
+    const overdue = isJobOverdue(job, now);
     const priority = priorityBand(overdue, ready, ageDays);
     return {
       ...job,
@@ -226,34 +232,40 @@ export default async function TechniciansPage({
   const jobsHref = pageHrefBuilder("/technicians", jobsHrefFilters);
   const jobsHrefSize = sizeHrefBuilder("/technicians", jobsHrefFilters);
 
-  const assignedCount = total;
-  const readyCount = await prisma.job.count({
-    where: { ...jobWhere, status: "IN_REPAIR", clientApproved: true },
-  }).catch(() => 0);
-  const inRepairCount = await prisma.job.count({
-    where: { ...jobWhere, status: "IN_REPAIR" },
-  }).catch(() => 0);
-  const overdueCount = await prisma.job.count({
-    where: { AND: [jobWhere, needFilterWhere("stuck")] },
-  }).catch(() => 0);
-  const awaitingApprovalCount = await prisma.job.count({
-    where: { ...jobWhere, status: "AWAITING_APPROVAL" },
-  }).catch(() => 0);
+  // One small read of every open job (no client, no price) gives the cards,
+  // the tab counts and the workload. They were counted from the list's own
+  // filter, so "Active jobs" changed with the tab, and the workload was added
+  // up from the rows on the page being shown.
+  const openJobs = await prisma.job.findMany({
+    where: openWhere,
+    select: {
+      ...OVERDUE_FACTS_SELECT,
+      clientApproved: true,
+      assignedToId: true,
+      assignedTo: { select: { name: true } },
+    },
+  }).catch(() => []);
+  const isReady = (job: (typeof openJobs)[number]) => job.status === "IN_REPAIR" && job.clientApproved === true;
+  const assignedCount = openJobs.length;
+  const readyCount = openJobs.filter(isReady).length;
+  const inRepairCount = openJobs.filter((job) => job.status === "IN_REPAIR").length;
+  const overdueCount = openJobs.filter((job) => isJobOverdue(job, now)).length;
+  const awaitingApprovalCount = openJobs.filter((job) => job.status === "AWAITING_APPROVAL").length;
 
-  // Per-tech workload (admin/ops visibility)
+  // Per-tech workload (admin/ops visibility), across the whole business.
   const isAdmin = user.role === "ADMIN" || user.role === "OPS";
-  const techWorkloadMap = new Map<string, { name: string; active: number; inRepair: number; awaiting: number; overdue: number; ready: number }>();
+  const techWorkloadMap = new Map<string, { key: string; name: string; active: number; inRepair: number; awaiting: number; overdue: number; ready: number }>();
   if (isAdmin) {
-    for (const job of normalized) {
-      const techName = job.assignedTo?.name ?? "Unassigned";
-      const key = techName;
-      if (!techWorkloadMap.has(key)) techWorkloadMap.set(key, { name: techName, active: 0, inRepair: 0, awaiting: 0, overdue: 0, ready: 0 });
+    for (const job of openJobs) {
+      // By person, not by name: two technicians can share a name.
+      const key = job.assignedToId ?? "unassigned";
+      if (!techWorkloadMap.has(key)) techWorkloadMap.set(key, { key, name: job.assignedTo?.name ?? "Unassigned", active: 0, inRepair: 0, awaiting: 0, overdue: 0, ready: 0 });
       const entry = techWorkloadMap.get(key)!;
       entry.active++;
       if (job.status === "IN_REPAIR") entry.inRepair++;
       if (job.status === "AWAITING_APPROVAL") entry.awaiting++;
-      if (job.overdue) entry.overdue++;
-      if (job.ready) entry.ready++;
+      if (isJobOverdue(job, now)) entry.overdue++;
+      if (isReady(job)) entry.ready++;
     }
   }
   const techWorkload = Array.from(techWorkloadMap.values()).sort((a, b) => b.active - a.active);
@@ -307,7 +319,7 @@ export default async function TechniciansPage({
           { key: "techs", label: "Technicians", value: totalTechs, sub: `${internalCount} in-house, ${externalCount} outside`, muted: totalTechs === 0 },
           { key: "active", label: "Active jobs", value: assignedCount, sub: "Assigned and still open", tone: "accent", muted: assignedCount === 0 },
           { key: "ready", label: "Ready to finish", value: readyCount, sub: "Client agreed, repair under way", tone: "good", muted: readyCount === 0 },
-          { key: "overdue", label: "Overdue", value: overdueCount, sub: `Open for more than ${STUCK_AFTER_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
+          { key: "overdue", label: "Overdue", value: overdueCount, sub: `Past the promised time, or over ${OVERDUE_FALLBACK_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
         ]}
       />
 
@@ -320,7 +332,7 @@ export default async function TechniciansPage({
           </div>
           <div className="divide-y divide-[var(--line)]">
             {techWorkload.map((tech) => (
-              <div key={tech.name} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
+              <div key={tech.key} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
                 {/* Avatar */}
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--panel-strong)] text-[0.75rem] font-bold text-[var(--ink-muted)]">
                   {tech.name[0]?.toUpperCase() ?? "?"}
