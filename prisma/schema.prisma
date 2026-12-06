@@ -1590,7 +1590,7 @@ model DocumentBrandingSettings {
   vatInclusive          Boolean       @default(false)
   vatLabel              String        @default("VAT")
   termsText             String        @default("We supply equipment and carry out repairs; only the terms relevant to this document apply.\nGoods are subject to stock availability and carry the manufacturer warranty only, where applicable.\nRepair work is carried out only after approval is recorded, and parts availability may affect the timeline.\nPre-existing or hidden faults may affect the outcome of a repair.\nUncollected devices may attract storage fees after notice.")
-  footerText            String        @default("Powered by Duuka Pro Max — Eagle Info's repair & business management platform. care.eagleinfosolutions.com")
+  footerText            String        @default("Powered by ValuDuka — Eagle Info's repair & business management platform. care.eagleinfosolutions.com")
   paymentInstructions   String        @default("")
   paymentAccounts       String        @default("")
   signatureCompanyLabel String        @default("Signed by: Eagle Info Solutions")

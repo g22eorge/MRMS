@@ -253,7 +253,7 @@ export function AppSidebar({
         href="/"
         className="flex h-14 shrink-0 items-center border-b border-[var(--dc-line-soft)] px-5 hover:opacity-80 transition-opacity"
       >
-        <AppLogo variant="lockup" height={30} priority />
+        <AppLogo variant="lockup" height={38} priority />
       </Link>
 
       {/* ── Navigation ── */}
@@ -327,7 +327,7 @@ export function AppSidebar({
         {orgName && (
           <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]" title={orgName}>{orgName}</p>
         )}
-        <p className="mt-0.5 text-[0.75rem] font-medium tracking-[0.08em] text-[var(--dc-accent-2)]" aria-hidden="true">Duuka ProMax</p>
+        <p className="mt-0.5 text-[0.75rem] font-medium tracking-[0.08em] text-[var(--dc-accent-2)]" aria-hidden="true">ValuDuka</p>
       </div>
     </aside>
   );

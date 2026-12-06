@@ -118,7 +118,7 @@ export default async function LoginPage() {
           </div>
 
           <div className="relative flex items-center justify-between">
-            <p className="text-[0.8125rem] text-white/60">© {new Date().getFullYear()} Duuka ProMax</p>
+            <p className="text-[0.8125rem] text-white/60">© {new Date().getFullYear()} ValuDuka</p>
             <a
               href={commercialOrigin()}
               target="_blank"

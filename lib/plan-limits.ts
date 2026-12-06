@@ -89,7 +89,7 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
   },
 };
 
-// Branded Duuka plan ladder — display names shown across billing, onboarding,
+// Branded ValuDuka plan ladder — display names shown across billing, onboarding,
 // and documents. Internal OrgPlan enum keys never change.
 // One table, in lib/plan-labels.ts (dependency-free, so client components can
 // read it too); this is the same object under the name older callers use.

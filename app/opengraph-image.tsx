@@ -111,7 +111,7 @@ export default function OpenGraphImage() {
                 background: "rgba(0,0,0,0.35)",
               }}
             >
-              Duuka ProMax
+              ValuDuka
             </div>
           </div>
         </div>

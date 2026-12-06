@@ -127,7 +127,7 @@ function fallbackAnswer(question: string, data: BusinessDataPack) {
     } else if (data.sales.openLeads > 0) {
       lines.push(`${data.sales.openLeads} open lead(s) in pipeline with ${formatAmount(data.sales.pipelineValue, data.currency)} estimated value. Prioritise qualified and proposal-stage leads for same-day follow-up.`);
     } else {
-      lines.push("No open leads detected. Consider whether lead capture is being recorded in Duuka ProMax.");
+      lines.push("No open leads detected. Consider whether lead capture is being recorded in ValuDuka.");
     }
   }
 

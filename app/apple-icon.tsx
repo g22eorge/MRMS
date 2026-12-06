@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-import { DUUKA_MARK_SIZE, duukaMark } from "@/lib/brand/duuka-mark";
+import { BRAND_MARK_SIZE, brandMark } from "@/lib/brand/mark";
 
 export const size = {
   width: 180,
@@ -22,7 +22,7 @@ export default function AppleIcon() {
           justifyContent: "center",
         }}
       >
-        <img src={duukaMark} alt="" width={96} height={(96 * DUUKA_MARK_SIZE.height) / DUUKA_MARK_SIZE.width} />
+        <img src={brandMark} alt="" width={96} height={(96 * BRAND_MARK_SIZE.height) / BRAND_MARK_SIZE.width} />
       </div>
     ),
     size,

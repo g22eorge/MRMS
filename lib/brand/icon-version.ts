@@ -5,6 +5,6 @@
  * The icons are served to be kept for a week, and a phone that has the app
  * installed only fetches an icon again when its address changes. With the
  * address unchanged, phones went on showing the old "EIS" tile after the icon
- * became the Duuka mark.
+ * became the Duuka mark, and again when it became the ValuDuka mark.
  */
-export const ICON_VERSION = "2";
+export const ICON_VERSION = "3";

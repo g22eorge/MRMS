@@ -1,6 +1,6 @@
 "use client";
 /**
- * AppLogo — the Duuka ProMax logo, in the right colours for the current theme.
+ * AppLogo — the ValuDuka logo, in the right colours for the current theme.
  *
  * The files in public/brand/ are cut tight to the artwork on a transparent
  * background, so a logo is exactly as tall as `height` and sits on whatever is
@@ -9,9 +9,9 @@
  * box.)
  *
  * variant
- *   "lockup"  mark beside the name, wide and short: bars (the sidebar)
+ *   "lockup"  mark beside the name on two lines: bars (the sidebar)
  *   "stack"   mark above the name: sign-in pages, the phone header
- *   "mark"    the D alone: where there is only room for a square
+ *   "mark"    the V alone: where there is only room for a square
  *
  * AppLogo      follows the theme
  * AppLogoDark  always the version for dark surfaces (sign-in pages)
@@ -24,9 +24,9 @@ export type LogoVariant = "lockup" | "stack" | "mark";
 
 /** Pixel size of each file; the ratio sets the width for a given height. */
 const SIZE: Record<LogoVariant, { width: number; height: number }> = {
-  lockup: { width: 1110, height: 168 },
-  stack: { width: 805, height: 399 },
-  mark: { width: 264, height: 179 },
+  lockup: { width: 1964, height: 448 },
+  stack: { width: 2340, height: 692 },
+  mark: { width: 444, height: 300 },
 };
 
 type Props = {
@@ -41,8 +41,8 @@ function LogoImage({ tone, height = 40, variant = "stack", className = "", prior
   const width = Math.round((height * size.width) / size.height);
   return (
     <Image
-      src={`/brand/duuka-${variant}-${tone}.png`}
-      alt="Duuka ProMax"
+      src={`/brand/valuduka-${variant}-${tone}.png`}
+      alt="ValuDuka"
       width={width}
       height={height}
       className={className}

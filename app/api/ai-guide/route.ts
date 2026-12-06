@@ -298,7 +298,7 @@ function _fallbackAnswer(message: string) {
 
   if (text.includes("job") && (text.includes("create") || text.includes("new") || text.includes("intake"))) {
     return [
-      "To create a repair job in Duuka ProMax:",
+      "To create a repair job in ValuDuka:",
       "1. Open Jobs -> New Job.",
       "2. Enter the client name, phone, email, and organisation if available. Search by phone first to avoid duplicates.",
       "3. Add the device type, brand, model, serial/IMEI, accessories, and physical condition notes.",
@@ -351,7 +351,7 @@ function _fallbackAnswer(message: string) {
 
   if (text.includes("report") || text.includes("finance")) {
     return [
-      "Finance in Duuka ProMax covers accounting, cash tracking, expenses, invoices, and reports:",
+      "Finance in ValuDuka covers accounting, cash tracking, expenses, invoices, and reports:",
       "1. Finance -> Expenses records business costs against categories/accounts.",
       "2. Finance -> Bank tracks bank accounts and transactions.",
       "3. Finance -> Reports contains P&L, Balance Sheet, Cash Flow, Aged Receivables, Customer Statements, and Inventory Value.",
@@ -413,7 +413,7 @@ function _fallbackAnswer(message: string) {
 
   if (text.includes("platform") || text.includes("organisation") || text.includes("organization") || text.includes("company") || text.includes("tenant")) {
     return [
-      "Platform administration manages the multi-tenant side of Duuka ProMax:",
+      "Platform administration manages the multi-tenant side of ValuDuka:",
       "1. Platform Admin -> Organisations lists all companies/tenants.",
       "2. Open an organisation to review users, jobs, plan, SMS usage, billing history, and company details.",
       "3. Platform admin can activate/deactivate organisations and adjust plans.",
@@ -424,7 +424,7 @@ function _fallbackAnswer(message: string) {
 
   if (text.includes("page") || text.includes("menu") || text.includes("module") || text.includes("tour")) {
     return [
-      "Duuka ProMax page tour:",
+      "ValuDuka page tour:",
       "1. Dashboard: operational summary and shortcuts.",
       "2. Jobs: repair job list, filters, status tracking, assignments, photos, documents, and audit timeline.",
       "3. Intake: handles repair requests before they become jobs.",
@@ -443,7 +443,7 @@ function _fallbackAnswer(message: string) {
   }
 
   return [
-    "I can help with system-wide Duuka ProMax workflows. Tell me the task you want to complete and I will give detailed steps.",
+    "I can help with system-wide ValuDuka workflows. Tell me the task you want to complete and I will give detailed steps.",
     "Areas I can guide you through:",
     "1. Creating jobs and intake requests.",
     "2. Assigning internal or external technicians.",

@@ -90,7 +90,7 @@ export const auth = betterAuth({
   // asked for a six-digit code after their password. Ten single-use backup
   // codes cover a lost phone, and an administrator can switch it off for a
   // locked-out colleague (resetUserTwoFactor).
-  plugins: [twoFactor({ issuer: "Duuka ProMax" })],
+  plugins: [twoFactor({ issuer: "ValuDuka" })],
   emailAndPassword: {
     enabled: true,
     // Self-service reset from /forgot-password. The link lands on

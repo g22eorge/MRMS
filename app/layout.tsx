@@ -59,29 +59,29 @@ const ogImage = `${siteUrl}/eagle-info-logo.png`;
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Duuka ProMax",
-    template: "%s | Duuka ProMax",
+    default: "ValuDuka",
+    template: "%s | ValuDuka",
   },
   description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "Duuka ProMax",
+    title: "ValuDuka",
     description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
     url: "/",
-    siteName: "Duuka ProMax",
+    siteName: "ValuDuka",
     type: "website",
-    images: [{ url: ogImage, width: 512, height: 512, alt: "Duuka ProMax" }],
+    images: [{ url: ogImage, width: 512, height: 512, alt: "ValuDuka" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Duuka ProMax",
+    title: "ValuDuka",
     description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
     images: [ogImage],
   },
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Duuka ProMax", statusBarStyle: "black" },
+  appleWebApp: { capable: true, title: "ValuDuka", statusBarStyle: "black" },
   icons: {
-    icon: [{ url: `/brand/duuka-icon-64.png?v=${ICON_VERSION}`, type: "image/png", sizes: "64x64" }],
+    icon: [{ url: `/brand/valuduka-icon-64.png?v=${ICON_VERSION}`, type: "image/png", sizes: "64x64" }],
     apple: [{ url: `/apple-icon?v=${ICON_VERSION}`, type: "image/png" }],
   },
   robots: {

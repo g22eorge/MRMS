@@ -542,3 +542,25 @@ on the test copy (no campaign was sent).
       keeps its capital Q.
 - [ ] P7. On a phone the leads figures are hidden, as they are on Documents
       lists. Decide once for every list whether a phone shows them.
+
+## Q. The product is called ValuDuka (2026-12-06)
+
+- [x] Q1. The name is ValuDuka everywhere a person sees it: browser tab,
+      sign-in and sign-up pages, the side menu, the phone menu, terms and
+      privacy, emails, the two-step sign-in app name, the AI guide, the
+      landing page and its three product pictures, the "updating" page shown
+      during a deploy, and the name a phone gives the installed app.
+- [x] Q2. New logo in `public/brand/`, drawn by `scripts/brand/make-logo.mjs`:
+      a two-stroke V with the gold stroke of the old mark, and VALUDUKA in the
+      same wide letters. Three arrangements as before (beside the name on two
+      lines, above the name, the V alone), light and dark, plus the browser
+      tab and home-screen icons.
+- [x] Q3. The default footer on documents says ValuDuka. An organisation that
+      never changed its footer gets the new wording; an edited footer is left
+      as it is.
+- [ ] Q4. Owner to decide: the plans are now ValuDuka, ValuDuka Plus,
+      ValuDuka Pro, ValuDuka Max and ValuDuka ProMax. The top one still
+      carries "ProMax".
+- [ ] Q5. Not changed, waiting on the domain: the web address, the address
+      emails are sent from, and the SMS and WhatsApp sender names registered
+      with the providers.

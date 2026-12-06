@@ -1,7 +1,7 @@
 import { normalizeHost } from "@/lib/org";
 
 /**
- * Where the commercial product (Duuka ProMax) is served.
+ * Where the commercial product (ValuDuka) is served.
  *
  * Care is Eagle Info's own shop and stays on care.eagleinfosolutions.com. The
  * commercial product can live on any domain: set COMMERCIAL_APP_URL to its

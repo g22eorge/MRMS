@@ -71,7 +71,7 @@ async function subscribeToPlan(formData: FormData) {
       merchantReference: merchantRef,
       amount,
       currency: CURRENCY,
-      description: `Duuka ProMax ${targetPlan} plan`,
+      description: `ValuDuka ${targetPlan} plan`,
       callbackUrl: `${baseUrl}/api/billing/callback`,
       ipnId,
       email: user.email,

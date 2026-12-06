@@ -424,7 +424,7 @@ async function deliverEmail(row: {
   // Set RESEND_ALERTS_FROM to configure the sender address.
   const from =
     process.env.RESEND_ALERTS_FROM ||
-    "Duuka ProMax Alerts <alerts@app.eagleinfosolutions.com>";
+    "ValuDuka Alerts <alerts@app.eagleinfosolutions.com>";
 
   // Prefer a structured template when we have the DB id.
   if (row.type === "REPAIR_REQUEST_EMAIL_ALERT" && row.repairRequestId) {

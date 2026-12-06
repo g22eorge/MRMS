@@ -197,7 +197,7 @@ export function MoreMenu({
             ))}
           </div>
 
-          <p className="mt-6 px-4 text-center text-[0.75rem] text-[var(--ink-muted)]/40">Duuka ProMax v{version}</p>
+          <p className="mt-6 px-4 text-center text-[0.75rem] text-[var(--ink-muted)]/40">ValuDuka v{version}</p>
         </>
       )}
     </div>

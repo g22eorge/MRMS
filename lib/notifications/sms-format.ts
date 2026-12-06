@@ -42,7 +42,7 @@ export function senderIdProblem(senderId: string | null | undefined): string | n
   // Read off the provider's own guidance, which the first version of this had
   // exactly inverted: "No spacing allowed but hyphens and underscores are
   // acceptable". It permitted spaces and refused hyphens — so a legitimate
-  // "Duuka-Pro" would have been rejected while an unusable "Duuka Pro" was
+  // "Valu-Duka" would have been rejected while an unusable "Valu Duka" was
   // stored and then failed per message with 402, where nobody would see it.
   if (senderId.includes(" ")) {
     return "Africa's Talking does not allow spaces in a sender ID; hyphens and underscores are accepted";
