@@ -48,6 +48,7 @@ type TaxRateOption = {
 
 type Props = {
   currency: string;
+  currencies?: string[];
   canOverrideDiscount: boolean;
   clients: ClientOption[];
   leads: LeadOption[];
@@ -85,6 +86,7 @@ type Props = {
 
 export function InvoiceCreateDialog({
   currency,
+  currencies,
   canOverrideDiscount,
   clients,
   leads,
@@ -142,6 +144,7 @@ export function InvoiceCreateDialog({
       <CreateStandaloneInvoiceForm
         action={action}
         currency={currency}
+        currencies={currencies}
         canOverrideDiscount={canOverrideDiscount}
         clients={clients}
         leads={leads}

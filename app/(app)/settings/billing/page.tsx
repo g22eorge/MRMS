@@ -19,7 +19,8 @@ import { submitOrder, getOrCreateIpnId, buildMerchantRef, CURRENCY } from "@/lib
 import { getEffectivePlanPrice, getEffectivePlanPrices } from "@/lib/plan-prices";
 import { getOrgModules } from "@/lib/module-access";
 import { OrgModuleControls } from "@/components/settings/OrgModuleControls";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
+import { getReferenceRate } from "@/lib/currency/reference-rate";
 import { getPesapalConsumerKey, getPesapalConsumerSecret } from "@/lib/platform-settings";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -118,6 +119,7 @@ export default async function BillingPage({
     prisma.organization.findUnique({
       where: { id: orgId },
       select: {
+        baseCurrency: true,
         name: true,
         plan: true,
         billingStatus: true,
@@ -140,6 +142,16 @@ export default async function BillingPage({
 
   // Current plan usage — shown in the plan banner on the main billing view.
   const planInfo = await getLimitsForOrg(orgId);
+
+  // Plans are charged in shillings. A business that keeps its books in another
+  // currency is also shown about how much that is, from the published daily
+  // rate. With no fresh rate, nothing is shown rather than a stale figure.
+  const homeCurrency = normalizeCurrency(org.baseCurrency, CURRENCY);
+  const chargeRate = homeCurrency === CURRENCY ? null : await getReferenceRate(homeCurrency, CURRENCY);
+  const inHomeCurrency = (charge: number | null | undefined) =>
+    chargeRate && !chargeRate.stale && charge
+      ? `About ${formatMoney(roundMoney(charge / chargeRate.rate, homeCurrency), homeCurrency)}, charged in ${CURRENCY}`
+      : null;
   const tz = await loadOrgZone(orgId);
   const monthStart = startOfMonthIn(now, tz);
   const [activeUserCount, jobsThisMonth, partCount] = await Promise.all([
@@ -302,6 +314,9 @@ export default async function BillingPage({
                     {formatMoney(prices[key] ?? 0)}
                     <span className="text-sm font-normal text-[var(--ink-muted)]"> / mo</span>
                   </p>
+                  {inHomeCurrency(prices[key]) ? (
+                    <p className="text-xs text-[var(--ink-muted)]">{inHomeCurrency(prices[key])}</p>
+                  ) : null}
                 </div>
                 <ul className="space-y-1.5">
                   {features.map((f) => (
@@ -495,6 +510,7 @@ export default async function BillingPage({
               {org.planRenewsAt.toLocaleDateString("en-UG", { day: "numeric", month: "long", year: "numeric" })}
             </span>{" "}
             · {CURRENCY} {formatMoney(prices[org.plan] ?? 0)} / month
+            {inHomeCurrency(prices[org.plan]) ? <span className="block">{inHomeCurrency(prices[org.plan])}</span> : null}
           </p>
         )}
 
@@ -575,6 +591,9 @@ export default async function BillingPage({
                     </>
                   )}
                 </p>
+                {inHomeCurrency(price) ? (
+                  <p className="text-xs text-[var(--ink-muted)]">{inHomeCurrency(price)}</p>
+                ) : null}
               </div>
 
               <ul className="space-y-1.5">

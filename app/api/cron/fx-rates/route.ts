@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { assertCronAuthorized } from "@/lib/cron-auth";
+import { parseSupportedCurrencies } from "@/lib/currency";
 import { refreshReferenceRates } from "@/lib/currency/reference-rate";
+import { CURRENCY as BILLING_CURRENCY } from "@/lib/pesapal";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +16,10 @@ export const dynamic = "force-dynamic";
  * identifies an expensive channel — the books themselves always use what the
  * bank statement showed.
  *
- * Pairs are discovered from the currencies actually present on supplier bills,
- * so a business buying in AED and RMB fetches two and not the whole table. An
- * organisation that has never raised a foreign bill fetches nothing.
+ * Pairs are discovered from the currencies actually present on supplier bills
+ * and the ones the business has switched on, so a business buying in AED and
+ * RMB fetches two and not the whole table. An organisation that works only in
+ * the billing currency fetches nothing.
  *
  * Daily is deliberate. A rate used for comparison does not need to be live, and
  * a monitoring feature must never be a reason the system is slower or less
@@ -27,19 +30,43 @@ export async function GET(request: NextRequest) {
   if (authError) return authError;
 
   try {
-    const orgs = await prisma.organization.findMany({ select: { id: true, baseCurrency: true } });
+    const orgs = await prisma.organization.findMany({ select: { id: true, baseCurrency: true, supportedCurrencies: true } });
     const summary: Array<{ orgId: string; pairs: number; ok: number; failed: number }> = [];
+    // The same pair is wanted by many organisations; each is fetched once a run.
+    const done = new Map<string, Awaited<ReturnType<typeof refreshReferenceRates>>[number]>();
 
     for (const org of orgs) {
       const quote = (org.baseCurrency ?? "UGX").toUpperCase();
-      // Only currencies this org has actually transacted in.
+      // Currencies this org has bought in, plus the others it has switched on
+      // (Settings, Currencies), so a record with no rate can be shown a guide.
       const bills = await prisma.supplierBill
         .findMany({ where: { orgId: org.id, currency: { not: quote } }, select: { currency: true }, distinct: ["currency"] })
         .catch(() => []);
-      const bases = [...new Set(bills.map((b) => b.currency.toUpperCase()))];
-      if (bases.length === 0) continue;
+      const bases = [
+        ...new Set([
+          ...bills.map((b) => b.currency.toUpperCase()),
+          ...parseSupportedCurrencies(org.supportedCurrencies, quote).filter((code) => code !== quote),
+        ]),
+      ];
 
-      const results = await refreshReferenceRates({ quote, bases });
+      const results: Array<Awaited<ReturnType<typeof refreshReferenceRates>>[number]> = [];
+      const wanted = bases.map((base) => ({ base, quote }));
+      // Plans are charged in the billing currency; a business whose books are
+      // in another one is shown an estimate, which needs this pair.
+      if (quote !== BILLING_CURRENCY) wanted.push({ base: quote, quote: BILLING_CURRENCY });
+      if (wanted.length === 0) continue;
+
+      for (const pair of wanted) {
+        const key = `${pair.base}>${pair.quote}`;
+        let result = done.get(key);
+        if (!result) {
+          [result] = await refreshReferenceRates({ quote: pair.quote, bases: [pair.base] });
+          if (!result) continue;
+          done.set(key, result);
+        }
+        results.push(result);
+      }
+
       summary.push({
         orgId: org.id,
         pairs: results.length,

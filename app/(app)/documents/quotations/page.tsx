@@ -7,7 +7,8 @@ import { revalidatePath } from "next/cache";
 
 import type { QuotationStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
-import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { formatMoney, normalizeCurrency, parseSupportedCurrencies } from "@/lib/currency";
+import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { can } from "@/lib/permissions";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { orgDb } from "@/lib/db";
@@ -62,7 +63,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const pageSize = parsePageSize(sp.size);
 
   const db = orgDb(user.orgId);
-  const org = await db.organization.findFirst({ where: { id: user.orgId }, select: { baseCurrency: true } });
+  const org = await db.organization.findFirst({ where: { id: user.orgId }, select: { baseCurrency: true, supportedCurrencies: true } });
   const orgCurrency = org?.baseCurrency ?? "UGX";
 
   // Sales staff and technicians see the quotations they raised; see lib/nav/page-access.
@@ -95,6 +96,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         customerName: true,
         status: true,
         currency: true,
+        exchangeRateToBase: true,
         totalAmount: true,
         validUntil: true,
         createdAt: true,
@@ -124,7 +126,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const followUpContext = { returnTo: "/documents/quotations" };
 
   const rows = quotations.map((q) => {
-    const currency = normalizeCurrency(orgCurrency, normalizeCurrency(q.currency, "UGX"));
+    // The quotation's own currency: a quote priced in dollars reads in dollars.
+    const currency = normalizeCurrency(q.currency, orgCurrency);
     const clientName = printedCustomerName(q.customerName, clientDisplayName(q.client, "—"));
     return {
       id: q.id,
@@ -134,6 +137,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       statusLabel: q.status === "SENT" ? "Pending" : enumLabel(q.status),
       statusBadge: <StatusBadge tone={toneFor(QUOTATION_STATUS_TONES, q.status)}>{q.status === "SENT" ? "Pending" : enumLabel(q.status)}</StatusBadge>,
       amount: formatMoney(q.totalAmount, currency),
+      rateNote: <NeedsRateNote row={q} baseCurrency={orgCurrency} />,
       validUntil: q.validUntil ? formatEATDate(q.validUntil) : "—",
       created: q.createdAt ? formatEATDate(q.createdAt) : "—",
     };
@@ -306,7 +310,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           </Link>
         )},
         { key: "status", header: "Status", className: "w-[100px]", cell: (row: QuotationRow) => row.statusBadge },
-        { key: "amount", header: "Amount", align: "right", className: "w-[120px]", cell: (row: QuotationRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}</span> },
+        { key: "amount", header: "Amount", align: "right", className: "w-[120px]", cell: (row: QuotationRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}{row.rateNote}</span> },
         { key: "validUntil", header: "Valid Until", className: "w-[130px]", cell: (row: QuotationRow) => <span className="whitespace-nowrap">{row.validUntil}</span> },
         { key: "created", header: "Created", className: "w-[130px]", cell: (row: QuotationRow) => <span className="whitespace-nowrap">{row.created}</span> },
       ];
@@ -368,7 +372,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
               <Link href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
-                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}</p>
+                  <p className="shrink-0 text-right text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}{row.rateNote}</p>
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                   <p className="truncate text-[var(--ink-muted)]">
@@ -404,6 +408,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
       <QuotationCreateDialog
         currency={orgCurrency}
+        currencies={parseSupportedCurrencies(org?.supportedCurrencies, orgCurrency)}
         canOverrideDiscount={can.overrideDiscount(user)}
         clients={toClientSafe(clients)}
         leads={toClientSafe(leads)}

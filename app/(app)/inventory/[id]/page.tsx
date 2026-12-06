@@ -36,7 +36,9 @@ export default async function PartDetailPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireModule(OrgModule.INVENTORY);
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  // The business's own currency, not a fixed one.
+  const homeCurrency = org.baseCurrency;
   if (!["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "TECHNICIAN_INTERNAL"].includes(user.role)) {
     redirect("/dashboard");
   }
@@ -336,9 +338,9 @@ export default async function PartDetailPage({
             rows={[
               { label: "Kept for jobs", value: part.qtyReserved },
               { label: "Free to use", value: available },
-              ...(canSeeCost ? [{ label: "Worth", value: formatMoney(stockValue) }] : []),
-              { label: "Selling price", value: part.sellingPrice != null ? formatMoney(part.sellingPrice) : "—" },
-              ...(canSeeCost ? [{ label: "Cost each", value: part.unitCost != null ? formatMoney(part.unitCost) : "—" }] : []),
+              ...(canSeeCost ? [{ label: "Worth", value: formatMoney(stockValue, homeCurrency) }] : []),
+              { label: "Selling price", value: part.sellingPrice != null ? formatMoney(part.sellingPrice, homeCurrency) : "—" },
+              ...(canSeeCost ? [{ label: "Cost each", value: part.unitCost != null ? formatMoney(part.unitCost, homeCurrency) : "—" }] : []),
               { label: "Tax", value: part.taxable ? `VAT ${part.taxRate ?? 0}%` : "Not taxed" },
               { label: "Order more at", value: part.reorderLevel > 0 ? part.reorderLevel : "—" },
               { label: "Maker", value: part.manufacturer || "—" },

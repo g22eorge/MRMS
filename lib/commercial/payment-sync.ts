@@ -90,6 +90,40 @@ async function toDocumentBase(
     : roundMoney(params.amount, params.baseCurrency);
 }
 
+type DocumentMoney = { currency: string | null; exchangeRateToBase: number | null };
+
+/**
+ * What a payment (or refund) settles on its document, in base currency.
+ *
+ * Money in the document's own currency settles it unit for unit, so it is
+ * valued at the DOCUMENT's rate: 100 dollars pays a 100 dollar invoice whatever
+ * the rate was on the day the money arrived. Valued at its own rate, the same
+ * 100 dollars was refused as more than owed when the rate had risen, and left
+ * the invoice owing a few shillings for ever when it had fallen. The
+ * difference between the two rates is the exchange gain or loss, which is
+ * shown beside the document (lib/currency/settings) and is not part of what
+ * was settled.
+ *
+ * Money in any other currency, and any money on a document that carries no
+ * rate, is valued at its own rate as before.
+ */
+export function settlementBase(
+  row: { amount: number; currency: string | null; exchangeRateToBase: number | null },
+  document: DocumentMoney | null | undefined,
+  baseCurrency: string,
+): number {
+  const rowCurrency = (row.currency || baseCurrency).toUpperCase();
+  const docCurrency = (document?.currency || baseCurrency).toUpperCase();
+  const docRate = Number(document?.exchangeRateToBase);
+  const sameForeign = rowCurrency === docCurrency && rowCurrency !== baseCurrency.toUpperCase() && docRate > 0;
+  return toBaseAmount({
+    amount: row.amount,
+    currency: row.currency,
+    baseCurrency,
+    exchangeRateToBase: sameForeign ? docRate : row.exchangeRateToBase,
+  });
+}
+
 /** Sum invoice-linked payments in org base currency; REFUND rows net off when enabled. */
 export async function sumInvoicePaidAmount(
   tx: Tx,
@@ -101,6 +135,10 @@ export async function sumInvoicePaidAmount(
   },
 ): Promise<number> {
   const netRefunds = params.netRefunds !== false;
+  const document = await tx.invoice.findFirst({
+    where: { id: params.invoiceId, orgId: params.orgId },
+    select: { currency: true, exchangeRateToBase: true },
+  });
   const [payments, refunds] = await Promise.all([
     tx.payment.findMany({
       where: { orgId: params.orgId, invoiceId: params.invoiceId },
@@ -118,22 +156,12 @@ export async function sumInvoicePaidAmount(
   ]);
 
   const paymentsTotal = payments.reduce((sum, payment) => {
-    const base = toBaseAmount({
-      amount: payment.amount,
-      currency: payment.currency,
-      baseCurrency: params.baseCurrency,
-      exchangeRateToBase: payment.exchangeRateToBase,
-    });
+    const base = settlementBase(payment, document, params.baseCurrency);
     if (netRefunds && payment.kind === "REFUND") return sum - base;
     return sum + base;
   }, 0);
 
-  const refundsTotal = refunds.reduce((sum, refund) => sum + toBaseAmount({
-    amount: refund.amount,
-    currency: refund.currency,
-    baseCurrency: params.baseCurrency,
-    exchangeRateToBase: refund.exchangeRateToBase,
-  }), 0);
+  const refundsTotal = refunds.reduce((sum, refund) => sum + settlementBase(refund, document, params.baseCurrency), 0);
 
   return roundMoney(paymentsTotal - refundsTotal, params.baseCurrency);
 }
@@ -260,6 +288,10 @@ export async function sumSalePaidAmount(
   tx: Tx,
   params: { orgId: string; saleId: string; baseCurrency: string },
 ): Promise<number> {
+  const document = await tx.sale.findFirst({
+    where: { id: params.saleId, orgId: params.orgId },
+    select: { currency: true, exchangeRateToBase: true },
+  });
   const [payments, refunds] = await Promise.all([
     tx.payment.findMany({
       where: { orgId: params.orgId, saleId: params.saleId },
@@ -273,21 +305,11 @@ export async function sumSalePaidAmount(
   ]);
 
   const paymentsTotal = payments.reduce((sum, payment) => {
-    const base = toBaseAmount({
-      amount: payment.amount,
-      currency: payment.currency,
-      baseCurrency: params.baseCurrency,
-      exchangeRateToBase: payment.exchangeRateToBase,
-    });
+    const base = settlementBase(payment, document, params.baseCurrency);
     return payment.kind === "REFUND" ? sum - base : sum + base;
   }, 0);
 
-  const refundsTotal = refunds.reduce((sum, refund) => sum + toBaseAmount({
-    amount: refund.amount,
-    currency: refund.currency,
-    baseCurrency: params.baseCurrency,
-    exchangeRateToBase: refund.exchangeRateToBase,
-  }), 0);
+  const refundsTotal = refunds.reduce((sum, refund) => sum + settlementBase(refund, document, params.baseCurrency), 0);
 
   return roundMoney(paymentsTotal - refundsTotal, params.baseCurrency);
 }

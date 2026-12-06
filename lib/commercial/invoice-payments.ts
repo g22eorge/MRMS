@@ -2,8 +2,8 @@ import type { PaymentMethod } from "@prisma/client";
 
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
-import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
-import { normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
+import { settlementBase, syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
+import { normalizeCurrency, roundMoney } from "@/lib/currency";
 import { findRecentDuplicate } from "@/lib/dedup";
 import type { TxClient } from "@/lib/prisma";
 
@@ -76,7 +76,9 @@ export async function recordInvoicePayment(
 
   // Invoice.paidAmount is kept in base currency, so the comparison is in base.
   const owed = documentOwed(invoice, baseCurrency, rate);
-  const amountBase = roundMoney(toBaseAmount({ amount, currency, baseCurrency, exchangeRateToBase: rate }), baseCurrency);
+  // What this money settles: its own currency at the invoice's rate, so a
+  // dollar invoice is paid by its dollars at any rate (settlementBase).
+  const amountBase = roundMoney(settlementBase({ amount, currency, exchangeRateToBase: rate }, invoice, baseCurrency), baseCurrency);
   if (amountBase > owed.base.owed && !input.allowOverpayment) {
     return { status: "OVER_BALANCE", owed: owed.doc.owed, currency: invoiceCurrency };
   }

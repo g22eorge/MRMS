@@ -60,7 +60,9 @@ export default async function WarrantyClaimsPage({
 }: {
   searchParams: Promise<{ tab?: string; page?: string; size?: string; cost?: string; q?: string }>;
 }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  // The business's own currency, not a fixed one.
+  const homeCurrency = org.baseCurrency;
 
   // Settling is a manager's call, and this page exists to settle from.
   if (!can.approveWork(user)) redirect("/dashboard");
@@ -197,25 +199,25 @@ export default async function WarrantyClaimsPage({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <div className="min-w-0">
                 <dt className="text-[0.75rem] text-[var(--ink-muted)]">Total cost</dt>
-                <dd className="mt-0.5 truncate text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoney(cost.totalCost)}</dd>
+                <dd className="mt-0.5 truncate text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoney(cost.totalCost, homeCurrency)}</dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-[0.75rem] text-[var(--ink-muted)]">Parts</dt>
-                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.partsCost)}</dd>
+                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.partsCost, homeCurrency)}</dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-[0.75rem] text-[var(--ink-muted)]">Labour</dt>
-                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.payoutCost + cost.externalCost)}</dd>
+                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.payoutCost + cost.externalCost, homeCurrency)}</dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-[0.75rem] text-[var(--ink-muted)]">Average for each claim</dt>
-                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.averagePerClaim)}</dd>
+                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.averagePerClaim, homeCurrency)}</dd>
               </div>
             </dl>
             <p className="mt-2.5 text-[0.75rem] text-[var(--ink-muted)]">
               Across {cost.claimsHonoured} claim{cost.claimsHonoured === 1 ? "" : "s"} honoured, dated by when each was settled.
               {cost.billedAnyway.count > 0
-                ? ` ${cost.billedAnyway.count} of those warranty repairs still billed the customer ${formatMoney(cost.billedAnyway.amount)}, which is not counted above.`
+                ? ` ${cost.billedAnyway.count} of those warranty repairs still billed the customer ${formatMoney(cost.billedAnyway.amount, homeCurrency)}, which is not counted above.`
                 : ""}
             </p>
           </div>

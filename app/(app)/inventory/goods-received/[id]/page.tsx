@@ -40,7 +40,9 @@ export default async function GoodsReceivedDetailPage({
 }) {
   const sp = (await searchParams) ?? {};
   const { id: ref } = await params;
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  // The business's own currency, not a fixed one.
+  const homeCurrency = org.baseCurrency;
   const id = await recordId("goodsReceived", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
@@ -198,14 +200,14 @@ export default async function GoodsReceivedDetailPage({
                   header: "Cost each",
                   align: "right",
                   className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
-                  cell: (item) => formatMoney(item.unitCost),
+                  cell: (item) => formatMoney(item.unitCost, homeCurrency),
                 },
                 {
                   key: "lineTotal",
                   header: "Total",
                   align: "right",
                   className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
-                  cell: (item) => formatMoney(item.quantity * item.unitCost),
+                  cell: (item) => formatMoney(item.quantity * item.unitCost, homeCurrency),
                 },
                 {
                   key: "onHand",
@@ -224,10 +226,10 @@ export default async function GoodsReceivedDetailPage({
                     ) : (
                       <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
                     )}
-                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.quantity * item.unitCost)}</p>
+                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.quantity * item.unitCost, homeCurrency)}</p>
                   </div>
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-                    {item.quantity.toLocaleString()} at {formatMoney(item.unitCost)} each, {item.poItemId ? "on the order" : "not on an order"}
+                    {item.quantity.toLocaleString()} at {formatMoney(item.unitCost, homeCurrency)} each, {item.poItemId ? "on the order" : "not on an order"}
                   </p>
                 </div>
               )}
@@ -236,7 +238,7 @@ export default async function GoodsReceivedDetailPage({
                   <td className="px-4 py-3 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total</td>
                   <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">{totalQty.toLocaleString()}</td>
                   <td className="px-4 py-3" />
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">{formatMoney(total)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">{formatMoney(total, homeCurrency)}</td>
                   <td className="hidden px-4 py-3 xl:table-cell" />
                 </tr>
               }
@@ -253,7 +255,7 @@ export default async function GoodsReceivedDetailPage({
 
         <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
           <RecordSummaryRail
-            headline={{ label: "Value received", value: formatMoney(total) }}
+            headline={{ label: "Value received", value: formatMoney(total, homeCurrency) }}
             rows={[
               { label: "Received on", value: fmt(grn.receivedAt) },
               { label: "Received into", value: locationLabel },
@@ -267,7 +269,7 @@ export default async function GoodsReceivedDetailPage({
                 ? [{ label: "Order received so far", value: `${poReceivedQty.toLocaleString()} of ${poOrderedQty.toLocaleString()}` }]
                 : []),
               ...(grn.supplierBills.length
-                ? [{ label: "Bills still to pay", value: formatMoney(billBalance) }]
+                ? [{ label: "Bills still to pay", value: formatMoney(billBalance, homeCurrency) }]
                 : [{ label: "Bill", value: "Not billed yet" }]),
             ]}
             party={{

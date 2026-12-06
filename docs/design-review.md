@@ -637,3 +637,50 @@ on the test copy (no campaign was sent).
       "Repair Requests" and "Service Hub" in the top strip are set elsewhere
       and still in capitals; the job page itself was left as it is apart
       from wording.
+
+## T. Currencies (2026-12-06)
+
+- [x] T1. Settings has a Currencies page (administrators only). It holds the
+      home currency, the other currencies the business uses, and a list of
+      records that need an exchange rate. Every change is written to the
+      audit log.
+- [x] T2. A new business can pick its home currency. Once it has an invoice,
+      sale, payment or expense the home currency stays, because every figure
+      already saved is in it.
+- [x] T3. The currency choice on a quotation and on a supplier bill offers
+      only the currencies the business switched on. A currency a business
+      has already used is switched on for it automatically.
+- [x] T4. An invoice can be raised in another currency, with the rate on the
+      day. Product prices are converted at that rate when a product is picked.
+- [x] T5. An invoice or quotation in another currency is shown in that
+      currency. Before, its figures were labelled with the home currency.
+- [x] T6. A record in another currency with no rate counted as zero and
+      nobody was told. It now says "Needs a rate" in the invoice, quotation,
+      sales and expense lists, and the Currencies page lists every one with a
+      box for the rate.
+- [x] T7. When money in another currency comes in at a different rate from
+      the invoice, the invoice shows "Exchange gain" or "Exchange loss", and
+      the profit and loss statement shows the total for the period. Nothing
+      extra is posted to the ledger.
+- [x] T8. Plans are still charged in Uganda shillings. A business with a
+      different home currency sees about how much that is in its own, from
+      the rate published that day.
+- [x] T9. Stock, goods received, supplier and warranty pages, and the cost
+      quoted in approval messages, printed "UGX" whatever the home currency
+      was. They use the business's own currency now.
+- [x] T9a. An invoice in another currency is now paid by its own money
+      unit for unit: 100 dollars pays a 100 dollar invoice at any rate.
+      Before, when the rate had risen the full payment was refused as more
+      than owed, and when it had fallen the invoice stayed owing a few
+      shillings. The difference between the rates is the exchange gain or
+      loss in T7.
+- [ ] T10. Not done: setting a missing rate does not rewrite ledger entries
+      that were already posted without one; a new invoice form converts a
+      product's price only when the rate is typed before the product is
+      picked; a recorded expense is always in the home currency; editing an
+      invoice in another currency does not check product minimum prices; a
+      payment to a supplier with no rate of its own is not listed, because it
+      uses its bill's rate.
+- [ ] T11. Owner to decide: whether the platform owner should be able to
+      change a business's home currency after it has records (today nobody
+      can).

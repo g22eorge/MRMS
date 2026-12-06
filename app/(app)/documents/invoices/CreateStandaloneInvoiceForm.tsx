@@ -47,6 +47,8 @@ type Props = {
   parts: PartOption[];
   taxRates: TaxRateOption[];
   currency: string;
+  /** Currencies the business uses, home currency first. One entry means no choice is shown. */
+  currencies?: string[];
   canOverrideDiscount: boolean;
   defaultTaxApplicable: boolean;
   defaultTaxRate: number;
@@ -88,7 +90,8 @@ export function CreateStandaloneInvoiceForm({
   clients,
   parts,
   taxRates,
-  currency,
+  currency: homeCurrency,
+  currencies,
   canOverrideDiscount,
   defaultTaxApplicable,
   defaultTaxRate,
@@ -104,6 +107,14 @@ export function CreateStandaloneInvoiceForm({
   const { lines, addLine, removeLine, updateLine, serialize, replaceLines } = useLineItemsState(emptyCommercialLineItem);
   const [taxEnabled, setTaxEnabled] = useState(initialData?.taxEnabled ?? defaultTaxApplicable);
   const [partsList, setPartsList] = useState<PartOption[]>(parts);
+  // An invoice may be raised in another currency the business uses. An edit
+  // keeps the currency the invoice already has.
+  const currencyChoices = !editInvoiceId && currencies && currencies.length > 1 ? currencies : null;
+  const [docCurrency, setDocCurrency] = useState(homeCurrency);
+  const [exchangeRate, setExchangeRate] = useState("");
+  const currency = currencyChoices ? docCurrency : homeCurrency;
+  const isForeign = currency !== homeCurrency;
+  const rateNumber = Number(exchangeRate.replace(/,/g, ""));
 
   // Seed from initialData when available (edit mode)
   useEffect(() => {
@@ -158,12 +169,21 @@ export function CreateStandaloneInvoiceForm({
   }, [defaultTaxLabel, defaultTaxRate, taxRates]);
   const selectedTax = taxOptions.find((option) => option.key === selectedTaxKey) ?? taxOptions[0];
 
+  // Product prices are kept in the home currency. On an invoice in another
+  // currency they are converted at the rate typed in, rounded up so the line
+  // never falls below the product's minimum.
+  function toDocPrice(homePrice: number) {
+    if (!isForeign || !(rateNumber > 0)) return homePrice;
+    const factor = new Set(["UGX", "JPY", "KRW"]).has(currency) ? 1 : 100;
+    return Math.ceil((homePrice / rateNumber) * factor - 1e-9) / factor;
+  }
+
   function selectPart(key: number, partId: string, partObj?: PartOption) {
     const part = partObj ?? partsList.find((item) => item.id === partId);
     updateLine(key, {
       partId,
       description: part ? part.name : "",
-      unitPrice: part?.sellingPrice ?? part?.unitCost ?? 0,
+      unitPrice: toDocPrice(part?.sellingPrice ?? part?.unitCost ?? 0),
     });
   }
 
@@ -205,6 +225,11 @@ export function CreateStandaloneInvoiceForm({
       setError("Add at least one product or service line.");
       return;
     }
+    if (isForeign && !(rateNumber > 0)) {
+      event.preventDefault();
+      setError(`Enter how many ${homeCurrency} there are for 1 ${currency}.`);
+      return;
+    }
     setError(null);
   }
 
@@ -237,6 +262,7 @@ export function CreateStandaloneInvoiceForm({
         <input type="hidden" name="taxRate" value={taxRate} />
         <input type="hidden" name="taxLabel" value={taxEnabled ? selectedTax?.taxLabel ?? "Tax" : ""} />
         <input type="hidden" name="currency" value={currency} />
+        <input type="hidden" name="exchangeRate" value={isForeign ? exchangeRate : ""} />
 
         <div className="grid grid-cols-1 min-[900px]:grid-cols-[1fr_260px]">
           <div className="divide-y divide-[var(--line)]">
@@ -249,6 +275,34 @@ export function CreateStandaloneInvoiceForm({
                   <input name="dueDate" type="date" aria-label="Due date" defaultValue={initialData?.dueDate ?? ""} className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                 </label>
               </div>
+              {currencyChoices ? (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <label className="text-[0.625rem] font-bold text-[var(--ink-muted)]">Currency
+                    <select
+                      aria-label="Currency"
+                      value={docCurrency}
+                      onChange={(event) => setDocCurrency(event.target.value)}
+                      className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
+                    >
+                      {currencyChoices.map((code) => (
+                        <option key={code} value={code}>{code}{code === homeCurrency ? " (your books)" : ""}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {isForeign ? (
+                    <label className="text-[0.625rem] font-bold text-[var(--ink-muted)]">How many {homeCurrency} for 1 {currency} *
+                      <input
+                        aria-label={`How many ${homeCurrency} for 1 ${currency}`}
+                        value={exchangeRate}
+                        onChange={(event) => setExchangeRate(event.target.value)}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
+                      />
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <div className="p-4">
               <CustomerPicker

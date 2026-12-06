@@ -16,6 +16,7 @@ import { findRecentDuplicate } from "@/lib/dedup";
 import { postExpensePayment, reverseJournalEntry } from "@/lib/accounting/post";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
 import { formatMoneyCompact } from "@/lib/currency";
+import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RowActionsMenu, MenuDestructiveRow, MenuActionLink } from "@/components/shared/RowActionsMenu";
@@ -913,6 +914,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             cell: (expense) => (
               <span className="font-semibold tabular-nums text-[var(--ink)]">
                 {expense.currency} {expense.amount.toLocaleString()}
+                <NeedsRateNote row={expense} baseCurrency={currency} />
               </span>
             ),
           },
@@ -930,7 +932,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             <>
               <div className="flex items-baseline justify-between gap-3">
                 <p className="line-clamp-2 min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)]">{expense.description}</p>
-                <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{expense.currency} {expense.amount.toLocaleString()}</p>
+                <p className="shrink-0 text-right text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{expense.currency} {expense.amount.toLocaleString()}<NeedsRateNote row={expense} baseCurrency={currency} /></p>
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                 <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">{phoneFacts(expense)}</p>

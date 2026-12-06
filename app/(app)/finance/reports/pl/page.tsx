@@ -12,6 +12,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { monthRange, statementPeriod } from "@/lib/date-ranges";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
+import { periodExchangeDifference } from "@/lib/currency/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,9 @@ export default async function PLPage({
   // Per-account GROUP BY sums for the two statement periods (slim rows, not
   // full line history) plus one slim 6-month window scan for the trend.
   // Account metadata joins from a single lookup.
+  // What exchange rates gained or lost on money received in the period.
+  const fxDifference = await periodExchangeDifference(prisma, { orgId, baseCurrency: currency, range: period.current });
+
   const [figures, curSums, priorSums, accounts, trendLines] = await Promise.all([
     // The period's profit: the same figure as Reports and the finance home.
     loadPeriodFigures({ orgId, baseCurrency: currency, range: period.current }),
@@ -284,6 +288,13 @@ export default async function PLPage({
             ))}
           </div>
         </div>
+        {fxDifference !== 0 ? (
+          <p className="border-t border-[var(--line)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
+            Exchange {fxDifference > 0 ? "gain" : "loss"}:{" "}
+            <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(Math.abs(fxDifference), currency)}</span>.
+            {" "}Money in another currency came in at a {fxDifference > 0 ? "better" : "worse"} rate than its invoices were raised at. It is already part of Money in.
+          </p>
+        ) : null}
       </section>
 
       {/* ── KPI cards (laptop) ──────────────────────────────────────────── */}

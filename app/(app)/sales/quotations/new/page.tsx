@@ -95,6 +95,7 @@ export default async function NewQuotationPage({
         clientId={params.clientId}
         jobId={params.jobId}
         currency={currency}
+        currencies={org.supportedCurrencies}
         canOverrideDiscount={canOverrideDiscount}
         clients={toClientSafe(clients)}
         leads={toClientSafe(leads)}

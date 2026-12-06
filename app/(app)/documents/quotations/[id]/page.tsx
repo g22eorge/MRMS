@@ -95,7 +95,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   if (!quotation) redirect("/documents/quotations");
 
   const org = await prisma.organization.findFirst({ where: { id: orgId }, select: { baseCurrency: true } });
-  const currency = normalizeCurrency(org?.baseCurrency, normalizeCurrency(quotation.currency, "UGX"));
+  // The quotation's own currency: a quote priced in dollars reads in dollars.
+  const currency = normalizeCurrency(quotation.currency, normalizeCurrency(org?.baseCurrency, "UGX"));
   const subtotal = quotation.items.reduce((sum, item) => sum + item.lineTotal, 0);
   const total = quotation.totalAmount || subtotal;
 

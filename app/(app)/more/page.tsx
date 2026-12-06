@@ -98,6 +98,7 @@ export default async function MorePage() {
     { href: "/settings", section: "Business", description: role("ADMIN", "MANAGER") ? "Users, branding, notifications, billing" : "Your profile and notifications", show: true },
     { href: "/settings/users", section: "Business", keywords: "staff team roles", show: role("ADMIN", "MANAGER") && can.manageUsers(perm) },
     { href: "/settings/branches", section: "Business", show: role("ADMIN", "MANAGER") },
+    { href: "/settings/currencies", section: "Business", keywords: "exchange rate money dollar", show: role("ADMIN") },
     { href: "/settings/backups", section: "Business", show: role("ADMIN") },
     { href: "/settings/data-heal", section: "Business", keywords: "diagnostics repair", show: role("ADMIN") },
     // You

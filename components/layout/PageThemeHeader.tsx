@@ -38,6 +38,7 @@ function pageMeta(pathname: string) {
   if (pathname === "/documents/job-cards") return { title: "Job Cards" };
   if (pathname === "/documents/quotations") return { title: "Quotations" };
   if (pathname === "/settings/branding") return { title: "Branding", description: "Logo, company details, VAT defaults and document colours." };
+  if (pathname === "/settings/currencies") return { title: "Currencies", description: "Your home currency, the others you use, and exchange rates." };
   if (pathname === "/settings/profile") return { title: "Profile" };
   if (pathname === "/settings/notifications") return { title: "Notifications" };
   if (pathname === "/settings/notifications/templates") return { title: "Comms Templates", description: "Templates, follow-ups and status rules." };

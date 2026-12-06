@@ -45,6 +45,7 @@ export function NewSupplierBillForm({
   defaultPoId,
   defaultGrnId,
   baseCurrency,
+  currencies,
 }: {
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];
@@ -53,6 +54,8 @@ export function NewSupplierBillForm({
   defaultPoId?: string;
   defaultGrnId?: string;
   baseCurrency: string;
+  /** Currencies the business has switched on, home currency included. */
+  currencies?: readonly string[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -273,7 +276,7 @@ export function NewSupplierBillForm({
                   so a bill could be stored against a currency that does not
                   exist and every conversion against it would score zero. */}
               <select name="currency" value={billCurrency} onChange={(e) => setBillCurrency(e.target.value)} className={field}>
-                {SUPPORTED_CURRENCIES.map((c) => (
+                {(currencies?.length ? currencies : SUPPORTED_CURRENCIES).map((c) => (
                   <option key={c} value={c}>{c}{c === baseCurrency ? " (your books)" : ""}</option>
                 ))}
               </select>

@@ -55,6 +55,8 @@ type Props = {
   clientId?: string;
   jobId?: string;
   currency: string;
+  /** Currencies the business has switched on, home currency included. */
+  currencies?: readonly string[];
   canOverrideDiscount: boolean;
   clients: ClientOption[];
   leads: LeadOption[];
@@ -86,6 +88,7 @@ export function NewQuotationForm({
   clientId,
   jobId,
   currency,
+  currencies,
   canOverrideDiscount,
   clients,
   leads,
@@ -443,7 +446,7 @@ export function NewQuotationForm({
               onChange={(e) => setDocCurrency(e.target.value)}
               className={field}
             >
-              {SUPPORTED_CURRENCIES.map((c) => (
+              {(currencies?.length ? currencies : SUPPORTED_CURRENCIES).map((c) => (
                 <option key={c} value={c}>{c}{c === currency ? " (your books)" : ""}</option>
               ))}
             </select>

@@ -48,7 +48,9 @@ export default async function InventoryPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireModule(OrgModule.INVENTORY);
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  // The business's own currency, not a fixed one.
+  const homeCurrency = org.baseCurrency;
   if (!["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "TECHNICIAN_INTERNAL"].includes(user.role)) {
     redirect("/dashboard");
   }
@@ -192,7 +194,7 @@ export default async function InventoryPage({
           ...(canSeeCost ? [{
             key: "value",
             label: "Stock value",
-            value: formatMoney(totalValue),
+            value: formatMoney(totalValue, homeCurrency),
             ...(noCostItems > 0 ? { sub: `${noCostItems} ${noCostItems === 1 ? "item has" : "items have"} no cost yet` } : {}),
             muted: totalValue === 0,
           }] : []),
@@ -260,7 +262,7 @@ export default async function InventoryPage({
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                   <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                    {[part.manufacturer, canSeeCost && part.unitCost != null ? formatMoney(part.unitCost) : null].filter(Boolean).join(" · ") || "—"}
+                    {[part.manufacturer, canSeeCost && part.unitCost != null ? formatMoney(part.unitCost, homeCurrency) : null].filter(Boolean).join(" · ") || "—"}
                   </p>
                   <p className={`shrink-0 font-semibold ${!part.isActive ? "text-[var(--ink-muted)]" : isOut ? "text-red-500" : isLow ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink-muted)]"}`}>{stockText}</p>
                 </div>
@@ -325,14 +327,14 @@ export default async function InventoryPage({
               align: "right",
               className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] lg:table-cell",
               headerClassName: "hidden lg:table-cell",
-              cell: (part) => (part.unitCost != null ? formatMoney(part.unitCost) : "—"),
+              cell: (part) => (part.unitCost != null ? formatMoney(part.unitCost, homeCurrency) : "—"),
             }, {
               key: "value",
               header: "Worth",
               align: "right",
               className: "hidden whitespace-nowrap tabular-nums text-[var(--ink)] xl:table-cell",
               headerClassName: "hidden xl:table-cell",
-              cell: (part) => (part.qtyOnHand > 0 && part.unitCost ? formatMoney(part.unitCost * part.qtyOnHand) : "—"),
+              cell: (part) => (part.qtyOnHand > 0 && part.unitCost ? formatMoney(part.unitCost * part.qtyOnHand, homeCurrency) : "—"),
             }] as DataTableColumn<InventoryRow>[] : []),
           ]}
           // What a storekeeper does to one item from the list: look at it,

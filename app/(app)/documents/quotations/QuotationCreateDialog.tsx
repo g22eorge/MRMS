@@ -71,6 +71,7 @@ type TaxRateOption = { id: string; name: string; code: string; rate: number; isD
 
 type Props = {
   currency: string;
+  currencies?: readonly string[];
   canOverrideDiscount: boolean;
   clients: ClientOption[];
   leads: LeadOption[];
@@ -84,6 +85,7 @@ type Props = {
 
 export function QuotationCreateDialog({
   currency,
+  currencies,
   canOverrideDiscount,
   clients,
   leads,
@@ -138,6 +140,7 @@ export function QuotationCreateDialog({
           <div className="p-4 max-h-[80vh] overflow-y-auto">
             <NewQuotationForm
               currency={currency}
+              currencies={currencies}
               canOverrideDiscount={canOverrideDiscount}
               clients={clients}
               leads={leads}

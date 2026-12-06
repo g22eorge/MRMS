@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
+import { exchangeDifference } from "@/lib/currency/settings";
 import { computeVat } from "@/lib/commercial/vat";
 import { formatEATDate, eatDateKey } from "@/lib/date-eat";
 import { DataTable } from "@/components/ui/DataTable";
@@ -144,13 +145,15 @@ export default async function InvoiceDetailPage({
         orderBy: { issuedAt: "desc" },
       },
       refunds: {
-        select: { id: true, amount: true, method: true, refundedAt: true, creditNoteId: true },
+        select: { id: true, amount: true, currency: true, method: true, refundedAt: true, creditNoteId: true },
         orderBy: { refundedAt: "desc" },
       },
       payments: {
         select: {
           id: true,
           amount: true,
+          currency: true,
+          exchangeRateToBase: true,
           receivedAt: true,
           method: true,
           reference: true,
@@ -199,6 +202,10 @@ export default async function InvoiceDetailPage({
     baseCurrency,
   );
   const credited = owed.credited;
+  const isForeignInvoice = invoiceCurrency !== baseCurrency;
+  // What the rate moved between raising the invoice and being paid, in the
+  // home currency. Shown only; nothing is posted for it.
+  const fxDifference = exchangeDifference(invoice, invoice.payments, baseCurrency);
   const balance = owed.doc.balance;
   const isVoid = invoice.status === "VOID";
   const isPaid = invoice.status === "PAID" || (total > 0 && balance <= 0);
@@ -373,17 +380,27 @@ export default async function InvoiceDetailPage({
     { label: "Issued", value: formatEATDate(invoice.issuedAt) },
     { label: "Due", value: invoice.dueDate ? formatEATDate(invoice.dueDate) : "—" },
     { label: "Type", value: enumLabel(invoice.invoiceType) },
-    { label: "Total", value: formatMoney(total, currency) },
-    ...(credited > 0 ? [{ label: "Credited", value: `−${formatMoney(credited, currency)}` }] : []),
-    ...(paidAmount > 0 ? [{ label: "Paid", value: formatMoney(paidAmount, currency) }] : []),
-    ...(owed.doc.inFavour > 0 ? [{ label: "Credit remaining", value: formatMoney(owed.doc.inFavour, currency) }] : []),
+    { label: "Total", value: formatMoney(total, invoiceCurrency) },
+    ...(credited > 0 ? [{ label: "Credited", value: `−${formatMoney(credited, invoiceCurrency)}` }] : []),
+    ...(paidAmount > 0 ? [{ label: "Paid", value: formatMoney(owed.netPaid, invoiceCurrency) }] : []),
+    ...(isForeignInvoice
+      ? [
+          invoice.exchangeRateToBase
+            ? { label: "Exchange rate", value: `1 ${invoiceCurrency} = ${formatMoney(invoice.exchangeRateToBase, baseCurrency)}` }
+            : { label: "Exchange rate", value: "Needs a rate" },
+        ]
+      : []),
+    ...(fxDifference !== 0
+      ? [{ label: fxDifference > 0 ? "Exchange gain" : "Exchange loss", value: formatMoney(Math.abs(fxDifference), baseCurrency) }]
+      : []),
+    ...(owed.doc.inFavour > 0 ? [{ label: "Credit remaining", value: formatMoney(owed.doc.inFavour, invoiceCurrency) }] : []),
   ];
 
   const headline: { label: string; value: string; tone: "ink" | "good" | "warn" | "crit" } = isPaid
     ? credited > 0
-      ? { label: "Settled", value: formatMoney(Math.max(0, balance), currency), tone: "good" }
-      : { label: "Paid in full", value: formatMoney(total, currency), tone: "good" }
-    : { label: "Balance due", value: formatMoney(balance, currency), tone: isOverdue ? "crit" : "warn" };
+      ? { label: "Settled", value: formatMoney(Math.max(0, balance), invoiceCurrency), tone: "good" }
+      : { label: "Paid in full", value: formatMoney(total, invoiceCurrency), tone: "good" }
+    : { label: "Balance due", value: formatMoney(balance, invoiceCurrency), tone: isOverdue ? "crit" : "warn" };
 
   return (
     <>
@@ -442,7 +459,7 @@ export default async function InvoiceDetailPage({
                         header: "Unit Price",
                         align: "right",
                         className: "min-w-[110px] whitespace-nowrap",
-                        cell: (row) => <span className="mono tabular-nums">{formatMoney(row.unitPrice, currency)}</span>,
+                        cell: (row) => <span className="mono tabular-nums">{formatMoney(row.unitPrice, invoiceCurrency)}</span>,
                       },
                       {
                         key: "tax",
@@ -451,7 +468,7 @@ export default async function InvoiceDetailPage({
                         className: "min-w-[100px] whitespace-nowrap",
                         cell: (row) => (
                           <span className="mono tabular-nums">
-                            {row.taxAmount ? formatMoney(row.taxAmount, currency) : "—"}
+                            {row.taxAmount ? formatMoney(row.taxAmount, invoiceCurrency) : "—"}
                           </span>
                         ),
                       },
@@ -460,22 +477,22 @@ export default async function InvoiceDetailPage({
                         header: "Total",
                         align: "right",
                         className: "min-w-[100px] whitespace-nowrap",
-                        cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span>,
+                        cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, invoiceCurrency)}</span>,
                       },
                     ]}
                   />
                   <div className="flex flex-col items-end gap-1 border-t border-[var(--line)] px-4 py-3">
                     <div className="flex w-full max-w-xs justify-between text-[0.8125rem]">
                       <span className="text-[var(--ink-muted)]">Subtotal</span>
-                      <span className="mono font-medium">{formatMoney(subtotal, currency)}</span>
+                      <span className="mono font-medium">{formatMoney(subtotal, invoiceCurrency)}</span>
                     </div>
                     <div className="flex w-full max-w-xs justify-between text-[0.8125rem]">
                       <span className="text-[var(--ink-muted)]">Tax</span>
-                      <span className="mono font-medium">{formatMoney(taxTotal, currency)}</span>
+                      <span className="mono font-medium">{formatMoney(taxTotal, invoiceCurrency)}</span>
                     </div>
                     <div className="flex w-full max-w-xs justify-between border-t border-[var(--line)] pt-1 text-[0.875rem]">
                       <span className="font-bold">Total</span>
-                      <span className="mono font-black">{formatMoney(subtotal + taxTotal, currency)}</span>
+                      <span className="mono font-black">{formatMoney(subtotal + taxTotal, invoiceCurrency)}</span>
                     </div>
                   </div>
                 </>
@@ -501,7 +518,7 @@ export default async function InvoiceDetailPage({
                   empty="No payments."
                   columns={[
                     { key: "date", header: "Date", cell: (row) => formatEATDate(row.receivedAt) },
-                    { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, currency) },
+                    { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, normalizeCurrency(row.currency, baseCurrency)) },
                     { key: "method", header: "Method", cell: (row) => enumLabel(row.method) },
                     { key: "reference", header: "Reference", cell: (row) => row.reference ?? "—" },
                     { key: "by", header: "Recorded by", cell: (row) => row.createdBy?.name ?? "—" },
@@ -550,7 +567,7 @@ export default async function InvoiceDetailPage({
                         header: "Amount",
                         align: "right",
                         className: "whitespace-nowrap tabular-nums",
-                        cell: (row) => formatMoney(row.totalAmount, currency),
+                        cell: (row) => formatMoney(row.totalAmount, normalizeCurrency(row.currency, baseCurrency)),
                       },
                     ]}
                   />
@@ -585,7 +602,7 @@ export default async function InvoiceDetailPage({
                         header: "Amount",
                         align: "right",
                         className: "whitespace-nowrap tabular-nums",
-                        cell: (row) => formatMoney(row.amount, currency),
+                        cell: (row) => formatMoney(row.amount, normalizeCurrency(row.currency, baseCurrency)),
                       },
                     ]}
                   />
@@ -639,7 +656,7 @@ export default async function InvoiceDetailPage({
 
       {isEdit && (
         <InvoiceCreateDialog
-          currency={currency}
+          currency={invoiceCurrency}
           canOverrideDiscount={canOverrideDiscountEdit}
           clients={toClientSafe(clients)}
           leads={toClientSafe(leads)}
@@ -711,9 +728,9 @@ export default async function InvoiceDetailPage({
               const rate = taxable ? (part?.taxRate ?? taxRate) : 0;
               return computeVat(item.lineTotal, { applicable: taxRate > 0, ratePercent: rate, inclusive: false }).vatAmount;
             });
-            const newSubtotal = roundMoney(items.reduce((s, i) => s + i.lineTotal, 0), currency);
-            const newTax = roundMoney(lineTaxes.reduce((sum, tax) => sum + tax, 0), currency);
-            const totalAmount = roundMoney(newSubtotal + newTax, currency);
+            const newSubtotal = roundMoney(items.reduce((s, i) => s + i.lineTotal, 0), invoiceCurrency);
+            const newTax = roundMoney(lineTaxes.reduce((sum, tax) => sum + tax, 0), invoiceCurrency);
+            const totalAmount = roundMoney(newSubtotal + newTax, invoiceCurrency);
             // Lines and total unchanged: save the header only. The lines, the
             // stock and the payments are left exactly as they are, so changing
             // the name (or subject, notes, dates) never rebuilds the invoice.

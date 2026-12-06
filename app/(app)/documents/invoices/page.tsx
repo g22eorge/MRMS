@@ -13,9 +13,12 @@ import { Prisma } from "@prisma/client";
 import {
   formatMoney,
   normalizeCurrency,
+  parseSupportedCurrencies,
+  readCurrencyAndRate,
   roundMoney,
 } from "@/lib/currency";
 import { JobStatus } from "@/lib/job-status";
+import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
@@ -77,7 +80,7 @@ export default async function InvoicesPage({
 
   // Org base currency for the Collect Revenue section totals
   const orgRow = user.orgId
-    ? await prisma.organization.findUnique({ where: { id: user.orgId }, select: { baseCurrency: true, timezone: true } }).catch(() => null)
+    ? await prisma.organization.findUnique({ where: { id: user.orgId }, select: { baseCurrency: true, supportedCurrencies: true, timezone: true } }).catch(() => null)
     : null;
 
   // Whether the automatic ladder is actually chasing these invoices.
@@ -89,6 +92,7 @@ export default async function InvoicesPage({
       : null,
   );
   const orgCurrency = normalizeCurrency(orgRow?.baseCurrency, "UGX");
+  const orgCurrencies = parseSupportedCurrencies(orgRow?.supportedCurrencies, orgCurrency);
 
   const params = await searchParams;
   const typeFilter = params.type ?? "all";
@@ -133,7 +137,20 @@ export default async function InvoicesPage({
     const hasNewClient = Boolean(requestedNewClient.fullName || requestedNewClient.phone);
     const subject = String(formData.get("subject") ?? "").trim();
     const invoiceTypeRaw = String(formData.get("invoiceType") ?? "SERVICE").trim();
-    const currency = normalizeCurrency(formData.get("currency"), orgCurrency);
+    // An invoice in another currency needs its rate, and only a currency the
+    // business has switched on (Settings, Currencies) is taken.
+    const money = readCurrencyAndRate({
+      currency: formData.get("currency"),
+      exchangeRate: formData.get("exchangeRate"),
+      baseCurrency: org.baseCurrency,
+    });
+    if (money.error) redirect(`/documents/invoices?error=${encodeURIComponent(money.error)}`);
+    if (!(org.supportedCurrencies as readonly string[]).includes(money.currency)) {
+      redirect(`/documents/invoices?error=${encodeURIComponent(`${money.currency} is not switched on. Add it under Settings, Currencies.`)}`);
+    }
+    const currency = money.currency;
+    // Home currency units for 1 of the invoice's own; 1 for a home invoice.
+    const rateToHome = money.exchangeRateToBase ?? 1;
     const issueDateRaw = String(formData.get("issueDate") ?? "").trim();
     const dueDateRaw = String(formData.get("dueDate") ?? "").trim();
     const notes = String(formData.get("notes") ?? "").trim();
@@ -213,11 +230,13 @@ export default async function InvoicesPage({
       const belowFloor = items.find((item) => {
         if (!item.partId) return false;
         const part = floors.get(item.partId);
-        return part?.sellingPrice != null && item.unitPrice < part.sellingPrice;
+        // The minimum is kept in the home currency. Half a cent of slack for
+        // the rounding of a converted price.
+        return part?.sellingPrice != null && item.unitPrice * rateToHome < part.sellingPrice - 0.005;
       });
       if (belowFloor) {
         const part = floors.get(belowFloor.partId as string)!;
-        redirect(`/documents/invoices?error=${encodeURIComponent(`${part.name} cannot be invoiced below its minimum of ${formatMoney(part.sellingPrice as number, currency)}.`)}`);
+        redirect(`/documents/invoices?error=${encodeURIComponent(`${part.name} cannot be invoiced below its minimum of ${formatMoney(part.sellingPrice as number, org.baseCurrency)}.`)}`);
       }
     }
 
@@ -294,6 +313,7 @@ export default async function InvoicesPage({
           subject: invoiceSubject,
           invoiceNumber,
           currency,
+          exchangeRateToBase: money.exchangeRateToBase,
           status: "ISSUED" as InvoiceStatus,
           totalAmount,
           issuedAt,
@@ -803,6 +823,7 @@ export default async function InvoicesPage({
                   owed: !inv.isPaid && inv.status !== "VOID" && inv.balance > 0 ? formatMoney(inv.balance, invoiceCurrency) : null,
                   statusBadge: <StatusBadge tone={toneFor(INV_STATUS_TONES, statusLabel)}>{statusLabel}</StatusBadge>,
                   amount: formatMoney(inv.totalAmount, invoiceCurrency),
+                  rateNote: <NeedsRateNote row={inv} baseCurrency={orgCurrency} />,
                   issued: inv.issuedAt ? formatEATDate(inv.issuedAt) : "—",
                   due: inv.dueDate ? formatEATDate(inv.dueDate) : "—",
                   // One badge per row: the status column already says Paid.
@@ -881,7 +902,7 @@ export default async function InvoicesPage({
                       </Link>
                     )},
                     { key: "status", header: "Status", className: "w-[100px]", cell: (row: InvoiceRow) => row.statusBadge },
-                    { key: "amount", header: "Amount", align: "right", className: "w-[110px]", cell: (row: InvoiceRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}</span> },
+                    { key: "amount", header: "Amount", align: "right", className: "w-[110px]", cell: (row: InvoiceRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}{row.rateNote}</span> },
                     { key: "issued", header: "Issued", className: "w-[100px]", cell: (row: InvoiceRow) => <span className="whitespace-nowrap">{row.issued}</span> },
                     { key: "due", header: "Due", className: "w-[100px]", cell: (row: InvoiceRow) => <span className="whitespace-nowrap">{row.due}</span> },
                     { key: "balance", header: "Balance", align: "right", className: "w-[120px]", cell: (row: InvoiceRow) => row.balance },
@@ -894,7 +915,7 @@ export default async function InvoicesPage({
                       <Link href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                         <div className="flex items-baseline justify-between gap-3">
                           <p className="line-clamp-2 text-[0.9375rem] font-semibold text-[var(--ink)]">{row.client}</p>
-                          <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}</p>
+                          <p className="shrink-0 text-right text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{row.amount}{row.rateNote}</p>
                         </div>
                         <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                           <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
@@ -941,6 +962,7 @@ export default async function InvoicesPage({
 </section>
 <InvoiceCreateDialog
   currency={orgCurrency}
+  currencies={orgCurrencies}
   canOverrideDiscount={canOverrideDiscount}
   clients={toClientSafe(clients)}
   leads={toClientSafe(leads)}

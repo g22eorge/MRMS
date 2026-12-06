@@ -32,7 +32,9 @@ export default async function GoodsReceivedPage({
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  // The business's own currency, not a fixed one.
+  const homeCurrency = org.baseCurrency;
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const params = (((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>);
@@ -203,7 +205,7 @@ export default async function GoodsReceivedPage({
             header: "Value",
             align: "right",
             className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
-            cell: (grn) => formatMoney(valueOf(grn)),
+            cell: (grn) => formatMoney(valueOf(grn), homeCurrency),
           },
         ]}
         actions={rowMenu}
@@ -212,7 +214,7 @@ export default async function GoodsReceivedPage({
             <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
               <div className="flex items-baseline justify-between gap-3">
                 <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{grn.supplier.name}</p>
-                <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(valueOf(grn))}</p>
+                <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(valueOf(grn), homeCurrency)}</p>
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                 <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{grn.grnNumber}, {fmt(grn.receivedAt)}</p>

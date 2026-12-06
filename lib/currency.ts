@@ -28,6 +28,40 @@ export const SUPPORTED_CURRENCIES = [
 
 export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
 
+/** The everyday name of each currency, for pickers and settings. */
+const CURRENCY_NAMES: Record<SupportedCurrency, string> = {
+  UGX: "Uganda shilling",
+  USD: "US dollar",
+  EUR: "Euro",
+  GBP: "British pound",
+  KES: "Kenya shilling",
+  TZS: "Tanzania shilling",
+  RWF: "Rwanda franc",
+  CDF: "Congolese franc",
+  ETB: "Ethiopian birr",
+  ZAR: "South African rand",
+  NGN: "Nigerian naira",
+  GHS: "Ghana cedi",
+  EGP: "Egyptian pound",
+  MAD: "Moroccan dirham",
+  AED: "UAE dirham",
+  SAR: "Saudi riyal",
+  QAR: "Qatari riyal",
+  INR: "Indian rupee",
+  CNY: "Chinese yuan",
+  JPY: "Japanese yen",
+  AUD: "Australian dollar",
+  CAD: "Canadian dollar",
+  CHF: "Swiss franc",
+};
+
+/** "USD, US dollar"; an unknown code is returned as it is. */
+export function currencyLabel(code: string) {
+  const upper = (code ?? "").toUpperCase().trim();
+  const name = (CURRENCY_NAMES as Record<string, string>)[upper];
+  return name ? `${upper}, ${name}` : upper;
+}
+
 export function isSupportedCurrency(value: string): value is SupportedCurrency {
   return (SUPPORTED_CURRENCIES as readonly string[]).includes(value);
 }
@@ -69,6 +103,20 @@ export function parseSupportedCurrencies(raw: string | null | undefined, fallbac
   if (unique.length > 0) return unique;
   const fb = normalizeCurrency(fallback, "UGX");
   return isSupportedCurrency(fb) ? [fb] : ["UGX"];
+}
+
+/**
+ * True for a record in another currency that has no exchange rate. It counts as
+ * zero in every total (`toBaseAmount`) until someone gives it one.
+ */
+export function needsExchangeRate(
+  row: { currency?: string | null; exchangeRateToBase?: number | null },
+  baseCurrency: string,
+) {
+  const currency = normalizeCurrency(row.currency, baseCurrency);
+  if (currency === baseCurrency.toUpperCase()) return false;
+  const rate = Number(row.exchangeRateToBase);
+  return !(Number.isFinite(rate) && rate > 0);
 }
 
 export function toBaseAmount(params: {

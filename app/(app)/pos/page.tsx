@@ -13,6 +13,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { formatMoneyCompact, normalizeCurrency } from "@/lib/currency";
+import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { formatEATDate } from "@/lib/date-eat";
 import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
 import { prisma } from "@/lib/prisma";
@@ -519,7 +520,12 @@ export default async function PosPage({
             header: "Total",
             align: "right",
             className: "whitespace-nowrap font-semibold tabular-nums",
-            cell: (s) => formatMoneyCompact(s.totalAmount, normalizeCurrency(s.currency, "UGX")),
+            cell: (s) => (
+              <>
+                {formatMoneyCompact(s.totalAmount, normalizeCurrency(s.currency, "UGX"))}
+                <NeedsRateNote row={s} baseCurrency={currency} />
+              </>
+            ),
           },
           {
             key: "balance",

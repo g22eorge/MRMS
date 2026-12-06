@@ -8,7 +8,7 @@
 import { prisma } from "@/lib/prisma";
 import { JobStatus, NotificationType } from "@prisma/client";
 
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { alertStaff, alertUsers } from "@/lib/notifications/staff-alerts";
 import {
@@ -99,6 +99,12 @@ export async function notifyStatusChange(
   }
 }
 
+/** The business's own currency, for a cost quoted in a message. */
+async function orgHomeCurrency(orgId: string) {
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);
+  return normalizeCurrency(org?.baseCurrency, "UGX");
+}
+
 export async function notifyApprovalNeeded(
   orgId: string,
   jobId: string,
@@ -107,7 +113,8 @@ export async function notifyApprovalNeeded(
   costEstimate: number
 ) {
   const title = "Approval Needed";
-  const message = `Job ${jobNumber} (${clientName}) requires approval. Estimated cost: ${formatMoney(costEstimate)}`;
+  const currency = await orgHomeCurrency(orgId);
+  const message = `Job ${jobNumber} (${clientName}) requires approval. Estimated cost: ${formatMoney(costEstimate, currency)}`;
 
   await alertStaff(orgId, { type: NotificationType.APPROVAL_NEEDED, title, message, jobId }, { preference: "notifyApprovalNeeded" });
 
@@ -123,7 +130,7 @@ export async function notifyApprovalNeeded(
       channel: "WHATSAPP",
       orgId,
       to: client.phone,
-      body: `Hi ${client.fullName}, your repair for job ${jobNumber} is ready. Estimated cost: ${formatMoney(costEstimate)}. Please confirm to proceed. - Your Repair Team`,
+      body: `Hi ${client.fullName}, your repair for job ${jobNumber} is ready. Estimated cost: ${formatMoney(costEstimate, currency)}. Please confirm to proceed. - Your Repair Team`,
       type: "JOB_STATUS_UPDATE",
       jobId,
     }).catch(() => null);
@@ -151,7 +158,7 @@ export async function notifyEstimateSubmitted(
   estimatedCost: number
 ) {
   const title = "Estimate Submitted";
-  const message = `External tech submitted estimate for job ${jobNumber} (${deviceInfo}) - ${formatMoney(estimatedCost)}`;
+  const message = `External tech submitted estimate for job ${jobNumber} (${deviceInfo}) - ${formatMoney(estimatedCost, await orgHomeCurrency(orgId))}`;
 
   await alertStaff(orgId, { type: NotificationType.ESTIMATE_SUBMITTED, title, message, jobId }, { preference: "notifyEstimateSubmitted" });
 }

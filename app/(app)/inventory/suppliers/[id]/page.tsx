@@ -69,7 +69,9 @@ export default async function SupplierDetailPage({
   const qs = (((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>);
   const priceId = typeof qs.price === "string" ? qs.price.trim() : "";
   const editing = String(qs.edit ?? "") === "1";
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  // The business's own currency, not a fixed one.
+  const homeCurrency = org.baseCurrency;
   const id = await recordId("supplier", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
@@ -175,7 +177,7 @@ export default async function SupplierDetailPage({
     .filter((row) => row.balance > 0);
   const supplierBalance = balancesByCurrency.reduce((sum, row) => sum + row.balance, 0);
   const supplierBalanceLabel = balancesByCurrency.length === 0
-    ? formatMoney(0)
+    ? formatMoney(0, homeCurrency)
     : balancesByCurrency.map((row) => formatMoney(row.balance, row.currency)).join(" + ");
   const leadTimes = prices.map((price) => price.leadTimeDays).filter((days): days is number => days != null);
   const averageLeadDays = leadTimes.length > 0 ? Math.round(leadTimes.reduce((sum, days) => sum + days, 0) / leadTimes.length) : null;
@@ -406,7 +408,7 @@ export default async function SupplierDetailPage({
               { label: "Supplier since", value: fmt(supplier.createdAt) },
               { label: "Open orders", value: `${openPoCount.toLocaleString()} of ${supplier._count.purchaseOrders.toLocaleString()}` },
               { label: "Bills overdue", value: overdueBillCount.toLocaleString() },
-              { label: "Last 12 orders", value: formatMoney(recentPoValue) },
+              { label: "Last 12 orders", value: formatMoney(recentPoValue, homeCurrency) },
               { label: "Goods received", value: `${supplier._count.goodsReceivedNotes.toLocaleString()} ${supplier._count.goodsReceivedNotes === 1 ? "time" : "times"}` },
               { label: "Last activity", value: fmt(lastActivityAt) },
             ]}

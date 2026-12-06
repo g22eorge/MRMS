@@ -59,6 +59,7 @@ export default async function NewSupplierBillPage({
         defaultPoId={params.poId}
         defaultGrnId={params.grnId}
         baseCurrency={org.baseCurrency}
+        currencies={org.supportedCurrencies}
       />
     </div>
   );
