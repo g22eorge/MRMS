@@ -34,13 +34,13 @@ function word(text, colourAt, triAt) {
   return { w: x - GAP + PAD, body: `<g clip-path="url(#caps)">${body}</g>` };
 }
 
-// The mark: a V whose right arm is the gold stroke of the old logo, rising
-// past the left one like a tick.
+// The mark: a V in two halves that meet at a point, dark on the left and the
+// gold of the old logo on the right.
 function mark(ink) {
-  const w = 222, h = 150;
+  const w = 180, h = 160;
   const body =
-    `<path d="M0,26 L48,26 L104,150 L56,150 Z" fill="${ink}"/>` +
-    `<path d="M174,0 L222,0 L160,150 L112,150 Z" fill="${GOLD}"/>`;
+    `<path d="M0,0 L52,0 L90,67.6 L90,160 Z" fill="${ink}"/>` +
+    `<path d="M180,0 L128,0 L90,67.6 L90,160 Z" fill="${GOLD}"/>`;
   return { w, h, body };
 }
 

@@ -317,7 +317,7 @@ function ValuDukaSaasLanding() {
     <main className="duuka-landing">
       <nav className="dl-nav">
         <div className="dl-container dl-nav__row">
-          <Image src="/brand/valuduka-lockup-light.png" alt="ValuDuka" width={175} height={40} priority style={{ width: 175, height: 40 }} />
+          <Image src="/brand/valuduka-lockup-light.png" alt="ValuDuka" width={161} height={40} priority style={{ width: 161, height: 40 }} />
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">
               Start Free

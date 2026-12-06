@@ -551,7 +551,8 @@ on the test copy (no campaign was sent).
       landing page and its three product pictures, the "updating" page shown
       during a deploy, and the name a phone gives the installed app.
 - [x] Q2. New logo in `public/brand/`, drawn by `scripts/brand/make-logo.mjs`:
-      a two-stroke V with the gold stroke of the old mark, and VALUDUKA in the
+      a V in two halves that meet at a point, dark and gold (chosen from four
+      drawn side by side), and VALUDUKA in the
       same wide letters. Three arrangements as before (beside the name on two
       lines, above the name, the V alone), light and dark, plus the browser
       tab and home-screen icons.

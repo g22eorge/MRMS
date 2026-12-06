@@ -24,9 +24,9 @@ export type LogoVariant = "lockup" | "stack" | "mark";
 
 /** Pixel size of each file; the ratio sets the width for a given height. */
 const SIZE: Record<LogoVariant, { width: number; height: number }> = {
-  lockup: { width: 1964, height: 448 },
+  lockup: { width: 1804, height: 448 },
   stack: { width: 2340, height: 692 },
-  mark: { width: 444, height: 300 },
+  mark: { width: 360, height: 320 },
 };
 
 type Props = {
