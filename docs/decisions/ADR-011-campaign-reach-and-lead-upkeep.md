@@ -39,6 +39,23 @@ stale only when someone said so, and carried a score nobody calculated.
   recorded and whether the follow-up is ahead or overdue, and shows Hot, Warm
   or Cold. `Lead.score` is left unused.
 
+- **A campaign goes to a group** (`lib/campaigns/audience.ts`). Whatever the
+  group, a person who opted out is never added and nobody is added twice.
+  "Came in" means a job received or a sale that still stands. The count
+  shown before adding is the number that would be added.
+- **Only a draft can be changed.** The save checks the status in the same
+  statement, so a send that starts meanwhile keeps the message it started
+  with.
+- **A test is the real message** (`lib/campaigns/message.ts` builds both). It
+  goes through the outbox to a typed number or address, follows the same
+  WhatsApp rule, and adds no contact. Ten tests in ten minutes for each
+  person.
+- **A lead import skips a phone number that is already a lead**, however it
+  was typed, and says so line by line (`lib/import/leads.ts`). It takes
+  someone who sees all sales; imported leads are assigned to nobody.
+- **A source's win rate is won out of those decided** (won or lost). Open
+  leads are left out of it, so a busy new source is not marked a poor one.
+
 ## Consequences
 
 - The scheduler runs two more jobs. If it stops, scheduled campaigns do not

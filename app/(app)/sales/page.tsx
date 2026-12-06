@@ -25,7 +25,11 @@ import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, s
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
-import { createLead, advanceLeadStageAction } from "./actions";
+import { createLead, advanceLeadStageAction, importLeadsAction } from "./actions";
+import { ImportForm } from "@/components/settings/ImportForm";
+import { FoldSection } from "@/components/shared/FoldSection";
+import { lostReasonBreakdown, sourceBreakdown } from "@/lib/leads/breakdown";
+import { LEAD_SOURCE_LABEL } from "@/lib/campaigns/audience-rules";
 import { clientDisplayName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -95,6 +99,8 @@ const NEXT_STAGE: Partial<Record<LeadStatus, LeadStatus>> = {
 const LOST_REASONS = ["Price too high", "Chose competitor", "No budget", "Bad timing", "Unreachable", "Other"];
 
 const TERMINAL_STATUSES: LeadStatus[] = ["WON", "LOST", "STALE"];
+
+const LEAD_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Phone,Email,Company,Interest,Source,Value,Notes\nJane Akello,0772123456,jane@example.com,Akello Traders,Laptop screen,Referral,450000,Call after 5pm\n");
 
 type SearchParams = {
   tab?: string;
@@ -191,6 +197,8 @@ export default async function SalesPage({
     followupsDue,
     leadsTotal,
     quotationsTotal,
+    sourceCounts,
+    lostCounts,
   ] = await Promise.all([
     activeTab === "leads"
       ? prisma.lead.findMany({
@@ -278,7 +286,22 @@ export default async function SalesPage({
     activeTab === "quotations"
       ? prisma.quotation.count({ where: quotationWhere }).catch(() => 0)
       : Promise.resolve(0),
+
+    // Which sources win, and why leads are lost: counts only, no rows.
+    activeTab === "leads"
+      ? prisma.lead.groupBy({ by: ["source", "status"], where: { orgId: user.orgId, ...ownLeadAccess }, _count: true }).catch(() => [])
+      : Promise.resolve([]),
+    activeTab === "leads"
+      ? prisma.lead.groupBy({ by: ["lostReason"], where: { orgId: user.orgId, ...ownLeadAccess, status: "LOST" }, _count: true }).catch(() => [])
+      : Promise.resolve([]),
   ]);
+
+  const sourceRows = sourceBreakdown(
+    (sourceCounts as Array<{ source: LeadSource; status: LeadStatus; _count: number }>).map((r) => ({ source: r.source, status: r.status, count: r._count })),
+  );
+  const lostRows = lostReasonBreakdown(
+    (lostCounts as Array<{ lostReason: string | null; _count: number }>).map((r) => ({ reason: r.lostReason, count: r._count })),
+  );
 
   // ── KPIs ────────────────────────────────────────────────────────────────
   const statusCounts: Partial<Record<LeadStatus, number>> = {};
@@ -1033,6 +1056,73 @@ export default async function SalesPage({
         pageSize={pageSize}
         hrefForSize={listSizeHref}
       />
+
+      {/* ── Where leads come from, and why they are lost ── */}
+      {activeTab === "leads" && sourceRows.length > 0 ? (
+        <FoldSection always title="Where leads come from" hint="and why some are lost">
+          <div className="grid gap-4 rounded-b-xl border border-t-0 border-[var(--line)] bg-[var(--panel)] p-4 lg:grid-cols-2">
+            <div className="min-w-0">
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">By source</p>
+              <table className="mt-1.5 w-full text-[0.8125rem]">
+                <thead>
+                  <tr className="text-left text-[0.75rem] text-[var(--ink-muted)]">
+                    <th className="py-1 font-medium">Source</th>
+                    <th className="py-1 text-right font-medium">Leads</th>
+                    <th className="py-1 text-right font-medium">Open</th>
+                    <th className="py-1 text-right font-medium">Won</th>
+                    <th className="py-1 text-right font-medium">Lost</th>
+                    <th className="py-1 text-right font-medium">Won of decided</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)] tabular-nums">
+                  {sourceRows.map((row) => (
+                    <tr key={row.source}>
+                      <td className="py-1.5 font-semibold text-[var(--ink)]">{LEAD_SOURCE_LABEL[row.source]}</td>
+                      <td className="py-1.5 text-right">{row.leads}</td>
+                      <td className="py-1.5 text-right">{row.open}</td>
+                      <td className="py-1.5 text-right">{row.won}</td>
+                      <td className="py-1.5 text-right">{row.lost}</td>
+                      <td className="py-1.5 text-right font-semibold text-[var(--ink)]">{row.winRate == null ? "none decided yet" : `${row.winRate}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Why leads were lost</p>
+              {lostRows.length === 0 ? (
+                <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">No lead has been marked lost.</p>
+              ) : (
+                <ul className="mt-1.5 space-y-2 text-[0.8125rem]">
+                  {lostRows.map((row) => (
+                    <li key={row.reason}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-semibold text-[var(--ink)]">{row.reason}</span>
+                        <span className="tabular-nums text-[var(--ink-muted)]">{row.count}, {row.share}%</span>
+                      </div>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--panel-strong)]" aria-hidden="true">
+                        <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${row.share}%` }} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </FoldSection>
+      ) : null}
+
+      {/* ── Bring leads in from a spreadsheet ── */}
+      {activeTab === "leads" && can.createLeads(user) && can.viewAllSales(user) ? (
+        <FoldSection always title="Import leads from a spreadsheet">
+          <ImportForm
+            title="Import leads"
+            columns="Name and Phone are needed. Email, Company, Interest, Source, Value and Notes are optional. A phone number that is already a lead is skipped and listed."
+            templateHref={LEAD_TEMPLATE}
+            action={importLeadsAction}
+          />
+        </FoldSection>
+      ) : null}
     </ListPageLayout>
     </DisclosureProvider>
   );

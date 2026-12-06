@@ -22,6 +22,10 @@ import { loadOrgZone } from "@/lib/org-zone";
 import { recordAudit } from "@/lib/audit/record";
 
 import { flash } from "@/lib/flash";
+import { mapColumns } from "@/lib/import/csv";
+import { LEAD_COLUMNS, planLeadImport } from "@/lib/import/leads";
+import { readCsvUpload } from "@/lib/import/upload";
+import type { ImportResult } from "@/app/(app)/settings/data/actions";
 const createLeadSchema = z.object({
   fullName: z.string().min(2),
   phone: z.string().min(3),
@@ -689,4 +693,43 @@ export async function deleteQuotation(quotationId: string) {
 
   revalidatePath("/sales");
   redirect(flash("/sales?tab=quotations", "Quotation deleted"));
+}
+
+/**
+ * Bring leads in from a spreadsheet. A phone number that already belongs to a
+ * lead is skipped and counted in the result, never added a second time.
+ */
+export async function importLeadsAction(_state: ImportResult, formData: FormData): Promise<ImportResult> {
+  const { user, orgId, org } = await requireOrgSession();
+  try {
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not allowed." };
+  }
+  // A file adds leads for the whole team, so it takes someone who sees them all.
+  if (!can.createLeads(user) || !can.viewAllSales(user)) return { error: "Only someone who manages sales can import leads." };
+
+  const upload = await readCsvUpload(formData);
+  if ("error" in upload) return { error: upload.error };
+  const [headers, ...lines] = upload.rows;
+  const col = mapColumns(headers, LEAD_COLUMNS);
+  if (col.fullName < 0 || col.phone < 0) {
+    return { error: `Couldn't find a name and a phone column. Found: ${headers.map((h) => h.trim()).join(", ")}.` };
+  }
+
+  const existing = await prisma.lead.findMany({ where: { orgId }, select: { phone: true } });
+  const { leads, skipped } = planLeadImport({ lines, col, existingPhones: existing.map((l) => l.phone) });
+  if (leads.length > 0) {
+    await prisma.lead.createMany({ data: leads.map((lead) => ({ ...lead, orgId, createdById: user.id })) });
+  }
+  await recordAudit({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Lead",
+    entityId: "import",
+    action: "LEADS_IMPORTED",
+    summary: `Imported ${leads.length} leads from a spreadsheet (${skipped.length} skipped)`,
+  });
+  revalidatePath("/sales");
+  return { created: leads.length, skipped };
 }

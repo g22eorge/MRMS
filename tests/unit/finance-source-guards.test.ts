@@ -40,7 +40,7 @@ describe("invoice list KPI", () => {
 
 describe("campaign actions", () => {
   const src = read("app/(app)/sales/campaigns/page.tsx");
-  for (const name of ["createCampaign", "updateStatus", "deleteCampaign", "addLeadsToCampaign", "updateContactStatus"]) {
+  for (const name of ["createCampaign", "updateStatus", "deleteCampaign", "updateContactStatus"]) {
     it(`${name} checks the role and uses the fresh session's org`, () => {
       const start = src.indexOf(`async function ${name}(`);
       expect(start).toBeGreaterThan(-1);
@@ -50,9 +50,27 @@ describe("campaign actions", () => {
     });
   }
   it("refuses to delete a campaign that has sent messages", () => {
-    const fn = src.slice(src.indexOf("async function deleteCampaign("), src.indexOf("async function addLeadsToCampaign("));
+    const fn = src.slice(src.indexOf("async function deleteCampaign("), src.indexOf("async function updateContactStatus("));
     expect(fn.indexOf("sentCount > 0")).toBeLessThan(fn.indexOf("db.campaign.delete"));
   });
+
+  // Adding people, changing a draft and the test send live in their own file
+  // and share one gate. Each must pass through it before anything else.
+  const actions = read("app/(app)/sales/campaigns/actions.ts");
+  it("the shared gate checks the page and takes the org from the fresh session", () => {
+    const gate = actions.slice(actions.indexOf("async function campaignActor("), actions.indexOf("const back ="));
+    expect(gate).toContain("await requireOrgSession()");
+    expect(gate).toContain("if (!canOpenPage(\"/sales/campaigns\", user)) redirect(\"/dashboard\")");
+    expect(gate).toContain("if (write) assertOrgCanMutate(");
+  });
+  for (const [name, write] of [["countAudienceAction", false], ["addAudienceAction", true], ["findPeopleAction", false], ["updateCampaignAction", true], ["sendTestAction", true]] as const) {
+    it(`${name} goes through the gate first`, () => {
+      const start = actions.indexOf(`export async function ${name}(`);
+      expect(start).toBeGreaterThan(-1);
+      const firstLine = actions.slice(actions.indexOf("{\n", start) + 2).split("\n")[0];
+      expect(firstLine).toContain(`await campaignActor(${write})`);
+    });
+  }
 });
 
 describe("org base currency, not APP_CURRENCY", () => {

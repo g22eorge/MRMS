@@ -8,6 +8,7 @@ import {
   phoneSpellings,
   templateValues,
   wallTimeIn,
+  wallTimeValue,
   whatsappKey,
   withOptOutLine,
 } from "@/lib/campaigns/rules";
@@ -91,6 +92,12 @@ describe("a send time typed in the organisation's own time", () => {
   test("nothing typed is no time", () => {
     expect(wallTimeIn("", "Africa/Kampala")).toBeNull();
     expect(wallTimeIn("tomorrow", "Africa/Kampala")).toBeNull();
+  });
+
+  test("a saved time is shown back as the organisation's clock reads it", () => {
+    expect(wallTimeValue(new Date("2026-12-06T11:30:00.000Z"), "Africa/Kampala")).toBe("2026-12-06T14:30");
+    expect(wallTimeValue(new Date("2026-12-31T22:05:00.000Z"), "Africa/Kampala")).toBe("2027-01-01T01:05");
+    expect(wallTimeValue(null, "Africa/Kampala")).toBe("");
   });
 });
 

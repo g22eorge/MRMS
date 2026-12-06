@@ -83,6 +83,16 @@ export function wallTimeIn(value: string | null | undefined, zone: string): Date
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/** The other way: a moment as the "2026-12-06T14:30" the organisation's clock shows, for a date-and-time box. */
+export function wallTimeValue(at: Date | null | undefined, zone: string): string {
+  if (!at) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }).formatToParts(at);
+  const read = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${read("year")}-${read("month")}-${read("day")}T${read("hour")}:${read("minute")}`;
+}
+
 export const CAMPAIGN_TYPE_LABEL = { EMAIL: "Email", SMS: "SMS", WHATSAPP: "WhatsApp", CALL: "Phone calls" } as const;
 
 /** The form inbound WhatsApp numbers are stored in: digits, country code first. */

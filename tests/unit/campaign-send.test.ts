@@ -184,3 +184,55 @@ test("a call campaign messages nobody", async () => {
   expect(calls).toEqual([]);
   expect(await statuses(campaign.id)).toEqual(["PENDING"]);
 });
+
+// ── A test message, to a number or address the sender types ────────────────
+const { sendCampaignTest, testRecipient } = await import("@/lib/campaigns/test-send");
+
+test("a test goes to the typed number as the message a contact would get, and adds nobody", async () => {
+  const { campaign } = await campaignFor("SMS", []);
+  const to = phone();
+
+  const result = await sendCampaignTest(orgId, campaign.id, ` ${to} `, "Grace");
+
+  expect(result).toEqual({ ok: true, sentTo: to });
+  expect(calls).toEqual([{ via: "sms", to, body: "Hi Grace, 10% off screens." }]);
+  expect(await statuses(campaign.id)).toEqual([]);
+  expect((await db.campaign.findUniqueOrThrow({ where: { id: campaign.id } })).status).toBe("DRAFT");
+});
+
+test("a WhatsApp test follows the same rule as a real send", async () => {
+  const { campaign } = await campaignFor("WHATSAPP", []);
+  const to = phone();
+
+  const refused = await sendCampaignTest(orgId, campaign.id, to, "Grace");
+  expect(refused.ok).toBe(false);
+  expect(!refused.ok && refused.error).toContain("has not written on WhatsApp in the last 24 hours");
+  expect(calls).toEqual([]);
+
+  await db.inboundMessage.create({ data: { orgId, wamid: `w-${to}`, from: international(to), body: "hi", timestamp: new Date(Date.now() - 60 * 60 * 1000) } });
+  expect(await sendCampaignTest(orgId, campaign.id, to, "Grace")).toEqual({ ok: true, sentTo: to });
+  expect(calls).toEqual([{ via: "text", to, body: `Hi Grace, 10% off screens.\n\n${OPT_OUT_LINE}` }]);
+});
+
+test("a test says why it was not sent", async () => {
+  smsWorks = false;
+  const sms = await campaignFor("SMS", []);
+  const failed = await sendCampaignTest(orgId, sms.campaign.id, phone(), "Grace");
+  expect(failed).toEqual({ ok: false, error: "Not sent: SMS quota exceeded" });
+
+  const call = await campaignFor("CALL", []);
+  expect((await sendCampaignTest(orgId, call.campaign.id, phone(), "Grace")).ok).toBe(false);
+
+  const other = await createOrg(db, `campaign-test-other-${Date.now()}`);
+  expect(await sendCampaignTest(other.id, sms.campaign.id, phone(), "Grace")).toEqual({ ok: false, error: "Campaign not found." });
+  // Only the refused SMS reached a provider.
+  expect(calls.map((c) => c.via)).toEqual(["sms"]);
+});
+
+test("a test needs the right kind of address", () => {
+  expect(testRecipient("EMAIL", " me@shop.ug ")).toEqual({ to: "me@shop.ug" });
+  expect("error" in testRecipient("EMAIL", "0772123456")).toBe(true);
+  expect(testRecipient("SMS", "0772 123456")).toEqual({ to: "0772 123456" });
+  expect("error" in testRecipient("SMS", "me@shop.ug")).toBe(true);
+  expect("error" in testRecipient("WHATSAPP", "12345")).toBe(true);
+});

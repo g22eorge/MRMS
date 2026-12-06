@@ -13,15 +13,9 @@
 import type { CampaignType } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { sendMessage, type SendMessageInput } from "@/lib/notifications/whatsapp-outbox";
-import {
-  insideReplyWindow,
-  personalised,
-  replyWindowStart,
-  templateValues,
-  whatsappKey,
-  withOptOutLine,
-} from "@/lib/campaigns/rules";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { campaignMessage } from "@/lib/campaigns/message";
+import { insideReplyWindow, replyWindowStart, whatsappKey } from "@/lib/campaigns/rules";
 
 export type CampaignSendResult = {
   sent: number;
@@ -98,33 +92,13 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
     const to = type === "EMAIL" ? who?.email : who?.phone;
     if (!to) return { outcome: "skipped", note: `${name}: no ${type === "EMAIL" ? "email address" : "phone number"} on record` };
 
-    let message: SendMessageInput;
-    const common = { orgId, type: "CAMPAIGN_MESSAGE", onFailure: "dead" } as const;
-    if (type === "EMAIL") {
-      message = { ...common, channel: "EMAIL", to, subject, body: personalised(campaign!.body, who?.fullName) };
-    } else if (type === "SMS") {
-      // No "Reply STOP" here: the SMS sender cannot receive a reply, so the
-      // line would be a promise nobody could keep. Staff mark an SMS opt-out
-      // by hand, which blocks the person the same way.
-      message = { ...common, channel: "SMS", to, body: personalised(campaign!.body, who?.fullName) };
-    } else if (wroteRecently.has(whatsappKey(to) ?? "")) {
-      message = { ...common, channel: "WHATSAPP", to, body: withOptOutLine(personalised(campaign!.body, who?.fullName)) };
-    } else if (template) {
-      message = {
-        ...common,
-        channel: "WHATSAPP",
-        to,
-        body: personalised(campaign!.body, who?.fullName),
-        metaTemplateName: template.name,
-        metaTemplateLanguage: template.language,
-        metaTemplateVars: JSON.stringify(templateValues(campaign!.body, who?.fullName)),
-      };
-    } else {
-      return {
-        outcome: "skipped",
-        note: `${name}: has not written on WhatsApp in the last 24 hours, and no approved campaign template is set (Settings, Notifications, WhatsApp)`,
-      };
-    }
+    const message = campaignMessage(
+      orgId,
+      { name: campaign!.name, type, subject, body: campaign!.body },
+      { fullName: who?.fullName, to },
+      { wroteRecently: wroteRecently.has(whatsappKey(to) ?? ""), template },
+    );
+    if ("skip" in message) return { outcome: "skipped", note: `${name}: ${message.skip}` };
 
     // Claim the contact before sending. Two sends (two tabs, a second click,
     // the schedule and a person) read the same pending list; only the one

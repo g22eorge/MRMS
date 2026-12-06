@@ -339,6 +339,24 @@ laptop, so their headings pin only on larger screens.
       recorded for 30 days becomes Stale.
 - [x] K7. Leads show Interest: Hot, Warm or Cold, worked out from the stage,
       how recently they were spoken to and whether the follow-up is overdue.
+- [x] K8. A campaign goes to a chosen group, not only everyone: leads by
+      interest, stage or source; clients who came in during the last 3, 6 or
+      12 months, who have not been seen for that long, or who rated a job 4 or
+      5; or people ticked one by one from a search. The page says how many
+      people that is before they are added.
+- [x] K9. A draft campaign can be changed: name, type, subject, message and
+      send time. Once it has started it cannot.
+- [x] K10. "Send a test" sends the message once to a number or address you
+      type. It is the message a contact would get, and adds nobody.
+- [x] K11. Under the message as you type: how one person will read it, and
+      for a text its length, how many messages it is charged as, and any
+      character that shortens it.
+- [x] K12. Leads can be imported from a spreadsheet (Sales, bottom of the
+      leads list). A phone number that is already a lead is skipped and
+      listed in the result.
+- [x] K13. "Where leads come from" on the leads list: leads, open, won and
+      lost for each source, the share won of those decided, and the reasons
+      leads were lost.
 
 Left: an SMS reply cannot be received, so STOP works on WhatsApp only. The
 campaign template must be approved in Meta before it can be named here. A

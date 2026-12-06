@@ -27,9 +27,13 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { StatusSelect } from "@/components/shared/StatusFilter";
-const CAMPAIGN_TYPES: CampaignType[] = ["EMAIL", "SMS", "CALL", "WHATSAPP"];
 const CAMPAIGN_STATUSES: CampaignStatus[] = ["DRAFT", "ACTIVE", "PAUSED", "COMPLETED", "CANCELLED"];
-import { CAMPAIGN_TYPE_LABEL, wallTimeIn } from "@/lib/campaigns/rules";
+import { CAMPAIGN_TYPE_LABEL, personalised, wallTimeIn, wallTimeValue } from "@/lib/campaigns/rules";
+import { CampaignFields } from "@/components/sales/CampaignFields";
+import { EXAMPLE_NAME, messageNotes } from "@/lib/campaigns/message-notes";
+import { AudiencePicker } from "@/components/sales/AudiencePicker";
+import { TestSendForm } from "@/components/sales/TestSendForm";
+import { updateCampaignAction } from "./actions";
 import { loadOrgZone } from "@/lib/org-zone";
 const CONTACT_STATUSES: CampaignContactStatus[] = ["PENDING", "SENT", "OPENED", "RESPONDED", "OPTED_OUT"];
 
@@ -169,47 +173,6 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     revalidatePath("/sales/campaigns");
   }
 
-  async function addLeadsToCampaign(fd: FormData) {
-    "use server";
-    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
-    // A server action is callable on its own; the page's render gate never runs.
-    if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
-    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-    const db = orgDb(actorOrgId);
-    const campaignId = fd.get("campaignId") as string;
-    const source = fd.get("source") as "all_leads" | "all_clients";
-    const campaign = await db.campaign.findFirst({ where: { id: campaignId} });
-    if (!campaign) return;
-
-    // Bulk-insert only the contacts not already on the campaign, in one query —
-    // instead of a per-row upsert loop that timed out on a large book. (Prisma's
-    // createMany skipDuplicates isn't supported on SQLite, so we pre-filter.)
-    const existing = await db.campaignContact.findMany({
-      where: { campaignId },
-      select: { leadId: true, clientId: true },
-    });
-    if (source === "all_leads") {
-      const taken = new Set(existing.map((e) => e.leadId).filter(Boolean));
-      const leads = await db.lead.findMany({ where: { status: { notIn: ["WON", "LOST", "STALE"] }, campaignOptOutAt: null }, select: { id: true } });
-      const fresh = leads.filter((l) => !taken.has(l.id));
-      if (fresh.length > 0) {
-        await prisma.campaignContact.createMany({
-          data: fresh.map((l) => ({ campaignId, leadId: l.id, orgId: actorOrgId })),
-        });
-      }
-    } else {
-      const taken = new Set(existing.map((e) => e.clientId).filter(Boolean));
-      const clients = await db.client.findMany({ where: { campaignOptOutAt: null }, select: { id: true } });
-      const fresh = clients.filter((c) => !taken.has(c.id));
-      if (fresh.length > 0) {
-        await prisma.campaignContact.createMany({
-          data: fresh.map((c) => ({ campaignId, clientId: c.id, orgId: actorOrgId })),
-        });
-      }
-    }
-    revalidatePath("/sales/campaigns");
-  }
-
   async function updateContactStatus(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
@@ -320,8 +283,6 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   }
 
   const hasFilters = Boolean(statusFilter) || Boolean(q);
-  const field =
-    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
 
   const statusChips = [
@@ -340,6 +301,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const selectedOpened    = selected ? contacts.filter((c) => ["OPENED", "RESPONDED"].includes(c.status)).length : 0;
   const selectedReplied   = selected ? contacts.filter((c) => c.status === "RESPONDED").length : 0;
   const selectedPending   = selected ? contacts.filter((c) => c.status === "PENDING").length : 0;
+
+  // The message is shown as its first contact will read it, else an example.
+  const previewName = contacts.map((c) => (c.lead ?? c.client)?.fullName).find(Boolean) ?? EXAMPLE_NAME;
+  const selectedNotes = selected ? messageNotes(selected.type, selected.body, previewName) : { length: null, warnings: [] };
+  const orgZone = selected ? await loadOrgZone(orgId) : "UTC";
 
   // Named so the status editor is reachable in the desktop table AND mobile card.
   const renderContactStatus = (cc: (typeof contacts)[number]) => (
@@ -486,22 +452,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
             <p className={cardLabel}>New Campaign</p>
           </div>
           <form action={createCampaign} className="p-3">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input name="name" required placeholder="Campaign name *" aria-label="Campaign name" className={field} />
-              <select name="type" aria-label="Type" className={field}>
-                {CAMPAIGN_TYPES.map((t) => <option key={t} value={t}>{CAMPAIGN_TYPE_LABEL[t]}</option>)}
-              </select>
-              <input name="subject" placeholder="Subject (email)" aria-label="Subject" className={field} />
-              <input name="scheduledAt" type="datetime-local" title="Send at (optional)" aria-label="Send at (optional)" className={field} />
-              <textarea
-                name="body"
-                required
-                rows={3}
-                placeholder="Message body * — use {name} to insert the contact name"
-                aria-label="Message body"
-                className={`${field} sm:col-span-2`}
-              />
-            </div>
+            <CampaignFields />
             <p className="mt-2 text-[0.75rem] text-[var(--ink-muted)]">
               With a send time, the campaign goes out by itself then, to everyone added to it by that time. Without one, press Send
               when you are ready. A phone-call campaign is a list to work through by hand.
@@ -656,23 +607,54 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                 />
 
                 <div className="border-t border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5">
-                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Message</p>
-                  <p className="mt-0.5 whitespace-pre-wrap text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{selected.body}</p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">
+                      {selected.type === "CALL" ? "What to say" : `Message, as ${previewName} will read it`}
+                    </p>
+                    {selectedNotes.length ? <p className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{selectedNotes.length}</p> : null}
+                  </div>
+                  <p className="mt-0.5 whitespace-pre-wrap text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{personalised(selected.body, previewName)}</p>
+                  {selected.status === "DRAFT" && selectedNotes.warnings.length > 0 ? (
+                    <ul className="mt-1.5 space-y-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                      {selectedNotes.warnings.map((w) => <li key={w}>{w}</li>)}
+                    </ul>
+                  ) : null}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] p-3">
-                  <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Add contacts</span>
-                  <form action={addLeadsToCampaign}>
-                    <input type="hidden" name="campaignId" value={selected.id} />
-                    <input type="hidden" name="source" value="all_leads" />
-                    <SubmitButton variant="secondary" size="sm">All active leads</SubmitButton>
-                  </form>
-                  <form action={addLeadsToCampaign}>
-                    <input type="hidden" name="campaignId" value={selected.id} />
-                    <input type="hidden" name="source" value="all_clients" />
-                    <SubmitButton variant="secondary" size="sm">All clients</SubmitButton>
-                  </form>
-                </div>
+                {selected.status === "DRAFT" ? (
+                  <details className="group border-t border-[var(--line)]">
+                    <summary className="cursor-pointer list-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--accent)] [&::-webkit-details-marker]:hidden">
+                      <span className="group-open:hidden">Change this campaign</span>
+                      <span className="hidden group-open:inline">Close</span>
+                    </summary>
+                    <form action={updateCampaignAction} className="px-3 pb-3">
+                      <input type="hidden" name="id" value={selected.id} />
+                      <CampaignFields
+                        key={selected.id}
+                        defaults={{
+                          name: selected.name,
+                          type: selected.type,
+                          subject: selected.subject,
+                          body: selected.body,
+                          scheduledAt: wallTimeValue(selected.scheduledAt, orgZone),
+                        }}
+                      />
+                      <div className="mt-2">
+                        <SubmitButton size="sm" className="px-4 font-bold">Save changes</SubmitButton>
+                      </div>
+                    </form>
+                  </details>
+                ) : null}
+
+                {selected.type !== "CALL" && selected.status !== "CANCELLED" && selected.status !== "COMPLETED" ? (
+                  <div className="border-t border-[var(--line)] p-3">
+                    <TestSendForm key={selected.id} campaignId={selected.id} email={selected.type === "EMAIL"} />
+                  </div>
+                ) : null}
+
+                {selected.status !== "CANCELLED" && selected.status !== "COMPLETED" ? (
+                  <AudiencePicker key={selected.id} campaignId={selected.id} />
+                ) : null}
               </section>
 
               <section className="dc-card overflow-hidden xl:overflow-clip">

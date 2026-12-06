@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { orgDb } from "@/lib/db";
-import { mapColumns, parseCsv } from "@/lib/import/csv";
+import { mapColumns } from "@/lib/import/csv";
+import { readCsvUpload } from "@/lib/import/upload";
 import { planProductImport } from "@/lib/import/products";
 import { requireOrgSession } from "@/lib/org-context";
 import { normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
@@ -21,9 +22,6 @@ export type ImportResult = {
   skipped?: Array<{ line: number; reason: string }>;
   error?: string;
 };
-
-const MAX_BYTES = 1_000_000;
-const MAX_ROWS = 2000;
 
 const CLIENT_COLUMNS = {
   fullName: ["name", "fullname", "client", "clientname", "customer", "customername", "contact", "contactname"],
@@ -42,20 +40,6 @@ const PRODUCT_COLUMNS = {
   category: ["category", "group", "type"],
 };
 
-async function readUpload(formData: FormData): Promise<{ rows: string[][] } | { error: string }> {
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file first." };
-  if (file.size > MAX_BYTES) return { error: "That file is over 1 MB. Split it and import in parts." };
-  const name = file.name.toLowerCase();
-  if (!name.endsWith(".csv") && file.type !== "text/csv") {
-    return { error: "Save the spreadsheet as CSV and upload that." };
-  }
-  const rows = parseCsv(await file.text());
-  if (rows.length < 2) return { error: "The file needs a header row and at least one line." };
-  if (rows.length - 1 > MAX_ROWS) return { error: `That is ${rows.length - 1} lines. Import up to ${MAX_ROWS} at a time.` };
-  return { rows };
-}
-
 async function requireImporter() {
   const { user, orgId, org } = await requireOrgSession();
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
@@ -70,7 +54,7 @@ export async function importClientsAction(_state: ImportResult, formData: FormDa
   } catch (error) {
     return { kind: "clients", error: error instanceof Error ? error.message : "Not allowed." };
   }
-  const upload = await readUpload(formData);
+  const upload = await readCsvUpload(formData);
   if ("error" in upload) return { kind: "clients", error: upload.error };
 
   const [headers, ...lines] = upload.rows;
@@ -128,7 +112,7 @@ export async function importProductsAction(_state: ImportResult, formData: FormD
   } catch (error) {
     return { kind: "products", error: error instanceof Error ? error.message : "Not allowed." };
   }
-  const upload = await readUpload(formData);
+  const upload = await readCsvUpload(formData);
   if ("error" in upload) return { kind: "products", error: upload.error };
 
   const [headers, ...lines] = upload.rows;
