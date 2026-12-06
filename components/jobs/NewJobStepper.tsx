@@ -64,6 +64,8 @@ const inputCls =
 const inputErrCls =
   "w-full rounded-lg border border-red-400 bg-red-50/30 px-3 py-2 text-sm text-[var(--ink)] outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-300/20 placeholder:text-[var(--ink-muted)]";
 
+const labelCls = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
+
 function FieldError({ msg }: { msg?: string }) {
   if (!msg) return null;
   return <p className="mt-0.5 text-xs text-red-500">{msg}</p>;
@@ -355,13 +357,12 @@ export function NewJobStepper({
       {step === 0 ? (
         <section className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 md:grid-cols-2">
           <div className="md:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Find Existing Client</label>
+            <label htmlFor="client-lookup" className={labelCls}>Find an existing client by name or phone</label>
             <div className="relative">
               <input
                 value={clientLookupQuery}
                 onChange={(e) => setClientLookupQuery(e.target.value)}
-                placeholder="Search by name or phone…"
-                aria-label="Find existing client"
+                id="client-lookup"
                 className={inputCls}
               />
               {clientLookupLoading ? (
@@ -387,20 +388,20 @@ export function NewJobStepper({
               </div>
             ) : null}
           </div>
-          <div className="space-y-0.5">
+          <label className="block">
+            <span className={labelCls}>Full name <span aria-hidden="true">*</span></span>
             <input
               name="fullName"
-              aria-label="Full name"
               value={form.fullName}
               onChange={onInput}
               onBlur={() => touch("fullName")}
-              placeholder="Full Name *"
               className={clientErrors.fullName ? inputErrCls : inputCls}
             />
             <FieldError msg={clientErrors.fullName} />
-          </div>
-          <div className="space-y-0.5">
-            <input aria-label="Phone"
+          </label>
+          <label className="block">
+            <span className={labelCls}>Phone <span aria-hidden="true">*</span></span>
+            <input
               name="phone"
               value={form.phone}
               onChange={onInput}
@@ -413,25 +414,18 @@ export function NewJobStepper({
                 const data = await res.json();
                 setExistingClient(data.client ?? null);
               }}
-              placeholder="Phone *"
               className={clientErrors.phone ? inputErrCls : inputCls}
             />
             <FieldError msg={clientErrors.phone} />
-          </div>
-          <input aria-label="Email"
-            name="email"
-            value={form.email}
-            onChange={onInput}
-            placeholder="Email"
-            className={inputCls}
-          />
-          <input aria-label="Organization"
-            name="organization"
-            value={form.organization}
-            onChange={onInput}
-            placeholder="Organization"
-            className={inputCls}
-          />
+          </label>
+          <label className="block">
+            <span className={labelCls}>Email</span>
+            <input name="email" value={form.email} onChange={onInput} className={inputCls} />
+          </label>
+          <label className="block">
+            <span className={labelCls}>Company or organisation</span>
+            <input name="organization" value={form.organization} onChange={onInput} className={inputCls} />
+          </label>
           {existingClient ? (
             <p className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/8 px-3 py-2 text-xs text-[var(--accent)] md:col-span-2">
               Existing client found: <strong>{clientDisplayName(existingClient)}</strong>. Submitting will update this client profile.
@@ -472,7 +466,8 @@ export function NewJobStepper({
                   </div>
 
                   <div className="grid gap-3 md:grid-cols-2">
-                    <div className="space-y-0.5">
+                    <label className="block">
+                      <span className={labelCls}>Device type <span aria-hidden="true">*</span></span>
                       <select
                         value={device.deviceType}
                         onChange={(e) => onDeviceInput(idx, "deviceType", e.target.value)}
@@ -480,7 +475,7 @@ export function NewJobStepper({
                         required
                         className={errs.deviceType ? inputErrCls : inputCls}
                       >
-                        <option value="">Device Type *</option>
+                        <option value="">Choose</option>
                         <option value="PHONE_ANDROID">Phone Android</option>
                         <option value="PHONE_IPHONE">Phone iPhone</option>
                         <option value="TABLET">Tablet</option>
@@ -489,47 +484,41 @@ export function NewJobStepper({
                         <option value="OTHER">Other</option>
                       </select>
                       <FieldError msg={errs.deviceType} />
-                    </div>
-                    <div className="space-y-0.5">
+                    </label>
+                    <label className="block">
+                      <span className={labelCls}>Brand <span aria-hidden="true">*</span></span>
                       <input
                         value={device.brand}
                         onChange={(e) => onDeviceInput(idx, "brand", e.target.value)}
                         onBlur={() => touch(`d${idx}_brand`)}
                         required
-                        placeholder="Brand *"
                         className={errs.brand ? inputErrCls : inputCls}
                       />
                       <FieldError msg={errs.brand} />
-                    </div>
-                    <div className="space-y-0.5">
+                    </label>
+                    <label className="block">
+                      <span className={labelCls}>Model <span aria-hidden="true">*</span></span>
                       <input
                         value={device.model}
                         onChange={(e) => onDeviceInput(idx, "model", e.target.value)}
                         onBlur={() => touch(`d${idx}_model`)}
                         required
-                        placeholder="Model *"
                         className={errs.model ? inputErrCls : inputCls}
                       />
                       <FieldError msg={errs.model} />
-                    </div>
-                    <input
-                      value={device.serialOrImei}
-                      onChange={(e) => onDeviceInput(idx, "serialOrImei", e.target.value)}
-                      placeholder="Serial / IMEI"
-                      className={inputCls}
-                    />
-                    <textarea
-                      value={device.accessories}
-                      onChange={(e) => onDeviceInput(idx, "accessories", e.target.value)}
-                      placeholder="Accessories"
-                      className={`${inputCls} md:col-span-2`}
-                    />
-                    <textarea
-                      value={device.physicalNotes}
-                      onChange={(e) => onDeviceInput(idx, "physicalNotes", e.target.value)}
-                      placeholder="Physical condition notes"
-                      className={`${inputCls} md:col-span-2`}
-                    />
+                    </label>
+                    <label className="block">
+                      <span className={labelCls}>Serial number or IMEI</span>
+                      <input value={device.serialOrImei} onChange={(e) => onDeviceInput(idx, "serialOrImei", e.target.value)} className={inputCls} />
+                    </label>
+                    <label className="block md:col-span-2">
+                      <span className={labelCls}>What came with it (charger, case, SIM)</span>
+                      <textarea value={device.accessories} onChange={(e) => onDeviceInput(idx, "accessories", e.target.value)} className={inputCls} />
+                    </label>
+                    <label className="block md:col-span-2">
+                      <span className={labelCls}>Condition on arrival (scratches, cracks, dents)</span>
+                      <textarea value={device.physicalNotes} onChange={(e) => onDeviceInput(idx, "physicalNotes", e.target.value)} className={inputCls} />
+                    </label>
 
                     {/* Service type */}
                     <div className="md:col-span-2 grid gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3">
@@ -566,12 +555,14 @@ export function NewJobStepper({
                             ))}
                           </div>
 
-                          <textarea
-                            value={device.softwareRequestedNotes}
-                            onChange={(e) => onDeviceInput(idx, "softwareRequestedNotes", e.target.value)}
-                            placeholder="Software notes (optional). Example: 'Install OS + office using client's account'."
-                            className={`min-h-20 ${inputCls}`}
-                          />
+                          <label className="block">
+                            <span className={labelCls}>Software notes</span>
+                            <textarea
+                              value={device.softwareRequestedNotes}
+                              onChange={(e) => onDeviceInput(idx, "softwareRequestedNotes", e.target.value)}
+                              className={`min-h-20 ${inputCls}`}
+                            />
+                          </label>
 
                           <div className="grid gap-3 md:grid-cols-2">
                             <div className="space-y-1">
@@ -631,17 +622,17 @@ export function NewJobStepper({
               return (
                 <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                   <p className="mb-2 text-xs font-medium text-[var(--ink-muted)]">Issue for device {idx + 1}</p>
-                  <div className="space-y-0.5">
+                  <label className="block">
+                    <span className={labelCls}>The problem, in the client&apos;s own words <span aria-hidden="true">*</span></span>
                     <textarea
                       value={device.issueDescription}
                       onChange={(e) => onDeviceInput(idx, "issueDescription", e.target.value)}
                       onBlur={() => touch(`d${idx}_issue`)}
                       required
-                      placeholder="Issue description in client's own words *"
                       className={`min-h-24 ${errs.issueDescription ? inputErrCls : inputCls}`}
                     />
                     <FieldError msg={errs.issueDescription} />
-                  </div>
+                  </label>
                   <div className="mt-3">
                     <label className="mb-1 block text-sm font-medium text-[var(--ink)]">Before Repair Photos (device {idx + 1})</label>
                     <input name={`photos_${idx}`} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple className="text-sm text-[var(--ink-muted)]" />
@@ -651,19 +642,14 @@ export function NewJobStepper({
             })}
           </div>
 
-          <input
-            value={receivedBy}
-            readOnly
-            aria-label="Received by"
-            className={`${inputCls} bg-[var(--panel-strong)] opacity-70`}
-          />
-          <input
-            name="receivedAt"
-            type="datetime-local"
-            value={form.receivedAt}
-            onChange={onInput}
-            className={inputCls}
-          />
+          <label className="block">
+            <span className={labelCls}>Received by</span>
+            <input value={receivedBy} readOnly className={`${inputCls} bg-[var(--panel-strong)] opacity-70`} />
+          </label>
+          <label className="block">
+            <span className={labelCls}>Received on</span>
+            <input name="receivedAt" type="datetime-local" value={form.receivedAt} onChange={onInput} className={inputCls} />
+          </label>
         </section>
       ) : null}
 

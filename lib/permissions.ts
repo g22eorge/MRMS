@@ -85,6 +85,12 @@ export const can = {
     [...TECH_ROLES, "TECHNICIAN_EXTERNAL"].includes(user.role)
     || hasExtraPermission(user, "can_run_internal_repairs"),
 
+  /** The technician's own record of the repair: work done and parts replaced. */
+  editRepairLog: (user: PermissionUser) =>
+    [...TECH_ROLES, ...OPS_ROLES, "TECHNICIAN_EXTERNAL"].includes(user.role)
+    || hasExtraPermission(user, "can_run_internal_repairs")
+    || hasExtraPermission(user, "can_assign_jobs"),
+
   assignJobs: (user: PermissionUser) =>
     ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_assign_jobs"),

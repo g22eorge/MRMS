@@ -251,6 +251,9 @@ export async function updateJobAction(formData: FormData) {
   const hasWorkflowReasonField = formData.has("workflowReason");
   const hasCommunicationStatusField = formData.has("communicationStatus");
   const hasClientConversationNoteField = formData.has("clientConversationNote");
+  if ((hasWorkDoneField || hasPartsReplacedField) && !can.editRepairLog(permissionUser)) {
+    return { error: "The repair log is written by the technician. You can read it but not change it." };
+  }
   const parsed = updateSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid data" };

@@ -669,7 +669,9 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           ? "assessment"
           : "work";
   const [segment, setSegment] = useState<"work" | "money" | "history" | "assessment">(() =>
-    initialTab ? tabToSegment(initialTab) : "work",
+    // The front desk opens a job to take money or hand it over, so it lands
+    // on Money; whoever repairs it lands on Work.
+    initialTab ? tabToSegment(initialTab) : role === "FRONT_DESK" && can.viewFinancials({ role, permissions }) ? "money" : "work",
   );
   // Back-compat shim: existing setActive("financials")-style calls route to the right segment.
   const setActive = (t: string) => setSegment(tabToSegment(t));
@@ -732,6 +734,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const canAssignJobs = can.assignJobs(permissionUser);
   const canUpdateClientCommunication = can.approveWork(permissionUser);
   const isIntake = role === "FRONT_DESK";
+  const canEditRepairLog = can.editRepairLog(permissionUser);
 
   function handleStatusUpdateResult(
     res: { error?: string; statusChangedTo?: JobStatus },
@@ -862,15 +865,45 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     documentHints.push("Invoice unlocks at Ready for Pickup, Completed, or Closed.");
   }
 
-  const mobilePrimaryAction =
-    job.status === "COMPLETED"
-      ? { type: "tab" as const, label: "Mark Paid / Close", tab: "financials" as const }
-      : showInvoiceAction
-        ? { type: "link" as const, label: "Generate Invoice", href: `/api/jobs/${job.id}/invoice` }
+  // The one thing to do next follows the job's state: a finished job that
+  // still owes money is paid for first, then handed over. Documents live in
+  // the More menu and on the Money tab.
+  const paymentDue =
+    canManageFinancials &&
+    clientBillValue > 0 &&
+    clientBalanceDue > 0 &&
+    ["READY_FOR_PICKUP", "DELIVERED", "COMPLETED"].includes(job.status);
+  const canHandOver = job.status === "READY_FOR_PICKUP" && primaryStatusAction !== null;
+  function openPayment() {
+    setActive("financials");
+    setShowAddPaymentForm(true);
+    // The form mounts with the tab; wait for it before moving to it.
+    setTimeout(() => {
+      const amount = document.getElementById("f-amount");
+      amount?.scrollIntoView({ block: "center" });
+      amount?.focus({ preventScroll: true });
+    }, 80);
+  }
+  function moveStatus(next: JobStatus) {
+    const fd = new FormData();
+    fd.set("jobId", job.id);
+    fd.set("nextStatus", next);
+    fd.set("expectedUpdatedAt", expectedUpdatedAt);
+    startStatusTransition(async () => {
+      const res = await updateJobAction(fd);
+      handleStatusUpdateResult(res, next);
+    });
+  }
+  const mobilePrimaryAction = paymentDue
+    ? { type: "pay" as const, label: "Take payment" }
+    : canHandOver && primaryStatusAction
+      ? { type: "status" as const, label: "Hand over to client", next: primaryStatusAction }
+      : invoiceEligibleByStatus
+        ? null
         : showQuotationAction
-          ? { type: "link" as const, label: "Generate Quote", href: `/api/jobs/${job.id}/quotation` }
+          ? { type: "link" as const, label: "Open quotation", href: `/api/jobs/${job.id}/quotation` }
           : showJobCardAction
-            ? { type: "link" as const, label: "Generate Job Card", href: `/api/jobs/${job.id}/job-card` }
+            ? { type: "link" as const, label: "Print job card", href: `/api/jobs/${job.id}/job-card` }
             : null;
 
   const expectedUpdatedAt = timestampToken.value ?? new Date(job.updatedAt).toISOString();
@@ -936,7 +969,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     REFERRED: "Record who it was sent to and why",
     AWAITING_APPROVAL: "Record client approval decision",
     IN_REPAIR: "Update repair log and progress",
-    READY_FOR_PICKUP: "Confirm delivery to client",
+    READY_FOR_PICKUP: "Hand over to client",
     COMPLETED: "Archive and invoice follow-up only",
     CLOSED: "No further workflow action",
   };
@@ -1042,6 +1075,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           backHref={returnTo}
           title={`Repair Job ${job.jobNumber}`}
           status={{ label: prettyEnum(normalizeJobStatus(job.status)), tone: JOB_BAR_TONE[normalizeJobStatus(job.status)] }}
+          primary={
+            paymentDue ? (
+              <button type="button" onClick={openPayment} className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold">
+                Take payment
+              </button>
+            ) : null
+          }
           secondary={
             <>
               <StatusShareButton jobNumber={job.jobNumber} />
@@ -1093,7 +1133,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 });
               }}
             >
-              <SubmitButton bare disabled={isStatusPending} className="btn-premium flex shrink-0 items-center gap-2 rounded-lg px-5 py-2.5 text-[0.8125rem] font-semibold transition active:scale-[0.98] disabled:opacity-60">
+              <SubmitButton bare disabled={isStatusPending} className={`${paymentDue ? "btn-premium-secondary" : "btn-premium"} flex shrink-0 items-center gap-2 rounded-lg px-5 py-2.5 text-[0.8125rem] font-semibold transition active:scale-[0.98] disabled:opacity-60`}>
                 {isStatusPending ? "Updating…" : (
                   <>
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
@@ -1238,7 +1278,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             });
           }}>
             <SubmitButton bare disabled={isStatusPending}
- className="btn-premium flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-transform active:scale-[0.98] disabled:opacity-60">
+ className={`${paymentDue ? "btn-premium-secondary" : "btn-premium"} flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-transform active:scale-[0.98] disabled:opacity-60`}>
               {isStatusPending ? (
                 <span>Updating…</span>
               ) : (
@@ -1946,6 +1986,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (!canEditRepairLog) return;
             const formData = new FormData(event.currentTarget);
             formData.set("jobId", job.id);
             formData.set("expectedUpdatedAt", expectedUpdatedAt);
@@ -1965,16 +2006,17 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         >
           <div>
             <label htmlFor="f-workDone" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Work done</label>
-            <textarea id="f-workDone" name="workDone" readOnly={isTerminal && !canAssignJobs} defaultValue={job.workDone ?? ""} placeholder="Describe the work carried out…" className={areaClass} />
+            <textarea id="f-workDone" name="workDone" readOnly={!canEditRepairLog || (isTerminal && !canAssignJobs)} defaultValue={job.workDone ?? ""} className={areaClass} />
           </div>
           <div>
             <label htmlFor="partsReplaced" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Parts replaced (notes only)</label>
-            <textarea id="partsReplaced" name="partsReplaced" readOnly={isTerminal && !canAssignJobs} defaultValue={job.partsReplaced ?? ""} placeholder="Any notes on the parts used — notes only, does not affect stock…" className={areaClass} />
+            <textarea id="partsReplaced" name="partsReplaced" readOnly={!canEditRepairLog || (isTerminal && !canAssignJobs)} defaultValue={job.partsReplaced ?? ""} className={areaClass} />
             <p className="mt-1 text-xs text-[var(--ink-muted)]">Only parts fitted through the parts panel reduce inventory.</p>
           </div>
+          {canEditRepairLog ? (
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button disabled={(isTerminal && !canAssignJobs) || isRepairPending} className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
-              {isRepairPending ? "Saving…" : "Save Repair Log"}
+              {isRepairPending ? "Saving…" : "Save repair log"}
             </button>
             <button type="button" onClick={() => setActive("overview")} disabled={isRepairPending}
               className="px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition active:opacity-60">
@@ -1982,6 +2024,9 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </button>
             {savedSection === "repair" ? <p className="text-center text-xs text-[var(--accent)]">✓ Saved</p> : null}
           </div>
+          ) : (
+            <p className="text-xs text-[var(--ink-muted)]">Written by the technician. You can read it here.</p>
+          )}
         </form>
         </FoldSection>
       ) : null}
@@ -2819,13 +2864,18 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               >
                 {mobilePrimaryAction.label}
               </a>
+            ) : mobilePrimaryAction.type === "pay" ? (
+              <button type="button" onClick={openPayment} className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-sm font-bold">
+                {mobilePrimaryAction.label}
+              </button>
             ) : (
               <button
                 type="button"
-                onClick={() => setActive(mobilePrimaryAction.tab)}
-                className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-sm font-bold"
+                disabled={isStatusPending}
+                onClick={() => moveStatus(mobilePrimaryAction.next)}
+                className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-60"
               >
-                {mobilePrimaryAction.label}
+                {isStatusPending ? "Updating…" : mobilePrimaryAction.label}
               </button>
             )
           ) : (
@@ -2834,7 +2884,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               onClick={() => setActive("overview")}
               className="btn-premium-secondary flex-1 rounded-xl px-4 py-2.5 text-sm"
             >
-              Open Details
+              Open details
             </button>
           )}
 

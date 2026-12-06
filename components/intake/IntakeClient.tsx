@@ -809,7 +809,7 @@ export function IntakeClient({
             key: "customer",
             header: "Client / device",
             cell: (req) => (
-              <div className="min-w-0 max-w-[22rem]">
+              <div className="min-w-0 max-w-[22rem] lg:max-w-[16rem] xl:max-w-[18rem] 2xl:max-w-[22rem]">
                 <div className="truncate font-semibold text-[var(--ink)]">
                   {req.customerName}
                   <span className="font-normal text-[var(--ink-muted)]"> · {[req.brand, req.model].filter(Boolean).join(" ") || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}</span>
@@ -824,17 +824,19 @@ export function IntakeClient({
           {
             key: "issue",
             header: "Problem",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden md:table-cell",
+            // Widths step with the screen so the row's action is never pushed
+            // off the right edge beside the side menu.
+            headerClassName: "hidden md:table-cell lg:hidden xl:table-cell",
+            className: "hidden md:table-cell lg:hidden xl:table-cell",
             cell: (req) => (
-              <div className="max-w-[18rem] truncate text-[0.8125rem] text-[var(--ink-muted)]">{req.problemDescription || "—"}</div>
+              <div className="max-w-[18rem] xl:max-w-[13rem] 2xl:max-w-[18rem] truncate text-[0.8125rem] text-[var(--ink-muted)]">{req.problemDescription || "—"}</div>
             ),
           },
           {
             key: "handover",
             header: "Handover",
-            headerClassName: "hidden lg:table-cell",
-            className: "hidden whitespace-nowrap lg:table-cell",
+            headerClassName: "hidden 2xl:table-cell",
+            className: "hidden whitespace-nowrap 2xl:table-cell",
             cell: (req) => (
               <span className="text-[0.75rem] text-[var(--ink-muted)]">{HANDOVER_LABEL[req.handoverMethod] ?? req.handoverMethod}</span>
             ),

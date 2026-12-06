@@ -379,3 +379,37 @@ failed SMS shows the provider's own wording.
       when routine WhatsApp updates are switched off (owner's decision).
 - [x] L7. Deleting a user keeps the access changes that were made to that
       account, inside the deletion's own audit entry (owner's decision).
+
+## M. The front desk: right place, right thing first (2026-12-06)
+
+The yardstick from here on: each screen shows first what the person at it
+does most, one main button, a name on every box, nothing cut off, and the
+same thing in the same place everywhere. Walked as the front desk on a laptop
+(1366 wide) and a phone (390 wide).
+
+- [x] M1. A job's main button follows the job. A job that is ready, delivered
+      or completed and still owes money shows "Take payment": top right on a
+      laptop, the bottom bar on a phone. It opens the payment form with the
+      amount box ready. The phone bar used to say "Generate Invoice"; the
+      invoice is in the More menu and on the Money tab.
+- [x] M2. The front desk reads the repair log and cannot change it (owner's
+      decision). Technicians, operations and managers write it.
+- [x] M3. The front desk opens a job on Money (owner's decision). Everyone
+      else still opens it on Work.
+- [x] M4. Every box on the new job and new lead forms has its name above it,
+      and the boxes start empty (owner's decision). Names say what to type:
+      "The problem, in the client's own words", "What they want".
+- [x] M5. The repair requests list fits a laptop: "Open job" is no longer cut
+      off at the right. The problem and handover columns give way first.
+- [x] M5a. Found while checking M1 on a phone: the job page's bottom bar sat
+      at the very end of the page, not on the screen, so its button was only
+      reached by scrolling to the bottom. The page's entry animation kept a
+      transform that pinned every fixed bar to the page. Fixed once, in
+      `app/globals.css`, for every page.
+- [ ] M6. "Hand over to client" is offered to whoever may complete a job. The
+      front desk may not, so once a job is paid the front desk has no button
+      to hand it over. Owner to decide whether the front desk may.
+- [ ] M7. The job number shows up to three times at the top of a job; the
+      progress line says "Repair" for a job that is ready; buttons mix
+      "Share Status" with "Take payment"; sale numbers wrap over three lines
+      on the phone's Point of Sale list.

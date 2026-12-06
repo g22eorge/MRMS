@@ -714,33 +714,63 @@ export default async function SalesPage({
               </p>
             ) : null}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <input aria-label="Full name" name="fullName" required minLength={2} placeholder="Full name *" className={field} />
-              <input aria-label="Phone" name="phone" required minLength={3} placeholder="Phone *" className={field} />
-              <input aria-label="Email" name="email" type="email" placeholder="Email" className={field} />
-              <input aria-label="Organization" name="organization" placeholder="Organization" className={field} />
-              <input aria-label="Interest or product" name="interest" placeholder="Interest / product" className={field} />
-              <input aria-label="Estimated value" name="estimatedValue" type="number" placeholder={`Est. value (${currency})`} className={field} />
-              <select name="source" aria-label="Source" className={field}>
-                <option value="WALK_IN">Walk-in</option>
-                <option value="REFERRAL">Referral</option>
-                <option value="PHONE">Phone</option>
-                <option value="SOCIAL_MEDIA">Social Media</option>
-                <option value="WEBSITE">Website</option>
-                <option value="OTHER">Other</option>
-              </select>
-              {orgUsers.length > 0 ? (
-                <select name="assignedToId" aria-label="Assign to" className={field}>
-                  <option value="">Assign to...</option>
-                  {orgUsers.map((u) => (
-                    <option key={u.id} value={u.id}>{u.name}</option>
-                  ))}
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Full name <span aria-hidden="true">*</span></span>
+                <input name="fullName" required minLength={2} className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Phone <span aria-hidden="true">*</span></span>
+                <input name="phone" required minLength={3} className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Email</span>
+                <input name="email" type="email" className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Company or organisation</span>
+                <input name="organization" className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">What they want</span>
+                <input name="interest" className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">What it could be worth ({currency})</span>
+                <input name="estimatedValue" type="number" className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">How they found us</span>
+                <select name="source" className={field}>
+                  <option value="WALK_IN">Walk-in</option>
+                  <option value="REFERRAL">Referral</option>
+                  <option value="PHONE">Phone</option>
+                  <option value="SOCIAL_MEDIA">Social media</option>
+                  <option value="WEBSITE">Website</option>
+                  <option value="OTHER">Other</option>
                 </select>
+              </label>
+              {orgUsers.length > 0 ? (
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Who follows up</span>
+                  <select name="assignedToId" className={field}>
+                    <option value="">Nobody yet</option>
+                    {orgUsers.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                </label>
               ) : null}
-              <input name="followUpAt" type="date" title="Follow-up date" aria-label="Follow-up date" className={field} />
-              <textarea aria-label="Notes" name="notes" placeholder="Notes" rows={2} className={`${field} sm:col-span-2 lg:col-span-3`} />
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Follow up on</span>
+                <input name="followUpAt" type="date" className={field} />
+              </label>
+              <label className="block sm:col-span-2 lg:col-span-3">
+                <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Notes</span>
+                <textarea name="notes" rows={2} className={field} />
+              </label>
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <SubmitButton size="sm" className="px-4 font-bold" pendingLabel="Creating…">Create Lead</SubmitButton>
+              <SubmitButton size="sm" className="px-4 font-bold" pendingLabel="Saving…">Save lead</SubmitButton>
               <DisclosureClose className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</DisclosureClose>
             </div>
           </form>

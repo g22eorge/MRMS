@@ -20,6 +20,13 @@ being swept into conformance module by module. Reference implementations to copy
   a spoken name of its own; the grey words inside it are faint (one rule at
   the end of `app/globals.css`) and are never an example ("e.g. ...", a sample
   name, a sample address) or something a person must read to fill it in.
+- **One main button, and it follows the record (2026-12-06).** A record page
+  has one filled button: the thing to do next for the state it is in (a
+  finished job that owes money: "Take payment"). Top right on a laptop, the
+  bottom bar on a phone, the same words in both. Documents and rarer actions
+  go in the More menu.
+- **A box's name sits above it.** A form names each box in plain words above
+  the box, saying what to type. A star marks what is required.
 - **Stored codes never reach the screen.** `plainCode` / `plainDetails` in
   `lib/ui/plain-words.ts` turn `BRANDING_UPDATED` and raw records into words.
 - **Times are to the minute** (`formatEATDateTime`).
