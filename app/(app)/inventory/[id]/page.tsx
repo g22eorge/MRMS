@@ -9,6 +9,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { DataTable } from "@/components/ui/DataTable";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { formatMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma } from "@/lib/prisma";
@@ -24,6 +25,9 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
 export default async function PartDetailPage({
   params,
   searchParams,
@@ -84,14 +88,6 @@ export default async function PartDetailPage({
   const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
   const isOut = part.qtyOnHand === 0;
 
-  // One strip of figures, read left to right. A number is red only when it
-  // is the problem; what to do about it is said once, in words, under them.
-  const figures: Array<{ key: string; label: string; value: string | number; alarm?: boolean }> = [
-    { key: "onhand", label: "On hand", value: part.qtyOnHand, alarm: isOut },
-    { key: "reserved", label: "Reserved for jobs", value: part.qtyReserved },
-    { key: "available", label: "Free to use", value: available, alarm: available <= 0 },
-    ...(canSeeCost ? [{ key: "value", label: "Stock value", value: formatMoney(stockValue) }] : []),
-  ];
   const stockNote = !part.isActive
     ? "This item is switched off. It is not offered when selling or adding parts to a job."
     : isOut
@@ -120,7 +116,7 @@ export default async function PartDetailPage({
 
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <RecordAddress kind="part" id={id} orgId={orgId} />
       <FormErrorBanner message={error ?? undefined} />
 
@@ -169,34 +165,18 @@ export default async function PartDetailPage({
           />
         ) : undefined}
       />
-      {/* ── Stock: the figures, then what to do about them ── */}
-      <section className="dc-card overflow-hidden" aria-label="Stock">
-        <dl className={`grid grid-cols-2 ${figures.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-          {figures.map((f, i) => (
-            <div
-              key={f.key}
-              className={`px-5 py-4 ${i % 2 === 1 ? "border-l border-[var(--line)]" : ""} ${i >= 2 ? "border-t border-[var(--line)] sm:border-t-0" : ""} ${i > 0 ? "sm:border-l sm:border-[var(--line)]" : ""}`}
-            >
-              <dt className="text-[0.75rem] font-medium text-[var(--ink-muted)]">{f.label}</dt>
-              <dd className={`mt-1 text-2xl font-bold leading-none tabular-nums ${f.alarm ? "text-[var(--dc-crit)]" : "text-[var(--ink)]"}`}>{f.value}</dd>
-            </div>
-          ))}
-        </dl>
-        {stockNote ? (
-          <div className="border-t border-[var(--line)] bg-[var(--panel-strong)]/50 px-5 py-2.5">
-            <p className="text-[0.8125rem] font-medium text-[var(--ink)]">{stockNote}</p>
-          </div>
-        ) : null}
-      </section>
+      {stockNote ? (
+        <p role="status" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-[0.8125rem] font-medium text-[var(--ink)]">{stockNote}</p>
+      ) : null}
 
-      {/* ── About the item ── */}
-      <section className="dc-card overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-2.5">
-          <h2 className="text-[0.8125rem] font-bold text-[var(--ink)]">About this item</h2>
-          <span className="mono text-[0.75rem] text-[var(--ink-muted)]">{part.sku}</span>
-        </div>
-        <div className={editMode ? "max-w-2xl" : undefined}>
-            {editMode ? (
+      {/* The same two columns as an invoice: the figure and the facts on the
+          left, what happened on the right. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {editMode ? (
+            <section className={cardClass}>
+              <h2 className={cardHeadClass}>Edit item</h2>
+              <div className="max-w-2xl">
               <form action={updatePartAction} className="space-y-4 p-4">
                 <input type="hidden" name="partId" value={part.id} />
 
@@ -231,38 +211,19 @@ export default async function PartDetailPage({
                   <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="rounded-lg border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Cancel</Link>
                 </div>
               </form>
-            ) : (
-              <>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-3 lg:grid-cols-6">
-                  {[
-                    ["Maker",         part.manufacturer || "—"],
-                    ["Category",      part.category || "—"],
-                    ...(canSeeCost ? [["Cost each", part.unitCost != null ? formatMoney(part.unitCost) : "—"]] : []),
-                    ["Selling price", part.sellingPrice != null ? formatMoney(part.sellingPrice) : "—"],
-                    ["Tax",           part.taxable ? `VAT ${part.taxRate ?? 0}%` : "Not taxed"],
-                    ["Reorder point", String(part.reorderLevel)],
-                  ].map(([label, value]) => (
-                    <div key={label} className="min-w-0">
-                      <dt className="text-[0.75rem] text-[var(--ink-muted)]">{label}</dt>
-                      <dd className="mt-0.5 text-[0.8125rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {part.description ? (
-                  <div className="border-t border-[var(--line)] px-5 py-3">
-                    <p className="mb-1 text-[0.75rem] text-[var(--ink-muted)]">Description</p>
-                    <p className="text-[0.8125rem] text-[var(--ink)]">{part.description}</p>
-                  </div>
-                ) : null}
-              </>
-            )}
-        </div>
-      </section>
-
+              </div>
+            </section>
+          ) : null}
+          {part.description && !editMode ? (
+            <section className={cardClass}>
+              <h2 className={cardHeadClass}>Description</h2>
+              <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink)]">{part.description}</p>
+            </section>
+          ) : null}
           {/* Reservations */}
           {part.reservations.length > 0 && (
-            <div className="dc-card overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-2.5">
+            <div className={cardClass}>
+              <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
                 <h2 className="text-[0.8125rem] font-bold text-[var(--ink)]">Reserved for jobs</h2>
                 <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[0.6875rem] font-bold text-amber-700">
                   {part.reservations.length}
@@ -270,7 +231,7 @@ export default async function PartDetailPage({
               </div>
               <ul className="divide-y divide-[var(--line)]">
                 {part.reservations.map((res) => (
-                  <li key={res.id} className="flex items-center justify-between gap-2 px-5 py-2.5">
+                  <li key={res.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
                     <div className="min-w-0">
                       {res.job ? (
                         <Link href={`/jobs/${linkRef(res.job.jobNumber, res.job.id)}`} className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
@@ -296,8 +257,8 @@ export default async function PartDetailPage({
 
 
       {/* ── What went in and out ── */}
-      <section className="dc-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-2.5">
+      <section className={cardClass}>
+        <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
           <h2 className="text-[0.8125rem] font-bold text-[var(--ink)]">Stock movements</h2>
           <p className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
             {transactions.length === 50 ? "Latest 50" : `${transactions.length} ${transactions.length === 1 ? "entry" : "entries"}`}
@@ -368,6 +329,25 @@ export default async function PartDetailPage({
               ]}
             />
       </section>
+        </div>
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{ label: "In stock", value: String(part.qtyOnHand), tone: isOut ? "crit" : isLow ? "warn" : "ink" }}
+            rows={[
+              { label: "Kept for jobs", value: part.qtyReserved },
+              { label: "Free to use", value: available },
+              ...(canSeeCost ? [{ label: "Worth", value: formatMoney(stockValue) }] : []),
+              { label: "Selling price", value: part.sellingPrice != null ? formatMoney(part.sellingPrice) : "—" },
+              ...(canSeeCost ? [{ label: "Cost each", value: part.unitCost != null ? formatMoney(part.unitCost) : "—" }] : []),
+              { label: "Tax", value: part.taxable ? `VAT ${part.taxRate ?? 0}%` : "Not taxed" },
+              { label: "Order more at", value: part.reorderLevel > 0 ? part.reorderLevel : "—" },
+              { label: "Maker", value: part.manufacturer || "—" },
+              { label: "Category", value: part.category || "—" },
+              { label: "Code", value: <span className="mono">{part.sku}</span> },
+            ]}
+          />
+        </div>
+      </div>
     </div>
   );
 }

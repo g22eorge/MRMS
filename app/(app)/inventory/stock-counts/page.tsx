@@ -16,7 +16,9 @@ import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
-import { StatusFilter } from "@/components/shared/StatusFilter";
+import { StatCards } from "@/components/ui/StatCards";
+import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,16 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   REJECTED: "danger",
   CANCELLED: "neutral",
 };
+
+// Stored codes never reach the screen.
+const STATUS_WORDS: Record<string, string> = {
+  DRAFT: "Draft",
+  SUBMITTED: "Waiting for approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  CANCELLED: "Cancelled",
+};
+const statusWords = (status: string) => STATUS_WORDS[status] ?? status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ");
 
 export default async function StockCountsPage({
   searchParams,
@@ -66,7 +78,7 @@ export default async function StockCountsPage({
   };
   const orderBy = sort === "oldest" ? { countedAt: "asc" as const } : { countedAt: "desc" as const };
 
-  const [counts, countsTotal, inProgressCount, completedThisMonth, varianceItems] = await Promise.all([
+  const [counts, countsTotal, inProgressCount, completedThisMonth, varianceItems, allCount, approvedCount, cancelledCount] = await Promise.all([
     db.stockCount.findMany({
       where,
       include: { location: { select: { name: true, code: true } }, createdBy: { select: { name: true, email: true } }, _count: { select: { items: true } } },
@@ -79,6 +91,10 @@ export default async function StockCountsPage({
     db.stockCount.count({ where: { status: "APPROVED", countedAt: { gte: monthStart } } }).catch(() => 0),
     // StockCountItem has no orgId of its own — scope through its parent count.
     prisma.stockCountItem.count({ where: { varianceQty: { not: 0 }, stockCount: { orgId: user.orgId } } }).catch(() => 0),
+    // The figures on the status tabs.
+    db.stockCount.count({ where: {} }).catch(() => 0),
+    db.stockCount.count({ where: { status: "APPROVED" } }).catch(() => 0),
+    db.stockCount.count({ where: { status: "CANCELLED" } }).catch(() => 0),
   ]);
 
   const varianceCount = varianceItems;
@@ -89,57 +105,79 @@ export default async function StockCountsPage({
 
   const fmt = (d: Date) => d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
 
+  const keep: Record<string, string> = {
+    sort: sort !== "newest" ? sort : "",
+    size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+  };
+  const tabHref = (status: string, query: string) => {
+    const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));
+    if (query) p.set("q", query);
+    if (status !== "all") p.set("status", status);
+    const qs = p.toString();
+    return qs ? `/inventory/stock-counts?${qs}` : "/inventory/stock-counts";
+  };
+  const TABS = [
+    { key: "all", label: "All", count: allCount },
+    { key: "open", label: "In progress", count: inProgressCount },
+    { key: "approved", label: "Approved", count: approvedCount },
+    { key: "cancelled", label: "Cancelled", count: cancelledCount },
+  ];
+  const countHref = (count: (typeof counts)[number]) => `/inventory/stock-counts/${linkRef(count.countNumber, count.id)}`;
+  const locationLabel = (count: (typeof counts)[number]) => `${count.location.name}${count.location.code ? ` (${count.location.code})` : ""}`;
+
+  // Named so the same menu renders in the table and in the phone card.
+  const renderCountActions = (count: (typeof counts)[number]) => (
+    <RowActionsMenu label={`Actions for ${count.countNumber}`} size="compact">
+      <div className="py-1 text-left">
+        <MenuActionLink href={countHref(count)} icon="open">Open</MenuActionLink>
+      </div>
+    </RowActionsMenu>
+  );
+
+  // One sort form: beside the search on a laptop, under the toolbar on a phone.
+  const sortForm = (
+    <form method="GET" action="/inventory/stock-counts" className="flex items-center gap-1.5">
+      {q ? <input type="hidden" name="q" value={q} /> : null}
+      <input type="hidden" name="status" value={statusFilter} />
+      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+      </select>
+      <button type="submit" className="btn-premium-secondary h-9 rounded-[10px] px-3 text-[0.8125rem] font-medium">Apply</button>
+    </form>
+  );
+
   return (
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
-      header={{
-        description: `${countsTotal} counts`,
-        actions: (
-          <Link href="/inventory/stock-counts/new" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">New Count</Link>
-        ),
-        kpis: [
-          { label: "Total Counts", value: countsTotal, sub: "all time" },
-          { label: "In Progress", value: inProgressCount, sub: "draft or submitted" },
-          { label: "Completed This Month", value: completedThisMonth, sub: "approved counts" },
-          // A variance is stock the books cannot account for. It is the one
-          // figure on this page that asks for someone's attention.
-          { label: "Variance Items", value: varianceCount, sub: "counted ≠ expected", tone: varianceCount > 0 ? "warn" as const : "good" as const, muted: varianceCount === 0 },
-        ],
-      }}
       filters={
-        <form method="GET" action="/inventory/stock-counts" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-          <StatusFilter
-            active={statusFilter}
-            options={[
-              { key: "all", label: "All" },
-              { key: "open", label: "In progress" },
-              { key: "approved", label: "Approved" },
-              { key: "cancelled", label: "Cancelled" },
-            ].map((s) => ({
-              ...s,
-              href: `/inventory/stock-counts?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
-            }))}
+        <>
+          <StatCards
+            cards={[
+              { label: "Counts", value: allCount, muted: allCount === 0 },
+              { label: "In progress", value: inProgressCount, sub: "not approved yet", muted: inProgressCount === 0 },
+              { label: "Finished this month", value: completedThisMonth, muted: completedThisMonth === 0 },
+              // Stock the books cannot account for. It is the one figure on
+              // this page that asks for someone's attention.
+              { label: "Items that did not match", value: varianceCount, sub: "counted differently from expected", tone: varianceCount > 0 ? "warn" as const : "good" as const, muted: varianceCount === 0 },
+            ]}
           />
-          <input type="hidden" name="status" value={statusFilter} />
-          <label className="sr-only" htmlFor="count-search">Search counts</label>
-          <input
-            id="count-search"
-            name="q" aria-label="Search"
-            defaultValue={q}
-            placeholder="Count #, location…"
-            className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
+          <DocListToolbar
+            action="/inventory/stock-counts"
+            q={q}
+            hidden={{ ...keep, status: statusFilter !== "all" ? statusFilter : "" }}
+            clearHref={tabHref(statusFilter, "")}
+            label="Search counts"
+            placeholder="Search count number or location"
+            phonePlaceholder="Search counts"
+            tabs={TABS.map((t) => ({ ...t, href: tabHref(t.key, q), active: statusFilter === t.key }))}
+            extra={sortForm}
+            primary={<Link href="/inventory/stock-counts/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New count</Link>}
+            phonePrimary={<Link href="/inventory/stock-counts/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New count</Link>}
           />
-          <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
-          <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-            Filter
-          </button>
-          {q || statusFilter !== "all" || sort !== "newest" ? (
-            <Link href="/inventory/stock-counts" className="h-8 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Reset</Link>
-          ) : null}
-        </form>
+          <div className="lg:hidden">{sortForm}</div>
+        </>
       }
     >
       <DataTable stickyHeader
@@ -148,9 +186,9 @@ export default async function StockCountsPage({
         pagination={{ page: pageView.page, pageSize, total: countsTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "counts" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>No counts match these filters. <Link href="/inventory/stock-counts" className="text-[var(--accent)] hover:underline">Clear filters</Link></>
+            <>No counts match. <Link href="/inventory/stock-counts" className="text-[var(--accent)] hover:underline">Show all counts</Link></>
           ) : (
-            "No stock counts yet."
+            "No stock counts yet. Start one with New count."
           )
         }
         columns={[
@@ -158,53 +196,59 @@ export default async function StockCountsPage({
             key: "count",
             header: "Count",
             cell: (count) => (
-              <>
-                <p className="mono font-bold text-[var(--ink)]">{count.countNumber}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{count.createdBy.name || count.createdBy.email}</p>
-              </>
-            ),
-          },
-          {
-            key: "status",
-            header: "Status",
-            cell: (count) => (
-              <StatusBadge tone={toneFor(STATUS_TONES, count.status)}>{count.status}</StatusBadge>
+              <Link href={countHref(count)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{count.countNumber}</Link>
             ),
           },
           {
             key: "location",
             header: "Location",
-            headerClassName: "hidden sm:table-cell",
-            className: "hidden text-[var(--ink-muted)] sm:table-cell",
-            cell: (count) => `${count.location.name}${count.location.code ? ` (${count.location.code})` : ""}`,
+            className: "text-[var(--ink-muted)]",
+            cell: (count) => locationLabel(count),
+          },
+          {
+            key: "by",
+            header: "Counted by",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden text-[var(--ink-muted)] xl:table-cell",
+            cell: (count) => count.createdBy.name || count.createdBy.email,
           },
           {
             key: "items",
             header: "Items",
-            align: "center",
+            align: "right",
             className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
             cell: (count) => count._count.items,
           },
           {
             key: "date",
             header: "Date",
-            align: "right",
             className: "whitespace-nowrap text-[var(--ink-muted)]",
             cell: (count) => fmt(count.countedAt),
           },
+          {
+            key: "status",
+            header: "Status",
+            cell: (count) => (
+              <StatusBadge tone={toneFor(STATUS_TONES, count.status)}>{statusWords(count.status)}</StatusBadge>
+            ),
+          },
         ]}
         renderMobileCard={(count) => (
-          <Link href={`/inventory/stock-counts/${linkRef(count.countNumber, count.id)}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
-            <div className="min-w-0">
-              <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{count.countNumber}</p>
-              <p className="mt-0.5 truncate text-[var(--ink-muted)]">{count.location.name}{count.location.code ? ` (${count.location.code})` : ""} · {count._count.items} item{count._count.items === 1 ? "" : "s"}</p>
+          <div className="flex items-start justify-between gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <Link href={countHref(count)} className="mono min-w-0 font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{count.countNumber}</Link>
+                <span className="shrink-0 tabular-nums text-[var(--ink)]">{count._count.items} item{count._count.items === 1 ? "" : "s"}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-3">
+                <p className="min-w-0 truncate text-[0.75rem] text-[var(--ink-muted)]">{locationLabel(count)}, {fmt(count.countedAt)}</p>
+                <StatusBadge tone={toneFor(STATUS_TONES, count.status)}>{statusWords(count.status)}</StatusBadge>
+              </div>
             </div>
-            <StatusBadge tone={toneFor(STATUS_TONES, count.status)}>{count.status}</StatusBadge>
-          </Link>
+            <div className="shrink-0">{renderCountActions(count)}</div>
+          </div>
         )}
-        actions={(count) => (
-          <Link href={`/inventory/stock-counts/${linkRef(count.countNumber, count.id)}`} className="inline-flex items-center rounded-lg border border-[var(--line)] px-2.5 py-1.5 font-medium text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">View</Link>
-        )}
+        actions={renderCountActions}
       />
     </ListPageLayout>
   );

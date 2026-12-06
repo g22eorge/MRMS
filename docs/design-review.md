@@ -474,3 +474,30 @@ same heading style, same row padding everywhere. What was off is below.
       stock added and threw the "Left after" figures below it negative; its
       note says which way it went, and that is now what is shown.
 
+## O. Inventory matches Documents (2026-12-06)
+
+The owner asked for the whole Inventory section to look and work like
+Documents, "so that there is more uniformity": someone who knows one part
+should find the rest easy.
+
+- [x] O1. Every Inventory list (Items, Suppliers, Requests, Purchase orders,
+      Goods received, Supplier bills, Stock counts, Transfers, Locations) is
+      the Documents list: up to four plain cards, one toolbar with search on
+      the left and one filled button on the right, underline tabs with
+      counts, the standard table with a two-line phone row and a row menu.
+      Title bars, pill filters and forms sitting above a table are gone; the
+      add forms for locations and transfers open from the button.
+- [x] O2. Every Inventory record (item, supplier, request, order, goods
+      received, bill, stock count) is the Documents record: the bar with one
+      filled button, the figure and the facts in the left column, the tables
+      on the right. No row of cards on a record.
+- [x] O3. Forms name every box above it, keep extras under one "More" line,
+      and have one filled button. Plain words in place of PO, GRN, MOQ, Qty,
+      Unit cost, Variance.
+- [ ] O4. Owner to confirm: on a new order the filled button is now "Send
+      to supplier" (it was "Receive now", which has its own entry on the
+      list as "Record a purchase already received"); a line that picks a
+      stock item uses the item's name and no longer has a second box to
+      reword it; on a supplier the filled button stays "Buy and receive".
+- [ ] O5. The same recipe for the rest of the system, one section at a time.
+

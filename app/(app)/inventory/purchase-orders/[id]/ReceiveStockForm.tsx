@@ -35,92 +35,107 @@ export function ReceiveStockForm({ poId, items, locations }: { poId: string; ite
     });
   }
 
+  const arrivedInput = (item: Item) => (
+    <input
+      type="number"
+      aria-label={`Arrived in all, ${item.description}`}
+      min={0}
+      max={item.qtyOrdered}
+      value={quantities[item.id] ?? item.qtyOrdered}
+      onChange={(e) =>
+        setQuantities((prev) => ({
+          ...prev,
+          [item.id]: Math.min(item.qtyOrdered, parseInt(e.target.value, 10) || 0),
+        }))
+      }
+      className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-right tabular-nums text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
+    />
+  );
+
   return (
-    <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
-        <p className="text-sm font-bold text-[var(--ink)]">Receive stock</p>
-        <p className="text-xs text-[var(--ink-muted)]">Confirm what arrived</p>
-      </div>
-      <form onSubmit={handleSubmit} className="space-y-3 p-3">
-        <label className="block text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
-          Receive into location
-          <select
-            value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            required
-            className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm font-normal normal-case tracking-normal text-[var(--ink)] outline-none focus:ring-2 focus:ring-[var(--accent)]/10"
+    <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+      <div className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Receive stock</div>
+      <form onSubmit={handleSubmit}>
+        <div className="space-y-2 p-4">
+          <div className="sm:max-w-xs">
+            <label htmlFor="po-receive-location" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Where it is going</label>
+            <select
+              id="po-receive-location"
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              required
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
+            >
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name}{location.code ? ` (${location.code})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="text-[0.75rem] text-[var(--ink-muted)]">Each box starts at the full amount ordered. Lower any that came short.</p>
+        </div>
+        <div className="border-t border-[var(--line)]">
+          <DataTable
+            frameless
+            dense
+            rows={items}
+            getRowKey={(item) => item.id}
+            empty="Nothing on this order to receive."
+            columns={[
+              {
+                key: "item",
+                header: "Item",
+                className: "font-medium text-[var(--ink)]",
+                cell: (item) => item.description,
+              },
+              {
+                key: "ordered",
+                header: "Ordered",
+                align: "right",
+                headerClassName: "w-24",
+                className: "tabular-nums text-[var(--ink-muted)]",
+                cell: (item) => item.qtyOrdered,
+              },
+              {
+                key: "current",
+                header: "Arrived before",
+                align: "right",
+                headerClassName: "w-32",
+                className: "tabular-nums text-[var(--ink-muted)]",
+                cell: (item) => item.qtyReceived,
+              },
+              {
+                key: "new",
+                header: "Arrived in all",
+                align: "right",
+                headerClassName: "w-32",
+                cell: (item) => arrivedInput(item),
+              },
+            ]}
+            renderMobileCard={(item) => (
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
+                  <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{item.qtyOrdered} ordered, {item.qtyReceived} arrived before</p>
+                </div>
+                {arrivedInput(item)}
+              </div>
+            )}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] px-4 py-3">
+          <button
+            type="submit"
+            disabled={pending || !locationId}
+            className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
           >
-            {locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name}{location.code ? ` (${location.code})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-[0.75rem] text-[var(--ink-muted)]">Pre-filled with the full outstanding order. Adjust anything that arrived short.</p>
-        <DataTable
-          frameless
-          dense
-          rows={items}
-          getRowKey={(item) => item.id}
-          empty="No line items to receive."
-          columns={[
-            {
-              key: "item",
-              header: "Item",
-              className: "font-medium text-[var(--ink)]",
-              cell: (item) => item.description,
-            },
-            {
-              key: "ordered",
-              header: "Ordered",
-              align: "right",
-              headerClassName: "w-24",
-              className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (item) => item.qtyOrdered,
-            },
-            {
-              key: "current",
-              header: "Current",
-              align: "right",
-              headerClassName: "w-24",
-              className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (item) => item.qtyReceived,
-            },
-            {
-              key: "new",
-              header: "New",
-              align: "right",
-              headerClassName: "w-28",
-              cell: (item) => (
-                <input
-                  type="number"
-                  min={0}
-                  max={item.qtyOrdered}
-                  value={quantities[item.id] ?? item.qtyOrdered}
-                  onChange={(e) =>
-                    setQuantities((prev) => ({
-                      ...prev,
-                      [item.id]: Math.min(item.qtyOrdered, parseInt(e.target.value, 10) || 0),
-                    }))
-                  }
-                  className="w-24 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-right tabular-nums text-[var(--ink)] outline-none focus:ring-2 focus:ring-[var(--accent)]/10"
-                />
-              ),
-            },
-          ]}
-        />
-
-        {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
-        {saved && <p className="text-xs font-semibold text-emerald-600">Stock received and inventory updated.</p>}
-
-        <button
-          type="submit"
-          disabled={pending || !locationId}
-          className="btn-premium rounded-md px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
-        >
-          {pending ? "Receiving..." : "Receive stock"}
-        </button>
+            {pending ? "Receiving..." : "Receive stock"}
+          </button>
+          {error && <p className="text-xs font-semibold text-red-600 dark:text-red-400">{error}</p>}
+          {saved && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Stock received.</p>}
+        </div>
       </form>
     </div>
   );

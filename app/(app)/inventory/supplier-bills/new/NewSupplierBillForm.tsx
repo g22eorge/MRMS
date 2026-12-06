@@ -57,7 +57,7 @@ export function NewSupplierBillForm({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [showMore, setShowMore] = useState(false);
+  const [showMore, setShowMore] = useState(Boolean(defaultPoId || defaultGrnId));
   // The bill's own currency, so the rate field can appear only when it differs
   // from the currency the books are kept in.
   const [billCurrency, setBillCurrency] = useState(baseCurrency);
@@ -165,19 +165,19 @@ export function NewSupplierBillForm({
 
   const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0);
 
+  const label = "block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const field =
+    "mt-1 w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
-        Who it&apos;s from, the items and the prices. Linking an order is optional.
-      </p>
-
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 space-y-4">
+      <div className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="block text-xs font-semibold text-[var(--ink-muted)]">
+          <div className={label}>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="bill-supplier">Supplier</label>
-              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="text-[0.6875rem] font-semibold text-[var(--accent)] hover:underline">
-                {addingSupplier ? "Cancel" : "+ New"}
+              <label htmlFor="bill-supplier">Supplier *</label>
+              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">
+                {addingSupplier ? "Cancel" : "Add a new supplier"}
               </button>
             </div>
             <select
@@ -189,34 +189,37 @@ export function NewSupplierBillForm({
                 setSupplierId(e.target.value);
                 resetLinesForSupplier();
               }}
-              className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+              className={field}
             >
-              <option value="">{supplierList.length ? "Select supplier..." : "No suppliers yet — add one"}</option>
+              <option value="">{supplierList.length ? "Choose a supplier" : "No suppliers yet, add one"}</option>
               {supplierList.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
             {addingSupplier ? (
-              <div className="mt-2 flex gap-2">
-                <input
-                  value={newSupplierName}
-                  onChange={(e) => setNewSupplierName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddSupplier(); } }}
-                  placeholder="New supplier name"
-                  autoFocus
-                  className="mt-0 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)]"
-                />
-                <button type="button" onClick={handleAddSupplier} disabled={pending || newSupplierName.trim().length < 2} className="btn-premium shrink-0 rounded-lg px-3 text-sm font-semibold disabled:opacity-50">
-                  Add
-                </button>
+              <div className="mt-3">
+                <label htmlFor="bill-new-supplier">New supplier&apos;s name</label>
+                <div className="flex gap-2">
+                  <input
+                    id="bill-new-supplier"
+                    value={newSupplierName}
+                    onChange={(e) => setNewSupplierName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddSupplier(); } }}
+                    autoFocus
+                    className={field}
+                  />
+                  <button type="button" onClick={handleAddSupplier} disabled={pending || newSupplierName.trim().length < 2} className="btn-premium-secondary mt-1 shrink-0 rounded-lg px-3 text-[0.8125rem] font-semibold disabled:opacity-50">
+                    Add
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>
-          <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-            Bill date
-            <input name="issuedAt" type="date" defaultValue={eatDateKey()} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
+          <label className={label}>
+            Date on the bill
+            <input name="issuedAt" type="date" defaultValue={eatDateKey()} className={field} />
           </label>
-          <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-            Payment due
-            <input aria-label="Due date" name="dueAt" type="date" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
+          <label className={label}>
+            Pay by
+            <input name="dueAt" type="date" className={field} />
           </label>
         </div>
 
@@ -229,74 +232,79 @@ export function NewSupplierBillForm({
             aria-expanded={showMore}
             className="flex w-full items-center justify-between gap-2 text-left"
           >
-            <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Match to an order, tax &amp; reference <span className="font-normal text-[var(--ink-muted)]">optional</span></span>
+            <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">More: match to an order, tax, currency, notes</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`text-[var(--ink-muted)] transition-transform ${showMore ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6"/></svg>
           </button>
+          {/* Fields stay mounted so values survive collapsing; only visibility toggles. */}
           <div className={showMore ? "mt-3 grid gap-4 sm:grid-cols-2" : "hidden"}>
-            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Supplier invoice/reference
-              <input name="supplierRef" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
-            </label>
-            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Tax amount
-              <input name="taxAmount" type="number" min={0} step={0.01} defaultValue={0} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-right text-sm text-[var(--ink)]" />
-            </label>
-            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Purchase order <span className="font-normal">(fills items in)</span>
-              <select name="poId" value={selectedPoId} onChange={(e) => setLinesFromPo(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]">
-                <option value="">No linked PO</option>
+            <label className={label}>
+              Order this bill is for (fills the items in)
+              <select name="poId" value={selectedPoId} onChange={(e) => setLinesFromPo(e.target.value)} className={field}>
+                <option value="">No order</option>
                 {supplierPOs.map((po) => (
                   <option key={po.id} value={po.id}>
-                    {po.reference ?? `PO-${po.id.slice(-6).toUpperCase()}`} · {po.items.length} line{po.items.length === 1 ? "" : "s"}
+                    {po.reference ?? `PO-${po.id.slice(-6).toUpperCase()}`}, {po.items.length} item{po.items.length === 1 ? "" : "s"}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Goods received <span className="font-normal">(fills items in)</span>
-              <select name="grnId" value={selectedGrnId} onChange={(e) => setLinesFromGrn(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]">
-                <option value="">No linked GRN</option>
+            <label className={label}>
+              Goods received this bill is for (fills the items in)
+              <select name="grnId" value={selectedGrnId} onChange={(e) => setLinesFromGrn(e.target.value)} className={field}>
+                <option value="">No delivery</option>
                 {supplierGRNs.map((grn) => (
                   <option key={grn.id} value={grn.id}>
-                    {grn.grnNumber} · {grn.items.length} line{grn.items.length === 1 ? "" : "s"}
+                    {grn.grnNumber}, {grn.items.length} item{grn.items.length === 1 ? "" : "s"}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+            <label className={label}>
+              Supplier&apos;s invoice number
+              <input name="supplierRef" className={field} />
+            </label>
+            <label className={label}>
+              Tax amount
+              <input name="taxAmount" type="number" min={0} step={0.01} defaultValue={0} className={`${field} text-right`} />
+            </label>
+            <label className={label}>
               Currency
               {/* A list, not free text. This accepted anything typed into it,
                   so a bill could be stored against a currency that does not
                   exist and every conversion against it would score zero. */}
-              <select name="currency" value={billCurrency} onChange={(e) => setBillCurrency(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
+              <select name="currency" value={billCurrency} onChange={(e) => setBillCurrency(e.target.value)} className={field}>
                 {SUPPORTED_CURRENCIES.map((c) => (
-                  <option key={c} value={c}>{c}{c === baseCurrency ? " · your books" : ""}</option>
+                  <option key={c} value={c}>{c}{c === baseCurrency ? " (your books)" : ""}</option>
                 ))}
               </select>
             </label>
             {billCurrency !== baseCurrency ? (
-              <label className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                Rate ({baseCurrency} per 1 {billCurrency})
-                <input name="exchangeRate" inputMode="decimal" placeholder={`e.g. 3750`} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
-                <span className="mt-1 block font-normal text-[var(--ink-muted)]">
-                  Expected rate. The actual rate is recorded with the payment.
+              <label className={label}>
+                Rate you expect ({baseCurrency} for 1 {billCurrency})
+                <input name="exchangeRate" inputMode="decimal" className={field} />
+                <span className="mt-1 block font-normal">
+                  The rate actually paid is recorded with the payment.
                 </span>
               </label>
             ) : null}
-            <textarea aria-label="Notes" name="notes" rows={2} placeholder="Notes" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] sm:col-span-2" />
+            <label className={`${label} sm:col-span-2`}>
+              Notes
+              <textarea name="notes" rows={2} className={field} />
+            </label>
           </div>
         </div>
       </div>
 
       <LineItemsPanel
-        title="Line Items"
+        title="Items on the bill"
         subtitle={
           selectedGrnId
-            ? "Loaded from selected GRN."
+            ? "Filled in from the goods received."
             : selectedPoId
-              ? "Loaded from selected PO."
-              : "Add supplier invoice lines."
+              ? "Filled in from the order."
+              : "Add a line for each item"
         }
+        addLabel="Add another item"
         onAddLine={addLine}
       >
         <DataTable
@@ -304,57 +312,62 @@ export function NewSupplierBillForm({
           dense
           rows={lines}
           getRowKey={(line) => String(line.key)}
-          empty="No invoice lines yet."
+          empty="No items yet."
           columns={[
             {
               key: "description",
-              header: "Description",
-              cell: (line, index) => <input aria-label={`Description for line ${index + 1}`} value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} required className={lineItemInputClass} />,
+              header: "Item *",
+              cell: (line, index) => <input aria-label={`Item for line ${index + 1}`} value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} required className={lineItemInputClass} />,
             },
             {
               key: "qty",
-              header: "Qty",
+              header: "How many",
               align: "right",
               headerClassName: "w-24",
               className: "w-24",
-              cell: (line, index) => <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`How many for line ${index + 1}`} min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "unitCost",
-              header: "Unit Cost",
+              header: "Cost each",
               align: "right",
               headerClassName: "w-32",
               className: "w-32",
-              cell: (line, index) => <input type="number" aria-label={`Unit cost for line ${index + 1}`} min={0} step={0.01} value={line.unitCost} onChange={(e) => updateLine(line.key, { unitCost: parseFloat(e.target.value) || 0 })} className={`${lineItemInputClass} text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`Cost each for line ${index + 1}`} min={0} step={0.01} value={line.unitCost} onChange={(e) => updateLine(line.key, { unitCost: parseFloat(e.target.value) || 0 })} className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "total",
               header: "Total",
               align: "right",
               headerClassName: "w-32",
-              className: "w-32 text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
+              className: "w-32 whitespace-nowrap text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
               cell: (line) => (line.quantity * line.unitCost).toLocaleString(),
             },
           ]}
           actions={(line) =>
             lines.length > 1 ? (
-              <button type="button" onClick={() => removeLine(line.key)} className="text-[0.75rem] font-bold text-[var(--ink-muted)] hover:text-red-500">x</button>
+              <button type="button" onClick={() => removeLine(line.key)} title="Remove this item" aria-label="Remove this item"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-400/20 text-[var(--ink-muted)]/40 transition hover:border-red-400/40 hover:text-red-500">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
             ) : null
           }
           tableFooter={
             <tr className="bg-[var(--accent)]/5">
-              <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Subtotal</td>
-              <td className="px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{subtotal.toLocaleString()}</td>
+              <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total before tax</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{subtotal.toLocaleString()}</td>
               <td />
             </tr>
           }
         />
       </LineItemsPanel>
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      <div className="flex gap-2">
-        <button type="submit" disabled={pending} className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-50">{pending ? "Saving..." : "Save bill"}</button>
-        <Link href="/inventory/supplier-bills" className="rounded-lg border border-[var(--line)] px-5 py-2 text-sm font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Cancel</Link>
+      {error ? (
+        <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-700 dark:text-red-400">{error}</p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={pending} className="btn-premium rounded-lg px-5 py-2 text-[0.8125rem] font-semibold disabled:opacity-50">{pending ? "Saving..." : "Save bill"}</button>
+        <Link href="/inventory/supplier-bills" className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
       </div>
     </form>
   );

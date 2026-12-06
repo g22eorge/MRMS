@@ -6,15 +6,15 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
-import { DataTable } from "@/components/ui/DataTable";
-import { ListPageLayout } from "@/components/ui/ListPageLayout";
+import { DataTable, TablePagination } from "@/components/ui/DataTable";
+import { StatCards } from "@/components/ui/StatCards";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
 import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPurchaseRequestAction } from "./actions";
-import { StatusFilter } from "@/components/shared/StatusFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +26,18 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   CONVERTED: "violet",
   CANCELLED: "neutral",
 };
+
+// What the stored status reads as on the screen.
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Draft",
+  SUBMITTED: "Waiting",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  CONVERTED: "Ordered",
+  CANCELLED: "Cancelled",
+};
+
+const URGENCY_LABELS: Record<string, string> = { LOW: "Low", NORMAL: "Normal", HIGH: "High", URGENT: "Urgent" };
 
 export default async function PurchaseRequestsPage({
   searchParams,
@@ -60,7 +72,7 @@ export default async function PurchaseRequestsPage({
   const orderBy =
     sort === "needed" ? [{ neededBy: "asc" as const }, { createdAt: "desc" as const }] : { createdAt: "desc" as const };
 
-  const [total, requests, needsReview, approvedCount, convertedCount] = await Promise.all([
+  const [total, requests, needsReview, approvedCount, convertedCount, allCount, rejectedCount] = await Promise.all([
     prisma.purchaseRequest.count({ where }).catch(() => 0),
     prisma.purchaseRequest.findMany({
       where,
@@ -77,6 +89,9 @@ export default async function PurchaseRequestsPage({
     prisma.purchaseRequest.count({ where: { orgId, status: "SUBMITTED" } }).catch(() => 0),
     prisma.purchaseRequest.count({ where: { orgId, status: "APPROVED" } }).catch(() => 0),
     prisma.purchaseRequest.count({ where: { orgId, status: "CONVERTED" } }).catch(() => 0),
+    // For the counts on the status tabs.
+    prisma.purchaseRequest.count({ where: { orgId } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, status: "REJECTED" } }).catch(() => 0),
   ]);
 
   const pageView = paginationView(page, total, pageSize);
@@ -109,10 +124,10 @@ export default async function PurchaseRequestsPage({
           <form action={convertPurchaseRequestToPoAction}>
             <input type="hidden" name="id" value={request.id} />
             <input type="hidden" name="supplierId" value={request.supplierId} />
-            <MenuActionButton icon="invoice" tone="accent">Convert to PO</MenuActionButton>
+            <MenuActionButton icon="invoice" tone="accent">Make an order</MenuActionButton>
           </form>
         ) : (
-          <MenuActionLink href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} icon="invoice" tone="accent">Convert to PO…</MenuActionLink>
+          <MenuActionLink href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} icon="invoice" tone="accent">Make an order</MenuActionLink>
         )
       ) : null}
 
@@ -131,71 +146,96 @@ export default async function PurchaseRequestsPage({
     </RowActionsMenu>
   );
 
+  // The other filters a tab, a search or a sort has to carry along.
+  const listHref = (status: string, query: string) => {
+    const p = new URLSearchParams();
+    if (status !== "all") p.set("status", status);
+    if (query) p.set("q", query);
+    if (sort !== "newest") p.set("sort", sort);
+    if (pageSize !== PAGE_SIZE) p.set("size", String(pageSize));
+    const qs = p.toString();
+    return qs ? `/inventory/purchase-requests?${qs}` : "/inventory/purchase-requests";
+  };
+  const tabCounts: Record<string, number> = {
+    all: allCount,
+    submitted: needsReview,
+    approved: approvedCount,
+    converted: convertedCount,
+    rejected: rejectedCount,
+  };
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  const sortForm = (
+    <form method="GET" action="/inventory/purchase-requests" className="flex items-center gap-1.5">
+      {q ? <input type="hidden" name="q" value={q} /> : null}
+      <input type="hidden" name="status" value={statusFilter} />
+      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
+        <option value="newest">Newest first</option>
+        <option value="needed">Needed soonest first</option>
+      </select>
+      <button type="submit" className={quietButton}>Apply</button>
+      {sort !== "newest" ? (
+        <Link href="/inventory/purchase-requests" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+      ) : null}
+    </form>
+  );
+  const exportLink = (
+    <Link prefetch={false} href="/api/procurement/export?type=purchase-requests" className={quietButton}>Export</Link>
+  );
+
   return (
-    <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
-      header={{
-        title: "Purchase Requests",
-        description: `${total} requests`,
-        actions: (
-          <>
-            <Link prefetch={false} href="/api/procurement/export?type=purchase-requests" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
-            <Link href="/inventory/purchase-requests/new" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">New Request</Link>
-          </>
-        ),
-        kpis: [
-          { label: "Needs review", value: needsReview, sub: "submitted", tone: needsReview > 0 ? "warn" as const : "good" as const, muted: needsReview === 0 },
-          { label: "Approved", value: approvedCount, sub: "ready to convert", muted: approvedCount === 0 },
-          { label: "Converted", value: convertedCount, sub: "became POs", muted: convertedCount === 0 },
-        ],
-      }}
-      filters={
-        <form method="GET" action="/inventory/purchase-requests" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-          <StatusFilter
-            active={statusFilter}
-            options={[
-              { key: "all", label: "All" },
-              { key: "submitted", label: "Submitted" },
-              { key: "approved", label: "Approved" },
-              { key: "converted", label: "Converted" },
-              { key: "rejected", label: "Rejected" },
-            ].map((s) => ({
-              ...s,
-              href: `/inventory/purchase-requests?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
-            }))}
-          />
-          <input type="hidden" name="status" value={statusFilter} />
-          <label className="sr-only" htmlFor="pr-search">Search requests</label>
-          <input
-            id="pr-search"
-            name="q" aria-label="Search"
-            defaultValue={q}
-            placeholder="#, supplier, reason…"
-            className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-          />
-          <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-            <option value="newest">Newest</option>
-            <option value="needed">Needed first</option>
-          </select>
-          <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-            Filter
-          </button>
-          {q || statusFilter !== "all" || sort !== "newest" ? (
-            <Link href="/inventory/purchase-requests" className="h-8 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Reset</Link>
-          ) : null}
-        </form>
-      }
-    >
+    <section className="space-y-4 pb-24 lg:pb-8">
+      <HubTabs items={INVENTORY_TABS} />
+
+      <StatCards
+        cards={[
+          { label: "Waiting for a decision", value: needsReview, tone: needsReview > 0 ? "warn" : "neutral", muted: needsReview === 0, href: "/inventory/purchase-requests?status=submitted" },
+          { label: "Approved", value: approvedCount, sub: "ready to order", muted: approvedCount === 0, href: "/inventory/purchase-requests?status=approved" },
+          { label: "Made into orders", value: convertedCount, muted: convertedCount === 0, href: "/inventory/purchase-requests?status=converted" },
+          { label: "All requests", value: allCount, muted: allCount === 0 },
+        ]}
+      />
+
+      <DocListToolbar
+        action="/inventory/purchase-requests"
+        q={q}
+        hidden={{
+          status: statusFilter !== "all" ? statusFilter : "",
+          sort: sort !== "newest" ? sort : "",
+          size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+        }}
+        clearHref={listHref(statusFilter, "")}
+        label="Search requests"
+        placeholder="Search request number, supplier or reason"
+        phonePlaceholder="Search requests"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "submitted", label: "Waiting" },
+          { key: "approved", label: "Approved" },
+          { key: "converted", label: "Ordered" },
+          { key: "rejected", label: "Rejected" },
+        ].map((t) => ({
+          ...t,
+          href: listHref(t.key, q),
+          active: statusFilter === t.key,
+          count: tabCounts[t.key] ?? 0,
+        }))}
+        extra={<>{sortForm}{exportLink}</>}
+        primary={<Link href="/inventory/purchase-requests/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New request</Link>}
+        phonePrimary={<Link href="/inventory/purchase-requests/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New request</Link>}
+      />
+      {/* The toolbar shows sort and export on a laptop only; a phone gets them here. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}{exportLink}</div>
+
       <DataTable stickyHeader
         rows={requests}
         getRowKey={(request) => request.id}
-        pagination={{ page: pageView.page, pageSize: PAGE_SIZE, total, hrefForPage: requestsHref,
-            hrefForSize: requestsHrefSize, unit: "requests" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>No requests match these filters. <Link href="/inventory/purchase-requests" className="text-[var(--accent)] hover:underline">Clear filters</Link></>
+            <>No requests match. <Link href="/inventory/purchase-requests" className="text-[var(--accent)] hover:underline">Show all requests</Link></>
           ) : (
-            "No purchase requests yet."
+            "No requests yet."
           )
         }
         columns={[
@@ -203,56 +243,77 @@ export default async function PurchaseRequestsPage({
             key: "request",
             header: "Request",
             cell: (request) => (
-              <>
-                <p className="mono font-bold text-[var(--ink)]">{request.requestNumber}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{request.priority.charAt(0) + request.priority.slice(1).toLowerCase()} priority · {fmt(request.createdAt)}</p>
-              </>
+              <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="group/link block min-w-0">
+                <span className="mono block font-semibold text-[var(--ink)] group-hover/link:underline">{request.requestNumber}</span>
+                <span className="block text-[0.75rem] text-[var(--ink-muted)]">{fmt(request.createdAt)}</span>
+              </Link>
             ),
           },
           {
             key: "status",
             header: "Status",
             cell: (request) => (
-              <StatusBadge tone={toneFor(STATUS_TONES, request.status, "sky")}>{request.status}</StatusBadge>
+              <StatusBadge tone={toneFor(STATUS_TONES, request.status, "sky")}>{STATUS_LABELS[request.status] ?? request.status}</StatusBadge>
             ),
           },
           {
             key: "supplier",
             header: "Supplier",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden text-[var(--ink-muted)] md:table-cell",
+            className: "text-[var(--ink-muted)]",
             cell: (request) => request.supplier?.name ?? "Any supplier",
           },
           {
             key: "needed",
-            header: "Needed",
-            headerClassName: "hidden sm:table-cell",
-            className: "hidden whitespace-nowrap text-[var(--ink-muted)] sm:table-cell",
+            header: "Needed by",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
             cell: (request) => fmt(request.neededBy),
+          },
+          {
+            key: "urgent",
+            header: "How urgent",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden text-[var(--ink-muted)] xl:table-cell",
+            cell: (request) => URGENCY_LABELS[request.priority] ?? request.priority,
           },
           {
             key: "items",
             header: "Items",
-            align: "center",
-            className: "text-[var(--ink-muted)]",
+            align: "right",
+            className: "tabular-nums text-[var(--ink-muted)]",
             cell: (request) => request._count.items,
           },
         ]}
         renderMobileCard={(request) => (
-          <div className="px-4 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="min-w-0 active:opacity-70">
-                <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{request.requestNumber}</p>
-                <p className="mt-0.5 text-[var(--ink-muted)]">{request.priority.charAt(0) + request.priority.slice(1).toLowerCase()} priority · {request.supplier?.name ?? "Any supplier"} · {request._count.items} item{request._count.items === 1 ? "" : "s"}</p>
-              </Link>
-              <StatusBadge tone={toneFor(STATUS_TONES, request.status, "sky")}>{request.status}</StatusBadge>
-            </div>
-            {/* Actions reachable on mobile (were desktop-table-only). */}
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.75rem]">{renderRequestActions(request)}</div>
+          <div className="relative">
+            <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{request.requestNumber}</p>
+                <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{request._count.items} item{request._count.items === 1 ? "" : "s"}</p>
+              </div>
+              <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+                <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                  {request.supplier?.name ?? "Any supplier"}{request.neededBy ? `, needed ${fmt(request.neededBy)}` : ""}
+                </p>
+                <StatusBadge tone={toneFor(STATUS_TONES, request.status, "sky")}>{STATUS_LABELS[request.status] ?? request.status}</StatusBadge>
+              </div>
+            </Link>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderRequestActions(request)}</div>
           </div>
         )}
         actions={renderRequestActions}
       />
-    </ListPageLayout>
+
+      <TablePagination
+        page={pageView.page}
+        totalPages={pageView.totalPages}
+        rangeStart={pageView.rangeStart}
+        rangeEnd={pageView.rangeEnd}
+        total={pageView.total}
+        unit="requests"
+        hrefForPage={requestsHref}
+        pageSize={pageSize}
+        hrefForSize={requestsHrefSize}
+      />
+    </section>
   );
 }

@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
 
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { systemQuantitiesAt } from "@/lib/inventory/stock-count";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { NewStockCountForm } from "./NewStockCountForm";
 
 export const dynamic = "force-dynamic";
@@ -27,18 +28,12 @@ export default async function NewStockCountPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Inventory · Stock Count</p>
-            <h1 className="text-base font-bold text-[var(--ink)]">New stock count</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <p className="hidden text-xs text-[var(--ink-muted)] sm:block">Record physical counts and submit variances for approval.</p>
-            <Link href="/inventory/stock-counts" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">All counts</Link>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="New stock count"
+        description="Choose a location, then type how many of each item you counted."
+        actions={<Button href="/inventory/stock-counts" variant="secondary" size="sm">All counts</Button>}
+      />
+
       <NewStockCountForm locations={locations} systemByLocation={toClientSafe(systemByLocation)} parts={toClientSafe(parts.map((part) => ({ id: part.id, sku: part.sku, name: part.name, qty: part.qtyOnHand })))} />
     </div>
   );

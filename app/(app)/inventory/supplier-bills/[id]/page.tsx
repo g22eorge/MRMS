@@ -13,6 +13,8 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
+import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
+import { enumLabel } from "@/lib/labels";
 import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierPaymentAction } from "../actions";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -20,6 +22,11 @@ export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const fieldLabel = "block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+const fieldBox = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/60";
 
 export default async function SupplierBillDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: ref } = await params;
@@ -43,7 +50,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
   }).catch(() => null);
   if (!bill || bill.orgId !== orgId) notFound();
 
-  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
   const balance = bill.totalAmount - bill.paidAmount;
   const payable = balance > 0 && bill.status !== "CANCELLED";
 
@@ -88,12 +95,12 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
       <RecordActionBar
         backHref="/inventory/supplier-bills"
         title={bill.billNumber}
-        status={{ label: bill.status, tone: bill.status === "PAID" ? "success" : bill.status === "CANCELLED" ? "danger" : bill.status === "PART_PAID" ? "warning" : "sky" }}
+        status={{ label: bill.status === "POSTED" ? "To pay" : bill.status, tone: bill.status === "PAID" ? "success" : bill.status === "CANCELLED" ? "danger" : bill.status === "PART_PAID" ? "warning" : "sky" }}
         secondary={
           <>
-            <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/supplier-bill/${bill.id}`} title={`Supplier Bill ${bill.billNumber}`} />
+            <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/supplier-bill/${bill.id}`} title={`Bill ${bill.billNumber}`} />
             <Link prefetch={false} href={`/api/procurement/documents/supplier-bill/${bill.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-              Download PDF
+              Print
             </Link>
           </>
         }
@@ -104,193 +111,222 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         }
         overflow={
           bill.status !== "CANCELLED" && bill.paidAmount === 0 ? (
-            <RowActionsMenu label={`Supplier bill actions for ${bill.billNumber}`} size="compact">
+            <RowActionsMenu label={`More for ${bill.billNumber}`} size="compact">
               <MenuDestructiveRow>
                 <form action={cancelSupplierBillAction}>
                   <input type="hidden" name="id" value={bill.id} />
-                  <ConfirmSubmitButton message="Cancel this supplier bill? This can't be undone." confirmLabel="Cancel bill" className="w-full text-left text-[0.75rem] text-red-600">Cancel Bill</ConfirmSubmitButton>
+                  <ConfirmSubmitButton message="Cancel this bill? This can't be undone." confirmLabel="Cancel bill" className="w-full text-left text-[0.75rem] text-red-600 dark:text-red-400">Cancel bill</ConfirmSubmitButton>
                 </form>
               </MenuDestructiveRow>
             </RowActionsMenu>
           ) : undefined
         }
       />
-      <p className="text-sm text-[var(--ink-muted)]">Supplier: <Link href={`/inventory/suppliers/${shortId(bill.supplier.id)}`} className="text-[var(--accent)] hover:underline">{bill.supplier.name}</Link></p>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Issued</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.issuedAt)}</p></div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Due</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)]">{fmt(bill.dueAt)}</p></div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Total</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)] tabular-nums">{bill.currency} {bill.totalAmount.toLocaleString()}</p></div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Balance</p><p className="mt-0.5 text-sm font-semibold text-[var(--ink)] tabular-nums">{bill.currency} {balance.toLocaleString()}</p></div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-4">
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-hidden">
-        {showLanded ? (
-          <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-5 py-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Landed cost · for pricing</p>
-            <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
-              Goods <span className="font-semibold tabular-nums">{formatMoney(landed.goodsBase, baseCurrency)}</span>
-              {" + "}charges <span className="font-semibold tabular-nums">{formatMoney(landed.feesBase, baseCurrency)}</span>
-              {" = "}<span className="font-semibold tabular-nums text-[var(--accent)]">{formatMoney(landed.landedBase, baseCurrency)}</span>
-            </p>
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-              {settledRate
-                ? `Settled at ${settledRate.toLocaleString()} ${baseCurrency} per ${bill.currency}, derived from what left the account.`
-                : `Charges apportioned across lines by value.`}
-              {" "}The books post charges as a finance cost, so this figure is deliberately higher than cost of sales.
-            </p>
-            {premium ? (
-              <p className="mt-1.5 text-[0.75rem]">
-                <span className={premium.premiumPct > 5 ? "font-semibold text-amber-700" : "text-[var(--ink-muted)]"}>
-                  {premium.premiumPct >= 0 ? "+" : ""}{premium.premiumPct.toFixed(1)}% against the published rate
-                </span>
-                <span className="text-[var(--ink-muted)]">
-                  {" "}({premium.reference.rate.toLocaleString()} {baseCurrency}/{bill.currency}, {premium.reference.source}).
-                  {" "}For comparison only — nothing here is posted from it.
-                </span>
-              </p>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={cardClass}>
+            <p className={cardHead}>What was billed</p>
+            {showLanded ? (
+              <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3">
+                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Full cost, for setting prices</p>
+                <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
+                  Goods <span className="font-semibold tabular-nums">{formatMoney(landed.goodsBase, baseCurrency)}</span>
+                  {" + "}charges <span className="font-semibold tabular-nums">{formatMoney(landed.feesBase, baseCurrency)}</span>
+                  {" = "}<span className="font-semibold tabular-nums text-[var(--accent)]">{formatMoney(landed.landedBase, baseCurrency)}</span>
+                </p>
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
+                  {settledRate
+                    ? `Paid at ${settledRate.toLocaleString()} ${baseCurrency} per ${bill.currency}, worked out from what left the account.`
+                    : `Charges are shared across the lines by value.`}
+                  {" "}The books record charges as a finance cost, so this figure is higher than cost of sales on purpose.
+                </p>
+                {premium ? (
+                  <p className="mt-1.5 text-[0.75rem]">
+                    <span className={premium.premiumPct > 5 ? "font-semibold text-amber-700 dark:text-amber-400" : "text-[var(--ink-muted)]"}>
+                      {premium.premiumPct >= 0 ? "+" : ""}{premium.premiumPct.toFixed(1)}% against the published rate
+                    </span>
+                    <span className="text-[var(--ink-muted)]">
+                      {" "}({premium.reference.rate.toLocaleString()} {baseCurrency}/{bill.currency}, {premium.reference.source}).
+                      {" "}For comparison only. Nothing is recorded from it.
+                    </span>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
-          </div>
-        ) : null}
-        <div className="px-5 py-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Bill Lines</p>
-          <div className="flex gap-2 text-xs font-semibold">
-            {bill.po ? <Link href={`/inventory/purchase-orders/${shortId(bill.po.id)}`} className="text-[var(--accent)] hover:underline">{bill.po.reference ?? "Purchase Order"}</Link> : null}
-            {bill.grn ? <Link href={`/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`} className="text-[var(--accent)] hover:underline">{bill.grn.grnNumber}</Link> : null}
-          </div>
-        </div>
-        <DataTable
-          frameless
-          rows={bill.items}
-          getRowKey={(item) => item.id}
-          empty="No lines on this bill."
-          columns={[
-            { key: "description", header: "Description", className: "text-[var(--ink)]", cell: (item) => item.description },
-            { key: "qty", header: "Qty", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (item) => item.quantity },
-            { key: "unitCost", header: "Unit Cost", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (item) => item.unitCost.toLocaleString() },
-            { key: "total", header: "Total", align: "right", className: "tabular-nums font-semibold text-[var(--ink)]", cell: (item) => item.lineTotal.toLocaleString() },
-            // Only shown when it differs from the invoice value — on a
-            // base-currency bill with no charges the two are the same number
-            // and a second column of it is noise.
-            ...(showLanded
-              ? [{
-                  key: "landed",
-                  header: `Landed / unit (${baseCurrency})`,
-                  align: "right" as const,
-                  className: "tabular-nums font-semibold text-[var(--accent)]",
-                  cell: (item: (typeof bill.items)[number]) => {
-                    const l = landedById.get(item.id);
-                    return l ? formatMoney(l.landedUnitBase, baseCurrency) : "—";
-                  },
-                }]
-              : []),
-          ]}
-          tableFooter={
-            <>
-              <tr>
-                <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Subtotal</td>
-                <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{bill.subtotal.toLocaleString()}</td>
-              </tr>
-              <tr>
-                <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Tax</td>
-                <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{bill.taxAmount.toLocaleString()}</td>
-              </tr>
-            </>
-          }
-        />
-      </div>
+            <DataTable
+              frameless
+              rows={bill.items}
+              getRowKey={(item) => item.id}
+              empty="Nothing on this bill."
+              columns={[
+                { key: "description", header: "Item", className: "font-semibold text-[var(--ink)]", cell: (item) => item.description },
+                { key: "qty", header: "How many", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (item) => item.quantity },
+                { key: "unitCost", header: "Cost each", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => item.unitCost.toLocaleString() },
+                { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (item) => item.lineTotal.toLocaleString() },
+                // Only shown when it differs from the invoice value — on a
+                // base-currency bill with no charges the two are the same number
+                // and a second column of it is noise.
+                ...(showLanded
+                  ? [{
+                      key: "landed",
+                      header: `Full cost each (${baseCurrency})`,
+                      align: "right" as const,
+                      className: "whitespace-nowrap tabular-nums font-semibold text-[var(--accent)]",
+                      cell: (item: (typeof bill.items)[number]) => {
+                        const l = landedById.get(item.id);
+                        return l ? formatMoney(l.landedUnitBase, baseCurrency) : "—";
+                      },
+                    }]
+                  : []),
+              ]}
+              renderMobileCard={(item) => {
+                const l = showLanded ? landedById.get(item.id) : undefined;
+                return (
+                  <div className="px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
+                      <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{item.lineTotal.toLocaleString()}</p>
+                    </div>
+                    <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                      {item.quantity} at {item.unitCost.toLocaleString()} each
+                      {l ? `, full cost ${formatMoney(l.landedUnitBase, baseCurrency)} each` : ""}
+                    </p>
+                  </div>
+                );
+              }}
+              tableFooter={
+                <>
+                  <tr>
+                    <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Before tax</td>
+                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{bill.subtotal.toLocaleString()}</td>
+                    {showLanded ? <td /> : null}
+                  </tr>
+                  <tr>
+                    <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Tax</td>
+                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{bill.taxAmount.toLocaleString()}</td>
+                    {showLanded ? <td /> : null}
+                  </tr>
+                </>
+              }
+            />
+          </section>
 
-      {bill.notes ? <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-1">Notes</p><p className="text-sm text-[var(--ink)] whitespace-pre-wrap">{bill.notes}</p></div> : null}
+          {bill.notes ? (
+            <section className={cardClass}>
+              <p className={cardHead}>Notes</p>
+              <p className="whitespace-pre-wrap px-4 py-3 text-[0.8125rem] text-[var(--ink)]">{bill.notes}</p>
+            </section>
+          ) : null}
 
-      <div id="payments" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-hidden scroll-mt-4">
-        <div className="px-5 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Payments ({bill.payments.length})</p>
-          <p className="text-xs font-semibold text-[var(--ink-muted)]">Paid {bill.currency} {bill.paidAmount.toLocaleString()}</p>
-        </div>
-        {balance > 0 && bill.status !== "CANCELLED" ? (
-          <form action={createSupplierPaymentAction} className="grid gap-2 border-b border-[var(--line)] p-4 sm:grid-cols-[0.8fr_0.8fr_1fr_1fr_auto]">
-            <input type="hidden" name="billId" value={bill.id} />
-            <input aria-label="Amount" name="amount" type="number" min={0.01} max={balance} step={0.01} placeholder={`Max ${balance.toLocaleString()}`} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-right text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-            <select aria-label="Method" name="method" defaultValue="BANK_TRANSFER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
-              <option value="CASH">Cash</option>
-              <option value="MOBILE_MONEY">Mobile money</option>
-              <option value="BANK_TRANSFER">Bank transfer</option>
-              <option value="CARD">Card</option>
-              <option value="OTHER">Other</option>
-            </select>
-            <input aria-label="Reference" name="reference" placeholder="Reference" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-            <input aria-label="Date paid" name="paidAt" type="date" defaultValue={eatDateKey()} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-            <SubmitButton bare className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Record</SubmitButton>
-            <input aria-label="Payment note" name="note" placeholder="Payment note" className="sm:col-span-5 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-          </form>
-        ) : null}
-        <DataTable
-          frameless
-          rows={bill.payments}
-          getRowKey={(payment) => payment.id}
-          empty="No payments recorded yet."
-          columns={[
-            { key: "date", header: "Date", className: "text-[var(--ink)]", cell: (payment) => fmt(payment.paidAt) },
-            { key: "method", header: "Method", className: "text-[0.75rem] font-semibold text-[var(--ink-muted)]", cell: (payment) => payment.method },
-            {
-              key: "reference",
-              header: "Reference",
-              className: "hidden sm:table-cell text-[0.75rem] text-[var(--ink-muted)]",
-              headerClassName: "hidden sm:table-cell",
-              cell: (payment) => payment.reference ?? "-",
-            },
-            { key: "amount", header: "Amount", align: "right", className: "font-semibold tabular-nums text-[var(--ink)]", cell: (payment) => `${payment.currency} ${payment.amount.toLocaleString()}` },
-          ]}
-          actions={(payment) => (
-            <form action={deleteSupplierPaymentAction}>
-              <input type="hidden" name="id" value={payment.id} />
-              <input type="hidden" name="billId" value={bill.id} />
-              <ConfirmSubmitButton message="Delete this payment? The recorded amount will be reversed and this can't be undone." confirmLabel="Delete payment" className="font-semibold text-red-600 hover:text-red-700">Delete</ConfirmSubmitButton>
-            </form>
-          )}
-        />
-      </div>
+          <section id="payments" className={`${cardClass} scroll-mt-4`}>
+            <p className={cardHead}>Payments</p>
+            {balance > 0 && bill.status !== "CANCELLED" ? (
+              <form action={createSupplierPaymentAction} className="grid gap-3 border-b border-[var(--line)] p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <input type="hidden" name="billId" value={bill.id} />
+                <label className={fieldLabel}>
+                  Amount *
+                  <input name="amount" type="number" min={0.01} max={balance} step={0.01} required className={`${fieldBox} text-right`} />
+                  <span className="mt-1 block font-normal">Up to {formatMoney(balance, bill.currency)}</span>
+                </label>
+                <label className={fieldLabel}>
+                  How it was paid
+                  <select name="method" defaultValue="BANK_TRANSFER" className={fieldBox}>
+                    <option value="CASH">Cash</option>
+                    <option value="MOBILE_MONEY">Mobile money</option>
+                    <option value="BANK_TRANSFER">Bank transfer</option>
+                    <option value="CARD">Card</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                <label className={fieldLabel}>
+                  Reference
+                  <input name="reference" className={fieldBox} />
+                </label>
+                <label className={fieldLabel}>
+                  Date paid
+                  <input name="paidAt" type="date" defaultValue={eatDateKey()} className={fieldBox} />
+                </label>
+                <label className={`${fieldLabel} sm:col-span-2 xl:col-span-3`}>
+                  Note
+                  <input name="note" className={fieldBox} />
+                </label>
+                <div className="flex items-end justify-end">
+                  {/* Quiet on purpose: the bar's Record payment is the page's one filled button and it leads here. */}
+                  <SubmitButton bare className="btn-premium-secondary rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Save payment</SubmitButton>
+                </div>
+              </form>
+            ) : null}
+            <DataTable
+              frameless
+              rows={bill.payments}
+              getRowKey={(payment) => payment.id}
+              empty="No payments yet."
+              columns={[
+                { key: "date", header: "Date paid", className: "whitespace-nowrap text-[var(--ink)]", cell: (payment) => fmt(payment.paidAt) },
+                { key: "method", header: "How it was paid", className: "text-[var(--ink-muted)]", cell: (payment) => enumLabel(payment.method) },
+                {
+                  key: "reference",
+                  header: "Reference",
+                  className: "hidden text-[var(--ink-muted)] sm:table-cell",
+                  headerClassName: "hidden sm:table-cell",
+                  cell: (payment) => payment.reference ?? "—",
+                },
+                { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]", cell: (payment) => formatMoney(payment.amount, payment.currency) },
+              ]}
+              actions={(payment) => (
+                <form action={deleteSupplierPaymentAction}>
+                  <input type="hidden" name="id" value={payment.id} />
+                  <input type="hidden" name="billId" value={bill.id} />
+                  <ConfirmSubmitButton message="Delete this payment? The recorded amount will be reversed and this can't be undone." confirmLabel="Delete payment" className="font-semibold text-red-600 hover:text-red-700 dark:text-red-400">Delete</ConfirmSubmitButton>
+                </form>
+              )}
+              renderMobileCard={(payment) => (
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(payment.amount, payment.currency)}</p>
+                    <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                      {fmt(payment.paidAt)}, {enumLabel(payment.method).toLowerCase()}{payment.reference ? `, ${payment.reference}` : ""}
+                    </p>
+                  </div>
+                  <form action={deleteSupplierPaymentAction} className="shrink-0">
+                    <input type="hidden" name="id" value={payment.id} />
+                    <input type="hidden" name="billId" value={bill.id} />
+                    <ConfirmSubmitButton message="Delete this payment? The recorded amount will be reversed and this can't be undone." confirmLabel="Delete payment" className="text-[0.75rem] font-semibold text-red-600 hover:text-red-700 dark:text-red-400">Delete</ConfirmSubmitButton>
+                  </form>
+                </div>
+              )}
+            />
+          </section>
         </div>
 
-        <aside className="min-w-0 space-y-4">
-          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
-            <div className="divide-y divide-[var(--line)]">
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
-                <Link href={`/inventory/suppliers/${shortId(bill.supplier.id)}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
-                  {bill.supplier.name}
-                </Link>
-              </div>
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Purchase order</p>
-                {bill.po ? (
-                  <Link href={`/inventory/purchase-orders/${shortId(bill.po.id)}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
-                    {bill.po.reference ?? "Purchase order"}
-                  </Link>
-                ) : (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Direct bill, no order</p>
-                )}
-              </div>
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Goods receipt</p>
-                {bill.grn ? (
-                  <Link href={`/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
-                    {bill.grn.grnNumber}
-                  </Link>
-                ) : (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Billed before receipt</p>
-                )}
-              </div>
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Posted by</p>
-                <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{bill.createdBy.name || bill.createdBy.email}</p>
-              </div>
-            </div>
-          </div>
-        </aside>
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{
+              label: "Still to pay",
+              value: formatMoney(Math.max(0, balance), bill.currency),
+              tone: bill.status === "CANCELLED" ? "ink" : balance > 0 ? "warn" : "good",
+            }}
+            rows={[
+              { label: "Issued", value: fmt(bill.issuedAt) },
+              { label: "Due", value: fmt(bill.dueAt) },
+              { label: "Total", value: formatMoney(bill.totalAmount, bill.currency) },
+              { label: "Paid", value: formatMoney(bill.paidAmount, bill.currency) },
+              ...(bill.supplierRef ? [{ label: "Supplier's invoice number", value: bill.supplierRef }] : []),
+              { label: "Recorded by", value: bill.createdBy.name || bill.createdBy.email },
+            ]}
+            party={{ title: "Supplier", name: bill.supplier.name }}
+            related={[
+              { label: bill.supplier.name, href: `/inventory/suppliers/${shortId(bill.supplier.id)}`, sub: "supplier" },
+              bill.po
+                ? { label: bill.po.reference ?? "Order", href: `/inventory/purchase-orders/${shortId(bill.po.id)}`, sub: "order" }
+                : { label: "No order", sub: "billed directly" },
+              bill.grn
+                ? { label: bill.grn.grnNumber, href: `/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`, sub: "goods received" }
+                : { label: "Nothing received yet", sub: "billed before delivery" },
+            ]}
+          />
+        </div>
       </div>
     </div>
   );

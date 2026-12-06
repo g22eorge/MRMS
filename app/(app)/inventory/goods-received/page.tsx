@@ -12,9 +12,20 @@ import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
-import { StatusFilter } from "@/components/shared/StatusFilter";
+import { StatCards } from "@/components/ui/StatCards";
+import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
+import { formatMoney } from "@/lib/currency";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 export const dynamic = "force-dynamic";
+
+// What staff call each state. "Posted" is the books' word for a delivery that
+// has been taken into stock.
+const STATUS_WORDS: Record<string, { label: string; tone: BadgeTone }> = {
+  DRAFT: { label: "Draft", tone: "neutral" },
+  POSTED: { label: "Received", tone: "success" },
+  CANCELLED: { label: "Cancelled", tone: "danger" },
+};
 
 export default async function GoodsReceivedPage({
   searchParams,
@@ -49,7 +60,7 @@ export default async function GoodsReceivedPage({
   const orderBy = sort === "oldest" ? { receivedAt: "asc" as const } : { receivedAt: "desc" as const };
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const [notes, notesTotal, receivedThisMonth] = await Promise.all([
+  const [notes, notesTotal, receivedThisMonth, statusGroups] = await Promise.all([
     prisma.goodsReceived.findMany({
       where,
       include: {
@@ -64,7 +75,11 @@ export default async function GoodsReceivedPage({
     }).catch(() => []),
     prisma.goodsReceived.count({ where }).catch(() => 0),
     prisma.goodsReceived.count({ where: { orgId, receivedAt: { gte: monthStart } } }).catch(() => 0),
+    // Counts for the tabs, across the whole org rather than the current search.
+    prisma.goodsReceived.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
+  const statusCount = (code: string) => statusGroups.find((g) => g.status === code)?._count._all ?? 0;
+  const allCount = statusGroups.reduce((sum, g) => sum + g._count._all, 0);
 
   const pageView = paginationView(page, notesTotal, pageSize);
   const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };
@@ -72,78 +87,79 @@ export default async function GoodsReceivedPage({
   const hrefForPageSize = sizeHrefBuilder("/inventory/goods-received", hrefForPageFilters);
 
   const fmt = (d: Date) => d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
+  const valueOf = (grn: (typeof notes)[number]) => grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
+  const tabHref = (key: string, query: string) =>
+    `/inventory/goods-received?status=${key}${query ? `&q=${encodeURIComponent(query)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`;
+  const quietButton = "inline-flex h-9 items-center rounded-[10px] border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+
+  const rowMenu = (grn: (typeof notes)[number]) => (
+    <RowActionsMenu label={`Goods received ${grn.grnNumber}`}>
+      <MenuActionLink href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} icon="open">Open</MenuActionLink>
+      <MenuActionLink href={`/api/procurement/documents/goods-received/${grn.id}`} external icon="download">Print</MenuActionLink>
+    </RowActionsMenu>
+  );
 
   return (
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
-      header={{
-        kpis: [
-          { label: "Total GRNs", value: notesTotal, sub: "received notes" },
-          { label: "This Month", value: receivedThisMonth, sub: "received", valueClass: "text-emerald-600" },
-        ],
-        actions: (
-          <>
-            <Link prefetch={false} href="/api/procurement/export?type=goods-received" className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-              Export CSV
-            </Link>
-            <Link href="/inventory/purchase-orders" className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-              Receive from PO
-            </Link>
-          </>
-        ),
-      }}
+      headerNode={
+        <StatCards
+          cards={[
+            { label: "Deliveries", value: allCount, sub: "received so far" },
+            { label: "This month", value: receivedThisMonth, sub: "received", tone: receivedThisMonth > 0 ? "good" : "neutral", muted: receivedThisMonth === 0 },
+          ]}
+        />
+      }
       filters={
-        <form method="GET" action="/inventory/goods-received" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-          <StatusFilter
-            active={statusFilter}
-            options={[
-              { key: "all", label: "All" },
-              { key: "posted", label: "Posted" },
-              { key: "cancelled", label: "Cancelled" },
-            ].map((s) => ({
-              ...s,
-              href: `/inventory/goods-received?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
-            }))}
-          />
-          <input type="hidden" name="status" value={statusFilter} />
-          <label className="sr-only" htmlFor="grn-search">Search receipts</label>
-          <input
-            id="grn-search"
-            name="q" aria-label="Search"
-            defaultValue={q}
-            placeholder="GRN #, supplier, PO…"
-            className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-          />
-          <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
-          <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-            Filter
-          </button>
-          {q || statusFilter !== "all" || sort !== "newest" ? (
-            <Link href="/inventory/goods-received" className="h-8 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Reset</Link>
-          ) : null}
-        </form>
+        <DocListToolbar
+          action="/inventory/goods-received"
+          q={q}
+          hidden={{ status: statusFilter, sort: sort !== "newest" ? sort : "" }}
+          clearHref={tabHref(statusFilter, "")}
+          label="Search goods received"
+          placeholder="Search number, supplier or order"
+          phonePlaceholder="Search goods received"
+          tabs={[
+            { key: "all", label: "All", count: allCount },
+            { key: "posted", label: "Received", count: statusCount("POSTED") },
+            { key: "cancelled", label: "Cancelled", count: statusCount("CANCELLED") },
+          ].map((t) => ({ ...t, href: tabHref(t.key, q), active: statusFilter === t.key }))}
+          extra={
+            <>
+              <form method="GET" action="/inventory/goods-received" className="flex items-center gap-1.5">
+                <input type="hidden" name="status" value={statusFilter} />
+                {q ? <input type="hidden" name="q" value={q} /> : null}
+                <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select>
+                <button type="submit" className={quietButton}>Apply</button>
+              </form>
+              <Link prefetch={false} href="/api/procurement/export?type=goods-received" className={quietButton}>Export</Link>
+            </>
+          }
+          primary={<Link href="/inventory/purchase-orders" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">Receive stock</Link>}
+          phonePrimary={<Link href="/inventory/purchase-orders" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">Receive stock</Link>}
+        />
       }
     >
       <DataTable stickyHeader
         rows={notes}
         getRowKey={(grn) => grn.id}
-        pagination={{ page: pageView.page, pageSize, total: notesTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "notes" }}
+        pagination={{ page: pageView.page, pageSize, total: notesTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "deliveries" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>No receipts match these filters. <Link href="/inventory/goods-received" className="text-[var(--accent)] hover:underline">Clear filters</Link></>
+            <>Nothing matches. <Link href="/inventory/goods-received" className="text-[var(--accent)] hover:underline">Show everything</Link></>
           ) : (
-            "No goods received yet. Open a purchase order to receive stock."
+            "Nothing received yet. Open an order to receive its stock."
           )
         }
         columns={[
           {
             key: "grn",
-            header: "GRN",
+            header: "Goods received",
             cell: (grn) => (
-              <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+              <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                 {grn.grnNumber}
               </Link>
             ),
@@ -151,56 +167,60 @@ export default async function GoodsReceivedPage({
           {
             key: "supplier",
             header: "Supplier",
-            className: "text-[var(--ink)]",
+            className: "max-w-[16rem] truncate text-[var(--ink)]",
             cell: (grn) => grn.supplier.name,
           },
           {
             key: "po",
-            header: "PO",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
+            header: "Order",
+            className: "text-[var(--ink-muted)]",
             cell: (grn) => grn.po ? (
-              <Link href={`/inventory/purchase-orders/${shortId(grn.po.id)}`} className="hover:text-[var(--accent)]">
+              <Link href={`/inventory/purchase-orders/${shortId(grn.po.id)}`} className="mono hover:text-[var(--accent)]">
                 {grn.po.reference ?? `PO-${grn.po.id.slice(-6).toUpperCase()}`}
               </Link>
             ) : "—",
           },
           {
             key: "location",
-            header: "Location",
-            headerClassName: "hidden sm:table-cell",
-            className: "hidden text-[0.75rem] text-[var(--ink-muted)] sm:table-cell",
+            header: "Received into",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden text-[var(--ink-muted)] xl:table-cell",
             cell: (grn) => `${grn.location.name}${grn.location.code ? ` (${grn.location.code})` : ""}`,
+          },
+          {
+            key: "status",
+            header: "Status",
+            cell: (grn) => <StatusBadge tone={STATUS_WORDS[grn.status]?.tone ?? "neutral"}>{STATUS_WORDS[grn.status]?.label ?? grn.status}</StatusBadge>,
+          },
+          {
+            key: "received",
+            header: "Received on",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (grn) => fmt(grn.receivedAt),
           },
           {
             key: "value",
             header: "Value",
             align: "right",
-            className: "font-semibold tabular-nums text-[var(--ink)]",
-            cell: (grn) => grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0).toLocaleString(),
-          },
-          {
-            key: "received",
-            header: "Received",
-            align: "right",
-            className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]",
-            cell: (grn) => fmt(grn.receivedAt),
+            className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+            cell: (grn) => formatMoney(valueOf(grn)),
           },
         ]}
-        actions={(grn) => (
-          <RowActionsMenu label={`GRN ${grn.grnNumber}`}>
-            <MenuActionLink href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} icon="open">Open</MenuActionLink>
-            <MenuActionLink href={`/api/procurement/documents/goods-received/${grn.id}`} external icon="download">Download PDF</MenuActionLink>
-          </RowActionsMenu>
-        )}
+        actions={rowMenu}
         renderMobileCard={(grn) => (
-          <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="flex items-center justify-between gap-3 px-4 py-3 active:opacity-70">
-            <div className="min-w-0">
-              <p className="font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{grn.grnNumber}</p>
-              <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{grn.supplier.name} · {fmt(grn.receivedAt)}</p>
-            </div>
-            <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0).toLocaleString()}</span>
-          </Link>
+          <div className="relative">
+            <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{grn.supplier.name}</p>
+                <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(valueOf(grn))}</p>
+              </div>
+              <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+                <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{grn.grnNumber}, {fmt(grn.receivedAt)}</p>
+                <StatusBadge tone={STATUS_WORDS[grn.status]?.tone ?? "neutral"}>{STATUS_WORDS[grn.status]?.label ?? grn.status}</StatusBadge>
+              </div>
+            </Link>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{rowMenu(grn)}</div>
+          </div>
         )}
       />
     </ListPageLayout>

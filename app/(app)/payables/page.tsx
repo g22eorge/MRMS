@@ -467,7 +467,7 @@ export default async function PayablesPage({
       {r.kind === "BILL" ? (
         <>
           <MenuActionLink href={`/inventory/supplier-bills/${r.id}`} icon="open">Open bill</MenuActionLink>
-          {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${r.id}`} external icon="download">Download PDF</MenuActionLink> : null}
+          {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${r.id}`} external icon="download">Print</MenuActionLink> : null}
         </>
       ) : r.kind === "TECH" ? (
         <>
@@ -496,7 +496,7 @@ export default async function PayablesPage({
         </form>
         <MenuSection label="More" />
         <MenuActionLink href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} icon="open">Open bill</MenuActionLink>
-        {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${bill.id}`} external icon="download">Download PDF</MenuActionLink> : null}
+        {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${bill.id}`} external icon="download">Print</MenuActionLink> : null}
       </RowActionsMenu>
     );
   };

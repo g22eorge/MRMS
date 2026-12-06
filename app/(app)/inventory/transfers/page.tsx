@@ -10,11 +10,12 @@ import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { StatCards } from "@/components/ui/StatCards";
 import { RowActionsMenu, MenuSection, MenuActionButton } from "@/components/shared/RowActionsMenu";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
-import { SubmitButton } from "@/components/ui/SubmitButton";
-import { StatusFilter } from "@/components/shared/StatusFilter";
+import { NewTransferModal } from "./NewTransferModal";
 import {
   approveStockTransferAction,
   cancelStockTransferAction,
@@ -30,10 +31,20 @@ export const dynamic = "force-dynamic";
 const STATUS_TONES: Record<string, BadgeTone> = {
   REQUESTED: "sky",
   APPROVED: "warning",
-  DISPATCHED: "purple",
+  DISPATCHED: "sky",
   RECEIVED: "success",
   CANCELLED: "neutral",
 };
+
+// Stored codes never reach the screen.
+const STATUS_WORDS: Record<string, string> = {
+  REQUESTED: "Waiting for approval",
+  APPROVED: "Approved",
+  DISPATCHED: "On the way",
+  RECEIVED: "Received",
+  CANCELLED: "Cancelled",
+};
+const statusWords = (status: string) => STATUS_WORDS[status] ?? status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ");
 
 function fmt(d: Date | null) {
   return d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
@@ -89,9 +100,13 @@ export default async function StockTransfersPage({
     prisma.stockLocation.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" } }).catch(() => []),
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true } }),
   ]);
-  const [pendingTransfers, inTransitTransfers] = await Promise.all([
+  const [pendingTransfers, inTransitTransfers, allTransfers, receivedTransfers, cancelledTransfers] = await Promise.all([
     prisma.stockTransfer.count({ where: { orgId, status: { in: ["REQUESTED", "APPROVED"] } } }).catch(() => 0),
     prisma.stockTransfer.count({ where: { orgId, status: "DISPATCHED" } }).catch(() => 0),
+    // The figures on the status tabs.
+    prisma.stockTransfer.count({ where: { orgId } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, status: "RECEIVED" } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, status: "CANCELLED" } }).catch(() => 0),
   ]);
   const locationName = new Map(locations.map((location) => [location.id, location.name]));
   const pageView = paginationView(page, transfersTotal, pageSize);
@@ -99,13 +114,36 @@ export default async function StockTransfersPage({
   const hrefForPage = pageHrefBuilder("/inventory/transfers", hrefForPageFilters);
   const hrefForPageSize = sizeHrefBuilder("/inventory/transfers", hrefForPageFilters);
 
+  const keep: Record<string, string> = {
+    sort: sort !== "newest" ? sort : "",
+    size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+  };
+  const tabHref = (status: string, query: string) => {
+    const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));
+    if (query) p.set("q", query);
+    if (status !== "all") p.set("status", status);
+    const qs = p.toString();
+    return qs ? `/inventory/transfers?${qs}` : "/inventory/transfers";
+  };
+  const TABS = [
+    { key: "all", label: "All", count: allTransfers },
+    { key: "open", label: "Not finished", count: pendingTransfers + inTransitTransfers },
+    { key: "dispatched", label: "On the way", count: inTransitTransfers },
+    { key: "received", label: "Received", count: receivedTransfers },
+    { key: "cancelled", label: "Cancelled", count: cancelledTransfers },
+  ];
+  const routeLabel = (transfer: (typeof transfers)[number]) =>
+    `${locationName.get(transfer.fromLocationId) ?? "From"} to ${locationName.get(transfer.toLocationId) ?? "To"}`;
+  const modalLocations = locations.map((location) => ({ id: location.id, name: location.name }));
+  const modalParts = parts.map((part) => ({ id: part.id, name: part.name }));
+
   // Named so the same status actions render in the desktop table AND mobile card.
   const renderTransferActions = (transfer: (typeof transfers)[number]) => {
     const canCancel = transfer.status === "REQUESTED" || transfer.status === "APPROVED";
     const hasAction = transfer.status === "REQUESTED" || transfer.status === "APPROVED" || transfer.status === "DISPATCHED";
     if (!hasAction) return null;
     return (
-      <RowActionsMenu label={`Transfer ${transfer.transferNumber}`}>
+      <RowActionsMenu label={`Actions for ${transfer.transferNumber}`} size="compact">
         {transfer.status === "REQUESTED" ? (
           <form action={approveStockTransferAction}>
             <input type="hidden" name="id" value={transfer.id} />
@@ -115,13 +153,13 @@ export default async function StockTransfersPage({
         {transfer.status === "APPROVED" ? (
           <form action={dispatchStockTransferAction}>
             <input type="hidden" name="id" value={transfer.id} />
-            <MenuActionButton icon="delivery">Dispatch</MenuActionButton>
+            <MenuActionButton icon="delivery">Send it out</MenuActionButton>
           </form>
         ) : null}
         {transfer.status === "DISPATCHED" ? (
           <form action={receiveStockTransferAction}>
             <input type="hidden" name="id" value={transfer.id} />
-            <MenuActionButton icon="receipt" tone="success">Receive</MenuActionButton>
+            <MenuActionButton icon="receipt" tone="success">Mark as received</MenuActionButton>
           </form>
         ) : null}
         {transfer.status === "DISPATCHED" ? (
@@ -129,16 +167,16 @@ export default async function StockTransfersPage({
             <MenuSection label="Did not arrive" />
             <form action={returnStockTransferAction}>
               <input type="hidden" name="id" value={transfer.id} />
-              <MenuActionButton icon="close" tone="danger">Return to source</MenuActionButton>
+              <MenuActionButton icon="close" tone="danger">Put it back where it came from</MenuActionButton>
             </form>
           </>
         ) : null}
         {canCancel ? (
           <>
-            <MenuSection label="Danger zone" />
+            <MenuSection label="No longer needed" />
             <form action={cancelStockTransferAction}>
               <input type="hidden" name="id" value={transfer.id} />
-              <MenuActionButton icon="close" tone="danger">Cancel</MenuActionButton>
+              <MenuActionButton icon="close" tone="danger">Cancel transfer</MenuActionButton>
             </form>
           </>
         ) : null}
@@ -146,92 +184,66 @@ export default async function StockTransfersPage({
     );
   };
 
+  // One sort form: beside the search on a laptop, under the toolbar on a phone.
+  const sortForm = (
+    <form method="GET" action="/inventory/transfers" className="flex items-center gap-1.5">
+      {q ? <input type="hidden" name="q" value={q} /> : null}
+      <input type="hidden" name="status" value={statusFilter} />
+      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+      </select>
+      <button type="submit" className="btn-premium-secondary h-9 rounded-[10px] px-3 text-[0.8125rem] font-medium">Apply</button>
+    </form>
+  );
+
   return (
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
-      header={{
-        title: "Stock Transfers",
-        kpis: [
-          { label: "Total", value: transfersTotal, sub: "transfers" },
-          { label: "Pending", value: pendingTransfers, sub: "to approve/dispatch", valueClass: pendingTransfers > 0 ? "text-amber-600" : undefined },
-          { label: "In Transit", value: inTransitTransfers, sub: "dispatched", valueClass: inTransitTransfers > 0 ? "text-sky-600" : undefined },
-        ],
-      }}
       filters={
         <>
-          {created ? <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600">Transfer requested.</div> : null}
-          {locationCreated ? <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600">Location added. Add one more, then you can move stock between them.</div> : null}
-          {error ? <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-500">{error}</div> : null}
+          {created ? <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Transfer saved. It is waiting for approval.</div> : null}
+          {locationCreated ? <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Location added. You need two locations to move stock between them.</div> : null}
+          {error ? <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-700 dark:text-red-400">{error}</div> : null}
 
-          <form method="GET" action="/inventory/transfers" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-            <StatusFilter
-              active={statusFilter}
-              options={[
-                { key: "all", label: "All" },
-                { key: "open", label: "Open" },
-                { key: "dispatched", label: "In transit" },
-                { key: "received", label: "Received" },
-                { key: "cancelled", label: "Cancelled" },
-              ].map((s) => ({
-                ...s,
-                href: `/inventory/transfers?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
-              }))}
-            />
-            <input type="hidden" name="status" value={statusFilter} />
-            <label className="sr-only" htmlFor="transfer-search">Search transfers</label>
-            <input
-              id="transfer-search"
-              name="q" aria-label="Search"
-              defaultValue={q}
-              placeholder="Transfer #, note…"
-              className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-            <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-            </select>
-            <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-              Filter
-            </button>
-            {q || statusFilter !== "all" || sort !== "newest" ? (
-              <Link href="/inventory/transfers" className="h-8 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Reset</Link>
-            ) : null}
-          </form>
-
-          {locations.length < 2 ? (
-            <div className="dc-card px-3 py-2.5">
-              <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Add a location</p>
-              <p className="mb-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
-                A transfer moves stock between two locations, so you need at least two.
-                You have {locations.length === 0 ? "none" : "one"} — add {locations.length === 0 ? "a couple" : "one more"} to start transferring.
-              </p>
-              <form action={createLocationForTransferAction} className="flex flex-wrap gap-2">
-                <input aria-label="Location name" name="name" required className="min-w-[12rem] flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-                <SubmitButton bare className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Add location</SubmitButton>
-              </form>
-            </div>
-          ) : (
-          <div className="dc-card px-3 py-2.5">
-            <p className="mb-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Request Transfer</p>
-            <form action={createStockTransferAction} className="grid gap-2 lg:grid-cols-[1fr_1fr_1.4fr_0.55fr_1fr_auto]">
-              <select name="fromLocationId" required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
-                <option value="">From location</option>
-                {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-              </select>
-              <select name="toLocationId" required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
-                <option value="">To location</option>
-                {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-              </select>
-              <select name="partId" required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60">
-                <option value="">Item</option>
-                {parts.map((part) => <option key={part.id} value={part.id}>{part.name}</option>)}
-              </select>
-              <input name="quantity" placeholder="Qty" inputMode="numeric" required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-              <input name="note" placeholder="Note" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60" />
-              <SubmitButton bare className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Request</SubmitButton>
-            </form>
-          </div>
-          )}
+          <StatCards
+            cards={[
+              { label: "Transfers", value: allTransfers, muted: allTransfers === 0 },
+              { label: "Waiting", value: pendingTransfers, sub: "to approve or send out", tone: pendingTransfers > 0 ? "warn" as const : "neutral" as const, muted: pendingTransfers === 0 },
+              { label: "On the way", value: inTransitTransfers, sub: "sent, not received yet", muted: inTransitTransfers === 0 },
+            ]}
+          />
+          <DocListToolbar
+            action="/inventory/transfers"
+            q={q}
+            hidden={{ ...keep, status: statusFilter !== "all" ? statusFilter : "" }}
+            clearHref={tabHref(statusFilter, "")}
+            label="Search transfers"
+            placeholder="Search transfer number or note"
+            phonePlaceholder="Search transfers"
+            tabs={TABS.map((t) => ({ ...t, href: tabHref(t.key, q), active: statusFilter === t.key }))}
+            extra={sortForm}
+            primary={
+              <NewTransferModal
+                action={createStockTransferAction}
+                locationAction={createLocationForTransferAction}
+                locations={modalLocations}
+                parts={modalParts}
+                triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"
+              />
+            }
+            phonePrimary={
+              <NewTransferModal
+                action={createStockTransferAction}
+                locationAction={createLocationForTransferAction}
+                locations={modalLocations}
+                parts={modalParts}
+                triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold"
+              />
+            }
+          />
+          <div className="lg:hidden">{sortForm}</div>
         </>
       }
     >
@@ -241,9 +253,11 @@ export default async function StockTransfersPage({
         pagination={{ page: pageView.page, pageSize, total: transfersTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "transfers" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>No transfers match these filters. <Link href="/inventory/transfers" className="text-[var(--accent)] hover:underline">Clear filters</Link></>
+            <>No transfers match. <Link href="/inventory/transfers" className="text-[var(--accent)] hover:underline">Show all transfers</Link></>
+          ) : locations.length < 2 ? (
+            "No transfers yet. Stock moves between two locations, so add a second location first. Move stock will ask for it."
           ) : (
-            "No transfer requests yet."
+            "No transfers yet. Use Move stock to send items from one location to another."
           )
         }
         columns={[
@@ -255,46 +269,52 @@ export default async function StockTransfersPage({
           },
           {
             key: "route",
-            header: "Route",
+            header: "From and to",
             className: "text-[var(--ink-muted)]",
-            cell: (transfer) => `${locationName.get(transfer.fromLocationId) ?? "From"} → ${locationName.get(transfer.toLocationId) ?? "To"}`,
+            cell: (transfer) => routeLabel(transfer),
           },
           {
             key: "item",
             header: "Item",
             className: "text-[var(--ink)]",
-            cell: (transfer) => {
-              const first = transfer.items[0];
-              return first ? `${first.part.name} x${first.quantity}` : "No items";
-            },
+            cell: (transfer) => transfer.items[0]?.part.name ?? "No items",
+          },
+          {
+            key: "quantity",
+            header: "How many",
+            align: "right",
+            className: "whitespace-nowrap tabular-nums text-[var(--ink)]",
+            cell: (transfer) => transfer.items[0]?.quantity ?? "—",
+          },
+          {
+            key: "date",
+            header: "Date",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
+            cell: (transfer) => fmt(transfer.createdAt),
           },
           {
             key: "status",
             header: "Status",
             cell: (transfer) => (
-              <StatusBadge tone={toneFor(STATUS_TONES, transfer.status, "sky")}>{transfer.status.replaceAll("_", " ")}</StatusBadge>
+              <StatusBadge tone={toneFor(STATUS_TONES, transfer.status, "sky")}>{statusWords(transfer.status)}</StatusBadge>
             ),
-          },
-          {
-            key: "date",
-            header: "Date",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden whitespace-nowrap text-[var(--ink-muted)] md:table-cell",
-            cell: (transfer) => fmt(transfer.createdAt),
           },
         ]}
         actions={renderTransferActions}
         renderMobileCard={(transfer) => (
-          <div className="px-4 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="mono truncate font-bold text-[var(--ink)]">{transfer.transferNumber}</p>
-                <p className="mt-0.5 truncate text-[var(--ink-muted)]">{locationName.get(transfer.fromLocationId) ?? "From"} → {locationName.get(transfer.toLocationId) ?? "To"}</p>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{transfer.items[0] ? `${transfer.items[0].part.name} x${transfer.items[0].quantity}` : "No items"} · {fmt(transfer.createdAt)}</p>
+          <div className="flex items-start justify-between gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="mono min-w-0 truncate font-bold text-[var(--ink)]">{transfer.transferNumber}</p>
+                <span className="min-w-0 truncate tabular-nums text-[var(--ink)]">{transfer.items[0] ? `${transfer.items[0].quantity} x ${transfer.items[0].part.name}` : "No items"}</span>
               </div>
-              <StatusBadge tone={toneFor(STATUS_TONES, transfer.status, "sky")}>{transfer.status.replaceAll("_", " ")}</StatusBadge>
+              <div className="mt-1 flex items-center justify-between gap-3">
+                <p className="min-w-0 truncate text-[0.75rem] text-[var(--ink-muted)]">{routeLabel(transfer)}, {fmt(transfer.createdAt)}</p>
+                <StatusBadge tone={toneFor(STATUS_TONES, transfer.status, "sky")}>{statusWords(transfer.status)}</StatusBadge>
+              </div>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.75rem]">{renderTransferActions(transfer)}</div>
+            <div className="shrink-0">{renderTransferActions(transfer)}</div>
           </div>
         )}
       />

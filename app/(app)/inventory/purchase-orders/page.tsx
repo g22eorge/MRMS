@@ -9,15 +9,15 @@ import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { formatMoney, toBaseAmount } from "@/lib/currency";
 import { loadOrgBaseCurrency } from "@/app/(app)/dashboard/sections/data";
-import { DataTable } from "@/components/ui/DataTable";
-import { ListPageLayout } from "@/components/ui/ListPageLayout";
+import { DataTable, TablePagination } from "@/components/ui/DataTable";
+import { StatCards } from "@/components/ui/StatCards";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { deletePurchaseOrderAction, setPurchaseOrderStatusAction } from "./actions";
-import { StatusFilter } from "@/components/shared/StatusFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,15 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   PARTIAL: "warning",
   RECEIVED: "success",
   CANCELLED: "danger",
+};
+
+// What the stored status reads as on the screen.
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Draft",
+  ORDERED: "Ordered",
+  PARTIAL: "Part received",
+  RECEIVED: "Received",
+  CANCELLED: "Cancelled",
 };
 
 function fmtDate(d: Date | null) {
@@ -76,7 +85,7 @@ export default async function PurchaseOrdersPage({
   };
   const orderBy =
     sort === "expected" ? { expectedAt: "asc" as const } : { createdAt: "desc" as const };
-  const [total, orders, pendingItems, openCount, receivingCount, overdueCount, thisMonthCount] = await Promise.all([
+  const [total, orders, pendingItems, openCount, receivingCount, overdueCount, thisMonthCount, statusCounts] = await Promise.all([
     prisma.purchaseOrder.count({ where }),
     prisma.purchaseOrder.findMany({
       where,
@@ -97,6 +106,8 @@ export default async function PurchaseOrdersPage({
     prisma.purchaseOrder.count({ where: { orgId, status: { in: ["ORDERED", "PARTIAL"] } } }),
     prisma.purchaseOrder.count({ where: { orgId, status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: now } } }),
     prisma.purchaseOrder.count({ where: { orgId, createdAt: { gte: monthStart } } }),
+    // For the counts on the status tabs.
+    prisma.purchaseOrder.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
   ]);
 
   // KPIs stay whole-dataset: counts come from count({ where }); pendingValue is
@@ -121,14 +132,14 @@ export default async function PurchaseOrdersPage({
   const renderPoActions = (po: (typeof orders)[number]) => {
     const receivable = ["ORDERED", "PARTIAL"].includes(po.status);
     return (
-      <RowActionsMenu label={`PO ${poNumber(po)}`}>
+      <RowActionsMenu label={`Order ${poNumber(po)}`}>
         <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}`} icon="open">Open</MenuActionLink>
-        <MenuActionLink href={`/api/procurement/documents/purchase-order/${po.id}`} external icon="download">Download PDF</MenuActionLink>
+        <MenuActionLink href={`/api/procurement/documents/purchase-order/${po.id}`} external icon="download">Print</MenuActionLink>
         {po.status === "DRAFT" ? (
           <form action={setPurchaseOrderStatusAction}>
             <input type="hidden" name="id" value={po.id} />
             <input type="hidden" name="status" value="ORDERED" />
-            <MenuActionButton icon="delivery" tone="accent">Issue</MenuActionButton>
+            <MenuActionButton icon="delivery" tone="accent">Send to supplier</MenuActionButton>
           </form>
         ) : receivable ? (
           <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}#receive`} icon="delivery" tone="accent">Receive stock</MenuActionLink>
@@ -144,107 +155,125 @@ export default async function PurchaseOrdersPage({
     );
   };
 
-  return (
-    <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
-      header={{
-        actions: (
-          <>
-            <Link href="/inventory" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Inventory</Link>
-            <Link prefetch={false} href="/api/procurement/export?type=purchase-orders" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Export CSV</Link>
-            <Link href="/inventory/purchase-orders/new" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">New PO</Link>
-            <Link href="/inventory/purchase-orders/new?fast=1" className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold">Buy & Receive</Link>
-          </>
-        ),
-        // Tones and destinations, where before every figure looked the same and
-        // went nowhere. Overdue is the only one that means something is wrong;
-        // total and open are the normal state of a buying desk, and colouring
-        // the normal state is how a reader learns to ignore the colours.
-        kpis: [
-          { label: "Total", value: total, href: "/inventory/purchase-orders" },
-          { label: "Open", value: openCount, muted: openCount === 0 },
-          { label: "Receiving", value: receivingCount, muted: receivingCount === 0, href: "/inventory/goods-received" },
-          { label: "Overdue", value: overdueCount, tone: overdueCount > 0 ? "crit" as const : "good" as const, muted: overdueCount === 0, href: "/inventory/purchase-orders?status=overdue" },
-          { label: "Pending", value: formatMoney(pendingValue, baseCurrency), sub: "awaiting receipt", muted: pendingValue === 0 },
-        ],
-      }}
-      filters={
-        <>
-          {overdueCount > 0 && statusFilter !== "overdue" ? (
-            <Link href="/inventory/purchase-orders?status=overdue" className="flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
-              <span><span className="font-semibold text-[var(--ink)]">{overdueCount} overdue order{overdueCount === 1 ? "" : "s"}</span> past expected delivery — review →</span>
-            </Link>
-          ) : null}
-          <form method="GET" action="/inventory/purchase-orders" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-            <StatusFilter
-              active={statusFilter}
-              options={[
-                { key: "all", label: "All" },
-                { key: "draft", label: "Draft" },
-                { key: "ordered", label: "Ordered" },
-                { key: "partial", label: "Partial" },
-                { key: "received", label: "Received" },
-                { key: "overdue", label: "Overdue" },
-              ].map((s) => ({
-                ...s,
-                href: `/inventory/purchase-orders?status=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
-              }))}
-            />
-            <input type="hidden" name="status" value={statusFilter} />
-            <label className="sr-only" htmlFor="po-search">Search purchase orders</label>
-            <input
-              id="po-search"
-              name="q" aria-label="Search"
-              defaultValue={q}
-              placeholder="PO #, supplier…"
-              className="ml-auto h-8 w-52 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-            <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-              <option value="newest">Newest</option>
-              <option value="expected">Expected first</option>
-            </select>
-            <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]">
-              Filter
-            </button>
-            {q || statusFilter !== "all" || sort !== "newest" ? (
-              <Link href="/inventory/purchase-orders" className="h-8 rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-medium text-[var(--ink-muted)] transition hover:text-[var(--ink)]">Reset</Link>
-            ) : null}
-          </form>
-        </>
-      }
-      footer={total > 0 ? (
-        <p className="px-1 text-right text-xs font-semibold text-[var(--ink-muted)]">Raised this month: {thisMonthCount}</p>
+  // The other filters a tab, a search or a sort has to carry along.
+  const listHref = (status: string, query: string) => {
+    const p = new URLSearchParams();
+    if (status !== "all") p.set("status", status);
+    if (query) p.set("q", query);
+    if (sort !== "newest") p.set("sort", sort);
+    if (pageSize !== PAGE_SIZE) p.set("size", String(pageSize));
+    const qs = p.toString();
+    return qs ? `/inventory/purchase-orders?${qs}` : "/inventory/purchase-orders";
+  };
+  const countFor = (status: string) => statusCounts.find((row) => row.status === status)?._count._all ?? 0;
+  const tabCounts: Record<string, number> = {
+    all: statusCounts.reduce((sum, row) => sum + row._count._all, 0),
+    draft: countFor("DRAFT"),
+    ordered: countFor("ORDERED"),
+    partial: countFor("PARTIAL"),
+    received: countFor("RECEIVED"),
+    overdue: overdueCount,
+  };
+  const orderTotal = (po: (typeof orders)[number]) =>
+    formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency);
+  const receivedOf = (po: (typeof orders)[number]) =>
+    `${po.items.reduce((sum, item) => sum + item.qtyReceived, 0)} of ${po.items.reduce((sum, item) => sum + item.qtyOrdered, 0)}`;
+  const isLate = (po: (typeof orders)[number]) =>
+    Boolean(["ORDERED", "PARTIAL"].includes(po.status) && po.expectedAt && po.expectedAt < now);
+  const statusBadges = (po: (typeof orders)[number]) => (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <StatusBadge tone={toneFor(STATUS_TONES, po.status)}>{STATUS_LABELS[po.status] ?? po.status}</StatusBadge>
+      {isLate(po) ? <StatusBadge tone="danger">Late</StatusBadge> : null}
+    </span>
+  );
+
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  const sortForm = (
+    <form method="GET" action="/inventory/purchase-orders" className="flex items-center gap-1.5">
+      {q ? <input type="hidden" name="q" value={q} /> : null}
+      <input type="hidden" name="status" value={statusFilter} />
+      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
+        <option value="newest">Newest first</option>
+        <option value="expected">Expected soonest first</option>
+      </select>
+      <button type="submit" className={quietButton}>Apply</button>
+      {sort !== "newest" ? (
+        <Link href="/inventory/purchase-orders" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
       ) : null}
-    >
+    </form>
+  );
+  // The second way to start: goods bought and already in hand.
+  const otherLinks = (
+    <>
+      <Link prefetch={false} href="/api/procurement/export?type=purchase-orders" className={quietButton}>Export</Link>
+      <Link href="/inventory/purchase-orders/new?fast=1" className={quietButton}>Record a purchase already received</Link>
+    </>
+  );
+
+  return (
+    <section className="space-y-4 pb-24 lg:pb-8">
+      <HubTabs items={INVENTORY_TABS} />
+
+      <StatCards
+        cards={[
+          { label: "Open orders", value: openCount, sub: `${thisMonthCount} made this month`, muted: openCount === 0 },
+          { label: "Waiting to arrive", value: receivingCount, muted: receivingCount === 0, href: "/inventory/goods-received" },
+          { label: "Late", value: overdueCount, sub: "past the day expected", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, href: "/inventory/purchase-orders?status=overdue" },
+          { label: "Still to arrive", value: formatMoney(pendingValue, baseCurrency), sub: "value of open orders", muted: pendingValue === 0 },
+        ]}
+      />
+
+      <DocListToolbar
+        action="/inventory/purchase-orders"
+        q={q}
+        hidden={{
+          status: statusFilter !== "all" ? statusFilter : "",
+          sort: sort !== "newest" ? sort : "",
+          size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+        }}
+        clearHref={listHref(statusFilter, "")}
+        label="Search orders"
+        placeholder="Search order number or supplier"
+        phonePlaceholder="Search orders"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "draft", label: "Draft" },
+          { key: "ordered", label: "Ordered" },
+          { key: "partial", label: "Part received" },
+          { key: "received", label: "Received" },
+          { key: "overdue", label: "Late" },
+        ].map((t) => ({
+          ...t,
+          href: listHref(t.key, q),
+          active: statusFilter === t.key,
+          count: tabCounts[t.key] ?? 0,
+          danger: t.key === "overdue",
+        }))}
+        extra={<>{sortForm}{otherLinks}</>}
+        primary={<Link href="/inventory/purchase-orders/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New order</Link>}
+        phonePrimary={<Link href="/inventory/purchase-orders/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New order</Link>}
+      />
+      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}{otherLinks}</div>
+
       <DataTable stickyHeader
         rows={orders}
         getRowKey={(po) => po.id}
-        pagination={{ page: pageView.page, pageSize: PAGE_SIZE, total, hrefForPage: poHref,
-            hrefForSize: poHrefSize, unit: "purchase orders" }}
         empty={
           q || statusFilter !== "all" ? (
-            <div className="space-y-3">
-              <p>No purchase orders match these filters.</p>
-              <Link href="/inventory/purchase-orders" className="inline-flex rounded-md border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-2.5 py-1.5 font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/15">
-                Clear filters
-              </Link>
-            </div>
+            <>No orders match. <Link href="/inventory/purchase-orders" className="text-[var(--accent)] hover:underline">Show all orders</Link></>
           ) : (
-            <div className="space-y-3">
-              <p>No purchase orders yet.</p>
-              <Link href="/inventory/purchase-orders/new" className="inline-flex rounded-md border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-2.5 py-1.5 font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/15">
-                Create PO
-              </Link>
-            </div>
+            <>No orders yet. <Link href="/inventory/purchase-orders/new" className="text-[var(--accent)] hover:underline">New order</Link></>
           )
         }
         columns={[
           {
             key: "po",
-            header: "PO",
+            header: "Order",
             cell: (po) => (
-              <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="mono font-bold text-[var(--ink)] hover:text-[var(--accent)]">{poNumber(po)}</Link>
+              <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{poNumber(po)}</Link>
             ),
           },
           {
@@ -256,45 +285,35 @@ export default async function PurchaseOrdersPage({
           {
             key: "status",
             header: "Status",
-            cell: (po) => {
-              const isOverdue = ["ORDERED", "PARTIAL"].includes(po.status) && po.expectedAt && po.expectedAt < now;
-              return (
-                <span className="inline-flex items-center gap-1">
-                  <StatusBadge tone={toneFor(STATUS_TONES, po.status)}>{po.status}</StatusBadge>
-                  {isOverdue ? <StatusBadge tone="danger">Late</StatusBadge> : null}
-                </span>
-              );
-            },
+            cell: (po) => statusBadges(po),
           },
           {
             key: "lines",
-            header: "Lines",
+            header: "Items",
             align: "right",
-            className: "tabular-nums text-[var(--ink-muted)]",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden tabular-nums text-[var(--ink-muted)] xl:table-cell",
             cell: (po) => po.items.length,
           },
           {
             key: "received",
             header: "Received",
             align: "right",
-            className: "tabular-nums text-[var(--ink-muted)]",
-            cell: (po) => {
-              const orderedQty = po.items.reduce((sum, item) => sum + item.qtyOrdered, 0);
-              const receivedQty = po.items.reduce((sum, item) => sum + item.qtyReceived, 0);
-              return `${receivedQty}/${orderedQty}`;
-            },
+            className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+            cell: (po) => receivedOf(po),
           },
           {
             key: "value",
-            header: "Value",
+            header: "Total",
             align: "right",
-            className: "font-semibold tabular-nums text-[var(--ink)]",
-            cell: (po) => formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency),
+            className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+            cell: (po) => orderTotal(po),
           },
           {
             key: "ordered",
-            header: "Ordered",
-            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            header: "Ordered on",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
             cell: (po) => fmtDate(po.orderedAt),
           },
           {
@@ -304,29 +323,35 @@ export default async function PurchaseOrdersPage({
             cell: (po) => fmtDate(po.expectedAt),
           },
         ]}
-        renderMobileCard={(po) => {
-          const orderedQty = po.items.reduce((sum, item) => sum + item.qtyOrdered, 0);
-          const receivedQty = po.items.reduce((sum, item) => sum + item.qtyReceived, 0);
-          const isOverdue = ["ORDERED", "PARTIAL"].includes(po.status) && po.expectedAt && po.expectedAt < now;
-          return (
-            <div className="px-4 py-3">
-              <div className="flex items-start justify-between gap-3">
-                <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="min-w-0 active:opacity-70">
-                  <p className="mono font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{poNumber(po)}</p>
-                  <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{po.supplier.name} · {receivedQty}/{orderedQty} received · {formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency)}</p>
-                </Link>
-                <span className="flex shrink-0 items-center gap-1">
-                  <StatusBadge tone={toneFor(STATUS_TONES, po.status)}>{po.status}</StatusBadge>
-                  {isOverdue ? <StatusBadge tone="danger">Late</StatusBadge> : null}
-                </span>
+        renderMobileCard={(po) => (
+          <div className="relative">
+            <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{poNumber(po)}</p>
+                <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{orderTotal(po)}</p>
               </div>
-              {/* Actions reachable on mobile (were desktop-table-only). */}
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.75rem]">{renderPoActions(po)}</div>
-            </div>
-          );
-        }}
+              <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+                <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">{po.supplier.name}, {receivedOf(po)} received</p>
+                {statusBadges(po)}
+              </div>
+            </Link>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderPoActions(po)}</div>
+          </div>
+        )}
         actions={renderPoActions}
       />
-    </ListPageLayout>
+
+      <TablePagination
+        page={pageView.page}
+        totalPages={pageView.totalPages}
+        rangeStart={pageView.rangeStart}
+        rangeEnd={pageView.rangeEnd}
+        total={pageView.total}
+        unit="orders"
+        hrefForPage={poHref}
+        pageSize={pageSize}
+        hrefForSize={poHrefSize}
+      />
+    </section>
   );
 }

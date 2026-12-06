@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { LineItemsPanel, PartSelect, lineItemInputClass } from "@/components/forms";
+import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { createStockCountAction } from "../actions";
@@ -31,11 +32,11 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
 
   function handleAddLocation() {
     const name = newLocationName.trim();
-    if (name.length < 2) { setError("Enter a location name (at least 2 characters)"); return; }
+    if (name.length < 2) { setError("Type a name for the location, at least 2 letters"); return; }
     setError(null);
     startTransition(async () => {
       const res = await quickCreateStockLocationAction(name);
-      if (res.error || !res.id) { setError(res.error ?? "Failed to add location"); return; }
+      if (res.error || !res.id) { setError(res.error ?? "Could not add the location"); return; }
       const created = { id: res.id, name: res.name ?? name, code: null };
       setLocationList((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       setLocationId(created.id);
@@ -91,36 +92,50 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
     });
   }
 
+  const field =
+    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+  const label = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
-        Pick a location and enter what you counted.
-      </p>
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="block text-xs font-semibold text-[var(--ink-muted)]">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="count-location">Location</label>
-              <button type="button" onClick={() => { setAddingLocation((v) => !v); setError(null); }} className="text-[0.6875rem] font-semibold text-[var(--accent)] hover:underline">
-                {addingLocation ? "Cancel" : "+ New"}
+      <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor="count-location" className={label}>Location<span className="text-red-600 dark:text-red-400" aria-hidden="true"> *</span></label>
+              <button type="button" onClick={() => { setAddingLocation((v) => !v); setError(null); }} className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">
+                {addingLocation ? "Cancel" : "Add a location"}
               </button>
             </div>
-            <select id="count-location" name="locationId" required value={locationId} onChange={(e) => changeLocation(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]"><option value="">{locationList.length ? "Select location" : "No locations yet — add one"}</option>{locationList.map((location) => <option key={location.id} value={location.id}>{location.name}{location.code ? ` (${location.code})` : ""}</option>)}</select>
+            <select id="count-location" name="locationId" required value={locationId} onChange={(e) => changeLocation(e.target.value)} className={field}>
+              <option value="">{locationList.length ? "Choose a location" : "No locations yet. Add one"}</option>
+              {locationList.map((location) => <option key={location.id} value={location.id}>{location.name}{location.code ? ` (${location.code})` : ""}</option>)}
+            </select>
             {addingLocation ? (
-              <div className="mt-2 flex gap-2">
-                <input value={newLocationName} onChange={(e) => setNewLocationName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddLocation(); } }} autoFocus className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
-                <button type="button" onClick={handleAddLocation} disabled={pending || newLocationName.trim().length < 2} className="btn-premium shrink-0 rounded-lg px-3 text-sm font-semibold disabled:opacity-50">Add</button>
+              <div className="mt-2">
+                <label htmlFor="count-new-location" className={label}>Name of the new location</label>
+                <div className="flex gap-2">
+                  <input id="count-new-location" value={newLocationName} onChange={(e) => setNewLocationName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddLocation(); } }} autoFocus className={field} />
+                  <Button variant="secondary" size="sm" onClick={handleAddLocation} disabled={pending || newLocationName.trim().length < 2}>Add</Button>
+                </div>
               </div>
             ) : null}
           </div>
-          <label className="block text-xs font-semibold text-[var(--ink-muted)]">Counted at
-            <input name="countedAt" type="date" defaultValue={eatDateKey()} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
-          </label>
+          <div>
+            <label htmlFor="count-date" className={label}>Date counted</label>
+            <input id="count-date" name="countedAt" type="date" defaultValue={eatDateKey()} className={field} />
+          </div>
         </div>
-        <textarea aria-label="Note" name="note" rows={2} placeholder="Note (optional)" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]" />
+        <details className="rounded-lg border border-[var(--line)]">
+          <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: a note about this count</summary>
+          <div className="border-t border-[var(--line)] p-3">
+            <label htmlFor="count-note" className={label}>Note</label>
+            <textarea id="count-note" name="note" rows={2} className={field} />
+          </div>
+        </details>
       </div>
 
-      <LineItemsPanel title="Items" onAddLine={addLine}>
+      <LineItemsPanel title="What did you count?" subtitle="Add a line for each item" addLabel="Add another item" onAddLine={addLine}>
         <DataTable
           frameless
           dense
@@ -131,11 +146,11 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
             {
               key: "item",
               header: "Item",
-              cell: (line, index) => <PartSelect ariaLabel={`Item for line ${index + 1}`} value={line.partId} parts={parts.map((p) => ({ ...p, unitCost: null }))} onChange={(partId) => selectPart(line.key, partId)} allowCustom={false} customLabel="Select item" />,
+              cell: (line, index) => <PartSelect ariaLabel={`Item for line ${index + 1}`} value={line.partId} parts={parts.map((p) => ({ ...p, unitCost: null }))} onChange={(partId) => selectPart(line.key, partId)} allowCustom={false} customLabel="Choose an item" />,
             },
             {
               key: "system",
-              header: "System",
+              header: "Expected",
               align: "right",
               className: "tabular-nums text-[var(--ink-muted)]",
               cell: (line) => systemQty(line.partId),
@@ -144,14 +159,17 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
               key: "counted",
               header: "Counted",
               align: "right",
-              cell: (line, index) => <input type="number" aria-label={`Counted quantity for line ${index + 1}`} min={0} value={line.countedQty} onChange={(e) => updateLine(line.key, { countedQty: parseInt(e.target.value, 10) || 0 })} className={`${lineItemInputClass} w-24 text-right`} />,
+              cell: (line, index) => <input type="number" aria-label={`How many you counted, line ${index + 1}`} min={0} value={line.countedQty} onChange={(e) => updateLine(line.key, { countedQty: parseInt(e.target.value, 10) || 0 })} className={`${lineItemInputClass} w-24 text-right`} />,
             },
             {
               key: "variance",
-              header: "Variance",
+              header: "Difference",
               align: "right",
               className: "font-semibold tabular-nums text-[var(--ink)]",
-              cell: (line) => line.countedQty - systemQty(line.partId),
+              cell: (line) => {
+                const difference = line.countedQty - systemQty(line.partId);
+                return difference > 0 ? `+${difference}` : difference;
+              },
             },
             {
               key: "note",
@@ -161,13 +179,23 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
           ]}
           actions={(line) =>
             lines.length > 1 ? (
-              <button type="button" onClick={() => removeLine(line.key)} className="text-[0.75rem] font-bold text-[var(--ink-muted)] hover:text-red-500">x</button>
+              <button type="button" onClick={() => removeLine(line.key)} title="Remove line" aria-label="Remove line"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-400/20 text-[var(--ink-muted)]/40 transition hover:border-red-400/40 hover:text-red-500">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
             ) : null
           }
         />
       </LineItemsPanel>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      <div className="flex gap-2"><button disabled={pending} className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-50">{pending ? "Saving..." : "Save count"}</button><Link href="/inventory/stock-counts" className="rounded-lg border border-[var(--line)] px-5 py-2 text-sm font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Cancel</Link></div>
+      {error ? (
+        <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-700 dark:text-red-400">{error}</p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" size="sm" disabled={pending} className="px-4 font-bold">
+          {pending ? "Saving..." : "Save count"}
+        </Button>
+        <Link href="/inventory/stock-counts" className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
+      </div>
     </form>
   );
 }

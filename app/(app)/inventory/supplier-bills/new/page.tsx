@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import { RecordActionBar } from "@/components/record/RecordActionBar";
 
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -50,15 +50,7 @@ export default async function NewSupplierBillPage({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Inventory · Supplier Bill</p>
-            <h1 className="text-base font-bold text-[var(--ink)]">New supplier bill</h1>
-          </div>
-          <Link href="/inventory/supplier-bills" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">All bills</Link>
-        </div>
-      </div>
+      <RecordActionBar backHref="/inventory/supplier-bills" title="New bill" />
       <NewSupplierBillForm
         suppliers={suppliers}
         purchaseOrders={toClientSafe(purchaseOrders)}

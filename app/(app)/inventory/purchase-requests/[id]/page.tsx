@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { RecordSummaryRail, type RelatedDoc, type SummaryRow } from "@/components/record/RecordSummaryRail";
+import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPurchaseRequestAction } from "../actions";
@@ -15,6 +17,26 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 export const dynamic = "force-dynamic";
+
+// What the stored status reads as on the screen.
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Draft",
+  SUBMITTED: "Waiting",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  CONVERTED: "Ordered",
+  CANCELLED: "Cancelled",
+};
+const URGENCY_LABELS: Record<string, string> = { LOW: "Low", NORMAL: "Normal", HIGH: "High", URGENT: "Urgent" };
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+const fieldClass =
+  "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+const filledButton = "btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold";
+const quietButton =
+  "rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
 
 export default async function PurchaseRequestDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: ref } = await params;
@@ -45,144 +67,185 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
   // fast path the list page uses. Otherwise the convert card below collects it.
   const quickConvert = canConvert && !request.convertedPo && request.supplierId;
 
+  const needsSupplier = canConvert && !request.convertedPo && !request.supplierId;
+  const statusTone: BadgeTone =
+    request.status === "APPROVED" ? "success" : request.status === "REJECTED" ? "danger" : request.status === "CONVERTED" ? "violet" : request.status === "SUBMITTED" ? "sky" : "neutral";
+
+  const rows: SummaryRow[] = [
+    { label: "Requested by", value: request.requestedBy.name || request.requestedBy.email },
+    { label: "Asked on", value: fmt(request.createdAt) },
+    { label: "How urgent", value: URGENCY_LABELS[request.priority] ?? request.priority },
+    { label: "Needed by", value: fmt(request.neededBy) },
+    { label: "Items", value: request.items.length },
+    ...(request.supplier ? [] : [{ label: "Supplier", value: "No preference" }]),
+    ...(request.reviewedBy ? [{ label: "Decided by", value: request.reviewedBy.name || request.reviewedBy.email }] : []),
+  ];
+  const related: RelatedDoc[] = [
+    ...(request.supplier ? [{ label: request.supplier.name, sub: "supplier", href: `/inventory/suppliers/${shortId(request.supplier.id)}` }] : []),
+    ...(request.convertedPo
+      ? [{ label: request.convertedPo.reference ?? "Order", sub: "order", href: `/inventory/purchase-orders/${shortId(request.convertedPo.id)}` }]
+      : []),
+  ];
+
   return (
     <div className="space-y-4">
       <RecordAddress kind="purchaseRequest" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/inventory/purchase-requests"
         title={request.requestNumber}
-        status={{ label: request.status, tone: request.status === "APPROVED" ? "success" : request.status === "REJECTED" ? "danger" : request.status === "CONVERTED" ? "violet" : request.status === "SUBMITTED" ? "sky" : "neutral" }}
+        status={{ label: STATUS_LABELS[request.status] ?? request.status, tone: statusTone }}
         secondary={
           <>
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/purchase-request/${request.id}`} title={`Purchase Request ${request.requestNumber}`} />
-            <Link prefetch={false} href={`/api/procurement/documents/purchase-request/${request.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-              Download PDF
+            <Link prefetch={false} href={`/api/procurement/documents/purchase-request/${request.id}`} target="_blank" className={quietButton}>
+              Print
             </Link>
           </>
         }
         primary={
-          quickConvert ? (
+          canReview ? (
+            // Sends the decision form below, so a note typed there goes with it.
+            <button type="submit" form="pr-review" name="action" value="APPROVED" className={filledButton}>Approve</button>
+          ) : quickConvert ? (
             <form action={convertPurchaseRequestToPoAction}>
               <input type="hidden" name="id" value={request.id} />
               <input type="hidden" name="supplierId" value={request.supplierId ?? ""} />
-              <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold">Create PO</SubmitButton>
+              <SubmitButton bare className={filledButton}>Make an order</SubmitButton>
             </form>
+          ) : needsSupplier ? (
+            <Link href="#convert" className={filledButton}>Make an order</Link>
           ) : undefined
         }
         overflow={
-          <RowActionsMenu label={`Purchase request actions for ${request.requestNumber}`} size="compact">
+          <RowActionsMenu label={`Actions for request ${request.requestNumber}`} size="compact">
             <MenuDestructiveRow>
               <form action={deletePurchaseRequestAction}>
                 <input type="hidden" name="id" value={request.id} />
-                <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Delete Request</SubmitButton>
+                <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600 dark:text-red-400">Delete request</SubmitButton>
               </form>
             </MenuDestructiveRow>
           </RowActionsMenu>
         }
       />
-      <p className="text-sm text-[var(--ink-muted)]">
-        Requested by {request.requestedBy.name || request.requestedBy.email}
-        {" · "}{request.priority.toLowerCase()} priority
-        {" · "}needed {fmt(request.neededBy)}
-        {" · "}{request.supplier?.name ?? "no supplier preference"}
-        {" · "}est. <span className="font-semibold tabular-nums text-[var(--ink)]">{total.toLocaleString()}</span>
-      </p>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-4">
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] overflow-x-auto">
-        <div className="px-5 py-3 border-b border-[var(--line)]"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Items</p></div>
-        <DataTable
-          frameless
-          dense
-          rows={request.items}
-          getRowKey={(item) => item.id}
-          empty="No items on this request."
-          columns={[
-            { key: "description", header: "Description", className: "text-[var(--ink)]", cell: (item) => item.description },
-            {
-              key: "item",
-              header: "Item",
-              className: "hidden sm:table-cell text-[0.75rem] text-[var(--ink-muted)]",
-              headerClassName: "hidden sm:table-cell",
-              cell: (item) => (item.part ? item.part.name : "-"),
-            },
-            { key: "qty", header: "Qty", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (item) => item.quantity },
-            { key: "estCost", header: "Est. Cost", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (item) => (item.estimatedUnitCost ?? 0).toLocaleString() },
-            { key: "total", header: "Total", align: "right", className: "tabular-nums font-semibold text-[var(--ink)]", cell: (item) => (item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString() },
-          ]}
-          tableFooter={
-            <tr>
-              <td colSpan={2} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimate</td>
-              <td className="px-3 py-2" />
-              <td className="px-3 py-2" />
-              <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{total.toLocaleString()}</td>
-            </tr>
-          }
-        />
-      </div>
-
-      {request.reason || request.notes || request.reviewNote ? <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-sm text-[var(--ink)]"><p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-2">Notes</p>{request.reason ? <p><strong>Reason:</strong> {request.reason}</p> : null}{request.notes ? <p className="mt-2 whitespace-pre-wrap">{request.notes}</p> : null}{request.reviewNote ? <p className="mt-2"><strong>Review:</strong> {request.reviewNote}</p> : null}</div> : null}
-
-      {canConvert && !request.convertedPo && !request.supplierId ? <form action={convertPurchaseRequestToPoAction} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3"><input type="hidden" name="id" value={request.id} /><p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Convert to Purchase Order</p><p className="text-sm text-[var(--ink-muted)]">Pick the supplier. Everything else carries over.</p><div className="grid gap-3 sm:grid-cols-3"><select name="supplierId" defaultValue={request.supplierId ?? ""} required className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"><option value="">Select supplier</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select><input name="reference" placeholder="PO reference" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" /><input name="expectedAt" type="date" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" /></div><SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold">Create PO</SubmitButton></form> : null}
-
-      {canReview ? (
-        <form action={reviewPurchaseRequestAction} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-          <input type="hidden" name="id" value={request.id} />
-          <label htmlFor="f-reviewNote" className="block text-[0.75rem] font-bold text-[var(--ink-muted)]">Review request</label>
-          <textarea id="f-reviewNote" name="reviewNote" rows={2} placeholder="Review note (optional)" className="mt-3 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            <SubmitButton bare name="action" value="APPROVED" className="rounded-lg bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-500/25">Approve</SubmitButton>
-            <SubmitButton bare name="action" value="REJECTED" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-500/20">Reject</SubmitButton>
-            <SubmitButton bare name="action" value="CANCELLED" className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)]">Cancel</SubmitButton>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className={cardClass}>
+            <div className={cardHeadClass}>Items</div>
+            <DataTable
+              frameless
+              dense
+              rows={request.items}
+              getRowKey={(item) => item.id}
+              empty="No items on this request."
+              columns={[
+                {
+                  key: "description",
+                  header: "Item",
+                  cell: (item) => (
+                    <>
+                      <span className="block font-medium text-[var(--ink)]">{item.description}</span>
+                      {item.part && item.part.name !== item.description ? (
+                        <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.part.name}</span>
+                      ) : null}
+                    </>
+                  ),
+                },
+                { key: "qty", header: "How many", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => item.quantity },
+                { key: "estCost", header: "Cost each", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => (item.estimatedUnitCost ?? 0).toLocaleString() },
+                { key: "total", header: "Total", align: "right", className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]", cell: (item) => (item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString() },
+              ]}
+              renderMobileCard={(item) => (
+                <div className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
+                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{(item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString()}</p>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                    {item.quantity} at {(item.estimatedUnitCost ?? 0).toLocaleString()} each
+                  </p>
+                </div>
+              )}
+              tableFooter={
+                <tr>
+                  <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimated total</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{total.toLocaleString()}</td>
+                </tr>
+              }
+            />
           </div>
-        </form>
-      ) : null}
-      {["REJECTED", "CANCELLED"].includes(request.status) ? (
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 px-5 py-4 text-sm text-[var(--ink-muted)]">
-          This request was <span className="font-semibold text-[var(--ink)]">{request.status.toLowerCase()}</span>
-          {request.reviewedBy ? <> by {request.reviewedBy.name || request.reviewedBy.email}</> : null}
-          {request.reviewNote ? <>, {request.reviewNote}</> : null}.
-        </div>
-      ) : null}
-        </div>
 
-        <aside className="min-w-0 space-y-4">
-          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
-            <div className="divide-y divide-[var(--line)]">
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
-                {request.supplier ? (
-                  <Link href={`/inventory/suppliers/${shortId(request.supplier.id)}`} className="mt-0.5 block truncate text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
-                    {request.supplier.name}
-                  </Link>
-                ) : (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">No preference</p>
-                )}
-              </div>
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Purchase order</p>
-                {request.convertedPo ? (
-                  <Link href={`/inventory/purchase-orders/${shortId(request.convertedPo.id)}`} className="mono mt-0.5 block truncate text-sm font-bold text-[var(--accent)] hover:underline">
-                    {request.convertedPo.reference ?? "Purchase order"}
-                  </Link>
-                ) : canConvert && request.supplierId ? (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Ready. Use Create PO above.</p>
-                ) : (
-                  <p className="mt-0.5 text-sm text-[var(--ink-muted)]">Converts on approval.</p>
-                )}
-              </div>
-              <div className="px-4 py-3">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Requested by</p>
-                <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{request.requestedBy.name || request.requestedBy.email}</p>
-                {request.reviewedBy ? (
-                  <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">Reviewed by {request.reviewedBy.name || request.reviewedBy.email}</p>
-                ) : null}
+          {request.reason || request.notes || request.reviewNote ? (
+            <div className={cardClass}>
+              <div className={cardHeadClass}>Notes</div>
+              <div className="space-y-2 p-4 text-[0.8125rem] text-[var(--ink)]">
+                {request.reason ? <p><span className="font-semibold">Why it is needed:</span> {request.reason}</p> : null}
+                {request.notes ? <p className="whitespace-pre-wrap">{request.notes}</p> : null}
+                {request.reviewNote ? <p><span className="font-semibold">Note with the decision:</span> {request.reviewNote}</p> : null}
               </div>
             </div>
-          </div>
-        </aside>
+          ) : null}
+
+          {needsSupplier ? (
+            <form id="convert" action={convertPurchaseRequestToPoAction} className={`${cardClass} scroll-mt-4`}>
+              <input type="hidden" name="id" value={request.id} />
+              <div className={cardHeadClass}>Make an order</div>
+              <div className="grid gap-3 p-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="pr-convert-supplier" className={labelClass}>Supplier <span className="text-red-600 dark:text-red-400">*</span></label>
+                  <select id="pr-convert-supplier" name="supplierId" defaultValue={request.supplierId ?? ""} required className={fieldClass}>
+                    <option value="">Choose a supplier</option>
+                    {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="pr-convert-reference" className={labelClass}>Order number</label>
+                  <input id="pr-convert-reference" name="reference" className={fieldClass} />
+                </div>
+                <div>
+                  <label htmlFor="pr-convert-expected" className={labelClass}>Expected on</label>
+                  <input id="pr-convert-expected" name="expectedAt" type="date" className={fieldClass} />
+                </div>
+              </div>
+              <div className="border-t border-[var(--line)] px-4 py-3">
+                <SubmitButton bare className={filledButton}>Make the order</SubmitButton>
+              </div>
+            </form>
+          ) : null}
+
+          {canReview ? (
+            <form id="pr-review" action={reviewPurchaseRequestAction} className={cardClass}>
+              <input type="hidden" name="id" value={request.id} />
+              <div className={cardHeadClass}>Your decision</div>
+              <div className="p-4">
+                <label htmlFor="f-reviewNote" className={labelClass}>Note to go with your decision</label>
+                <textarea id="f-reviewNote" name="reviewNote" rows={2} className={fieldClass} />
+              </div>
+              {/* Approve is the main button in the bar above; it sends this same form. */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-4 py-3">
+                <SubmitButton bare name="action" value="REJECTED" className="rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-500/10 dark:text-red-400">Reject</SubmitButton>
+                <SubmitButton bare name="action" value="CANCELLED" className={quietButton}>Cancel request</SubmitButton>
+              </div>
+            </form>
+          ) : null}
+
+          {["REJECTED", "CANCELLED"].includes(request.status) ? (
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+              This request was <span className="font-semibold text-[var(--ink)]">{(STATUS_LABELS[request.status] ?? request.status).toLowerCase()}</span>
+              {request.reviewedBy ? <> by {request.reviewedBy.name || request.reviewedBy.email}</> : null}
+              {request.reviewNote ? <>: {request.reviewNote}</> : "."}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{ label: "Estimated total", value: total.toLocaleString() }}
+            rows={rows}
+            party={request.supplier ? { title: "Supplier", name: request.supplier.name } : null}
+            related={related}
+          />
+        </div>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { linkRef } from "@/lib/routing/short-ref";
 import { Button } from "@/components/ui/Button";
 import { NewProductModal } from "@/components/inventory/NewProductModal";
 import { StatCards } from "@/components/ui/StatCards";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import Link from "next/link";
@@ -155,7 +156,6 @@ export default async function InventoryPage({
   });
   const categories = categoryRows.map((r) => r.category).filter((c): c is string => Boolean(c));
 
-  const hasFilters = Boolean(q) || stockFilter !== "all" || statusFilter !== "active";
   function tabHref(status: StockStatusFilter, stock: "all" | "low" | "out") {
     const p = new URLSearchParams();
     p.set("status", status);
@@ -163,15 +163,6 @@ export default async function InventoryPage({
     if (q) p.set("q", q);
     return `/inventory?${p.toString()}`;
   }
-  const tabClass = (active: boolean) =>
-    `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
-      active
-        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
-        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-    }`;
-  const tabCount = (n: number, active: boolean) =>
-    n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
-
   return (
     <div className="space-y-4">
 
@@ -208,62 +199,26 @@ export default async function InventoryPage({
         ]}
       />
 
-      {/* Toolbar: search, export and Add Item, then stock tabs; inactive/all items under More. */}
-      <div className="dc-card">
-        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
-          <form method="GET" action="/inventory" className="relative w-full sm:max-w-sm">
-            <input type="hidden" name="status" value={statusFilter} />
-            {stockFilter !== "all" ? <input type="hidden" name="stock" value={stockFilter} /> : null}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              name="q"
-              defaultValue={q}
-              aria-label="Search items"
-              placeholder="Search by name, code or maker"
-              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
-            />
-          </form>
-          {hasFilters ? (
-            <Link href="/inventory" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
-          ) : null}
-          {canManage ? (
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button>
-              <NewProductModal action={createPartAction} categories={categories} />
-            </div>
-          ) : null}
-        </div>
-        <nav aria-label="Filter items" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
-          <Link href={tabHref("active", "all")} className={tabClass(statusFilter === "active" && stockFilter === "all")}>
-            All {tabCount(activePartCount, statusFilter === "active" && stockFilter === "all")}
-          </Link>
-          <Link href={tabHref("active", "low")} className={tabClass(statusFilter === "active" && stockFilter === "low")}>
-            Low {lowStockCount > 0 ? <span className="rounded-full bg-amber-500/10 px-1.5 text-[0.6875rem] tabular-nums text-amber-600 dark:text-amber-400">{lowStockCount}</span> : null}
-          </Link>
-          <Link href={tabHref("active", "out")} className={tabClass(statusFilter === "active" && stockFilter === "out")}>
-            Out of stock {outOfStockCount > 0 ? <span className="rounded-full bg-red-600 px-1.5 text-[0.6875rem] tabular-nums text-white">{outOfStockCount}</span> : null}
-          </Link>
-          <details className="group relative">
-            <summary className={`${tabClass(statusFilter !== "active")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
-              {statusFilter === "inactive" ? "Inactive" : statusFilter === "all" ? "All items" : "More"}
-              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
-            </summary>
-            <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
-              {([
-                { label: "Inactive items", value: "inactive", count: inactivePartCount },
-                { label: "All items", value: "all", count: totalPartCount },
-              ] as const).map((o) => (
-                <Link key={o.value} href={tabHref(o.value, "all")} className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${statusFilter === o.value ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
-                  {o.label}
-                  <span className="tabular-nums">{o.count}</span>
-                </Link>
-              ))}
-            </div>
-          </details>
-        </nav>
-      </div>
+      <DocListToolbar
+        action="/inventory"
+        q={q}
+        hidden={{ status: statusFilter, stock: stockFilter !== "all" ? stockFilter : "" }}
+        clearHref={tabHref(statusFilter, stockFilter).replace(/[?&]q=[^&]*/, "")}
+        label="Search items"
+        placeholder="Search by name, code or maker"
+        phonePlaceholder="Search items"
+        navLabel="Filter items"
+        tabs={[
+          { key: "all", label: "All", href: tabHref("active", "all"), active: statusFilter === "active" && stockFilter === "all", count: activePartCount },
+          { key: "low", label: "Running low", href: tabHref("active", "low"), active: statusFilter === "active" && stockFilter === "low", count: lowStockCount },
+          { key: "out", label: "Out of stock", href: tabHref("active", "out"), active: statusFilter === "active" && stockFilter === "out", count: outOfStockCount, danger: true },
+          { key: "inactive", label: "Switched off", href: tabHref("inactive", "all"), active: statusFilter === "inactive", count: inactivePartCount },
+          { key: "everything", label: "Everything", href: tabHref("all", "all"), active: statusFilter === "all", count: totalPartCount },
+        ]}
+        extra={canManage ? <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button> : null}
+        primary={canManage ? <NewProductModal action={createPartAction} categories={categories} /> : null}
+        phonePrimary={canManage ? <NewProductModal action={createPartAction} categories={categories} /> : null}
+      />
 
       {error ? (
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-1.5 text-[0.8125rem] text-red-600 dark:text-red-400">{error}</p>
@@ -274,10 +229,9 @@ export default async function InventoryPage({
 
 
       {/* Items table */}
-      <div className="dc-card overflow-hidden xl:overflow-clip">
+      <div>
 
         <DataTable stickyHeader
-          frameless
           rows={pageRows}
           getRowKey={(part) => part.id}
           rowClassName={(part) =>

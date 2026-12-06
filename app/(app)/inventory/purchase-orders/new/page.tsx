@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { NewPurchaseOrderForm } from "./NewPurchaseOrderForm";
 
 export const dynamic = "force-dynamic";
@@ -30,16 +32,12 @@ export default async function NewPurchaseOrderPage({
   ]);
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Procurement</p>
-            <h1 className="text-base font-bold text-[var(--ink)]">New Purchase Order</h1>
-          </div>
-          <p className="text-xs text-[var(--ink-muted)]">Draft or issue a supplier order.</p>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title={fast === "1" ? "Record a purchase already received" : "New order"}
+        actions={<Button href="/inventory/purchase-orders" variant="secondary" size="sm">All orders</Button>}
+      />
+
       <NewPurchaseOrderForm
         suppliers={suppliers}
         parts={toClientSafe(parts)}

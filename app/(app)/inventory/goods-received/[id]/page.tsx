@@ -1,18 +1,19 @@
 import { linkRef, shortId } from "@/lib/routing/short-ref";
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { DataTable } from "@/components/ui/DataTable";
-import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { enumLabel } from "@/lib/labels";
 import { formatMoney } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
-import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
+import { RowActionsMenu, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { reverseGoodsReceivedAction } from "@/app/(app)/inventory/purchase-orders/actions";
 import { flashError } from "@/lib/flash";
@@ -27,20 +28,8 @@ const GRN_STATUS_TONES: Record<string, BadgeTone> = {
   CANCELLED: "danger",
 };
 
-const PO_STATUS_TONES: Record<string, BadgeTone> = {
-  DRAFT: "neutral",
-  ORDERED: "info",
-  PARTIAL: "warning",
-  RECEIVED: "success",
-  CANCELLED: "danger",
-};
-
-const BILL_STATUS_TONES: Record<string, BadgeTone> = {
-  POSTED: "sky",
-  PART_PAID: "warning",
-  PAID: "success",
-  CANCELLED: "danger",
-};
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 
 export default async function GoodsReceivedDetailPage({
   params,
@@ -97,15 +86,12 @@ export default async function GoodsReceivedDetailPage({
   const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
   const total = grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
   const totalQty = grn.items.reduce((sum, item) => sum + item.quantity, 0);
-  const linkedInventoryLines = grn.items.filter((item) => item.partId).length;
   const linkedPoLines = grn.items.filter((item) => item.poItemId).length;
-  const avgUnitCost = totalQty > 0 ? total / totalQty : 0;
   const billTotal = grn.supplierBills.reduce((sum, bill) => sum + bill.totalAmount, 0);
   const billPaid = grn.supplierBills.reduce((sum, bill) => sum + bill.paidAmount, 0);
   const billBalance = Math.max(0, billTotal - billPaid);
   const poOrderedQty = grn.po?.items.reduce((sum, item) => sum + item.qtyOrdered, 0) ?? 0;
   const poReceivedQty = grn.po?.items.reduce((sum, item) => sum + item.qtyReceived, 0) ?? 0;
-  const poProgress = poOrderedQty > 0 ? Math.min(100, Math.round((poReceivedQty / poOrderedQty) * 100)) : null;
   const locationLabel = `${grn.location.name}${grn.location.code ? ` (${grn.location.code})` : ""}`;
   const poLabel = grn.po ? grn.po.reference ?? `PO-${grn.po.id.slice(-6).toUpperCase()}` : null;
   const postedBy = grn.createdBy.name || grn.createdBy.email;
@@ -121,28 +107,28 @@ export default async function GoodsReceivedDetailPage({
     <div className="space-y-4">
       <RecordAddress kind="goodsReceived" id={id} orgId={orgId} />
       {sp.error ? (
-        <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600">
+        <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-700 dark:text-red-400">
           {sp.error}
         </p>
       ) : null}
       <RecordActionBar
         backHref="/inventory/goods-received"
         title={grn.grnNumber}
-        status={{ label: grn.status, tone: toneFor(GRN_STATUS_TONES, grn.status, "success") }}
+        status={{ label: grn.status === "POSTED" ? "Received" : grn.status, tone: toneFor(GRN_STATUS_TONES, grn.status, "success") }}
         secondary={
           <>
-            <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/goods-received/${grn.id}`} title={`GRN ${grn.grnNumber}`} />
-            <Link prefetch={false} href={`/api/procurement/documents/goods-received/${grn.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Download PDF</Link>
+            <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/goods-received/${grn.id}`} title={`Goods received ${grn.grnNumber}`} />
+            <Link prefetch={false} href={`/api/procurement/documents/goods-received/${grn.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Print</Link>
           </>
         }
         primary={
           grn.status === "POSTED" && !hasActiveBill ? (
-            <Link href={newBillHref} className="btn-premium rounded-lg px-3 py-2 text-xs font-semibold">Create Bill</Link>
+            <Link href={newBillHref} className="btn-premium rounded-lg px-3 py-2 text-xs font-semibold">Create bill</Link>
           ) : undefined
         }
         overflow={
           canReverse ? (
-            <RowActionsMenu label={`GRN actions for ${grn.grnNumber}`} size="compact">
+            <RowActionsMenu label={`More for ${grn.grnNumber}`} size="compact">
               <MenuDestructiveRow>
                 <form
                   action={async (fd: FormData) => {
@@ -157,212 +143,153 @@ export default async function GoodsReceivedDetailPage({
                   }}
                 >
                   <input type="hidden" name="grnId" value={grn.id} />
-                  <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Reverse GRN</SubmitButton>
+                  <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600 dark:text-red-400">Undo this delivery</SubmitButton>
                 </form>
               </MenuDestructiveRow>
             </RowActionsMenu>
-          ) : undefined
+          ) : (
+            // The bar's main button covers the first bill. A second bill for
+            // the same delivery is rare, so it lives here.
+            <RowActionsMenu label={`More for ${grn.grnNumber}`} size="compact">
+              <MenuActionLink href={newBillHref} icon="open">Create another bill</MenuActionLink>
+            </RowActionsMenu>
+          )
         }
       />
-      <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-        Received from <Link href={`/inventory/suppliers/${shortId(grn.supplier.id)}`} className="font-semibold text-[var(--accent)] hover:underline">{grn.supplier.name}</Link> into {locationLabel}
-      </p>
 
-      <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-        <Metric label="Receipt Value" value={formatMoney(total)} hint={`${grn.items.length} lines`} tone="neutral" />
-        <Metric label="Quantity In" value={totalQty.toLocaleString()} hint={`${linkedInventoryLines}/${grn.items.length} inventory-linked`} tone="green" />
-        <Metric label="PO Match" value={poProgress != null ? `${poProgress}%` : "Unlinked"} hint={grn.po ? `${poReceivedQty}/${poOrderedQty} PO qty` : "no purchase order"} tone={poProgress === 100 ? "green" : "amber"} />
-        <Metric label="Billing" value={grn.supplierBills.length ? `${grn.supplierBills.length} bill${grn.supplierBills.length === 1 ? "" : "s"}` : "No bill"} hint={grn.supplierBills.length ? `${formatMoney(billBalance)} balance` : "finance pending"} tone={billBalance > 0 || grn.supplierBills.length === 0 ? "amber" : "green"} />
-        <Metric label="Avg Unit Cost" value={formatMoney(avgUnitCost)} hint="received weighted avg" tone="neutral" />
-      </section>
-
-      <div className="grid gap-4 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.4fr)]">
-        <div className="space-y-4">
-          <section className="dc-card p-4">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Receiving Trail</p>
-              <span className="rounded-md border border-[var(--line)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{fmt(grn.receivedAt)}</span>
-            </div>
-            <div className="mt-3 divide-y divide-[var(--line)]">
-              <InfoRow label="Supplier">
-                <Link href={`/inventory/suppliers/${shortId(grn.supplier.id)}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{grn.supplier.name}</Link>
-              </InfoRow>
-              <InfoRow label="PO">
-                {grn.po ? (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Link href={`/inventory/purchase-orders/${shortId(grn.po.id)}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{poLabel}</Link>
-                    <StatusBadge tone={toneFor(PO_STATUS_TONES, grn.po.status)}>{grn.po.status}</StatusBadge>
-                  </span>
-                ) : "-"}
-              </InfoRow>
-              <InfoRow label="Location">{locationLabel}</InfoRow>
-              <InfoRow label="Posted By">{postedBy}</InfoRow>
-              <InfoRow label="Created">{fmt(grn.createdAt)}</InfoRow>
-            </div>
-            {grn.po ? (
-              <div className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-                <div className="flex items-center justify-between gap-3 text-xs font-semibold">
-                  <span className="text-[var(--ink-muted)]">PO receiving progress</span>
-                  <span className="tabular-nums text-[var(--ink)]">{poReceivedQty}/{poOrderedQty}</span>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={cardClass}>
+            <p className={cardHead}>What was received</p>
+            <DataTable
+              frameless
+              rows={grn.items}
+              getRowKey={(item) => item.id}
+              rowClassName={() => "align-top"}
+              empty="Nothing on this delivery."
+              columns={[
+                {
+                  key: "description",
+                  header: "Item",
+                  cell: (item) => (
+                    <>
+                      {item.part ? (
+                        <Link href={`/inventory/${item.part.id}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{item.part.name}</Link>
+                      ) : (
+                        <p className="font-semibold text-[var(--ink)]">{item.description}</p>
+                      )}
+                      <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                        {item.part && item.part.name !== item.description ? `${item.description}, ` : ""}
+                        {item.poItemId ? "on the order" : "not on an order"}
+                        {item.part ? "" : ", not a stock item"}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  key: "qty",
+                  header: "How many",
+                  align: "right",
+                  className: "font-semibold tabular-nums text-[var(--ink)]",
+                  cell: (item) => item.quantity.toLocaleString(),
+                },
+                {
+                  key: "unitCost",
+                  header: "Cost each",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+                  cell: (item) => formatMoney(item.unitCost),
+                },
+                {
+                  key: "lineTotal",
+                  header: "Total",
+                  align: "right",
+                  className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+                  cell: (item) => formatMoney(item.quantity * item.unitCost),
+                },
+                {
+                  key: "onHand",
+                  header: "In stock now",
+                  align: "right",
+                  headerClassName: "hidden xl:table-cell",
+                  className: "hidden tabular-nums text-[var(--ink-muted)] xl:table-cell",
+                  cell: (item) => (item.part ? item.part.qtyOnHand.toLocaleString() : "—"),
+                },
+              ]}
+              renderMobileCard={(item) => (
+                <div className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    {item.part ? (
+                      <Link href={`/inventory/${item.part.id}`} className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.part.name}</Link>
+                    ) : (
+                      <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
+                    )}
+                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.quantity * item.unitCost)}</p>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                    {item.quantity.toLocaleString()} at {formatMoney(item.unitCost)} each, {item.poItemId ? "on the order" : "not on an order"}
+                  </p>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--bg)]">
-                  <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${poProgress ?? 0}%` }} />
-                </div>
-              </div>
-            ) : null}
+              )}
+              tableFooter={
+                <tr>
+                  <td className="px-4 py-3 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total</td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">{totalQty.toLocaleString()}</td>
+                  <td className="px-4 py-3" />
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">{formatMoney(total)}</td>
+                  <td className="hidden px-4 py-3 xl:table-cell" />
+                </tr>
+              }
+            />
           </section>
 
-          <ActivitySection
-            title="Billing Trail"
-            count={grn.supplierBills.length}
-            action={<Link href={newBillHref} className="rounded-md bg-[var(--accent)]/15 px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25">Create Bill</Link>}
-          >
-            {grn.supplierBills.length === 0 ? (
-              <EmptyText>No supplier bill has been linked to this GRN.</EmptyText>
-            ) : (
-              <div className="divide-y divide-[var(--line)]">
-                {grn.supplierBills.map((bill) => {
-                  const balance = Math.max(0, bill.totalAmount - bill.paidAmount);
-                  return (
-                    <Link key={bill.id} href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="block px-4 py-3 hover:bg-[var(--panel-strong)]/40">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="mono text-xs font-bold text-[var(--ink)]">{bill.billNumber}</p>
-                          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{fmt(bill.issuedAt)} · due {fmt(bill.dueAt)}{bill.supplierRef ? ` · ref ${bill.supplierRef}` : ""}</p>
-                        </div>
-                        <StatusBadge tone={toneFor(BILL_STATUS_TONES, bill.status, "sky")}>{bill.status}</StatusBadge>
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(bill.totalAmount, bill.currency)}</span>
-                        <span className="text-[var(--ink-muted)]">balance {formatMoney(balance, bill.currency)}</span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </ActivitySection>
-
           {grn.note ? (
-            <section className="dc-card px-4 py-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Receiving Note</p>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--ink)]">{grn.note}</p>
+            <section className={cardClass}>
+              <p className={cardHead}>Note</p>
+              <p className="whitespace-pre-wrap px-4 py-3 text-[0.8125rem] text-[var(--ink)]">{grn.note}</p>
             </section>
           ) : null}
         </div>
 
-        <section className="dc-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-            <div>
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Received Items</p>
-              <p className="text-[0.8125rem] text-[var(--ink-muted)]">{linkedPoLines}/{grn.items.length} matched to PO lines</p>
-            </div>
-            <span className="rounded-md border border-[var(--line)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-muted)]">{formatMoney(total)}</span>
-          </div>
-          <DataTable
-            frameless
-            rows={grn.items}
-            getRowKey={(item) => item.id}
-            rowClassName={() => "align-top"}
-            empty="No items on this GRN."
-            columns={[
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{ label: "Value received", value: formatMoney(total) }}
+            rows={[
+              { label: "Received on", value: fmt(grn.receivedAt) },
+              { label: "Received into", value: locationLabel },
+              { label: "Received by", value: postedBy },
+              { label: "Units", value: totalQty.toLocaleString() },
               {
-                key: "description",
-                header: "Description",
-                cell: (item) => (
-                  <>
-                    <p className="font-semibold text-[var(--ink)]">{item.description}</p>
-                    <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{item.poItemId ? "PO matched" : "manual receipt line"}</p>
-                  </>
-                ),
+                label: "Order match",
+                value: grn.po ? `${linkedPoLines} of ${grn.items.length} on the order` : "No order",
               },
-              {
-                key: "part",
-                header: "Inventory Item",
-                cell: (item) =>
-                  item.part ? (
-                    <Link href={`/inventory/${item.part.id}`} className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{item.part.name}</Link>
-                  ) : (
-                    <span className="text-[var(--ink-muted)]">Not linked</span>
-                  ),
-              },
-              {
-                key: "qty",
-                header: "Qty",
-                align: "right",
-                className: "font-semibold tabular-nums text-[var(--ink)]",
-                cell: (item) => item.quantity.toLocaleString(),
-              },
-              {
-                key: "unitCost",
-                header: "Unit Cost",
-                align: "right",
-                className: "tabular-nums text-[var(--ink-muted)]",
-                cell: (item) => formatMoney(item.unitCost),
-              },
-              {
-                key: "lineTotal",
-                header: "Line Total",
-                align: "right",
-                className: "font-semibold tabular-nums text-[var(--ink)]",
-                cell: (item) => formatMoney(item.quantity * item.unitCost),
-              },
-              {
-                key: "onHand",
-                header: "On Hand",
-                align: "right",
-                className: "tabular-nums text-[var(--ink-muted)]",
-                cell: (item) => (item.part ? item.part.qtyOnHand.toLocaleString() : "-"),
-              },
+              ...(grn.po && poOrderedQty > 0
+                ? [{ label: "Order received so far", value: `${poReceivedQty.toLocaleString()} of ${poOrderedQty.toLocaleString()}` }]
+                : []),
+              ...(grn.supplierBills.length
+                ? [{ label: "Bills still to pay", value: formatMoney(billBalance) }]
+                : [{ label: "Bill", value: "Not billed yet" }]),
             ]}
-            tableFooter={
-              <tr>
-                <td colSpan={2} className="px-4 py-3 text-right text-[0.75rem] font-bold text-[var(--ink-muted)]">Totals</td>
-                <td className="px-4 py-3 text-right font-black tabular-nums text-[var(--ink)]">{totalQty.toLocaleString()}</td>
-                <td className="px-4 py-3" />
-                <td className="px-4 py-3 text-right font-black tabular-nums text-[var(--ink)]">{formatMoney(total)}</td>
-                <td className="px-4 py-3" />
-              </tr>
-            }
+            party={{
+              title: "Supplier",
+              name: grn.supplier.name,
+              org: grn.supplier.contactName,
+              lines: [grn.supplier.phone, grn.supplier.email],
+            }}
+            related={[
+              { label: grn.supplier.name, href: `/inventory/suppliers/${shortId(grn.supplier.id)}`, sub: "supplier" },
+              ...(grn.po && poLabel
+                ? [{ label: poLabel, href: `/inventory/purchase-orders/${shortId(grn.po.id)}`, sub: `order, ${enumLabel(grn.po.status).toLowerCase()}` }]
+                : []),
+              ...grn.supplierBills.map((bill) => ({
+                label: bill.billNumber,
+                href: `/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`,
+                sub: `bill, ${bill.status === "POSTED" ? "to pay" : enumLabel(bill.status).toLowerCase()}, ${formatMoney(Math.max(0, bill.totalAmount - bill.paidAmount), bill.currency)} left`,
+              })),
+            ]}
           />
-        </section>
+        </div>
       </div>
     </div>
   );
-}
-
-function Metric({ label, value, hint, tone }: { label: string; value: string; hint: string; tone: "neutral" | "amber" | "green" }) {
-  const color = tone === "amber" ? "text-amber-600" : tone === "green" ? "text-emerald-600" : "text-[var(--ink)]";
-  return (
-    <div className="dc-card px-3 py-2.5">
-      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{label}</p>
-      <p className={`mt-1 truncate text-lg font-black tabular-nums ${color}`}>{value}</p>
-      <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{hint}</p>
-    </div>
-  );
-}
-
-function InfoRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[92px_1fr] gap-3 py-2 text-sm">
-      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{label}</p>
-      <div className="min-w-0 whitespace-pre-wrap text-[var(--ink)]">{children}</div>
-    </div>
-  );
-}
-
-function ActivitySection({ title, count, action, children }: { title: string; count: number; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="dc-card overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{title} ({count})</p>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function EmptyText({ children }: { children: ReactNode }) {
-  return <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">{children}</p>;
 }

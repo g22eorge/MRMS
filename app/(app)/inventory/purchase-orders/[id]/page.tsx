@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/currency";
 import { DataTable } from "@/components/ui/DataTable";
 import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { RecordSummaryRail, type RelatedDoc, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { ReceiveStockForm } from "./ReceiveStockForm";
@@ -28,6 +29,24 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   RECEIVED: "success",
   CANCELLED: "danger",
 };
+
+// What the stored status reads as on the screen.
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Draft",
+  ORDERED: "Ordered",
+  PARTIAL: "Part received",
+  RECEIVED: "Received",
+  CANCELLED: "Cancelled",
+};
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+const fieldClass =
+  "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+const filledButton = "btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold";
+const quietButton =
+  "rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
 
 function fmtDate(d: Date | null) {
   return d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
@@ -82,7 +101,6 @@ export default async function PurchaseOrderDetailPage({
   const totalOrdered = po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0);
   const receivedQty = po.items.reduce((sum, item) => sum + item.qtyReceived, 0);
   const orderedQty = po.items.reduce((sum, item) => sum + item.qtyOrdered, 0);
-  const receivedRatio = orderedQty > 0 ? Math.min(100, Math.round((receivedQty / orderedQty) * 100)) : 0;
   const canReceive = ["ORDERED", "PARTIAL"].includes(po.status);
   const canCancel = !["RECEIVED", "CANCELLED"].includes(po.status) && receivedQty === 0;
   const isOverdue = canReceive && po.expectedAt && po.expectedAt < new Date();
@@ -110,23 +128,50 @@ export default async function PurchaseOrderDetailPage({
     revalidatePath(`/inventory/purchase-orders/${id}`);
   }
 
+  const rows: SummaryRow[] = [
+    { label: "Ordered on", value: fmtDate(po.orderedAt) },
+    {
+      label: "Expected",
+      value: isOverdue ? <span className="text-red-600 dark:text-red-400">{fmtDate(po.expectedAt)}, late</span> : fmtDate(po.expectedAt),
+    },
+    { label: "Received so far", value: `${receivedQty} of ${orderedQty}` },
+    { label: "Items", value: po.items.length },
+  ];
+  const related: RelatedDoc[] = [
+    { label: po.supplier.name, sub: "supplier", href: `/inventory/suppliers/${shortId(po.supplier.id)}` },
+    ...po.purchaseRequests.map((req) => ({
+      label: req.requestNumber,
+      sub: "request",
+      href: `/inventory/purchase-requests/${linkRef(req.requestNumber, req.id)}`,
+    })),
+    ...po.goodsReceivedNotes.map((grn) => ({
+      label: grn.grnNumber,
+      sub: `goods received ${fmtDate(grn.receivedAt)} at ${grn.location.name}${grn.location.code ? ` (${grn.location.code})` : ""}, ${formatMoney(grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0), po.currency)}`,
+      href: `/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`,
+    })),
+    ...po.supplierBills.map((bill) => ({
+      label: bill.billNumber,
+      sub: `bill, ${bill.currency} ${bill.totalAmount.toLocaleString()}`,
+      href: `/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`,
+    })),
+  ];
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <RecordAddress kind="purchaseOrder" id={id} orgId={orgId} />
       {sp.error ? (
-        <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600">
+        <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
           {sp.error}
         </p>
       ) : null}
       <RecordActionBar
         backHref="/inventory/purchase-orders"
         title={poNumber(po)}
-        status={{ label: po.status, tone: toneFor(STATUS_TONES, po.status) }}
+        status={{ label: STATUS_LABELS[po.status] ?? po.status, tone: toneFor(STATUS_TONES, po.status) }}
         secondary={
           <>
-            {isOverdue ? <span className="self-center rounded-full border border-red-500/25 bg-red-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-red-600">Late</span> : null}
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/purchase-order/${po.id}`} title={`Purchase Order ${poNumber(po)}`} />
-            <Link prefetch={false} href={`/api/procurement/documents/purchase-order/${po.id}`} target="_blank" className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Download PDF</Link>
+            <Link prefetch={false} href={`/api/procurement/documents/purchase-order/${po.id}`} target="_blank" className={quietButton}>Print</Link>
           </>
         }
         primary={
@@ -134,136 +179,118 @@ export default async function PurchaseOrderDetailPage({
             <form action={setPurchaseOrderStatusAction}>
               <input type="hidden" name="id" value={po.id} />
               <input type="hidden" name="status" value="ORDERED" />
-              <SubmitButton bare className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-700">Issue</SubmitButton>
+              <SubmitButton bare className={filledButton}>Send to supplier</SubmitButton>
             </form>
           ) : canReceive ? (
-            <Link href="#receive" className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700">Receive</Link>
+            <Link href="#receive" className={filledButton}>Receive stock</Link>
           ) : null
         }
         overflow={
-          <RowActionsMenu label={`Purchase order actions for ${poNumber(po)}`} size="compact">
+          <RowActionsMenu label={`Actions for order ${poNumber(po)}`} size="compact">
             {canCancel ? (
               <MenuDestructiveRow>
                 <form action={setPurchaseOrderStatusAction}>
                   <input type="hidden" name="id" value={po.id} />
                   <input type="hidden" name="status" value="CANCELLED" />
-                  <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Cancel Order</SubmitButton>
+                  <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600 dark:text-red-400">Cancel order</SubmitButton>
                 </form>
               </MenuDestructiveRow>
             ) : null}
             <MenuDestructiveRow>
               <form action={deletePurchaseOrderAction}>
                 <input type="hidden" name="id" value={po.id} />
-                <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Delete Order</SubmitButton>
+                <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600 dark:text-red-400">Delete order</SubmitButton>
               </form>
             </MenuDestructiveRow>
           </RowActionsMenu>
         }
       />
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-        {[
-          ["Supplier", po.supplier.name],
-          ["Ordered", fmtDate(po.orderedAt)],
-          ["Expected", fmtDate(po.expectedAt)],
-          ["Received", `${receivedQty}/${orderedQty}`],
-          ["Value", formatMoney(totalOrdered, po.currency)],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-            <p className="text-[0.625rem] font-semibold text-[var(--ink-muted)]">{label}</p>
-            <p className="mt-1 truncate text-sm font-bold text-[var(--ink)]">{value}</p>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className={cardClass}>
+            <div className={cardHeadClass}>Items</div>
+            <DataTable
+              frameless
+              dense
+              rows={po.items}
+              getRowKey={(item) => item.id}
+              empty="No items on this order."
+              columns={[
+                {
+                  key: "description",
+                  header: "Item",
+                  cell: (item) => (
+                    <>
+                      <span className="block font-medium text-[var(--ink)]">{item.description}</span>
+                      {item.part && item.part.name !== item.description ? (
+                        <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.part.name}</span>
+                      ) : null}
+                    </>
+                  ),
+                },
+                {
+                  key: "ordered",
+                  header: "How many",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+                  cell: (item) => item.qtyOrdered,
+                },
+                {
+                  key: "received",
+                  header: "Received",
+                  align: "right",
+                  className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+                  cell: (item) => item.qtyReceived,
+                },
+                {
+                  key: "balance",
+                  header: "Still to come",
+                  align: "right",
+                  headerClassName: "hidden xl:table-cell",
+                  className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] xl:table-cell",
+                  cell: (item) => Math.max(0, item.qtyOrdered - item.qtyReceived),
+                },
+                {
+                  key: "unitCost",
+                  header: "Cost each",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+                  cell: (item) => formatMoney(item.unitCost, po.currency),
+                },
+                {
+                  key: "total",
+                  header: "Total",
+                  align: "right",
+                  className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+                  cell: (item) => formatMoney(item.qtyOrdered * item.unitCost, po.currency),
+                },
+              ]}
+              renderMobileCard={(item) => (
+                <div className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
+                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.qtyOrdered * item.unitCost, po.currency)}</p>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                    {item.qtyOrdered} at {formatMoney(item.unitCost, po.currency)} each, {item.qtyReceived} received
+                  </p>
+                </div>
+              )}
+              tableFooter={
+                <tr>
+                  <td colSpan={2} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Order total</td>
+                  <td className="px-3 py-2" />
+                  <td className="hidden px-3 py-2 xl:table-cell" />
+                  <td className="px-3 py-2" />
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{formatMoney(totalOrdered, po.currency)}</td>
+                </tr>
+              }
+            />
           </div>
-        ))}
-      </div>
 
-      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--panel-strong)]">
-        <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${receivedRatio}%` }} />
-      </div>
-
-      {po.status !== "RECEIVED" && po.status !== "CANCELLED" ? (
-        <details className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-          <summary className="cursor-pointer px-3 py-2 text-sm font-bold text-[var(--ink)] transition hover:text-[var(--accent)]">
-            Order details <span className="ml-1 font-normal text-[var(--ink-muted)]">reference, dates, notes</span>
-          </summary>
-          <div className="border-t border-[var(--line)]">
-            <POMetaForm po={{ id: po.id, reference: po.reference, orderedAt: po.orderedAt, expectedAt: po.expectedAt, notes: po.notes, status: po.status }} />
-          </div>
-        </details>
-      ) : null}
-
-      <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
-          <p className="text-sm font-bold text-[var(--ink)]">Line items</p>
-          <p className="text-xs font-semibold text-[var(--ink-muted)]">{po.items.length} lines</p>
-        </div>
-        <DataTable
-          frameless
-          dense
-          rows={po.items}
-          getRowKey={(item) => item.id}
-          empty="No line items."
-          columns={[
-            {
-              key: "description",
-              header: "Description",
-              className: "font-medium text-[var(--ink)]",
-              cell: (item) => item.description,
-            },
-            {
-              key: "item",
-              header: "Item",
-              className: "mono text-[0.75rem] text-[var(--ink-muted)]",
-              cell: (item) => (item.part ? item.part.name : "-"),
-            },
-            {
-              key: "ordered",
-              header: "Ordered",
-              align: "right",
-              className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (item) => item.qtyOrdered,
-            },
-            {
-              key: "received",
-              header: "Received",
-              align: "right",
-              className: "font-semibold tabular-nums text-[var(--ink)]",
-              cell: (item) => item.qtyReceived,
-            },
-            {
-              key: "balance",
-              header: "Balance",
-              align: "right",
-              className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (item) => Math.max(0, item.qtyOrdered - item.qtyReceived),
-            },
-            {
-              key: "unitCost",
-              header: "Unit cost",
-              align: "right",
-              className: "tabular-nums text-[var(--ink-muted)]",
-              cell: (item) => formatMoney(item.unitCost, po.currency),
-            },
-            {
-              key: "total",
-              header: "Total",
-              align: "right",
-              className: "font-semibold tabular-nums text-[var(--ink)]",
-              cell: (item) => formatMoney(item.qtyOrdered * item.unitCost, po.currency),
-            },
-          ]}
-          tableFooter={
-            <tr>
-              <td colSpan={6} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total</td>
-              <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{formatMoney(totalOrdered, po.currency)}</td>
-            </tr>
-          }
-        />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-3">
           {canReceive && locations.length > 0 ? (
-            <div id="receive">
+            <div id="receive" className="scroll-mt-4">
               <ReceiveStockForm
                 poId={po.id}
                 locations={locations}
@@ -277,85 +304,51 @@ export default async function PurchaseOrderDetailPage({
             </div>
           ) : null}
           {canReceive && locations.length === 0 ? (
-            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
-              <p className="text-sm font-bold text-[var(--ink)]">Receive stock</p>
-              <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">No stock location yet. Add one here.</p>
-              <form action={createLocationForPoAction} className="mt-2 flex flex-wrap items-end gap-2">
-                <input name="name" required placeholder="Location name (e.g. Main Store)" className="min-w-[180px] flex-1 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]/10" />
-                <input name="code" placeholder="Code (optional)" className="w-32 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]/10" />
-                <SubmitButton bare className="btn-premium rounded-md px-3 py-1.5 text-sm font-semibold">Create &amp; continue</SubmitButton>
+            <div id="receive" className={`${cardClass} scroll-mt-4`}>
+              <div className={cardHeadClass}>Receive stock</div>
+              <form action={createLocationForPoAction} className="space-y-3 p-4">
+                <p className="text-[0.8125rem] text-[var(--ink-muted)]">Stock needs a place to go. Add the first one here.</p>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
+                  <div>
+                    <label htmlFor="po-location-name" className={labelClass}>Name of the place <span className="text-red-600 dark:text-red-400">*</span></label>
+                    <input id="po-location-name" name="name" required className={fieldClass} />
+                  </div>
+                  <div>
+                    <label htmlFor="po-location-code" className={labelClass}>Short code</label>
+                    <input id="po-location-code" name="code" className={fieldClass} />
+                  </div>
+                </div>
+                <SubmitButton bare className={filledButton}>Save and continue</SubmitButton>
               </form>
             </div>
           ) : null}
-        </div>
 
-        <div className="space-y-3">
-          <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-            <p className="border-b border-[var(--line)] px-3 py-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Related</p>
-            <div className="divide-y divide-[var(--line)]">
-              <div className="px-3 py-2">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Supplier</p>
-                <Link href={`/inventory/suppliers/${shortId(po.supplier.id)}`} className="mt-0.5 block text-sm font-semibold text-[var(--ink)] [overflow-wrap:anywhere] hover:text-[var(--accent)]">
-                  {po.supplier.name}
-                </Link>
-              </div>
-              <div className="px-3 py-2">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Requests ({po.purchaseRequests.length})</p>
-                {po.purchaseRequests.length === 0 ? (
-                  <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Raised directly, no request.</p>
-                ) : (
-                  po.purchaseRequests.map((req) => (
-                    <Link key={req.id} href={`/inventory/purchase-requests/${linkRef(req.requestNumber, req.id)}`} className="mono mt-0.5 block truncate text-[0.8125rem] font-bold text-[var(--accent)] hover:underline">
-                      {req.requestNumber}
-                    </Link>
-                  ))
-                )}
-              </div>
-              <div className="px-3 py-2">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Bills ({po.supplierBills.length})</p>
-                {po.supplierBills.length === 0 ? (
-                  <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Not billed yet.</p>
-                ) : (
-                  po.supplierBills.map((bill) => (
-                    <Link key={bill.id} href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="mt-0.5 flex items-baseline justify-between gap-2 text-[0.8125rem] hover:text-[var(--accent)]">
-                      <span className="mono truncate font-bold text-[var(--accent)]">{bill.billNumber}</span>
-                      <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">{bill.currency} {bill.totalAmount.toLocaleString()}</span>
-                    </Link>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
           {po.notes ? (
-            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-              <p className="text-xs font-semibold text-[var(--ink-muted)]">Notes</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--ink)]">{po.notes}</p>
+            <div className={cardClass}>
+              <div className={cardHeadClass}>Notes</div>
+              <p className="whitespace-pre-wrap p-4 text-[0.8125rem] text-[var(--ink-muted)]">{po.notes}</p>
             </div>
           ) : null}
-          <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2">
-              <p className="text-sm font-bold text-[var(--ink)]">Goods received</p>
-              <Link href="/inventory/goods-received" className="text-xs font-semibold text-[var(--accent)] hover:underline">All GRNs</Link>
-            </div>
-            {po.goodsReceivedNotes.length === 0 ? (
-              <p className="px-3 py-3 text-sm text-[var(--ink-muted)]">No GRNs posted.</p>
-            ) : (
-              <div className="divide-y divide-[var(--line)]">
-                {po.goodsReceivedNotes.map((grn) => {
-                  const total = grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
-                  return (
-                    <Link key={grn.id} href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="block px-3 py-2 hover:bg-[var(--panel-strong)]/40">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-sm font-semibold text-[var(--ink)]">{grn.grnNumber}</p>
-                        <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(total, po.currency)}</p>
-                      </div>
-                      <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{fmtDate(grn.receivedAt)} · {grn.location.name}{grn.location.code ? ` (${grn.location.code})` : ""}</p>
-                    </Link>
-                  );
-                })}
+
+          {po.status !== "RECEIVED" && po.status !== "CANCELLED" ? (
+            <details className={cardClass}>
+              <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]">
+                More: change the order number, dates or notes
+              </summary>
+              <div className="border-t border-[var(--line)]">
+                <POMetaForm po={{ id: po.id, reference: po.reference, orderedAt: po.orderedAt, expectedAt: po.expectedAt, notes: po.notes, status: po.status }} />
               </div>
-            )}
-          </div>
+            </details>
+          ) : null}
+        </div>
+
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{ label: "Order total", value: formatMoney(totalOrdered, po.currency) }}
+            rows={rows}
+            party={{ title: "Supplier", name: po.supplier.name }}
+            related={[...related, { label: "All goods received", href: "/inventory/goods-received" }]}
+          />
         </div>
       </div>
     </div>

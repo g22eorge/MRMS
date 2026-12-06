@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
-import { PartSelect, lineItemInputClass } from "@/components/forms";
+import { LineItemsPanel, PartSelect, lineItemInputClass } from "@/components/forms";
 import { DataTable } from "@/components/ui/DataTable";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { parseFormNumber } from "@/lib/forms/line-items";
@@ -15,8 +15,10 @@ type Supplier = { id: string; name: string };
 type Part = { id: string; name: string; sku: string; unitCost: number | null };
 type LineData = { description: string; qtyOrdered: number; unitCost: number; partId: string };
 
-const fieldClass = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
-const labelClass = "block text-[0.6875rem] font-semibold text-[var(--ink-muted)]";
+const fieldClass = "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+const quietButton = "rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)] disabled:opacity-50";
+const filledButton = "btn-premium rounded-lg px-4 py-1.5 text-xs font-bold disabled:opacity-50";
 
 export function NewPurchaseOrderForm({
   suppliers,
@@ -36,7 +38,6 @@ export function NewPurchaseOrderForm({
   const [supplierList, setSupplierList] = useState(suppliers);
   const [addingSupplier, setAddingSupplier] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
-  const [showDetails, setShowDetails] = useState(false);
 
   function handleAddSupplier() {
     const name = newSupplierName.trim();
@@ -59,14 +60,12 @@ export function NewPurchaseOrderForm({
     partId: "",
   }));
 
-  const selectedSupplier = supplierList.find((supplier) => supplier.id === supplierId);
   const canSubmit = supplierList.length > 0;
   const totals = useMemo(() => {
     const subtotal = lines.reduce((sum, line) => sum + line.qtyOrdered * line.unitCost, 0);
-    const quantity = lines.reduce((sum, line) => sum + line.qtyOrdered, 0);
     const readyLines = lines.filter((line) => line.description.trim() && line.qtyOrdered > 0).length;
     const zeroCostLines = lines.filter((line) => line.description.trim() && line.unitCost <= 0).length;
-    return { subtotal, quantity, readyLines, zeroCostLines };
+    return { subtotal, readyLines, zeroCostLines };
   }, [lines]);
 
   function onPartSelect(key: number, partId: string) {
@@ -103,151 +102,105 @@ export function NewPurchaseOrderForm({
     });
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <p className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
-        {fastMode ? (
-          <><span className="font-semibold text-[var(--ink)]">Fast buy</span> creates the order as issued and stocks it in immediately. No draft, no separate receive step.</>
-        ) : (
-          <>Pick or add a supplier, list what you bought and the price, then <span className="font-semibold text-[var(--ink)]">Receive now</span> to stock it in, or save a draft / send the order to the supplier instead.</>
-        )}
-      </p>
+  const blocked = pending || !canSubmit;
+  const needsCosts = totals.zeroCostLines > 0;
 
-      <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-        <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3">
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+        <div className="grid gap-3 p-4 sm:grid-cols-2">
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="po-supplier" className={labelClass}>Supplier</label>
-              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="text-[0.6875rem] font-semibold text-[var(--accent)] hover:underline">
-                {addingSupplier ? "Cancel" : "+ New"}
+            <label htmlFor="po-supplier" className={labelClass}>Supplier <span className="text-red-600 dark:text-red-400">*</span></label>
+            <div className="flex gap-2">
+              <select id="po-supplier" name="supplierId" required value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
+                <option value="">{supplierList.length ? "Choose a supplier" : "No suppliers yet"}</option>
+                {supplierList.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                ))}
+              </select>
+              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className={`${quietButton} shrink-0`}>
+                {addingSupplier ? "Cancel" : "New supplier"}
               </button>
             </div>
-            <select id="po-supplier" name="supplierId" required value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
-              <option value="">{supplierList.length ? "Select supplier" : "No suppliers yet — add one"}</option>
-              {supplierList.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
-              ))}
-            </select>
             {addingSupplier ? (
-              <div className="mt-2 flex gap-2">
-                <input
-                  value={newSupplierName}
-                  onChange={(e) => setNewSupplierName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddSupplier(); } }}
-                  placeholder="New supplier name"
-                  autoFocus
-                  className={fieldClass}
-                />
-                <button type="button" onClick={handleAddSupplier} disabled={pending || newSupplierName.trim().length < 2} className="btn-premium shrink-0 rounded-md px-3 text-sm font-semibold disabled:opacity-50">
-                  Add
-                </button>
+              <div className="mt-3">
+                <label htmlFor="po-new-supplier" className={labelClass}>Name of the new supplier</label>
+                <div className="flex gap-2">
+                  <input
+                    id="po-new-supplier"
+                    value={newSupplierName}
+                    onChange={(e) => setNewSupplierName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddSupplier(); } }}
+                    autoFocus
+                    className={fieldClass}
+                  />
+                  <button type="button" onClick={handleAddSupplier} disabled={pending || newSupplierName.trim().length < 2} className={`${quietButton} shrink-0`}>
+                    Add supplier
+                  </button>
+                </div>
               </div>
             ) : null}
+            {supplierList.length === 0 && !addingSupplier ? (
+              <p className="mt-2 text-[0.75rem] text-amber-700 dark:text-amber-400">Add your first supplier with the New supplier button.</p>
+            ) : null}
           </div>
-          <label className={labelClass}>
-            Expected delivery
-            <input name="expectedAt" type="date" className={fieldClass} />
-          </label>
-          <div className="flex items-end">
-            <span className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-muted)]">
-              {totals.quantity} unit{totals.quantity === 1 ? "" : "s"} · <span className="font-bold text-[var(--ink)]">{totals.subtotal.toLocaleString()}</span>
-            </span>
+          <div>
+            <label htmlFor="po-expected" className={labelClass}>Expected on</label>
+            <input id="po-expected" name="expectedAt" type="date" className={fieldClass} />
           </div>
         </div>
+      </section>
 
-        {/* Reference, order date and notes are optional — hidden until needed. */}
-        <div className="border-t border-[var(--line)] px-3 py-2.5">
-          <button type="button" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails} className="flex w-full items-center justify-between gap-2 text-left">
-            <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Reference, order date &amp; notes <span className="font-normal text-[var(--ink-muted)]">— optional</span></span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`text-[var(--ink-muted)] transition-transform ${showDetails ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div className={showDetails ? "mt-3 grid gap-3 sm:grid-cols-2" : "hidden"}>
-            <label className={labelClass}>
-              Reference
-              <input aria-label="Reference" name="reference" type="text" placeholder="Optional" className={fieldClass} />
-            </label>
-            <label className={labelClass}>
-              Order date
-              <input name="orderedAt" type="date" className={fieldClass} />
-            </label>
-            <label className={`${labelClass} sm:col-span-2`}>
-              Notes
-              <textarea name="notes" rows={2} placeholder="Terms, delivery instructions, warranty, approval note" className={`${fieldClass} resize-none`} />
-            </label>
-          </div>
-        </div>
-
-        {supplierList.length === 0 && !addingSupplier ? (
-          <div className="mx-3 mb-3 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm">
-            <button type="button" onClick={() => setAddingSupplier(true)} className="font-semibold text-[var(--accent)] hover:underline">+ Add your first supplier</button>
-            <span className="text-[var(--ink-muted)]"> to raise this order — no need to leave the page.</span>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)]">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
-          <p className="text-sm font-bold text-[var(--ink)]">Order lines</p>
-          <button type="button" onClick={addLine} className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-            Add line
-          </button>
-        </div>
-
+      <LineItemsPanel
+        title={fastMode ? "What did you buy?" : "What are you ordering?"}
+        subtitle={totals.readyLines > 0 ? `${totals.readyLines} item${totals.readyLines === 1 ? "" : "s"}, ${totals.subtotal.toLocaleString()}` : "Add a line for each item"}
+        addLabel="Add another item"
+        onAddLine={addLine}
+      >
         <DataTable
           frameless
           dense
           rows={lines}
           getRowKey={(line) => String(line.key)}
-          empty="No order lines yet."
+          empty="No items yet."
           columns={[
             {
-              key: "index",
-              header: "#",
-              headerClassName: "w-10",
-              className: "w-10 align-top text-[0.75rem] font-semibold text-[var(--ink-muted)]",
-              cell: (_line, index) => index + 1,
-            },
-            {
               key: "item",
-              header: "Inventory item",
-              className: "align-top",
+              header: "Item",
               cell: (line, index) => (
-                <PartSelect
-                  ariaLabel={`Inventory item for line ${index + 1}`}
-                  value={line.partId}
-                  parts={parts}
-                  onChange={(partId) => onPartSelect(line.key, partId)}
-                  customLabel="Custom item"
-                  className="w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-                />
-              ),
-            },
-            {
-              key: "description",
-              header: "Description",
-              className: "align-top",
-              cell: (line) => (
-                <input aria-label="Description" value={line.description} onChange={(event) => updateLine(line.key, { description: event.target.value })} required placeholder="Description" className={`${lineItemInputClass}`} />
+                <div className="space-y-1.5">
+                  <PartSelect
+                    ariaLabel={`Item for line ${index + 1}`}
+                    value={line.partId}
+                    parts={parts}
+                    onChange={(partId) => onPartSelect(line.key, partId)}
+                    customLabel="Something not in stock yet"
+                  />
+                  {/* A stock item already has its name; only a new thing needs typing. */}
+                  {line.partId ? null : (
+                    <input aria-label={`What it is, line ${index + 1}`} value={line.description} onChange={(event) => updateLine(line.key, { description: event.target.value })} required placeholder="What is it?" className={lineItemInputClass} />
+                  )}
+                </div>
               ),
             },
             {
               key: "qty",
-              header: "Qty",
+              header: "How many",
               align: "right",
               headerClassName: "w-24",
               className: "w-24 align-top",
               cell: (line, index) => (
-                <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.qtyOrdered} onChange={(event) => updateLine(line.key, { qtyOrdered: Math.max(1, Math.floor(parseFormNumber(event.target.value, 1))) })} className={`${lineItemInputClass} text-right tabular-nums`} />
+                <input type="number" aria-label={`How many for line ${index + 1}`} min={1} value={line.qtyOrdered} onChange={(event) => updateLine(line.key, { qtyOrdered: Math.max(1, Math.floor(parseFormNumber(event.target.value, 1))) })} className={`${lineItemInputClass} text-right tabular-nums`} />
               ),
             },
             {
               key: "unitCost",
-              header: "Unit cost",
+              header: "Cost each",
               align: "right",
               headerClassName: "w-32",
               className: "w-32 align-top",
               cell: (line, index) => (
-                <input type="number" aria-label={`Unit cost for line ${index + 1}`} min={0} step={0.01} value={line.unitCost} onChange={(event) => updateLine(line.key, { unitCost: Math.max(0, parseFormNumber(event.target.value)) })} className={`${lineItemInputClass} text-right tabular-nums`} />
+                <input type="number" aria-label={`Cost each for line ${index + 1}`} min={0} step={0.01} value={line.unitCost} onChange={(event) => updateLine(line.key, { unitCost: Math.max(0, parseFormNumber(event.target.value)) })} className={`${lineItemInputClass} text-right tabular-nums`} />
               ),
             },
             {
@@ -255,55 +208,77 @@ export function NewPurchaseOrderForm({
               header: "Total",
               align: "right",
               headerClassName: "w-32",
-              className: "w-32 align-top font-semibold tabular-nums text-[var(--ink)]",
+              className: "w-32 whitespace-nowrap text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
               cell: (line) => (line.qtyOrdered * line.unitCost).toLocaleString(),
             },
           ]}
-          actions={(line) => (
-            <button type="button" onClick={() => removeLine(line.key)} disabled={lines.length === 1} className="rounded-md border border-[var(--line)] px-2 py-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:border-red-400/40 hover:text-red-600 disabled:opacity-40">
-              Remove
-            </button>
-          )}
+          actions={(line) =>
+            lines.length > 1 ? (
+              <button type="button" onClick={() => removeLine(line.key)} title="Remove line" aria-label="Remove line"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-400/20 text-[var(--ink-muted)]/40 transition hover:border-red-400/40 hover:text-red-500">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            ) : null
+          }
           tableFooter={
-            <tr className="bg-[var(--panel-strong)]">
-              <td colSpan={3} className="px-3 py-2 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                Supplier: {selectedSupplier?.name ?? "Not selected"}
-              </td>
-              <td className="px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{totals.quantity}</td>
-              <td className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total</td>
-              <td className="px-3 py-2 text-right font-black tabular-nums text-[var(--ink)]">{totals.subtotal.toLocaleString()}</td>
+            <tr className="bg-[var(--accent)]/5">
+              <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Order total</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{totals.subtotal.toLocaleString()}</td>
               <td />
             </tr>
           }
         />
-      </div>
+      </LineItemsPanel>
 
-      {error ? <p className="rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-600">{error}</p> : null}
+      {/* Closed, the boxes stay in the page, so what was typed is still sent. */}
+      <details className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+        <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]">
+          More: order number, order date, notes
+        </summary>
+        <div className="grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="po-reference" className={labelClass}>Order number</label>
+            <input id="po-reference" name="reference" type="text" className={fieldClass} />
+          </div>
+          <div>
+            <label htmlFor="po-ordered" className={labelClass}>Ordered on</label>
+            <input id="po-ordered" name="orderedAt" type="date" className={fieldClass} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="po-notes" className={labelClass}>Notes</label>
+            <textarea id="po-notes" name="notes" rows={2} className={`${fieldClass} resize-none`} />
+          </div>
+        </div>
+      </details>
 
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/95 py-2 backdrop-blur">
-        {totals.zeroCostLines > 0 ? (
-          <span className="mr-auto text-xs text-amber-600">Every line needs a cost before you can receive or send. Drafts can skip it.</span>
-        ) : null}
-        <Link href="/inventory/purchase-orders" className="rounded-md border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]">
-          Cancel
-        </Link>
+      {error ? (
+        <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-700 dark:text-red-400">{error}</p>
+      ) : null}
+      {needsCosts ? (
+        <p className="text-[0.75rem] text-amber-700 dark:text-amber-400">
+          {fastMode ? "Every item needs a cost before you can save." : "Every item needs a cost before you can send or receive. A draft can skip it."}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
         {fastMode ? (
-          <button type="submit" name="receiveNow" value="1" disabled={pending || !canSubmit || totals.zeroCostLines > 0} className="btn-premium rounded-md px-4 py-2 text-sm font-bold disabled:opacity-50" title="Create the order and stock it in immediately">
-            {pending ? "Buying..." : "Buy & Receive"}
+          <button type="submit" name="receiveNow" value="1" disabled={blocked || needsCosts} className={filledButton}>
+            {pending ? "Saving..." : "Save and add to stock"}
           </button>
         ) : (
           <>
-            <button type="submit" disabled={pending || !canSubmit} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--ink-muted)] hover:bg-[var(--panel-strong)] disabled:opacity-50">
+            <button type="submit" name="issueNow" value="1" disabled={blocked || needsCosts} className={filledButton}>
+              {pending ? "Sending..." : "Send to supplier"}
+            </button>
+            <button type="submit" disabled={blocked} className={quietButton}>
               {pending ? "Saving..." : "Save as draft"}
             </button>
-            <button type="submit" name="issueNow" value="1" disabled={pending || !canSubmit || totals.zeroCostLines > 0} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)] disabled:opacity-50">
-              {pending ? "Issuing..." : "Send to supplier"}
-            </button>
-            <button type="submit" name="receiveNow" value="1" disabled={pending || !canSubmit || totals.zeroCostLines > 0} className="btn-premium rounded-md px-4 py-2 text-sm font-bold disabled:opacity-50" title="Create the order and stock it in immediately">
-              {pending ? "Receiving..." : "Receive now"}
+            <button type="submit" name="receiveNow" value="1" disabled={blocked || needsCosts} className={quietButton}>
+              {pending ? "Saving..." : "Already received, add to stock"}
             </button>
           </>
         )}
+        <Link href="/inventory/purchase-orders" className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
       </div>
     </form>
   );

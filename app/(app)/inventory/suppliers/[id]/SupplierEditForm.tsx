@@ -14,6 +14,10 @@ type Supplier = {
   isActive: boolean;
 };
 
+const field =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+
 export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -34,31 +38,20 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-4">
-      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Supplier Details</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Field name="name" label="Supplier Name" defaultValue={supplier.name} required />
-        <Field name="contactName" label="Contact Person" defaultValue={supplier.contactName ?? ""} />
+    <form onSubmit={handleSubmit} className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field name="name" label="Supplier name" defaultValue={supplier.name} required />
+        <Field name="contactName" label="Person you talk to" defaultValue={supplier.contactName ?? ""} />
+        <Field name="phone" label="Phone" type="tel" defaultValue={supplier.phone ?? ""} />
         <Field name="email" label="Email" type="email" defaultValue={supplier.email ?? ""} />
-        <Field name="phone" label="Phone" defaultValue={supplier.phone ?? ""} />
       </div>
       <div>
-        <label htmlFor="f-address" className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Address</label>
-        <textarea id="f-address"
-          name="address"
-          rows={2}
-          defaultValue={supplier.address ?? ""}
-          className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 resize-none"
-        />
+        <label htmlFor="f-address" className={labelClass}>Address</label>
+        <textarea id="f-address" name="address" rows={2} defaultValue={supplier.address ?? ""} className={`${field} resize-none`} />
       </div>
       <div>
-        <label htmlFor="f-notes" className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">Notes</label>
-        <textarea id="f-notes"
-          name="notes"
-          rows={2}
-          defaultValue={supplier.notes ?? ""}
-          className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 resize-none"
-        />
+        <label htmlFor="f-notes" className={labelClass}>Notes for your team</label>
+        <textarea id="f-notes" name="notes" rows={2} defaultValue={supplier.notes ?? ""} className={`${field} resize-none`} />
       </div>
       <div className="flex items-center gap-2">
         <input
@@ -69,16 +62,16 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
           defaultChecked={supplier.isActive}
           className="h-4 w-4 rounded border-[var(--line)] accent-[var(--accent)]"
         />
-        <label htmlFor="isActive" className="text-sm text-[var(--ink)]">Active</label>
+        <label htmlFor="isActive" className="text-[0.8125rem] text-[var(--ink)]">Active: we still buy from this supplier</label>
       </div>
-      {error && <p className="text-xs text-red-600">{error}</p>}
-      {saved && <p className="text-xs text-emerald-600">Saved successfully.</p>}
+      {error && <p role="alert" className="text-[0.8125rem] text-red-600 dark:text-red-400">{error}</p>}
+      {saved && <p role="status" className="text-[0.8125rem] text-emerald-700 dark:text-emerald-400">Saved. Close this box to see the changes.</p>}
       <button
         type="submit"
         disabled={pending}
-        className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
+        className="btn-premium w-full rounded-lg px-4 py-2 text-[0.8125rem] font-bold disabled:opacity-50"
       >
-        {pending ? "Saving…" : "Save Changes"}
+        {pending ? "Saving…" : "Save supplier"}
       </button>
     </form>
   );
@@ -91,17 +84,10 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={`supplier-${name}`} className="block text-xs font-semibold text-[var(--ink-muted)] mb-1">
-        {label}{required && <span className="text-red-500 ml-0.5">*</span>}
+      <label htmlFor={`supplier-${name}`} className={labelClass}>
+        {label}{required && <span className="ml-0.5 text-red-500">*</span>}
       </label>
-      <input
-        id={`supplier-${name}`}
-        name={name}
-        type={type}
-        required={required}
-        defaultValue={defaultValue}
-        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-      />
+      <input id={`supplier-${name}`} name={name} type={type} required={required} defaultValue={defaultValue} className={field} />
     </div>
   );
 }
