@@ -21,6 +21,20 @@ import { recordAudit } from "@/lib/audit/record";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { plainCode } from "@/lib/ui/plain-words";
 import { FoldSection } from "@/components/shared/FoldSection";
+import { DataTable } from "@/components/ui/DataTable";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const field =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]";
+const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+
+/** Marks a box that must be filled in. */
+function Star() {
+  return <span className="text-red-600 dark:text-red-400" aria-hidden="true">*</span>;
+}
+
 async function createArticleAction(formData: FormData) {
   "use server";
   const { user, orgId, org } = await requireOrgSession();
@@ -125,120 +139,216 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
   const helpful = feedback.filter((item) => item.rating === "HELPFUL").length;
   const notHelpful = feedback.filter((item) => item.rating === "NOT_HELPFUL").length;
 
+  const articleState = (article: (typeof articles)[number]) => (
+    <StatusBadge tone={article.isActive ? "success" : "neutral"}>{article.isActive ? "In use" : "Off"}</StatusBadge>
+  );
+  const articleToggle = (article: (typeof articles)[number]) => (
+    <form action={toggleArticleAction}>
+      <input type="hidden" name="id" value={article.id} />
+      <input type="hidden" name="isActive" value={String(article.isActive)} />
+      <SubmitButton variant="secondary" size="sm" pendingLabel="Saving">
+        {article.isActive ? "Turn off" : "Turn on"}
+      </SubmitButton>
+    </form>
+  );
+  const ratingBadge = (rating: string) => (
+    <StatusBadge tone={rating === "HELPFUL" ? "success" : "warning"}>{plainCode(rating)}</StatusBadge>
+  );
+
   return (
     <section className="space-y-4">
       <FormErrorBanner message={params.error} />
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <p className="text-[0.8125rem] font-bold text-[var(--ink)]">AI Knowledge &amp; Feedback</p>
-        <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-          Add help articles and review feedback for the AI guide.
-        </p>
-      </div>
 
       {saved && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-emerald-600" aria-hidden><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
-          <p className="text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">AI settings saved.</p>
-        </div>
+        <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">
+          AI settings saved.
+        </p>
       )}
 
-      <form action={saveSettingsAction} className="dc-card px-3 py-2.5">
-        <p className="text-sm font-bold text-[var(--ink)]">AI Governance</p>
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
-          {[
-            ["aiEnabled", "Enable AI"],
-            ["guideEnabled", "Enable AI Guide"],
-            ["insightsEnabled", "Enable AI Insights"],
-            ["allowOrgKnowledge", "Use workspace articles"],
-            ["allowPromptLogging", "Log redacted prompts"],
-          ].map(([name, label]) => (
-            <label key={name} className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)]">
-              <input type="checkbox" name={name} defaultChecked={settings ? Boolean(settings[name as keyof typeof settings]) : true} />
-              {label}
-            </label>
-          ))}
-          <input aria-label="Model override" name="model" defaultValue={settings?.model ?? ""} placeholder="Model override, e.g. gemini-1.5-flash" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none md:col-span-2" />
-          <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm">Save AI Settings</SubmitButton>
+      <form action={saveSettingsAction} className={cardClass}>
+        <p className={cardHead}>What the AI may do</p>
+        <div className="space-y-3 px-4 py-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {[
+              ["aiEnabled", "Use AI in this workspace"],
+              ["guideEnabled", "AI helper that answers staff questions"],
+              ["insightsEnabled", "AI insights on your figures"],
+              ["allowOrgKnowledge", "Let the AI read your own help articles"],
+              ["allowPromptLogging", "Keep the questions asked, with private details removed"],
+            ].map(([name, label]) => (
+              <label key={name} className="flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]">
+                <input type="checkbox" name={name} defaultChecked={settings ? Boolean(settings[name as keyof typeof settings]) : true} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="max-w-md">
+            <label htmlFor="ai-model" className={labelClass}>AI model</label>
+            <input id="ai-model" name="model" defaultValue={settings?.model ?? ""} className={field} />
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Leave empty to use the standard one.</p>
+          </div>
+          <SubmitButton pendingLabel="Saving">Save AI settings</SubmitButton>
         </div>
       </form>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="dc-card px-3 py-2.5"><p className="text-xs text-[var(--ink-muted)]">Helpful</p><p className="text-lg font-bold text-emerald-600">{helpful}</p></div>
-        <div className="dc-card px-3 py-2.5"><p className="text-xs text-[var(--ink-muted)]">Not helpful</p><p className="text-lg font-bold text-amber-600">{notHelpful}</p></div>
-        <div className="dc-card px-3 py-2.5"><p className="text-xs text-[var(--ink-muted)]">Prompt logs</p><p className="text-lg font-bold text-[var(--ink)]">{promptLogs.length}</p></div>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
-        <form action={createArticleAction} className="dc-card space-y-3 px-3 py-2.5">
-          <label htmlFor="f-title" className="block text-sm font-bold text-[var(--ink)]">Add Knowledge Article</label>
-          <input id="f-title" name="title" required placeholder="Title" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
-          <input aria-label="Module" name="module" placeholder="Module, e.g. JOBS, FINANCE, AI" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
-          <textarea aria-label="Article text" name="content" required rows={8} placeholder="Clear instructions the AI can cite when answering staff questions." className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none" />
-          <select name="scope" aria-label="Who can use this article" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none">
-            <option value="org">This workspace only</option>
-            <option value="global">Global default</option>
-          </select>
-          <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm">Save Article</SubmitButton>
-        </form>
-
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-sm font-bold text-[var(--ink)]">Recent AI Feedback</p>
-          <div className="mt-3 space-y-3">
-            {feedback.length === 0 ? <p className="text-sm text-[var(--ink-muted)]">No AI feedback yet.</p> : null}
-            {feedback.map((item) => (
-              <article key={item.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-                <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                  <span>{plainCode(item.feature)}</span>
-                  <span className={item.rating === "HELPFUL" ? "text-emerald-600" : "text-amber-600"}>{plainCode(item.rating)}</span>
-                  <span>{formatEATDateTime(item.createdAt)}</span>
-                </div>
-                <p className="mt-2 text-xs font-semibold text-[var(--ink)]">Q: {item.question}</p>
-                <p className="mt-1 line-clamp-3 text-xs text-[var(--ink-muted)]">A: {item.answer}</p>
-              </article>
-            ))}
+      <div className={cardClass}>
+        <p className={cardHead}>How the answers were rated</p>
+        <dl className="grid grid-cols-3 divide-x divide-[var(--line)] text-[0.8125rem]">
+          <div className="px-4 py-3">
+            <dt className="text-[var(--ink-muted)]">Helpful</dt>
+            <dd className="text-[1.0625rem] font-bold tabular-nums text-emerald-700 dark:text-emerald-400">{helpful}</dd>
           </div>
-        </div>
+          <div className="px-4 py-3">
+            <dt className="text-[var(--ink-muted)]">Not helpful</dt>
+            <dd className="text-[1.0625rem] font-bold tabular-nums text-amber-700 dark:text-amber-400">{notHelpful}</dd>
+          </div>
+          <div className="px-4 py-3">
+            <dt className="text-[var(--ink-muted)]">Questions kept</dt>
+            <dd className="text-[1.0625rem] font-bold tabular-nums text-[var(--ink)]">{promptLogs.length}</dd>
+          </div>
+        </dl>
       </div>
 
-      <FoldSection title="Knowledge articles">
-      <div className="dc-card px-3 py-2.5">
-        <p className="text-sm font-bold text-[var(--ink)]">Knowledge Articles</p>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {articles.map((article) => (
-            <article key={article.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-[var(--ink)]">{article.title}</p>
-                  <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{plainCode(article.module)}, {article.orgId ? "your workspace" : "all workspaces"}</p>
-                </div>
-                <form action={toggleArticleAction}>
-                  <input type="hidden" name="id" value={article.id} />
-                  <input type="hidden" name="isActive" value={String(article.isActive)} />
-                  <SubmitButton bare className="rounded-lg border border-[var(--line)] px-2 py-1 text-[0.8125rem] text-[var(--ink-muted)]">
-                    {article.isActive ? "Disable" : "Enable"}
-                  </SubmitButton>
-                </form>
-              </div>
-              <p className="mt-2 text-xs leading-5 text-[var(--ink-muted)]">{article.content}</p>
-            </article>
-          ))}
+      <form action={createArticleAction} className={cardClass}>
+        <p className={cardHead}>Add a help article</p>
+        <div className="space-y-3 px-4 py-3">
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+            The AI reads these articles when it answers staff questions.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="f-title" className={labelClass}>Title <Star /></label>
+              <input id="f-title" name="title" required className={field} />
+            </div>
+            <div>
+              <label htmlFor="f-module" className={labelClass}>Part of the app it is about</label>
+              <input id="f-module" name="module" className={field} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="f-content" className={labelClass}>What the AI should know <Star /></label>
+            <textarea id="f-content" name="content" required rows={8} className={field} />
+          </div>
+          <div className="max-w-md">
+            <label htmlFor="f-scope" className={labelClass}>Who can use this article</label>
+            <select id="f-scope" name="scope" className={field}>
+              <option value="org">This workspace only</option>
+              <option value="global">Every workspace</option>
+            </select>
+          </div>
+          <SubmitButton pendingLabel="Saving">Save article</SubmitButton>
         </div>
-      </div>
+      </form>
+
+      <FoldSection title="Help articles">
+        <div className={cardClass}>
+          <p className={cardHead}>Help articles</p>
+          <DataTable
+            frameless
+            rows={articles}
+            getRowKey={(article) => article.id}
+            empty="No help articles yet."
+            columns={[
+              {
+                key: "title",
+                header: "Article",
+                className: "align-top",
+                cell: (article) => (
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{article.title}</p>
+                    <p className="text-[0.75rem] text-[var(--ink-muted)]">{plainCode(article.module)}, {article.orgId ? "your workspace" : "all workspaces"}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "content",
+                header: "What it says",
+                className: "align-top text-[var(--ink-muted)]",
+                cell: (article) => <p className="line-clamp-3 max-w-xl [overflow-wrap:anywhere]">{article.content}</p>,
+              },
+              { key: "state", header: "Now", className: "align-top whitespace-nowrap", cell: articleState },
+            ]}
+            actions={articleToggle}
+            renderMobileCard={(article) => (
+              <div className="space-y-2 px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{article.title}</p>
+                  {articleState(article)}
+                </div>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{plainCode(article.module)}, {article.orgId ? "your workspace" : "all workspaces"}</p>
+                <p className="line-clamp-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{article.content}</p>
+                {articleToggle(article)}
+              </div>
+            )}
+          />
+        </div>
       </FoldSection>
 
-      <FoldSection title="Prompt logs" hint="recent questions, redacted">
-      <div className="dc-card px-3 py-2.5">
-        <p className="text-sm font-bold text-[var(--ink)]">Recent Redacted Prompt Logs</p>
-        <div className="mt-3 space-y-2">
-          {promptLogs.length === 0 ? <p className="text-sm text-[var(--ink-muted)]">No prompt logs yet.</p> : null}
-          {promptLogs.map((log) => (
-            <article key={log.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-xs">
-              <p className="font-semibold text-[var(--ink)]">{log.feature} · {log.mode} · {log.promptVersion}</p>
-              <p className="mt-1 text-[var(--ink-muted)]">{log.questionRedacted}</p>
-            </article>
-          ))}
+      <FoldSection title="What staff said about the answers">
+        <div className={cardClass}>
+          <p className={cardHead}>What staff said about the answers</p>
+          <DataTable
+            frameless
+            rows={feedback}
+            getRowKey={(item) => item.id}
+            empty="Nobody has rated an answer yet."
+            columns={[
+              {
+                key: "question",
+                header: "Question and answer",
+                className: "align-top",
+                cell: (item) => (
+                  <div className="min-w-0 max-w-2xl">
+                    <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.question}</p>
+                    <p className="line-clamp-3 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{item.answer}</p>
+                  </div>
+                ),
+              },
+              { key: "rating", header: "Rated", className: "align-top whitespace-nowrap", cell: (item) => ratingBadge(item.rating) },
+              { key: "feature", header: "Asked in", className: "hidden align-top xl:table-cell", headerClassName: "hidden xl:table-cell", cell: (item) => plainCode(item.feature) },
+              { key: "when", header: "When", className: "align-top whitespace-nowrap text-[var(--ink-muted)]", cell: (item) => formatEATDateTime(item.createdAt) },
+            ]}
+            renderMobileCard={(item) => (
+              <div className="space-y-1.5 px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.question}</p>
+                  {ratingBadge(item.rating)}
+                </div>
+                <p className="line-clamp-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{item.answer}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{plainCode(item.feature)}, {formatEATDateTime(item.createdAt)}</p>
+              </div>
+            )}
+          />
         </div>
-      </div>
+      </FoldSection>
+
+      <FoldSection title="Questions asked" hint="private details removed">
+        <div className={cardClass}>
+          <p className={cardHead}>Questions asked, with private details removed</p>
+          <DataTable
+            frameless
+            rows={promptLogs}
+            getRowKey={(log) => log.id}
+            empty="No questions kept yet."
+            columns={[
+              {
+                key: "question",
+                header: "Question",
+                className: "align-top",
+                cell: (log) => <p className="max-w-2xl text-[var(--ink)] [overflow-wrap:anywhere]">{log.questionRedacted}</p>,
+              },
+              { key: "feature", header: "Asked in", className: "align-top whitespace-nowrap", cell: (log) => plainCode(log.feature) },
+              { key: "mode", header: "Answered by", className: "hidden align-top whitespace-nowrap xl:table-cell", headerClassName: "hidden xl:table-cell", cell: (log) => plainCode(log.mode) },
+              { key: "when", header: "When", className: "align-top whitespace-nowrap text-[var(--ink-muted)]", cell: (log) => formatEATDateTime(log.createdAt) },
+            ]}
+            renderMobileCard={(log) => (
+              <div className="space-y-1 px-4 py-3">
+                <p className="text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{log.questionRedacted}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{plainCode(log.feature)}, {plainCode(log.mode)}, {formatEATDateTime(log.createdAt)}</p>
+              </div>
+            )}
+          />
+        </div>
       </FoldSection>
     </section>
   );

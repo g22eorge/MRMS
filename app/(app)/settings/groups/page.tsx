@@ -19,6 +19,14 @@ import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shar
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { recordAudit } from "@/lib/audit/record";
+import { plainCode } from "@/lib/ui/plain-words";
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const labelClass = "block text-[0.8125rem] font-medium text-[var(--ink)]";
+const field =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+
 type SearchParams = { groupId?: string; new?: string };
 
 const createGroupSchema = z.object({
@@ -221,175 +229,201 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
 
   const selectedPermSet = new Set(selectedPerms.map((p) => p.permission));
 
+  const groupHref = (id: string) => `/settings/groups?${new URLSearchParams({ groupId: id }).toString()}`;
+  const groupFacts = (g: (typeof groups)[number]) =>
+    `${g._count.members} ${g._count.members === 1 ? "person" : "people"}, allows ${g._count.permissions} ${g._count.permissions === 1 ? "thing" : "things"}`;
+
+  type Member = (typeof selectedMembers)[number];
+  const renderMemberActions = (m: Member) =>
+    selected ? (
+      <RowActionsMenu label="Member actions" size="compact">
+        <MenuDestructiveRow>
+          <form action={removeMemberAction}>
+            <input type="hidden" name="id" value={selected.id} />
+            <input type="hidden" name="memberId" value={m.id} />
+            <SubmitButton bare className="w-full text-left text-[0.8125rem] text-red-600 dark:text-red-400">Remove from group</SubmitButton>
+          </form>
+        </MenuDestructiveRow>
+      </RowActionsMenu>
+    ) : null;
+
   return (
+    <Disclosure>
     <section className="space-y-4">
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Permission Groups</p>
-          </div>
-          <Link href="/settings/users" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]">Users</Link>
+      <div className={`${cardClass} flex flex-wrap items-center gap-2 px-3 py-2`}>
+        <Link href="/settings/users" className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold">Users</Link>
+        <div className="ml-auto">
+          <DisclosureButton
+            label="New group"
+            openLabel="Close"
+            className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"
+            openClassName="btn-premium-secondary rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"
+          />
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
-        <div className="dc-card px-3 py-2.5">
-          <Disclosure>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Groups</p>
-            <DisclosureButton
-              label="+ New"
-              openLabel="✕ Cancel"
-              className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)] px-3 py-1.5 text-[0.75rem] font-semibold text-black transition hover:bg-[var(--accent)]/90"
-              openClassName="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
-            />
-          </div>
-          <DisclosurePanel>
-            <div className="mt-3 border-t border-[var(--line)] pt-3">
-              <form action={createGroupAction} className="space-y-2">
-                <input aria-label="Group name" name="name" placeholder="Group name" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15" required />
-                <input aria-label="Description" name="description" placeholder="Description (optional)" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15" />
-                <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem]">Create Group</SubmitButton>
-              </form>
+      <DisclosurePanel>
+        <div className={cardClass}>
+          <p className={cardHead}>New group</p>
+          <form action={createGroupAction} className="space-y-3 px-4 py-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="new-group-name" className={labelClass}>Group name *</label>
+                <input id="new-group-name" name="name" required autoComplete="off" className={field} />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="new-group-description" className={labelClass}>What it is for</label>
+                <input id="new-group-description" name="description" autoComplete="off" className={field} />
+              </div>
             </div>
-          </DisclosurePanel>
-          </Disclosure>
+            <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Create group</SubmitButton>
+          </form>
+        </div>
+      </DisclosurePanel>
 
-          <div className="mt-3 space-y-2">
-            {groups.map((g) => (
-              <Link
-                key={g.id}
-                href={`/settings/groups?${new URLSearchParams({ groupId: g.id }).toString()}`}
-                className={`block rounded-lg border px-3 py-2 transition ${selected?.id === g.id ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-[var(--line)] bg-[var(--panel-strong)] hover:border-[var(--accent)]/40"}`}
-              >
-                <p className="text-sm font-semibold text-[var(--ink)]">{g.name}</p>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{g._count.members} members · {g._count.permissions} permissions</p>
-              </Link>
-            ))}
-            {groups.length === 0 ? (
-              <p className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-sm text-[var(--ink-muted)]">No groups yet.</p>
-            ) : null}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="min-w-0 lg:self-start">
+          <div className={cardClass}>
+            <p className={cardHead}>Groups</p>
+            <DataTable
+              frameless
+              hideHeader
+              rows={groups}
+              getRowKey={(g) => g.id}
+              empty="No groups yet."
+              rowClassName={(g) => (selected?.id === g.id ? "bg-[var(--panel-strong)]" : undefined)}
+              columns={[
+                {
+                  key: "group",
+                  header: "Group",
+                  cell: (g) => (
+                    <div className="min-w-0">
+                      <Link
+                        href={groupHref(g.id)}
+                        aria-current={selected?.id === g.id ? "true" : undefined}
+                        className="font-semibold text-[var(--ink)] hover:underline [overflow-wrap:anywhere]"
+                      >
+                        {g.name}
+                      </Link>
+                      <p className="text-[0.75rem] text-[var(--ink-muted)]">{groupFacts(g)}</p>
+                    </div>
+                  ),
+                },
+              ]}
+              renderMobileCard={(g) => (
+                <Link href={groupHref(g.id)} aria-current={selected?.id === g.id ? "true" : undefined} className={`block px-4 py-3 ${selected?.id === g.id ? "bg-[var(--panel-strong)]" : ""}`}>
+                  <p className="text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{g.name}</p>
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{groupFacts(g)}</p>
+                </Link>
+              )}
+            />
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {selected ? (
             <>
-              <div className="dc-card px-3 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[var(--ink-muted)]">Group</p>
+              <div className={cardClass}>
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-1.5">
+                  <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Group details</p>
                   <RowActionsMenu label="Group actions" size="compact">
                     <MenuDestructiveRow>
                       <form action={deleteGroupAction}>
                         <input type="hidden" name="id" value={selected.id} />
-                        <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Delete Group</SubmitButton>
+                        <SubmitButton bare className="w-full text-left text-[0.8125rem] text-red-600 dark:text-red-400">Delete group</SubmitButton>
                       </form>
                     </MenuDestructiveRow>
                   </RowActionsMenu>
                 </div>
-                <div className="mt-3 grid gap-2 md:grid-cols-2">
-                  <form action={updateGroupAction} className="md:col-span-2 grid gap-2 md:grid-cols-2">
-                    <input type="hidden" name="id" value={selected.id} />
-                    <input name="name" defaultValue={selected.name} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none" required />
-                    <input aria-label="Description" name="description" defaultValue={selected.description ?? ""} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none" placeholder="Description" />
-                    <div className="md:col-span-2 flex items-center justify-between gap-2">
-                      <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm text-white">Save</SubmitButton>
+                <form action={updateGroupAction} className="space-y-3 px-4 py-3">
+                  <input type="hidden" name="id" value={selected.id} />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label htmlFor="group-name" className={labelClass}>Group name *</label>
+                      <input id="group-name" name="name" defaultValue={selected.name} required autoComplete="off" className={field} />
                     </div>
-                  </form>
-                </div>
-              </div>
-
-              <div className="dc-card px-3 py-2.5">
-                <p className="text-xs font-semibold text-[var(--ink-muted)]">Members</p>
-                <form action={addMemberAction} className="mt-3 flex flex-wrap items-center gap-2">
-                  <input type="hidden" name="id" value={selected.id} />
-                  <select name="userId" className="min-w-[240px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none">
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
-                    ))}
-                  </select>
-                  <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm text-white">Add</SubmitButton>
+                    <div className="space-y-1">
+                      <label htmlFor="group-description" className={labelClass}>What it is for</label>
+                      <input id="group-description" name="description" defaultValue={selected.description ?? ""} autoComplete="off" className={field} />
+                    </div>
+                  </div>
+                  <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Save group</SubmitButton>
                 </form>
-
-                <div className="mt-3 overflow-hidden rounded-lg border border-[var(--line)]">
-                  <DataTable
-                    frameless
-                    dense
-                    rows={selectedMembers}
-                    getRowKey={(m) => m.id}
-                    empty="No members yet."
-                    columns={[
-                      {
-                        key: "user",
-                        header: "User",
-                        cell: (m) => (
-                          <>
-                            <p className="font-medium">{m.user.name}</p>
-                            <p className="text-[0.75rem] text-[var(--ink-muted)]">{m.user.email}</p>
-                          </>
-                        ),
-                      },
-                    ]}
-                    actions={(m) => (
-                      <RowActionsMenu label="Member actions" size="compact">
-                        <MenuDestructiveRow>
-                          <form action={removeMemberAction}>
-                            <input type="hidden" name="id" value={selected.id} />
-                            <input type="hidden" name="memberId" value={m.id} />
-                            <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Remove Member</SubmitButton>
-                          </form>
-                        </MenuDestructiveRow>
-                      </RowActionsMenu>
-                    )}
-                    renderMobileCard={(m) => (
-                      <div className="flex items-center justify-between gap-3 px-3 py-2.5">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-[var(--ink)]">{m.user.name}</p>
-                          <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{m.user.email}</p>
-                        </div>
-                        <div className="shrink-0">
-                          <RowActionsMenu label="Member actions" size="compact">
-                            <MenuDestructiveRow>
-                              <form action={removeMemberAction}>
-                                <input type="hidden" name="id" value={selected.id} />
-                                <input type="hidden" name="memberId" value={m.id} />
-                                <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Remove Member</SubmitButton>
-                              </form>
-                            </MenuDestructiveRow>
-                          </RowActionsMenu>
-                        </div>
-                      </div>
-                    )}
-                  />
-                </div>
               </div>
 
-              <div className="dc-card px-3 py-2.5">
-                <p className="text-xs font-semibold text-[var(--ink-muted)]">Permissions</p>
-                <form action={saveGroupPermissionsAction} className="mt-3 space-y-2">
+              <div className={cardClass}>
+                <p className={cardHead}>People in this group</p>
+                <form action={addMemberAction} className="space-y-1 border-b border-[var(--line)] px-4 py-3">
                   <input type="hidden" name="id" value={selected.id} />
-                  <div className="grid gap-2 md:grid-cols-2">
+                  <label htmlFor="group-add-user" className={labelClass}>Add a person</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select id="group-add-user" name="userId" className={`${field} min-w-0 max-w-sm flex-1`}>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+                      ))}
+                    </select>
+                    <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Add to group</SubmitButton>
+                  </div>
+                </form>
+                <DataTable
+                  frameless
+                  rows={selectedMembers}
+                  getRowKey={(m) => m.id}
+                  empty="Nobody is in this group yet."
+                  columns={[
+                    {
+                      key: "user",
+                      header: "Name",
+                      className: "font-medium text-[var(--ink)]",
+                      cell: (m) => m.user.name,
+                    },
+                    {
+                      key: "email",
+                      header: "Email",
+                      className: "text-[var(--ink-muted)] [overflow-wrap:anywhere]",
+                      cell: (m) => m.user.email,
+                    },
+                  ]}
+                  actions={renderMemberActions}
+                  renderMobileCard={(m) => (
+                    <div className="flex items-center justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{m.user.name}</p>
+                        <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{m.user.email}</p>
+                      </div>
+                      <div className="shrink-0">{renderMemberActions(m)}</div>
+                    </div>
+                  )}
+                />
+              </div>
+
+              <div className={cardClass}>
+                <p className={cardHead}>What people in this group can do</p>
+                <form action={saveGroupPermissionsAction} className="space-y-3 px-4 py-3">
+                  <input type="hidden" name="id" value={selected.id} />
+                  <p className="text-[0.8125rem] text-[var(--ink-muted)]">Everyone in this group can do what is ticked here.</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {EXTRA_PERMISSIONS.map((perm) => (
-                      <label key={perm} className="flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-2.5">
+                      <label key={perm} className="flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]">
                         <input type="checkbox" name="permissions" value={perm} defaultChecked={selectedPermSet.has(perm)} />
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-[var(--ink)]">{perm}</p>
-                          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Granted to all group members.</p>
-                        </div>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{plainCode(perm)}</span>
                       </label>
                     ))}
                   </div>
-                  <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm text-white">Save Permissions</SubmitButton>
+                  <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Save what they can do</SubmitButton>
                 </form>
               </div>
             </>
           ) : (
-            <div className="dc-card p-6 text-sm text-[var(--ink-muted)]">
-              Create a group to get started.
+            <div className={cardClass}>
+              <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+                {groups.length === 0 ? "Use New group to add the first one." : "Choose a group from the list."}
+              </p>
             </div>
           )}
         </div>
       </div>
     </section>
+    </Disclosure>
   );
 }

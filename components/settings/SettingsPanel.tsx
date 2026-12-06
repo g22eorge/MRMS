@@ -35,7 +35,7 @@ function SaveBtn({ label = "Save", pendingLabel = "Saving…" }: { label?: strin
     <button
       type="submit"
       disabled={pending}
-      className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+      className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold disabled:opacity-60"
     >
       {pending ? pendingLabel : label}
     </button>
@@ -52,51 +52,51 @@ function Icon({ d, size = 16 }: { d: string; size?: number }) {
 
 const adminLinks: QuickLink[] = [
   {
-    label: "Branding & Documents",
+    label: "Branding and documents",
     href: "/settings/branding",
-    desc: "Logo, invoice layout, VAT, terms",
+    desc: "Logo, document layout, VAT and terms",
     icon: <Icon d="M4 6h16M4 12h16M4 18h7" />,
   },
   {
-    label: "WhatsApp Notifications",
+    label: "WhatsApp notifications",
     href: "/settings/notifications/whatsapp",
-    desc: "Provider credentials, test sends",
+    desc: "Connect WhatsApp and send a test",
     icon: <Icon d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   },
   {
-    label: "Message Templates",
+    label: "Message templates",
     href: "/settings/notifications/templates",
-    desc: "Per-status notification messages",
+    desc: "The messages clients get at each step",
     icon: <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8" />,
   },
   {
     label: "Users",
     href: "/settings/users",
-    desc: "Roles, invite, deactivate",
+    desc: "Add people and set what they can do",
     icon: <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M23 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75" />,
   },
   {
     label: "Billing",
     href: "/settings/billing",
-    desc: "Plan, payments, invoices",
+    desc: "Your plan and payments",
     icon: <Icon d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />,
   },
 ];
 
 const opsLinks: QuickLink[] = [
   {
-    label: "Message Templates",
+    label: "Message templates",
     href: "/settings/notifications/templates",
-    desc: "Per-status notification messages",
+    desc: "The messages clients get at each step",
     icon: <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8" />,
   },
 ];
 
 const sharedLinks: QuickLink[] = [
   {
-    label: "Notification Preferences",
+    label: "Notification preferences",
     href: "/settings/notifications",
-    desc: "Channels, timing, what you receive",
+    desc: "What you are told about, and how",
     icon: <Icon d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9 M13.73 21a2 2 0 0 1-3.46 0" />,
   },
 ];
@@ -230,8 +230,8 @@ export function SettingsPanel({
 
           {/* Profile section */}
           <details className="border-b border-[var(--line)] p-4">
-            <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-              Your Profile
+            <summary className="cursor-pointer text-[0.8125rem] font-semibold text-[var(--ink)]">
+              Your profile
             </summary>
             <ProfileForm
               name={userName}
@@ -239,26 +239,26 @@ export function SettingsPanel({
               role={userRole}
               phone={userPhone}
               variant="compact"
-              footerHint={<span className="text-[0.8125rem] text-[var(--ink-muted)]">Manage password below</span>}
+              footerHint={<span className="text-[0.8125rem] text-[var(--ink-muted)]">Change your password below</span>}
             />
           </details>
 
           {/* Password section */}
           <details ref={passwordSectionRef} className="border-b border-[var(--line)] p-4">
-            <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+            <summary className="cursor-pointer text-[0.8125rem] font-semibold text-[var(--ink)]">
               Password
             </summary>
             <form action={passwordFormAction} className="mt-3 space-y-2">
               <div>
-                <label htmlFor="sp-current-password" className="mb-1 block text-xs text-[var(--ink-muted)]">Current password</label>
+                <label htmlFor="sp-current-password" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">Current password</label>
                 <input id="sp-current-password" name="currentPassword" type="password" required autoComplete="current-password" className={fieldClass()} />
               </div>
               <div>
-                <label htmlFor="sp-new-password" className="mb-1 block text-xs text-[var(--ink-muted)]">New password</label>
+                <label htmlFor="sp-new-password" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">New password</label>
                 <input id="sp-new-password" name="newPassword" type="password" required minLength={8} autoComplete="new-password" className={fieldClass()} />
               </div>
               <div>
-                <label htmlFor="sp-confirm-password" className="mb-1 block text-xs text-[var(--ink-muted)]">Confirm new password</label>
+                <label htmlFor="sp-confirm-password" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">Confirm new password</label>
                 <input id="sp-confirm-password" name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" className={fieldClass()} />
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -270,27 +270,27 @@ export function SettingsPanel({
 
           {isAdmin ? (
             <details className="border-b border-[var(--line)] p-4">
-              <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-                Admin password reset
+              <summary className="cursor-pointer text-[0.8125rem] font-semibold text-[var(--ink)]">
+                Reset someone&rsquo;s password
               </summary>
               <form action={adminPasswordFormAction} className="mt-3 space-y-2">
                 <div>
-                  <label htmlFor="sp-admin-user" className="mb-1 block text-xs text-[var(--ink-muted)]">User</label>
+                  <label htmlFor="sp-admin-user" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">Person</label>
                   <select id="sp-admin-user" name="userId" required defaultValue="" className={fieldClass()}>
-                    <option value="" disabled>Choose user…</option>
+                    <option value="" disabled>Choose a person</option>
                     {orgUsers.map((user) => (
                       <option key={user.id} value={user.id}>
-                        {user.name} - {user.email}{user.isActive ? "" : " (inactive)"}
+                        {user.name}, {user.email}{user.isActive ? "" : " (switched off)"}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="sp-admin-password" className="mb-1 block text-xs text-[var(--ink-muted)]">New password</label>
+                  <label htmlFor="sp-admin-password" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">New password</label>
                   <input id="sp-admin-password" name="password" type="password" required minLength={8} autoComplete="new-password" className={fieldClass()} />
                 </div>
                 <div>
-                  <label htmlFor="sp-admin-confirm" className="mb-1 block text-xs text-[var(--ink-muted)]">Confirm password</label>
+                  <label htmlFor="sp-admin-confirm" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">Confirm password</label>
                   <input id="sp-admin-confirm" name="confirm" type="password" required minLength={8} autoComplete="new-password" className={fieldClass()} />
                 </div>
                 <div className="flex items-center justify-between gap-3">
@@ -304,7 +304,7 @@ export function SettingsPanel({
           {/* Quick links */}
           {quickLinks.length > 0 ? (
             <div className="border-b border-[var(--line)] p-4">
-              <p className="mb-3 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
+              <p className="mb-3 text-[0.8125rem] font-semibold text-[var(--ink)]">
                 {isAdmin ? "Workspace" : "Notifications"}
               </p>
               <div className="flex flex-col gap-1">
@@ -319,7 +319,7 @@ export function SettingsPanel({
                       {link.icon}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[var(--ink)]">{link.label}</p>
+                      <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{link.label}</p>
                       <p className="text-[0.75rem] text-[var(--ink-muted)]">{link.desc}</p>
                     </div>
                     <svg viewBox="0 0 16 16" fill="currentColor" className="ml-auto h-3 w-3 shrink-0 text-[var(--ink-muted)]/50" aria-hidden="true">

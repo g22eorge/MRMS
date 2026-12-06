@@ -19,11 +19,7 @@ export default async function BranchesPage() {
   });
 
   return (
-    <div className="space-y-4 max-w-2xl">
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Branches</p>
-      </div>
-
+    <div className="max-w-3xl space-y-4">
       <BranchList branches={toClientSafe(branches)} />
     </div>
   );

@@ -27,6 +27,101 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
+import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
+import { formatEATDate } from "@/lib/date-eat";
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
+type PaidPlan = "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE";
+
+// What each plan gives, in the words on its card.
+const PLAN_FEATURES: Record<"STARTER" | PaidPlan, string[]> = {
+  STARTER: [
+    `${PLAN_LIMITS.STARTER.maxUsers} team members`,
+    `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs a month`,
+    `${PLAN_LIMITS.STARTER.maxParts} stock items`,
+    "Jobs, reports and complaints",
+    "A form clients fill in themselves",
+  ],
+  STANDARD: [
+    `${PLAN_LIMITS.STANDARD.maxUsers} team members`,
+    `${PLAN_LIMITS.STANDARD.maxJobsPerMonth} jobs a month`,
+    `${PLAN_LIMITS.STANDARD.maxParts} stock items`,
+    "Invoices, sales and stock",
+    "Invite links and WhatsApp alerts",
+  ],
+  GROWTH: [
+    `${PLAN_LIMITS.GROWTH.maxUsers} team members`,
+    `${PLAN_LIMITS.GROWTH.maxJobsPerMonth} jobs a month`,
+    `${PLAN_LIMITS.GROWTH.maxParts} stock items`,
+    "Point of sale, supplier orders and field visits",
+    "Your own branding and faster support",
+  ],
+  PREMIUM: [
+    `${PLAN_LIMITS.PREMIUM.maxUsers} team members`,
+    `${PLAN_LIMITS.PREMIUM.maxJobsPerMonth} jobs a month`,
+    `${PLAN_LIMITS.PREMIUM.maxParts} stock items`,
+    `Up to ${PLAN_LIMITS.PREMIUM.maxBranches} branches`,
+    "Every module and deeper reports",
+  ],
+  ENTERPRISE: [
+    "Unlimited team members",
+    "Unlimited jobs and stock items",
+    "Unlimited branches",
+    "Documents under your own name and a service agreement",
+    "Your own account manager",
+  ],
+};
+
+type Notice = { tone: "success" | "warn" | "error"; title: string; body: string };
+
+function NoticeStrip({ notice }: { notice: Notice }) {
+  const tone =
+    notice.tone === "success"
+      ? "border-emerald-500/30 bg-emerald-500/10"
+      : notice.tone === "error"
+        ? "border-red-500/30 bg-red-500/10"
+        : "border-amber-500/30 bg-amber-500/10";
+  return (
+    <p role="status" className={`rounded-xl border px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)] ${tone}`}>
+      <span className="font-semibold text-[var(--ink)]">{notice.title}.</span> {notice.body}
+    </p>
+  );
+}
+
+function PlanFeatures({ features }: { features: string[] }) {
+  return (
+    <ul className="space-y-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
+      {features.map((f) => (
+        <li key={f} className="flex items-start gap-2">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0 text-[var(--ink-muted)]">
+            <path d="m5 12 5 5L20 7" />
+          </svg>
+          <span className="min-w-0">{f}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PaymentProviderCard({ testMode, connected, reference }: { testMode: boolean; connected: boolean; reference: string | null }) {
+  return (
+    <div className={cardClass}>
+      <p className={cardHead}>How you pay</p>
+      <div className="space-y-1 px-4 py-3 text-[0.8125rem]">
+        <p className="font-semibold text-[var(--ink)]">Pesapal{testMode ? " (test mode)" : ""}</p>
+        <p className="text-[var(--ink-muted)]">
+          {connected ? "Connected and ready to take payments." : "Not connected yet. Online payment is switched on by the system owner."}
+        </p>
+        {reference ? (
+          <p className="text-[var(--ink-muted)]">Last payment reference: <span className="mono [overflow-wrap:anywhere]">{reference}</span></p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 // ── Server actions ────────────────────────────────────────────────────────────
 
 async function startGrowthTrial() {
@@ -184,11 +279,11 @@ export default async function BillingPage({
 
   const isPastDue = org.billingStatus === "PAST_DUE";
 
-  const paymentNotice = (() => {
+  const paymentNotice: Notice | null = (() => {
     if (params.payment === "success") return { tone: "success" as const, title: "Payment received", body: "Your subscription is active." };
-    if (params.payment === "unavailable") return { tone: "warn" as const, title: "Payments are not available right now", body: "You have not been charged. This is a problem on our side rather than with your details — please try again shortly, or contact support if it continues." };
-    if (params.payment === "failed") return { tone: "error" as const, title: "Payment failed", body: "No charge was captured. Try again or use a different method." };
-    if (params.payment === "cancelled") return { tone: "warn" as const, title: "Payment cancelled", body: "You can resume payment anytime." };
+    if (params.payment === "unavailable") return { tone: "warn" as const, title: "Payments are not available right now", body: "You have not been charged. This is a problem on our side, not with your details. Please try again shortly, or contact support if it continues." };
+    if (params.payment === "failed") return { tone: "error" as const, title: "Payment failed", body: "Nothing was taken. Try again or pay another way." };
+    if (params.payment === "cancelled") return { tone: "warn" as const, title: "Payment cancelled", body: "You can pay at any time." };
     return null;
   })();
 
@@ -197,6 +292,7 @@ export default async function BillingPage({
     : [null, null];
   const pesapalConfigured = Boolean(pesapalKey && pesapalSecret);
   const pesapalMode = process.env.PESAPAL_ENV === "production" ? "live" : "sandbox";
+
 
   // ── Suspension wall ───────────────────────────────────────────────────────
   if (isSuspended || isStarterTrialExpired || isGrowthTrialExpired || isPastDue) {
@@ -213,135 +309,61 @@ export default async function BillingPage({
       : `Your ${TRIAL_DAYS}-day free trial has expired. Choose a plan below to continue using your workspace.`;
 
     return (
-      <div className="space-y-4">
-        {paymentNotice ? (
-          <div className={`rounded-xl border px-5 py-4 text-sm ${
-            paymentNotice.tone === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-              : paymentNotice.tone === "error"
-                ? "border-red-500/30 bg-red-500/10 text-red-200"
-                : "border-amber-500/30 bg-amber-500/10 text-amber-200"
-          }`}>
-            <p className="font-semibold text-[var(--ink)]">{paymentNotice.title}</p>
-            <p className="mt-1 text-[var(--ink-muted)]">{paymentNotice.body}</p>
-          </div>
-        ) : null}
+      <section className="space-y-4">
+        {paymentNotice ? <NoticeStrip notice={paymentNotice} /> : null}
 
-        {/* Alert banner */}
-        <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-5 py-5">
-          <p className="font-semibold text-red-400 text-lg">{alertTitle}</p>
-          <p className="mt-1 text-sm text-red-300/80">{alertBody}</p>
-        </div>
-
-        <div className="dc-card flex items-center px-4 py-2.5">
-          <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Choose a plan</p>
+        <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3">
+          <p className="text-[0.9375rem] font-semibold text-red-700 dark:text-red-400">{alertTitle}</p>
+          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{alertBody}</p>
         </div>
 
         {!isAdmin && (
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-            <p className="text-sm text-[var(--ink-muted)]">
-              Only an admin can change the subscription.
-            </p>
-          </div>
+          <p className={`${cardClass} px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]`}>
+            Only an admin can change the subscription.
+          </p>
         )}
 
         {isAdmin && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {(
               [
-                {
-                  key: "STANDARD" as const,
-                  features: [
-                    `${PLAN_LIMITS.STANDARD.maxUsers} team members`,
-                    `${PLAN_LIMITS.STANDARD.maxJobsPerMonth} jobs / month`,
-                    `${PLAN_LIMITS.STANDARD.maxParts} inventory SKUs`,
-                    "Invoicing, Sales CRM & Inventory",
-                    "Invite links · WhatsApp alerts",
-                  ],
-                },
-                {
-                  key: "GROWTH" as const,
-                  highlight: true,
-                  features: [
-                    `${PLAN_LIMITS.GROWTH.maxUsers} team members`,
-                    `${PLAN_LIMITS.GROWTH.maxJobsPerMonth} jobs / month`,
-                    `${PLAN_LIMITS.GROWTH.maxParts} inventory SKUs`,
-                    "POS, Purchase Orders & Field Ops",
-                    "Custom branding · Priority support",
-                  ],
-                },
-                {
-                  key: "PREMIUM" as const,
-                  features: [
-                    `${PLAN_LIMITS.PREMIUM.maxUsers} team members`,
-                    `${PLAN_LIMITS.PREMIUM.maxJobsPerMonth} jobs / month`,
-                    `${PLAN_LIMITS.PREMIUM.maxParts} inventory SKUs`,
-                    `Up to ${PLAN_LIMITS.PREMIUM.maxBranches} branches`,
-                    "All modules · Advanced analytics",
-                  ],
-                },
-                {
-                  key: "ENTERPRISE" as const,
-                  features: [
-                    "Unlimited team members",
-                    "Unlimited jobs & inventory",
-                    "Unlimited branches",
-                    "White-label branding & SLA",
-                    "Dedicated account manager",
-                  ],
-                },
-              ] as Array<{ key: "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE"; highlight?: boolean; features: string[] }>
-            ).map(({ key, highlight, features }) => (
-              <div
-                key={key}
-                className={`rounded-xl border p-5 space-y-4 ${
-                  highlight
-                    ? "border-[var(--accent)] bg-[var(--accent)]/5"
-                    : "border-[var(--line)] bg-[var(--panel)]"
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-[var(--ink)]">{PLAN_LABELS[key]}</p>
-                    {highlight && (
-                      <span className="rounded-full bg-[var(--accent)]/20 px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--accent)]">
-                        Popular
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-lg font-bold text-[var(--ink)]">
-                    {formatMoney(prices[key] ?? 0)}
-                    <span className="text-sm font-normal text-[var(--ink-muted)]"> / mo</span>
-                  </p>
-                  {inHomeCurrency(prices[key]) ? (
-                    <p className="text-xs text-[var(--ink-muted)]">{inHomeCurrency(prices[key])}</p>
-                  ) : null}
+                { key: "STANDARD" as const },
+                { key: "GROWTH" as const, highlight: true },
+                { key: "PREMIUM" as const },
+                { key: "ENTERPRISE" as const },
+              ] as Array<{ key: PaidPlan; highlight?: boolean }>
+            ).map(({ key, highlight }) => (
+              <div key={key} className={`${cardClass} flex flex-col`}>
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+                  <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{PLAN_LABELS[key]}</p>
+                  {highlight ? <StatusBadge tone="accent">Most chosen</StatusBadge> : null}
                 </div>
-                <ul className="space-y-1.5">
-                  {features.map((f) => (
-                    <li key={f} className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-                      <span className="text-[var(--accent)]">✓</span> {f}
-                    </li>
-                  ))}
-                </ul>
-                <div className="space-y-2">
-                  <form action={subscribeToPlan}>
-                    <input type="hidden" name="plan" value={key} />
-                    <SubmitButton bare className={`w-full rounded-lg py-2.5 text-sm font-semibold transition-colors ${
- highlight
- ? "btn-premium text-white"
- : "border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--accent)]/10"
- }`}>
-                      Subscribe to {PLAN_LABELS[key]}
-                    </SubmitButton>
-                  </form>
-                  {key === "GROWTH" && canStartGrowthTrial && (
-                    <form action={startGrowthTrial}>
-                      <SubmitButton bare className="w-full rounded-lg border border-[var(--accent)] py-2 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors">
-                        Try Growth free for 14 days
+                <div className="flex flex-1 flex-col gap-3 px-4 py-3">
+                  <div>
+                    <p className="text-[1.0625rem] font-bold tabular-nums text-[var(--ink)]">
+                      {formatMoney(prices[key] ?? 0)}
+                      <span className="text-[0.8125rem] font-normal text-[var(--ink-muted)]"> a month</span>
+                    </p>
+                    {inHomeCurrency(prices[key]) ? (
+                      <p className="text-[0.75rem] text-[var(--ink-muted)]">{inHomeCurrency(prices[key])}</p>
+                    ) : null}
+                  </div>
+                  <PlanFeatures features={PLAN_FEATURES[key]} />
+                  <div className="mt-auto space-y-2">
+                    <form action={subscribeToPlan}>
+                      <input type="hidden" name="plan" value={key} />
+                      <SubmitButton fullWidth variant={highlight ? "primary" : "secondary"} pendingLabel="Opening payment">
+                        Subscribe to {PLAN_LABELS[key]}
                       </SubmitButton>
                     </form>
-                  )}
+                    {key === "GROWTH" && canStartGrowthTrial && (
+                      <form action={startGrowthTrial}>
+                        <SubmitButton fullWidth variant="secondary" pendingLabel="Starting">
+                          Try Growth free for 14 days
+                        </SubmitButton>
+                      </form>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -349,18 +371,9 @@ export default async function BillingPage({
         )}
 
         {isAdmin ? (
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-            <p className="text-xs font-semibold text-[var(--ink-muted)]">Payment provider</p>
-            <p className="mt-1 text-sm text-[var(--ink)]">Pesapal{pesapalMode === "live" ? "" : " (test mode)"}</p>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              {pesapalConfigured ? "Connected and ready to take payments." : "Not connected yet. Online payment is switched on by the system owner."}
-            </p>
-            {org.flwSubscriptionId ? (
-              <p className="mt-2 text-xs text-[var(--ink-muted)]">Last payment reference: <span className="mono">{org.flwSubscriptionId}</span></p>
-            ) : null}
-          </div>
+          <PaymentProviderCard testMode={pesapalMode !== "live"} connected={pesapalConfigured} reference={org.flwSubscriptionId} />
         ) : null}
-      </div>
+      </section>
     );
   }
 
@@ -372,191 +385,103 @@ export default async function BillingPage({
   const prices = await getEffectivePlanPrices();
 
   const plans: Array<{
-    key: "STARTER" | "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE";
+    key: "STARTER" | PaidPlan;
     price: number | null;
-    features: string[];
     highlight?: boolean;
   }> = [
-    {
-      key: "STARTER",
-      price: null,
-      features: [
-        `${PLAN_LIMITS.STARTER.maxUsers} team members`,
-        `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs / month`,
-        `${PLAN_LIMITS.STARTER.maxParts} inventory SKUs`,
-        "Jobs, Reports & Complaints",
-        "Public client intake form",
-      ],
-    },
-    {
-      key: "STANDARD",
-      price: prices.STANDARD ?? null,
-      features: [
-        `${PLAN_LIMITS.STANDARD.maxUsers} team members`,
-        `${PLAN_LIMITS.STANDARD.maxJobsPerMonth} jobs / month`,
-        `${PLAN_LIMITS.STANDARD.maxParts} inventory SKUs`,
-        "Invoicing, Sales CRM & Inventory",
-        "Invite links · WhatsApp alerts",
-      ],
-    },
-    {
-      key: "GROWTH",
-      price: prices.GROWTH ?? null,
-      highlight: true,
-      features: [
-        `${PLAN_LIMITS.GROWTH.maxUsers} team members`,
-        `${PLAN_LIMITS.GROWTH.maxJobsPerMonth} jobs / month`,
-        `${PLAN_LIMITS.GROWTH.maxParts} inventory SKUs`,
-        "POS, Purchase Orders & Field Ops",
-        "Custom branding · Priority support",
-      ],
-    },
-    {
-      key: "PREMIUM",
-      price: prices.PREMIUM ?? null,
-      features: [
-        `${PLAN_LIMITS.PREMIUM.maxUsers} team members`,
-        `${PLAN_LIMITS.PREMIUM.maxJobsPerMonth} jobs / month`,
-        `${PLAN_LIMITS.PREMIUM.maxParts} inventory SKUs`,
-        `Up to ${PLAN_LIMITS.PREMIUM.maxBranches} branches`,
-        "All modules · Advanced analytics",
-      ],
-    },
-    {
-      key: "ENTERPRISE",
-      price: prices.ENTERPRISE ?? null,
-      features: [
-        "Unlimited team members",
-        "Unlimited jobs & inventory",
-        "Unlimited branches",
-        "White-label branding & SLA",
-        "Dedicated account manager",
-      ],
-    },
+    { key: "STARTER", price: null },
+    { key: "STANDARD", price: prices.STANDARD ?? null },
+    { key: "GROWTH", price: prices.GROWTH ?? null, highlight: true },
+    { key: "PREMIUM", price: prices.PREMIUM ?? null },
+    { key: "ENTERPRISE", price: prices.ENTERPRISE ?? null },
   ];
 
+  // The one filled button: paying for the plan the business is on, or, on the
+  // free plan, the plan most businesses move to.
+  const mainPlan = org.plan !== "STARTER" ? org.plan : plans.find((p) => p.highlight)?.key;
+
+  const statusTone: BadgeTone =
+    org.billingStatus === "ACTIVE" ? "success" : org.billingStatus === "TRIALING" ? "sky" : org.billingStatus === "PAST_DUE" ? "danger" : "neutral";
+  const statusWords =
+    org.billingStatus === "TRIALING" ? (isFreeStarter ? "Free" : "Free trial") :
+    org.billingStatus === "ACTIVE"   ? "Active" :
+    org.billingStatus === "PAST_DUE" ? "Payment overdue" :
+                                       "Cancelled";
+
   return (
-    <div className="space-y-4">
-      {paymentNotice ? (
-        <div className={`rounded-xl border px-5 py-4 text-sm ${
-          paymentNotice.tone === "success"
-            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-            : paymentNotice.tone === "error"
-              ? "border-red-500/30 bg-red-500/10 text-red-200"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-200"
-        }`}>
-          <p className="font-semibold text-[var(--ink)]">{paymentNotice.title}</p>
-          <p className="mt-1 text-[var(--ink-muted)]">{paymentNotice.body}</p>
-        </div>
-      ) : null}
+    <section className="space-y-4">
+      {paymentNotice ? <NoticeStrip notice={paymentNotice} /> : null}
 
-
-      {isAdmin ? (
-        <section className="dc-card p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-[var(--ink-muted)]">Payment provider</p>
-              <p className="mt-1 text-sm text-[var(--ink)]">Pesapal{pesapalMode === "live" ? "" : " (test mode)"}</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                {pesapalConfigured ? "Connected and ready to take payments." : "Not connected yet. Online payment is switched on by the system owner."}
-              </p>
-              {org.flwSubscriptionId ? (
-                <p className="mt-2 text-xs text-[var(--ink-muted)]">Last payment reference: <span className="mono">{org.flwSubscriptionId}</span></p>
-              ) : null}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Current status card */}
-      <section className="dc-card p-5 space-y-3">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-[var(--ink-muted)]">Current plan</p>
-            <p className="mt-1 text-lg font-bold text-[var(--ink)]">{PLAN_LABELS[org.plan]}</p>
-          </div>
-          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-             org.billingStatus === "ACTIVE"    ? "border border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" :
-             org.billingStatus === "TRIALING"  ? "border border-blue-400/30 bg-blue-500/10 text-blue-700 dark:text-blue-400" :
-             org.billingStatus === "PAST_DUE"  ? "border border-red-400/30 bg-red-500/10 text-red-700 dark:text-red-400" :
-                                                 "bg-[var(--border)] text-[var(--ink-muted)]"
-           }`}>
-            {org.billingStatus === "TRIALING" ? (isFreeStarter ? "Free" : "Free trial") :
-             org.billingStatus === "ACTIVE"   ? "Active" :
-             org.billingStatus === "PAST_DUE" ? "Payment overdue" :
-                                                 "Cancelled"}
-          </span>
-        </div>
-
-        {isTrialActive && trialDaysLeft !== null && (
-          <div>
-            <p className="text-sm text-[var(--ink-muted)]">
-              {trialDaysLeft > 0
-                ? <>{org.plan === "STARTER" ? "Free trial" : "Growth trial"}, <span className="font-medium text-[var(--ink)]">{trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} remaining</span></>
-                : "Your trial has ended."}
-            </p>
-            {org.plan === "STARTER" && trialDaysLeft <= 7 && trialDaysLeft > 0 && (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                Your trial ends soon. Upgrade to keep going.</p>
-            )}
-          </div>
-        )}
-
-        {org.billingStatus === "ACTIVE" && org.planRenewsAt && (
-          <p className="text-sm text-[var(--ink-muted)]">
-            Next renewal:{" "}
-            <span className="font-medium text-[var(--ink)]">
-              {org.planRenewsAt.toLocaleDateString("en-UG", { day: "numeric", month: "long", year: "numeric" })}
-            </span>{" "}
-            · {formatMoney(prices[org.plan] ?? 0)} / month
-            {inHomeCurrency(prices[org.plan]) ? <span className="block">{inHomeCurrency(prices[org.plan])}</span> : null}
-          </p>
-        )}
-
-        {org.billingStatus === "CANCELLED" && org.planCancelledAt && (
-          <p className="text-sm text-amber-600 dark:text-amber-400">
-            Subscription cancelled. Access continues to the end of this billing period.
-          </p>
-        )}
-
-        {isAdmin && org.billingStatus === "ACTIVE" && (
-          <div className="flex justify-end">
+      <div className={cardClass}>
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-1.5">
+          <p className="py-1 text-[0.8125rem] font-semibold text-[var(--ink)]">Your plan</p>
+          {isAdmin && org.billingStatus === "ACTIVE" && (
             <OverflowDangerAction
               label="Cancel subscription"
               menuLabel="Subscription actions"
               action={cancelPlan}
               confirm={{ title: "Cancel your subscription?", description: "Access continues to the end of this billing period, then the workspace stops.", confirmLabel: "Cancel subscription" }}
             />
+          )}
+        </div>
+        <div className="space-y-1.5 px-4 py-3 text-[0.8125rem]">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[1.0625rem] font-bold text-[var(--ink)]">{PLAN_LABELS[org.plan]}</p>
+            <StatusBadge tone={statusTone}>{statusWords}</StatusBadge>
           </div>
-        )}
-      </section>
+
+          {isTrialActive && trialDaysLeft !== null && (
+            <>
+              <p className="text-[var(--ink-muted)]">
+                {trialDaysLeft > 0
+                  ? <>{org.plan === "STARTER" ? "Free trial" : "Growth trial"}, <span className="font-medium text-[var(--ink)]">{trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} left</span></>
+                  : "Your trial has ended."}
+              </p>
+              {org.plan === "STARTER" && trialDaysLeft <= 7 && trialDaysLeft > 0 && (
+                <p className="text-amber-700 dark:text-amber-400">Your trial ends soon. Upgrade to keep going.</p>
+              )}
+            </>
+          )}
+
+          {org.billingStatus === "ACTIVE" && org.planRenewsAt && (
+            <p className="text-[var(--ink-muted)]">
+              Renews on <span className="font-medium text-[var(--ink)]">{formatEATDate(org.planRenewsAt)}</span>,{" "}
+              <span className="tabular-nums">{formatMoney(prices[org.plan] ?? 0)}</span> a month
+              {inHomeCurrency(prices[org.plan]) ? <span className="block">{inHomeCurrency(prices[org.plan])}</span> : null}
+            </p>
+          )}
+
+          {org.billingStatus === "CANCELLED" && org.planCancelledAt && (
+            <p className="text-amber-700 dark:text-amber-400">
+              Subscription cancelled. Access continues to the end of this billing period.
+            </p>
+          )}
+        </div>
+      </div>
 
       {/* Plan usage vs limits */}
       <PlanBanner plan={planInfo.plan} limits={planInfo} usage={{ users: activeUserCount, jobsThisMonth, parts: partCount }} />
 
-      {/* Enabled modules */}
-      <FoldSection title="Enabled modules">
-      <section className="dc-card p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold text-[var(--ink-muted)]">Enabled modules</p>
-          <span className="rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-            {enabledModuleList.length} / 10
-          </span>
+      <FoldSection title="Modules">
+        <div className={cardClass}>
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-2.5">
+            <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Modules</p>
+            <p className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{enabledModuleList.length} of 10 switched on</p>
+          </div>
+          {/* Was a read-only list telling the customer to ask a platform
+              administrator — a support request between them and a feature they
+              are entitled to. */}
+          <OrgModuleControls
+            enabled={enabledModuleList}
+            isTrialing={org.billingStatus === "TRIALING"}
+            canEdit={isAdmin}
+          />
         </div>
-        {/* Was a read-only list telling the customer to ask a platform
-            administrator — a support request between them and a feature they
-            are entitled to. */}
-        <OrgModuleControls
-          enabled={enabledModuleList}
-          isTrialing={org.billingStatus === "TRIALING"}
-          canEdit={isAdmin}
-        />
-      </section>
       </FoldSection>
 
       {/* Plan cards — hide Starter upgrade (it's the free tier, no upgrade path back to it) */}
-      <div id="plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {plans.map(({ key, price, features }) => {
+      <div id="plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        {plans.map(({ key, price }) => {
           const isCurrent = org.plan === key;
           const isDowngrade = key === "STARTER";
           // The current plan can be paid for too: a trial is turned into a paid
@@ -570,71 +495,57 @@ export default async function BillingPage({
               : `Pay for ${PLAN_LABELS[key]}`;
 
           return (
-            <div
-              key={key}
-              className={`panel-shadow rounded-xl border p-5 space-y-4 ${
-                isCurrent
-                  ? "border-[var(--accent)] bg-[var(--accent)]/5"
-                  : "border-[var(--line)] bg-[var(--panel)]"
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-[var(--ink)]">{PLAN_LABELS[key]}</p>
-                  {isCurrent && (
-                    <span className="rounded-full bg-[var(--accent)]/20 px-2 py-0.5 text-[0.75rem] font-semibold text-[var(--accent)]">
-                      Current
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-lg font-bold text-[var(--ink)]">
-                  {price === null ? (
-                    <span>Free</span>
-                  ) : (
-                    <>
-                      {formatMoney(price)}
-                      <span className="text-sm font-normal text-[var(--ink-muted)]"> / mo</span>
-                    </>
-                  )}
-                </p>
-                {inHomeCurrency(price) ? (
-                  <p className="text-xs text-[var(--ink-muted)]">{inHomeCurrency(price)}</p>
-                ) : null}
+            <div key={key} className={`${cardClass} flex flex-col`}>
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+                <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{PLAN_LABELS[key]}</p>
+                {isCurrent ? <StatusBadge tone="accent">Your plan</StatusBadge> : null}
               </div>
+              <div className="flex flex-1 flex-col gap-3 px-4 py-3">
+                <div>
+                  <p className="text-[1.0625rem] font-bold tabular-nums text-[var(--ink)]">
+                    {price === null ? (
+                      <span>Free</span>
+                    ) : (
+                      <>
+                        {formatMoney(price)}
+                        <span className="text-[0.8125rem] font-normal text-[var(--ink-muted)]"> a month</span>
+                      </>
+                    )}
+                  </p>
+                  {inHomeCurrency(price) ? (
+                    <p className="text-[0.75rem] text-[var(--ink-muted)]">{inHomeCurrency(price)}</p>
+                  ) : null}
+                </div>
 
-              <ul className="space-y-1.5">
-                {features.map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-                    <span className="text-[var(--accent)]">✓</span>
-                    {f}
-                  </li>
-                ))}
-              </ul>
+                <PlanFeatures features={PLAN_FEATURES[key]} />
 
-              {canSubscribe && (
-                <form action={subscribeToPlan}>
-                  <input type="hidden" name="plan" value={key} />
-                  <SubmitButton bare className="btn-premium-secondary w-full rounded-lg py-2 text-sm font-semibold">
-                    {subscribeLabel}
-                  </SubmitButton>
-                </form>
-              )}
+                {canSubscribe && (
+                  <form action={subscribeToPlan} className="mt-auto">
+                    <input type="hidden" name="plan" value={key} />
+                    <SubmitButton fullWidth variant={key === mainPlan ? "primary" : "secondary"} pendingLabel="Opening payment">
+                      {subscribeLabel}
+                    </SubmitButton>
+                  </form>
+                )}
 
-              {isDowngrade && !isCurrent && (
-                <p className="text-xs text-[var(--ink-muted)]">
-                  To downgrade, cancel your current subscription first.
-                </p>
-              )}
+                {isDowngrade && !isCurrent && (
+                  <p className="mt-auto text-[0.75rem] text-[var(--ink-muted)]">
+                    To move down to this plan, cancel your subscription first.
+                  </p>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
-      {!isAdmin && (
-        <p className="text-sm text-[var(--ink-muted)]">
+      {isAdmin ? (
+        <PaymentProviderCard testMode={pesapalMode !== "live"} connected={pesapalConfigured} reference={org.flwSubscriptionId} />
+      ) : (
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
           Only an admin can change the subscription.
         </p>
       )}
-    </div>
+    </section>
   );
 }

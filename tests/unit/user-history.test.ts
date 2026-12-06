@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { expect, test } from "bun:test";
 
 import { describeOpenWork, openWorkTotal } from "@/lib/users/handover";
-import { GOES_WITH_ACCOUNT, UNDECLARED_LINKS, declaredUserLinks, historyLinks, historyMessage, plainName } from "@/lib/users/user-history";
+import { GOES_WITH_ACCOUNT, UNDECLARED_LINKS, declaredUserLinks, historyLinks, plainName } from "@/lib/users/user-history";
 
 const key = (link: { model: string; column: string }) => `${link.model}.${link.column}`;
 
@@ -46,11 +46,7 @@ test("a column that holds a staff id without a relation is classified", () => {
   expect(unclassified).toEqual([]);
 });
 
-test("the refusal names what the person left behind and what to do instead", () => {
-  expect(historyMessage("Ama", ["jobs", "payments"])).toBe(
-    "Ama has history here (jobs, payments), so the account cannot be deleted. Archive it instead: that blocks sign-in and frees the seat.",
-  );
-  expect(historyMessage("Ama", ["jobs", "payments", "leads", "sales"])).toContain("(jobs, payments, leads and more)");
+test("a record kind reads in plain words", () => {
   expect(plainName("PartStockTransaction")).toBe("part stock transactions");
 });
 

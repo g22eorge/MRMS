@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
+import { formatEATDateTime } from "@/lib/date-eat";
 import { plainCode, plainDetails } from "@/lib/ui/plain-words";
 
 export const dynamic = "force-dynamic";
@@ -50,80 +51,82 @@ export default async function SettingsAuditPage({
     : [];
   const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
 
-  const fmt = (d: Date) => d.toLocaleString("en-UG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const tabs = [["system", "Settings, billing and documents"], ["job", "Job history"]] as const;
 
   return (
     <div className="space-y-4">
-      <div className="dc-card overflow-hidden xl:overflow-clip px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Audit Timeline</p>
-          </div>
-          <a href={exportHref} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs font-semibold">
-            ↓ Export CSV
+      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+        <div className="flex flex-wrap items-end gap-2 px-3 pt-3">
+          <form className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
+            {source === "job" ? <input type="hidden" name="source" value="job" /> : null}
+            <div className="min-w-0 flex-1 sm:max-w-sm">
+              <label htmlFor="audit-action" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">What was done</label>
+              <select id="audit-action" name="action" defaultValue={action} className="h-9 w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.8125rem] text-[var(--ink)]">
+                <option value="">Everything</option>
+                {actionOptions.map((item) => (
+                  <option key={item} value={item}>{plainCode(item)}</option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className="btn-premium-secondary h-9 rounded-lg px-3 text-[0.8125rem] font-semibold">
+              Show
+            </button>
+          </form>
+          <a href={exportHref} className="btn-premium-secondary inline-flex h-9 items-center rounded-lg px-3 text-[0.8125rem] font-semibold">
+            Export CSV
           </a>
         </div>
+        <nav aria-label="Part of the record" className="mt-2 flex flex-wrap items-center gap-x-0.5 px-2">
+          {tabs.map(([key, label]) => (
+            <Link
+              key={key}
+              href={key === "job" ? "/settings/audit?source=job" : "/settings/audit"}
+              aria-current={source === key ? "page" : undefined}
+              className={`relative inline-flex items-center px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+                source === key
+                  ? "text-[var(--ink)] after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
-
-      <nav aria-label="Part of the record" className="flex gap-2 text-[0.8125rem]">
-        {([["system", "Settings, billing and documents"], ["job", "Job history"]] as const).map(([key, label]) => (
-          <Link
-            key={key}
-            href={key === "job" ? "/settings/audit?source=job" : "/settings/audit"}
-            aria-current={source === key ? "page" : undefined}
-            className={`rounded-lg border px-3 py-1.5 font-semibold ${source === key ? "border-[var(--accent)] text-[var(--ink)]" : "border-[var(--line)] text-[var(--ink-muted)]"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-
-      <form className="dc-card px-3 py-2.5">
-        {source === "job" ? <input type="hidden" name="source" value="job" /> : null}
-        <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-          <select name="action" aria-label="Action" defaultValue={action} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
-            <option value="">All actions</option>
-            {actionOptions.map((item) => (
-              <option key={item} value={item}>{plainCode(item)}</option>
-            ))}
-          </select>
-          <button type="submit" className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-semibold">
-            Apply filter
-          </button>
-        </div>
-      </form>
 
       <DataTable stickyHeader
         className="doc-list"
         rows={events}
         getRowKey={(event) => event.id}
-        empty={source === "job" ? "No job history yet." : "No audit events yet."}
+        empty={source === "job" ? "No job history yet." : "Nothing recorded yet."}
         columns={[
           {
             key: "when",
             header: "When",
             className: "whitespace-nowrap align-top text-[0.75rem] text-[var(--ink-muted)]",
-            cell: (event) => fmt(event.createdAt),
+            cell: (event) => formatEATDateTime(event.createdAt),
           },
           {
             key: "action",
-            header: "Action",
+            header: "What was done",
             className: "align-top",
             cell: (event) => (
-              <>
+              <div className="min-w-0 max-w-[260px]">
                 <p className="font-semibold text-[var(--ink)]">{plainCode(event.action)}</p>
-                <p className="mt-1 max-w-[240px] text-[0.75rem] text-[var(--ink-muted)]">{event.summary ?? "-"}</p>
-              </>
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{event.summary ?? "-"}</p>
+                {/* Below xl the record column is hidden, so it is said here. */}
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] xl:hidden" title={event.entityId ?? undefined}>{plainCode(event.entityType)}</p>
+              </div>
             ),
           },
           {
             key: "actor",
-            header: "Actor",
+            header: "Who",
             className: "align-top text-[0.75rem] text-[var(--ink-muted)]",
             cell: (event) => {
               const actor = event.actorUserId ? actorMap.get(event.actorUserId) : null;
               return actor ? (
-                <span>{actor.name}<br /><span className="mono">{actor.email}</span></span>
+                <span className="[overflow-wrap:anywhere]">{actor.name}<br /><span className="mono">{actor.email}</span></span>
               ) : (
                 event.actorUserId ?? "-"
               );
@@ -131,8 +134,9 @@ export default async function SettingsAuditPage({
           },
           {
             key: "entity",
-            header: "Entity",
-            className: "align-top",
+            header: "Record",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden align-top xl:table-cell",
             cell: (event) => (
               <>
                 {/* The record id is kept for tracing, on hover, not in the row. */}
@@ -142,8 +146,8 @@ export default async function SettingsAuditPage({
           },
           {
             key: "after",
-            header: "After",
-            className: "max-w-[260px] align-top text-[0.75rem] text-[var(--ink-muted)]",
+            header: "Details",
+            className: "max-w-[260px] align-top text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]",
             cell: (event) => plainDetails(event.afterJson),
           },
         ]}
@@ -153,11 +157,11 @@ export default async function SettingsAuditPage({
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-3">
                 <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{plainCode(event.action)}</p>
-                <span className="shrink-0 whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{fmt(event.createdAt)}</span>
+                <span className="shrink-0 whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{formatEATDateTime(event.createdAt)}</span>
               </div>
-              {event.summary && <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{event.summary}</p>}
-              <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{actor ? actor.name : event.actorUserId ?? "-"} · {plainCode(event.entityType)}</p>
-              <p className="mt-1 line-clamp-2 text-[0.75rem] text-[var(--ink-muted)]">{plainDetails(event.afterJson)}</p>
+              {event.summary && <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{event.summary}</p>}
+              <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{actor ? actor.name : event.actorUserId ?? "-"}, {plainCode(event.entityType)}</p>
+              <p className="mt-1 line-clamp-2 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{plainDetails(event.afterJson)}</p>
             </div>
           );
         }}
@@ -169,7 +173,7 @@ export default async function SettingsAuditPage({
         rangeStart={pageView.rangeStart}
         rangeEnd={pageView.rangeEnd}
         total={pageView.total}
-        unit="events"
+        unit="entries"
         hrefForPage={auditHref}
           pageSize={pageSize}
           hrefForSize={auditHrefSize}

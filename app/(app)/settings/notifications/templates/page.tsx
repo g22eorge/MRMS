@@ -22,6 +22,25 @@ import { recordAudit } from "@/lib/audit/record";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { plainCode } from "@/lib/ui/plain-words";
+import { DataTable } from "@/components/ui/DataTable";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { formatEATDate } from "@/lib/date-eat";
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const field =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]";
+const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+
+// What the page says after a save. The words in the address stay as they are.
+function savedWords(saved: string): string {
+  if (saved === "template") return "Message saved";
+  if (saved === "policy") return "Stage saved";
+  if (saved === "deleted") return "Message deleted";
+  const rebranded = /^brand\+replaced\+\((\d+)\)$/.exec(saved);
+  if (rebranded) return rebranded[1] === "1" ? "Your business name was put into 1 message" : `Your business name was put into ${rebranded[1]} messages`;
+  return saved;
+}
+
 function supportsCommsTemplates() {
   return Boolean(Prisma.dmmf.datamodel.models.find((m) => m.name === "CommunicationTemplate"));
 }
@@ -127,37 +146,14 @@ export default async function NotificationTemplatesPage({
 
   if (!supportsCommsTemplates()) {
     return (
-      <section className="dc-card px-3 py-2.5">
-        <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Templates</p>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          Templates need the latest database update.
+      <section className={cardClass}>
+        <p className={cardHead}>Message wording</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+          Message wording needs the latest database update.
         </p>
       </section>
     );
   }
-
-  // Top nav — Outbox/WhatsApp live in the Communications tab pills, so only the
-  // personal-preferences shortcut + the admin brand action remain here.
-  const topNav = (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Link
-        href={COMMUNICATIONS_ROUTES.preferences}
-        className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
-      >
-        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        My notification preferences
-      </Link>
-      {user.role === "ADMIN" ? (
-        <form action={bulkReplaceBrandName}>
-          <SubmitButton bare className="inline-flex h-9 items-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
-
- title='Replace "Eagle Info Solutions"/"Your Repair Team" with your company name'>
-            Replace brand name
-          </SubmitButton>
-        </form>
-      ) : null}
-    </div>
-  );
 
   // No default template seeding. Orgs define their own templates.
 
@@ -492,231 +488,285 @@ export default async function NotificationTemplatesPage({
   const knownKeys = [...new Set(Object.values(OutboundMessageType).map(String))].sort();
   const templateKeys = [...new Set(templates.map((t) => t.key))].sort();
 
-  return (
-    <div className="space-y-4">
-      {topNav}
-      {/* Intro + admin maintenance */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Use{" "}
-          <code className="rounded bg-[var(--panel-strong)] px-1 py-0.5 mono text-[0.75rem] text-[var(--ink)]">{"{customerName}"}</code>{" "}
-          and{" "}
-          <code className="rounded bg-[var(--panel-strong)] px-1 py-0.5 mono text-[0.75rem] text-[var(--ink)]">{"{jobNumber}"}</code>{" "}
-          as placeholders.
-        </p>
-        {user.role === "ADMIN" ? (
+  // Outbox and WhatsApp live in the Settings tabs, so this row holds only the
+  // way back to a person's own choices and the two admin clean-up actions.
+  const topNav = (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
+      <Link
+        href={COMMUNICATIONS_ROUTES.preferences}
+        className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
+      >
+        My notifications
+      </Link>
+      {user.role === "ADMIN" ? (
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <form action={bulkReplaceBrandName}>
+            <SubmitButton bare pendingLabel="Working" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
+              title="Puts your business name wherever a message still says Eagle Info Solutions or Your Repair Team">
+              Put my business name in every message
+            </SubmitButton>
+          </form>
           <OverflowDangerAction
             label="Remove duplicates"
             action={deduplicateTemplates}
-            confirm={{ title: "Remove duplicate templates?", description: "Where a template exists twice for the same channel, the older copy is deleted. This cannot be undone.", confirmLabel: "Remove duplicates" }}
+            confirm={{ title: "Remove duplicate messages?", description: "Where a message exists twice for the same way of sending, the older copy is deleted. This cannot be undone.", confirmLabel: "Remove duplicates" }}
           />
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+    </div>
+  );
 
+  const channelWords = (channel: OutboundMessageChannel) => (channel === "WHATSAPP" ? "WhatsApp" : channel === "EMAIL" ? "Email" : plainCode(channel));
+  const approvedWords = (t: (typeof templates)[number]) =>
+    t.metaTemplateName ? t.metaTemplateName : t.channel === "WHATSAPP" ? "None" : "—";
+  // A plain link, so the browser itself opens the form the address points at.
+  const changeLink = (t: (typeof templates)[number]) => (
+    <a href={`#edit-${t.id}`} className="btn-premium-secondary inline-flex rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold">
+      Change
+    </a>
+  );
+
+  return (
+    <section className="space-y-4">
       {saved ? (
-        <div className="rounded-lg bg-emerald-500/10 px-3 py-2 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Saved: {saved}</div>
+        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">{savedWords(saved)}</div>
       ) : null}
       {error ? (
-        <div className="rounded-lg bg-red-500/10 px-3 py-2 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">{error}</div>
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">{error}</div>
       ) : null}
 
-      <details className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-[0.8125rem] font-semibold text-[var(--ink)]">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-[var(--accent)]" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          New template
-        </summary>
-        <form action={createTemplate} className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-6">
-          <div className="xl:col-span-2">
-            <input aria-label="Template key"
-              name="key"
-              required
-              placeholder="Template key (e.g. JOB_CREATED)"
-              list="template-keys"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-            />
-            <datalist id="template-keys">
-              {knownKeys.map((k) => <option key={k} value={k} />)}
-            </datalist>
-          </div>
-          <select name="channel" aria-label="Channel" defaultValue="WHATSAPP" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
-            <option value="WHATSAPP">WhatsApp</option>
-            <option value="EMAIL">Email</option>
-          </select>
-          <input aria-label="Label"
-            name="label"
-            required
-            placeholder="Label"
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-          />
-          <input aria-label="Email subject"
-            name="subject"
-            placeholder="Email subject (optional)"
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 xl:col-span-2"
-          />
-          <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink-muted)]">
-            <input type="checkbox" name="isActive" defaultChecked className="h-4 w-4 rounded border border-[var(--line)]" />
-            Active
-          </label>
-          <textarea aria-label="Message body"
-            name="body"
-            required
-            placeholder="Message body. Use placeholders like {customerName}"
-            className="min-h-[120px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 md:col-span-2 xl:col-span-6"
-          />
-          <input aria-label="Meta template name"
-            name="metaTemplateName"
-            placeholder="Meta template name (e.g. job_created)"
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 md:col-span-1 xl:col-span-3"
-          />
-          <input aria-label="Language"
-            name="metaLanguageCode"
-            placeholder="Language (e.g. en)"
-            defaultValue="en"
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 md:col-span-1 xl:col-span-2"
-          />
-          <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-sm text-white md:col-span-2 xl:col-span-1">Create</SubmitButton>
-        </form>
-      </details>
+      {topNav}
 
-      <section>
-        <p className="mb-2 px-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">Message templates</p>
-        {templates.length === 0 ? (
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-6 py-12 text-center text-sm text-[var(--ink-muted)]">No templates yet.</div>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            {templates.map((t, ti) => {
-              const vars = safeJsonArray(t.variables);
-              return (
-                <details key={t.id} className={`group/details ${ti > 0 ? "border-t border-[var(--line)]/50" : ""}`} open={false}>
-                  <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3 transition-colors hover:bg-[var(--panel-strong)]/40">
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${t.isActive ? "bg-emerald-500" : "bg-[var(--ink-muted)]/40"}`} title={t.isActive ? "Active" : "Inactive"} />
-                    <span className="mono text-[0.8125rem] font-medium text-[var(--ink)]">{t.key}</span>
-                    <span className="text-[0.75rem] text-[var(--ink-muted)]">{t.channel === "WHATSAPP" ? "WhatsApp" : "Email"}</span>
-                    <span className="truncate text-[0.8125rem] text-[var(--ink-muted)]">{t.label}</span>
-                    {t.metaTemplateName ? (
-                      <span className="hidden shrink-0 rounded-full bg-emerald-500/12 px-2 py-0.5 mono text-[0.6875rem] text-emerald-600 dark:text-emerald-400 sm:inline">meta ✓</span>
-                    ) : t.channel === "WHATSAPP" ? (
-                      <span className="hidden shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[0.6875rem] font-semibold text-amber-600 dark:text-amber-400 sm:inline">no meta</span>
-                    ) : null}
-                    <svg aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open/details:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                  </summary>
-                  <div className="px-4 pb-4">
+      <div id="templates" className={cardClass}>
+        <p className={cardHead}>Messages</p>
+        <DataTable
+          frameless
+          rows={templates}
+          getRowKey={(t) => t.id}
+          empty="No messages yet. Add the first one below."
+          actions={changeLink}
+          renderMobileCard={(t) => (
+            <div className="flex items-start gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{t.label}</p>
+                  <span className="shrink-0"><StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge></span>
+                </div>
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                  {channelWords(t.channel)}, {plainCode(t.key).toLowerCase()}
+                </p>
+              </div>
+              <div className="shrink-0">{changeLink(t)}</div>
+            </div>
+          )}
+          columns={[
+            {
+              key: "name",
+              header: "Message",
+              cell: (t) => (
+                <div className="min-w-0">
+                  <a href={`#edit-${t.id}`} className="font-semibold text-[var(--ink)] hover:underline [overflow-wrap:anywhere]">{t.label}</a>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{plainCode(t.key)}</p>
+                </div>
+              ),
+            },
+            {
+              key: "channel",
+              header: "Sent by",
+              className: "whitespace-nowrap text-[var(--ink)]",
+              cell: (t) => channelWords(t.channel),
+            },
+            {
+              key: "approved",
+              header: "Approved WhatsApp template",
+              headerClassName: "hidden xl:table-cell",
+              className: "hidden text-[var(--ink-muted)] xl:table-cell [overflow-wrap:anywhere]",
+              cell: (t) => approvedWords(t),
+            },
+            {
+              key: "changed",
+              header: "Last changed",
+              headerClassName: "hidden xl:table-cell",
+              className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
+              cell: (t) => formatEATDate(t.updatedAt),
+            },
+            {
+              key: "state",
+              header: "Status",
+              cell: (t) => <StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge>,
+            },
+          ]}
+        />
+      </div>
 
-                  {vars.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Variables:</span>
-                      {vars.map((v, i) => (
-                        <span key={v} className="flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-[0.8125rem] mono">
-                          <span className="text-[var(--accent)] font-bold">{`{{${i + 1}}}`}</span>
-                          <span className="text-[var(--ink-muted)]">=</span>
-                          <span className="text-[var(--ink)]">{v}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-[0.8125rem] text-[var(--ink-muted)]">No variables detected.</p>
-                  )}
-
-                  <form action={updateTemplate} className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-6">
-                    <input type="hidden" name="id" value={t.id} />
-                    <div className="xl:col-span-2">
-                      <input
-                        name="key"
-                        required
-                        defaultValue={t.key}
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-                      />
-                    </div>
-                    <select name="channel" aria-label="Channel" defaultValue={t.channel} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
+      {/* One form for each message. Each stays closed until its Change link is
+          pressed, which puts its address after the # and so shows it. */}
+      {templates.map((t) => {
+        const vars = safeJsonArray(t.variables);
+        const fid = (name: string) => `tpl-${t.id}-${name}`;
+        return (
+          <div key={t.id} id={`edit-${t.id}`} className={`${cardClass} hidden scroll-mt-4 target:block`}>
+            <div className={`${cardHead} flex flex-wrap items-center justify-between gap-2`}>
+              <span className="min-w-0 [overflow-wrap:anywhere]">Change message: {t.label}</span>
+              <a href="#templates" className="text-[0.8125rem] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]">Close</a>
+            </div>
+            <div className="space-y-3 px-4 py-3">
+              <form action={updateTemplate} className="space-y-3">
+                <input type="hidden" name="id" value={t.id} />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor={fid("label")} className={labelClass}>Name <span className="text-red-500">*</span></label>
+                    <input id={fid("label")} name="label" required defaultValue={t.label} className={field} />
+                  </div>
+                  <div>
+                    <label htmlFor={fid("key")} className={labelClass}>What it is sent for <span className="text-red-500">*</span></label>
+                    <input id={fid("key")} name="key" required defaultValue={t.key} className={field} />
+                  </div>
+                  <div>
+                    <label htmlFor={fid("channel")} className={labelClass}>Sent by</label>
+                    <select id={fid("channel")} name="channel" defaultValue={t.channel} className={field}>
                       <option value="WHATSAPP">WhatsApp</option>
                       <option value="EMAIL">Email</option>
                     </select>
-                    <input
-                      name="label"
-                      required
-                      defaultValue={t.label}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-                    />
-                    <input
-                      name="subject"
-                      defaultValue={t.subject ?? ""}
-                      placeholder="Email subject"
-                      className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 xl:col-span-2"
-                    />
-                    <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink-muted)]">
-                      <input type="checkbox" name="isActive" defaultChecked={t.isActive} className="h-4 w-4 rounded border border-[var(--line)]" />
-                      Active
-                    </label>
-                    <textarea
-                      name="body"
-                      required
-                      defaultValue={t.body}
-                      className="min-h-[120px] rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 md:col-span-2 xl:col-span-6"
-                    />
-                    {t.channel === "WHATSAPP" ? (
-                      <div className="rounded-lg border border-[var(--accent)]/20 bg-[var(--accent)]/5 p-3 md:col-span-2 xl:col-span-6">
-                        <p className="mb-2 text-[0.75rem] font-bold text-[var(--accent)]/80">
-                          Meta Approved Template (optional)
-                        </p>
-                        <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
-                          Once your template is approved in Meta Business Manager, enter its name here.
-                          Variables in the <code className="mono">variables</code> array above map positionally to{" "}
-                          <code className="mono">{"{{1}}"}</code>,{" "}
-                          <code className="mono">{"{{2}}"}</code>… in the approved template body.
-                        </p>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <input
-                            name="metaTemplateName"
-                            defaultValue={t.metaTemplateName ?? ""}
-                            placeholder="Template name (e.g. repair_status_update)"
-                            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-                          />
-                          <input
-                            name="metaLanguageCode"
-                            defaultValue={t.metaLanguageCode ?? "en"}
-                            placeholder="Language code (e.g. en)"
-                            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-                          />
-                        </div>
-                        {t.metaTemplateName ? (
-                          <p className="mt-1.5 flex items-center gap-1.5 text-[0.8125rem] font-semibold text-emerald-600">
-                            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                            Using template: <span className="mono">{t.metaTemplateName}</span> · lang: {t.metaLanguageCode ?? "en"}
-                          </p>
-                        ) : (
-                          <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
-                            Not set. Messages send as plain text, within the 24-hour window only.
-                          </p>
-                        )}
-                      </div>
-                    ) : null}
-                    <div className="flex flex-wrap gap-2 xl:col-span-6">
-                      <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-sm text-white">Save</SubmitButton>
-                    </div>
-                  </form>
-
-                    {user.role === "ADMIN" ? (
-                      <form action={deleteTemplate} className="mt-2">
-                        <input type="hidden" name="id" value={t.id} />
-                        <SubmitButton bare className="rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-red-600 transition-colors hover:bg-red-500/10 dark:text-red-400">Delete template</SubmitButton>
-                      </form>
-                    ) : null}
                   </div>
-                </details>
-              );
-            })}
+                  <div>
+                    <label htmlFor={fid("subject")} className={labelClass}>Email subject (emails only)</label>
+                    <input id={fid("subject")} name="subject" defaultValue={t.subject ?? ""} className={field} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor={fid("body")} className={labelClass}>Message <span className="text-red-500">*</span></label>
+                    <textarea id={fid("body")} name="body" required defaultValue={t.body} className={`${field} min-h-[140px]`} />
+                    {vars.length > 0 ? (
+                      <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                        Blanks filled in for each client:{" "}
+                        {vars.map((v, i) => (
+                          <span key={v}>{i > 0 ? ", " : ""}<span className="mono text-[var(--ink)]">{`{{${i + 1}}}`}</span> is {v}</span>
+                        ))}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">This message has no blanks to fill in.</p>
+                    )}
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                  <input type="checkbox" name="isActive" defaultChecked={t.isActive} className="h-4 w-4 accent-[var(--accent)]" />
+                  In use
+                </label>
+
+                {t.channel === "WHATSAPP" ? (
+                  <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                    <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+                      Once this message is approved in Meta Business Manager, type its name here. The blanks listed above fill{" "}
+                      <span className="mono">{"{{1}}"}</span>, <span className="mono">{"{{2}}"}</span> and so on in the approved message, in that order.
+                    </p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_10rem]">
+                      <div>
+                        <label htmlFor={fid("meta")} className={labelClass}>Approved WhatsApp template name (optional)</label>
+                        <input id={fid("meta")} name="metaTemplateName" defaultValue={t.metaTemplateName ?? ""} className={field} />
+                      </div>
+                      <div>
+                        <label htmlFor={fid("lang")} className={labelClass}>Language code</label>
+                        <input id={fid("lang")} name="metaLanguageCode" defaultValue={t.metaLanguageCode ?? "en"} className={field} />
+                      </div>
+                    </div>
+                    {t.metaTemplateName ? (
+                      <p className="text-[0.75rem] text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-400">
+                        Using the approved template <span className="mono">{t.metaTemplateName}</span>, language {t.metaLanguageCode ?? "en"}.
+                      </p>
+                    ) : (
+                      <p className="text-[0.75rem] text-[var(--ink-muted)]">
+                        Not set. This message goes as plain text, and only to a client who wrote in the last 24 hours.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+
+                <SubmitButton pendingLabel="Saving">Save message</SubmitButton>
+              </form>
+
+              {user.role === "ADMIN" ? (
+                <form action={deleteTemplate} className="border-t border-[var(--line)] pt-3">
+                  <input type="hidden" name="id" value={t.id} />
+                  <SubmitButton bare pendingLabel="Deleting" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Delete this message</SubmitButton>
+                </form>
+              ) : null}
+            </div>
           </div>
-        )}
-      </section>
+        );
+      })}
 
-      <FoldSection id="policies" title="When to message customers" hint="per status">
-      <section>
-        <p className="mb-1 px-1 text-[0.6875rem] font-semibold text-[var(--ink-muted)]/70">When to message customers</p>
-        <p className="mb-2 px-1 text-[0.75rem] text-[var(--ink-muted)]">
-          Open a stage to choose where its update shows, which message is sent, and when to remind. The message is used for both WhatsApp and email.
-        </p>
+      <details className={`${cardClass} group`}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] [&::-webkit-details-marker]:hidden">
+          New message
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-90">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </summary>
+        <form action={createTemplate} className="space-y-3 border-t border-[var(--line)] px-4 py-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="new-template-label" className={labelClass}>Name <span className="text-red-500">*</span></label>
+              <input id="new-template-label" aria-label="Label" name="label" required className={field} />
+            </div>
+            <div>
+              <label htmlFor="new-template-key" className={labelClass}>What it is sent for <span className="text-red-500">*</span></label>
+              <input id="new-template-key" aria-label="Template key" name="key" required list="template-keys" className={field} />
+              <datalist id="template-keys">
+                {knownKeys.map((k) => <option key={k} value={k} />)}
+              </datalist>
+              <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Pick from the list as you type.</p>
+            </div>
+            <div>
+              <label htmlFor="new-template-channel" className={labelClass}>Sent by</label>
+              <select id="new-template-channel" name="channel" aria-label="Channel" defaultValue="WHATSAPP" className={field}>
+                <option value="WHATSAPP">WhatsApp</option>
+                <option value="EMAIL">Email</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-template-subject" className={labelClass}>Email subject (emails only)</label>
+              <input id="new-template-subject" aria-label="Email subject" name="subject" className={field} />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="new-template-body" className={labelClass}>Message <span className="text-red-500">*</span></label>
+              <textarea id="new-template-body" aria-label="Message body" name="body" required className={`${field} min-h-[140px]`} />
+              <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
+                Write <span className="mono text-[var(--ink)]">{"{customerName}"}</span> where the client&apos;s name goes and{" "}
+                <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span> where the job number goes.
+              </p>
+            </div>
+          </div>
 
-        <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+          <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+            <input type="checkbox" name="isActive" defaultChecked className="h-4 w-4 accent-[var(--accent)]" />
+            In use
+          </label>
+
+          <details>
+            <summary className="cursor-pointer text-[0.8125rem] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]">More: approved WhatsApp template</summary>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_10rem]">
+              <div>
+                <label htmlFor="new-template-meta" className={labelClass}>Approved WhatsApp template name (optional)</label>
+                <input id="new-template-meta" aria-label="Meta template name" name="metaTemplateName" className={field} />
+              </div>
+              <div>
+                <label htmlFor="new-template-lang" className={labelClass}>Language code</label>
+                <input id="new-template-lang" aria-label="Language" name="metaLanguageCode" defaultValue="en" className={field} />
+              </div>
+            </div>
+          </details>
+
+          <SubmitButton pendingLabel="Adding">Add message</SubmitButton>
+        </form>
+      </details>
+
+      <FoldSection id="policies" title="When to message customers" hint="for each job stage">
+        <div className={cardClass}>
+          <p className={cardHead}>When to message customers</p>
+          <p className="border-b border-[var(--line)] px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+            Open a stage to choose where its update shows, which message is sent, and when to remind. The message is used for both WhatsApp and email.
+          </p>
           {UI_JOB_STATUSES.map((status, si) => {
             const p = policyByStatus.get(status) ?? {
               status: status as unknown as JobStatus,
@@ -732,65 +782,64 @@ export default async function NotificationTemplatesPage({
             const places = [p.dashboardEnabled ? "Dashboard" : null, p.whatsappEnabled ? "WhatsApp" : null, p.emailEnabled ? "Email" : null].filter(Boolean);
             const summary = [
               places.length > 0 ? places.join(", ") : "No update sent",
-              p.templateKey ? `message "${p.templateKey}"` : null,
+              p.templateKey ? `message "${plainCode(p.templateKey)}"` : null,
               p.nudge1Hours ? `reminder after ${p.nudge1Hours} hours` : null,
-            ].filter(Boolean).join(" · ");
+            ].filter(Boolean).join(", ");
+            const pid = (name: string) => `policy-${status}-${name}`;
 
             return (
-              <details key={status} className={`group ${si > 0 ? "border-t border-[var(--line)]/50" : ""}`}>
+              <details key={status} className={`group ${si > 0 ? "border-t border-[var(--line)]" : ""}`}>
                 <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-[var(--ink)]">{statusWords}</span>
-                    <span className="block text-[0.8125rem] text-[var(--ink-muted)]">{summary}</span>
+                    <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{statusWords}</span>
+                    <span className="block text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{summary}</span>
                   </span>
                   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-90">
                     <path d="m9 6 6 6-6 6" />
                   </svg>
                 </summary>
-              <form action={upsertPolicy} className="grid items-center gap-3 border-t border-[var(--line)]/50 bg-[var(--panel-strong)]/40 p-4 md:grid-cols-[auto_auto_auto_1fr_150px_150px_auto]">
-                <input type="hidden" name="status" value={status} />
-                <label className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-                  <input type="checkbox" name="dashboardEnabled" defaultChecked={p.dashboardEnabled} className="h-4 w-4 rounded border border-[var(--line)]" />
-                  Dashboard
-                </label>
-                <label className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-                  <input type="checkbox" name="whatsappEnabled" defaultChecked={p.whatsappEnabled} className="h-4 w-4 rounded border border-[var(--line)]" />
-                  WhatsApp
-                </label>
-                <label className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
-                  <input type="checkbox" name="emailEnabled" defaultChecked={p.emailEnabled} className="h-4 w-4 rounded border border-[var(--line)]" />
-                  Email
-                </label>
-                <select name="templateKey" aria-label={`Message template for ${status.replaceAll("_", " ").toLowerCase()}`} defaultValue={p.templateKey ?? ""} className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50">
-                  <option value="">No message chosen</option>
-                  {templateKeys.map((k) => (
-                    <option key={k} value={k}>{k}</option>
-                  ))}
-                </select>
-                <input
-                  name="nudge1Hours"
-                  defaultValue={p.nudge1Hours ?? ""}
-                  placeholder="Remind after (hours)"
-                  title="Send a reminder this many hours later"
-                  inputMode="numeric"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-                />
-                <input
-                  name="nudge2Hours"
-                  defaultValue={p.nudge2Hours ?? ""}
-                  placeholder="Again after (hours)"
-                  title="Send a second reminder this many hours later"
-                  inputMode="numeric"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-                />
-                <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-sm">Save</SubmitButton>
-              </form>
+                <form action={upsertPolicy} className="space-y-3 border-t border-[var(--line)] px-4 py-3">
+                  <input type="hidden" name="status" value={status} />
+                  <div className="flex flex-wrap gap-x-5 gap-y-2">
+                    <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                      <input type="checkbox" name="dashboardEnabled" defaultChecked={p.dashboardEnabled} className="h-4 w-4 accent-[var(--accent)]" />
+                      Show on the dashboard
+                    </label>
+                    <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                      <input type="checkbox" name="whatsappEnabled" defaultChecked={p.whatsappEnabled} className="h-4 w-4 accent-[var(--accent)]" />
+                      Send by WhatsApp
+                    </label>
+                    <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                      <input type="checkbox" name="emailEnabled" defaultChecked={p.emailEnabled} className="h-4 w-4 accent-[var(--accent)]" />
+                      Send by email
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label htmlFor={pid("template")} className={labelClass}>Message to send</label>
+                      <select id={pid("template")} name="templateKey" aria-label={`Message template for ${status.replaceAll("_", " ").toLowerCase()}`} defaultValue={p.templateKey ?? ""} className={field}>
+                        <option value="">No message chosen</option>
+                        {templateKeys.map((k) => (
+                          <option key={k} value={k}>{plainCode(k)}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={pid("nudge1")} className={labelClass}>Remind after this many hours</label>
+                      <input id={pid("nudge1")} name="nudge1Hours" defaultValue={p.nudge1Hours ?? ""} inputMode="numeric" className={`${field} tabular-nums`} />
+                    </div>
+                    <div>
+                      <label htmlFor={pid("nudge2")} className={labelClass}>Remind again after this many hours</label>
+                      <input id={pid("nudge2")} name="nudge2Hours" defaultValue={p.nudge2Hours ?? ""} inputMode="numeric" className={`${field} tabular-nums`} />
+                    </div>
+                  </div>
+                  <SubmitButton pendingLabel="Saving">Save this stage</SubmitButton>
+                </form>
               </details>
             );
           })}
         </div>
-      </section>
       </FoldSection>
-    </div>
+    </section>
   );
 }

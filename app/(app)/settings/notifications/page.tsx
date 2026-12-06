@@ -31,34 +31,26 @@ export default async function NotificationSettingsPage() {
   const canSeeWhatsApp = user.role === "ADMIN";
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Notifications</p>
-          </div>
-          {(canSeeOutbox || canSeeTemplates || canSeeWhatsApp) && (
-            <div className="flex flex-wrap gap-1.5">
-              {canSeeOutbox && (
-                <Link href={COMMUNICATIONS_ROUTES.outbox} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs">
-                  Outbox
-                </Link>
-              )}
-              {canSeeTemplates && (
-                <Link href={COMMUNICATIONS_ROUTES.templates} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs">
-                  Templates
-                </Link>
-              )}
-              {canSeeWhatsApp && (
-                <Link href={COMMUNICATIONS_ROUTES.whatsapp} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs">
-                  WhatsApp
-                </Link>
-              )}
-            </div>
+    <section className="max-w-3xl space-y-4">
+      {(canSeeOutbox || canSeeTemplates || canSeeWhatsApp) && (
+        <nav aria-label="Messages to customers" className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
+          {canSeeOutbox && (
+            <Link href={COMMUNICATIONS_ROUTES.outbox} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold">
+              Messages sent
+            </Link>
           )}
-        </div>
-      </div>
+          {canSeeTemplates && (
+            <Link href={COMMUNICATIONS_ROUTES.templates} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold">
+              Message wording
+            </Link>
+          )}
+          {canSeeWhatsApp && (
+            <Link href={COMMUNICATIONS_ROUTES.whatsapp} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold">
+              WhatsApp setup
+            </Link>
+          )}
+        </nav>
+      )}
 
       {canManageReminders && user.orgId ? (
         <PaymentReminderSettingsCard
@@ -75,21 +67,7 @@ export default async function NotificationSettingsPage() {
         />
       ) : null}
 
-      {canSeeOutbox ? (
-        <div className="dc-card flex items-center justify-between px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold text-[var(--ink-muted)]">Outbox</p>
-            <p className="text-xs text-[var(--ink-muted)]">Delivery status for WhatsApp and email.</p>
-          </div>
-          <Link
-            href={COMMUNICATIONS_ROUTES.outbox}
-            className="btn-premium-secondary shrink-0 rounded-lg px-3 py-1.5 text-sm"
-          >
-            Open
-          </Link>
-        </div>
-      ) : null}
       <NotificationPrefsForm prefs={prefs} />
-    </div>
+    </section>
   );
 }

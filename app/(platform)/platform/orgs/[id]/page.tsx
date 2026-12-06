@@ -92,7 +92,7 @@ export default async function OrgDetailPage({
 
   const [orgUsers, billingHistory, smsUsed, orgWaCfg, moduleGrants] = await Promise.all([
     prisma.user.findMany({
-      where: { orgId: id },
+      where: { orgId: id, deletedAt: null },
       select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }).catch(() => []),

@@ -44,7 +44,7 @@ describe("recovering someone locked out of two-step sign-in", () => {
   it("lets their administrator switch it off, within the same organisation", () => {
     const page = read("app/(app)/settings/users/page.tsx");
     expect(page).toContain("async function resetUserTwoFactor(formData: FormData)");
-    expect(page).toContain("where: { id: targetId, orgId: actorOrgId }");
+    expect(page).toContain("where: { id: targetId, orgId: actorOrgId, deletedAt: null }");
     expect(page).toContain('action: "USER_TWO_FACTOR_RESET"');
   });
 

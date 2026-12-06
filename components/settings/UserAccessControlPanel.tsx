@@ -26,10 +26,10 @@ function SaveButton() {
   return (
     <button
       type="submit"
-      className="btn-premium rounded-lg px-4 py-2 text-sm"
+      className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60"
       disabled={pending}
     >
-      {pending ? "Saving..." : "Save Changes"}
+      {pending ? "Saving" : "Save role"}
     </button>
   );
 }
@@ -76,9 +76,9 @@ export function UserAccessControlPanel({
     <>
     <ConfirmDialog
       open={confirmOpen}
-      title="Apply access changes?"
-      description="Updates their role and permissions from their next action."
-      confirmLabel="Save Changes"
+      title="Change what this person can do?"
+      description="The new role applies from the next thing they do."
+      confirmLabel="Save role"
       onCancel={() => setConfirmOpen(false)}
       onConfirm={() => {
         setConfirmOpen(false);
@@ -88,7 +88,7 @@ export function UserAccessControlPanel({
     <form
       ref={formRef}
       action={saveAction}
-      className="space-y-4"
+      className="space-y-3"
       onSubmit={(event) => {
         const changedRole = role !== initialRole;
         const next = Array.from(selectedPermissions).sort().join("|");
@@ -104,39 +104,32 @@ export function UserAccessControlPanel({
       <input type="hidden" name="q" value={queryText ?? ""} />
       <input type="hidden" name="role" value={role} />
 
-      <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3 panel-shadow">
-        <label htmlFor="role-select" className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Role</label>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <select
-              id="role-select"
-              value={role}
-              onChange={(event) => {
-                setRole(event.target.value);
-                setSelectedPermissions(new Set(roleDefaultPermissions[event.target.value] ?? []));
-              }}
-              className="appearance-none rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] py-2 pl-3 pr-9 text-[0.875rem] font-semibold text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/15"
-            >
-              {uniqueRoleOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">▾</span>
-          </div>
-          <p className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-[var(--ink-muted)]">
-            {uniqueRoleOptions.find((option) => option.value === role)?.description ?? "Sets this person's default permissions."}
-          </p>
-        </div>
-      </section>
+      <div className="space-y-1">
+        <label htmlFor="role-select" className="block text-[0.8125rem] font-medium text-[var(--ink)]">Role</label>
+        <select
+          id="role-select"
+          value={role}
+          onChange={(event) => {
+            setRole(event.target.value);
+            setSelectedPermissions(new Set(roleDefaultPermissions[event.target.value] ?? []));
+          }}
+          className="w-full max-w-xs rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+        >
+          {uniqueRoleOptions.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          {uniqueRoleOptions.find((option) => option.value === role)?.description ?? "The role sets what this person can do."}
+        </p>
+      </div>
 
       {/* The role fully defines access; its default permissions submit with the form. */}
       {Array.from(selectedPermissions).map((permission) => (
         <input key={permission} type="hidden" name="permissions" value={permission} />
       ))}
 
-      <div className="flex items-center justify-end">
-        <SaveButton />
-      </div>
+      <SaveButton />
     </form>
     </>
   );

@@ -12,6 +12,9 @@ import { importClientsAction, importProductsAction, requestWorkspaceDeletionActi
 const CLIENT_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Phone,Email,Company,Address\nJane Akello,0772123456,jane@example.com,Akello Traders,Kampala Road\n");
 const PRODUCT_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Code,Cost,Price,Quantity,Category\nUSB-C cable 1m,,8000,15000,24,Cables\n");
 
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
 /**
  * Getting data in and out of a workspace: bring clients and products in from a
  * spreadsheet, download everything, or close the workspace for good.
@@ -21,11 +24,7 @@ export default async function SettingsDataPage() {
   if (user.role !== "ADMIN") redirect("/settings/profile");
 
   return (
-    <div className="space-y-4">
-      <div>
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">Bring it in, take it out.</p>
-      </div>
-
+    <div className="max-w-3xl space-y-4">
       <ImportForm
         title="Import clients"
         columns="Name and Phone are needed. Email, Company and Address are optional."
@@ -39,21 +38,25 @@ export default async function SettingsDataPage() {
         action={importProductsAction}
       />
 
-      <section className="dc-card space-y-2 px-4 py-3.5">
-        <h2 className="text-sm font-semibold text-[var(--ink)]">Download everything</h2>
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">One file with all your records. Passwords and sign-in details are left out.</p>
-        <a href="/api/workspace/export" className="inline-block rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)]/40">
-          Download my data
-        </a>
+      <section className={cardClass}>
+        <h2 className={cardHead}>Download everything</h2>
+        <div className="space-y-3 px-4 py-3">
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">One file with all your records. Passwords and sign-in details are left out.</p>
+          <a href="/api/workspace/export" className="btn-premium-secondary inline-flex h-9 items-center rounded-lg px-4 text-[0.8125rem] font-semibold">
+            Download my data
+          </a>
+        </div>
       </section>
 
       {orgId !== EIS_ORG_ID ? (
-        <section className="dc-card space-y-2 border-red-500/20 px-4 py-3.5">
-          <h2 className="text-sm font-semibold text-red-600">Close this workspace</h2>
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            Everyone is signed out straight away and the data is deleted within 30 days. Download it first. This cannot be undone once the data is gone.
-          </p>
-          <DeleteWorkspaceForm orgName={org.name ?? ""} action={requestWorkspaceDeletionAction} />
+        <section className={cardClass}>
+          <h2 className={cardHead}>Close this workspace</h2>
+          <div className="space-y-3 px-4 py-3">
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+              Everyone is signed out straight away and the data is deleted within 30 days. Download it first. This cannot be undone once the data is gone.
+            </p>
+            <DeleteWorkspaceForm orgName={org.name ?? ""} action={requestWorkspaceDeletionAction} />
+          </div>
         </section>
       ) : null}
     </div>

@@ -11,6 +11,8 @@ import { getCurrentUserRole } from "@/lib/session";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { checkCanManageBackups } from "@/lib/platform-admin";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
+import { DataTable } from "@/components/ui/DataTable";
+import { formatEATDateTime } from "@/lib/date-eat";
 import {
   BACKUP_KEEP_DAYS,
   isValidBackupName,
@@ -40,6 +42,12 @@ async function listBackups(): Promise<BackupEntry[]> {
   }
   return sortBackupsNewestFirst(entries);
 }
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const quietButton = "btn-premium-secondary inline-flex h-8 items-center rounded-lg px-3 text-[0.75rem] font-semibold";
+const deleteButton =
+  "inline-flex h-8 items-center rounded-lg border border-red-400/30 bg-red-500/5 px-3 text-[0.75rem] font-semibold text-red-600 transition hover:bg-red-500/10 dark:text-red-400";
 
 function formatBytes(bytes: number) {
   if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
@@ -91,93 +99,103 @@ export default async function BackupsPage({
     redirect(`/settings/backups?deleted=${encodeURIComponent(name)}`);
   }
 
+  const rowActions = (entry: BackupEntry) => (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <a href={`/api/admin/backups/${entry.name}`} className={quietButton}>
+        Download
+      </a>
+      <form action={deleteBackupAction}>
+        <input type="hidden" name="name" value={entry.name} />
+        <ConfirmSubmitButton
+          message={`Delete backup ${entry.name}? This cannot be undone.`}
+          className={deleteButton}
+        >
+          Delete
+        </ConfirmSubmitButton>
+      </form>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Backups</p>
-            <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-              {`pg_dump snapshots in ${resolveBackupDir()} · kept ${BACKUP_KEEP_DAYS} days`}
-            </p>
-          </div>
-          <span className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-            {entries.length} kept
-          </span>
-        </div>
-      </div>
-
       {feedback.error ? (
-        <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600">
+        <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600 dark:text-red-400 [overflow-wrap:anywhere]">
           {feedback.error}
         </p>
       ) : null}
       {feedback.created ? (
-        <p className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400 [overflow-wrap:anywhere]">
           Backup created: {feedback.created}
         </p>
       ) : null}
       {feedback.deleted ? (
-        <p className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
+        <p role="status" className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
           Deleted: {feedback.deleted}
         </p>
       ) : null}
 
-      <section className="dc-card px-4 py-3">
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Taking a backup</p>
-        <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
+      <section className={cardClass}>
+        <p className={cardHead}>Backups kept ({entries.length})</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+          Each one is a copy of the whole database. They are kept for {BACKUP_KEEP_DAYS} days in <code>{resolveBackupDir()}</code>.
+        </p>
+        <DataTable
+          frameless
+          rows={entries}
+          getRowKey={(entry) => entry.name}
+          empty="No backups yet."
+          actions={rowActions}
+          columns={[
+            {
+              key: "file",
+              header: "File",
+              cell: (entry) => <span className="mono font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{entry.name}</span>,
+            },
+            {
+              key: "made",
+              header: "Made",
+              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              cell: (entry) => formatEATDateTime(entry.createdAt),
+            },
+            {
+              key: "size",
+              header: "Size",
+              align: "right",
+              className: "whitespace-nowrap tabular-nums",
+              cell: (entry) => formatBytes(entry.bytes),
+            },
+          ]}
+          renderMobileCard={(entry) => (
+            <div className="space-y-2 px-4 py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="mono min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{entry.name}</p>
+                <p className="shrink-0 tabular-nums text-[var(--ink)]">{formatBytes(entry.bytes)}</p>
+              </div>
+              <p className="text-[0.75rem] text-[var(--ink-muted)]">{formatEATDateTime(entry.createdAt)}</p>
+              {rowActions(entry)}
+            </div>
+          )}
+        />
+      </section>
+
+      <section className={cardClass}>
+        <p className={cardHead}>Taking a backup</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
           The <code>backup</code> service takes one automatically every{" "}
-          <code>BACKUP_INTERVAL</code> (daily by default) and prunes anything older than {BACKUP_KEEP_DAYS} days.
+          <code>BACKUP_INTERVAL</code> (daily by default) and removes anything older than {BACKUP_KEEP_DAYS} days.
           To take one now, on the server: <code>./scripts/backup-db.sh</code>. There is no button here:
-          dumps are made by <code>pg_dump</code>, which runs beside the database, not in the app.
+          backups are made by <code>pg_dump</code>, which runs beside the database, not in the app.
         </p>
       </section>
 
-      <section className="dc-card overflow-hidden">
-        <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Snapshots</p>
-        </div>
-        {entries.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-[var(--ink-muted)]">No backups yet</p>
-        ) : (
-          <ul className="divide-y divide-[var(--line)]">
-            {entries.map((entry) => (
-              <li key={entry.name} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="mono truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{entry.name}</p>
-                  <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                    {formatBytes(entry.bytes)} · {entry.createdAt.toLocaleString()}
-                  </p>
-                </div>
-                <a
-                  href={`/api/admin/backups/${entry.name}`}
-                  className="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
-                >
-                  Download
-                </a>
-                <form action={deleteBackupAction}>
-                  <input type="hidden" name="name" value={entry.name} />
-                  <ConfirmSubmitButton
-                    message={`Delete backup ${entry.name}? This cannot be undone.`}
-                    className="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-left text-xs font-semibold text-red-600 transition hover:bg-red-500/10"
-                  >
-                    Delete
-                  </ConfirmSubmitButton>
-                </form>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="dc-card px-4 py-3">
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Restore</p>
-        <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
-          Restores run from <code>scripts/restore-db.sh &lt;file&gt; --force</code> on the server. Restoring
+      <section className={cardClass}>
+        <p className={cardHead}>Putting a backup back</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+          Run <code>scripts/restore-db.sh &lt;file&gt; --force</code> on the server. Putting a backup back
           drops and recreates the live database, which cannot happen from a request the app itself is
-          serving, so there is deliberately no restore button. The script checks the file is a
-          <code> pg_dump</code> archive, takes a pre-restore dump of the current database, stops the app,
-          restores, and starts it again. Migrations then bring an older dump up to date.
+          serving, so there is deliberately no button for it. The script checks the file is a
+          <code> pg_dump</code> archive, takes a backup of the current database first, stops the app,
+          restores, and starts it again. Migrations then bring an older backup up to date.
         </p>
       </section>
     </div>

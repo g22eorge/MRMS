@@ -719,3 +719,34 @@ on the test copy (no campaign was sent).
       server is set to Pesapal's practice system, where no real money moves.
       Going live needs the live Pesapal keys and PESAPAL_ENV=production in
       the server's settings.
+
+## V. Settings matches Documents, and deleting a user (2026-12-06)
+
+- [x] V1. Every Settings page is plain cards with a heading each, no extra
+      title bar. Every box, switch and picker has a name you can read. Each
+      form has one filled button; the rest are quiet.
+- [x] V2. Users: one toolbar with search, Active and Archived tabs and one
+      main button; the people are one table that turns into cards on a phone.
+- [x] V3. Groups, branches, the audit record, backups, sent messages and
+      jobs waiting for an invoice are standard tables with phone cards.
+      Adding or editing a branch opens in a dialog.
+- [x] V4. Sent messages say Sent, Waiting, Not sent and Gave up. What is
+      stored did not change.
+- [x] V5. Two-step sign-in, password change, importing and closing the
+      workspace keep every step and confirmation they had; only the layout
+      and words moved.
+- [x] V6. An admin can delete any user except themselves. Someone who never
+      did any work is removed outright. Someone who did loses their sign-in,
+      email, phone and access for good and leaves every user list; jobs,
+      invoices and the audit record keep their name. Their email can be used
+      for a new account. The deletion is written to the audit record.
+- [x] V7. An active user who still has open jobs, leads, visits or
+      complaints must be archived first, because archiving asks who takes
+      that work over.
+- [ ] V8. Not done: the audit record's download ignores the "Job history"
+      tab; the data repair page says "up to 25" and handles 50; a deleted
+      technician still appears in the technician filter on payables and
+      payout follow-ups, because old payouts name them.
+- [ ] V9. Next batch, decided (ADR-012): a staff member's branch limits what
+      they see everywhere. Nothing of it is built yet; Settings, Users has
+      no Branch box yet.

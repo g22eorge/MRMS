@@ -18,7 +18,15 @@ import { JobInvoiceResolutionFailed, listJobsAwaitingInvoice, resolveJobAwaiting
 import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { flash, flashError } from "@/lib/flash";
-import { formatEATDateTime } from "@/lib/date-eat";
+import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
+import { plainCode } from "@/lib/ui/plain-words";
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const field =
+  "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]";
+const fieldLabel = "mb-1 block text-[0.75rem] text-[var(--ink-muted)]";
+
 export default async function DataHealPage({
   searchParams,
 }: {
@@ -111,165 +119,206 @@ export default async function DataHealPage({
     );
   }
 
+  type AwaitingJob = (typeof awaitingInvoice)[number];
+
+  const jobLink = (job: { id: string; jobNumber: string }) => (
+    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
+  );
+  const jobFacts = (job: AwaitingJob) =>
+    `${job.clientName ?? "No client"}, ${job.invoiceNumber}, ${job.completedAt ? `finished ${formatEATDate(job.completedAt)}` : plainCode(job.status)}`;
+
+  const decisionForm = (job: AwaitingJob, idPrefix: string) => {
+    const id = (name: string) => `${idPrefix}-${name}-${job.id}`;
+    return (
+      <form action={resolveAwaitingInvoice} className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="jobId" value={job.id} />
+        <div className="min-w-0">
+          <label htmlFor={id("decision")} className={fieldLabel}>What happened</label>
+          <select id={id("decision")} name="decision" required defaultValue="" className={field}>
+            <option value="" disabled>Choose</option>
+            <option value="PAID">Paid</option>
+            <option value="OWED">Owed</option>
+            <option value="WRITE_OFF">Write off</option>
+          </select>
+        </div>
+        <div className="min-w-0">
+          <label htmlFor={id("paidOn")} className={fieldLabel}>Paid on</label>
+          <input id={id("paidOn")} type="date" name="paidOn" className={field} />
+        </div>
+        <div className="min-w-0">
+          <label htmlFor={id("method")} className={fieldLabel}>How it was paid</label>
+          <select id={id("method")} name="method" defaultValue="CASH" className={field}>
+            {PAYMENT_METHODS.map((method) => (
+              <option key={method} value={method}>{formatPaymentMethodLabel(method)}</option>
+            ))}
+          </select>
+        </div>
+        <SubmitButton size="sm" variant="secondary" pendingLabel="Saving">Save</SubmitButton>
+      </form>
+    );
+  };
+
+  const changeText = (side: { brand: string; model: string; deviceType: string }) =>
+    `${side.brand} / ${side.model} / ${plainCode(side.deviceType)}`;
+
   return (
     <div className="space-y-4">
-      <div className="dc-card overflow-hidden px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">Fix data problems</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold ${unresolved > 0 ? "border-amber-400/30 bg-amber-500/10 text-amber-700 dark:text-amber-400" : "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"}`}>
-              {unresolved} unresolved
-            </span>
-            <span className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-              Last: {lastHealedAt ? formatEATDateTime(lastHealedAt.createdAt) : "Never"}
-            </span>
-          </div>
-        </div>
-      </div>
+      {feedback.mode ? (
+        <p role="status" className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink)]">
+          {feedback.mode === "dry" ? "Check finished" : "Fix finished"}: {feedback.checked ?? "0"} jobs looked at,{" "}
+          {feedback.fixed ?? "0"} {feedback.mode === "dry" ? "can be fixed" : "fixed"}, {feedback.pending ?? "0"} still to fix,{" "}
+          {feedback.resynced ?? "0"} invoices marked paid
+          {feedback.at ? ` (${formatEATDateTime(new Date(Number(feedback.at)))})` : ""}.
+        </p>
+      ) : null}
 
-      <section className="dc-card px-3 py-2.5">
-        {feedback.mode ? (
-          <div className="mb-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-xs text-[var(--ink)]">
-            {feedback.mode === "dry" ? "Dry check complete" : "Heal run complete"}: checked {feedback.checked ?? "0"},
-            fixable {feedback.fixed ?? "0"}, pending {feedback.pending ?? "0"}
-            {` · invoices resynced to paid: ${feedback.resynced ?? "0"}`}
-            {feedback.at ? ` (run ${new Date(Number(feedback.at)).toLocaleTimeString()})` : ""}.
+      <section className={cardClass}>
+        <p className={cardHead}>Jobs with missing device details</p>
+        <div className="space-y-3 px-4 py-3">
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <dt className="text-[0.8125rem] text-[var(--ink-muted)]">Jobs still to fix</dt>
+              <dd className={`mt-0.5 text-[0.9375rem] font-semibold tabular-nums ${unresolved > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>{unresolved}</dd>
+            </div>
+            <div>
+              <dt className="text-[0.8125rem] text-[var(--ink-muted)]">Last fixed</dt>
+              <dd className="mt-0.5 text-[0.9375rem] font-semibold text-[var(--ink)]">{lastHealedAt ? formatEATDateTime(lastHealedAt.createdAt) : "Never"}</dd>
+            </div>
+          </dl>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+            Check only shows what would change. Fix now makes the changes listed below.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <form action={runApply}>
+              <SubmitButton pendingLabel="Fixing">Fix now</SubmitButton>
+            </form>
+            <form action={runDry}>
+              <SubmitButton variant="secondary" pendingLabel="Checking">Check only</SubmitButton>
+            </form>
           </div>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <form action={runDry}>
-            <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-sm">Run Dry Check</SubmitButton>
-          </form>
-          <form action={runApply}>
-            <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-sm font-semibold text-white">Run Heal Now</SubmitButton>
-          </form>
         </div>
       </section>
 
       {awaitingInvoice.length > 0 ? (
-        <section className="dc-card overflow-hidden">
-          <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-sm font-semibold text-[var(--ink)]">Jobs awaiting an invoice ({awaitingInvoice.length})</p>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              Each has an invoice number and a bill but no invoice record, so it is in no receivables list or client statement. Mark each one:
-              <strong> Paid</strong> issues the invoice and records the payment in full on the date given (the completion date if left empty);
-              <strong> Owed</strong> issues it unpaid, and payment reminders will then go to the client;
-              <strong> Write off</strong> issues it and cancels it with a credit note.
-            </p>
-          </div>
-          <ul className="divide-y divide-[var(--line)]">
-            {awaitingInvoice.map((job) => (
-              <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
-                  <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">
-                    {job.clientName ?? "No client"} · {job.invoiceNumber} · {job.completedAt ? `completed ${job.completedAt.toLocaleDateString("en-GB")}` : job.status.toLowerCase()}
-                  </p>
-                  <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(job.clientBill, baseCurrency)}</p>
+        <section className={cardClass}>
+          <p className={cardHead}>Jobs waiting for an invoice ({awaitingInvoice.length})</p>
+          <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+            Each has an invoice number and a bill but no invoice record, so it is in no list of money owed and no client statement. Choose one for each:
+            <strong> Paid</strong> issues the invoice and records the payment in full on the date given (the day the job was finished if left empty);
+            <strong> Owed</strong> issues it unpaid, and payment reminders will then go to the client;
+            <strong> Write off</strong> issues it and cancels it with a credit note.
+          </p>
+          <DataTable
+            frameless
+            rows={awaitingInvoice}
+            getRowKey={(job) => job.id}
+            columns={[
+              {
+                key: "job",
+                header: "Job",
+                className: "align-top",
+                cell: (job) => (
+                  <div className="min-w-0">
+                    {jobLink(job)}
+                    <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{jobFacts(job)}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "bill",
+                header: "Bill",
+                align: "right",
+                className: "whitespace-nowrap align-top font-semibold tabular-nums text-[var(--ink)]",
+                cell: (job) => formatMoney(job.clientBill, baseCurrency),
+              },
+              {
+                key: "decide",
+                header: "What to do",
+                cell: (job) => decisionForm(job, "await"),
+              },
+            ]}
+            renderMobileCard={(job) => (
+              <div className="space-y-2 px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className="min-w-0">{jobLink(job)}</div>
+                  <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(job.clientBill, baseCurrency)}</p>
                 </div>
-                <form action={resolveAwaitingInvoice} className="flex flex-wrap items-end gap-2">
-                  <input type="hidden" name="jobId" value={job.id} />
-                  <label className="text-xs text-[var(--ink-muted)]">
-                    Decision
-                    <select name="decision" required defaultValue="" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]">
-                      <option value="" disabled>Choose…</option>
-                      <option value="PAID">Paid</option>
-                      <option value="OWED">Owed</option>
-                      <option value="WRITE_OFF">Write off</option>
-                    </select>
-                  </label>
-                  <label className="text-xs text-[var(--ink-muted)]">
-                    Paid on
-                    <input type="date" name="paidOn" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]" />
-                  </label>
-                  <label className="text-xs text-[var(--ink-muted)]">
-                    Method
-                    <select aria-label="Method" name="method" defaultValue="CASH" className="mt-0.5 block rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]">
-                      {PAYMENT_METHODS.map((method) => (
-                        <option key={method} value={method}>{formatPaymentMethodLabel(method)}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <SubmitButton bare className="btn-premium rounded-lg px-3 py-2 text-sm font-semibold text-white">Save</SubmitButton>
-                </form>
-              </li>
-            ))}
-          </ul>
+                <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{jobFacts(job)}</p>
+                {decisionForm(job, "await-phone")}
+              </div>
+            )}
+          />
         </section>
       ) : null}
 
-      <section className="dc-card overflow-hidden">
-        <div className="border-b border-[var(--line)] px-4 py-3">
-          <p className="text-sm font-semibold text-[var(--ink)]">Dry-run Preview</p>
-          <p className="text-xs text-[var(--ink-muted)]">Showing up to 25 rows that can be healed right now.</p>
-        </div>
+      <section className={cardClass}>
+        <p className={cardHead}>What a fix would change</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">Up to 25 jobs that can be fixed right now.</p>
         {(preview.resyncedInvoiceNumbers ?? []).length > 0 ? (
-          <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold text-emerald-600">
-              Paid-in-full invoices stranded as collectable ({preview.resyncedInvoiceNumbers.length})
+          <div className="border-t border-[var(--line)] px-4 py-3">
+            <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">
+              Invoices paid in full but still shown as owed ({preview.resyncedInvoiceNumbers.length})
             </p>
-            <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
+            <p className="mt-1 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">
               {(preview.resyncedInvoiceNumbers ?? []).join(", ")}
             </p>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Run Heal Now flips these to paid and drops them from Collections.</p>
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Fix now marks these paid and takes them off the list of money to collect.</p>
           </div>
         ) : null}
         {(preview.noChargeJobsInvoiced ?? []).length > 0 ? (
-          <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold text-emerald-600">
+          <div className="border-t border-[var(--line)] px-4 py-3">
+            <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">
               No-charge jobs without an invoice ({preview.noChargeJobsInvoiced.length})
             </p>
-            <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">{preview.noChargeJobsInvoiced.join(", ")}</p>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Run Heal Now issues each a PAID zero invoice, as new no-charge jobs get. Nothing is sent to the client.</p>
+            <p className="mt-1 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{preview.noChargeJobsInvoiced.join(", ")}</p>
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Fix now gives each a paid invoice for zero, as new no-charge jobs get. Nothing is sent to the client.</p>
           </div>
         ) : null}
         {(preview.paidJobsRecorded ?? []).length > 0 ? (
-          <div className="border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold text-emerald-600">
+          <div className="border-t border-[var(--line)] px-4 py-3">
+            <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">
               Jobs marked paid by hand, with no invoice ({preview.paidJobsRecorded.length})
             </p>
-            <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">{preview.paidJobsRecorded.join(", ")}</p>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Run Heal Now issues each invoice and records the payment on the date it was marked paid, with its receipt and ledger entry.</p>
+            <p className="mt-1 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{preview.paidJobsRecorded.join(", ")}</p>
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Fix now issues each invoice and records the payment on the date it was marked paid, with its receipt and ledger entry.</p>
           </div>
         ) : null}
-        <DataTable
-          frameless
-          dense
-          className="doc-list"
-          rows={preview.changes}
-          getRowKey={(change) => change.id}
-          empty="No healable placeholder rows found."
-          columns={[
-            {
-              key: "job",
-              header: "Job #",
-              cell: (change) => (
-                <Link href={`/jobs/${linkRef(change.jobNumber, change.id)}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{change.jobNumber}</Link>
-              ),
-            },
-            {
-              key: "from",
-              header: "From",
-              className: "text-[var(--ink-muted)]",
-              cell: (change) => `${change.from.brand} / ${change.from.model} / ${change.from.deviceType}`,
-            },
-            {
-              key: "to",
-              header: "To",
-              className: "text-[var(--ink)]",
-              cell: (change) => `${change.to.brand} / ${change.to.model} / ${change.to.deviceType}`,
-            },
-          ]}
-          renderMobileCard={(change) => (
-            <div className="px-4 py-3">
-              <Link href={`/jobs/${linkRef(change.jobNumber, change.id)}`} className="mono font-bold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{change.jobNumber}</Link>
-              <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{change.from.brand} / {change.from.model} / {change.from.deviceType}</p>
-              <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink)]">→ {change.to.brand} / {change.to.model} / {change.to.deviceType}</p>
-            </div>
-          )}
-        />
+        <div className="border-t border-[var(--line)]">
+          <DataTable
+            frameless
+            dense
+            className="doc-list"
+            rows={preview.changes}
+            getRowKey={(change) => change.id}
+            empty="No device details to fix right now."
+            columns={[
+              {
+                key: "job",
+                header: "Job",
+                cell: (change) => jobLink(change),
+              },
+              {
+                key: "from",
+                header: "Now",
+                className: "text-[var(--ink-muted)]",
+                cell: (change) => changeText(change.from),
+              },
+              {
+                key: "to",
+                header: "After the fix",
+                className: "text-[var(--ink)]",
+                cell: (change) => changeText(change.to),
+              },
+            ]}
+            renderMobileCard={(change) => (
+              <div className="px-4 py-3">
+                {jobLink(change)}
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">Now: {changeText(change.from)}</p>
+                <p className="mt-0.5 text-[0.75rem] text-[var(--ink)] [overflow-wrap:anywhere]">After the fix: {changeText(change.to)}</p>
+              </div>
+            )}
+          />
+        </div>
       </section>
     </div>
   );

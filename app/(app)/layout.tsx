@@ -120,7 +120,7 @@ export default async function AppLayout({
     getOrgModules(orgId),
     user.role === "ADMIN"
       ? prisma.user.findMany({
-          where: { orgId },
+          where: { orgId, deletedAt: null },
           select: { id: true, name: true, email: true, role: true, isActive: true },
           orderBy: [{ isActive: "desc" }, { name: "asc" }],
           take: 300,

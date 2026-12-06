@@ -4,6 +4,9 @@ import { useActionState, useEffect, useRef } from "react";
 
 import { sendTestWhatsAppAction, type SendTestResult } from "@/app/(app)/settings/notifications/whatsapp/actions";
 
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
 interface Props {
   from: string;
   verifiedName: string | null;
@@ -21,110 +24,57 @@ export function WhatsAppTestPanel({ from, verifiedName }: Props) {
   }, [result]);
 
   return (
-    <div className="dc-card space-y-5 p-5">
-      {/* Header */}
-      <div>
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-          Send Test Message
-        </p>
-        <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-          Send a test from your business number to a real WhatsApp number.
-        </p>
-      </div>
-
-      {/* From display */}
-      <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3">
-        <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]">
-          From (WhatsApp Business Number)
-        </p>
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#25D366]/15">
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#25D366">
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-            </svg>
-          </span>
-          <div>
-            <p className="text-sm font-bold text-[var(--ink)]">{from}</p>
-            {verifiedName ? (
-              <p className="text-[0.8125rem] text-[var(--ink-muted)]">{verifiedName}</p>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {/* Template notice */}
-      <div className="rounded-lg border border-[#25D366]/20 bg-[#25D366]/5 px-3 py-2.5">
+    <div className={cardClass}>
+      <p className={cardHead}>Send a test message</p>
+      <div className="space-y-3 px-4 py-3">
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Sends the approved <span className="mono font-semibold text-[var(--ink)]">hello_world</span> template, the only message type Meta delivers for business-initiated conversations.
+          Sends the approved <span className="mono font-semibold text-[var(--ink)]">hello_world</span> message from{" "}
+          <span className="font-semibold text-[var(--ink)]">{from}</span>
+          {verifiedName ? ` (${verifiedName})` : ""} to a real WhatsApp number, to check the connection works.
         </p>
-      </div>
 
-      {/* Form */}
-      <form ref={formRef} action={action} className="space-y-3">
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-[var(--ink)]">
-            To (recipient number)
-          </label>
-          <input
-            name="to"
-            type="tel"
-            placeholder="+256 7XX XXX XXX"
-            required
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-          />
-          <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-            The number you want to test with.
-          </p>
-        </div>
+        <form ref={formRef} action={action} className="space-y-3">
+          <div className="max-w-xs">
+            <label htmlFor="whatsapp-test-to" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">
+              WhatsApp number to send the test to <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="whatsapp-test-to"
+              name="to"
+              type="tel"
+              required
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]"
+            />
+          </div>
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="btn-premium flex items-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-60"
-        >
-          {pending ? (
-            <>
-              <svg aria-hidden="true" className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 12a9 9 0 11-6.219-8.56"/></svg>
-              Sending…
-            </>
+          <button
+            type="submit"
+            disabled={pending}
+            className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60"
+          >
+            {pending ? "Sending" : "Send test message"}
+          </button>
+        </form>
+
+        {result ? (
+          result.ok ? (
+            <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-emerald-700 dark:text-emerald-400">
+              <p className="text-[0.8125rem] font-semibold">Test message sent</p>
+              <p className="mt-0.5 text-[0.75rem] [overflow-wrap:anywhere]">
+                From <span className="font-semibold">{result.from}</span> to <span className="font-semibold">{result.to}</span>
+              </p>
+              <p className="mono mt-1 break-all text-[0.75rem]">
+                Message number: {result.messageId}
+              </p>
+            </div>
           ) : (
-            <>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-              Send via WhatsApp
-            </>
-          )}
-        </button>
-      </form>
-
-      {/* Result */}
-      {result ? (
-        result.ok ? (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
-            <div className="flex items-start gap-2.5">
-              <svg aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-600" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              <div>
-                <p className="text-sm font-semibold text-emerald-800">Message sent successfully</p>
-                <p className="mt-0.5 text-xs text-emerald-700">
-                  From <span className="mono font-semibold">{result.from}</span> → <span className="mono font-semibold">{result.to}</span>
-                </p>
-                <p className="mt-1 mono text-[0.8125rem] text-emerald-600 break-all">
-                  Message ID: {result.messageId}
-                </p>
-              </div>
+            <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-700 dark:text-red-400">
+              <p className="text-[0.8125rem] font-semibold">The test was not sent</p>
+              <p className="mt-0.5 text-[0.75rem] [overflow-wrap:anywhere]">{result.error}</p>
             </div>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-            <div className="flex items-start gap-2.5">
-              <svg aria-hidden="true" className="mt-0.5 shrink-0 text-red-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-              <div>
-                <p className="text-sm font-semibold text-red-700">Send failed</p>
-                <p className="mt-0.5 text-xs text-red-600">{result.error}</p>
-              </div>
-            </div>
-          </div>
-        )
-      ) : null}
+          )
+        ) : null}
+      </div>
     </div>
   );
 }

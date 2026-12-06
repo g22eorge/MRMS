@@ -9,6 +9,10 @@ type UserPasswordResetState = {
   success?: string;
 };
 
+const labelClass = "block text-[0.8125rem] font-medium text-[var(--ink)]";
+const fieldClass =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+
 export function UserPasswordResetForm({
   userId,
   action,
@@ -51,8 +55,8 @@ export function UserPasswordResetForm({
       <ConfirmDialog
         open={confirmOpen}
         title="Reset password?"
-        description="Sets a new password and signs them out everywhere."
-        confirmLabel="Reset Password"
+        description="This sets a new password and signs them out everywhere."
+        confirmLabel="Reset password"
         variant="danger"
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
@@ -63,7 +67,7 @@ export function UserPasswordResetForm({
       <form
         ref={formRef}
         action={formAction}
-        className="grid gap-2 md:grid-cols-[1fr_1fr_auto]"
+        className="space-y-3"
         onSubmit={(event) => {
           if (!confirmOpen) {
             event.preventDefault();
@@ -72,40 +76,50 @@ export function UserPasswordResetForm({
         }}
       >
         <input type="hidden" name="userId" value={userId} />
-        <input
-          ref={passwordRef}
-          required
-          minLength={8}
-          type="password"
-          name="password"
-          placeholder="New password (min 8)"
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-        />
-        <input
-          ref={confirmRef}
-          required
-          minLength={8}
-          type="password"
-          name="confirm"
-          placeholder="Confirm password"
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-        />
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <label htmlFor={`reset-password-${userId}`} className={labelClass}>New password (8 or more characters) *</label>
+            <input
+              id={`reset-password-${userId}`}
+              ref={passwordRef}
+              required
+              minLength={8}
+              type="password"
+              name="password"
+              autoComplete="new-password"
+              className={fieldClass}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor={`reset-confirm-${userId}`} className={labelClass}>Type it again *</label>
+            <input
+              id={`reset-confirm-${userId}`}
+              ref={confirmRef}
+              required
+              minLength={8}
+              type="password"
+              name="confirm"
+              autoComplete="new-password"
+              className={fieldClass}
+            />
+          </div>
+        </div>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          Suggest a password fills both boxes and copies it, so you can pass it on.
+        </p>
+        {state.error ? <p className="text-[0.8125rem] text-red-600 dark:text-red-400">{state.error}</p> : null}
+        {state.success ? <p className="text-[0.8125rem] text-emerald-700 dark:text-emerald-400">{state.success}</p> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold">Reset password</button>
           <button
             type="button"
             disabled={isGenerating}
             onClick={() => { void generateAndCopy(); }}
-            className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]"
-            title="Generate a temp password and copy to clipboard"
+            className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold"
           >
-            {isGenerating ? "…" : "Generate"}
+            {isGenerating ? "Copying" : "Suggest a password"}
           </button>
-          <button className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] text-white">Reset</button>
         </div>
-
-        {state.error ? <p className="text-[0.8125rem] text-red-400 md:col-span-3">{state.error}</p> : null}
-        {state.success ? <p className="text-[0.8125rem] text-[var(--accent)] md:col-span-3">{state.success}</p> : null}
-        <p className="text-[0.8125rem] text-[var(--ink-muted)] md:col-span-3">Generate copies a temporary password to share.</p>
       </form>
     </>
   );

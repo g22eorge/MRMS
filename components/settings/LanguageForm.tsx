@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { buttonClasses } from "@/components/ui/Button";
+
 /**
  * Changing the language reloads the page.
  *
@@ -39,26 +41,25 @@ export function LanguageForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <select
-        name="locale"
-        aria-label="Business language"
-        defaultValue={current}
-        disabled={pending}
-        className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-[0.8125rem] text-[var(--ink)]"
-      >
-        {options.map((option) => (
-          <option key={option.code} value={option.code}>{option.label}</option>
-        ))}
-      </select>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] disabled:opacity-50"
-      >
-        {pending ? "…" : "Save"}
-      </button>
-      {failed ? <span role="alert" className="text-[0.8125rem] text-red-500">Not saved. Try again.</span> : null}
+    <form onSubmit={submit} className="space-y-1">
+      <label htmlFor="business-language" className="block text-[0.8125rem] font-medium text-[var(--ink)]">Business language</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          id="business-language"
+          name="locale"
+          defaultValue={current}
+          disabled={pending}
+          className="min-w-0 max-w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]"
+        >
+          {options.map((option) => (
+            <option key={option.code} value={option.code}>{option.label}</option>
+          ))}
+        </select>
+        <button type="submit" disabled={pending} className={buttonClasses("primary", "md")}>
+          {pending ? "Saving" : "Save language"}
+        </button>
+        {failed ? <span role="alert" className="text-[0.8125rem] text-red-600 dark:text-red-400">Not saved. Try again.</span> : null}
+      </div>
     </form>
   );
 }

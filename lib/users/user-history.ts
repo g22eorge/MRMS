@@ -3,8 +3,9 @@
  *
  * A user is linked from more than fifty kinds of record. Deleting one who
  * created a job or took a payment would either fail or blank out who did it,
- * so an account is deletable only when nothing but its own sign-in and
- * settings rows point at it. Anyone else is archived instead.
+ * so an account is removed outright only when nothing but its own sign-in and
+ * settings rows point at it. Anyone else keeps their row and name and loses
+ * the account itself; see lib/users/delete-user.
  *
  * The list of links is read from the datamodel, so a new "created by" column
  * counts as history the day it is added. Columns that hold a user id without a
@@ -99,7 +100,7 @@ type Finder = { findFirst(args: { where: Record<string, string>; select: { id: t
 
 /**
  * The kinds of record that point at this user, in plain words and without
- * repeats. An empty list means the account can be deleted.
+ * repeats. An empty list means the account can be removed outright.
  */
 export async function userHistory(db: Db | TxClient, userId: string): Promise<string[]> {
   const delegates = db as unknown as Record<string, Finder>;
@@ -110,13 +111,6 @@ export async function userHistory(db: Db | TxClient, userId: string): Promise<st
     }),
   );
   return [...new Set(found.filter((name): name is string => name !== null))];
-}
-
-/** One sentence for the person who pressed Delete. */
-export function historyMessage(name: string, kinds: string[]): string {
-  const shown = kinds.slice(0, 3).join(", ");
-  const more = kinds.length > 3 ? " and more" : "";
-  return `${name} has history here (${shown}${more}), so the account cannot be deleted. Archive it instead: that blocks sign-in and frees the seat.`;
 }
 
 export type AccessChangeRow = { action: string; detail: string | null; createdAt: Date; actorUser: { name: string } | null };

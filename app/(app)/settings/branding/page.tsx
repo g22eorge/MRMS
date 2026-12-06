@@ -27,8 +27,17 @@ import { prisma } from "@/lib/prisma";
 import { isShippedDefaultTerms } from "@/lib/quote-terms";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
-const brandingFieldClass =
-  "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14";
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const summaryClass = "cursor-pointer select-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const field =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]";
+const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+
+/** Marks a box that must be filled in. */
+function Star() {
+  return <span className="text-red-600 dark:text-red-400" aria-hidden="true">*</span>;
+}
 
 type SearchParams = {
   saved?: string;
@@ -364,71 +373,118 @@ export default async function BrandingPage({
     redirect(flash("/settings/branding?profileSaved=1", "Branding saved"));
   }
 
+  const templateChoices = [
+    { label: "Invoice", name: "invoiceTemplateKey", value: selectedInvoiceKey, allowed: invoiceTemplates.allowed, locked: invoiceTemplates.locked },
+    { label: "Quotation", name: "quotationTemplateKey", value: selectedQuoteKey, allowed: quotationTemplates.allowed, locked: quotationTemplates.locked },
+    { label: "Job card", name: "jobCardTemplateKey", value: selectedJobCardKey, allowed: jobCardTemplates.allowed, locked: jobCardTemplates.locked },
+    { label: "Receipt", name: "receiptTemplateKey", value: selectedReceiptKey, allowed: receiptTemplates.allowed, locked: receiptTemplates.locked },
+  ];
+
+  const colourChoices = [
+    { name: "primaryColor", label: "Main colour", value: settings.primaryColor },
+    { name: "secondaryColor", label: "Second colour", value: settings.secondaryColor },
+    { name: "accentColor", label: "Highlight colour", value: settings.accentColor },
+    { name: "backgroundColor", label: "Page background", value: settings.backgroundColor },
+    { name: "surfaceColor", label: "Box background", value: settings.surfaceColor },
+    { name: "borderColor", label: "Lines", value: settings.borderColor },
+  ];
+
   return (
-    <div className="min-w-0 space-y-4">
+    <section className="min-w-0 max-w-4xl space-y-4">
       {params.profileSaved || params.saved || params.error ? (
-        <div className={`panel-shadow rounded-xl border px-4 py-3 text-sm ${params.error ? "border-red-400/30 bg-red-500/10 text-red-700 dark:text-red-400" : "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"}`}>
+        <p
+          role={params.error ? "alert" : "status"}
+          className={`rounded-xl border px-4 py-2.5 text-[0.8125rem] ${params.error ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"}`}
+        >
           {params.profileSaved ? "Document settings saved." : null}
-          {params.saved ? "Logo updated successfully." : null}
+          {params.saved ? "Logo updated." : null}
           {params.error ? params.error.replaceAll("+", " ") : null}
-        </div>
+        </p>
       ) : null}
 
-      <form action={saveBrandingAction} className="dc-card overflow-hidden [&_*]:min-w-0">
-        {/* Company details — the essentials a starter fills in; everything else
-            is tucked into optional drawers below. */}
-        <div className="border-b border-[var(--line)] p-4">
-          <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Company details</p>
-          <div className="grid gap-2 lg:grid-cols-2">
-            <input aria-label="Company name" name="companyName" defaultValue={settings.companyName} placeholder="Company name" className={brandingFieldClass} />
-            <input aria-label="Tagline" name="companyTagline" defaultValue={settings.companyTagline ?? ""} placeholder="Tagline" className={brandingFieldClass} />
-            <input aria-label="Address line 1" name="companyAddressLine1" defaultValue={settings.companyAddressLine1} placeholder="Address line 1" className={brandingFieldClass} />
-            <input aria-label="Address line 2" name="companyAddressLine2" defaultValue={settings.companyAddressLine2} placeholder="Address line 2" className={brandingFieldClass} />
-            <input aria-label="Phone and contacts" name="companyContacts" defaultValue={settings.companyContacts} placeholder="Phone / contacts" className={brandingFieldClass} />
-            <input aria-label="Company email" name="companyEmail" defaultValue={settings.companyEmail ?? ""} placeholder="Company email" className={brandingFieldClass} />
-            <input aria-label="Company website" name="companyWebsite" defaultValue={settings.companyWebsite ?? ""} placeholder="Company website" className={brandingFieldClass} />
+      <form action={saveBrandingAction} className="space-y-4 [&_*]:min-w-0">
+        {/* Business details: the essentials a starter fills in; everything else
+            is tucked into the "More" cards below. */}
+        <div className={cardClass}>
+          <p className={cardHead}>Business details</p>
+          <div className="grid gap-3 px-4 py-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="brand-companyName" className={labelClass}>Business name <Star /></label>
+              <input id="brand-companyName" name="companyName" defaultValue={settings.companyName} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-companyTagline" className={labelClass}>Tagline</label>
+              <input id="brand-companyTagline" name="companyTagline" defaultValue={settings.companyTagline ?? ""} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-companyAddressLine1" className={labelClass}>Address line 1 <Star /></label>
+              <input id="brand-companyAddressLine1" name="companyAddressLine1" defaultValue={settings.companyAddressLine1} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-companyAddressLine2" className={labelClass}>Address line 2</label>
+              <input id="brand-companyAddressLine2" name="companyAddressLine2" defaultValue={settings.companyAddressLine2} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-companyContacts" className={labelClass}>Phone numbers <Star /></label>
+              <input id="brand-companyContacts" name="companyContacts" defaultValue={settings.companyContacts} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-companyEmail" className={labelClass}>Email</label>
+              <input id="brand-companyEmail" name="companyEmail" defaultValue={settings.companyEmail ?? ""} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-companyWebsite" className={labelClass}>Website</label>
+              <input id="brand-companyWebsite" name="companyWebsite" defaultValue={settings.companyWebsite ?? ""} className={field} />
+            </div>
             {/* Printed in the company block on every document. Left blank by an
                 org that is not registered, which prints nothing rather than an
                 empty label. */}
-            <input aria-label="TIN" name="companyTaxId" defaultValue={settings.companyTaxId ?? ""} placeholder="TIN (tax identification number)" className={brandingFieldClass} />
+            <div>
+              <label htmlFor="brand-companyTaxId" className={labelClass}>TIN (tax identification number)</label>
+              <input id="brand-companyTaxId" name="companyTaxId" defaultValue={settings.companyTaxId ?? ""} className={field} />
+            </div>
           </div>
         </div>
 
-        {/* Document numbering */}
-        <details className="border-b border-[var(--line)]">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document numbering <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">optional, the default is fine</span></summary>
-          <div className="grid gap-2 px-4 pb-4 lg:grid-cols-2">
-            <input aria-label="Document title" name="documentTitle" defaultValue={settings.documentTitle} placeholder="Document title" className={brandingFieldClass} />
-            <input
-              name="quotePrefix"
-              defaultValue={settings.quotePrefix}
-              placeholder="Document code"
-              aria-label="Document code"
-              className={brandingFieldClass}
-            />
-            <p className="text-[0.8125rem] text-[var(--ink-muted)] lg:col-span-2">
+        <div className={cardClass}>
+          <p className={cardHead}>Bank accounts shown on invoices and receipts</p>
+          <BankAccountsEditor initial={parsePaymentAccounts(settings.paymentAccounts)} />
+        </div>
+
+        <details className={cardClass}>
+          <summary className={summaryClass}>More: document numbers</summary>
+          <div className="grid gap-3 border-t border-[var(--line)] px-4 py-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="brand-documentTitle" className={labelClass}>Document title <Star /></label>
+              <input id="brand-documentTitle" name="documentTitle" defaultValue={settings.documentTitle} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-quotePrefix" className={labelClass}>Document code <Star /></label>
+              <input id="brand-quotePrefix" name="quotePrefix" defaultValue={settings.quotePrefix} className={field} />
+            </div>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)] sm:col-span-2">
               The document code starts every quote, invoice, receipt and credit note you
               issue. It has to be different from every other workspace&rsquo;s, so your
               numbers stay yours.
             </p>
-            <input aria-label="Validity days" type="number" name="quoteValidityDays" defaultValue={settings.quoteValidityDays} placeholder="Validity days" className={brandingFieldClass} />
-            <input aria-label="Sequence pad length" type="number" name="sequencePadLength" defaultValue={settings.sequencePadLength} placeholder="Sequence pad length" className={brandingFieldClass} />
+            <div>
+              <label htmlFor="brand-quoteValidityDays" className={labelClass}>Days a quotation stays valid <Star /></label>
+              <input id="brand-quoteValidityDays" type="number" name="quoteValidityDays" defaultValue={settings.quoteValidityDays} className={`${field} tabular-nums`} />
+            </div>
+            <div>
+              <label htmlFor="brand-sequencePadLength" className={labelClass}>Digits in a document number <Star /></label>
+              <input id="brand-sequencePadLength" type="number" name="sequencePadLength" defaultValue={settings.sequencePadLength} className={`${field} tabular-nums`} />
+            </div>
           </div>
         </details>
 
-        {/* Document Templates */}
-        <details className="border-b border-[var(--line)]">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Document templates <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">{planLabel(plan)} plan</span></summary>
-          <div className="grid gap-3 px-4 pb-4 lg:grid-cols-2">
-            {[
-              { label: "Invoice", name: "invoiceTemplateKey", value: selectedInvoiceKey, allowed: invoiceTemplates.allowed, locked: invoiceTemplates.locked },
-              { label: "Quotation", name: "quotationTemplateKey", value: selectedQuoteKey, allowed: quotationTemplates.allowed, locked: quotationTemplates.locked },
-              { label: "Job Card", name: "jobCardTemplateKey", value: selectedJobCardKey, allowed: jobCardTemplates.allowed, locked: jobCardTemplates.locked },
-              { label: "Receipt", name: "receiptTemplateKey", value: selectedReceiptKey, allowed: receiptTemplates.allowed, locked: receiptTemplates.locked },
-            ].map(({ label, name, value, allowed, locked }) => (
+        <details className={cardClass}>
+          <summary className={summaryClass}>More: document layouts <span className="font-normal text-[var(--ink-muted)]">({planLabel(plan)} plan)</span></summary>
+          <div className="grid gap-3 border-t border-[var(--line)] px-4 py-3 sm:grid-cols-2">
+            {templateChoices.map(({ label, name, value, allowed, locked }) => (
               <div key={name}>
-                <p className="mb-1 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">{label}</p>
-                <select name={name} aria-label={`${label} template`} defaultValue={value} className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
+                <label htmlFor={`brand-${name}`} className={labelClass}>{label}</label>
+                <select id={`brand-${name}`} name={name} defaultValue={value} className={field}>
                   {allowed.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                   {locked.map((t) => <option key={t.key} value={t.key} disabled>{t.label} (Upgrade to {planLabel(t.minPlan)})</option>)}
                 </select>
@@ -437,102 +493,114 @@ export default async function BrandingPage({
           </div>
         </details>
 
-        {/* VAT & Sign-off */}
-        <details className="border-b border-[var(--line)]">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">VAT &amp; signatures <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— optional</span></summary>
-          <div className="grid gap-2 px-4 pb-4 lg:grid-cols-2">
-            <select name="vatDefaultApplicable" aria-label="Charge VAT on sales" defaultValue={settings.vatDefaultApplicable ? "true" : "false"} className={brandingFieldClass}>
-              <option value="false">Charge VAT on sales: off (default)</option>
-              <option value="true">Charge VAT on sales: on</option>
-            </select>
-            <select name="vatInclusive" aria-label="Prices include or exclude VAT" defaultValue={settings.vatInclusive ? "true" : "false"} className={brandingFieldClass}>
-              <option value="false">Prices exclude VAT (add on top)</option>
-              <option value="true">Prices include VAT (extract from price)</option>
-            </select>
-            <input aria-label="VAT rate (percent)" type="number" step="0.01" name="vatRatePercent" defaultValue={settings.vatRatePercent} placeholder="VAT rate %" className={brandingFieldClass} />
-            <input aria-label="VAT label" name="vatLabel" defaultValue={settings.vatLabel} placeholder="VAT label" className={brandingFieldClass} />
-            <input aria-label="Company signature label" name="signatureCompanyLabel" defaultValue={settings.signatureCompanyLabel} placeholder="Company signature label" className={brandingFieldClass} />
-            <input aria-label="Client signature label" name="signatureClientLabel" defaultValue={settings.signatureClientLabel} placeholder="Client signature label" className={brandingFieldClass} />
+        <details className={cardClass}>
+          <summary className={summaryClass}>More: VAT and signatures</summary>
+          <div className="grid gap-3 border-t border-[var(--line)] px-4 py-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="brand-vatDefaultApplicable" className={labelClass}>Charge VAT on sales</label>
+              <select id="brand-vatDefaultApplicable" name="vatDefaultApplicable" defaultValue={settings.vatDefaultApplicable ? "true" : "false"} className={field}>
+                <option value="false">No</option>
+                <option value="true">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="brand-vatInclusive" className={labelClass}>Prices you type in</label>
+              <select id="brand-vatInclusive" name="vatInclusive" defaultValue={settings.vatInclusive ? "true" : "false"} className={field}>
+                <option value="false">Do not include VAT (it is added on top)</option>
+                <option value="true">Already include VAT</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="brand-vatRatePercent" className={labelClass}>VAT rate (percent) <Star /></label>
+              <input id="brand-vatRatePercent" type="number" step="0.01" name="vatRatePercent" defaultValue={settings.vatRatePercent} className={`${field} tabular-nums`} />
+            </div>
+            <div>
+              <label htmlFor="brand-vatLabel" className={labelClass}>Name for VAT on documents <Star /></label>
+              <input id="brand-vatLabel" name="vatLabel" defaultValue={settings.vatLabel} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-signatureCompanyLabel" className={labelClass}>Words under your signature <Star /></label>
+              <input id="brand-signatureCompanyLabel" name="signatureCompanyLabel" defaultValue={settings.signatureCompanyLabel} className={field} />
+            </div>
+            <div>
+              <label htmlFor="brand-signatureClientLabel" className={labelClass}>Words under the client&rsquo;s signature <Star /></label>
+              <input id="brand-signatureClientLabel" name="signatureClientLabel" defaultValue={settings.signatureClientLabel} className={field} />
+            </div>
           </div>
         </details>
 
-        {/* Colors */}
-        <details className="border-b border-[var(--line)]">
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Colours <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— optional</span></summary>
-          <div className="grid gap-2 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { name: "primaryColor", label: "Primary", value: settings.primaryColor },
-              { name: "secondaryColor", label: "Secondary", value: settings.secondaryColor },
-              { name: "accentColor", label: "Accent", value: settings.accentColor },
-              { name: "backgroundColor", label: "Background", value: settings.backgroundColor },
-              { name: "surfaceColor", label: "Surface", value: settings.surfaceColor },
-              { name: "borderColor", label: "Border", value: settings.borderColor },
-            ].map(({ name, label, value }) => (
+        <details className={cardClass}>
+          <summary className={summaryClass}>More: colours</summary>
+          <div className="grid gap-3 border-t border-[var(--line)] px-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
+            {colourChoices.map(({ name, label, value }) => (
               <div key={name} className="flex items-center gap-2">
-                <input type="color" id={`brand-${name}`} name={name} defaultValue={value} className="h-8 w-10 cursor-pointer rounded border" />
-                <label htmlFor={`brand-${name}`} className="text-[0.8125rem] text-[var(--ink-muted)]">{label}</label>
+                <input type="color" id={`brand-${name}`} name={name} defaultValue={value} className="h-8 w-10 shrink-0 cursor-pointer rounded border border-[var(--line)]" />
+                <label htmlFor={`brand-${name}`} className="text-[0.8125rem] font-medium text-[var(--ink)]">{label}</label>
               </div>
             ))}
           </div>
         </details>
 
-        {/* Terms & Footer */}
-        <details>
-          <summary className="cursor-pointer select-none px-4 py-3 text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Terms &amp; footer <span className="font-normal normal-case tracking-normal text-[var(--ink-muted)]">— optional</span></summary>
-          <div className="grid gap-2 px-4 pb-4">
-            <textarea aria-label="Terms and conditions" name="termsText" defaultValue={settings.termsText} placeholder="Terms &amp; conditions shown on documents" className="min-h-28 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
-            {isShippedDefaultTerms(settings.termsText) ? (
-              <p className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
-                Leave as is to print the standard terms for each document. Write your own to use them everywhere.
-              </p>
-            ) : null}
-            <input aria-label="Footer text" name="footerText" defaultValue={settings.footerText} placeholder="Footer text" className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
-            <label className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Payment to (bank accounts shown on invoices &amp; receipts)</label>
-            <BankAccountsEditor initial={parsePaymentAccounts(settings.paymentAccounts)} />
+        <details className={cardClass}>
+          <summary className={summaryClass}>More: terms and footer</summary>
+          <div className="space-y-3 border-t border-[var(--line)] px-4 py-3">
+            <div>
+              <label htmlFor="brand-termsText" className={labelClass}>Terms and conditions printed on documents</label>
+              <textarea id="brand-termsText" name="termsText" defaultValue={settings.termsText} className={`${field} min-h-28`} />
+              {isShippedDefaultTerms(settings.termsText) ? (
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
+                  Leave as is to print the standard terms for each document. Write your own to use them everywhere.
+                </p>
+              ) : null}
+            </div>
+            <div>
+              <label htmlFor="brand-footerText" className={labelClass}>Line at the bottom of each document</label>
+              <input id="brand-footerText" name="footerText" defaultValue={settings.footerText} className={field} />
+            </div>
           </div>
         </details>
 
-        <div className="border-t border-[var(--line)] px-4 py-3">
-          <SubmitButton bare className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem]">Save branding</SubmitButton>
-        </div>
+        <SubmitButton pendingLabel="Saving">Save branding</SubmitButton>
       </form>
 
-      <div className="dc-card overflow-hidden px-3 py-2.5">
-        <p className="mb-2 text-sm font-semibold">Invoice Logo</p>
-        <p className="text-xs text-[var(--ink-muted)]">PNG, JPEG or WebP, up to 2 MB. Wide logos print best.</p>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Shown on your quotations, invoices and receipts.
-        </p>
+      <div className={cardClass}>
+        <p className={cardHead}>Logo</p>
+        <div className="space-y-3 px-4 py-3">
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+            Shown on your quotations, invoices and receipts. PNG, JPEG or WebP, up to 2 MB. Wide logos print best.
+          </p>
 
-        <form action={uploadLogoAction} className="mt-3 grid gap-2 lg:flex lg:flex-wrap lg:items-end">
-          <input
-            type="file"
-            name="logo"
-            aria-label="Logo file"
-            accept="image/png,image/jpeg,image/webp"
-            className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-xs sm:text-sm outline-none"
-            required
-          />
-          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-sm">Upload Logo</SubmitButton>
-        </form>
-
-        {settings.companyLogoUrl ? (
-          <form action={removeLogoAction} className="mt-2">
-            <SubmitButton bare className="text-xs font-semibold text-red-500 underline underline-offset-2">
-              Remove logo
-            </SubmitButton>
-          </form>
-        ) : null}
-
-        <div className="mt-3">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="Invoice logo preview" className="max-h-28 rounded border border-[var(--line)] bg-black" />
+            <img src={preview} alt="Your logo" className="max-h-28 max-w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]" />
           ) : (
-            <p className="text-sm text-[var(--ink-muted)]">No logo uploaded yet.</p>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">No logo yet.</p>
           )}
+
+          <form action={uploadLogoAction} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="min-w-0 flex-1">
+              <label htmlFor="brand-logo" className={labelClass}>Logo file <Star /></label>
+              <input
+                id="brand-logo"
+                type="file"
+                name="logo"
+                accept="image/png,image/jpeg,image/webp"
+                className={`${field} min-w-0`}
+                required
+              />
+            </div>
+            <SubmitButton variant="secondary" pendingLabel="Uploading">Upload logo</SubmitButton>
+          </form>
+
+          {settings.companyLogoUrl ? (
+            <form action={removeLogoAction}>
+              <SubmitButton variant="secondary" size="sm" className="text-red-600 dark:text-red-400" pendingLabel="Removing">
+                Remove logo
+              </SubmitButton>
+            </form>
+          ) : null}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

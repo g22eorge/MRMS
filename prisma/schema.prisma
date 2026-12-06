@@ -212,6 +212,10 @@ model User {
   /// code from their authenticator app has been verified, never directly.
   twoFactorEnabled   Boolean?    @default(false)
   twoFactors         TwoFactor[]
+  /// Set when an administrator deletes an account that has done work here.
+  /// The row stays so old records still name the person; the sign-in, email,
+  /// phone and access are gone and the account is left out of every user list.
+  deletedAt          DateTime?
   orgId           String?
   org             Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
   branchId        String?

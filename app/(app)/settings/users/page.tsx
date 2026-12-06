@@ -22,7 +22,13 @@ import { requireOrgSession } from "@/lib/org-context";
 import { inviteSchema, INVITE_TTL_DAYS, type InviteState } from "@/lib/invites";
 import { InvitePanel } from "@/components/settings/InvitePanel";
 import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
-import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
+import { DataTable } from "@/components/ui/DataTable";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { plainCode } from "@/lib/ui/plain-words";
 import { checkUserLimit, claimSeat, planIncludes } from "@/lib/plan-limits";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { rateLimit } from "@/lib/rate-limit";
@@ -32,7 +38,14 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { describeOpenWork, handOverOpenWork, openWork, openWorkTotal } from "@/lib/users/handover";
-import { historyMessage, userHistory, accessChangesKept } from "@/lib/users/user-history";
+import { accessChangesKept } from "@/lib/users/user-history";
+import { deleteUserAccount } from "@/lib/users/delete-user";
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const labelClass = "block text-[0.8125rem] font-medium text-[var(--ink)]";
+const field =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+
 type SearchParams = {
   q?: string;
   userId?: string;
@@ -511,7 +524,7 @@ export default async function UsersPage({
     if (!parsed.success) return { error: "Invalid user details" };
 
     const existing = await prisma.user.findFirst({
-      where: { id: parsed.data.id, orgId: actorOrgId },
+      where: { id: parsed.data.id, orgId: actorOrgId, deletedAt: null },
       select: { id: true, name: true, email: true, phone: true },
     });
     if (!existing) return { error: "User not found" };
@@ -583,7 +596,7 @@ export default async function UsersPage({
     if (actor.role !== "ADMIN") return;
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const targetId = String(formData.get("userId") ?? "").trim();
-    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, email: true } });
+    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId, deletedAt: null }, select: { id: true, email: true } });
     if (!target) return;
     // The platform console account is recovered by the platform, not a tenant,
     // and that includes its owner resetting it from here without the current
@@ -624,7 +637,7 @@ export default async function UsersPage({
       return { error: parsed.error.issues[0]?.message ?? "Invalid password" };
     }
 
-    const target = await prisma.user.findFirst({ where: { id: parsed.data.userId, orgId: actorOrgId }, select: { id: true, email: true } });
+    const target = await prisma.user.findFirst({ where: { id: parsed.data.userId, orgId: actorOrgId, deletedAt: null }, select: { id: true, email: true } });
     if (!target) return { error: "User not found" };
     // The platform console account is recovered by the platform, not a tenant,
     // and that includes its owner resetting it from here without the current
@@ -703,7 +716,7 @@ export default async function UsersPage({
     const permissionValues = allowedExtraPermissionsForRole(nextRole, submittedPermissionValues);
 
     const target = await prisma.user.findFirst({
-      where: { id: targetUserId, orgId: actorOrgId },
+      where: { id: targetUserId, orgId: actorOrgId, deletedAt: null },
       select: {
         id: true,
         role: true,
@@ -740,7 +753,7 @@ export default async function UsersPage({
     }
 
     await prisma.$transaction(async (tx) => {
-      await tx.user.updateMany({ where: { id: targetUserId, orgId: actorOrgId }, data: { role: nextRole } });
+      await tx.user.updateMany({ where: { id: targetUserId, orgId: actorOrgId, deletedAt: null }, data: { role: nextRole } });
       await tx.userPermission.deleteMany({ where: { userId: targetUserId } });
 
       if (permissionValues.length > 0) {
@@ -795,11 +808,11 @@ export default async function UsersPage({
     if (!targetUserId || (accessMode !== "FULL" && accessMode !== "READ_ONLY")) return;
     // Never let an admin lock themselves out of write access.
     if (targetUserId === session.user.id && accessMode === "READ_ONLY") return;
-    const existing = await prisma.user.findFirst({ where: { id: targetUserId, orgId: actorOrgId }, select: { id: true, accessMode: true } });
+    const existing = await prisma.user.findFirst({ where: { id: targetUserId, orgId: actorOrgId, deletedAt: null }, select: { id: true, accessMode: true } });
     if (!existing) return;
     const prev = (existing.accessMode as unknown as "FULL" | "READ_ONLY") ?? "FULL";
     if (prev === accessMode) return;
-    await prisma.user.updateMany({ where: { id: targetUserId, orgId: actorOrgId }, data: { accessMode } });
+    await prisma.user.updateMany({ where: { id: targetUserId, orgId: actorOrgId, deletedAt: null }, data: { accessMode } });
     await prisma.userAccessAudit.create({
       data: { actorUserId: session.user.id, targetUserId, action: "ACCESS_MODE_UPDATED", detail: JSON.stringify({ from: prev, to: accessMode }) },
     }).catch(() => {});
@@ -814,7 +827,7 @@ export default async function UsersPage({
     const targetId = String(formData.get("userId") ?? "").trim();
     const q = String(formData.get("q") ?? "").trim();
     if (!targetId || targetId === session.user.id) return; // can't deactivate yourself
-    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, isActive: true } });
+    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId, deletedAt: null }, select: { id: true, isActive: true } });
     if (!target) return;
     const back = `/settings/users?${new URLSearchParams({ q, userId: targetId }).toString()}`;
     let handedOver = "";
@@ -873,13 +886,13 @@ export default async function UsersPage({
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const targetId = String(formData.get("userId") ?? "").trim();
     if (!targetId || targetId === session.user.id) return; // can't delete yourself
-    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId }, select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } });
+    const target = await prisma.user.findFirst({ where: { id: targetId, orgId: actorOrgId, deletedAt: null }, select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } });
     if (!target) return;
     const back = `/settings/users?${new URLSearchParams({ userId: targetId }).toString()}`;
     if (isPlatformAdminEmail(target.email)) redirect(flash(back, "That account cannot be deleted here.", "failed"));
 
-    // The access changes made to this account are removed with it, so they are
-    // read first and kept in the deletion's own audit entry.
+    // Access changes made to an account with no history go with it, so they
+    // are read first and kept in the deletion's own audit entry.
     const accessChanges = accessChangesKept(
       await prisma.userAccessAudit.findMany({
         where: { targetUserId: targetId },
@@ -889,21 +902,11 @@ export default async function UsersPage({
       }),
     );
 
-    // Only an account nothing else points at can go; see lib/users/user-history.
-    let blocked: string[] = [];
-    try {
-      blocked = await prisma.$transaction(async (tx) => {
-        const kinds = await userHistory(tx, targetId);
-        if (kinds.length > 0) return kinds;
-        await tx.notification.deleteMany({ where: { userId: targetId } });
-        await tx.user.delete({ where: { id: targetId } });
-        return [];
-      });
-    } catch {
-      // A link the check does not know about refused the delete. Nothing was removed.
-      blocked = ["other records"];
-    }
-    if (blocked.length > 0) redirect(flash(back, historyMessage(target.name, blocked), "failed"));
+    // See lib/users/delete-user: an account with history keeps its name on
+    // old records and loses everything that made it an account.
+    const result = await deleteUserAccount(prisma, { orgId: actorOrgId, targetId });
+    if (result.status === "NOT_FOUND") return;
+    if (result.status === "OPEN_WORK") redirect(flash(back, result.message, "failed"));
 
     await writeSystemAuditEvent({
       orgId: actorOrgId,
@@ -911,9 +914,13 @@ export default async function UsersPage({
       entityType: "User",
       entityId: targetId,
       action: "USER_DELETED",
-      summary: `User ${target.name} deleted (no history)`,
-      before: { name: target.name, email: target.email, role: target.role, isActive: target.isActive, createdAt: target.createdAt.toISOString(), accessChanges },
-      after: null,
+      summary: result.keptForHistory
+        ? `User ${target.name} deleted; name kept on old records (${result.history.slice(0, 3).join(", ")})`
+        : `User ${target.name} deleted (no history)`,
+      before: result.keptForHistory
+        ? { name: target.name, role: target.role, isActive: target.isActive, createdAt: target.createdAt.toISOString() }
+        : { name: target.name, email: target.email, role: target.role, isActive: target.isActive, createdAt: target.createdAt.toISOString(), accessChanges },
+      after: result.keptForHistory ? { signIn: "removed", email: "removed", phone: "removed", access: "removed" } : null,
     });
     revalidatePath("/settings/users");
     redirect(flash("/settings/users", `${target.name} deleted`));
@@ -1089,7 +1096,7 @@ export default async function UsersPage({
     q = typeof params.q === "string" ? params.q.trim() : "";
 
     const users = await prisma.user.findMany({
-      where: { orgId },
+      where: { orgId, deletedAt: null },
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
       select: {
         id: true,
@@ -1171,8 +1178,8 @@ export default async function UsersPage({
   } catch (error) {
     console.error("[settings/users] failed to load", error);
     return (
-      <section className="dc-card p-6 text-sm text-[var(--ink-muted)]">
-        Couldn&apos;t load access controls. Try again.
+      <section className={cardClass}>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">The users could not be loaded. Try again.</p>
       </section>
     );
   }
@@ -1196,309 +1203,432 @@ export default async function UsersPage({
   }
 
   const tabs = [
-    { key: "profile", label: "Profile" },
-    { key: "access", label: "Access" },
-    { key: "security", label: "Security" },
-    { key: "log", label: "Log" },
+    { key: "profile", label: "Details" },
+    { key: "access", label: "Role and access" },
+    { key: "security", label: "Password and sign-in" },
+    { key: "log", label: "History" },
   ];
+
+  type UserRow = (typeof filteredUsers)[number];
+
+  const listHref = `/settings/users${view === "archived" ? "?view=archived" : ""}`;
+  const userHref = (item: UserRow, openTab?: string) =>
+    `/settings/users?${new URLSearchParams({ ...(q && { q }), ...(view === "archived" && { view }), userId: item.id, ...(openTab && { tab: openTab }) }).toString()}`;
+  const lastSeen = (item: UserRow) =>
+    formatDateTime(item.sessions[0]?.updatedAt ?? item.auditLogs[0]?.createdAt ?? item.updatedAt);
+
+  const renderUserActions = (item: UserRow) => (
+    <RowActionsMenu label="User actions" size="compact">
+      <MenuActionLink href={userHref(item)}>Open</MenuActionLink>
+      <MenuActionLink href={userHref(item, "access")} icon="edit">Change role</MenuActionLink>
+      <MenuActionLink href={userHref(item, "security")} icon="edit">Reset password</MenuActionLink>
+      <MenuActionLink href={userHref(item, "log")} icon="quote">See history</MenuActionLink>
+    </RowActionsMenu>
+  );
+
+  const addButtonClass = "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold";
+  const addButtonPhoneClass = "btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold";
+
+  // The stored record of each access change, in words.
+  const roleName = (value?: string) =>
+    value && (Object.values(Role) as string[]).includes(value) ? roleLabel(value as Role) : value ?? "";
+  const historyRows = accessAudit.map((entry) => {
+    let detail = "";
+    try {
+      const parsed = entry.detail ? JSON.parse(entry.detail) as { added?: string[]; removed?: string[]; fromRole?: string; toRole?: string } : null;
+      const parts = [
+        parsed?.fromRole !== parsed?.toRole ? `Role changed to ${roleName(parsed?.toRole)}` : null,
+        parsed?.added?.length ? `Added: ${parsed.added.map((item) => plainCode(item)).join(", ")}` : null,
+        parsed?.removed?.length ? `Removed: ${parsed.removed.map((item) => plainCode(item)).join(", ")}` : null,
+      ].filter(Boolean);
+      detail = parts.join(". ");
+    } catch {
+      detail = entry.detail ?? "";
+    }
+    return { id: entry.id, what: plainCode(entry.action), by: entry.actorUser.name, at: entry.createdAt, detail };
+  });
 
   return (
     <Disclosure>
-    <div className="space-y-3">
+    <section className="space-y-4">
       {limitError && (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-400">
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-700 dark:text-red-400">
           {limitError}
         </p>
       )}
 
-      {/* Add User — inline, toggled by client state */}
+      {/* Add a user: opened by the main button, client state only */}
       <DisclosurePanel>
-        <section className="dc-card p-3">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Add User</p>
-            <DisclosureButton label="✕ Close" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]" />
+        <div className={cardClass}>
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+            <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Add a user now</p>
+            <DisclosureButton label="Close" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" />
           </div>
-          <InvitePanel inviteAction={inviteUser} roleOptions={roleOptions} />
-          <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]/60">Or create directly</p>
-            <form action={createUser} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
-              <input aria-label="Name" required name="name" placeholder="Name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
-              <input aria-label="Email" required type="email" name="email" placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
-              <input aria-label="Phone" name="phone" placeholder="Phone" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
-              <input aria-label="Password" required minLength={8} type="password" name="password" placeholder="Password (min 8)" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14" />
-              <select aria-label="Role" name="role" defaultValue="OPS" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14">
-                {roleOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] text-white">Create</SubmitButton>
-            </form>
-          </div>
-        </section>
-      </DisclosurePanel>
-
-      {/* The list, or one person: never both side by side */}
-      <div className="space-y-3">
-
-        {selectedUser ? (
-          <Link
-            href={`/settings/users${view === "archived" ? "?view=archived" : ""}`}
-            className="inline-flex min-h-10 items-center gap-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-          >
-            <span aria-hidden="true">←</span> All users
-          </Link>
-        ) : (
-        <section className="dc-card">
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Users</p>
-            <DisclosureButton
-              label="+ Add"
-              openLabel="Close"
-              className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
-            />
-          </div>
-          <div className="grid grid-cols-2 border-b border-[var(--line)] text-center text-[0.8125rem] font-semibold">
-            {([
-              { key: "active", label: "Active", count: activeCount },
-              { key: "archived", label: "Archived", count: archivedCount },
-            ] as const).map((entry) => (
-              <Link
-                key={entry.key}
-                href={`/settings/users${entry.key === "archived" ? "?view=archived" : ""}`}
-                aria-current={view === entry.key ? "page" : undefined}
-                className={`px-2 py-2 transition ${view === entry.key ? "border-b-2 border-[var(--accent)] text-[var(--ink)]" : "border-b-2 border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-              >
-                {entry.label} <span className="tabular-nums text-[var(--ink-muted)]">{entry.count}</span>
-              </Link>
-            ))}
-          </div>
-          <form method="GET" className="flex gap-1 border-b border-[var(--line)] px-2 py-2">
-            {view === "archived" ? <input type="hidden" name="view" value="archived" /> : null}
-            <input
-              name="q" aria-label="Search"
-              defaultValue={q}
-              placeholder="Search…"
-              className="min-w-0 flex-1 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-            {q ? (
-              <Link href={`/settings/users${view === "archived" ? "?view=archived" : ""}`} className="flex items-center rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">✕</Link>
-            ) : null}
-          </form>
-          <div className="divide-y divide-[var(--line)]">
-            {filteredUsers.map((item) => (
-              <Link
-                key={item.id}
-                href={`/settings/users?${new URLSearchParams({ ...(q && { q }), ...(view === "archived" && { view }), userId: item.id }).toString()}`}
-                className="flex min-h-12 items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-[var(--panel-strong)]/40"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.8125rem] font-medium text-[var(--ink)]">{item.name}</p>
-                  <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">{roleLabel(item.role)}, {item.email}</p>
-                </div>
-                {!item.isActive && (
-                  <span className="shrink-0 rounded-full border border-[var(--line)] px-1.5 py-0.5 text-[0.75rem] text-[var(--ink-muted)]">Archived</span>
-                )}
-              </Link>
-            ))}
-            {filteredUsers.length === 0 && (
-              <p className="px-3 py-5 text-center text-[0.8125rem] text-[var(--ink-muted)]">
-                {q ? "No users found." : view === "archived" ? "No archived accounts. Archiving a user moves them here." : "No active users."}
-              </p>
-            )}
-          </div>
-        </section>
-        )}
-
-        {/* One person */}
-        {selectedUser ? (
-          <section className="dc-card">
-            {/* User header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{selectedUser.name}</p>
-                <p className="truncate text-[0.8125rem] text-[var(--ink-muted)]">{selectedUser.email} · {roleLabel(selectedUser.role)}</p>
+          <form action={createUser} className="space-y-3 px-4 py-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="new-user-name" className={labelClass}>Name *</label>
+                <input id="new-user-name" required name="name" autoComplete="off" className={field} />
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className={`rounded-full border px-2 py-0.5 text-[0.75rem] font-semibold ${selectedUser.isActive ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : "border-[var(--line)] text-[var(--ink-muted)]"}`}>
-                  {selectedUser.isActive ? "Active" : "Archived"}
-                </span>
-                {user.role === "ADMIN" && selectedUser.id !== user.id && (
-                  <RowActionsMenu label="User actions" size="compact">
-                    {selectedUser.isActive ? (
-                      <MenuDestructiveRow>
-                        <form action={toggleUserActive}>
-                          <input type="hidden" name="userId" value={selectedUser.id} />
-                          <input type="hidden" name="q" value={q} />
-                          <SubmitButton bare className="w-full text-left text-[0.75rem] text-red-600">Archive User</SubmitButton>
-                        </form>
-                      </MenuDestructiveRow>
-                    ) : (
-                      <div className="px-3 py-1">
-                        <form action={toggleUserActive}>
-                          <input type="hidden" name="userId" value={selectedUser.id} />
-                          <input type="hidden" name="q" value={q} />
-                          <MenuActionButton icon="save" tone="success">Reactivate user</MenuActionButton>
-                        </form>
-                      </div>
-                    )}
-                    <MenuDestructiveRow>
-                      <form action={deleteUser}>
-                        <input type="hidden" name="userId" value={selectedUser.id} />
-                        <ConfirmSubmitButton
-                          message={`Delete ${selectedUser.name}? This removes the account for good. It only works for an account with no history; anyone who has done work here is archived instead.`}
-                          confirmLabel="Delete user"
-                          className="w-full text-left text-[0.75rem] text-red-600"
-                        >
-                          Delete user
-                        </ConfirmSubmitButton>
-                      </form>
-                    </MenuDestructiveRow>
-                  </RowActionsMenu>
-                )}
-                <span className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  Last seen {formatDateTime(selectedUser.sessions[0]?.updatedAt ?? selectedUser.auditLogs[0]?.createdAt ?? selectedUser.updatedAt)}
-                </span>
+              <div className="space-y-1">
+                <label htmlFor="new-user-email" className={labelClass}>Email *</label>
+                <input id="new-user-email" required type="email" name="email" autoComplete="off" className={field} />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="new-user-phone" className={labelClass}>Phone</label>
+                <input id="new-user-phone" name="phone" autoComplete="off" className={field} />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="new-user-role" className={labelClass}>Role</label>
+                <select id="new-user-role" name="role" defaultValue="OPS" className={field}>
+                  {roleOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="new-user-password" className={labelClass}>Password (8 or more characters) *</label>
+                <input id="new-user-password" required minLength={8} type="password" name="password" autoComplete="new-password" className={field} />
               </div>
             </div>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+              They are asked to choose their own password the first time they sign in.
+            </p>
+            <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Create</SubmitButton>
+          </form>
+        </div>
+        <InvitePanel inviteAction={inviteUser} roleOptions={roleOptions} />
+      </DisclosurePanel>
 
-            {pendingWork && openWorkTotal(pendingWork) > 0 ? (
-              <form action={toggleUserActive} className="space-y-2 border-b border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-3">
+      {/* The list, or one person: never both */}
+      {selectedUser ? (
+        <>
+          <RecordActionBar
+            backHref={listHref}
+            title={selectedUser.name}
+            status={selectedUser.isActive ? { label: "Active", tone: "success" } : { label: "Archived", tone: "neutral" }}
+            overflow={user.role === "ADMIN" && selectedUser.id !== user.id ? (
+              <RowActionsMenu label="User actions" size="compact">
+                {selectedUser.isActive ? (
+                  <MenuDestructiveRow>
+                    <form action={toggleUserActive}>
+                      <input type="hidden" name="userId" value={selectedUser.id} />
+                      <input type="hidden" name="q" value={q} />
+                      <SubmitButton bare className="w-full text-left text-[0.8125rem] text-red-600 dark:text-red-400">Archive user</SubmitButton>
+                    </form>
+                  </MenuDestructiveRow>
+                ) : (
+                  <div className="px-3 py-1">
+                    <form action={toggleUserActive}>
+                      <input type="hidden" name="userId" value={selectedUser.id} />
+                      <input type="hidden" name="q" value={q} />
+                      <MenuActionButton icon="save" tone="success">Reactivate user</MenuActionButton>
+                    </form>
+                  </div>
+                )}
+                <MenuDestructiveRow>
+                  <form action={deleteUser}>
+                    <input type="hidden" name="userId" value={selectedUser.id} />
+                    <ConfirmSubmitButton
+                      message={`Delete ${selectedUser.name}? Their sign-in, email, phone and access are removed for good and they leave every user list. Jobs, invoices and other records they made keep their name.`}
+                      confirmLabel="Delete user"
+                      className="w-full text-left text-[0.8125rem] text-red-600 dark:text-red-400"
+                    >
+                      Delete user
+                    </ConfirmSubmitButton>
+                  </form>
+                </MenuDestructiveRow>
+              </RowActionsMenu>
+            ) : undefined}
+          />
+
+          {pendingWork && openWorkTotal(pendingWork) > 0 ? (
+            <div className={cardClass}>
+              <p className={cardHead}>Who takes over?</p>
+              <form action={toggleUserActive} className="space-y-3 px-4 py-3">
                 <input type="hidden" name="userId" value={selectedUser.id} />
                 <input type="hidden" name="q" value={q} />
-                <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">
-                  {selectedUser.name} still has {describeOpenWork(pendingWork)}. Who takes over?
+                <p className="text-[0.8125rem] text-[var(--ink)]">
+                  {selectedUser.name} still has {describeOpenWork(pendingWork)}.
                 </p>
                 <p className="text-[0.8125rem] text-[var(--ink-muted)]">Finished work keeps {selectedUser.name}&apos;s name. Only open items move.</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select name="handover" defaultValue="" aria-label="Who takes over" className="h-9 min-w-[12rem] rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 text-[0.8125rem] text-[var(--ink)]">
+                <div className="space-y-1">
+                  <label htmlFor="handover-to" className={labelClass}>Who takes over</label>
+                  <select id="handover-to" name="handover" defaultValue="" className={`${field} max-w-xs`}>
                     <option value="" disabled>Choose a person</option>
                     {receivers.map((item) => (
-                      <option key={item.id} value={item.id}>{item.name} · {roleLabel(item.role)}</option>
+                      <option key={item.id} value={item.id}>{item.name} ({roleLabel(item.role)})</option>
                     ))}
                     <option value="none">Nobody: leave it in their name</option>
                   </select>
-                  <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem]">Archive {selectedUser.name}</SubmitButton>
-                  <Link href={`/settings/users?${new URLSearchParams({ ...(q && { q }), userId: selectedUser.id }).toString()}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Cancel</Link>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Archive {selectedUser.name}</SubmitButton>
+                  <Link href={`/settings/users?${new URLSearchParams({ ...(q && { q }), userId: selectedUser.id }).toString()}`} className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold">Cancel</Link>
                 </div>
               </form>
-            ) : null}
-
-            {/* Tab strip */}
-            <div className="flex border-b border-[var(--line)]">
-              {tabs.map(({ key, label }) => (
-                <Link
-                  key={key}
-                  href={tabHref(key)}
-                  className={`px-4 py-2.5 text-[0.8125rem] font-medium transition ${tab === key ? "border-b-2 border-[var(--accent)] text-[var(--ink)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-                >
-                  {label}
-                </Link>
-              ))}
             </div>
+          ) : null}
 
-            {/* Tab content */}
-            <div className="p-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-4">
+              <div className={cardClass}>
+                <nav aria-label="Parts of this user" className="flex flex-wrap items-center gap-x-0.5 px-2">
+                  {tabs.map(({ key, label }) => (
+                    <Link
+                      key={key}
+                      href={tabHref(key)}
+                      aria-current={tab === key ? "page" : undefined}
+                      className={`relative inline-flex items-center whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${tab === key ? "text-[var(--ink)] after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+                    >
+                      {label}
+                    </Link>
+                  ))}
+                </nav>
+              </div>
+
               {tab === "profile" && (
-                <UserDetailsForm
-                  id={selectedUser.id}
-                  name={selectedUser.name}
-                  email={selectedUser.email}
-                  phone={selectedUser.phone}
-                  action={updateUserDetails}
-                />
-              )}
-              {tab === "access" && (
-                <div className="space-y-4">
-                  <UserAccessControlPanel
-                    key={selectedUser.id}
-                    userId={selectedUser.id}
-                    queryText={q}
-                    initialRole={selectedUser.role}
-                    initialPermissions={selectedUser.permissionGrants.map((g) => g.permission)}
-                    roleOptions={roleOptions}
-                    roleDefaultPermissions={roleDefaults}
-                    roleDefaultCapabilities={roleCapabilities}
-                    permissions={permissionOptions}
-                    saveAction={saveAccessChanges}
-                  />
-                  {user.role === "ADMIN" ? (
-                    <section className="dc-card p-3">
-                      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Access mode</p>
-                      <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Read-only users can view but not change anything.</p>
-                      <form action={setUserAccessMode} className="mt-2 flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="userId" value={selectedUser.id} />
-                        <select
-                          name="accessMode"
-                          defaultValue={selectedUser.accessMode ?? "FULL"}
-                          disabled={selectedUser.id === user.id}
-                          className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/60 disabled:opacity-60"
-                        >
-                          <option value="FULL">Full access</option>
-                          <option value="READ_ONLY">Read-only</option>
-                        </select>
-                        {selectedUser.id === user.id ? (
-                          <span className="text-[0.75rem] text-[var(--ink-muted)]">You can&apos;t set yourself to read-only.</span>
-                        ) : (
-                          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold">Update</SubmitButton>
-                        )}
-                      </form>
-                    </section>
-                  ) : null}
-                </div>
-              )}
-              {tab === "security" && (
-                <div className="space-y-4">
-                  <UserPasswordResetForm userId={selectedUser.id} action={resetUserPassword} />
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
-                    <div>
-                      <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Two-step sign-in</p>
-                      <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                        {selectedUser.twoFactorEnabled ? "On. Switch it off if they have lost their phone." : "Off. They can turn it on in their own profile."}
-                      </p>
-                    </div>
-                    {selectedUser.twoFactorEnabled && user.role === "ADMIN" ? (
-                      <form action={resetUserTwoFactor}>
-                        <input type="hidden" name="userId" value={selectedUser.id} />
-                        <SubmitButton bare className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)]">
-                          Switch off
-                        </SubmitButton>
-                      </form>
-                    ) : null}
+                <div className={cardClass}>
+                  <p className={cardHead}>Name and contact</p>
+                  <div className="px-4 py-3">
+                    <UserDetailsForm
+                      id={selectedUser.id}
+                      name={selectedUser.name}
+                      email={selectedUser.email}
+                      phone={selectedUser.phone}
+                      action={updateUserDetails}
+                    />
                   </div>
                 </div>
               )}
-              {tab === "log" && (
-                <div className="divide-y divide-[var(--line)]">
-                  {accessAudit.length > 0 ? (
-                    accessAudit.map((entry) => {
-                      let detail = "";
-                      try {
-                        const parsed = entry.detail ? JSON.parse(entry.detail) as { added?: string[]; removed?: string[]; fromRole?: string; toRole?: string } : null;
-                        const parts = [
-                          parsed?.fromRole !== parsed?.toRole ? `Role → ${parsed?.toRole}` : null,
-                          parsed?.added?.length ? `+${parsed.added.join(", ")}` : null,
-                          parsed?.removed?.length ? `−${parsed.removed.join(", ")}` : null,
-                        ].filter(Boolean);
-                        detail = parts.join(" · ");
-                      } catch {
-                        detail = entry.detail ?? "";
-                      }
-                      return (
-                        <div key={entry.id} className="py-2">
-                          <p className="text-[0.8125rem] font-medium text-[var(--ink)]">{entry.action}</p>
-                          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{entry.actorUser.name} · {formatEATDateTime(entry.createdAt)}</p>
-                          {detail ? <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{detail}</p> : null}
+
+              {tab === "access" && (
+                <>
+                  <div className={cardClass}>
+                    <p className={cardHead}>Role</p>
+                    <div className="px-4 py-3">
+                      <UserAccessControlPanel
+                        key={selectedUser.id}
+                        userId={selectedUser.id}
+                        queryText={q}
+                        initialRole={selectedUser.role}
+                        initialPermissions={selectedUser.permissionGrants.map((g) => g.permission)}
+                        roleOptions={roleOptions}
+                        roleDefaultPermissions={roleDefaults}
+                        roleDefaultCapabilities={roleCapabilities}
+                        permissions={permissionOptions}
+                        saveAction={saveAccessChanges}
+                      />
+                    </div>
+                  </div>
+                  {user.role === "ADMIN" ? (
+                    <div className={cardClass}>
+                      <p className={cardHead}>View only</p>
+                      <form action={setUserAccessMode} className="space-y-3 px-4 py-3">
+                        <input type="hidden" name="userId" value={selectedUser.id} />
+                        <p className="text-[0.8125rem] text-[var(--ink-muted)]">A view only user can look at everything their role allows but cannot change anything.</p>
+                        <div className="space-y-1">
+                          <label htmlFor="access-mode" className={labelClass}>What they can do</label>
+                          <select
+                            id="access-mode"
+                            name="accessMode"
+                            defaultValue={selectedUser.accessMode ?? "FULL"}
+                            disabled={selectedUser.id === user.id}
+                            className={`${field} max-w-xs disabled:opacity-60`}
+                          >
+                            <option value="FULL">View and change</option>
+                            <option value="READ_ONLY">View only</option>
+                          </select>
                         </div>
-                      );
-                    })
-                  ) : (
-                    <p className="py-4 text-center text-[0.8125rem] text-[var(--ink-muted)]">No access changes recorded yet.</p>
-                  )}
+                        {selectedUser.id === user.id ? (
+                          <p className="text-[0.8125rem] text-[var(--ink-muted)]">You cannot set yourself to view only.</p>
+                        ) : (
+                          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Update</SubmitButton>
+                        )}
+                      </form>
+                    </div>
+                  ) : null}
+                </>
+              )}
+
+              {tab === "security" && (
+                <>
+                  <div className={cardClass}>
+                    <p className={cardHead}>Reset password</p>
+                    <div className="px-4 py-3">
+                      <UserPasswordResetForm userId={selectedUser.id} action={resetUserPassword} />
+                    </div>
+                  </div>
+                  <div className={cardClass}>
+                    <p className={cardHead}>Two-step sign-in</p>
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                      <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)]">
+                        {selectedUser.twoFactorEnabled ? "On. Switch it off if they have lost their phone." : "Off. They can turn it on in their own profile."}
+                      </p>
+                      {selectedUser.twoFactorEnabled && user.role === "ADMIN" ? (
+                        <form action={resetUserTwoFactor}>
+                          <input type="hidden" name="userId" value={selectedUser.id} />
+                          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">
+                            Switch off
+                          </SubmitButton>
+                        </form>
+                      ) : null}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {tab === "log" && (
+                <div className={cardClass}>
+                  <p className={cardHead}>Changes to this person&apos;s access</p>
+                  <DataTable
+                    frameless
+                    rows={historyRows}
+                    getRowKey={(entry) => entry.id}
+                    empty="No access changes recorded yet."
+                    columns={[
+                      {
+                        key: "what",
+                        header: "What changed",
+                        cell: (entry) => (
+                          <div className="min-w-0">
+                            <p className="font-medium text-[var(--ink)]">{entry.what}</p>
+                            {entry.detail ? <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{entry.detail}</p> : null}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "by",
+                        header: "Changed by",
+                        className: "text-[var(--ink)]",
+                        cell: (entry) => entry.by,
+                      },
+                      {
+                        key: "at",
+                        header: "When",
+                        className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+                        cell: (entry) => formatEATDateTime(entry.at),
+                      },
+                    ]}
+                    renderMobileCard={(entry) => (
+                      <div className="px-4 py-3">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <p className="min-w-0 font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{entry.what}</p>
+                          <p className="shrink-0 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{formatEATDateTime(entry.at)}</p>
+                        </div>
+                        <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                          By {entry.by}{entry.detail ? `. ${entry.detail}` : ""}
+                        </p>
+                      </div>
+                    )}
+                  />
                 </div>
               )}
             </div>
-          </section>
-        ) : null}
-      </div>
-    </div>
+
+            <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+              <RecordSummaryRail
+                headline={{ label: "Role", value: roleLabel(selectedUser.role) }}
+                rows={[
+                  { label: "Email", value: <span className="[overflow-wrap:anywhere]">{selectedUser.email}</span> },
+                  { label: "Can change things", value: selectedUser.accessMode === "READ_ONLY" ? "No, view only" : "Yes" },
+                  { label: "Two-step sign-in", value: selectedUser.twoFactorEnabled ? "On" : "Off" },
+                  { label: "Last seen", value: lastSeen(selectedUser) },
+                  { label: "Added", value: formatEATDateTime(selectedUser.createdAt) },
+                ]}
+              />
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <DocListToolbar
+            action="/settings/users"
+            q={q}
+            hidden={{ view: view === "archived" ? "archived" : "" }}
+            clearHref={listHref}
+            label="Search users"
+            placeholder="Search by name, email, phone or role"
+            phonePlaceholder="Search users"
+            navLabel="Choose which users"
+            tabs={([
+              { key: "active", label: "Active", count: activeCount },
+              { key: "archived", label: "Archived", count: archivedCount },
+            ] as const).map((entry) => ({
+              key: entry.key,
+              label: entry.label,
+              count: entry.count,
+              href: `/settings/users${entry.key === "archived" ? "?view=archived" : ""}`,
+              active: view === entry.key,
+            }))}
+            primary={<DisclosureButton label="+ Add" openLabel="Close" className={addButtonClass} />}
+            phonePrimary={<DisclosureButton label="+ Add" openLabel="Close" className={addButtonPhoneClass} />}
+          />
+
+          <DataTable
+            stickyHeader
+            rows={filteredUsers}
+            getRowKey={(item) => item.id}
+            empty={q ? "No users found." : view === "archived" ? "No archived accounts. Archiving a user moves them here." : "No active users."}
+            actions={renderUserActions}
+            columns={[
+              {
+                key: "name",
+                header: "Name",
+                cell: (item) => (
+                  <div className="min-w-0">
+                    <Link href={userHref(item)} className="font-semibold text-[var(--ink)] hover:underline [overflow-wrap:anywhere]">{item.name}</Link>
+                    <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{item.email}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "role",
+                header: "Role",
+                cell: (item) => (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[var(--ink)]">
+                    {roleLabel(item.role)}
+                    {item.accessMode === "READ_ONLY" ? <StatusBadge tone="neutral">View only</StatusBadge> : null}
+                  </div>
+                ),
+              },
+              {
+                key: "phone",
+                header: "Phone",
+                headerClassName: "hidden xl:table-cell",
+                className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] xl:table-cell",
+                cell: (item) => item.phone || "—",
+              },
+              {
+                key: "twoStep",
+                header: "Two-step sign-in",
+                headerClassName: "hidden xl:table-cell",
+                className: "hidden text-[var(--ink-muted)] xl:table-cell",
+                cell: (item) => (item.twoFactorEnabled ? "On" : "Off"),
+              },
+              {
+                key: "seen",
+                header: "Last seen",
+                className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+                cell: (item) => lastSeen(item),
+              },
+            ]}
+            renderMobileCard={(item) => (
+              <div className="flex items-center gap-2 px-4 py-3">
+                <Link href={userHref(item)} className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.name}</p>
+                    <p className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{roleLabel(item.role)}</p>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                    {item.email}{item.accessMode === "READ_ONLY" ? ", view only" : ""}
+                  </p>
+                </Link>
+                <div className="shrink-0">{renderUserActions(item)}</div>
+              </div>
+            )}
+          />
+        </>
+      )}
+    </section>
     </Disclosure>
   );
 }

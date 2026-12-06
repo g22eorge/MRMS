@@ -58,6 +58,7 @@ export async function GET(req: NextRequest) {
     const query = req.nextUrl.searchParams.get("q")?.trim().toLowerCase() ?? "";
 
     const users = await prisma.user.findMany({
+      where: { deletedAt: null },
       orderBy: [{ isActive: "desc" }, { role: "asc" }, { name: "asc" }],
       include: {
         permissionGrants: {

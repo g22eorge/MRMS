@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { buttonClasses } from "@/components/ui/Button";
 import type { DeletionState } from "@/app/(app)/settings/data/actions";
 
 export function DeleteWorkspaceForm({
@@ -14,25 +15,22 @@ export function DeleteWorkspaceForm({
   const [state, formAction, pending] = useActionState(action, {});
 
   return (
-    <form action={formAction} className="space-y-2">
-      <label className="block space-y-1">
-        <span className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Type <strong className="text-[var(--ink)]">{orgName}</strong> to confirm
-        </span>
+    <form action={formAction} className="space-y-3">
+      <div className="max-w-sm">
+        <label htmlFor="close-workspace-name" className="mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]">
+          Type <strong>{orgName}</strong> to confirm <span className="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+        </label>
         <input
+          id="close-workspace-name"
           name="confirmName"
           required
           autoComplete="off"
-          className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-red-500/50"
+          className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-red-500/50"
         />
-      </label>
-      {state.error ? <p role="alert" className="text-[0.8125rem] text-red-500">{state.error}</p> : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[0.8125rem] font-semibold text-red-600 transition hover:bg-red-500/15 disabled:opacity-50"
-      >
-        {pending ? "Closing…" : "Close and delete this workspace"}
+      </div>
+      {state.error ? <p role="alert" className="text-[0.8125rem] text-red-600 dark:text-red-400">{state.error}</p> : null}
+      <button type="submit" disabled={pending} className={buttonClasses("danger", "md", { className: "h-auto min-h-9 whitespace-normal py-1.5 text-left" })}>
+        {pending ? "Closing" : "Close and delete this workspace"}
       </button>
     </form>
   );
