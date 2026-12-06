@@ -23,7 +23,6 @@ import { PosAddItemFields } from "@/components/pos/PosAddItemFields";
 import { DataTable } from "@/components/ui/DataTable";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { FormField, FormRow, FormSelect, FormTextarea } from "@/components/ui/form-field";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
@@ -40,9 +39,11 @@ import { sanitizeOptionalText } from "@/lib/sanitize";
 
 import { flash } from "@/lib/flash";
 import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";
+import { PrintReceiptButton } from "@/components/pos/PrintReceiptButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { plainCode } from "@/lib/ui/plain-words";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
@@ -817,19 +818,57 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const canEditDetails = sale.status !== "VOID";
   const refundedTotal = refunds.reduce((sum, r) => sum + r.amount, 0);
 
+  // The one filled button follows the sale: money owed, take it; settled, print
+  // the receipt. An empty open sale and a void one have neither.
+  const canTakePayment = sale.status !== "VOID" && balance > 0;
+  const receiptIsMain = !canTakePayment && !isOpen && sale.status !== "VOID";
+  const receiptHref = `/api/sales/${sale.id}/receipt`;
+
   // One control scale for the whole page — same language as the clients workspace.
   const field =
-    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const fieldOnStrong =
-    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const cellInput =
     "w-full min-w-0 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
-  const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const star = <span className="text-red-600 dark:text-red-400">*</span>;
   const barClass = "border-b border-[var(--line)] bg-[var(--panel-strong)]/40 p-3";
+  const innerCard = "overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40";
+  const innerHead = "border-b border-[var(--line)] px-3 py-2 text-[0.75rem] font-semibold text-[var(--ink)]";
   const iconBtn =
     "flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]";
   const iconBtnDanger =
     "flex h-8 w-8 items-center justify-center rounded-lg border border-red-400/20 text-[var(--ink-muted)]/40 transition hover:border-red-400/40 hover:text-red-500";
+  const dash = <span className="opacity-30">&mdash;</span>;
+
+  type SaleLine = (typeof sale.items)[number];
+  // Save and remove for one line of an open sale. The table and the phone card
+  // each draw their own copy, so the form id carries which one it is.
+  const itemActions = (it: SaleLine, v: "card" | "table") => (
+    <div className="flex items-center justify-end gap-1.5">
+      <form id={`edit-item-${v}-${it.id}`} action={updateItemAction}>
+        <input type="hidden" name="saleId" value={sale.id} />
+        <input type="hidden" name="itemId" value={it.id} />
+        <SubmitButton bare title="Save line" className={iconBtn}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="20 6 9 17 4 12"/></svg>
+        </SubmitButton>
+      </form>
+      <form action={deleteItemAction}>
+        <input type="hidden" name="saleId" value={sale.id} />
+        <input type="hidden" name="itemId" value={it.id} />
+        <ConfirmSubmitButton
+          message="Delete this POS line item? Stock will be restored if linked to inventory."
+          title="Delete line"
+          className={iconBtnDanger}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
+        </ConfirmSubmitButton>
+      </form>
+    </div>
+  );
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
@@ -837,14 +876,22 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       <RecordActionBar
         backHref="/pos"
         title={sale.saleNumber}
-        status={{ label: sale.status, tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
+        status={{ label: plainCode(sale.status), tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
         secondary={
-          <>
-            <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/sales/${sale.id}/receipt`} title={`Receipt ${sale.saleNumber}`} />
-            <Button href={`/api/sales/${sale.id}/receipt`} external target="_blank" rel="noreferrer" variant="secondary" size="sm">
-              Receipt PDF
+          sale.items.length === 0 ? undefined : <>
+            <RecordPreviewButton variant="button" label="Preview" pdfUrl={receiptHref} title={`Receipt ${sale.saleNumber}`} />
+            <Button href={receiptHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">
+              Download receipt
             </Button>
+            {receiptIsMain ? null : <PrintReceiptButton href={receiptHref} />}
           </>
+        }
+        primary={
+          canTakePayment ? (
+            <Button href="#take-payment" size="sm">Take payment</Button>
+          ) : receiptIsMain ? (
+            <PrintReceiptButton href={receiptHref} variant="primary" />
+          ) : undefined
         }
         overflow={canDeleteSale ? (
           <OverflowDangerAction
@@ -857,57 +904,270 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          {/* -- Sale details — the sale's own settings: what it is called, which
-              branch it belongs to, and the internal note. -- */}
-          <section className="dc-card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-              <p className={cardLabel}>Sale details</p>
-              <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                {canEditDetails ? "Names the customer when no client is linked" : "Voided sales are read-only"}
-              </p>
-            </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* -- Items -- */}
+          <section className={cardClass}>
+            <div className={cardHeadClass}>Items</div>
+
+            {isOpen ? (
+              <form action={addItemAction} className={`grid items-start gap-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.4fr)_80px_130px_auto] ${barClass}`}>
+                <input type="hidden" name="saleId" value={sale.id} />
+                <PosAddItemFields parts={toClientSafe(parts)} currency={saleCurrency} fieldClass={field} />
+                {/* Level with the boxes, which each have a name above them. An
+                    empty sale has one thing to do, so the button is the filled one. */}
+                <div className="md:pt-[1.375rem]">
+                  <SubmitButton size="sm" variant={sale.items.length === 0 ? "primary" : "secondary"} className="w-full px-4 md:w-auto" pendingLabel="Adding…">Add item</SubmitButton>
+                </div>
+              </form>
+            ) : null}
+
+            <DataTable
+              frameless
+              dense
+              rows={sale.items}
+              getRowKey={(it) => it.id}
+              empty="No items yet."
+              columns={[
+                {
+                  key: "item",
+                  header: "Item",
+                  cell: (it, _i, v) =>
+                    isOpen ? (
+                      <input form={`edit-item-${v}-${it.id}`} name="description" defaultValue={it.description} aria-label="Description" className={cellInput} />
+                    ) : it.description,
+                },
+                {
+                  key: "qty",
+                  header: "How many",
+                  align: "right",
+                  className: "w-24 whitespace-nowrap tabular-nums",
+                  cell: (it, _i, v) =>
+                    isOpen ? (
+                      <input form={`edit-item-${v}-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" aria-label="Quantity" className={`${cellInput} text-right`} />
+                    ) : it.quantity,
+                },
+                {
+                  key: "price",
+                  header: "Price each",
+                  align: "right",
+                  className: "w-32 whitespace-nowrap tabular-nums",
+                  cell: (it, _i, v) =>
+                    isOpen ? (
+                      <input form={`edit-item-${v}-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" aria-label="Unit price" className={`${cellInput} text-right`} />
+                    ) : formatMoney(it.unitPrice, saleCurrency),
+                },
+                {
+                  key: "total",
+                  header: "Total",
+                  align: "right",
+                  className: "whitespace-nowrap font-semibold tabular-nums",
+                  cell: (it) => formatMoney(it.lineTotal, saleCurrency),
+                },
+              ]}
+              actions={isOpen ? (it, _ai, v) => itemActions(it, v) : undefined}
+              renderMobileCard={(it) =>
+                isOpen ? (
+                  <div className="space-y-2 px-4 py-3">
+                    <div>
+                      <label htmlFor={`item-description-card-${it.id}`} className={labelClass}>Item</label>
+                      <input id={`item-description-card-${it.id}`} form={`edit-item-card-${it.id}`} name="description" defaultValue={it.description} className={cellInput} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor={`item-quantity-card-${it.id}`} className={labelClass}>How many</label>
+                        <input id={`item-quantity-card-${it.id}`} form={`edit-item-card-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" className={cellInput} />
+                      </div>
+                      <div>
+                        <label htmlFor={`item-price-card-${it.id}`} className={labelClass}>Price each</label>
+                        <input id={`item-price-card-${it.id}`} form={`edit-item-card-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" className={cellInput} />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+                        Total <span className="font-bold tabular-nums text-[var(--ink)]">{formatMoney(it.lineTotal, saleCurrency)}</span>
+                      </p>
+                      {itemActions(it, "card")}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{it.description}</p>
+                      <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(it.lineTotal, saleCurrency)}</p>
+                    </div>
+                    <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                      {it.quantity} at {formatMoney(it.unitPrice, saleCurrency)} each
+                    </p>
+                  </div>
+                )
+              }
+            />
+
+            {isOpen && (canDiscount || canToggleVat) ? (
+              <details className="group border-t border-[var(--line)] bg-[var(--panel-strong)]/40">
+                <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]">
+                  More: discount and tax
+                </summary>
+                {canDiscount ? (
+                <form
+                  action={async (formData: FormData) => {
+                    "use server";
+                    const { user, orgId, org } = await requireOrgSession();
+                    // Till discounts move real money: canonical discount grant
+                    // only (grantable per-user via extra permissions).
+                    if (!can.applyPosDiscount(user)) redirect("/dashboard");
+                    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+                    const saleId = String(formData.get("saleId") ?? "").trim();
+                    const raw = String(formData.get("discountAmount") ?? "").trim();
+                    if (!saleId) return;
+                    const discountAmount = Math.max(0, Number(raw || "0"));
+                    if (!Number.isFinite(discountAmount)) posReject(saleId, "Enter a valid discount amount.");
+
+                    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+                    if (!existingSale || existingSale.status !== "OPEN") posReject(saleId, "This sale is no longer open.");
+
+                    await prisma.$transaction(async (tx) => {
+                      const itemsAgg = await tx.saleItem.aggregate({ where: { saleId }, _sum: { lineTotal: true } });
+                      const subtotal = itemsAgg._sum.lineTotal ?? 0;
+                      const capped = Math.max(0, Math.min(discountAmount, subtotal));
+                      await tx.sale.updateMany({ where: { id: saleId, orgId }, data: { discountAmount: capped } });
+                      await recalcSaleTotals(tx, saleId, orgId);
+                    });
+
+                    revalidatePath(`/pos/${saleId}`);
+                  }}
+                  className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] px-4 py-3"
+                >
+                  <input type="hidden" name="saleId" value={sale.id} />
+                  <div>
+                    <label htmlFor="f-discountAmount" className={labelClass}>Discount ({saleCurrency})</label>
+                    <input id="f-discountAmount"
+                      name="discountAmount"
+                      inputMode="decimal"
+                      defaultValue={sale.discountAmount}
+                      className={`${field} w-36`}
+                    />
+                  </div>
+                  <SubmitButton variant="secondary" size="sm" pendingLabel="Applying…">Save discount</SubmitButton>
+                </form>
+                ) : null}
+                {canToggleVat ? (
+                <form
+                  action={toggleSaleVatAction}
+                  className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-4 py-3"
+                >
+                  <input type="hidden" name="saleId" value={sale.id} />
+                  <input type="hidden" name="next" value={sale.taxApplicable ? "false" : "true"} />
+                  <span className="text-[0.8125rem] text-[var(--ink-muted)]">
+                    {sale.taxApplicable ? "Tax is charged on this sale." : "Tax is not charged on this sale."}
+                  </span>
+                  <SubmitButton variant="secondary" size="sm" pendingLabel="Updating…" className="ml-auto">
+                    {sale.taxApplicable ? "Take tax off" : "Charge tax"}
+                  </SubmitButton>
+                </form>
+                ) : null}
+              </details>
+            ) : null}
+          </section>
+
+          {/* -- Payments. The bar's Take payment button jumps here. Nothing to
+              pay for until the sale has an item. -- */}
+          {sale.items.length === 0 && sale.payments.length === 0 ? null : (
+          <section id="take-payment" className={`${cardClass} scroll-mt-4`}>
+            <div className={cardHeadClass}>Payments</div>
+
+            {canTakePayment ? (
+              <form action={addPaymentAction} className={`grid items-end gap-2 md:grid-cols-[140px_170px_minmax(0,1fr)_auto] ${barClass}`}>
+                <input type="hidden" name="saleId" value={sale.id} />
+                <div>
+                  <label htmlFor="payment-amount" className={labelClass}>Amount ({saleCurrency}) {star}</label>
+                  <input id="payment-amount" name="amount" inputMode="decimal" className={field} required />
+                </div>
+                <div>
+                  <label htmlFor="payment-method" className={labelClass}>How it was paid</label>
+                  <select id="payment-method" name="method" defaultValue={"CASH" as PaymentMethod} className={field}>
+                    {METHODS.map((m) => (
+                      <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="payment-reference" className={labelClass}>Reference</label>
+                  <input id="payment-reference" name="reference" className={field} />
+                </div>
+                <SubmitButton size="sm" variant="secondary" className="px-4" pendingLabel="Adding…">Save payment</SubmitButton>
+              </form>
+            ) : null}
+
+            <DataTable
+              frameless
+              dense
+              rows={sale.payments}
+              getRowKey={(p) => p.id}
+              empty="No payments yet."
+              columns={[
+                { key: "date", header: "Date", className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]", cell: (p) => formatEATDateTime(p.receivedAt) },
+                { key: "method", header: "How it was paid", cell: (p) => formatPaymentMethodLabel(p.method) },
+                { key: "ref", header: "Reference", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (p) => p.reference ?? dash },
+                { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap font-semibold tabular-nums", cell: (p) => formatMoney(p.amount, normalizeCurrency(p.currency, saleCurrency)) },
+              ]}
+              renderMobileCard={(p) => (
+                <div className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="font-semibold text-[var(--ink)]">{formatPaymentMethodLabel(p.method)}</p>
+                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(p.amount, normalizeCurrency(p.currency, saleCurrency))}</p>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                    {formatEATDateTime(p.receivedAt)}{p.reference ? `, reference ${p.reference}` : ""}
+                  </p>
+                </div>
+              )}
+            />
+          </section>
+          )}
+
+          {/* -- Sale details: what the sale is called, which branch it belongs
+              to, and the note for staff. Under the selling, and folded while
+              the sale is still being rung up. -- */}
+          <details className={`group ${cardClass}`} open={!isOpen || undefined}>
+            <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:text-[var(--accent)] group-open:border-b group-open:border-[var(--line)]">
+              {isOpen ? "More: name on the sale, branch, note for staff" : "Sale details"}
+            </summary>
 
             {canEditDetails ? (
               <form action={updateSaleAction} className="space-y-3 p-4">
                 <input type="hidden" name="saleId" value={sale.id} />
-                <FormRow>
-                  <FormField
-                    label="Sale name"
-                    name="name"
-                    defaultValue={sale.name ?? ""}
-                    placeholder="Optional"
-                    maxLength={80}
-                    hint="Shown as the customer when no client is linked"
-                  />
-                  <FormSelect label="Branch" name="branchId" defaultValue={sale.branchId ?? ""}>
-                    <option value="">No branch</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))}
-                  </FormSelect>
-                </FormRow>
-                <FormTextarea
-                  label="Internal note"
-                  name="notes"
-                  defaultValue={sale.notes ?? ""}
-                  placeholder="Optional — not printed on the receipt"
-                  rows={2}
-                  maxLength={500}
-                />
-                <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
-                  <span className="text-[0.75rem] text-[var(--ink-muted)]">Saved with the sale, and written to the audit log.</span>
-                  <SubmitButton size="sm" pendingLabel="Saving…">Save details</SubmitButton>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sale-name" className={labelClass}>Name on the sale</label>
+                    <input id="sale-name" name="name" defaultValue={sale.name ?? ""} maxLength={80} className={field} />
+                  </div>
+                  <div>
+                    <label htmlFor="sale-branch" className={labelClass}>Branch</label>
+                    <select id="sale-branch" name="branchId" defaultValue={sale.branchId ?? ""} className={field}>
+                      <option value="">No branch</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="sale-notes" className={labelClass}>Note for staff (not printed)</label>
+                  <textarea id="sale-notes" name="notes" defaultValue={sale.notes ?? ""} rows={2} maxLength={500} className={field} />
+                </div>
+                <div className="flex justify-end">
+                  <SubmitButton size="sm" variant="secondary" pendingLabel="Saving…">Save details</SubmitButton>
                 </div>
               </form>
             ) : (
               <dl className="divide-y divide-[var(--line)]">
                 {([
-                  ["Sale name", sale.name ?? null],
+                  ["Name on the sale", sale.name ?? null],
                   ["Branch", sale.branch?.name ?? "No branch"],
-                  ["Internal note", sale.notes ?? null],
+                  ["Note for staff (not printed)", sale.notes ?? null],
                 ] as const).map(([label, value]) => (
-                  <div key={label} className="flex items-start justify-between gap-3 px-5 py-2.5">
+                  <div key={label} className="flex items-start justify-between gap-3 px-4 py-2.5">
                     <dt className="text-[0.75rem] text-[var(--ink-muted)]">{label}</dt>
                     <dd className="max-w-[70%] text-right text-[0.8125rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
                       {value || <span className="text-[var(--ink-muted)]/40">—</span>}
@@ -916,402 +1176,246 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 ))}
               </dl>
             )}
-          </section>
-
-          {/* -- Items -- */}
-          <section className="dc-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-          <p className={cardLabel}>Items</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            {sale.items.length} {sale.items.length === 1 ? "line" : "lines"} &middot; {formatMoney(sale.subtotal, saleCurrency)}
-          </p>
-        </div>
-
-        {isOpen ? (
-          <form action={addItemAction} className={`grid gap-2 md:grid-cols-[1.3fr_1.7fr_72px_120px_auto] ${barClass}`}>
-            <input type="hidden" name="saleId" value={sale.id} />
-            <PosAddItemFields parts={toClientSafe(parts)} currency={saleCurrency} fieldClass={field} />
-            <SubmitButton size="sm" variant="secondary" className="px-4" pendingLabel="Adding…">Add</SubmitButton>
-          </form>
-        ) : null}
-
-        <DataTable
-          frameless
-          dense
-          rows={sale.items}
-          getRowKey={(it) => it.id}
-          empty="No items yet."
-          columns={[
-            {
-              key: "item",
-              header: "Item",
-              cell: (it, _i, v) =>
-                isOpen ? (
-                  <input form={`edit-item-${v}-${it.id}`} name="description" defaultValue={it.description} aria-label="Description" className={cellInput} />
-                ) : it.description,
-            },
-            {
-              key: "qty",
-              header: "Qty",
-              className: "w-20 whitespace-nowrap tabular-nums",
-              cell: (it, _i, v) =>
-                isOpen ? (
-                  <input form={`edit-item-${v}-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" aria-label="Quantity" className={cellInput} />
-                ) : it.quantity,
-            },
-            {
-              key: "price",
-              header: "Price",
-              className: "w-32 whitespace-nowrap tabular-nums",
-              cell: (it, _i, v) =>
-                isOpen ? (
-                  <input form={`edit-item-${v}-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" aria-label="Unit price" className={cellInput} />
-                ) : formatMoney(it.unitPrice, saleCurrency),
-            },
-            {
-              key: "total",
-              header: "Total",
-              className: "whitespace-nowrap font-semibold tabular-nums",
-              cell: (it) => formatMoney(it.lineTotal, saleCurrency),
-            },
-          ]}
-          actions={
-            isOpen
-              ? (it, _ai, v) => (
-                  <div className="flex items-center justify-end gap-1.5">
-                    <form id={`edit-item-${v}-${it.id}`} action={updateItemAction}>
-                      <input type="hidden" name="saleId" value={sale.id} />
-                      <input type="hidden" name="itemId" value={it.id} />
-                      <SubmitButton bare title="Save line" className={iconBtn}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="20 6 9 17 4 12"/></svg>
-                      </SubmitButton>
-                    </form>
-                    <form action={deleteItemAction}>
-                      <input type="hidden" name="saleId" value={sale.id} />
-                      <input type="hidden" name="itemId" value={it.id} />
-                      <ConfirmSubmitButton
-                        message="Delete this POS line item? Stock will be restored if linked to inventory."
-                        title="Delete line"
-                        className={iconBtnDanger}
-                      >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
-                      </ConfirmSubmitButton>
-                    </form>
-                  </div>
-                )
-              : undefined
-          }
-        />
-
-        {isOpen ? (
-          <details className="group border-t border-[var(--line)] bg-[var(--panel-strong)]/40">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 hover:bg-[var(--panel-strong)]/60 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                <span className="transition-transform group-open:rotate-90" aria-hidden="true">&rsaquo;</span> Adjust
-              </span>
-              <span className="text-[0.75rem] text-[var(--ink-muted)]">
-                {sale.discountAmount > 0 ? <>&minus;{formatMoney(sale.discountAmount, saleCurrency)} &middot; </> : null}
-                VAT {formatMoney(sale.vatAmount, saleCurrency)} &middot; Total {formatMoney(sale.totalAmount, saleCurrency)}
-              </span>
-            </summary>
-            {canDiscount ? (
-            <form
-              action={async (formData: FormData) => {
-                "use server";
-                const { user, orgId, org } = await requireOrgSession();
-                // Till discounts move real money: canonical discount grant
-                // only (grantable per-user via extra permissions).
-                if (!can.applyPosDiscount(user)) redirect("/dashboard");
-                assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
-                const saleId = String(formData.get("saleId") ?? "").trim();
-                const raw = String(formData.get("discountAmount") ?? "").trim();
-                if (!saleId) return;
-                const discountAmount = Math.max(0, Number(raw || "0"));
-                if (!Number.isFinite(discountAmount)) posReject(saleId, "Enter a valid discount amount.");
-
-                const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
-                if (!existingSale || existingSale.status !== "OPEN") posReject(saleId, "This sale is no longer open.");
-
-                await prisma.$transaction(async (tx) => {
-                  const itemsAgg = await tx.saleItem.aggregate({ where: { saleId }, _sum: { lineTotal: true } });
-                  const subtotal = itemsAgg._sum.lineTotal ?? 0;
-                  const capped = Math.max(0, Math.min(discountAmount, subtotal));
-                  await tx.sale.updateMany({ where: { id: saleId, orgId }, data: { discountAmount: capped } });
-                  await recalcSaleTotals(tx, saleId, orgId);
-                });
-
-                revalidatePath(`/pos/${saleId}`);
-              }}
-              className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-3 py-2.5"
-            >
-              <input type="hidden" name="saleId" value={sale.id} />
-              <label htmlFor="f-discountAmount" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Discount</label>
-              <input id="f-discountAmount"
-                name="discountAmount"
-                inputMode="decimal"
-                defaultValue={sale.discountAmount}
-                placeholder="0"
-                aria-label="Discount amount"
-                className={`${field} w-32 flex-none`}
-              />
-              <SubmitButton variant="secondary" size="sm" pendingLabel="Applying…">Apply</SubmitButton>
-            </form>
-            ) : null}
-            {canToggleVat ? (
-            <form
-              action={toggleSaleVatAction}
-              className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-3 py-2.5"
-            >
-              <input type="hidden" name="saleId" value={sale.id} />
-              <input type="hidden" name="next" value={sale.taxApplicable ? "false" : "true"} />
-              <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">VAT</span>
-              <SubmitButton variant="secondary" size="sm" pendingLabel="Updating…">
-                {sale.taxApplicable ? "Turn VAT off" : "Turn VAT on"}
-              </SubmitButton>
-              <span className="ml-auto text-[0.75rem] text-[var(--ink-muted)]">
-                {sale.taxApplicable ? "Charged on this sale" : "Not charged on this sale"}
-              </span>
-            </form>
-            ) : null}
           </details>
-        ) : null}
-      </section>
 
-      {/* -- Payments -- */}
-      <section className="dc-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-          <p className={cardLabel}>Payments</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            {sale.payments.length} recorded &middot;{" "}
-            {balance > 0
-              ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoney(balance, saleCurrency)} due</span>
-              : <span className="font-semibold text-emerald-600 dark:text-emerald-400">cleared</span>}
-          </p>
-        </div>
 
-        {sale.status !== "VOID" && balance > 0 ? (
-          <form action={addPaymentAction} className={`grid gap-2 md:grid-cols-[140px_170px_minmax(0,1fr)_auto] ${barClass}`}>
-            <input type="hidden" name="saleId" value={sale.id} />
-            <input name="amount" inputMode="decimal" placeholder="Amount" aria-label="Amount" className={field} required />
-            <select name="method" defaultValue={"CASH" as PaymentMethod} aria-label="Payment method" className={field}>
-              {METHODS.map((m) => (
-                <option key={m} value={m}>{m.replaceAll("_", " ")}</option>
-              ))}
-            </select>
-            <input name="reference" placeholder="Ref (optional)" className={field} />
-            <SubmitButton size="sm" variant="secondary" className="px-4" pendingLabel="Adding…">Add</SubmitButton>
-          </form>
-        ) : null}
+          {/* -- Returns and refunds: only surfaced once the sale is paid -- */}
+          {canRefund && ["PAID", "PARTIALLY_RETURNED"].includes(sale.status) ? (
+          <details
+            open={creditNotes.length > 0 || refunds.length > 0}
+            className={cardClass}
+          >
+            <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]">
+              Returns and refunds
+            </summary>
 
-        <DataTable
-          frameless
-          dense
-          rows={sale.payments}
-          getRowKey={(p) => p.id}
-          empty="No payments yet."
-          columns={[
-            { key: "date", header: "Date", className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]", cell: (p) => formatEATDateTime(p.receivedAt) },
-            { key: "method", header: "Method", cell: (p) => formatPaymentMethodLabel(p.method) },
-            { key: "ref", header: "Ref", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (p) => p.reference ?? <span className="opacity-30">&mdash;</span> },
-            { key: "amount", header: "Amount", className: "whitespace-nowrap font-semibold tabular-nums", cell: (p) => formatMoney(p.amount, normalizeCurrency(p.currency, saleCurrency)) },
-          ]}
-        />
-      </section>
-
-      {/* -- Return / Refund: only surfaced once the sale is paid -- */}
-      {canRefund && ["PAID", "PARTIALLY_RETURNED"].includes(sale.status) ? (
-      <details
-        open={creditNotes.length > 0 || refunds.length > 0}
-        className="dc-card overflow-hidden"
-      >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--panel-strong)]/30 [&::-webkit-details-marker]:hidden">
-          <p className={cardLabel}>Return / Refund</p>
-          <span className="text-[0.75rem] text-[var(--ink-muted)]">
-            {creditNotes.length > 0 || refundedTotal > 0
-              ? `${creditNotes.length} credit ${creditNotes.length === 1 ? "note" : "notes"}${refundedTotal > 0 ? ` · ${formatMoney(refundedTotal, saleCurrency)} refunded` : ""}`
-              : "Issue a credit note or refund"}
-          </span>
-        </summary>
-
-        <div className="space-y-3 border-t border-[var(--line)] p-3">
-            {/* Issue credit note */}
-            <form action={createCreditNoteAction} className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
-              <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-3 py-2">
-                <label className="block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Issue Credit Note</label>
-                <input aria-label="Issue Credit Note" type="hidden" name="saleId" value={sale.id} />
-                <input name="reason" placeholder="Reason (optional)" className={`${fieldOnStrong} ml-auto max-w-xs`} />
-                <SubmitButton size="sm" pendingLabel="Creating…">Create</SubmitButton>
-              </div>
-              <DataTable
-                frameless
-                dense
-                rows={sale.items}
-                getRowKey={(it) => it.id}
-                empty="No items on this sale."
-                columns={[
-                  { key: "item", header: "Item", cell: (it) => it.description },
-                  { key: "sold", header: "Sold", className: "w-20 whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (it) => it.quantity },
-                  {
-                    key: "returnQty",
-                    header: "Return qty",
-                    className: "w-28",
-                    cell: (it) => (
-                      <input name={`returnQty:${it.id}`} defaultValue={0} inputMode="numeric" aria-label={`Return quantity for ${it.description}`} className={cellInput} />
-                    ),
-                  },
-                ]}
-              />
-            </form>
-
-            {/* Refund */}
-            <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
-              <div className="border-b border-[var(--line)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                  Refund <span className="normal-case tracking-normal opacity-70">(requires a credit note)</span>
-                </p>
-              </div>
-              {creditNotes.length === 0 ? (
-                <p className="px-3 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">Create a credit note first.</p>
-              ) : (
-                <form action={createRefundAction} className="grid gap-2 p-3 md:grid-cols-[210px_130px_170px_minmax(0,1fr)_auto]">
-                  <input type="hidden" name="saleId" value={sale.id} />
-                  <select name="creditNoteId" defaultValue={creditNotes[0]?.id} aria-label="Credit note" className={fieldOnStrong}>
-                    {creditNotes.map((cn) => (
-                      <option key={cn.id} value={cn.id}>
-                        {cn.creditNoteNumber} &middot; {formatMoney(cn.totalAmount, normalizeCurrency(cn.currency, saleCurrency))}
-                      </option>
-                    ))}
-                  </select>
-                  <input name="amount" inputMode="decimal" placeholder="Amount" aria-label="Refund amount" className={fieldOnStrong} required />
-                  <input
-                    name="exchangeRateToBase"
-                    inputMode="decimal"
-                    placeholder={`Rate to ${org.baseCurrency}`}
-                    title={`Only required when currency differs from ${org.baseCurrency}`}
-                    className={fieldOnStrong}
-                  />
-                  <input name="reference" placeholder="Ref (optional)" className={fieldOnStrong} />
-                  <ConfirmSubmitButton
-                    message="Pay out this refund? Money leaves the till and this cannot be undone."
-                    confirmLabel="Pay refund"
-                    className={buttonClasses("danger", "sm", { className: "px-4" })}
-                  >
-                    Refund
-                  </ConfirmSubmitButton>
-                </form>
-              )}
-            </div>
-
-            {/* Credit notes: drawn only once there is one. */}
-            {creditNotes.length > 0 ? (
-            <div className="overflow-hidden rounded-lg border border-[var(--line)]">
-              <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Credit Notes</p>
-              </div>
-              <div className="space-y-2 bg-[var(--panel)] p-3">
-                {creditNotes.map((cn) => (
-                  <div key={cn.id} className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
+            <div className="space-y-3 border-t border-[var(--line)] p-3">
+              {/* Take items back: makes a credit note */}
+              <form action={createCreditNoteAction} className={innerCard}>
+                <div className={innerHead}>Take items back</div>
+                <input type="hidden" name="saleId" value={sale.id} />
+                <DataTable
+                  frameless
+                  dense
+                  rows={sale.items}
+                  getRowKey={(it) => it.id}
+                  empty="No items on this sale."
+                  columns={[
+                    { key: "item", header: "Item", cell: (it) => it.description },
+                    { key: "sold", header: "Sold", align: "right", className: "w-20 whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (it) => it.quantity },
+                    {
+                      key: "returnQty",
+                      header: "How many came back",
+                      align: "right",
+                      className: "w-40",
+                      cell: (it) => (
+                        <input name={`returnQty:${it.id}`} defaultValue={0} inputMode="numeric" aria-label={`Return quantity for ${it.description}`} className={`${cellInput} text-right`} />
+                      ),
+                    },
+                  ]}
+                  renderMobileCard={(it) => (
+                    <div className="flex items-end justify-between gap-3 px-3 py-2.5">
                       <div className="min-w-0">
-                        <p className="mono text-[0.8125rem] font-bold text-[var(--ink)]">{cn.creditNoteNumber}</p>
-                        <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                          {formatEATDateTime(cn.issuedAt)}
-                          {cn.reason ? ` · ${cn.reason}` : ""}
-                        </p>
+                        <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{it.description}</p>
+                        <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{it.quantity} sold</p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <StatusBadge tone={cn.itemsReceivedBackAt ? "success" : "warning"} dot>
-                          {cn.itemsReceivedBackAt ? "Stock received" : "Awaiting stock"}
-                        </StatusBadge>
-                        <p className="text-[0.8125rem] font-bold tabular-nums whitespace-nowrap text-[var(--ink)]">
-                          {formatMoney(cn.totalAmount, normalizeCurrency(cn.currency, saleCurrency))}
-                        </p>
+                      <div className="w-32 shrink-0">
+                        <label htmlFor={`return-card-${it.id}`} className={labelClass}>How many came back</label>
+                        <input id={`return-card-${it.id}`} name={`returnQty:${it.id}`} defaultValue={0} inputMode="numeric" className={cellInput} />
                       </div>
                     </div>
-
-                    {cn.items.length ? (
-                      <DataTable
-                        frameless
-                        dense
-                        rows={cn.items}
-                        getRowKey={(it) => it.id}
-                        columns={[
-                          { key: "item", header: "Item", cell: (it) => it.description },
-                          { key: "qty", header: "Qty", className: "w-20 whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (it) => it.quantity },
-                          { key: "total", header: "Total", className: "whitespace-nowrap tabular-nums", cell: (it) => formatMoney(it.lineTotal, normalizeCurrency(cn.currency, saleCurrency)) },
-                        ]}
-                      />
-                    ) : null}
-
-                    {!cn.itemsReceivedBackAt ? (
-                      <form action={markItemsReceivedBackAction} className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-3 py-2">
-                        <input type="hidden" name="saleId" value={sale.id} />
-                        <input type="hidden" name="creditNoteId" value={cn.id} />
-                        <input name="note" placeholder="Stock received note (optional)" className={`${fieldOnStrong} min-w-[200px] flex-1`} />
-                        <SubmitButton variant="secondary" size="sm">Mark items received</SubmitButton>
-                      </form>
-                    ) : cn.itemsReceivedBackNote ? (
-                      <p className="border-t border-[var(--line)] px-3 py-2 text-[0.75rem] text-[var(--ink-muted)]">Note: {cn.itemsReceivedBackNote}</p>
-                    ) : null}
+                  )}
+                />
+                <div className="grid items-end gap-2 border-t border-[var(--line)] p-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <div>
+                    <label htmlFor="return-reason" className={labelClass}>Why it came back</label>
+                    <input id="return-reason" name="reason" className={fieldOnStrong} />
                   </div>
-                ))}
-              </div>
-            </div>
-            ) : null}
+                  <SubmitButton size="sm" variant="secondary" pendingLabel="Creating…">Make credit note</SubmitButton>
+                </div>
+              </form>
 
-            {/* Refunds: drawn only once there is one. */}
-            {refunds.length > 0 ? (
-            <div className="overflow-hidden rounded-lg border border-[var(--line)]">
-              <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refunds</p>
+              {/* Give money back: needs a credit note */}
+              <div className={innerCard}>
+                <div className={innerHead}>Give money back</div>
+                {creditNotes.length === 0 ? (
+                  <p className="px-3 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">Make a credit note first.</p>
+                ) : (
+                  <form action={createRefundAction} className="grid items-end gap-2 p-3 md:grid-cols-[210px_130px_170px_minmax(0,1fr)_auto]">
+                    <input type="hidden" name="saleId" value={sale.id} />
+                    <div>
+                      <label htmlFor="refund-credit-note" className={labelClass}>Credit note</label>
+                      <select id="refund-credit-note" name="creditNoteId" defaultValue={creditNotes[0]?.id} className={fieldOnStrong}>
+                        {creditNotes.map((cn) => (
+                          <option key={cn.id} value={cn.id}>
+                            {cn.creditNoteNumber} ({formatMoney(cn.totalAmount, normalizeCurrency(cn.currency, saleCurrency))})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="refund-amount" className={labelClass}>Amount {star}</label>
+                      <input id="refund-amount" name="amount" inputMode="decimal" className={fieldOnStrong} required />
+                    </div>
+                    <div>
+                      <label htmlFor="refund-rate" className={labelClass}>Rate to {org.baseCurrency}</label>
+                      <input
+                        id="refund-rate"
+                        name="exchangeRateToBase"
+                        inputMode="decimal"
+                        title={`Only required when currency differs from ${org.baseCurrency}`}
+                        className={fieldOnStrong}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="refund-reference" className={labelClass}>Reference</label>
+                      <input id="refund-reference" name="reference" className={fieldOnStrong} />
+                    </div>
+                    <ConfirmSubmitButton
+                      message="Pay out this refund? Money leaves the till and this cannot be undone."
+                      confirmLabel="Pay refund"
+                      className={buttonClasses("danger", "sm", { className: "px-4" })}
+                    >
+                      Refund
+                    </ConfirmSubmitButton>
+                  </form>
+                )}
               </div>
-              <DataTable
-                frameless
-                dense
-                rows={refunds}
-                getRowKey={(r) => r.id}
-                empty="No refunds yet."
-                columns={[
-                  { key: "date", header: "Date", className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]", cell: (r) => formatEATDateTime(r.refundedAt) },
-                  {
-                    key: "creditNote",
-                    header: "Credit note",
-                    className: "mono text-[0.75rem] text-[var(--ink-muted)]",
-                    cell: (r) => (r.creditNoteId ? (creditNotes.find((c) => c.id === r.creditNoteId)?.creditNoteNumber ?? "—") : "—"),
-                  },
-                  { key: "method", header: "Method", cell: (r) => formatPaymentMethodLabel(r.method) },
-                  { key: "ref", header: "Ref", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (r) => r.reference ?? <span className="opacity-30">&mdash;</span> },
-                  { key: "amount", header: "Amount", className: "whitespace-nowrap font-semibold tabular-nums", cell: (r) => formatMoney(r.amount, normalizeCurrency(r.currency, saleCurrency)) },
-                ]}
-              />
+
+              {/* Credit notes: drawn only once there is one. */}
+              {creditNotes.length > 0 ? (
+              <div className="overflow-hidden rounded-lg border border-[var(--line)]">
+                <div className={`${innerHead} bg-[var(--panel-strong)]`}>Credit notes</div>
+                <div className="space-y-2 bg-[var(--panel)] p-3">
+                  {creditNotes.map((cn) => (
+                    <div key={cn.id} className={innerCard}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="mono text-[0.8125rem] font-semibold text-[var(--ink)]">{cn.creditNoteNumber}</p>
+                          <p className="text-[0.75rem] text-[var(--ink-muted)]">
+                            {formatEATDateTime(cn.issuedAt)}
+                            {cn.reason ? `, ${cn.reason}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <StatusBadge tone={cn.itemsReceivedBackAt ? "success" : "warning"} dot>
+                            {cn.itemsReceivedBackAt ? "Items back in stock" : "Waiting for the items"}
+                          </StatusBadge>
+                          <p className="text-[0.8125rem] font-bold tabular-nums whitespace-nowrap text-[var(--ink)]">
+                            {formatMoney(cn.totalAmount, normalizeCurrency(cn.currency, saleCurrency))}
+                          </p>
+                        </div>
+                      </div>
+
+                      {cn.items.length ? (
+                        <DataTable
+                          frameless
+                          dense
+                          rows={cn.items}
+                          getRowKey={(it) => it.id}
+                          columns={[
+                            { key: "item", header: "Item", cell: (it) => it.description },
+                            { key: "qty", header: "How many", align: "right", className: "w-24 whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (it) => it.quantity },
+                            { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums", cell: (it) => formatMoney(it.lineTotal, normalizeCurrency(cn.currency, saleCurrency)) },
+                          ]}
+                          renderMobileCard={(it) => (
+                            <div className="flex items-baseline justify-between gap-3 px-3 py-2.5">
+                              <p className="min-w-0 text-[var(--ink)] [overflow-wrap:anywhere]">
+                                {it.description} <span className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">x {it.quantity}</span>
+                              </p>
+                              <p className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoney(it.lineTotal, normalizeCurrency(cn.currency, saleCurrency))}</p>
+                            </div>
+                          )}
+                        />
+                      ) : null}
+
+                      {!cn.itemsReceivedBackAt ? (
+                        <form action={markItemsReceivedBackAction} className="grid items-end gap-2 border-t border-[var(--line)] px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
+                          <input type="hidden" name="saleId" value={sale.id} />
+                          <input type="hidden" name="creditNoteId" value={cn.id} />
+                          <div>
+                            <label htmlFor={`received-note-${cn.id}`} className={labelClass}>Note about the items</label>
+                            <input id={`received-note-${cn.id}`} name="note" className={fieldOnStrong} />
+                          </div>
+                          <SubmitButton variant="secondary" size="sm">Mark items received</SubmitButton>
+                        </form>
+                      ) : cn.itemsReceivedBackNote ? (
+                        <p className="border-t border-[var(--line)] px-3 py-2 text-[0.75rem] text-[var(--ink-muted)]">Note: {cn.itemsReceivedBackNote}</p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              ) : null}
+
+              {/* Refunds: drawn only once there is one. */}
+              {refunds.length > 0 ? (
+              <div className="overflow-hidden rounded-lg border border-[var(--line)]">
+                <div className={`${innerHead} bg-[var(--panel-strong)]`}>Refunds</div>
+                <DataTable
+                  frameless
+                  dense
+                  rows={refunds}
+                  getRowKey={(r) => r.id}
+                  empty="No refunds yet."
+                  columns={[
+                    { key: "date", header: "Date", className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]", cell: (r) => formatEATDateTime(r.refundedAt) },
+                    {
+                      key: "creditNote",
+                      header: "Credit note",
+                      className: "mono text-[0.75rem] text-[var(--ink-muted)]",
+                      cell: (r) => (r.creditNoteId ? (creditNotes.find((c) => c.id === r.creditNoteId)?.creditNoteNumber ?? "—") : "—"),
+                    },
+                    { key: "method", header: "How it was paid", cell: (r) => formatPaymentMethodLabel(r.method) },
+                    { key: "ref", header: "Reference", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (r) => r.reference ?? dash },
+                    { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap font-semibold tabular-nums", cell: (r) => formatMoney(r.amount, normalizeCurrency(r.currency, saleCurrency)) },
+                  ]}
+                  renderMobileCard={(r) => (
+                    <div className="px-3 py-2.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="font-semibold text-[var(--ink)]">{formatPaymentMethodLabel(r.method)}</p>
+                        <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(r.amount, normalizeCurrency(r.currency, saleCurrency))}</p>
+                      </div>
+                      <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                        {formatEATDateTime(r.refundedAt)}
+                        {r.creditNoteId ? `, ${creditNotes.find((c) => c.id === r.creditNoteId)?.creditNoteNumber ?? "—"}` : ""}
+                        {r.reference ? `, reference ${r.reference}` : ""}
+                      </p>
+                    </div>
+                  )}
+                />
+              </div>
+              ) : null}
             </div>
-            ) : null}
-        </div>
-      </details>
-      ) : null}
+          </details>
+          ) : null}
         </div>
 
-        <RecordSummaryRail
-          headline={balance > 0
-            ? { label: "Balance due", value: formatMoney(balance, saleCurrency), tone: "warn" }
-            : { label: "Total", value: formatMoney(sale.totalAmount, saleCurrency), tone: "good" }}
-          rows={[
-            { label: "Subtotal", value: formatMoney(sale.subtotal, saleCurrency) },
-            ...(sale.discountAmount > 0 ? [{ label: "Discount", value: `−${formatMoney(sale.discountAmount, saleCurrency)}` }] : []),
-            { label: sale.taxApplicable ? "VAT" : "VAT (off)", value: sale.vatAmount > 0 ? formatMoney(sale.vatAmount, saleCurrency) : "—" },
-            { label: "Total", value: formatMoney(sale.totalAmount, saleCurrency) },
-            ...(owed.credited > 0 ? [{ label: "Credited", value: `−${formatMoney(owed.credited, saleCurrency)}` }] : []),
-            { label: refundedTotal > 0 ? "Paid (net of refunds)" : "Paid", value: formatMoney(owed.netPaid, saleCurrency) },
-            { label: "Balance", value: balance > 0 ? formatMoney(balance, saleCurrency) : owed.doc.inFavour > 0 ? `${formatMoney(owed.doc.inFavour, saleCurrency)} credit` : "Cleared" },
-            ...(refundedTotal > 0 ? [{ label: "Refunded", value: formatMoney(refundedTotal, saleCurrency) }] : []),
-            { label: "Items", value: sale.items.length },
-            { label: "Branch", value: sale.branch?.name ?? "No branch" },
-            ...(sale.notes ? [{ label: "Note", value: sale.notes }] : []),
-            { label: "Created", value: formatEATDateTime(sale.createdAt) },
-            ...(sale.paidAt ? [{ label: "Paid at", value: formatEATDateTime(sale.paidAt) }] : []),
-            ...(sale.invoiceNumber ? [          { label: "Invoice", value: sale.invoiceNumber }] : []),
-          ] as SummaryRow[]}
-        />
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={balance > 0
+              ? { label: "Still to pay", value: formatMoney(balance, saleCurrency), tone: "warn" }
+              : { label: "Total", value: formatMoney(sale.totalAmount, saleCurrency), tone: sale.status === "PAID" ? "good" : "ink" }}
+            rows={[
+              { label: "Before tax", value: formatMoney(sale.subtotal, saleCurrency) },
+              ...(sale.discountAmount > 0 ? [{ label: "Discount", value: `−${formatMoney(sale.discountAmount, saleCurrency)}` }] : []),
+              { label: sale.taxApplicable ? "Tax" : "Tax (not charged)", value: sale.vatAmount > 0 ? formatMoney(sale.vatAmount, saleCurrency) : "—" },
+              // The headline already shows the total when nothing is owed.
+              ...(balance > 0 ? [{ label: "Total", value: formatMoney(sale.totalAmount, saleCurrency) }] : []),
+              ...(owed.credited > 0 ? [{ label: "Taken back", value: `−${formatMoney(owed.credited, saleCurrency)}` }] : []),
+              { label: refundedTotal > 0 ? "Paid, after refunds" : "Paid", value: formatMoney(owed.netPaid, saleCurrency) },
+              // The headline already shows what is owed when something is.
+              ...(balance > 0 || sale.items.length === 0 ? [] : [{ label: "Still to pay", value: owed.doc.inFavour > 0 ? `${formatMoney(owed.doc.inFavour, saleCurrency)} owed to the customer` : "Paid up" }]),
+              ...(refundedTotal > 0 ? [{ label: "Refunded", value: formatMoney(refundedTotal, saleCurrency) }] : []),
+              { label: "Items", value: sale.items.length },
+              { label: "Branch", value: sale.branch?.name ?? "No branch" },
+              ...(sale.notes ? [{ label: "Note for staff", value: sale.notes }] : []),
+              { label: "Made on", value: formatEATDateTime(sale.createdAt) },
+              ...(sale.paidAt ? [{ label: "Paid on", value: formatEATDateTime(sale.paidAt) }] : []),
+              ...(sale.invoiceNumber ? [{ label: "Invoice", value: sale.invoiceNumber }] : []),
+            ] as SummaryRow[]}
+          />
+        </div>
       </div>
     </div>
   );

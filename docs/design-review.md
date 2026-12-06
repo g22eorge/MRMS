@@ -501,3 +501,44 @@ should find the rest easy.
       reword it; on a supplier the filled button stays "Buy and receive".
 - [ ] O5. The same recipe for the rest of the system, one section at a time.
 
+      Sales is done (section P). Still to do: Finance, Service (jobs,
+      clients, technicians), Insights, Settings.
+
+## P. Sales matches Documents (2026-12-06)
+
+Same recipe as section O, applied to leads, quotations, campaigns and Point
+of Sale. Checked on screen at laptop and phone size, and by using each form
+on the test copy (no campaign was sent).
+
+- [x] P1. Leads, campaigns and sales lists: up to four plain cards, one
+      toolbar with search and one main button, tabs with counts, the
+      standard table with a row menu, two-line rows on a phone. Every lead
+      stage is a tab. Campaigns are a table, and opening one shows its
+      record.
+- [x] P2. Lead, quotation, sale and campaign records: one filled button for
+      the next thing to do ("New quotation" on an open lead, "Take payment"
+      on a sale that still owes and "Print receipt" once it is paid,
+      "Send to N people" on a campaign), the figure and the facts on the
+      left, the tables on the right.
+- [x] P3. New quotation is one column with a name above every box, extras
+      under "More: tax, notes", and "Save quotation". The items editor it
+      shares with a new invoice says "Item", "How many", "Price each".
+- [x] P4. A sale shows its number once. A sale being rung up starts with
+      Items: pick from stock (no second box to name it) or type what is
+      being sold, how many, price each, and a filled "Add item" while the
+      sale is empty. Name, branch and the staff note are under one "More"
+      line below. An empty sale offers no receipt and no payments card.
+- [x] P4a. "Print receipt" sits in the sale's top bar beside Preview and
+      Download receipt, and is the filled button once the sale is paid. If
+      the browser will not print from the page, the receipt opens in a new
+      tab instead. The print window itself was not seen in a real browser:
+      the automated browser has no PDF viewer.
+- [ ] P5. Owner to confirm: a campaign marked Active by hand before its send
+      time does not appear to send itself at that time, and a Paused
+      campaign can still be sent with the Send button. Both were like this
+      before the redesign.
+- [ ] P6. A quotation's status chip still shows the stored word (Draft,
+      Sent) rather than what to do next; the "New Quotation" dialog title
+      keeps its capital Q.
+- [ ] P7. On a phone the leads figures are hidden, as they are on Documents
+      lists. Decide once for every list whether a phone shows them.

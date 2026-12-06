@@ -6,10 +6,11 @@ import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { useRouter } from "next/navigation";
 
-import { CommercialLineItemsEditor, LineItemTotals, TaxToggleField } from "@/components/forms";
+import { TaxToggleField } from "@/components/forms";
 import { FormTextarea } from "@/components/ui/form-field";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { commercialLineTotal, emptyCommercialLineItem } from "@/lib/forms/line-items";
+import { CommercialLineItemsEditor } from "@/components/forms";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
 import { eatDateKey } from "@/lib/date-eat";
 
@@ -219,7 +220,6 @@ export function NewQuotationForm({
     [lines],
   );
   const subtotal = lines.reduce((sum, item) => sum + commercialLineTotal(item, canOverrideDiscount), 0);
-  const productLines = lines.filter((item) => item.partId).length;
   const taxRate = taxEnabled ? Math.max(0, Number(selectedTax?.taxRate ?? 0)) : 0;
   // Preview VAT per product so it matches what the server saves: exempt products
   // are taxed at 0, others at their own rate, falling back to the chosen rate.
@@ -240,15 +240,15 @@ export function NewQuotationForm({
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (customerMode === "existing" && !selectedSource) {
-      setError("Choose a customer source for this quotation.");
+      setError("Choose who the quotation is for.");
       return;
     }
     if (customerMode === "new" && (!newClient.fullName.trim() || !newClient.phone.trim())) {
-      setError("Enter the new client's name and phone number.");
+      setError("Type the new client's name and phone number.");
       return;
     }
     if (validItems.length === 0) {
-      setError("Add at least one product or service line.");
+      setError("Add at least one item with a name, how many and a price.");
       return;
     }
     setError(null);
@@ -292,30 +292,27 @@ export function NewQuotationForm({
     });
   }
 
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const label = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const field =
+    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+  const star = <span className="text-red-600 dark:text-red-400" aria-hidden> *</span>;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error ? (
-        <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</div>
+        <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</div>
       ) : null}
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(280px,0.75fr)_minmax(0,1.55fr)]">
-        <div className="min-w-0 space-y-4">
-          <section className="dc-card min-w-0 p-3">
-            <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Date</p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold text-[var(--ink-muted)]">
-                Issue Date
-                <input name="issueDate" type="date" max={eatDateKey()} value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-              </label>
-              <label className="text-xs font-semibold text-[var(--ink-muted)]">
-                Valid Until
-                <input name="validUntil" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-              </label>
-            </div>
-          </section>
-          <section className="dc-card min-w-0 p-3">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Customer</p>
+      <section className={`${cardClass} p-4`}>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="min-w-0 sm:col-span-2">
+            <div className="flex items-baseline justify-between gap-2">
+              {selectedSource || customerMode === "new" ? (
+                <span className={label}>Who is it for{star}</span>
+              ) : (
+                <label htmlFor="quote-customer" className={label}>Who is it for{star}</label>
+              )}
               {(selectedSource || customerMode === "new") ? (
                 <button
                   type="button"
@@ -329,7 +326,7 @@ export function NewQuotationForm({
 
             {selectedSource ? (
               /* An existing customer is chosen */
-              <div className="mt-3 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/5 px-3 py-2.5">
+              <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-[0.8125rem] font-bold text-[var(--ink)]">{selectedSource.title}</p>
@@ -339,49 +336,65 @@ export function NewQuotationForm({
                 </div>
               </div>
             ) : customerMode === "new" ? (
-              /* Creating a new customer — name is prefilled from what was typed */
-              <div className="mt-3 grid grid-cols-1 gap-2">
-                <input
-                  value={newClient.fullName}
-                  onChange={(event) => setNewClient((prev) => ({ ...prev, fullName: event.target.value }))}
-                  placeholder="Client name *"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-                />
-                <input
-                  value={newClient.phone}
-                  onChange={(event) => setNewClient((prev) => ({ ...prev, phone: event.target.value }))}
-                  placeholder="Phone *"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-                />
-                <input
-                  value={newClient.email}
-                  onChange={(event) => setNewClient((prev) => ({ ...prev, email: event.target.value }))}
-                  placeholder="Email (optional)"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-                />
-                <input
-                  value={newClient.organization}
-                  onChange={(event) => setNewClient((prev) => ({ ...prev, organization: event.target.value }))}
-                  placeholder="Organization (optional)"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-                />
-                <input
-                  value={newClient.address}
-                  onChange={(event) => setNewClient((prev) => ({ ...prev, address: event.target.value }))}
-                  placeholder="Address / location (optional)"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-                />
-                <p className="px-1 text-[0.6875rem] text-[var(--ink-muted)]">A new client will be created with this quotation.</p>
+              /* Creating a new customer: the name is filled in from what was typed */
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--line)] p-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="quote-new-name" className={label}>Name{star}</label>
+                  <input
+                    id="quote-new-name"
+                    value={newClient.fullName}
+                    onChange={(event) => setNewClient((prev) => ({ ...prev, fullName: event.target.value }))}
+                    className={field}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="quote-new-phone" className={label}>Phone{star}</label>
+                  <input
+                    id="quote-new-phone"
+                    value={newClient.phone}
+                    onChange={(event) => setNewClient((prev) => ({ ...prev, phone: event.target.value }))}
+                    className={field}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="quote-new-email" className={label}>Email</label>
+                  <input
+                    id="quote-new-email"
+                    value={newClient.email}
+                    onChange={(event) => setNewClient((prev) => ({ ...prev, email: event.target.value }))}
+                    className={field}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="quote-new-company" className={label}>Company</label>
+                  <input
+                    id="quote-new-company"
+                    value={newClient.organization}
+                    onChange={(event) => setNewClient((prev) => ({ ...prev, organization: event.target.value }))}
+                    className={field}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="quote-new-address" className={label}>Address</label>
+                  <input
+                    id="quote-new-address"
+                    value={newClient.address}
+                    onChange={(event) => setNewClient((prev) => ({ ...prev, address: event.target.value }))}
+                    className={field}
+                  />
+                </div>
+                <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">This person is saved as a new client when you save the quotation.</p>
               </div>
             ) : (
-              /* Smart search — one field for existing OR new */
-              <div className="mt-3 space-y-2">
-                <input aria-label="Customer"
+              /* One box finds an existing customer or starts a new one */
+              <div className="space-y-2">
+                <input
+                  id="quote-customer"
                   value={sourceQuery}
                   onChange={(event) => setSourceQuery(event.target.value)}
-                  placeholder="Type a name, phone, or company…"
+                  placeholder="Name, phone or company"
                   autoComplete="off"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+                  className={field}
                 />
                 {sourceQuery.trim() ? (
                   <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
@@ -404,124 +417,133 @@ export function NewQuotationForm({
                     <button
                       type="button"
                       onClick={() => { setSelectedSourceKey(""); setNewClient((prev) => ({ ...prev, fullName: sourceQuery.trim() })); setCustomerMode("new"); }}
-                      className="flex w-full items-center gap-2 rounded-lg border border-dashed border-[var(--accent)]/45 bg-[var(--accent)]/5 px-3 py-2 text-left transition hover:bg-[var(--accent)]/10"
+                      className="flex w-full items-center gap-2 rounded-lg border border-dashed border-[var(--line)] px-3 py-2 text-left transition hover:bg-[var(--panel-strong)]"
                     >
-                      <span className="text-[1rem] font-bold leading-none text-[var(--accent)]">+</span>
-                      <span className="min-w-0 truncate text-[0.8125rem] font-semibold text-[var(--ink)]">Add new customer <span className="text-[var(--ink-muted)]">&ldquo;{sourceQuery.trim()}&rdquo;</span></span>
+                      <span className="min-w-0 truncate text-[0.8125rem] font-semibold text-[var(--ink)]">Add a new client called <span className="text-[var(--ink-muted)]">&ldquo;{sourceQuery.trim()}&rdquo;</span></span>
                     </button>
                   </div>
-                ) : (
-                  <p className="px-1 text-[0.75rem] text-[var(--ink-muted)]">Type to find a customer, or add a new one.</p>
-                )}
+                ) : null}
               </div>
             )}
-          </section>
+          </div>
 
-          <section className="dc-card min-w-0 p-3">
-            <p id="quote-currency-label" className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Currency</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <select
-                aria-labelledby="quote-currency-label"
-                value={docCurrency}
-                onChange={(e) => setDocCurrency(e.target.value)}
-                className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/60"
-              >
-                {SUPPORTED_CURRENCIES.map((c) => (
-                  <option key={c} value={c}>{c}{c === currency ? " · your books" : ""}</option>
-                ))}
-              </select>
-              {/* Required for a foreign quote, because a document that cannot
-                  be converted is scored as zero in every total that matters —
-                  and the rate is fixed here so the shilling value of this quote
-                  is what was agreed, not what the market does later. */}
-              {isForeign ? (
-                <input
-                  value={exchangeRate}
-                  onChange={(e) => setExchangeRate(e.target.value)}
-                  inputMode="decimal"
-                  placeholder={`${currency} per 1 ${docCurrency}`}
-                  className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/60"
-                />
-              ) : null}
-            </div>
-            {isForeign ? (
-              <p className="mt-1.5 text-[0.75rem] text-[var(--ink-muted)]">
+          <div className="min-w-0">
+            <label htmlFor="quote-issue-date" className={label}>Date on the quotation</label>
+            <input id="quote-issue-date" name="issueDate" type="date" max={eatDateKey()} value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className={field} />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="quote-valid-until" className={label}>Good until</label>
+            <input id="quote-valid-until" name="validUntil" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className={field} />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="quote-currency" className={label}>Currency</label>
+            <select
+              id="quote-currency"
+              value={docCurrency}
+              onChange={(e) => setDocCurrency(e.target.value)}
+              className={field}
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c} value={c}>{c}{c === currency ? " (your books)" : ""}</option>
+              ))}
+            </select>
+          </div>
+          {/* Required for a foreign quote, because a document that cannot
+              be converted is scored as zero in every total that matters,
+              and the rate is fixed here so the shilling value of this quote
+              is what was agreed, not what the market does later. */}
+          {isForeign ? (
+            <div className="min-w-0 sm:col-span-2">
+              <label htmlFor="quote-exchange-rate" className={label}>How many {currency} for 1 {docCurrency}{star}</label>
+              <input
+                id="quote-exchange-rate"
+                value={exchangeRate}
+                onChange={(e) => setExchangeRate(e.target.value)}
+                inputMode="decimal"
+                className={field}
+              />
+              <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
                 Priced in {docCurrency}. Your books stay in {currency}, at the rate you agree today.
               </p>
-            ) : null}
-          </section>
-
-          <section className="dc-card min-w-0 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Totals</p>
-              <Link href="/finance/tax-rates" className="text-xs font-semibold text-[var(--accent)] hover:underline">Tax rates</Link>
             </div>
-            <LineItemTotals
-              className="mt-3"
-              currency={docCurrency}
-              formatMoney={formatAmount}
-              leadingRows={[
-                { label: "Lines ready", value: <>{validItems.length}/{lines.length}</> },
-                { label: "Product lines", value: productLines },
-              ]}
-              subtotal={subtotal}
-              taxLabel={taxEnabled ? `${selectedTax?.taxLabel ?? "Tax"} (${taxRate}%)` : "Tax"}
-              taxAmount={taxAmount}
-              total={totalAmount}
+          ) : null}
+        </div>
+      </section>
+
+      <CommercialLineItemsEditor
+        items={lines}
+        parts={parts}
+        canOverrideDiscount={canOverrideDiscount}
+        formatAmount={formatAmount}
+        onAddLine={addLine}
+        onRemoveLine={removeLine}
+        onUpdateLine={updateLine}
+        onSelectPart={selectPart}
+      />
+
+      <section className={`${cardClass} p-4`}>
+        <dl className="ml-auto max-w-sm space-y-1.5 text-sm">
+          <div className="flex justify-between gap-3">
+            <dt className="text-[var(--ink-muted)]">Before tax</dt>
+            <dd className="font-semibold tabular-nums text-[var(--ink)]">{formatAmount(subtotal)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-[var(--ink-muted)]">{taxEnabled ? `${selectedTax?.taxLabel ?? "Tax"} (${taxRate}%)` : "Tax"}</dt>
+            <dd className="font-semibold tabular-nums text-[var(--ink)]">{formatAmount(taxAmount)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 border-t border-[var(--line)] pt-2">
+            <dt className="font-semibold text-[var(--ink)]">Total</dt>
+            <dd className="text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatAmount(totalAmount)}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <details className={cardClass}>
+        <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">
+          More: tax, notes <span className="font-normal text-[var(--ink-muted)]">(optional)</span>
+        </summary>
+        <div className="grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <TaxToggleField
+              enabled={taxEnabled}
+              onChange={setTaxEnabled}
+              label="Add tax to this quotation"
+              checkboxPosition="leading"
+              className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]"
             />
-            <div className="mt-3 space-y-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-              <TaxToggleField
-                enabled={taxEnabled}
-                onChange={setTaxEnabled}
-                label="Tax applicable"
-                className="flex items-center justify-between gap-3 text-xs font-semibold text-[var(--ink)]"
-              />
-              {taxEnabled ? (
+            {taxEnabled ? (
+              <div>
+                <label htmlFor="quote-tax-rate" className={label}>Tax rate</label>
                 <select
-                  aria-label="Tax rate"
+                  id="quote-tax-rate"
                   value={selectedTaxKey}
                   onChange={(event) => setSelectedTaxKey(event.target.value)}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+                  className={field}
                 >
                   {taxOptions.map((option) => (
                     <option key={option.key} value={option.key}>{option.label}</option>
                   ))}
                 </select>
-              ) : null}
-            </div>
-          </section>
-
-          <section className="dc-card min-w-0 px-3 py-2.5">
-            <FormTextarea
-              label="Notes"
-              name="notes"
-              size="md"
-              rows={4}
-              placeholder="Terms, delivery notes, warranty, product availability..."
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-            />
-          </section>
+              </div>
+            ) : null}
+            <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Tax rates</Link>
+          </div>
+          <FormTextarea
+            label="Notes"
+            name="notes"
+            size="md"
+            rows={4}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+          />
         </div>
-
-        <CommercialLineItemsEditor
-          items={lines}
-          parts={parts}
-          canOverrideDiscount={canOverrideDiscount}
-          formatAmount={formatAmount}
-          onAddLine={addLine}
-          onRemoveLine={removeLine}
-          onUpdateLine={updateLine}
-          onSelectPart={selectPart}
-          className="dc-card min-w-0"
-        />
-      </div>
+      </details>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={isPending} className="btn-premium rounded-lg px-6 py-2.5 text-[0.8125rem] font-bold disabled:opacity-60">
-          {isPending ? "Creating..." : "Create Quotation"}
+          {isPending ? "Saving..." : "Save quotation"}
         </button>
-        <button type="button" onClick={() => router.back()} className="rounded-lg border border-[var(--line)] px-5 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+        <button type="button" onClick={() => router.back()} className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:text-[var(--ink)] hover:underline">
           Cancel
         </button>
       </div>

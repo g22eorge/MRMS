@@ -340,7 +340,9 @@ export default async function QuotationDetailPage({
     "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const cellInput =
     "w-full min-w-0 rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
-  const cardLabel = "text-[0.75rem] font-bold text-[var(--ink-muted)]/70";
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const boxLabel = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
   const iconBtn =
     "flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]";
   const iconBtnDanger =
@@ -365,7 +367,7 @@ export default async function QuotationDetailPage({
         status={{ label: quotation.status, tone: toneFor(QUOTATION_STATUS_TONES, quotation.status) }}
         secondary={
           <>
-            <Button href={pdfHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">PDF</Button>
+            <Button href={pdfHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">Download PDF</Button>
             <ShareButton url={pdfHref} />
             {canEditDraft ? (
               <Button
@@ -386,7 +388,7 @@ export default async function QuotationDetailPage({
                 </MenuActionLink>
                 {quotation.job ? (
                   <MenuActionLink href={`/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`} icon="job">
-                    Open Job
+                    Open job
                   </MenuActionLink>
                 ) : null}
               </div>
@@ -444,7 +446,7 @@ export default async function QuotationDetailPage({
                 <>
                   <MenuSection label="Invoice" />
                   <MenuActionLink href={convertedInvoiceHref} icon="invoice" tone="success">
-                    Invoice Created
+                    Open invoice
                   </MenuActionLink>
                 </>
               ) : null}
@@ -457,8 +459,8 @@ export default async function QuotationDetailPage({
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-4">
-      <section className="dc-card px-4 py-3">
+        <div className="min-w-0 space-y-4">
+      <section className={`${cardClass} px-4 py-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <QuotationStages status={quotation.status} converted={!!quotation.convertedToInvoiceId} />
           {/* Contextual next step — the one action that moves this quote forward. */}
@@ -466,8 +468,8 @@ export default async function QuotationDetailPage({
             <form action={sendAction}><SubmitButton size="sm" pendingLabel="Sending…" className="font-bold">Send to client</SubmitButton></form>
           ) : canRenew ? (
             <form action={renewAction} className="flex flex-wrap items-center gap-2">
-              <label className="text-xs text-[var(--ink-muted)]">Expired. Reactivate with a new valid-until date:</label>
-              <input name="validUntil" type="date" required min={eatDateKey(new Date(), zone)} defaultValue={renewDefault} aria-label="New valid-until date" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 text-xs text-[var(--ink)]" />
+              <label htmlFor="quote-renew-until" className="text-xs text-[var(--ink-muted)]">This has run out. Pick a new good-until date:</label>
+              <input name="validUntil" type="date" required min={eatDateKey(new Date(), zone)} defaultValue={renewDefault} id="quote-renew-until" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 text-xs text-[var(--ink)]" />
               <SubmitButton size="sm" pendingLabel="Renewing…" className="font-bold" name="mode" value="renew">Renew as is</SubmitButton>
               <SubmitButton variant="ghost" size="sm" pendingLabel="Reopening…" name="mode" value="edit">Reopen to edit</SubmitButton>
             </form>
@@ -492,26 +494,33 @@ export default async function QuotationDetailPage({
       </section>
       {/* -- Edit draft -- */}
       {showEdit ? (
-        <section className="dc-card overflow-hidden">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <p className={cardLabel}>Edit Draft</p>
-          </div>
-          <form action={updateDetailsAction} className="grid gap-2 p-3 md:grid-cols-[minmax(0,150px)_minmax(0,150px)_minmax(0,1fr)_auto]">
-            <input
-              type="date"
-              name="issueDate"
-              aria-label="Issue date"
-              defaultValue={eatDateKey((quotation.issueDate ?? quotation.createdAt))}
-              className={field}
-            />
-            <input
-              type="date"
-              name="validUntil"
-              aria-label="Valid until"
-              defaultValue={quotation.validUntil ? eatDateKey(quotation.validUntil) : ""}
-              className={field}
-            />
-            <input name="notes" defaultValue={quotation.notes ?? ""} placeholder="Notes" aria-label="Notes" className={field} />
+        <section className={cardClass}>
+          <div className={cardHead}>Change this draft</div>
+          <form action={updateDetailsAction} className="grid items-end gap-3 p-3 md:grid-cols-[minmax(0,160px)_minmax(0,160px)_minmax(0,1fr)_auto]">
+            <div className="min-w-0">
+              <label htmlFor="quote-edit-issue-date" className={boxLabel}>Date on it</label>
+              <input
+                id="quote-edit-issue-date"
+                type="date"
+                name="issueDate"
+                defaultValue={eatDateKey((quotation.issueDate ?? quotation.createdAt))}
+                className={field}
+              />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="quote-edit-valid-until" className={boxLabel}>Good until</label>
+              <input
+                id="quote-edit-valid-until"
+                type="date"
+                name="validUntil"
+                defaultValue={quotation.validUntil ? eatDateKey(quotation.validUntil) : ""}
+                className={field}
+              />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="quote-edit-notes" className={boxLabel}>Notes</label>
+              <input id="quote-edit-notes" name="notes" defaultValue={quotation.notes ?? ""} className={field} />
+            </div>
             <SubmitButton variant="secondary" size="sm">Save</SubmitButton>
           </form>
           <form action={deleteAction} className="border-t border-[var(--line)] px-3 py-2.5">
@@ -521,23 +530,30 @@ export default async function QuotationDetailPage({
       ) : null}
 
       {/* -- Line items -- */}
-      <section className="dc-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-          <p className={cardLabel}>Line Items</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            {quotation.items.length} {quotation.items.length === 1 ? "line" : "lines"} &middot; {formatMoney(quotation.totalAmount, currency)}
-          </p>
-        </div>
+      <section className={cardClass}>
+        <div className={cardHead}>Items</div>
 
         {canEditDraft ? (
-          <form action={addItemAction} className="grid gap-2 border-b border-[var(--line)] bg-[var(--panel-strong)]/40 p-3 md:grid-cols-[minmax(0,1fr)_72px_120px_80px_auto]">
-            <input name="description" placeholder="New item description" className={field} />
-            <input name="quantity" type="number" min="1" step="any" defaultValue="1" aria-label="Quantity" className={field} />
-            <input name="unitPrice" type="number" min="0" step="any" defaultValue="0" aria-label="Unit price" className={field} />
+          <form action={addItemAction} className="grid items-end gap-3 border-b border-[var(--line)] p-3 md:grid-cols-[minmax(0,1fr)_88px_128px_96px_auto]">
+            <div className="min-w-0">
+              <label htmlFor="quote-add-description" className={boxLabel}>New item</label>
+              <input id="quote-add-description" name="description" className={field} />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="quote-add-quantity" className={boxLabel}>How many</label>
+              <input id="quote-add-quantity" name="quantity" type="number" min="1" step="any" defaultValue="1" className={field} />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="quote-add-price" className={boxLabel}>Price each</label>
+              <input id="quote-add-price" name="unitPrice" type="number" min="0" step="any" defaultValue="0" className={field} />
+            </div>
             {canOverrideDiscount ? (
-              <input name="discount" type="number" min="0" max="100" step="any" defaultValue="0" aria-label="Discount percent" className={field} />
+              <div className="min-w-0">
+                <label htmlFor="quote-add-discount" className={boxLabel}>Discount %</label>
+                <input id="quote-add-discount" name="discount" type="number" min="0" max="100" step="any" defaultValue="0" className={field} />
+              </div>
             ) : <input type="hidden" name="discount" value="0" />}
-            <SubmitButton size="sm" className="px-4">Add</SubmitButton>
+            <SubmitButton variant="secondary" size="sm" className="px-4">Add</SubmitButton>
           </form>
         ) : null}
 
@@ -553,39 +569,46 @@ export default async function QuotationDetailPage({
               header: "Item",
               cell: (item, _i, v) =>
                 canEditDraft ? (
-                  <input form={`quote-item-${v}-${item.id}`} name="description" defaultValue={item.description} aria-label="Description" className={cellInput} />
+                  <input form={`quote-item-${v}-${item.id}`} name="description" defaultValue={item.description} aria-label="Item" className={cellInput} />
                 ) : item.description,
             },
             {
               key: "qty",
-              header: "Qty",
-              className: "w-20 whitespace-nowrap tabular-nums",
+              header: "How many",
+              align: "right",
+              headerClassName: "w-24",
+              className: "w-24 whitespace-nowrap tabular-nums",
               cell: (item, _i, v) =>
                 canEditDraft ? (
-                  <input form={`quote-item-${v}-${item.id}`} name="quantity" type="number" min="1" step="any" defaultValue={item.quantity} aria-label="Quantity" className={cellInput} />
+                  <input form={`quote-item-${v}-${item.id}`} name="quantity" type="number" min="1" step="any" defaultValue={item.quantity} aria-label="How many" className={`${cellInput} text-right`} />
                 ) : item.quantity,
             },
             {
               key: "unitPrice",
-              header: "Price",
-              className: "w-32 whitespace-nowrap tabular-nums",
+              header: "Price each",
+              align: "right",
+              headerClassName: "w-36",
+              className: "w-36 whitespace-nowrap tabular-nums",
               cell: (item, _i, v) =>
                 canEditDraft ? (
-                  <input form={`quote-item-${v}-${item.id}`} name="unitPrice" type="number" min="0" step="any" defaultValue={item.unitPrice} aria-label="Unit price" className={cellInput} />
+                  <input form={`quote-item-${v}-${item.id}`} name="unitPrice" type="number" min="0" step="any" defaultValue={item.unitPrice} aria-label="Price each" className={`${cellInput} text-right`} />
                 ) : formatMoney(item.unitPrice, currency),
             },
             {
               key: "discount",
-              header: "Disc",
-              className: "w-20 whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+              header: "Discount %",
+              align: "right",
+              headerClassName: "w-24",
+              className: "w-24 whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
               cell: (item, _i, v) =>
                 canEditDraft && canOverrideDiscount ? (
-                  <input form={`quote-item-${v}-${item.id}`} name="discount" type="number" min="0" max="100" step="any" defaultValue={item.discount} aria-label="Discount percent" className={cellInput} />
+                  <input form={`quote-item-${v}-${item.id}`} name="discount" type="number" min="0" max="100" step="any" defaultValue={item.discount} aria-label="Discount percent" className={`${cellInput} text-right`} />
                 ) : item.discount > 0 ? `${item.discount}%` : <span className="opacity-30">&mdash;</span>,
             },
             {
               key: "total",
               header: "Total",
+              align: "right",
               className: "whitespace-nowrap font-semibold tabular-nums",
               cell: (item) => formatMoney(item.lineTotal, currency),
             },
@@ -597,13 +620,13 @@ export default async function QuotationDetailPage({
                     <form id={`quote-item-${v}-${item.id}`} action={updateItemAction}>
                       <input type="hidden" name="itemId" value={item.id} />
                       {!canOverrideDiscount ? <input type="hidden" name="discount" value="0" /> : null}
-                      <SubmitButton bare title="Save line" className={iconBtn}>
+                      <SubmitButton bare title="Save line" aria-label="Save line" className={iconBtn}>
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="20 6 9 17 4 12"/></svg>
                       </SubmitButton>
                     </form>
                     <form action={removeItemAction}>
                       <input type="hidden" name="itemId" value={item.id} />
-                      <SubmitButton bare title="Remove line" className={iconBtnDanger}>
+                      <SubmitButton bare title="Remove line" aria-label="Remove line" className={iconBtnDanger}>
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
                       </SubmitButton>
                     </form>
@@ -611,10 +634,58 @@ export default async function QuotationDetailPage({
                 )
               : undefined
           }
+          renderMobileCard={(item) =>
+            canEditDraft ? (
+              <div className="space-y-2 px-4 py-3">
+                <form action={updateItemAction} className="space-y-2">
+                  <input type="hidden" name="itemId" value={item.id} />
+                  {!canOverrideDiscount ? <input type="hidden" name="discount" value="0" /> : null}
+                  <label className="block">
+                    <span className={boxLabel}>Item</span>
+                    <input name="description" defaultValue={item.description} className={cellInput} />
+                  </label>
+                  <div className={`grid gap-2 ${canOverrideDiscount ? "grid-cols-3" : "grid-cols-2"}`}>
+                    <label className="block min-w-0">
+                      <span className={boxLabel}>How many</span>
+                      <input name="quantity" type="number" min="1" step="any" defaultValue={item.quantity} className={`${cellInput} text-right`} />
+                    </label>
+                    <label className="block min-w-0">
+                      <span className={boxLabel}>Price each</span>
+                      <input name="unitPrice" type="number" min="0" step="any" defaultValue={item.unitPrice} className={`${cellInput} text-right`} />
+                    </label>
+                    {canOverrideDiscount ? (
+                      <label className="block min-w-0">
+                        <span className={boxLabel}>Discount %</span>
+                        <input name="discount" type="number" min="0" max="100" step="any" defaultValue={item.discount} className={`${cellInput} text-right`} />
+                      </label>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[0.8125rem] text-[var(--ink-muted)]">Total <span className="font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.lineTotal, currency)}</span></p>
+                    <SubmitButton variant="secondary" size="sm">Save line</SubmitButton>
+                  </div>
+                </form>
+                <form action={removeItemAction} className="flex justify-end">
+                  <input type="hidden" name="itemId" value={item.id} />
+                  <SubmitButton variant="ghost" size="sm">Remove line</SubmitButton>
+                </form>
+              </div>
+            ) : (
+              <div className="px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
+                  <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.lineTotal, currency)}</p>
+                </div>
+                <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                  {item.quantity} at {formatMoney(item.unitPrice, currency)} each{item.discount > 0 ? `, ${item.discount}% off` : ""}
+                </p>
+              </div>
+            )
+          }
         />
 
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-t border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5 text-[0.75rem] text-[var(--ink-muted)]">
-          {quotation.discountAmount > 0 ? <span>Discount <span className="font-semibold text-red-600">-{formatMoney(quotation.discountAmount, currency)}</span></span> : null}
+          {quotation.discountAmount > 0 ? <span>Discount <span className="font-semibold text-red-600 dark:text-red-400">-{formatMoney(quotation.discountAmount, currency)}</span></span> : null}
           {quotation.vatAmount > 0 ? (
             <span>
               {taxDisplayLabel}{taxDisplayRate !== null ? ` (${taxDisplayRate}%)` : ""}{" "}
@@ -632,11 +703,11 @@ export default async function QuotationDetailPage({
           rows={[
             ...(quotation.discountAmount > 0 ? [{ label: "Discount", value: `-${formatMoney(quotation.discountAmount, currency)}` }] : []),
             ...(quotation.vatAmount > 0 ? [{ label: `${taxDisplayLabel}${taxDisplayRate !== null ? ` (${taxDisplayRate}%)` : ""}`, value: formatMoney(quotation.vatAmount, currency) }] : []),
-            { label: "Issue date", value: formatEATDate(quotation.issueDate ?? quotation.createdAt) },
-            { label: "Valid Until", value: quotation.validUntil ? (isExpired ? `${formatEATDate(quotation.validUntil)} · expired` : formatEATDate(quotation.validUntil)) : "Open" },
-            { label: "Created by", value: quotation.createdBy?.name ?? "unknown" },
+            { label: "Date on it", value: formatEATDate(quotation.issueDate ?? quotation.createdAt) },
+            { label: "Good until", value: quotation.validUntil ? (isExpired ? `${formatEATDate(quotation.validUntil)} (expired)` : formatEATDate(quotation.validUntil)) : "No end date" },
+            { label: "Made by", value: quotation.createdBy?.name ?? "Not recorded" },
           ]}
-          party={{ title: "Recipient", name: recipientName ?? "No recipient", lines: [recipientAddress] }}
+          party={{ title: "Who it is for", name: recipientName ?? "Nobody chosen yet", lines: [recipientAddress] }}
           related={[
             ...(quotation.lead ? [{ label: "Lead", href: `/sales/leads/${shortId(quotation.lead.id)}`, sub: quotation.lead.fullName }] : []),
             ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: "Repair job" }] : []),
@@ -647,9 +718,9 @@ export default async function QuotationDetailPage({
       </div>
 
       {quotation.notes ? (
-        <section className="dc-card overflow-hidden px-4 py-2.5">
-          <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Notes</p>
-          <p className="mt-0.5 whitespace-pre-wrap text-[0.8125rem] text-[var(--ink)]">{quotation.notes}</p>
+        <section className={cardClass}>
+          <div className={cardHead}>Notes</div>
+          <p className="whitespace-pre-wrap px-4 py-3 text-[0.8125rem] text-[var(--ink)]">{quotation.notes}</p>
         </section>
       ) : null}
     </div>

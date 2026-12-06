@@ -20,7 +20,7 @@ export function SendCampaignButton({ campaignId, pendingCount }: { campaignId: s
 
   async function handleSend() {
     if (state === "loading") return;
-    if (!(await ask({ title: "Send this campaign?", description: `It goes to ${pendingCount} ${pendingCount === 1 ? "contact" : "contacts"} who have not had it yet.`, confirmLabel: "Send" }))) return;
+    if (!(await ask({ title: "Send this campaign?", description: `It goes to ${pendingCount} ${pendingCount === 1 ? "person" : "people"} who have not had it yet.`, confirmLabel: "Send" }))) return;
     setState("loading");
     setResult(null);
     setErrMsg(null);
@@ -52,7 +52,7 @@ export function SendCampaignButton({ campaignId, pendingCount }: { campaignId: s
         {state === "loading" ? "Sending…" : (
           <span className="inline-flex items-center gap-1.5">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            {`Send to ${pendingCount} pending`}
+            {`Send to ${pendingCount} ${pendingCount === 1 ? "person" : "people"}`}
           </span>
         )}
       </button>

@@ -84,20 +84,10 @@ export default async function NewQuotationPage({
 
   return (
     <div className="space-y-4">
-      <div className="dc-card px-3 py-2.5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">Sales · Documents</p>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink)]">New Quotation</p>
-            <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Quote for products, services or a repair.</p>
-            {leadName ? <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Lead: {leadName}</p> : null}
-            {clientName ? <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Client: {clientName}</p> : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <span className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)]">{clients.length} clients</span>
-            <span className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)]">{parts.length} products</span>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="text-[1.0625rem] font-bold text-[var(--ink)]">New quotation</h1>
+        {leadName ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Lead: {leadName}</p> : null}
+        {clientName ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Client: {clientName}</p> : null}
       </div>
 
       <NewQuotationForm

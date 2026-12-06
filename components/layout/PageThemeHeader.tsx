@@ -57,7 +57,7 @@ function pageMeta(pathname: string) {
     // confident "Sale Details · Ref does-not". Jobs and clients already leave
     // this to the resolver below, which asks the record for its real number and
     // shows nothing when there is no record to ask.
-    return { title: "Sale Details" };
+    return { title: "Point of Sale" };
   }
   if (pathname === "/finance") return { title: "Finance Hub" };
   if (pathname === "/sales") return { title: "Sales" };
@@ -72,15 +72,6 @@ function pageMeta(pathname: string) {
     return { title };
   }
   return { title: "Workspace" };
-}
-
-async function fetchSaleNumber(id: string) {
-  const res = await fetch(`/api/meta/sale/${id}`, { cache: "no-store" });
-  if (!res.ok) return null;
-  const contentType = res.headers.get("content-type") || "";
-  if (!contentType.includes("application/json")) return null;
-  const data = (await res.json()) as { saleNumber?: string };
-  return data.saleNumber ?? null;
 }
 
 async function fetchClientName(id: string) {
@@ -152,13 +143,7 @@ export function PageThemeHeader({ role, permissions = [] }: { role: Role; permis
         }
         return;
       }
-      if (parts[0] === "pos" && parts[1] && isEntityRecordId(parts[1])) {
-        const saleNumber = await fetchSaleNumber(parts[1]);
-        if (!cancelled && saleNumber) {
-          shownRef.current = { path: pathname, text: saleNumber };
-          setResolvedSubtitle(shownRef.current);
-        }
-      }
+      // A sale shows its number once, in its own bar, as a job does.
     };
 
     void load();

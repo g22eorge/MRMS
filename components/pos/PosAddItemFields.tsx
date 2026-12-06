@@ -28,53 +28,62 @@ export function PosAddItemFields({ parts, currency, fieldClass }: { parts: Picke
   const priceNum = price.trim() === "" ? null : Number(price);
   const belowFloor = floor != null && priceNum != null && Number.isFinite(priceNum) && priceNum < floor;
 
+  const name = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+
   return (
     <>
-      <select
-        name="partId"
-        value={partId}
-        aria-label="Product"
-        title="Optional: pick a product to deduct stock"
-        className={fieldClass}
-        onChange={(e) => {
-          const next = e.target.value;
-          setPartId(next);
-          const chosen = parts.find((p) => p.id === next);
-          // Selling price becomes the starting (and minimum) price for the line.
-          setPrice(chosen?.sellingPrice != null ? String(chosen.sellingPrice) : "");
-        }}
-      >
-        <option value="">Custom item</option>
-        {parts.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} ({p.qtyOnHand})
-          </option>
-        ))}
-      </select>
+      {/* A stock item brings its own name, so the second box is only there
+          for something typed by hand. */}
+      <label className={`block min-w-0 ${part ? "md:col-span-2" : ""}`}>
+        <span className={name}>Item</span>
+        <select
+          name="partId"
+          value={partId}
+          className={fieldClass}
+          onChange={(e) => {
+            const next = e.target.value;
+            setPartId(next);
+            const chosen = parts.find((p) => p.id === next);
+            // Selling price becomes the starting (and minimum) price for the line.
+            setPrice(chosen?.sellingPrice != null ? String(chosen.sellingPrice) : "");
+          }}
+        >
+          <option value="">Something not in stock</option>
+          {parts.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.qtyOnHand} in stock)
+            </option>
+          ))}
+        </select>
+      </label>
 
-      <input aria-label="Description" name="description" placeholder="Description" className={fieldClass} />
-      <input name="quantity" placeholder="Qty" defaultValue={1} inputMode="numeric" aria-label="Quantity" className={fieldClass} required />
+      {part ? null : (
+        <label className="block min-w-0">
+          <span className={name}>What is being sold</span>
+          <input name="description" className={fieldClass} />
+        </label>
+      )}
+      <label className="block min-w-0">
+        <span className={name}>How many</span>
+        <input name="quantity" defaultValue={1} inputMode="numeric" className={fieldClass} required />
+      </label>
 
-      <div className="min-w-0">
+      <label className="block min-w-0">
+        <span className={name}>Price each</span>
         <input
           name="unitPrice"
           value={price}
           onChange={(e) => setPrice(e.target.value)}
-          placeholder={floor != null ? String(floor) : "Price"}
           inputMode="decimal"
-          type="number"
-          min={floor ?? 0}
-          step="any"
-          aria-label="Unit price"
           aria-invalid={belowFloor || undefined}
           className={`${fieldClass} ${belowFloor ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/15" : ""}`}
         />
         {floor != null ? (
-          <p className={`mt-0.5 text-[0.6875rem] tabular-nums ${belowFloor ? "text-red-500" : "text-[var(--ink-muted)]/80"}`}>
-            {belowFloor ? `Below the minimum of ${formatMoney(floor, currency)}` : `min ${formatMoney(floor, currency)}`}
-          </p>
+          <span className={`mt-0.5 block text-[0.6875rem] tabular-nums ${belowFloor ? "text-red-500" : "text-[var(--ink-muted)]/80"}`}>
+            {belowFloor ? `Below the lowest price, ${formatMoney(floor, currency)}` : `Lowest price ${formatMoney(floor, currency)}`}
+          </span>
         ) : null}
-      </div>
+      </label>
     </>
   );
 }

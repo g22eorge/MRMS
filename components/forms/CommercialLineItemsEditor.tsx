@@ -153,7 +153,7 @@ export function CommercialLineItemsEditor({
   const columns: DataTableColumn<Item>[] = [
     {
       key: "description",
-      header: "Item / Description",
+      header: "Item",
       className: "align-top",
       cell: (item) => {
         if (item.key === creatingLineKey) {
@@ -172,7 +172,7 @@ export function CommercialLineItemsEditor({
                 setOpenComboKey(item.key);
               }}
               onBlur={() => window.setTimeout(() => setOpenComboKey((k) => (k === item.key ? null : k)), 120)}
-              placeholder="Type a product or service — or pick from inventory"
+              placeholder="From stock, or type your own"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50"
             />
             {open && comboRect && (matches.length > 0 || (onCreatePart && q)) ? createPortal(
@@ -194,7 +194,7 @@ export function CommercialLineItemsEditor({
                   </button>
                 ))}
                 {q && matches.length === 0 ? (
-                  <div className="px-2.5 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">No inventory match. This stays a custom line.</div>
+                  <div className="px-2.5 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">Not in stock. It stays as you typed it.</div>
                 ) : null}
                 {onCreatePart && q ? (
                   <button
@@ -215,7 +215,7 @@ export function CommercialLineItemsEditor({
     },
     {
       key: "qty",
-      header: "Qty",
+      header: "How many",
       align: "right",
       headerClassName: "w-20",
       className: "w-20 align-top",
@@ -232,7 +232,7 @@ export function CommercialLineItemsEditor({
     },
     {
       key: "price",
-      header: "Price",
+      header: "Price each",
       align: "right",
       headerClassName: "w-28",
       className: "w-28 align-top",
@@ -266,7 +266,7 @@ export function CommercialLineItemsEditor({
     ...(canOverrideDiscount
       ? [{
           key: "discount",
-          header: "Disc %",
+          header: "Discount %",
           align: "right" as const,
           headerClassName: "w-20",
           className: "w-20 align-top",
@@ -296,9 +296,9 @@ export function CommercialLineItemsEditor({
 
   return (
     <LineItemsPanel
-      title="Products & Services"
-      subtitle="Pick from inventory or type your own."
-      addLabel="Add Line"
+      title="Items"
+      subtitle="Pick from stock, or type your own."
+      addLabel="Add another item"
       onAddLine={onAddLine}
       className={`rounded-lg bg-[var(--panel-strong)] ${className ?? ""}`}
       dense

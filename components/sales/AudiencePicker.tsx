@@ -67,13 +67,13 @@ export function AudiencePicker({ campaignId }: { campaignId: string }) {
       ref={formRef}
       action={(data) => startAdd(() => addAudienceAction(data))}
       onChange={() => { if (kind !== "hand") recount(); }}
-      className="space-y-2.5 border-t border-[var(--line)] p-3"
+      className="space-y-2.5 p-4"
     >
       <input type="hidden" name="campaignId" value={campaignId} />
       <input type="hidden" name="kind" value={kind} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Add people</span>
+        <span className="text-[0.75rem] font-medium text-[var(--ink-muted)]">Add people from</span>
         <div className="flex overflow-hidden rounded-lg border border-[var(--line)]" role="group" aria-label="Who to add">
           {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
             <button
@@ -128,15 +128,16 @@ export function AudiencePicker({ campaignId }: { campaignId: string }) {
 
       {kind === "hand" ? (
         <div className="space-y-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-            aria-label="Find a client or lead"
-            placeholder="Type a name or phone number"
-            className={`${field} w-full sm:max-w-[22rem]`}
-          />
+          <label className="block w-full sm:max-w-[22rem]">
+            <span className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Name or phone number of a client or lead</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+              className={`${field} w-full`}
+            />
+          </label>
           {shownFound ? (
             shownFound.length === 0 ? (
               <p className="text-[0.75rem] text-[var(--ink-muted)]">Nobody by that name or number.</p>

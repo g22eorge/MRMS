@@ -35,6 +35,8 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { saleCustomerName } from "@/lib/client-name";
+import { plainCode } from "@/lib/ui/plain-words";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
@@ -275,10 +277,10 @@ export default async function PosPage({
   }
   const segmentHref = (next: Segment) => filterHref(next);
 
-  /** Money for the tight mobile stat strip — currency code lives in the header line. */
   // The till's own day is the desk's business; the month's takings and average
   // sale are business-wide figures for managers and finance.
   const showBusinessTotals = can.viewAccountsSummary(user);
+  // Money for the phone strip, without the currency code so four figures fit.
   const compactAmount = (value: number) => formatMoneyCompact(value, currency).replace(`${currency} `, "");
 
   function canDelete(s: (typeof sales)[number]) {
@@ -292,18 +294,15 @@ export default async function PosPage({
     );
   }
 
-  const segmentChips = [
-    { seg: "all" as Segment, short: "All", long: `${segCountAll} total`, count: segCountAll },
-    { seg: "today" as Segment, short: "Today", long: `${segCountToday} today`, count: segCountToday },
-    { seg: "month" as Segment, short: "Month", long: `${segCountMonth} this month`, count: segCountMonth },
-    { seg: "open" as Segment, short: "Open", long: `${segCountOpen} open`, count: segCountOpen },
-  ];
+  const tabLabel: Record<Segment, string> = { all: "All", today: "Today", month: "This month", open: "Open" };
+  const segmentCounts: Record<Segment, number> = { all: segCountAll, today: segCountToday, month: segCountMonth, open: segCountOpen };
+  const statusLabel = (status: string) => plainCode(status);
 
   // One quiet menu per row, used by the desktop table and the phone card.
   const renderSaleActions = (s: (typeof sales)[number]) => (
     <RowActionsMenu label={`Actions for ${s.saleNumber}`} size="compact">
       <div className="py-1 text-left">
-        <MenuActionLink href={`/pos/${linkRef(s.saleNumber, s.id)}`} icon="open">Open sale</MenuActionLink>
+        <MenuActionLink href={`/pos/${linkRef(s.saleNumber, s.id)}`} icon="open">Open</MenuActionLink>
         <MenuActionLink href={`/api/sales/${s.id}/receipt`} external icon="receipt" tone="accent">Download receipt</MenuActionLink>
         {canDelete(s) ? (
           <form action={deleteSaleAction} className="border-t border-[var(--line)] px-3 py-2">
@@ -322,11 +321,6 @@ export default async function PosPage({
     </RowActionsMenu>
   );
 
-  const sortOptions = [
-    { value: "newest", label: "Newest first" },
-    { value: "oldest", label: "Oldest first" },
-    { value: "highest", label: "Highest first" },
-  ] as const;
   function sortHref(next: string) {
     const params = new URLSearchParams();
     if (segment !== "all") params.set("period", segment);
@@ -335,102 +329,33 @@ export default async function PosPage({
     const query = params.toString();
     return query ? `/pos?${query}` : "/pos";
   }
-  const tabClass = (active: boolean) =>
-    `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
-      active
-        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
-        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-    }`;
-  const tabCount = (n: number, active: boolean) =>
-    n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
-  const tabLabel: Record<Segment, string> = { all: "All", today: "Today", month: "This month", open: "Open" };
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  // The order of the list: shown beside the search on a laptop, under it on a phone.
+  const sortForm = (
+    <form method="GET" action="/pos" className="flex items-center gap-1.5">
+      {segment !== "all" ? <input type="hidden" name="period" value={segment} /> : null}
+      {q ? <input type="hidden" name="q" value={q} /> : null}
+      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="highest">Highest first</option>
+      </select>
+      <button type="submit" className={quietButton}>Apply</button>
+      {sort !== "newest" ? (
+        <Link href={sortHref("newest")} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+      ) : null}
+    </form>
+  );
 
   return (
-    <ListPageLayout
-      headerNode={
-        <>
-          <FormErrorBanner message={posListError} />
-
-          {/* ══ MOBILE HEADER ══ */}
-          <div className="space-y-3 lg:hidden">
-            {/* Title row + New Sale CTA */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h1 className="text-[1.375rem] font-black text-[var(--ink)]">Sales</h1>
-                <p className="text-[0.8125rem] text-[var(--ink-muted)]">{segCountAll} total · amounts in {currency}</p>
-              </div>
-              <form action={createSaleAction}>
-                <SubmitButton size="md" pendingLabel="Creating…" className="rounded-xl font-bold">+ New Sale</SubmitButton>
-              </form>
-            </div>
-
-            {/* Compact 4-number stat row */}
-            <div className={`grid ${showBusinessTotals ? "grid-cols-4" : "grid-cols-2"} divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]`}>
-              {(showBusinessTotals ? [
-                { label: "Today", value: compactAmount(kpiTodayTotal) },
-                { label: "Month", value: compactAmount(kpiMonthTotal) },
-                { label: "Sales", value: String(kpiMonthCount) },
-                { label: "Avg", value: compactAmount(kpiAvgSale) },
-              ] : [
-                { label: "Today", value: compactAmount(kpiTodayTotal) },
-                { label: "Sales", value: String(kpiMonthCount) },
-              ]).map(({ label, value }) => (
-                <div key={label} className="min-w-0 px-1.5 py-3 text-center">
-                  <p className="truncate text-[1.0625rem] font-black leading-none tabular-nums text-[var(--ink)]">{value}</p>
-                  <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* 4-chip segment filter — grid fills full width */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {segmentChips.map(({ seg, short, count }) => (
-                <Link
-                  key={seg}
-                  href={segmentHref(seg)}
-                  className={`rounded-full py-1.5 text-center text-[0.75rem] font-bold transition ${
-                    segment === seg
-                      ? "bg-[var(--accent)] text-black"
-                      : "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"
-                  }`}
-                >
-                  {short}{count > 0 && segment !== seg ? ` ${count}` : ""}
-                </Link>
-              ))}
-            </div>
-
-            {/* Search — full width, no redundant button */}
-            <form method="GET">
-              {segment !== "all" ? <input type="hidden" name="period" value={segment} /> : null}
-              {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
-              <div className="relative">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]/50" aria-hidden>
-                  <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                </svg>
-                <input
-                  name="q" aria-label="Search"
-                  defaultValue={q}
-                  placeholder="Sale number, name, client or note..."
-                  className="h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-4 text-[0.8125rem] outline-none placeholder:text-[var(--ink-muted)]/50 focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/14"
-                />
-                {q ? (
-                  <Link href={filterHref(segment, "")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]/50">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                  </Link>
-                ) : null}
-              </div>
-            </form>
-          </div>
-        </>
-      }
-    >
-      {/* ══ DESKTOP: KPI cards ══ */}
+    <ListPageLayout headerNode={<FormErrorBanner message={posListError} />}>
       <StatCards
         columns={showBusinessTotals ? 4 : 2}
         cards={[
           {
             key: "today",
-            label: "Today's sales",
+            label: "Sold today",
             value: formatMoneyCompact(kpiTodayTotal, currency),
             sub: `Received today ${formatMoneyCompact(receivedToday, currency)}`,
             muted: kpiTodayTotal === 0,
@@ -439,9 +364,8 @@ export default async function PosPage({
           },
           ...(showBusinessTotals ? [{
             key: "month",
-            label: "This month",
+            label: "Sold this month",
             value: formatMoneyCompact(kpiMonthTotal, currency),
-            sub: "click to filter",
             muted: kpiMonthTotal === 0,
             active: segment === "month",
             href: segmentHref("month"),
@@ -450,178 +374,171 @@ export default async function PosPage({
             key: "count",
             label: "Sales this month",
             value: kpiMonthCount,
-            sub: "this month",
             muted: kpiMonthCount === 0,
           },
           ...(showBusinessTotals ? [{
             key: "avg",
-            label: "Avg sale value",
+            label: "A usual sale",
             value: formatMoneyCompact(kpiAvgSale, currency),
-            sub: "per transaction",
             muted: kpiAvgSale === 0,
           }] : []),
         ]}
       />
 
-      {/* ══ DESKTOP: toolbar (search, sort under More, New Sale) + period tabs ══ */}
-      <div className="dc-card hidden lg:block">
-        <div className="flex items-center gap-2 px-3 pt-3">
-          <form method="GET" action="/pos" className="relative w-full max-w-sm">
-            {segment !== "all" ? <input type="hidden" name="period" value={segment} /> : null}
-            {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              name="q"
-              defaultValue={q}
-              aria-label="Search sales"
-              placeholder="Search sale #, customer or note"
-              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
-            />
-          </form>
-          {hasSaleFilters ? (
-            <Link href="/pos" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
-          ) : null}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <form action={createSaleAction}>
-              <SubmitButton size="sm" pendingLabel="Creating…" className="rounded-[10px] px-3.5 font-semibold">+ New Sale</SubmitButton>
-            </form>
+      {/* The cards show on a laptop only; a phone gets the same figures in one strip. */}
+      <div className={`grid ${showBusinessTotals ? "grid-cols-4" : "grid-cols-2"} divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden`}>
+        {(showBusinessTotals ? [
+          { label: "Sold today", value: compactAmount(kpiTodayTotal) },
+          { label: "This month", value: compactAmount(kpiMonthTotal) },
+          { label: "Sales", value: String(kpiMonthCount) },
+          { label: "Usual sale", value: compactAmount(kpiAvgSale) },
+        ] : [
+          { label: "Sold today", value: compactAmount(kpiTodayTotal) },
+          { label: "Sales this month", value: String(kpiMonthCount) },
+        ]).map(({ label, value }) => (
+          <div key={label} className="min-w-0 px-1.5 py-3 text-center">
+            <p className="truncate text-[1.0625rem] font-black leading-none tabular-nums text-[var(--ink)]">{value}</p>
+            <p className="mt-1 truncate text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
           </div>
-        </div>
-        <nav aria-label="Filter sales" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
-          {segmentChips.map(({ seg, count }) => (
-            <Link key={seg} href={segmentHref(seg)} className={tabClass(segment === seg)}>
-              {tabLabel[seg]} {tabCount(count, segment === seg)}
-            </Link>
-          ))}
-          <details className="group relative">
-            <summary className={`${tabClass(sort !== "newest")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
-              {sort !== "newest" ? sortOptions.find((o) => o.value === sort)?.label : "More"}
-              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
-            </summary>
-            <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
-              <p className="px-3 pb-1 pt-1.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Sort</p>
-              {sortOptions.map((o) => (
-                <Link key={o.value} href={sortHref(o.value)} className={`flex items-center rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${sort === o.value ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
-                  {o.label}
-                </Link>
-              ))}
-            </div>
-          </details>
-        </nav>
+        ))}
       </div>
 
-      {/* ── Sales table / cards ── */}
-      {sales.length === 0 ? (
-        <div className="dc-card flex flex-col items-center gap-2 px-6 py-14 text-center">
-          <svg viewBox="0 0 40 40" fill="none" className="h-10 w-10 opacity-20" aria-hidden="true">
-            <rect x="8" y="5" width="24" height="30" rx="3" stroke="currentColor" strokeWidth="2"/>
-            <path d="M14 13h12M14 20h12M14 27h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-          </svg>
-          <p className="text-sm font-medium text-[var(--ink-muted)]">No sales match this view</p>
-          {hasSaleFilters ? (
-            <Link href="/pos" className="text-xs text-[var(--accent)] hover:underline">Clear filters</Link>
-          ) : null}
-        </div>
-      ) : (
-        <div className="dc-card overflow-hidden xl:overflow-clip">
-          <DataTable stickyHeader
-            frameless
-            rows={sales}
-            getRowKey={(s) => s.id}
-            renderMobileCard={(s) => {
+      <DocListToolbar
+        action="/pos"
+        q={q}
+        hidden={{
+          period: segment !== "all" ? segment : "",
+          sort: sort !== "newest" ? sort : "",
+        }}
+        clearHref={filterHref(segment, "")}
+        label="Search sales"
+        placeholder="Search sale number, customer or note"
+        phonePlaceholder="Search sales"
+        navLabel="Filter sales"
+        tabs={SEGMENTS.map((seg) => ({
+          key: seg,
+          label: tabLabel[seg],
+          href: segmentHref(seg),
+          active: segment === seg,
+          count: segmentCounts[seg],
+        }))}
+        extra={sortForm}
+        primary={
+          <form action={createSaleAction}>
+            <SubmitButton size="sm" pendingLabel="Creating…" className="rounded-[10px] px-3.5 font-semibold">New sale</SubmitButton>
+          </form>
+        }
+        phonePrimary={
+          <form action={createSaleAction} className="shrink-0">
+            <SubmitButton size="md" pendingLabel="Creating…" className="rounded-xl font-semibold">New sale</SubmitButton>
+          </form>
+        }
+      />
+      {/* The toolbar shows the sort on a laptop only; a phone gets it here. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}</div>
+
+      <DataTable stickyHeader
+        rows={sales}
+        getRowKey={(s) => s.id}
+        empty={
+          hasSaleFilters ? (
+            <>No sales match. <Link href="/pos" className="text-[var(--accent)] hover:underline">Show all sales</Link></>
+          ) : (
+            "No sales yet."
+          )
+        }
+        renderMobileCard={(s) => {
+          const cur = normalizeCurrency(s.currency, "UGX");
+          const balance = documentOwed(s, currency).doc.owed;
+          return (
+            <div className="px-4 py-3">
+              <div className="flex items-center gap-3">
+                <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="shrink-0">
+                  <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black ${
+                    s.status === "PAID" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    : s.status === "VOID" ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                    : "bg-[var(--accent)]/15 text-[var(--accent)]"
+                  }`}>
+                    {(saleCustomerName(s)[0] ?? "W").toUpperCase()}
+                  </div>
+                </Link>
+                <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="min-w-0 flex-1 active:opacity-70">
+                  <p className="line-clamp-2 font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
+                  {/* The number has a line to itself: sharing one with the
+                      date and cashier broke it over three lines. */}
+                  <p className="mono mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{s.saleNumber}</p>
+                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
+                    {formatEATDate(s.createdAt)}
+                    {s.createdBy ? <>, {s.createdBy.name}</> : null}
+                  </p>
+                </Link>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <p className="text-[0.875rem] font-black tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoneyCompact(s.totalAmount, cur)}</p>
+                  {balance > 0 && s.status !== "VOID" ? (
+                    <span className="text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)} to pay</span>
+                  ) : (
+                    <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s.status)}</StatusBadge>
+                  )}
+                </div>
+                {/* Actions stay reachable on a phone, behind one quiet menu. */}
+                <div className="shrink-0">{renderSaleActions(s)}</div>
+              </div>
+            </div>
+          );
+        }}
+        columns={[
+          {
+            key: "customer",
+            header: "Customer",
+            cell: (s) => (
+              <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="block min-w-0">
+                <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                  {saleCustomerName(s)}
+                </span>
+                <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={s.saleNumber}>
+                  {s.saleNumber}
+                </span>
+              </Link>
+            ),
+          },
+          {
+            key: "date",
+            header: "Date",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (s) => formatEATDate(s.createdAt),
+          },
+          {
+            key: "createdBy",
+            header: "Sold by",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden text-[0.75rem] text-[var(--ink-muted)] xl:table-cell",
+            cell: (s) => s.createdBy?.name ?? <span className="opacity-30">—</span>,
+          },
+          {
+            key: "total",
+            header: "Total",
+            align: "right",
+            className: "whitespace-nowrap font-semibold tabular-nums",
+            cell: (s) => formatMoneyCompact(s.totalAmount, normalizeCurrency(s.currency, "UGX")),
+          },
+          {
+            key: "balance",
+            header: "Still to pay",
+            align: "right",
+            className: "whitespace-nowrap tabular-nums",
+            cell: (s) => {
               const cur = normalizeCurrency(s.currency, "UGX");
               const balance = documentOwed(s, currency).doc.owed;
-              return (
-                <div className="px-4 py-3">
-                  <div className="flex items-center gap-3">
-                  <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="shrink-0">
-                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black ${
-                      s.status === "PAID" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : s.status === "VOID" ? "bg-red-500/15 text-red-600"
-                      : "bg-[var(--accent)]/15 text-[var(--accent)]"
-                    }`}>
-                      {(saleCustomerName(s)[0] ?? "W").toUpperCase()}
-                    </div>
-                  </Link>
-                  <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="min-w-0 flex-1 active:opacity-70">
-                    <p className="line-clamp-2 font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
-                    {/* The number has a line to itself: sharing one with the
-                        date and cashier broke it over three lines. */}
-                    <p className="mono mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{s.saleNumber}</p>
-                    <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
-                      {formatEATDate(s.createdAt)}
-                      {s.createdBy ? <> · {s.createdBy.name}</> : null}
-                    </p>
-                  </Link>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <p className="text-[0.875rem] font-black tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoneyCompact(s.totalAmount, cur)}</p>
-                    {balance > 0 && s.status !== "VOID" ? (
-                      <span className="text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)} due</span>
-                    ) : (
-                      <StatusBadge tone={saleStatusTone(s.status)}>{s.status}</StatusBadge>
-                    )}
-                  </div>
-                  {/* Actions stay reachable on a phone, behind one quiet menu. */}
-                  <div className="shrink-0">{renderSaleActions(s)}</div>
-                  </div>
-                </div>
-              );
-            }}
-            columns={[
-              {
-                key: "customer",
-                header: "Customer",
-                cell: (s) => (
-                  <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="block min-w-0">
-                    <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
-                      {saleCustomerName(s)}
-                    </span>
-                    <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={s.saleNumber}>
-                      {s.saleNumber}
-                    </span>
-                  </Link>
-                ),
-              },
-              {
-                key: "date",
-                header: "Date",
-                className: "whitespace-nowrap text-[var(--ink-muted)]",
-                cell: (s) => formatEATDate(s.createdAt),
-              },
-              {
-                key: "createdBy",
-                header: "Cashier",
-                headerClassName: "hidden xl:table-cell",
-                className: "hidden text-[0.75rem] text-[var(--ink-muted)] xl:table-cell",
-                cell: (s) => s.createdBy?.name ?? <span className="opacity-30">—</span>,
-              },
-              {
-                key: "total",
-                header: "Total",
-                className: "whitespace-nowrap font-semibold tabular-nums",
-                cell: (s) => formatMoneyCompact(s.totalAmount, normalizeCurrency(s.currency, "UGX")),
-              },
-              {
-                key: "balance",
-                header: "Balance",
-                className: "whitespace-nowrap tabular-nums",
-                cell: (s) => {
-                  const cur = normalizeCurrency(s.currency, "UGX");
-                  const balance = documentOwed(s, currency).doc.owed;
-                  if (s.status === "VOID") return <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
-                  return balance > 0
-                    ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)}</span>
-                    : <span className="text-[var(--ink-muted)]">Cleared</span>;
-                },
-              },
-              { key: "status", header: "Status", cell: (s) => <StatusBadge tone={saleStatusTone(s.status)}>{s.status}</StatusBadge> },
-            ]}
-            actions={renderSaleActions}
-          />
-        </div>
-      )}
+              if (s.status === "VOID") return <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
+              return balance > 0
+                ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)}</span>
+                : <span className="text-[var(--ink-muted)]">Paid up</span>;
+            },
+          },
+          { key: "status", header: "Status", cell: (s) => <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s.status)}</StatusBadge> },
+        ]}
+        actions={renderSaleActions}
+      />
 
       <TablePagination
         page={salesPage.page}
