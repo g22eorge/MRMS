@@ -281,24 +281,24 @@ export function JobTable({
         <div className="py-1 text-left">
           {canEditPage ? (
             <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`} icon="edit">
-              Edit Job
+              Edit job
             </MenuActionLink>
           ) : null}
           {canUseJobCards ? (
             <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
-              Download Job Card
+              Download job card
             </MenuActionLink>
           ) : null}
           {canDownloadQuotation ? (
             <MenuActionLink href={`/api/jobs/${job.id}/quotation`} external icon="quote" tone="accent">
-              Download Quotation
+              Download quotation
             </MenuActionLink>
           ) : (
             canUseQuotations ? <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Quotation unavailable</span> : null
           )}
           {canDownloadInvoice ? (
             <MenuActionLink href={`/api/jobs/${job.id}/invoice`} external icon="invoice" tone="accent">
-              Download Invoice
+              Download invoice
             </MenuActionLink>
           ) : (
             canUseInvoices ? <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Invoice unavailable</span> : null
@@ -310,7 +310,7 @@ export function JobTable({
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5" /><path d="M14 11v5" />
                 </svg>
-                Delete Job
+                Delete job
               </button>
             </form>
           ) : null}

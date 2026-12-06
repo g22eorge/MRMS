@@ -175,10 +175,10 @@ export default async function JobCardsPage({
           <MenuSection label="Actions" />
           <DocumentPreviewButton pdfUrl={`/api/jobs/${job.id}/job-card`} title={`Job card ${job.jobNumber}`} />
           <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
-            Download Job Card PDF
+            Download PDF
           </MenuActionLink>
           <MenuActionLink href={`https://wa.me/${waPhone}?text=${waText}`} external icon="whatsapp" tone="success">
-            Send via WhatsApp
+            Send by WhatsApp
           </MenuActionLink>
           <div className="px-3 py-1.5">
             <CopyButton

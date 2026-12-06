@@ -572,7 +572,7 @@ export default async function ReceiptsPage({
       <RowActionsMenu label="Receipt actions">
         <div className="py-1 text-left">
           <MenuActionLink href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} icon="open">
-            View receipt
+            Open receipt
           </MenuActionLink>
           {linkHref ? (
             <MenuActionLink href={linkHref} icon="open">
@@ -581,7 +581,7 @@ export default async function ReceiptsPage({
           ) : null}
           <DocumentPreviewButton pdfUrl={`/api/payments/${p.id}/receipt`} title="Receipt" />
           <MenuActionLink href={`/api/payments/${p.id}/receipt`} external icon="receipt" tone="success">
-            Download Receipt PDF
+            Download PDF
           </MenuActionLink>
         </div>
         <DocumentShareMenuSection
@@ -603,7 +603,7 @@ export default async function ReceiptsPage({
           <MenuDestructiveRow>
             <form action={deleteReceiptAction}>
               <input type="hidden" name="paymentId" value={p.id} />
-              <ConfirmSubmitButton message="Delete this receipt/payment? Totals will be recalculated." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete Receipt</ConfirmSubmitButton>
+              <ConfirmSubmitButton message="Delete this receipt/payment? Totals will be recalculated." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete receipt</ConfirmSubmitButton>
             </form>
           </MenuDestructiveRow>
         ) : null}

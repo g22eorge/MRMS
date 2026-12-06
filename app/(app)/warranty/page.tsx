@@ -15,7 +15,7 @@ import { ListPageLayout } from "@/components/ui/ListPageLayout";
 // This list used to hard-code 25 rows. It now starts at the app-wide 20 like
 // every other list and offers 50 or 100, which is a wider reach than it had.
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
-import { TablePagination } from "@/components/ui/DataTable";
+import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { formatMoney } from "@/lib/currency";
 import { warrantyCostSummary, WARRANTY_COST_PERIODS, type WarrantyCostPeriod } from "@/lib/warranty/cost";
 
@@ -242,68 +242,89 @@ export default async function WarrantyClaimsPage({
         </nav>
       </div>
 
-      {claims.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[var(--line)] px-4 py-10 text-center">
-          <p className="text-sm font-medium text-[var(--ink)]">
-            {q ? "No claims match that search." : tab.status === "OPEN" ? "No open warranty claims." : "Nothing here yet."}
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
+      <DataTable
+        rows={claims}
+        getRowKey={(claim) => claim.id}
+        empty={
+          <>
+            {q ? "No claims match that search." : tab.status === "OPEN" ? "No open warranty claims." : "Nothing here yet."}{" "}
             Raise a claim from the repair&apos;s Assessment tab.
-          </p>
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {claims.map((claim) => {
-            const job = claim.originalJob;
-            const device = [job?.brand, job?.model].filter((v) => v && v !== "Unknown").join(" ");
-            const lapsed = job?.warrantyExpiresAt ? job.warrantyExpiresAt < claim.openedAt : false;
-            const age = ageDays(claim.openedAt);
-            return (
-              <li key={claim.id} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-[0.875rem] font-semibold text-[var(--ink)]">
-                      {job?.client ? clientDisplayName(job.client, "No client") : "No client"}
-                      {device ? <span className="font-normal text-[var(--ink-muted)]"> · {device}</span> : null}
-                    </p>
-                    <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-                      {job ? (
+          </>
+        }
+        columns={[
+          {
+            key: "client",
+            header: "Client and device",
+            cell: (claim) => {
+              const job = claim.originalJob;
+              const device = [job?.brand, job?.model].filter((v) => v && v !== "Unknown").join(" ");
+              return (
+                <div className="min-w-0 max-w-[18rem]">
+                  <p className="truncate font-semibold text-[var(--ink)]">{job?.client ? clientDisplayName(job.client, "No client") : "No client"}</p>
+                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
+                    {device || "Device not recorded"}
+                    {job ? (
+                      <>
+                        {", "}
                         <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
-                      ) : null}
-                      {job ? " · " : ""}opened {fmt(claim.openedAt)}
-                      {claim.closedAt ? ` · closed ${fmt(claim.closedAt)}` : ""}
-                      {claim.status === "OPEN" && age > 0 ? (
-                        <span className={`tabular-nums ${age >= 7 ? "font-semibold text-red-600 dark:text-red-400" : ""}`}> · {age}d open</span>
-                      ) : null}
-                      {lapsed ? <span className="text-amber-700 dark:text-amber-400"> · raised after cover ended</span> : null}
-                    </p>
-                  </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[0.75rem] font-medium ${chipClass(claim.status)}`}>
-                    {enumLabel(claim.status)}
-                  </span>
-                </div>
-
-                <p className="mt-1.5 text-[0.8125rem] text-[var(--ink)]">{claim.reason}</p>
-
-                {claim.resolution ? (
-                  <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-                    <span className="font-semibold">Outcome:</span> {claim.resolution}
+                      </>
+                    ) : null}
                   </p>
+                </div>
+              );
+            },
+          },
+          {
+            key: "reason",
+            header: "What went wrong",
+            cell: (claim) => (
+              <div className="max-w-[26rem]">
+                <p className="text-[var(--ink)]">{claim.reason}</p>
+                {claim.resolution ? (
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]"><span className="font-semibold">Outcome:</span> {claim.resolution}</p>
                 ) : null}
-
                 {claim.warrantyJob ? (
-                  <p className="mt-1 text-[0.8125rem]">
-                    <span className="text-[var(--ink-muted)]">Repaired under warranty on </span>
-                    <Link href={`/jobs/${linkRef(claim.warrantyJob.jobNumber, claim.warrantyJob.id)}`} className="font-semibold text-[var(--accent)] underline">
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                    Repaired under warranty on{" "}
+                    <Link href={`/jobs/${linkRef(claim.warrantyJob.jobNumber, claim.warrantyJob.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">
                       {claim.warrantyJob.jobNumber}
                     </Link>
                   </p>
                 ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+              </div>
+            ),
+          },
+          {
+            key: "opened",
+            header: "Opened",
+            className: "whitespace-nowrap",
+            cell: (claim) => {
+              const job = claim.originalJob;
+              const lapsed = job?.warrantyExpiresAt ? job.warrantyExpiresAt < claim.openedAt : false;
+              const age = ageDays(claim.openedAt);
+              return (
+                <>
+                  <p className="text-[var(--ink)]">{fmt(claim.openedAt)}</p>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">
+                    {claim.closedAt ? `Closed ${fmt(claim.closedAt)}` : claim.status === "OPEN" && age > 0 ? (
+                      <span className={`tabular-nums ${age >= 7 ? "font-semibold text-red-600 dark:text-red-400" : ""}`}>{age}d open</span>
+                    ) : null}
+                    {lapsed ? <span className="block text-amber-700 dark:text-amber-400">Raised after cover ended</span> : null}
+                  </p>
+                </>
+              );
+            },
+          },
+          {
+            key: "status",
+            header: "Status",
+            className: "whitespace-nowrap",
+            cell: (claim) => (
+              <span className={`rounded-full px-2 py-0.5 text-[0.75rem] font-medium ${chipClass(claim.status)}`}>{enumLabel(claim.status)}</span>
+            ),
+          },
+        ]}
+      />
 
       {view.totalPages > 1 ? (
         <div className="mt-3">

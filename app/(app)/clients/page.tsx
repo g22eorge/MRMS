@@ -621,7 +621,7 @@ export default async function ClientsPage({
             actions={(client) => (
               <RowActionsMenu label={`Actions for ${clientDisplayName(client)}`}>
                 <div className="py-1 text-left">
-                  <MenuActionLink href={`/clients/${shortId(client.id)}`} icon="open">View profile</MenuActionLink>
+                  <MenuActionLink href={`/clients/${shortId(client.id)}`} icon="open">Open client</MenuActionLink>
                   {hasJobs && client._count.jobs > 0 ? (
                     <MenuActionLink href={`/jobs?client=${client.id}`} icon="job">See jobs</MenuActionLink>
                   ) : null}

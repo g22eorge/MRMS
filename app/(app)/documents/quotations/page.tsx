@@ -312,22 +312,22 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       ];
       const actions = (row: QuotationRow) => (
         <RowActionsMenu label={`Quotation ${row.quoteNumber}`}>
-          <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} icon="open">View</MenuActionLink>
+          <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} icon="open">Open</MenuActionLink>
           <PreviewButton quotationId={row.id} />
           <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
           {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
-          <MenuActionLink href={`/api/quotations/${row.id}`} external icon="download">Print / PDF</MenuActionLink>
+          <MenuActionLink href={`/api/quotations/${row.id}`} external icon="download">Download PDF</MenuActionLink>
           {quotationCanConvert(row.status) && (
             <form action={convertToInvoiceAction}>
               <input type="hidden" name="id" value={row.id} />
-              <MenuActionButton icon="save" tone="success">Convert to Invoice</MenuActionButton>
+              <MenuActionButton icon="save" tone="success">Convert to invoice</MenuActionButton>
             </form>
           )}
           <MenuSection label="Send" />
           <form action={sendQuotationRowShareAction}>
             <input type="hidden" name="quotationId" value={row.id} />
             <input type="hidden" name="channel" value="email" />
-            <MenuActionButton icon="receipt">Send by Email</MenuActionButton>
+            <MenuActionButton icon="receipt">Send by email</MenuActionButton>
           </form>
           <form action={sendQuotationRowShareAction}>
             <input type="hidden" name="quotationId" value={row.id} />

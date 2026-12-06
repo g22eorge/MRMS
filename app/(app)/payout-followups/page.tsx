@@ -268,8 +268,8 @@ export default async function PayoutFollowupsPage({
           <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-2.5 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Collect</SubmitButton>
         </form>
         <MenuSection label="More" />
-        <MenuActionLink href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} icon="open">View invoice</MenuActionLink>
-        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Invoice PDF</MenuActionLink> : null}
+        <MenuActionLink href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} icon="open">Open invoice</MenuActionLink>
+        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Download invoice</MenuActionLink> : null}
       </RowActionsMenu>
     );
   };

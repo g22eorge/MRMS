@@ -9,7 +9,8 @@ import { NewPurchaseRequestForm } from "./NewPurchaseRequestForm";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewPurchaseRequestPage() {
+export default async function NewPurchaseRequestPage({ searchParams }: { searchParams?: Promise<{ item?: string }> }) {
+  const startWith = (await searchParams)?.item;
   const { user, orgId } = await requireOrgSession();
   if (!can.manageInventory(user)) redirect("/inventory");
 
@@ -26,7 +27,7 @@ export default async function NewPurchaseRequestPage() {
         actions={<Button href="/inventory/purchase-requests" variant="secondary" size="sm">All requests</Button>}
       />
 
-      <NewPurchaseRequestForm suppliers={suppliers} parts={toClientSafe(parts)} />
+      <NewPurchaseRequestForm suppliers={suppliers} parts={toClientSafe(parts)} startWithPartId={parts.some((p) => p.id === startWith) ? startWith : undefined} />
     </div>
   );
 }

@@ -195,7 +195,7 @@ export default async function SuppliersPage({
         ]}
         actions={(s) => (
           <RowActionsMenu label={`Supplier ${s.name}`}>
-            <MenuActionLink href={`/inventory/suppliers/${shortId(s.id)}`} icon="open">View</MenuActionLink>
+            <MenuActionLink href={`/inventory/suppliers/${shortId(s.id)}`} icon="open">Open</MenuActionLink>
             <MenuSection label="Create" />
             <MenuActionLink href={`/inventory/purchase-orders/new?supplierId=${s.id}`} icon="invoice" tone="accent">
               New purchase order

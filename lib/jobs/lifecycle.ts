@@ -33,9 +33,25 @@ const TRANSITIONS: Record<JobStatus, readonly JobStatus[]> = {
   CLOSED: [],
 };
 
+/**
+ * The counter hands a finished device back to its owner (owner's decision,
+ * 2026-12-06): the front desk may record a ready job as delivered or
+ * completed, and a delivered one as completed. Every other move stays with
+ * whoever repairs or runs the workshop.
+ */
+const HANDOVER: Partial<Record<JobStatus, readonly JobStatus[]>> = {
+  READY_FOR_PICKUP: ["DELIVERED", "COMPLETED"],
+  DELIVERED: ["COMPLETED"],
+};
+
+function mayMove(from: JobStatus, to: JobStatus, user: LifecycleUser): boolean {
+  if (canTransitionJobStatus(user, to)) return true;
+  return user.role === "FRONT_DESK" && (HANDOVER[from] ?? []).includes(to);
+}
+
 /** The moves this user may make from `from`, in the table's order. */
 export function nextJobStatuses(from: JobStatus, user: LifecycleUser): JobStatus[] {
-  return (TRANSITIONS[from] ?? []).filter((to) => canTransitionJobStatus(user, to));
+  return (TRANSITIONS[from] ?? []).filter((to) => mayMove(from, to, user));
 }
 
 /**
@@ -49,6 +65,6 @@ export function checkJobMove(
   user: LifecycleUser,
 ): "INVALID_TRANSITION" | "FORBIDDEN" | null {
   if (!(TRANSITIONS[from] ?? []).includes(to)) return "INVALID_TRANSITION";
-  if (!canTransitionJobStatus(user, to)) return "FORBIDDEN";
+  if (!mayMove(from, to, user)) return "FORBIDDEN";
   return null;
 }

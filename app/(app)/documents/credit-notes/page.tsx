@@ -541,18 +541,18 @@ export default async function CreditNotesPage({
       <RowActionsMenu label={`Credit note actions for ${cn.creditNoteNumber}`}>
         <div className="py-1 text-left">
           <MenuActionLink href={`/documents/credit-notes/${linkRef(cn.creditNoteNumber, cn.id)}`} icon="open">
-            View credit note
+            Open credit note
           </MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/credit-notes/${cn.id}`} title={`Credit note ${cn.creditNoteNumber}`} />
           <MenuActionLink href={`/api/credit-notes/${cn.id}`} external icon="quote" tone="accent">
-            Download Credit Note PDF
+            Download PDF
           </MenuActionLink>
         </div>
         <MenuSection label="Share" />
         {recipientPhone ? (
           <form action={shareCreditNoteWhatsAppAction}>
             <input type="hidden" name="creditNoteId" value={cn.id} />
-            <MenuActionButton icon="whatsapp" tone="success">Send via WhatsApp</MenuActionButton>
+            <MenuActionButton icon="whatsapp" tone="success">Send by WhatsApp</MenuActionButton>
           </form>
         ) : (
           <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">WhatsApp unavailable</span>
@@ -560,7 +560,7 @@ export default async function CreditNotesPage({
         {recipientEmail ? (
           <form action={shareCreditNoteEmailAction}>
             <input type="hidden" name="creditNoteId" value={cn.id} />
-            <MenuActionButton icon="open">Email credit note</MenuActionButton>
+            <MenuActionButton icon="open">Send by email</MenuActionButton>
           </form>
         ) : (
           <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Email unavailable</span>
@@ -571,7 +571,7 @@ export default async function CreditNotesPage({
             <MenuSection label="Inventory Return" />
             <form action={markItemsReceivedAction} className="p-3">
               <input type="hidden" name="creditNoteId" value={cn.id} />
-              <MenuActionButton icon="save" tone="success">Mark Items Received</MenuActionButton>
+              <MenuActionButton icon="save" tone="success">Mark items received</MenuActionButton>
             </form>
           </>
         ) : null}

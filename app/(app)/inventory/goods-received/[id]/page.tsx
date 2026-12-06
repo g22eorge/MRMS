@@ -132,7 +132,7 @@ export default async function GoodsReceivedDetailPage({
         secondary={
           <>
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/goods-received/${grn.id}`} title={`GRN ${grn.grnNumber}`} />
-            <Link prefetch={false} href={`/api/procurement/documents/goods-received/${grn.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Print / PDF</Link>
+            <Link prefetch={false} href={`/api/procurement/documents/goods-received/${grn.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">Download PDF</Link>
           </>
         }
         primary={

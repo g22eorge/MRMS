@@ -467,12 +467,12 @@ export default async function PayablesPage({
       {r.kind === "BILL" ? (
         <>
           <MenuActionLink href={`/inventory/supplier-bills/${r.id}`} icon="open">Open bill</MenuActionLink>
-          {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${r.id}`} external icon="download">Bill PDF</MenuActionLink> : null}
+          {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${r.id}`} external icon="download">Download PDF</MenuActionLink> : null}
         </>
       ) : r.kind === "TECH" ? (
         <>
           <MenuActionLink href={`/jobs/${r.id}?tab=financials&returnTo=/payables&returnLabel=Payables`} icon="open">Open job</MenuActionLink>
-          {canJobCard ? <MenuActionLink href={`/api/jobs/${r.id}/job-card`} external icon="job">Job card</MenuActionLink> : null}
+          {canJobCard ? <MenuActionLink href={`/api/jobs/${r.id}/job-card`} external icon="job">Download job card</MenuActionLink> : null}
         </>
       ) : (
         <MenuActionLink href="/finance/expenses?status=unpaid" icon="open">Open expenses</MenuActionLink>
@@ -496,7 +496,7 @@ export default async function PayablesPage({
         </form>
         <MenuSection label="More" />
         <MenuActionLink href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} icon="open">Open bill</MenuActionLink>
-        {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${bill.id}`} external icon="download">Bill PDF</MenuActionLink> : null}
+        {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${bill.id}`} external icon="download">Download PDF</MenuActionLink> : null}
       </RowActionsMenu>
     );
   };
@@ -520,7 +520,7 @@ export default async function PayablesPage({
     <RowActionsMenu label={`Actions for ${job.jobNumber}`}>
       {withPay ? techMarkPaid(job, false) : null}
       <MenuActionLink href={techJobHref(job.id)} icon="open">Open job</MenuActionLink>
-      {canJobCard ? <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job">Job card</MenuActionLink> : null}
+      {canJobCard ? <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job">Download job card</MenuActionLink> : null}
     </RowActionsMenu>
   );
 

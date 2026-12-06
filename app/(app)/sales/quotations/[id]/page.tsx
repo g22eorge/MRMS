@@ -382,7 +382,7 @@ export default async function QuotationDetailPage({
           <RowActionsMenu label={`Quotation actions for ${quotation.quoteNumber}`}>
               <div className="py-1 text-left">
                 <MenuActionLink href={pdfHref} external icon="quote" tone="accent">
-                  Download Quotation PDF
+                  Download PDF
                 </MenuActionLink>
                 {quotation.job ? (
                   <MenuActionLink href={`/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`} icon="job">
@@ -393,12 +393,12 @@ export default async function QuotationDetailPage({
               <MenuSection label="Share" />
               {emailTo ? (
                 <form action={shareEmailAction}>
-                  <MenuActionButton icon="open">Email quotation (PDF attached)</MenuActionButton>
+                  <MenuActionButton icon="open">Send by email</MenuActionButton>
                 </form>
               ) : null}
               {recipientPhone ? (
                 <form action={shareWhatsAppAction}>
-                  <MenuActionButton icon="whatsapp" tone="success">Send via WhatsApp (PDF attached)</MenuActionButton>
+                  <MenuActionButton icon="whatsapp" tone="success">Send by WhatsApp</MenuActionButton>
                 </form>
               ) : null}
               <MenuSharePdfButton href={pdfHref} />
@@ -406,28 +406,28 @@ export default async function QuotationDetailPage({
               {canSend ? (
                 <div className="px-3 py-1.5">
                   <form action={sendAction}>
-                    <MenuActionButton icon="save" tone="accent">Send to Client</MenuActionButton>
+                    <MenuActionButton icon="save" tone="accent">Send to client</MenuActionButton>
                   </form>
                 </div>
               ) : null}
               {canAcceptAndInvoice ? (
                 <div className="px-3 py-1.5">
                   <form action={acceptAndInvoiceAction}>
-                    <MenuActionButton icon="invoice" tone="accent">Accept &amp; Invoice</MenuActionButton>
+                    <MenuActionButton icon="invoice" tone="accent">Accept and invoice</MenuActionButton>
                   </form>
                 </div>
               ) : null}
               {canAccept ? (
                 <div className="px-3 py-1.5">
                   <form action={acceptAction}>
-                    <MenuActionButton icon="save" tone="success">Mark Accepted</MenuActionButton>
+                    <MenuActionButton icon="save" tone="success">Mark accepted</MenuActionButton>
                   </form>
                 </div>
               ) : null}
               {canReject ? (
                 <div className="px-3 py-1.5">
                   <form action={rejectAction}>
-                    <MenuActionButton icon="close" tone="danger">Mark Rejected</MenuActionButton>
+                    <MenuActionButton icon="close" tone="danger">Mark rejected</MenuActionButton>
                   </form>
                 </div>
               ) : null}
@@ -436,7 +436,7 @@ export default async function QuotationDetailPage({
                   <MenuSection label="Convert" />
                   <div className="px-3 py-1.5">
                     <form action={convertToInvoiceAction}>
-                      <MenuActionButton icon="invoice" tone="accent">Convert to Invoice</MenuActionButton>
+                      <MenuActionButton icon="invoice" tone="accent">Convert to invoice</MenuActionButton>
                     </form>
                   </div>
                 </>
@@ -486,7 +486,7 @@ export default async function QuotationDetailPage({
           ) : canConvert ? (
             <form action={convertToInvoiceAction}><SubmitButton size="sm" pendingLabel="Converting…" className="font-bold">Convert to invoice</SubmitButton></form>
           ) : quotation.convertedToInvoiceId ? (
-            <Button href={convertedInvoiceHref} variant="secondary" size="sm">View invoice</Button>
+            <Button href={convertedInvoiceHref} variant="secondary" size="sm">Open invoice</Button>
           ) : null}
         </div>
       </section>
@@ -515,7 +515,7 @@ export default async function QuotationDetailPage({
             <SubmitButton variant="secondary" size="sm">Save</SubmitButton>
           </form>
           <form action={deleteAction} className="border-t border-[var(--line)] px-3 py-2.5">
-            <SubmitButton variant="danger" size="sm">Delete Draft</SubmitButton>
+            <SubmitButton variant="danger" size="sm">Delete draft</SubmitButton>
           </form>
         </section>
       ) : null}

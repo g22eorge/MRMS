@@ -23,6 +23,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { createPartAction } from "./actions";
+import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 
 type StockStatusFilter = "active" | "inactive" | "all";
 
@@ -96,7 +97,7 @@ export default async function InventoryPage({
     isActive: Boolean(r.isActive),
   });
 
-  const [kpiRows, filteredCountRows, partStatusCounts, locationCount] = await Promise.all([
+  const [kpiRows, filteredCountRows, partStatusCounts] = await Promise.all([
     prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT
         SUM(CASE WHEN "qtyOnHand" <= "reorderLevel" AND "reorderLevel" > 0 THEN 1 ELSE 0 END) AS "lowStock",
@@ -115,7 +116,6 @@ export default async function InventoryPage({
     prisma.part
       .groupBy({ by: ["isActive"], where: { orgId }, _count: { _all: true } })
       .catch(() => [] as Array<{ isActive: boolean; _count: { _all: number } }>),
-    prisma.stockLocation.count({ where: { orgId, isActive: true } }).catch(() => 0),
   ]);
 
   const kpi = kpiRows[0] ?? {};
@@ -123,11 +123,7 @@ export default async function InventoryPage({
   const lowStockCount = num(kpi.lowStock);
   const outOfStockCount = num(kpi.outOfStock);
   const totalValue = num(kpi.totalValue);
-  const totalReserved = num(kpi.totalReserved);
-  const totalOnHand = num(kpi.totalOnHand);
-  const totalAvailable = num(kpi.totalAvailable);
-  const stockAccuracyRisk = num(kpi.noCostItems) + num(kpi.noReorderItems) + num(kpi.overReserved);
-  const workingCapitalAtRisk = num(kpi.workingCapitalAtRisk);
+  const noCostItems = num(kpi.noCostItems);
 
   const activePartCount = partStatusCounts.find((r) => r.isActive)?._count._all ?? 0;
   const inactivePartCount = partStatusCounts.find((r) => !r.isActive)?._count._all ?? 0;
@@ -183,35 +179,30 @@ export default async function InventoryPage({
 
       <StatCards
         cards={[
-          {
-            key: "items",
-            label: "Active items",
-            value: activePartCount,
-            sub: `${locationCount} active location${locationCount === 1 ? "" : "s"}`,
-            muted: activePartCount === 0,
-          },
+          { key: "items", label: "Items", value: activePartCount, muted: activePartCount === 0 },
           {
             key: "low",
-            label: "Low stock",
+            label: "Running low",
             value: lowStockCount,
-            sub: canSeeCost ? `${outOfStockCount} out · ${formatMoney(workingCapitalAtRisk)} reorder gap` : `${outOfStockCount} out of stock`,
             tone: "warn",
             muted: lowStockCount === 0,
             active: statusFilter === "active" && stockFilter === "low",
             href: tabHref("active", "low"),
           },
           {
-            key: "reserved",
-            label: "Reserved",
-            value: totalReserved,
-            sub: `${totalAvailable} available of ${totalOnHand}`,
-            muted: totalReserved === 0,
+            key: "out",
+            label: "Out of stock",
+            value: outOfStockCount,
+            tone: "warn",
+            muted: outOfStockCount === 0,
+            active: statusFilter === "active" && stockFilter === "out",
+            href: tabHref("active", "out"),
           },
           ...(canSeeCost ? [{
             key: "value",
             label: "Stock value",
             value: formatMoney(totalValue),
-            sub: `${stockAccuracyRisk} policy issue${stockAccuracyRisk === 1 ? "" : "s"}`,
+            ...(noCostItems > 0 ? { sub: `${noCostItems} ${noCostItems === 1 ? "item has" : "items have"} no cost yet` } : {}),
             muted: totalValue === 0,
           }] : []),
         ]}
@@ -230,7 +221,7 @@ export default async function InventoryPage({
               name="q"
               defaultValue={q}
               aria-label="Search items"
-              placeholder="Search item, SKU or maker"
+              placeholder="Search by name, code or maker"
               className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
           </form>
@@ -246,7 +237,7 @@ export default async function InventoryPage({
         </div>
         <nav aria-label="Filter items" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
           <Link href={tabHref("active", "all")} className={tabClass(statusFilter === "active" && stockFilter === "all")}>
-            All stock {tabCount(activePartCount, statusFilter === "active" && stockFilter === "all")}
+            All {tabCount(activePartCount, statusFilter === "active" && stockFilter === "all")}
           </Link>
           <Link href={tabHref("active", "low")} className={tabClass(statusFilter === "active" && stockFilter === "low")}>
             Low {lowStockCount > 0 ? <span className="rounded-full bg-amber-500/10 px-1.5 text-[0.6875rem] tabular-nums text-amber-600 dark:text-amber-400">{lowStockCount}</span> : null}
@@ -306,12 +297,12 @@ export default async function InventoryPage({
             const isOut = part.qtyOnHand === 0;
             const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
             const available = part.qtyOnHand - part.qtyReserved;
-            const stockText = !part.isActive ? "Inactive" : isOut ? "Out of stock" : isLow ? "Low stock" : `${available} available`;
+            const stockText = !part.isActive ? "Inactive" : isOut ? "Out of stock" : isLow ? "Low stock" : available < part.qtyOnHand ? `${part.qtyReserved} kept for jobs` : "";
             return (
               <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="line-clamp-2 min-w-0 text-[0.9375rem] font-semibold leading-snug text-[var(--ink)]">{part.name}</p>
-                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{part.qtyOnHand} <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">on hand</span></p>
+                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{part.qtyOnHand} <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">in stock</span></p>
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                   <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
@@ -341,7 +332,7 @@ export default async function InventoryPage({
                     <span className="text-[0.6875rem] text-[var(--ink-muted)] md:hidden">{part.manufacturer ?? ""}</span>
                     {!part.isActive && <span className="text-[0.6875rem] font-semibold text-amber-600">Inactive</span>}
                     {isOut && part.isActive && <span className="text-[0.6875rem] font-semibold text-red-600">Out of stock</span>}
-                    {isLow && !isOut && <span className="text-[0.6875rem] font-semibold text-amber-600">Low stock</span>}
+                    {isLow && !isOut && <span className="text-[0.6875rem] font-semibold text-amber-600 dark:text-amber-400">Low, order at {part.reorderLevel}</span>}
                   </Link>
                 );
               },
@@ -353,64 +344,56 @@ export default async function InventoryPage({
               headerClassName: "hidden md:table-cell",
               cell: (part) => part.manufacturer ?? "—",
             },
-            ...(canSeeCost ? [{
-              key: "unitCost",
-              header: "Unit Cost",
-              align: "right",
-              className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink-muted)] lg:table-cell",
-              headerClassName: "hidden lg:table-cell",
-              cell: (part) => (part.unitCost != null ? formatMoney(part.unitCost) : "—"),
-            }] as DataTableColumn<InventoryRow>[] : []),
             {
               key: "onHand",
-              header: "On Hand",
+              header: "In stock",
               align: "right",
-              className: "font-semibold tabular-nums whitespace-nowrap",
+              className: "whitespace-nowrap tabular-nums",
               cell: (part) => {
                 const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
                 const isOut = part.qtyOnHand === 0;
                 return (
-                  <span className={isOut ? "text-red-500" : isLow ? "text-amber-600" : "text-[var(--ink)]"}>
-                    {part.qtyOnHand}
-                  </span>
+                  <>
+                    <span className={`text-[0.9375rem] font-semibold ${isOut ? "text-[var(--dc-crit)]" : isLow ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>
+                      {part.qtyOnHand}
+                    </span>
+                    {/* Said only when it matters: most items have nothing held back. */}
+                    {part.qtyReserved > 0 ? (
+                      <span className="block text-[0.6875rem] text-[var(--ink-muted)]">{part.qtyReserved} kept for jobs</span>
+                    ) : null}
+                  </>
                 );
               },
             },
-            {
-              key: "reserved",
-              header: "Reserved",
-              align: "right",
-              className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink-muted)] sm:table-cell",
-              headerClassName: "hidden sm:table-cell",
-              cell: (part) => part.qtyReserved,
-            },
-            {
-              key: "available",
-              header: "Available",
-              align: "right",
-              className: "font-semibold tabular-nums whitespace-nowrap",
-              cell: (part) => {
-                const available = part.qtyOnHand - part.qtyReserved;
-                return <span className={available <= 0 ? "text-red-500" : "text-[var(--ink)]"}>{available}</span>;
-              },
-            },
             ...(canSeeCost ? [{
+              key: "unitCost",
+              header: "Cost each",
+              align: "right",
+              className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] lg:table-cell",
+              headerClassName: "hidden lg:table-cell",
+              cell: (part) => (part.unitCost != null ? formatMoney(part.unitCost) : "—"),
+            }, {
               key: "value",
-              header: "Value",
+              header: "Worth",
               align: "right",
-              className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink)] xl:table-cell",
+              className: "hidden whitespace-nowrap tabular-nums text-[var(--ink)] xl:table-cell",
               headerClassName: "hidden xl:table-cell",
-              cell: (part) => formatMoney((part.unitCost ?? 0) * part.qtyOnHand),
+              cell: (part) => (part.qtyOnHand > 0 && part.unitCost ? formatMoney(part.unitCost * part.qtyOnHand) : "—"),
             }] as DataTableColumn<InventoryRow>[] : []),
-            {
-              key: "reorder",
-              header: "Reorder",
-              align: "right",
-              className: "hidden whitespace-nowrap tabular-nums text-[0.75rem] text-[var(--ink-muted)] sm:table-cell",
-              headerClassName: "hidden sm:table-cell",
-              cell: (part) => part.reorderLevel || "—",
-            },
           ]}
+          // What a storekeeper does to one item from the list: look at it,
+          // correct its count, or ask for more of it.
+          actions={canManage ? (part) => (
+            <RowActionsMenu label={`Actions for ${part.name}`} size="compact">
+              <div className="py-1 text-left">
+                <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}`} icon="open">Open item</MenuActionLink>
+                <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}?adjust=1`} icon="edit">Adjust stock</MenuActionLink>
+                {part.isActive ? (
+                  <MenuActionLink href={`/inventory/purchase-requests/new?item=${part.id}`} icon="delivery" tone="accent">Order more</MenuActionLink>
+                ) : null}
+              </div>
+            </RowActionsMenu>
+          ) : undefined}
         />
       </div>
 

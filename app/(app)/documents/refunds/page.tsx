@@ -445,18 +445,18 @@ export default async function RefundsPage({
       <RowActionsMenu label={`Refund actions for ${sourceLabel}`}>
         <div className="py-1 text-left">
           <MenuActionLink href={`/documents/refunds/${shortId(r.id)}`} icon="open">
-            View refund
+            Open refund
           </MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/refunds/${r.id}`} title={`Refund · ${sourceLabel}`} />
           <MenuActionLink href={`/api/refunds/${r.id}`} external icon="receipt" tone="accent">
-            Download Refund PDF
+            Download PDF
           </MenuActionLink>
         </div>
         <MenuSection label="Share" />
         {recipientPhone ? (
           <form action={shareRefundWhatsAppAction}>
             <input type="hidden" name="refundId" value={r.id} />
-            <MenuActionButton icon="whatsapp" tone="success">Send via WhatsApp</MenuActionButton>
+            <MenuActionButton icon="whatsapp" tone="success">Send by WhatsApp</MenuActionButton>
           </form>
         ) : (
           <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">WhatsApp unavailable</span>
@@ -464,7 +464,7 @@ export default async function RefundsPage({
         {recipientEmail ? (
           <form action={shareRefundEmailAction}>
             <input type="hidden" name="refundId" value={r.id} />
-            <MenuActionButton icon="open">Email refund</MenuActionButton>
+            <MenuActionButton icon="open">Send by email</MenuActionButton>
           </form>
         ) : (
           <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Email unavailable</span>
@@ -478,7 +478,7 @@ export default async function RefundsPage({
                 message="Delete this refund? This cannot be undone."
                 confirmLabel="Delete"
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700"
-              >Delete Refund</ConfirmSubmitButton>
+              >Delete refund</ConfirmSubmitButton>
             </form>
           </MenuDestructiveRow>
         ) : null}

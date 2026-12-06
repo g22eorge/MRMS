@@ -94,7 +94,7 @@ export default async function PurchaseRequestsPage({
   // Named so the same actions render in the desktop table AND the mobile card.
   const renderRequestActions = (request: (typeof requests)[number]) => (
     <RowActionsMenu label={`Request ${request.requestNumber}`}>
-      <MenuActionLink href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} icon="open">View</MenuActionLink>
+      <MenuActionLink href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} icon="open">Open</MenuActionLink>
 
       {request.status === "SUBMITTED" || request.status === "DRAFT" ? (
         <form action={reviewPurchaseRequestAction}>

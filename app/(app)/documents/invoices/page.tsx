@@ -822,10 +822,10 @@ export default async function InvoicesPage({
               // a compile error rather than a silently falsy branch.
               const actions = (row: InvoiceRow) => (
                 <RowActionsMenu label={`Invoice ${row.invoiceNumber}`}>
-                  <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} icon="open">View</MenuActionLink>
+                  <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} icon="open">Open</MenuActionLink>
                   <PreviewButton invoiceId={row.id} />
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
-                  <MenuActionLink href={`/api/invoices/${row.id}/pdf`} external icon="download">Print / PDF</MenuActionLink>
+                  <MenuActionLink href={`/api/invoices/${row.id}/pdf`} external icon="download">Download PDF</MenuActionLink>
 {!row.isPaid && !row.isVoid ? (
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?pay=1`} icon="payment" tone="success">
                     Collect Payment
@@ -836,7 +836,7 @@ export default async function InvoicesPage({
                   <form action={sendInvoiceRowShareAction}>
                     <input type="hidden" name="invoiceId" value={row.id} />
                     <input type="hidden" name="channel" value="email" />
-                    <MenuActionButton icon="open">Send by Email</MenuActionButton>
+                    <MenuActionButton icon="open">Send by email</MenuActionButton>
                   </form>
                   <form action={sendInvoiceRowShareAction}>
                     <input type="hidden" name="invoiceId" value={row.id} />

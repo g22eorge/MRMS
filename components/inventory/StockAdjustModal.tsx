@@ -13,28 +13,39 @@ type Props = {
   currentQty: number;
   /** The adjustStockAction server action. */
   action: (formData: FormData) => Promise<void>;
+  /** Open at once: the items list's "Adjust stock" lands here ready to type. */
+  defaultOpen?: boolean;
 };
 
 const TYPES: { key: AdjustType; label: string }[] = [
-  { key: "IN", label: "Receive" },
-  { key: "OUT", label: "Issue" },
-  { key: "ADJUST", label: "Correct" },
+  { key: "IN", label: "Add stock" },
+  { key: "OUT", label: "Take out" },
+  { key: "ADJUST", label: "Set the count" },
 ];
 
 const inputCls =
-  "h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+  "h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
+const labelCls = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
 
-// Single "Adjust stock" entry point → a focused modal with a type toggle
-// (Receive / Issue / Correct). Keeps the item page calm and read-first; the
-// adjustment is a deliberate action behind one button.
-export function StockAdjustModal({ partId, currentQty, action }: Props) {
-  const [open, setOpen] = useState(false);
+// One "Adjust stock" button opens one small box: say whether stock came in,
+// went out, or was counted, type one number, and read what the shelf will
+// hold afterwards before saving.
+export function StockAdjustModal({ partId, currentQty, action, defaultOpen = false }: Props) {
+  const [open, setOpen] = useState(defaultOpen);
   const [type, setType] = useState<AdjustType>("IN");
+  const [amount, setAmount] = useState("");
   const [ask, confirmDialog] = useConfirm();
 
-  const isCorrect = type === "ADJUST";
-  const reasonLabel = type === "OUT" ? "Reason" : isCorrect ? "Reason (recommended)" : "Reference / note";
-  const reasonPlaceholder = type === "IN" ? "e.g. GRN-102, restock" : type === "OUT" ? "e.g. damaged in repair" : "e.g. physical stock count";
+  const isCount = type === "ADJUST";
+  const typed = amount.trim() === "" ? null : Math.floor(Number(amount));
+  const valid = typed != null && Number.isFinite(typed) && typed >= 0;
+  const after = !valid ? null : isCount ? typed : type === "IN" ? currentQty + typed : currentQty - typed;
+  const tooMany = after != null && after < 0;
+
+  function pick(next: AdjustType) {
+    setType(next);
+    setAmount("");
+  }
 
   return (
     <>
@@ -47,16 +58,17 @@ export function StockAdjustModal({ partId, currentQty, action }: Props) {
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} size="sm" ariaLabel="Adjust stock">
-        <ModalHeader title="Adjust stock" subtitle="Receive, issue, or correct the count." onClose={() => setOpen(false)} />
+        <ModalHeader title="Adjust stock" subtitle={`${currentQty} on hand now`} onClose={() => setOpen(false)} />
 
         <div className="space-y-4 p-4">
-          {/* Type toggle */}
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 p-1">
+          <div role="tablist" aria-label="What happened" className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 p-1">
             {TYPES.map((t) => (
               <button
                 key={t.key}
                 type="button"
-                onClick={() => setType(t.key)}
+                role="tab"
+                aria-selected={type === t.key}
+                onClick={() => pick(t.key)}
                 className={`rounded-lg px-2 py-1.5 text-[0.8125rem] font-semibold transition ${
                   type === t.key
                     ? "bg-[var(--accent)] text-black"
@@ -71,42 +83,57 @@ export function StockAdjustModal({ partId, currentQty, action }: Props) {
           <form action={action} className="space-y-3">
             <input type="hidden" name="partId" value={partId} />
             <input type="hidden" name="type" value={type} />
-            {isCorrect ? <input type="hidden" name="quantity" value="1" /> : null}
+            {isCount ? <input type="hidden" name="quantity" value="1" /> : null}
 
-            {isCorrect ? (
-              <label className="block">
-                <label htmlFor="f-correctTo" className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Correct to</label>
-                <input id="f-correctTo" name="correctTo" inputMode="numeric" placeholder={String(currentQty)} required autoFocus className={inputCls} />
-                <span className="mt-1 block text-[0.6875rem] text-[var(--ink-muted)]">
-                  Currently <strong className="tabular-nums text-[var(--ink)]">{currentQty}</strong> on hand. No cost impact.
-                </span>
+            <div>
+              <label htmlFor="f-stock-amount" className={labelCls}>
+                {isCount ? "How many are on the shelf?" : type === "IN" ? "How many came in?" : "How many went out?"}
               </label>
-            ) : (
-              <label className="block">
-                <label className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quantity</label>
-                <input aria-label="Quantity" name="quantity" inputMode="numeric" placeholder="0" required autoFocus className={inputCls} />
-              </label>
-            )}
+              <input
+                key={type}
+                id="f-stock-amount"
+                name={isCount ? "correctTo" : "quantity"}
+                type="number"
+                min={isCount ? 0 : 1}
+                step={1}
+                inputMode="numeric"
+                required
+                autoFocus
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className={inputCls}
+              />
+              <p className={`mt-1.5 text-[0.8125rem] ${tooMany ? "font-medium text-[var(--dc-crit)]" : "text-[var(--ink-muted)]"}`} aria-live="polite">
+                {after == null
+                  ? "\u00a0"
+                  : tooMany
+                    ? `Only ${currentQty} on hand.`
+                    : <>On hand after: <strong className="tabular-nums text-[var(--ink)]">{after}</strong></>}
+              </p>
+            </div>
 
             {type === "IN" ? (
-              <label className="block">
-                <span className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                  Unit cost <span className="font-normal text-[var(--ink-muted)]/60">optional, updates average cost</span>
-                </span>
-                <input name="unitCost" inputMode="decimal" placeholder="Leave blank to keep current" className={inputCls} />
-              </label>
+              <div>
+                <label htmlFor="f-stock-cost" className={labelCls}>
+                  Cost each <span className="font-normal text-[var(--ink-muted)]">(optional)</span>
+                </label>
+                <input id="f-stock-cost" name="unitCost" inputMode="decimal" className={inputCls} />
+              </div>
             ) : null}
 
-            <label className="block">
-              <span className="mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]">{reasonLabel}</span>
-              <input name="reason" placeholder={reasonPlaceholder} className={inputCls} />
-            </label>
+            <div>
+              <label htmlFor="f-stock-reason" className={labelCls}>
+                Why <span className="font-normal text-[var(--ink-muted)]">(optional)</span>
+              </label>
+              <input id="f-stock-reason" name="reason" className={inputCls} />
+            </div>
 
             <div className="flex gap-2 pt-1">
               <SubmitButton bare
- onClick={submitAfterConfirm(ask, { title: "Write off this stock?", description: "The units come off the shelf count. This cannot be undone.", confirmLabel: "Write off", variant: "danger" }, () => type === "OUT")}
- className="btn-premium flex-1 rounded-lg px-4 py-2 text-sm font-semibold">
-                {type === "IN" ? "Receive stock" : type === "OUT" ? "Issue stock" : "Correct count"}
+ disabled={tooMany}
+ onClick={submitAfterConfirm(ask, { title: `Take ${typed ?? ""} out of stock?`, description: "They come off the shelf count. This cannot be undone.", confirmLabel: "Take out", variant: "danger" }, () => type === "OUT")}
+ className="btn-premium flex-1 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">
+                Save
               </SubmitButton>
               <button
                 type="button"

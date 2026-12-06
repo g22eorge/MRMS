@@ -87,3 +87,27 @@ describe("job lifecycle: one table", () => {
     }
   });
 });
+
+describe("job lifecycle: the front desk hands a finished device back", () => {
+  const frontDesk = { role: "FRONT_DESK" as const, permissions: [] };
+
+  it("may record a ready job as delivered or completed, and a delivered one as completed", () => {
+    expect(nextJobStatuses("READY_FOR_PICKUP", frontDesk)).toEqual(["DELIVERED", "COMPLETED"]);
+    expect(nextJobStatuses("DELIVERED", frontDesk)).toEqual(["COMPLETED"]);
+    expect(checkJobMove("READY_FOR_PICKUP", "COMPLETED", frontDesk)).toBeNull();
+    expect(primaryNextStatus("READY_FOR_PICKUP", nextJobStatuses("READY_FOR_PICKUP", frontDesk))).toBe("COMPLETED");
+  });
+
+  it("may make no other move: not closing a job, and not completing one still in repair", () => {
+    expect(checkJobMove("READY_FOR_PICKUP", "CLOSED", frontDesk)).toBe("FORBIDDEN");
+    expect(checkJobMove("IN_REPAIR", "COMPLETED", frontDesk)).toBe("FORBIDDEN");
+    expect(checkJobMove("IN_REPAIR", "READY_FOR_PICKUP", frontDesk)).toBe("FORBIDDEN");
+    for (const status of ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "WAITING_FOR_PARTS"] as const) {
+      expect([status, nextJobStatuses(status, frontDesk)]).toEqual([status, []]);
+    }
+  });
+
+  it("gives sales no such move", () => {
+    expect(nextJobStatuses("READY_FOR_PICKUP", sales)).toEqual([]);
+  });
+});

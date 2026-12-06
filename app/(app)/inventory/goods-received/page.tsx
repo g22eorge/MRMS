@@ -189,8 +189,8 @@ export default async function GoodsReceivedPage({
         ]}
         actions={(grn) => (
           <RowActionsMenu label={`GRN ${grn.grnNumber}`}>
-            <MenuActionLink href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} icon="open">View</MenuActionLink>
-            <MenuActionLink href={`/api/procurement/documents/goods-received/${grn.id}`} external icon="download">Print / PDF</MenuActionLink>
+            <MenuActionLink href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} icon="open">Open</MenuActionLink>
+            <MenuActionLink href={`/api/procurement/documents/goods-received/${grn.id}`} external icon="download">Download PDF</MenuActionLink>
           </RowActionsMenu>
         )}
         renderMobileCard={(grn) => (

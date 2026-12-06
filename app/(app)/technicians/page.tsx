@@ -536,7 +536,7 @@ export default async function TechniciansPage({
                 href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=${encodeURIComponent(boardReturnTo)}`}
                 className="whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline"
               >
-                Complete →
+                Complete
               </Link>
             ) : (
               <Link

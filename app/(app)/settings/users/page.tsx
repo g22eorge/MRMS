@@ -1335,7 +1335,7 @@ export default async function UsersPage({
                         <form action={toggleUserActive}>
                           <input type="hidden" name="userId" value={selectedUser.id} />
                           <input type="hidden" name="q" value={q} />
-                          <MenuActionButton icon="save" tone="success">Reactivate User</MenuActionButton>
+                          <MenuActionButton icon="save" tone="success">Reactivate user</MenuActionButton>
                         </form>
                       </div>
                     )}
@@ -1347,7 +1347,7 @@ export default async function UsersPage({
                           confirmLabel="Delete user"
                           className="w-full text-left text-[0.75rem] text-red-600"
                         >
-                          Delete User
+                          Delete user
                         </ConfirmSubmitButton>
                       </form>
                     </MenuDestructiveRow>

@@ -566,13 +566,13 @@ export default async function DeliveryNotesPage({
             <>
               <RowActionsMenu label="Delivery note actions">
                 <div className="py-1 text-left">
-                  <MenuActionLink href={`/documents/delivery-notes/${linkRef(n.deliveryNoteNumber, n.id)}`} icon="open">View delivery note</MenuActionLink>
+                  <MenuActionLink href={`/documents/delivery-notes/${linkRef(n.deliveryNoteNumber, n.id)}`} icon="open">Open delivery note</MenuActionLink>
                   {n.invoice?.job || n.sale ? (
                     <MenuActionLink href={n.invoice?.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : n.sale ? `/pos/${linkRef(n.sale.saleNumber, n.sale.id)}` : "/documents/delivery-notes"} icon="job">{n.invoice?.job ? "Open the job" : "Open the sale"}</MenuActionLink>
                   ) : null}
                   <DocumentPreviewButton pdfUrl={`/api/delivery-notes/${n.id}`} title={`Delivery note ${n.deliveryNoteNumber}`} />
                   <MenuActionLink href={`/api/delivery-notes/${n.id}`} external icon="delivery" tone="accent">
-                    Download Delivery Note
+                    Download PDF
                   </MenuActionLink>
                 </div>
                 <DocumentShareMenuSection
@@ -599,13 +599,13 @@ export default async function DeliveryNotesPage({
                     {DELIVERY_METHODS.map((m) => <option key={m} value={m}>{m.replaceAll("_", " ")}</option>)}
                   </select>
                   <textarea name="note" defaultValue={n.note ?? ""} placeholder="Note" className="min-h-14 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 outline-none focus:border-[var(--accent)]/50" />
-                  <MenuActionButton icon="save" tone="accent" className="bg-[var(--accent)]/8">Save Delivery Note</MenuActionButton>
+                  <MenuActionButton icon="save" tone="accent" className="bg-[var(--accent)]/8">Save delivery note</MenuActionButton>
                 </form>
                 {canVoid ? (
                   <MenuDestructiveRow>
                     <form action={deleteDeliveryNoteAction}>
                       <input type="hidden" name="deliveryNoteId" value={n.id} />
-                      <ConfirmSubmitButton message="Delete this delivery note? This cannot be undone." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete Delivery Note</ConfirmSubmitButton>
+                      <ConfirmSubmitButton message="Delete this delivery note? This cannot be undone." className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-semibold text-red-600 transition hover:bg-red-500/10 hover:text-red-700">Delete delivery note</ConfirmSubmitButton>
                     </form>
                   </MenuDestructiveRow>
                 ) : null}

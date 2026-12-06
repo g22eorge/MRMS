@@ -126,7 +126,7 @@ export default async function PurchaseOrderDetailPage({
           <>
             {isOverdue ? <span className="self-center rounded-full border border-red-500/25 bg-red-500/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-red-600">Late</span> : null}
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/purchase-order/${po.id}`} title={`Purchase Order ${poNumber(po)}`} />
-            <Link prefetch={false} href={`/api/procurement/documents/purchase-order/${po.id}`} target="_blank" className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Print / PDF</Link>
+            <Link prefetch={false} href={`/api/procurement/documents/purchase-order/${po.id}`} target="_blank" className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Download PDF</Link>
           </>
         }
         primary={

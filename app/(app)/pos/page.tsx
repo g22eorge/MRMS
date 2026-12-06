@@ -304,7 +304,7 @@ export default async function PosPage({
     <RowActionsMenu label={`Actions for ${s.saleNumber}`} size="compact">
       <div className="py-1 text-left">
         <MenuActionLink href={`/pos/${linkRef(s.saleNumber, s.id)}`} icon="open">Open sale</MenuActionLink>
-        <MenuActionLink href={`/api/sales/${s.id}/receipt`} external icon="receipt" tone="accent">Receipt PDF</MenuActionLink>
+        <MenuActionLink href={`/api/sales/${s.id}/receipt`} external icon="receipt" tone="accent">Download receipt</MenuActionLink>
         {canDelete(s) ? (
           <form action={deleteSaleAction} className="border-t border-[var(--line)] px-3 py-2">
             <input type="hidden" name="saleId" value={s.id} />

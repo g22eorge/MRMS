@@ -20,7 +20,7 @@ function pageMeta(pathname: string) {
     return { title: "Edit Job" };
   }
   if (parts[0] === "jobs" && parts[1]) {
-    return { title: "Job Details" };
+    return { title: "Jobs" };
   }
   if (pathname === "/clients") return { title: "Clients" };
   if (parts[0] === "clients" && parts[1]) {
@@ -72,15 +72,6 @@ function pageMeta(pathname: string) {
     return { title };
   }
   return { title: "Workspace" };
-}
-
-async function fetchJobNumber(id: string) {
-  const res = await fetch(`/api/meta/job/${id}`, { cache: "no-store" });
-  if (!res.ok) return null;
-  const contentType = res.headers.get("content-type") || "";
-  if (!contentType.includes("application/json")) return null;
-  const data = (await res.json()) as { jobNumber?: string };
-  return data.jobNumber ?? null;
 }
 
 async function fetchSaleNumber(id: string) {
@@ -151,14 +142,8 @@ export function PageThemeHeader({ role, permissions = [] }: { role: Role; permis
     setResolvedSubtitle(null);
 
     const load = async () => {
-      if (parts[0] === "jobs" && parts[1] && isEntityRecordId(parts[1])) {
-        const jobNumber = await fetchJobNumber(parts[1]);
-        if (!cancelled && jobNumber) {
-          shownRef.current = { path: pathname, text: jobNumber };
-          setResolvedSubtitle(shownRef.current);
-        }
-        return;
-      }
+      // A job names itself in its own record bar and card, so the strip
+      // does not repeat the number.
       if (parts[0] === "clients" && parts[1] && isEntityRecordId(parts[1])) {
         const clientName = await fetchClientName(parts[1]);
         if (!cancelled && clientName) {

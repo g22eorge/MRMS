@@ -122,8 +122,8 @@ export default async function PurchaseOrdersPage({
     const receivable = ["ORDERED", "PARTIAL"].includes(po.status);
     return (
       <RowActionsMenu label={`PO ${poNumber(po)}`}>
-        <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}`} icon="open">View</MenuActionLink>
-        <MenuActionLink href={`/api/procurement/documents/purchase-order/${po.id}`} external icon="download">Print / PDF</MenuActionLink>
+        <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}`} icon="open">Open</MenuActionLink>
+        <MenuActionLink href={`/api/procurement/documents/purchase-order/${po.id}`} external icon="download">Download PDF</MenuActionLink>
         {po.status === "DRAFT" ? (
           <form action={setPurchaseOrderStatusAction}>
             <input type="hidden" name="id" value={po.id} />

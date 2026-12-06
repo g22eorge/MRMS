@@ -213,7 +213,7 @@ export default async function OutboxPage({
         <div className="px-3 py-1">
           <form action={retryOneAction}>
             <input type="hidden" name="id" value={r.id} />
-            <MenuActionButton icon="whatsapp">Retry Now</MenuActionButton>
+            <MenuActionButton icon="whatsapp">Retry now</MenuActionButton>
           </form>
         </div>
         {canDiscard ? (

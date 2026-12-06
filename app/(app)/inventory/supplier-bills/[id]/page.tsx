@@ -93,7 +93,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
           <>
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/supplier-bill/${bill.id}`} title={`Supplier Bill ${bill.billNumber}`} />
             <Link prefetch={false} href={`/api/procurement/documents/supplier-bill/${bill.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-              Print / PDF
+              Download PDF
             </Link>
           </>
         }

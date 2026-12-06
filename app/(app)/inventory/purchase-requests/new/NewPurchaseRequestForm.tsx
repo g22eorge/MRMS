@@ -14,17 +14,25 @@ type Supplier = { id: string; name: string };
 type Part = { id: string; sku: string; name: string; unitCost: number | null };
 type LineData = { partId: string; description: string; quantity: number; estimatedUnitCost: number };
 
-export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Supplier[]; parts: Part[] }) {
+export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId }: { suppliers: Supplier[]; parts: Part[]; startWithPartId?: string }) {
+  // "Order more" on an item opens this with that item already on the first line.
+  const startWith = parts.find((item) => item.id === startWithPartId);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
-  const { lines, addLine, removeLine, updateLine, appendToFormData } = useLineItemsState<LineData>(() => ({
+  // Only the first line starts with that item; "Add another item" is blank.
+  const { lines, addLine, removeLine, updateLine, replaceLines, appendToFormData } = useLineItemsState<LineData>(() => ({
     partId: "",
     description: "",
     quantity: 1,
     estimatedUnitCost: 0,
   }));
+  const [prefilled, setPrefilled] = useState(false);
+  if (startWith && !prefilled) {
+    setPrefilled(true);
+    replaceLines([{ partId: startWith.id, description: startWith.name, quantity: 1, estimatedUnitCost: startWith.unitCost ?? 0 }]);
+  }
 
   function selectPart(key: number, partId: string) {
     const part = parts.find((item) => item.id === partId);
@@ -57,16 +65,11 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      {/* Plain, one-line guide so a first-timer knows exactly what to do. */}
-      <p className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
-        What do you need, and how many? Supplier and timing are optional.
-      </p>
-
       {/* Step 1 — the actual job leads the page. */}
       <LineItemsPanel
-        title="What do you need to buy?"
-        subtitle={readyLines > 0 ? `${readyLines} item${readyLines === 1 ? "" : "s"} · est. ${total.toLocaleString()}` : "Add a line for each item"}
-        addLabel="+ Add item"
+        title="What do you need?"
+        subtitle={readyLines > 0 ? `${readyLines} item${readyLines === 1 ? "" : "s"}, about ${total.toLocaleString()}` : "Add a line for each item"}
+        addLabel="Add another item"
         onAddLine={addLine}
       >
         <DataTable
@@ -79,21 +82,22 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
             {
               key: "item",
               header: "Item",
-              headerClassName: "w-48",
-              className: "w-48",
-              cell: (line, index) => <PartSelect ariaLabel={`Item for line ${index + 1}`} value={line.partId} parts={parts} onChange={(partId) => selectPart(line.key, partId)} />,
-            },
-            {
-              key: "description",
-              header: "Name / description",
-              cell: (line) => <input aria-label="Item" required value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} className={lineItemInputClass} />,
+              cell: (line, index) => (
+                <div className="space-y-1.5">
+                  <PartSelect ariaLabel={`Item for line ${index + 1}`} value={line.partId} parts={parts} customLabel="Something not in stock yet" onChange={(partId) => selectPart(line.key, partId)} />
+                  {/* A stock item already has its name; only a new thing needs typing. */}
+                  {line.partId ? null : (
+                    <input aria-label={`What it is, line ${index + 1}`} required placeholder="What is it?" value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} className={lineItemInputClass} />
+                  )}
+                </div>
+              ),
             },
             {
               key: "qty",
-              header: "Qty",
+              header: "How many",
               align: "right",
-              headerClassName: "w-20",
-              className: "w-20",
+              headerClassName: "w-24",
+              className: "w-24 align-top",
               cell: (line, index) => <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
             },
             {
@@ -101,7 +105,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
               header: "Cost each",
               align: "right",
               headerClassName: "w-32",
-              className: "w-32",
+              className: "w-32 align-top",
               cell: (line) => <input type="number" aria-label="Estimated unit cost" min={0} step={0.01} value={line.estimatedUnitCost} onChange={(e) => updateLine(line.key, { estimatedUnitCost: parseFloat(e.target.value) || 0 })} placeholder="0" className={`${lineItemInputClass} text-right`} />,
             },
             {
@@ -123,7 +127,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
           }
           tableFooter={
             <tr className="bg-[var(--accent)]/5">
-              <td colSpan={4} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimated total</td>
+              <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimated total</td>
               <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{total.toLocaleString()}</td>
               <td />
             </tr>
@@ -139,7 +143,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
           aria-expanded={showDetails}
           className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition hover:bg-[var(--panel-strong)]/40"
         >
-          <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Supplier, priority &amp; timing <span className="font-normal text-[var(--ink-muted)]">optional</span></span>
+          <span className="text-[0.8125rem] font-semibold text-[var(--ink)]">Supplier, how urgent, when needed <span className="font-normal text-[var(--ink-muted)]">(optional)</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`text-[var(--ink-muted)] transition-transform ${showDetails ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6"/></svg>
         </button>
         {/* Fields stay mounted so values survive collapsing; only visibility toggles. */}
@@ -152,7 +156,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
             </select>
           </div>
           <div>
-            <label htmlFor="pr-priority" className={label}>Priority</label>
+            <label htmlFor="pr-priority" className={label}>How urgent</label>
             <select id="pr-priority" name="priority" defaultValue="NORMAL" className={field}>
               <option value="LOW">Low</option>
               <option value="NORMAL">Normal</option>
@@ -165,10 +169,10 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
             <input id="pr-needed" name="neededBy" type="date" className={field} />
           </div>
           <div>
-            <label htmlFor="pr-reason" className={label}>Reason</label>
+            <label htmlFor="pr-reason" className={label}>Why it is needed</label>
             <input id="pr-reason" name="reason" className={field} />
           </div>
-          <textarea name="notes" rows={2} placeholder="Additional notes" aria-label="Additional notes" className={`${field} sm:col-span-2 xl:col-span-4`} />
+          <textarea name="notes" rows={2} placeholder="Anything else" aria-label="Anything else" className={`${field} sm:col-span-2 xl:col-span-4`} />
         </div>
       </section>
 
@@ -177,7 +181,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={pending} className="px-4 font-bold">
-          {pending ? "Saving..." : "Save request"}
+          {pending ? "Sending..." : "Send request"}
         </Button>
         <Link href="/inventory/purchase-requests" className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
       </div>

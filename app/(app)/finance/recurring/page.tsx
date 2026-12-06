@@ -333,7 +333,7 @@ export default async function RecurringInvoicesPage({
             message={`Delete recurring template "${rec.subject}"? This does not delete already-issued invoices.`}
             className="w-full text-left text-[0.75rem] text-red-600"
           >
-            Delete Template
+            Delete template
           </ConfirmSubmitButton>
         </form>
       </MenuDestructiveRow>

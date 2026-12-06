@@ -588,7 +588,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                             message="Delete this campaign and all contact records?"
                             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
                           >
-                            Delete Campaign
+                            Delete campaign
                           </ConfirmSubmitButton>
                         </form>
                       </MenuDestructiveRow>

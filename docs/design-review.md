@@ -189,10 +189,11 @@ owns it? If yes it was removed, not folded.
 - [x] E8. Reports on a phone is the same four tabs as on a laptop (four
       figures, one table as cards, More detail). The separate phone summary,
       its list of finance links and the audit feed under it are gone.
-- [ ] E7. Kept on purpose after checking where they are used: on a job, the
+- [x] E7. Kept on purpose after checking where they are used: on a job, the
       two parts note boxes, Recommendation, Workflow reason and Repair path.
       Each prints on job cards, quotations or invoices, or feeds payables and
       the jobs list filters, so removing the box would empty a printed line.
+      Nothing to change; closed.
 
 ## F. Lined up after the trim
 
@@ -406,13 +407,14 @@ same thing in the same place everywhere. Walked as the front desk on a laptop
       reached by scrolling to the bottom. The page's entry animation kept a
       transform that pinned every fixed bar to the page. Fixed once, in
       `app/globals.css`, for every page.
-- [ ] M6. "Hand over to client" is offered to whoever may complete a job. The
-      front desk may not, so once a job is paid the front desk has no button
-      to hand it over. Owner to decide whether the front desk may.
-- [ ] M7. The job number shows up to three times at the top of a job; the
-      progress line says "Repair" for a job that is ready; buttons mix
-      "Share Status" with "Take payment"; sale numbers wrap over three lines
-      on the phone's Point of Sale list.
+- [x] M6. The front desk hands a finished device back (owner's decision): it
+      may record a ready job as delivered or completed, and a delivered one as
+      completed, and no other move. "Hand over to client" is its main button
+      once the job is paid, and the quieter one while money is owed.
+- [x] M7. The job number shows once at the top of a job (the strip above
+      says "Jobs"); the progress line's last step reads "Ready" for a job
+      waiting to be collected; "Share status" is in plain case; a sale number
+      has its own line on the phone's Point of Sale list.
 
 ## N. Bars that stay, menus that open where you click, lists on one standard (2026-12-06)
 
@@ -438,11 +440,37 @@ same heading style, same row padding everywhere. What was off is below.
 - [x] N6. Leads menu in plain words: "Open lead", "Move to Contacted", "Mark
       as lost". Point of Sale on a phone: the sale number has a line to
       itself.
-- [ ] N7. Inventory item rows offer nothing but opening the item. Owner to
-      decide whether a row should offer "Adjust stock" and "Order more".
-- [ ] N8. Menus still mix "Print / PDF", "Receipt PDF", "Download Job Card
-      PDF" and Title Case ("Delete Job", "Send by Email"). One wording for
-      every list is the next pass.
-- [ ] N9. Technicians' job list draws its own row padding; Users, Branches,
-      Groups, Campaigns, Complaints, Warranty and Recurring are card lists,
-      not tables.
+- [x] N7. An inventory item's row offers "Open item", "Adjust stock" (opens
+      the item with the adjust box ready) and "Order more" (starts a purchase
+      request with the item on its first line).
+- [x] N8. One wording in every row menu: "Open", "Download PDF" (or
+      "Download invoice" when it is another document), "Send by WhatsApp",
+      "Send by email", and plain case throughout ("Delete job").
+- [x] N9. Warranty claims are a table. Groups, Campaigns, Complaints and
+      Recurring already were (they looked like cards only because the test
+      copy had no rows); the Technicians list was standard apart from its
+      coloured edge. Users and Branches stay as lists on purpose: each row
+      opens that person's or branch's forms underneath it, which a table row
+      cannot hold.
+- [x] N10. The inventory item page (owner's screenshot): one strip of four
+      figures with what to do said once in words under it, in place of four
+      large cards that each said "Act today"; the item's details in one band
+      across the page; stock movements at full width with the reason shown
+      whole. A sale is "Out", not "Write-off".
+- [x] N11. Inventory forms in plain words (owner: "make the page a lot
+      simpler"). Adjust stock asks one question at a time ("Add stock", "Take
+      out", "Set the count"; "How many came in?") and shows what will be on
+      hand afterwards before saving; it refuses to take out more than there
+      is. Editing an item shows four boxes, with maker, category, tax and
+      description under "More"; the new item box is the same. "Order more"
+      is a button on every item, starts with that item filled in, and a line
+      for something already in stock has no second name box.
+- [x] N12. The items list: four cards that each say one thing (Items, Running
+      low, Out of stock, Stock value) in place of "reorder gap" and "policy
+      issues"; five columns in place of eight ("In stock", with what is kept
+      for jobs said under it only when there is some); tab names in plain
+      case. On a phone a stock movement is two lines.
+- [x] N13. An old count correction saved without its direction showed as
+      stock added and threw the "Left after" figures below it negative; its
+      note says which way it went, and that is now what is shown.
+
