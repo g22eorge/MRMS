@@ -564,15 +564,12 @@ export default async function DeliveryNotesPage({
           const recipientEmail = n.invoice?.job?.client.email ?? n.invoice?.client?.email ?? n.sale?.client?.email ?? null;
           return (
             <>
-              <Link href={n.invoice?.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : n.sale ? `/pos/${linkRef(n.sale.saleNumber, n.sale.id)}` : "/documents/delivery-notes"} title="View source" className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </Link>
-              <a href={`/api/delivery-notes/${n.id}`} target="_blank" rel="noreferrer" title="Download PDF" className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] transition hover:bg-[var(--accent)]/20">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              </a>
               <RowActionsMenu label="Delivery note actions">
                 <div className="py-1 text-left">
                   <MenuActionLink href={`/documents/delivery-notes/${linkRef(n.deliveryNoteNumber, n.id)}`} icon="open">View delivery note</MenuActionLink>
+                  {n.invoice?.job || n.sale ? (
+                    <MenuActionLink href={n.invoice?.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : n.sale ? `/pos/${linkRef(n.sale.saleNumber, n.sale.id)}` : "/documents/delivery-notes"} icon="job">{n.invoice?.job ? "Open the job" : "Open the sale"}</MenuActionLink>
+                  ) : null}
                   <DocumentPreviewButton pdfUrl={`/api/delivery-notes/${n.id}`} title={`Delivery note ${n.deliveryNoteNumber}`} />
                   <MenuActionLink href={`/api/delivery-notes/${n.id}`} external icon="delivery" tone="accent">
                     Download Delivery Note

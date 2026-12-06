@@ -547,9 +547,11 @@ export default async function PosPage({
                   </Link>
                   <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="min-w-0 flex-1 active:opacity-70">
                     <p className="line-clamp-2 font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
-                    <p className="mt-0.5 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                      <span className="mono">{s.saleNumber}</span>
-                      {" · "}{formatEATDate(s.createdAt)}
+                    {/* The number has a line to itself: sharing one with the
+                        date and cashier broke it over three lines. */}
+                    <p className="mono mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{s.saleNumber}</p>
+                    <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
+                      {formatEATDate(s.createdAt)}
                       {s.createdBy ? <> · {s.createdBy.name}</> : null}
                     </p>
                   </Link>

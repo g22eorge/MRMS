@@ -830,13 +830,13 @@ export default async function SalesPage({
                       {!TERMINAL_STATUSES.includes(lead.status) ? (
                         <RowActionsMenu label={`Lead actions for ${lead.fullName}`} size="compact">
                           <div className="py-1 text-left">
-                            <MenuActionLink href={`/sales/leads/${shortId(lead.id)}`} icon="open">Open Lead</MenuActionLink>
+                            <MenuActionLink href={`/sales/leads/${shortId(lead.id)}`} icon="open">Open lead</MenuActionLink>
                             {NEXT_STAGE[lead.status as LeadStatus] ? (
                               <form action={advanceLeadStageAction}>
                                 <input type="hidden" name="leadId" value={lead.id} />
                                 <input type="hidden" name="newStatus" value={NEXT_STAGE[lead.status as LeadStatus]!} />
                                 <MenuActionButton icon="save" tone="accent">
-                                  Advance to {LEAD_STATUS_LABELS[NEXT_STAGE[lead.status as LeadStatus]!]}
+                                  Move to {LEAD_STATUS_LABELS[NEXT_STAGE[lead.status as LeadStatus]!]}
                                 </MenuActionButton>
                               </form>
                             ) : null}
@@ -850,7 +850,7 @@ export default async function SalesPage({
                                 <option value="">Select reason</option>
                                 {LOST_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
                               </select>
-                              <MenuActionButton icon="close" tone="danger" className="bg-red-500/8">Confirm Lost</MenuActionButton>
+                              <MenuActionButton icon="close" tone="danger" className="bg-red-500/8">Mark as lost</MenuActionButton>
                             </form>
                           </div>
                         </RowActionsMenu>
@@ -934,13 +934,13 @@ export default async function SalesPage({
               actions={(lead) => (
                 <RowActionsMenu label={`Lead actions for ${lead.fullName}`}>
                   <div className="py-1 text-left">
-                    <MenuActionLink href={`/sales/leads/${shortId(lead.id)}`} icon="open">Open Lead</MenuActionLink>
+                    <MenuActionLink href={`/sales/leads/${shortId(lead.id)}`} icon="open">Open lead</MenuActionLink>
                     {!TERMINAL_STATUSES.includes(lead.status) && NEXT_STAGE[lead.status as LeadStatus] ? (
                       <form action={advanceLeadStageAction}>
                         <input type="hidden" name="leadId" value={lead.id} />
                         <input type="hidden" name="newStatus" value={NEXT_STAGE[lead.status as LeadStatus]!} />
                         <MenuActionButton icon="save" tone="accent">
-                          Advance to {LEAD_STATUS_LABELS[NEXT_STAGE[lead.status as LeadStatus]!]}
+                          Move to {LEAD_STATUS_LABELS[NEXT_STAGE[lead.status as LeadStatus]!]}
                         </MenuActionButton>
                       </form>
                     ) : null}
@@ -956,7 +956,7 @@ export default async function SalesPage({
                             <option value="">Select reason</option>
                             {LOST_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
                           </select>
-                          <MenuActionButton icon="close" tone="danger" className="bg-red-500/8">Confirm Lost</MenuActionButton>
+                          <MenuActionButton icon="close" tone="danger" className="bg-red-500/8">Mark as lost</MenuActionButton>
                         </form>
                       </div>
                     </>

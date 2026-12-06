@@ -333,7 +333,7 @@ export default async function InventoryPage({
                 return (
                   // Capped so a long spec sheet in the description cannot push the
                   // stock columns out of view.
-                  <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="group flex max-w-[26rem] flex-col gap-0.5">
+                  <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="group flex max-w-[16rem] flex-col gap-0.5 xl:max-w-[20rem] 2xl:max-w-[26rem]">
                     <span className="truncate font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors" title={part.name}>{part.name}</span>
                     {short ? (
                       <span className="truncate text-[0.6875rem] text-[var(--ink-muted)]">{short}</span>

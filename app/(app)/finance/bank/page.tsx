@@ -576,20 +576,25 @@ export default async function BankPage({
                     },
                     {
                       key: "reconciled",
-                      header: "Reconciled",
+                      header: "Checked",
                       align: "center",
+                      // Gives way on a laptop, where the table shares the row
+                      // with the list of accounts: a checked line is faded and
+                      // its action reads "Undo", so the state is still shown.
+                      headerClassName: "hidden 2xl:table-cell",
+                      className: "hidden 2xl:table-cell",
                       cell: (tx) =>
                         tx.reconciledAt ? (
-                          <StatusBadge tone="success">✓ Done</StatusBadge>
+                          <StatusBadge tone="success">Checked</StatusBadge>
                         ) : (
-                          <StatusBadge tone="warning">Pending</StatusBadge>
+                          <StatusBadge tone="warning">Not yet</StatusBadge>
                         ),
                     },
                   ]}
                   actions={(tx) => (
                     <form action={reconcile}>
                       <input type="hidden" name="id" value={tx.id} />
-                      <SubmitButton bare className="text-[var(--accent)] hover:underline">
+                      <SubmitButton bare className="whitespace-nowrap text-[var(--accent)] hover:underline">
                         {tx.reconciledAt ? "Undo" : "Mark checked"}
                       </SubmitButton>
                     </form>

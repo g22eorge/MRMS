@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Role } from "@prisma/client";
 import { usePathname } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppLogo } from "@/components/ui/AppLogo";
 import {
@@ -156,17 +156,29 @@ export function AppSidebar({
     }
     return new Set(activeGroup ? [activeGroup] : []);
   });
+  // A group opened by going to one of its pages stays open after leaving it,
+  // so the menu does not fold and shift under the pointer from page to page.
+  // Only the person closes a group.
+  const [seenGroup, setSeenGroup] = useState<SuperGroup | null>(null);
+  if (activeGroup !== seenGroup) {
+    setSeenGroup(activeGroup);
+    if (activeGroup && !openGroups.has(activeGroup)) {
+      setOpenGroups(new Set(openGroups).add(activeGroup));
+    }
+  }
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...openGroups]));
+    } catch {
+      /* ignore quota/availability errors */
+    }
+  }, [openGroups]);
 
   const toggleGroup = useCallback((group: SuperGroup) => {
     setOpenGroups((prev) => {
       const next = new Set(prev);
       if (next.has(group)) next.delete(group);
       else next.add(group);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
-      } catch {
-        /* ignore quota/availability errors */
-      }
       return next;
     });
   }, []);
@@ -254,8 +266,7 @@ export function AppSidebar({
 
         {/* Collapsible super-groups */}
         {model.sections.map((section) => {
-          // The group owning the current page stays open; others follow the persisted toggle.
-          const open = section.group === activeGroup || openGroups.has(section.group);
+          const open = openGroups.has(section.group);
           const attention = groupAttention(section.items);
           return (
             <div key={section.group} className="mt-2">

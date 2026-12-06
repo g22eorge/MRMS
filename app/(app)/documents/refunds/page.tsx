@@ -775,9 +775,6 @@ export default async function RefundsPage({
         ]}
         actions={(r) => (
           <>
-            <a href={`/api/refunds/${r.id}`} target="_blank" rel="noreferrer" title="Download PDF" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] transition hover:bg-[var(--accent)]/20">
-              PDF
-            </a>
             {refundActionsMenu(r)}
           </>
         )}

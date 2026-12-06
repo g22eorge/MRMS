@@ -123,7 +123,7 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
   // Decide whether to open upward or downward based on available space
   const spaceBelow = rect ? window.innerHeight - rect.bottom : 0;
   const spaceAbove = rect ? rect.top : 0;
-  const openDown = spaceBelow > 260;
+  const openDown = spaceBelow > 260 || spaceBelow >= spaceAbove;
   const popupRight = rect ? Math.max(8, window.innerWidth - rect.right) : 0;
   const compact = size === "compact";
 
@@ -138,14 +138,17 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
   const GAP = 6;
   const availableHeight = rect ? Math.max(120, (openDown ? spaceBelow : spaceAbove) - 24) : 0;
 
-  // Anchor by the top edge in both directions. Bottom-anchoring an upward panel
-  // fixes its bottom but lets its top escape the window — the same defect
-  // mirrored, and a short window is exactly when that happens.
-  const popupTop = rect
+  // The panel always touches its button. Opening down it hangs from the
+  // button's bottom edge; opening up it sits on the button's top edge, anchored
+  // by its own bottom. It used to be anchored by its top in both directions,
+  // which put a short menu at the top of the window, far from the row that was
+  // clicked. Its top cannot leave the window: the height is capped to the room
+  // above the button.
+  const vertical: React.CSSProperties = rect
     ? openDown
-      ? rect.bottom + GAP
-      : Math.max(MARGIN, rect.top - GAP - availableHeight)
-    : 0;
+      ? { top: rect.bottom + GAP }
+      : { bottom: Math.max(MARGIN, window.innerHeight - rect.top + GAP) }
+    : {};
 
   // The panel hangs from the trigger's right edge, which suits a trigger at the
   // end of a row. On a card where the trigger sits at the start of the row —
@@ -164,7 +167,7 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
   const popupStyle: React.CSSProperties = rect
     ? {
         position: "fixed",
-        top: popupTop,
+        ...vertical,
         ...horizontal,
         zIndex: 9999,
         minWidth: Math.min(minWidth, maxWidth),

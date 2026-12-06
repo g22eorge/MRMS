@@ -413,3 +413,36 @@ same thing in the same place everywhere. Walked as the front desk on a laptop
       progress line says "Repair" for a job that is ready; buttons mix
       "Share Status" with "Take payment"; sale numbers wrap over three lines
       on the phone's Point of Sale list.
+
+## N. Bars that stay, menus that open where you click, lists on one standard (2026-12-06)
+
+Every list was measured as the admin on a laptop (44 pages): same text size,
+same heading style, same row padding everywhere. What was off is below.
+
+- [x] N1. On a phone the top bar scrolled away with the page. It now stays at
+      the top on every page.
+- [x] N2. The side menu folded a group as soon as you left its pages, so the
+      menu shifted under the pointer. A group you went into stays open until
+      you close it.
+- [x] N3. A row's "..." menu opened at the top of the window for any row in
+      the lower part of the screen. It now opens against its own button,
+      below it or above it, on every list.
+- [x] N4. Inventory items: the Reorder column was cut off on a laptop with no
+      way to reach it. Bank: the row action was cut off; the Checked column
+      gives way on a laptop (a checked line is faded and its action reads
+      "Undo").
+- [x] N5. One "..." menu per row. Delivery Notes, Credit Notes, Refunds and
+      Job Cards also had icon buttons beside the menu that repeated what was
+      in it; those are gone, and "Open the job / sale" moved into the
+      delivery note menu.
+- [x] N6. Leads menu in plain words: "Open lead", "Move to Contacted", "Mark
+      as lost". Point of Sale on a phone: the sale number has a line to
+      itself.
+- [ ] N7. Inventory item rows offer nothing but opening the item. Owner to
+      decide whether a row should offer "Adjust stock" and "Order more".
+- [ ] N8. Menus still mix "Print / PDF", "Receipt PDF", "Download Job Card
+      PDF" and Title Case ("Delete Job", "Send by Email"). One wording for
+      every list is the next pass.
+- [ ] N9. Technicians' job list draws its own row padding; Users, Branches,
+      Groups, Campaigns, Complaints, Warranty and Recurring are card lists,
+      not tables.

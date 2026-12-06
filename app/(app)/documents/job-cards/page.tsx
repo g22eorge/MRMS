@@ -164,7 +164,6 @@ export default async function JobCardsPage({
 
   const rowActions = (job: (typeof jobs)[number]) => {
     const jobUrl = `${appUrl}/jobs/${job.id}`;
-    const pdfHref = `/api/jobs/${job.id}/job-card`;
     const clientPhone = job.client.phone.replace(/\D/g, "");
     const waPhone = clientPhone.startsWith("0") ? "256" + clientPhone.slice(1) : clientPhone;
     const waText = encodeURIComponent(
@@ -172,15 +171,6 @@ export default async function JobCardsPage({
     );
     return (
       <>
-        <a
-          href={pdfHref}
-          target="_blank"
-          rel="noreferrer"
-          title="Open job card PDF"
-          className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--accent)]"
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-        </a>
         <RowActionsMenu label="Job card actions">
           <MenuSection label="Actions" />
           <DocumentPreviewButton pdfUrl={`/api/jobs/${job.id}/job-card`} title={`Job card ${job.jobNumber}`} />
