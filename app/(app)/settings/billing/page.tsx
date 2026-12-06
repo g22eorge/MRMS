@@ -310,7 +310,6 @@ export default async function BillingPage({
                     )}
                   </div>
                   <p className="mt-1 text-lg font-bold text-[var(--ink)]">
-                    <span className="text-base font-normal text-[var(--ink-muted)]">UGX </span>
                     {formatMoney(prices[key] ?? 0)}
                     <span className="text-sm font-normal text-[var(--ink-muted)]"> / mo</span>
                   </p>
@@ -509,7 +508,7 @@ export default async function BillingPage({
             <span className="font-medium text-[var(--ink)]">
               {org.planRenewsAt.toLocaleDateString("en-UG", { day: "numeric", month: "long", year: "numeric" })}
             </span>{" "}
-            · {CURRENCY} {formatMoney(prices[org.plan] ?? 0)} / month
+            · {formatMoney(prices[org.plan] ?? 0)} / month
             {inHomeCurrency(prices[org.plan]) ? <span className="block">{inHomeCurrency(prices[org.plan])}</span> : null}
           </p>
         )}
@@ -560,7 +559,15 @@ export default async function BillingPage({
         {plans.map(({ key, price, features }) => {
           const isCurrent = org.plan === key;
           const isDowngrade = key === "STARTER";
-          const canSubscribe = isAdmin && !isCurrent && !isDowngrade;
+          // The current plan can be paid for too: a trial is turned into a paid
+          // month, and a paid plan is renewed for another month from the day it
+          // runs out. Without this there was no way to keep the plan you were on.
+          const canSubscribe = isAdmin && !isDowngrade;
+          const subscribeLabel = !isCurrent
+            ? `Upgrade to ${PLAN_LABELS[key]}`
+            : org.billingStatus === "ACTIVE"
+              ? `Renew ${PLAN_LABELS[key]}`
+              : `Pay for ${PLAN_LABELS[key]}`;
 
           return (
             <div
@@ -585,7 +592,6 @@ export default async function BillingPage({
                     <span>Free</span>
                   ) : (
                     <>
-                      <span className="text-base font-normal text-[var(--ink-muted)]">UGX </span>
                       {formatMoney(price)}
                       <span className="text-sm font-normal text-[var(--ink-muted)]"> / mo</span>
                     </>
@@ -609,7 +615,7 @@ export default async function BillingPage({
                 <form action={subscribeToPlan}>
                   <input type="hidden" name="plan" value={key} />
                   <SubmitButton bare className="btn-premium-secondary w-full rounded-lg py-2 text-sm font-semibold">
-                    Upgrade to {PLAN_LABELS[key]}
+                    {subscribeLabel}
                   </SubmitButton>
                 </form>
               )}

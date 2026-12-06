@@ -9,23 +9,14 @@ import {
 } from "@/components/ui/resizable";
 
 /**
- * The AI Insights layout: figures on one side, copilot on the other.
+ * The Insights layout: figures on one side, the question card on the other.
  *
- * What this replaces: the copilot sat between the KPI cards and the insight
- * cards, so it interrupted the data rather than accompanying it. You read four
- * figures, hit a chat box, and the numbers you wanted to ask about scrolled out
- * of view the moment you started typing. Asking "why is cash down?" while
- * unable to see the cash figure is the whole problem.
+ * Side by side, the question card stays put while the figures scroll on their
+ * own, so the number being asked about stays in view. The split is draggable
+ * because the right ratio depends on whether you are reading or asking.
  *
- * Side by side, the copilot stays put while the figures scroll independently,
- * and the split is draggable because the right ratio depends on what you are
- * doing — reading the numbers wants a wide left pane, working through a
- * question wants a wide right one.
- *
- * Below the xl breakpoint this degrades to a plain stack, with the copilot
- * last. Dragging a divider is a pointer gesture; on a phone it is at best
- * useless and at worst steals the scroll. The data reads top to bottom there,
- * which is the right order when there is only one column.
+ * Below the xl breakpoint this is a plain stack with the question card last:
+ * dragging a divider is a pointer gesture, and on a phone it steals the scroll.
  */
 export function InsightsWorkspace({
   figures,
@@ -36,8 +27,8 @@ export function InsightsWorkspace({
 }) {
   return (
     <>
-      {/* Small and medium screens: one column, copilot last. */}
-      <div className="space-y-4 xl:hidden">
+      {/* Small and medium screens: one column, question card last. */}
+      <div className="min-w-0 space-y-4 xl:hidden">
         {figures}
         {copilot}
       </div>

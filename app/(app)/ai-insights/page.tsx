@@ -4,157 +4,174 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { SEVERITY, SEVERITY_ORDER, type Severity } from "@/components/insights/severity";
+import { SEVERITY, SEVERITY_ORDER, ToneNote, type Severity } from "@/components/insights/severity";
 import { redirect } from "next/navigation";
 import { plural } from "@/lib/plural";
 
 import { BusinessCopilot } from "@/components/ai-insights/BusinessCopilot";
 import { InsightsWorkspace } from "@/components/ai-insights/InsightsWorkspace";
+import { DataTable } from "@/components/ui/DataTable";
+import { StatCards } from "@/components/ui/StatCards";
 import { buildBusinessDataPack, pctChange } from "@/lib/ai/business-metrics";
 import { formatMoneyCompact } from "@/lib/currency";
+import { formatEATMediumDate } from "@/lib/date-eat";
 import { can } from "@/lib/permissions";
 import { getCurrentUserRole } from "@/lib/session";
 
 
-// Risk carries a severity assigned where it is built, from the condition that
-// produced it — not inferred from its wording later.
-type Risk = { severity: Severity; text: string };
-const r = (severity: Severity, text: string): Risk => ({ severity, text });
+// A finding carries a severity assigned where it is built, from the condition
+// that produced it, not inferred from its wording later. It says what was
+// found and, separately, what to do about it, so the list can be scanned.
+type Risk = { severity: Severity; text: string; todo: string };
+const r = (severity: Severity, text: string, todo: string): Risk => ({ severity, text, todo });
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
+type Today = { date: string; collected: number; collectedYesterday: number; spent: number; expensesPaid: number; supplierPaid: number; netCash: number };
 
 /**
- * Today, at the top, because it is the question asked most often.
+ * Today, at the top, because it is the question asked most often: "how much
+ * have I collected today?" is what someone asks at closing time.
  *
- * "How much have I collected today?" is what someone asks at closing time, and
- * until now the page could not answer it — every figure was a calendar month,
- * so the smallest window was "this month so far".
- *
- * Deliberately without severity chips, unlike everything below it. A partial
- * day cannot be judged: at nine in the morning you have collected nothing and
- * spent nothing, and painting that red would be noise that teaches people to
- * ignore the colours that do mean something. Today is reported; the month is
- * assessed.
+ * Deliberately without a tone, unlike the findings below it. A partial day
+ * cannot be judged: at nine in the morning nothing has been collected or
+ * spent, and marking that red would teach people to ignore the colours that do
+ * mean something. Today is reported; the month is assessed.
  */
-function TodayStrip({
-  today, currency,
-}: {
-  today: { date: string; collected: number; collectedYesterday: number; spent: number; expensesPaid: number; supplierPaid: number; netCash: number };
-  currency: string;
-}) {
+function TodayFigures({ today, currency }: { today: Today; currency: string }) {
   const vsYesterday = today.collected - today.collectedYesterday;
-  const day = new Date(`${today.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const collectedSub =
+    today.collectedYesterday === 0 && today.collected === 0
+      ? "Nothing yesterday either"
+      : `${formatMoneyCompact(Math.abs(vsYesterday), currency)} ${vsYesterday >= 0 ? "more" : "less"} than yesterday`;
+  const spentSub = `${formatMoneyCompact(today.expensesPaid, currency)} expenses, ${formatMoneyCompact(today.supplierPaid, currency)} to suppliers`;
+  const netSub = "Collected less spent";
+  const collected = formatMoneyCompact(today.collected, currency);
+  const spent = formatMoneyCompact(today.spent, currency);
+  const net = formatMoneyCompact(today.netCash, currency);
+  const day = formatEATMediumDate(`${today.date}T12:00:00`);
+  const rowLabel = "text-[0.8125rem] font-medium text-[var(--ink)]";
+  const rowSub = "text-[0.75rem] text-[var(--ink-muted)]";
+  const rowValue = "shrink-0 text-right text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]";
   return (
-    <section className="dc-card px-4 py-3">
-      {/* The date is a header, and the three figures a grid — as an inline flex
-          row the fourth item wrapped alone onto its own line, which read as a
-          mistake rather than a layout. A grid wraps two-and-two, which looks
-          deliberate at any width. */}
-      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-        Today <span className="ml-1.5 font-normal normal-case tracking-normal text-[var(--ink-muted)]/80">{day}</span>
-      </p>
-      <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
-        <div className="min-w-0">
-          <Link href="/finance" className="block leading-5 text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Collected</Link>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.collected, currency)}</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            {today.collectedYesterday === 0 && today.collected === 0
-              ? "nothing yesterday either"
-              : `${vsYesterday >= 0 ? "+" : "−"}${formatMoneyCompact(Math.abs(vsYesterday), currency)} vs yesterday`}
-          </p>
-        </div>
+    <>
+      <StatCards
+        columns={3}
+        cards={[
+          { label: "Collected today", value: collected, sub: collectedSub, href: "/finance" },
+          { label: "Spent today", value: spent, sub: spentSub, href: "/finance/expenses" },
+          { label: "Left over today", value: net, sub: netSub },
+        ]}
+      />
 
-        <div className="min-w-0">
-          <Link href="/finance/expenses" className="block leading-5 text-[0.6875rem] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">Spent</Link>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.spent, currency)}</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            {formatMoneyCompact(today.expensesPaid, currency)} expenses · {formatMoneyCompact(today.supplierPaid, currency)} suppliers
-          </p>
+      {/* The cards show on a laptop only; a phone gets the same three figures as rows. */}
+      <section className={`${cardClass} lg:hidden`}>
+        <h2 className={cardHead}>Today, {day}</h2>
+        <div className="divide-y divide-[var(--line)]">
+          <Link href="/finance" className="flex items-start justify-between gap-3 px-4 py-2.5">
+            <span className="min-w-0">
+              <span className={`block ${rowLabel}`}>Collected</span>
+              <span className={`block ${rowSub}`}>{collectedSub}</span>
+            </span>
+            <span className={rowValue}>{collected}</span>
+          </Link>
+          <Link href="/finance/expenses" className="flex items-start justify-between gap-3 px-4 py-2.5">
+            <span className="min-w-0">
+              <span className={`block ${rowLabel}`}>Spent</span>
+              <span className={`block ${rowSub}`}>{spentSub}</span>
+            </span>
+            <span className={rowValue}>{spent}</span>
+          </Link>
+          <div className="flex items-start justify-between gap-3 px-4 py-2.5">
+            <span className="min-w-0">
+              <span className={`block ${rowLabel}`}>Left over</span>
+              <span className={`block ${rowSub}`}>{netSub}</span>
+            </span>
+            <span className={rowValue}>{net}</span>
+          </div>
         </div>
-
-        <div className="min-w-0">
-          <p className="block leading-5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Net</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(today.netCash, currency)}</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">collected less spent</p>
-        </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
-
-
-
 /**
- * The risk list: ordered by severity, and showing it.
- *
- * Previously every item was an identical bordered box, so nine overdue invoices
- * and a mild note about stale updates read with exactly the same weight. The
- * list is now sorted worst-first and each row carries a stripe, a dot and a
- * word — the same three encodings as the tiles, so the two agree.
+ * The findings: worst first, each row saying what it is, how serious it is and
+ * what to do. The seriousness is a dot and a word, never colour alone.
  */
-
-function RiskCard({ title, items, empty }: { title: string; items: Risk[]; empty: string }) {
+function FindingsCard({ title, items, empty }: { title: string; items: Risk[]; empty: string }) {
   const sorted = [...items].sort(
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
   );
   return (
-    <section className="dc-card px-3 py-2.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{title}</p>
+    <section className={cardClass}>
+      <h2 className={`${cardHead} flex items-baseline justify-between gap-2`}>
+        <span>{title}</span>
         {sorted.length ? (
-          <span className="text-[0.6875rem] font-semibold tabular-nums text-[var(--ink-muted)]">{sorted.length}</span>
+          <span className="text-[0.75rem] font-medium tabular-nums text-[var(--ink-muted)]">{sorted.length}</span>
         ) : null}
-      </div>
+      </h2>
       {sorted.length ? (
-        <ul className="mt-3 space-y-1.5">
-          {sorted.map((item) => {
-            const s = SEVERITY[item.severity];
-            return (
-              <li key={item.text} className="relative overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] py-2 pl-4 pr-3">
-                <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${s.stripe}`} />
-                <span className={`mb-0.5 flex items-center gap-1 text-[0.6875rem] font-semibold ${s.chip}`}>
-                  <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
-                  {s.label}
-                </span>
-                <span className="block text-sm leading-6 text-[var(--ink)]">{item.text}</span>
-              </li>
-            );
-          })}
-        </ul>
+        <DataTable
+          frameless
+          rows={sorted}
+          getRowKey={(item) => item.text}
+          columns={[
+            {
+              key: "finding",
+              header: "What we found",
+              cell: (item) => <span className="text-[0.8125rem] leading-5 text-[var(--ink)]">{item.text}</span>,
+            },
+            {
+              key: "severity",
+              header: "How serious",
+              className: "whitespace-nowrap",
+              cell: (item) => <ToneNote tone={item.severity}>{SEVERITY[item.severity].label}</ToneNote>,
+            },
+            {
+              key: "todo",
+              header: "What to do",
+              cell: (item) => <span className="text-[0.8125rem] leading-5 text-[var(--ink-muted)]">{item.todo}</span>,
+            },
+          ]}
+          renderMobileCard={(item) => (
+            <div className="min-w-0 space-y-1 px-4 py-2.5">
+              <ToneNote tone={item.severity}>{SEVERITY[item.severity].label}</ToneNote>
+              <p className="text-[0.8125rem] leading-5 text-[var(--ink)]">{item.text}</p>
+              <p className="text-[0.8125rem] leading-5 text-[var(--ink-muted)]">{item.todo}</p>
+            </div>
+          )}
+        />
       ) : (
-        <p className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-sm text-[var(--ink-muted)]">
-          <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-          {empty}
-        </p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">{empty}</p>
       )}
     </section>
   );
 }
 
 /**
- * The action list.
- *
- * Numbered, unlike the risks — because here the order is the content. These are
- * ranked by what to do first, and a reader who does only the first one has done
- * the most useful thing available. Numbering a list that is not a sequence would
- * be decoration; numbering this one is information.
+ * The action list. Numbered, unlike the findings, because here the order is
+ * the content: a reader who does only the first one has done the most useful
+ * thing available.
  */
 function ActionCard({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
-    <section className="dc-card px-3 py-2.5">
-      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{title}</p>
+    <section className={cardClass}>
+      <h2 className={cardHead}>{title}</h2>
       {items.length ? (
-        <ol className="mt-3 space-y-1.5">
+        <ol className="divide-y divide-[var(--line)]">
           {items.map((item, i) => (
-            <li key={item} className="flex gap-2.5 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/12 text-[0.6875rem] font-bold tabular-nums text-[var(--accent)]">
+            <li key={item} className="flex gap-3 px-4 py-2.5">
+              <span className="w-4 shrink-0 text-right text-[0.8125rem] font-semibold tabular-nums leading-5 text-[var(--ink-muted)]">
                 {i + 1}
               </span>
-              <span className="text-sm leading-6 text-[var(--ink)]">{item}</span>
+              <span className="min-w-0 text-[0.8125rem] leading-5 text-[var(--ink)]">{item}</span>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink-muted)]">{empty}</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">{empty}</p>
       )}
     </section>
   );
@@ -170,30 +187,30 @@ export default async function AiInsightsPage() {
   const targetProgress = sales.targetProgressPct !== null ? Math.min(999, sales.targetProgressPct) : null;
 
   // Severity is assigned where the item is built, from the condition that
-  // produced it — not inferred from the wording later. "critical" is money
+  // produced it, not inferred from the wording later. "critical" is money
   // already at risk or leaving; "serious" is work that has stalled long enough
   // to cost a customer; "warning" is worth knowing before it becomes either.
   const risks: Risk[] = [
-    repairs.overdueJobs ? r("serious", `${plural(repairs.overdueJobs, "open repair job")} ${repairs.overdueJobs === 1 ? "is" : "are"} older than 7 days. Prioritise diagnosis, approvals, parts, or technician reassignment.`) : null,
-    repairs.staleJobs ? r("warning", `${plural(repairs.staleJobs, "open job")} ${repairs.staleJobs === 1 ? "has" : "have"} not been updated for 3+ days. Ask owners to add notes or move status.`) : null,
-    repairs.awaitingApproval ? r("warning", `${plural(repairs.awaitingApproval, "job")} ${repairs.awaitingApproval === 1 ? "is" : "are"} awaiting client approval. Follow up before they become stale.`) : null,
-    repairs.waitingForParts ? r("warning", `${plural(repairs.waitingForParts, "job")} ${repairs.waitingForParts === 1 ? "is" : "are"} waiting for parts. Check low-stock items and pending purchase orders.`) : null,
-    inventory.lowStockParts ? r("warning", `${inventory.lowStockParts} active part(s) are at or below reorder level. Review Stock Alerts and create purchase requests/orders.`) : null,
-    finance.overdueInvoices ? r("critical", `${plural(finance.overdueInvoices, "invoice")} ${finance.overdueInvoices === 1 ? "is" : "are"} overdue. Receivables at risk: ${formatMoneyCompact(finance.receivables, currency)}.`) : null,
-    finance.overdueSupplierBills ? r("serious", `${plural(finance.overdueSupplierBills, "supplier bill")} ${finance.overdueSupplierBills === 1 ? "is" : "are"} overdue. Payables outstanding: ${formatMoneyCompact(finance.payables, currency)}.`) : null,
-    finance.cashReceived < finance.cashReceivedPrev ? r("serious", `Cash received is down ${Math.abs(pctChange(finance.cashReceived, finance.cashReceivedPrev)).toFixed(1)}% versus last month. Review collections, POS sales, and invoice payments.`) : null,
-    finance.cashMarginSignal < 0 ? r("critical", `You are spending more than you are taking in, once expenses and external repair costs are counted. Cut non-essential spend or chase collections.`) : null,
+    repairs.overdueJobs ? r("serious", `${plural(repairs.overdueJobs, "open repair job")} ${repairs.overdueJobs === 1 ? "is" : "are"} older than 7 days.`, "Check diagnosis, approvals and parts, or give the job to another technician.") : null,
+    repairs.staleJobs ? r("warning", `${plural(repairs.staleJobs, "open job")} ${repairs.staleJobs === 1 ? "has" : "have"} not been updated for 3 days or more.`, "Ask whoever has the job to add a note or move it on.") : null,
+    repairs.awaitingApproval ? r("warning", `${plural(repairs.awaitingApproval, "job")} ${repairs.awaitingApproval === 1 ? "is" : "are"} waiting for the client to approve.`, "Follow up before they go quiet.") : null,
+    repairs.waitingForParts ? r("warning", `${plural(repairs.waitingForParts, "job")} ${repairs.waitingForParts === 1 ? "is" : "are"} waiting for parts.`, "Check low stock and orders not yet received.") : null,
+    inventory.lowStockParts ? r("warning", `${plural(inventory.lowStockParts, "part")} ${inventory.lowStockParts === 1 ? "is" : "are"} at or below the reorder level.`, "Open Stock alerts and order what is needed.") : null,
+    finance.overdueInvoices ? r("critical", `${plural(finance.overdueInvoices, "invoice")} ${finance.overdueInvoices === 1 ? "is" : "are"} overdue. Owed to you: ${formatMoneyCompact(finance.receivables, currency)}.`, "Ask for payment today, oldest and largest first.") : null,
+    finance.overdueSupplierBills ? r("serious", `${plural(finance.overdueSupplierBills, "supplier bill")} ${finance.overdueSupplierBills === 1 ? "is" : "are"} overdue. You owe suppliers: ${formatMoneyCompact(finance.payables, currency)}.`, "Decide which bills to pay first.") : null,
+    finance.cashReceived < finance.cashReceivedPrev ? r("serious", `Money received is down ${Math.abs(pctChange(finance.cashReceived, finance.cashReceivedPrev)).toFixed(1)}% against last month.`, "Check collections, shop sales and invoice payments.") : null,
+    finance.cashMarginSignal < 0 ? r("critical", "You are spending more than you are taking in, once expenses and outside repair costs are counted.", "Hold spending that can wait, or collect what is owed to you.") : null,
   ].filter((item): item is Risk => Boolean(item));
 
   const recommendations = [
-    inventory.lowStockParts ? "Create purchase requests for the most critical low-stock repair parts before accepting jobs that depend on them." : null,
-    repairs.overdueJobs ? "Run a daily stuck-job standup: owner, blocker, next action, and promised client update for every job older than 7 days." : null,
-    repairs.awaitingApproval ? "Assign OPS/front desk to contact clients awaiting approval and record each decision on the job timeline." : null,
-    finance.receivables > 0 ? "Prioritise collections by oldest and largest issued invoices; issue receipts immediately after payment." : null,
-    inventory.openPurchaseOrders ? "Review open purchase orders and confirm expected delivery dates with suppliers." : null,
-    sales.openLeads ? "Work the open sales pipeline by next follow-up date; focus first on high estimated-value qualified/proposal leads." : null,
-    targetProgress !== null && targetProgress < 80 ? "Sales target progress is below 80%; increase follow-ups, campaigns, and quote conversion reviews this week." : null,
-    repairs.completedThisMonth ? "Compare technician turnaround times and external repair costs before assigning the next batch of work." : null,
+    inventory.lowStockParts ? "Order the low-stock parts you need most before taking jobs that depend on them." : null,
+    repairs.overdueJobs ? "Go through every job older than 7 days each morning: who has it, what is holding it up, what happens next and when the client will hear from you." : null,
+    repairs.awaitingApproval ? "Have the front desk contact clients who have not approved yet and record each answer on the job." : null,
+    finance.receivables > 0 ? "Collect the oldest and largest unpaid invoices first, and give a receipt as soon as each is paid." : null,
+    inventory.openPurchaseOrders ? "Go through the orders not yet received and confirm delivery dates with suppliers." : null,
+    sales.openLeads ? "Follow up open leads in order of their next follow-up date, starting with the most valuable." : null,
+    targetProgress !== null && targetProgress < 80 ? "Sales are below 80% of the target. Do more follow-ups and campaigns this week, and look at quotes that have not become sales." : null,
+    repairs.completedThisMonth ? "Compare how long each technician takes and what outside repairs cost before giving out the next jobs." : null,
   ].filter((item): item is string => Boolean(item));
 
   return (
@@ -201,18 +218,13 @@ export default async function AiInsightsPage() {
       copilot={<BusinessCopilot />}
       figures={
         <>
-      <TodayStrip today={data.today} currency={currency} />
+          <TodayFigures today={data.today} currency={currency} />
 
-      {/* Four health cards, the boxes of figures by area and the breakdown
-          charts used to sit here. All of them repeated Reports, Finance or the
-          dashboard; this page keeps what only it has: today, what needs
-          attention, what to do next and the assistant. */}
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <RiskCard title="Needs your attention" items={risks} empty="Nothing needs chasing right now." />
-        <ActionCard title="What to do next" items={recommendations} empty="Nothing to act on today." />
-      </div>
-
+          {/* This page keeps what only it has: today, what needs attention,
+              what to do next and the question box. The rest lives in Reports,
+              Finance and the dashboard. */}
+          <FindingsCard title="Needs your attention" items={risks} empty="Nothing needs chasing right now." />
+          <ActionCard title="What to do next" items={recommendations} empty="Nothing to act on today." />
         </>
       }
     />

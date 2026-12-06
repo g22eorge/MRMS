@@ -684,3 +684,38 @@ on the test copy (no campaign was sent).
 - [ ] T11. Owner to decide: whether the platform owner should be able to
       change a business's home currency after it has records (today nobody
       can).
+
+## U. Insights matches Documents, and paying for the plan you are on (2026-12-06)
+
+- [x] U1. Reports has one toolbar (month or year, the period, Download) and
+      four tabs: Business, Operations, Commercial, Team. Each tab opens with
+      its headline figures as plain cards, then standard tables that turn
+      into cards on a phone. Labels are plain words in sentence case.
+- [x] U2. "Jobs in progress" on Reports counted only the eight rows shown.
+      It counts every open job now, and the table says "oldest 8 of N" when
+      there are more.
+- [x] U3. AI Insights shows three figures, then what was found as one table
+      (what we found, how serious, what to do), then one box to ask a
+      question, with a named label and one Ask button.
+- [x] U4. Targets has four figures (targets, reached, nearly there, behind),
+      one toolbar with Monthly, Quarterly and Annual tabs, a search box and
+      one "Set target" button, and one table. Every box in the form is named.
+- [x] U5. Settings, Billing: a business can pay for the plan it is already
+      on. The card of the current plan says "Pay for" during a trial or after
+      a lapse and "Renew" when it is active. Renewing early adds a month to
+      the end of the paid time; nothing is lost.
+- [x] U6. Plan prices on Billing printed the currency twice ("UGX UGX").
+- [ ] U7. Not done on Reports: "Quotes accepted" divides by all quotations,
+      drafts included; the "Jobs finished" card opens a list that is not
+      limited to the period; several downloads ignore the chosen period; in
+      year view no target is matched.
+- [ ] U8. Not done on Targets: the form offers Daily, Weekly and Yearly,
+      which have no tab; there is no way to look at a past period; a target
+      beaten by more shows 100%.
+- [ ] U9. Not done on AI Insights: when the answer service is down the
+      fallback answers still use technical words; a failed "was this
+      useful" still says thank you.
+- [ ] U10. Owner to do: Billing says "Pesapal (test mode)" because the
+      server is set to Pesapal's practice system, where no real money moves.
+      Going live needs the live Pesapal keys and PESAPAL_ENV=production in
+      the server's settings.

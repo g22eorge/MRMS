@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { TargetEntityType, TargetMetric, TargetPeriod } from "@prisma/client";
 
-import { Modal } from "@/components/ui/Modal";
+import { Modal, ModalHeader } from "@/components/ui/Modal";
 
 import { setTarget } from "./actions";
 
@@ -15,17 +15,25 @@ type Props = {
   users: User[];
   departments: Department[];
   branches: Branch[];
+  /** The opening button's look: the list toolbar sizes it for laptop and phone. */
+  triggerClassName?: string;
 };
+
+const field =
+  "input-base w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]";
+const label = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+const hint = "mt-1 text-[0.75rem] text-[var(--ink-muted)]";
+const star = <span className="text-red-500">*</span>;
 
 const METRIC_LABELS: Record<TargetMetric, string> = {
   REVENUE: "Revenue",
-  JOBS_COMPLETED: "Jobs Completed",
-  LEADS_CONVERTED: "Leads Converted",
-  QUOTATIONS_SENT: "Quotations Sent",
-  POS_SALES: "POS Sales",
-  SALES_COUNT: "Sales Count",
-  CUSTOMER_SATISFACTION: "Customer Satisfaction",
-  RESPONSE_TIME_HOURS: "Response Time (Hours)",
+  JOBS_COMPLETED: "Jobs finished",
+  LEADS_CONVERTED: "Leads won",
+  QUOTATIONS_SENT: "Quotations sent",
+  POS_SALES: "POS sales",
+  SALES_COUNT: "Number of sales",
+  CUSTOMER_SATISFACTION: "Customer rating",
+  RESPONSE_TIME_HOURS: "Hours to reply",
 };
 
 const PERIOD_LABELS: Record<TargetPeriod, string> = {
@@ -54,7 +62,7 @@ function defaultPeriodLabel(period: TargetPeriod): string {
 }
 
 // Plain-English name for the current period, so a starter never types a coded
-// label like "2026-Q2" — the machine label is still derived internally.
+// label like "2026-Q2"; the machine label is still derived internally.
 function friendlyPeriod(period: TargetPeriod): string {
   switch (period) {
     case "DAILY": return "today";
@@ -65,7 +73,7 @@ function friendlyPeriod(period: TargetPeriod): string {
   }
 }
 
-export function SetTargetDialog({ users, departments, branches }: Props) {
+export function SetTargetDialog({ users, departments, branches, triggerClassName }: Props) {
   const [open, setOpen] = useState(false);
   const [entityType, setEntityType] = useState<TargetEntityType>("USER");
   const [entityId, setEntityId] = useState("");
@@ -104,15 +112,15 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
 
     const value = parseFloat(targetValue);
     if (!entityId) {
-      setError("Please select an entity.");
+      setError("Choose who the target is for.");
       return;
     }
     if (!Number.isFinite(value) || value <= 0) {
-      setError("Target value must be a positive number.");
+      setError("Enter a target above zero.");
       return;
     }
     if (!periodLabel.trim()) {
-      setError("Period label is required.");
+      setError("Choose how often the target runs.");
       return;
     }
 
@@ -131,7 +139,7 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
         });
         setOpen(false);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save target.");
+        setError(err instanceof Error ? err.message : "The target could not be saved. Try again.");
       }
     });
   }
@@ -143,119 +151,137 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
         ? departments
         : branches;
 
+  const whoLabel = entityType === "USER" ? "Person" : entityType === "DEPARTMENT" ? "Department" : "Branch";
+
   return (
     <>
-      <button type="button" onClick={handleOpen} className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold">
-        Set Target
+      <button
+        type="button"
+        onClick={handleOpen}
+        className={triggerClassName ?? "btn-premium cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold"}
+      >
+        Set target
       </button>
 
-      <Modal open={open} onClose={handleClose} size="lg" ariaLabel="Set Target" backdropClassName="bg-black/40" panelClassName="p-6">
-        <h2 className="text-base font-semibold text-[var(--ink)]">Set Target</h2>
+      <Modal open={open} onClose={handleClose} size="md" ariaLabel="Set target">
+        <ModalHeader title="Set target" onClose={handleClose} />
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-[var(--ink)]">Set target for</label>
-                <select aria-label="Set target for"
-                  value={entityType}
-                  onChange={(e) => { setEntityType(e.target.value as TargetEntityType); setEntityId(""); }}
-                  className="input mt-1 w-full"
-                >
-                  <option value="USER">User</option>
-                  <option value="DEPARTMENT">Department</option>
-                  <option value="BRANCH">Branch</option>
-                </select>
-              </div>
+        <form onSubmit={handleSubmit} className="flex max-h-[75vh] flex-col gap-3 overflow-y-auto p-4">
+          {error ? (
+            <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          ) : null}
 
-              <div>
-                <label className="block text-sm font-medium text-[var(--ink)]">
-                  {entityType === "USER" ? "User" : entityType === "DEPARTMENT" ? "Department" : "Branch"}
-                </label>
-                <select
-                  value={entityId}
-                  onChange={(e) => setEntityId(e.target.value)}
-                  className="input mt-1 w-full"
-                  required
-                >
-                  <option value="">Select…</option>
-                  {entityOptions.map((e) => (
-                    <option key={e.id} value={e.id}>{e.name}</option>
-                  ))}
-                </select>
-              </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="t-entityType" className={label}>Who it is for {star}</label>
+              <select
+                id="t-entityType"
+                value={entityType}
+                onChange={(e) => { setEntityType(e.target.value as TargetEntityType); setEntityId(""); }}
+                className={field}
+              >
+                <option value="USER">A person</option>
+                <option value="DEPARTMENT">A department</option>
+                <option value="BRANCH">A branch</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="t-entityId" className={label}>{whoLabel} {star}</label>
+              <select
+                id="t-entityId"
+                value={entityId}
+                onChange={(e) => setEntityId(e.target.value)}
+                className={field}
+                required
+              >
+                <option value="">Choose</option>
+                {entityOptions.map((e) => (
+                  <option key={e.id} value={e.id}>{e.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-              <div>
-                <label className="block text-sm font-medium text-[var(--ink)]">Metric</label>
-                <select aria-label="Metric"
-                  value={metric}
-                  onChange={(e) => setMetric(e.target.value as TargetMetric)}
-                  className="input mt-1 w-full"
-                >
-                  {(Object.keys(METRIC_LABELS) as TargetMetric[]).map((m) => (
-                    <option key={m} value={m}>{METRIC_LABELS[m]}</option>
-                  ))}
-                </select>
-              </div>
+          <div>
+            <label htmlFor="t-metric" className={label}>What is measured {star}</label>
+            <select
+              id="t-metric"
+              value={metric}
+              onChange={(e) => setMetric(e.target.value as TargetMetric)}
+              className={field}
+            >
+              {(Object.keys(METRIC_LABELS) as TargetMetric[]).map((m) => (
+                <option key={m} value={m}>{METRIC_LABELS[m]}</option>
+              ))}
+            </select>
+          </div>
 
-              <div>
-                <label className="block text-sm font-medium text-[var(--ink)]">How often</label>
-                <select aria-label="How often"
-                  value={period}
-                  onChange={(e) => handlePeriodChange(e.target.value as TargetPeriod)}
-                  className="input mt-1 w-full"
-                >
-                  {(Object.keys(PERIOD_LABELS) as TargetPeriod[]).map((p) => (
-                    <option key={p} value={p}>{PERIOD_LABELS[p]}</option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-[var(--ink-muted)]">Applies to {friendlyPeriod(period)} ({periodLabel})</p>
-              </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="t-period" className={label}>How often {star}</label>
+              <select
+                id="t-period"
+                value={period}
+                onChange={(e) => handlePeriodChange(e.target.value as TargetPeriod)}
+                className={field}
+              >
+                {(Object.keys(PERIOD_LABELS) as TargetPeriod[]).map((p) => (
+                  <option key={p} value={p}>{PERIOD_LABELS[p]}</option>
+                ))}
+              </select>
+              <p className={hint}>Applies to {friendlyPeriod(period)} ({periodLabel})</p>
+            </div>
+            <div>
+              <label htmlFor="t-targetValue" className={label}>Target to reach {star}</label>
+              <input
+                id="t-targetValue"
+                type="number"
+                min="0"
+                step="any"
+                value={targetValue}
+                onChange={(e) => setTargetValue(e.target.value)}
+                className={`${field} text-right tabular-nums`}
+                required
+              />
+              <p className={hint}>An amount of money or a count, to match what is measured.</p>
+            </div>
+          </div>
 
-              <div>
-                <label className="block text-sm font-medium text-[var(--ink)]">Target Value</label>
-                <input aria-label="Target Value"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={targetValue}
-                  onChange={(e) => setTargetValue(e.target.value)}
-                  className="input mt-1 w-full"
-                  required
-                />
-              </div>
+          {/* Notes are rarely needed; controlled state keeps the value while collapsed. */}
+          <details className="rounded-lg border border-[var(--line)]">
+            <summary className="cursor-pointer select-none px-3 py-2 text-[0.8125rem] font-medium text-[var(--ink)]">
+              More: notes
+            </summary>
+            <div className="px-3 pb-3">
+              <label htmlFor="t-notes" className={label}>Notes</label>
+              <textarea
+                id="t-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                className={`${field} resize-none`}
+              />
+            </div>
+          </details>
 
-              <div>
-                <label className="block text-sm font-medium text-[var(--ink)]">Notes (optional)</label>
-                <textarea aria-label="Notes (optional)"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  className="input mt-1 w-full resize-none"
-                  placeholder="Any additional context…"
-                />
-              </div>
-
-              {error && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-400">
-                  {error}
-                </p>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60"
-                >
-                  {isPending ? "Saving…" : "Save Target"}
-                </button>
-              </div>
+          <div className="mt-1 flex gap-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="flex-1 rounded-lg border border-[var(--line)] py-2 text-sm font-medium text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="btn-premium flex-1 rounded-lg py-2 text-sm font-semibold disabled:opacity-60"
+            >
+              {isPending ? "Saving…" : "Save target"}
+            </button>
+          </div>
         </form>
       </Modal>
     </>

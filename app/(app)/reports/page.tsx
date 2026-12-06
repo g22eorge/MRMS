@@ -10,7 +10,8 @@ import { redirect } from "next/navigation";
 
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
 import { DataTable } from "@/components/ui/DataTable";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards, type StatCardTone } from "@/components/ui/StatCards";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { getClientBill } from "@/lib/billing";
 import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
@@ -68,21 +69,122 @@ const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
   REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting Approval",
-  IN_REPAIR: "In Repair",
-  READY_FOR_PICKUP: "Ready for Pickup",
+  AWAITING_APPROVAL: "Awaiting approval",
+  IN_REPAIR: "In repair",
+  READY_FOR_PICKUP: "Ready for pickup",
   COMPLETED: "Completed",
   CLOSED: "Closed",
 };
 
 const deviceLabel: Record<string, string> = {
-  PHONE_ANDROID: "Android Phone",
+  PHONE_ANDROID: "Android phone",
   PHONE_IPHONE: "iPhone",
   TABLET: "Tablet",
   WINDOWS_PC: "Windows PC",
   MAC: "Mac",
   OTHER: "Other",
 };
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const headLinkClass = "shrink-0 font-semibold text-[var(--accent)] hover:underline";
+const lossText = "text-red-600 dark:text-red-400";
+
+const LEAD_STAGES = [
+  { key: "NEW", label: "New" },
+  { key: "CONTACTED", label: "Contacted" },
+  { key: "QUALIFIED", label: "Qualified" },
+  { key: "PROPOSAL", label: "Proposal" },
+  { key: "WON", label: "Won" },
+  { key: "LOST", label: "Lost" },
+] as const;
+
+type Fact = {
+  label: string;
+  value: string | number;
+  /** One short line under the label; the laptop card shows it as plain text. */
+  sub?: string;
+  /** The same line with its state dot, for the rows; falls back to `sub`. */
+  note?: ReactNode;
+  href?: string;
+  loss?: boolean;
+  tone?: StatCardTone;
+};
+
+function CardHead({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
+      <h2 className="min-w-0">{children}</h2>
+      {aside}
+    </div>
+  );
+}
+
+/** Facts as rows: a name on the left, its figure on the right. */
+function FactRows({ items }: { items: Fact[] }) {
+  return (
+    <div className="divide-y divide-[var(--line)]/50">
+      {items.map((item) => {
+        const body = (
+          <>
+            <div className="min-w-0">
+              <p className="text-[0.8125rem] font-medium text-[var(--ink)]">{item.label}</p>
+              {item.note ?? item.sub ? <div className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{item.note ?? item.sub}</div> : null}
+            </div>
+            <p className={`shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums ${item.loss ? lossText : "text-[var(--ink)]"}`}>{item.value}</p>
+          </>
+        );
+        return item.href ? (
+          <Link key={item.label} href={item.href} className="flex items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--panel-strong)]">{body}</Link>
+        ) : (
+          <div key={item.label} className="flex items-start justify-between gap-3 px-4 py-3">{body}</div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A tab's four figures: the standard cards on a laptop, one card of rows on a phone. */
+function Figures({ items }: { items: Fact[] }) {
+  return (
+    <>
+      <StatCards
+        columns={4}
+        cards={items.map((item) => ({
+          label: item.label,
+          value: item.value,
+          sub: item.sub,
+          href: item.href,
+          tone: item.tone,
+          valueClass: item.loss ? lossText : undefined,
+        }))}
+      />
+      <div className={`${cardClass} lg:hidden`}>
+        <FactRows items={items} />
+      </div>
+    </>
+  );
+}
+
+/** This tab's files, in one menu in the toolbar. */
+function DownloadMenu({ items }: { items: { title: string; caption: string; href: string }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <details className="group relative">
+      <summary className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] max-sm:h-10 [&::-webkit-details-marker]:hidden">
+        Download
+      </summary>
+      <div className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2.5rem)] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg max-sm:fixed max-sm:left-4 max-sm:right-4 max-sm:top-auto max-sm:w-auto max-sm:max-w-none">
+        {items.map((item) => (
+          <a key={item.href} href={item.href} className="block rounded-lg px-3 py-2 transition-colors hover:bg-[var(--panel-strong)]">
+            <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.title}</span>
+            <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.caption} (CSV file)</span>
+          </a>
+        ))}
+      </div>
+    </details>
+  );
+}
 
 export default async function ReportsPage({
   searchParams,
@@ -483,19 +585,19 @@ export default async function ReportsPage({
     ...(can.approveInvoices(user) ? [{ title: "Invoices", caption: "All invoices issued this period", href: `/api/reports/export?type=invoices&month=${selectedMonthString}` }] : []),
   ];
   const operationsExports = [
-    { title: "Pipeline Aging", caption: "Open jobs by status and age band", href: "/api/reports/export?type=pipeline-aging" },
-    { title: "Device Performance", caption: "Completion, margin and turnaround by device", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}` },
-    ...(can.runFinancialReports(user) ? [{ title: "Repair Margin", caption: "Job-level client bill vs tech cost", href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}` }] : []),
-    ...(can.reviewExternalBills(user) ? [{ title: "External Payouts", caption: "Outstanding and paid external tech fees", href: "/api/reports/export?type=external-payouts" }] : []),
-    ...(can.manageInventory(user) ? [{ title: "Stock Levels", caption: "All active inventory items with quantity and stock status", href: "/api/reports/export?type=inventory-stock" }] : []),
+    { title: "Open jobs by age", caption: "Open jobs by stage and how long they have been open", href: "/api/reports/export?type=pipeline-aging" },
+    { title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}` },
+    ...(can.runFinancialReports(user) ? [{ title: "Money left on repairs", caption: "What each job was billed and what the technician cost", href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}` }] : []),
+    ...(can.reviewExternalBills(user) ? [{ title: "Outside technician pay", caption: "What outside technicians are owed and have been paid", href: "/api/reports/export?type=external-payouts" }] : []),
+    ...(can.manageInventory(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: "/api/reports/export?type=inventory-stock" }] : []),
   ];
   const commercialExports = [
-    ...(can.viewAllSales(user) ? [{ title: "POS Sales", caption: "Paid point-of-sale transactions", href: `/api/reports/export?type=pos-sales&month=${selectedMonthString}` }] : []),
-    ...(can.viewAllSales(user) ? [{ title: "Staff Sales", caption: "Revenue by staff member with targets", href: `/api/reports/export?type=staff-sales&month=${selectedMonthString}` }] : []),
-    ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with status and estimated value", href: "/api/reports/export?type=leads" }] : []),
+    ...(can.viewAllSales(user) ? [{ title: "Shop sales", caption: "Paid shop sales this period", href: `/api/reports/export?type=pos-sales&month=${selectedMonthString}` }] : []),
+    ...(can.viewAllSales(user) ? [{ title: "Sales by person", caption: "Money brought in by each person, with targets", href: `/api/reports/export?type=staff-sales&month=${selectedMonthString}` }] : []),
+    ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with their stage and expected value", href: "/api/reports/export?type=leads" }] : []),
   ];
   const teamExports = [
-    { title: "Technician Performance", caption: "Throughput and completion per technician", href: "/api/reports/export?type=technician-performance" },
+    { title: "Work by each technician", caption: "Jobs given and finished for each technician", href: "/api/reports/export?type=technician-performance" },
   ];
 
   // Tab nav helper
@@ -510,145 +612,105 @@ export default async function ReportsPage({
   ] as const;
 
   const turnaroundLabel = (hrs: number) => {
-    if (hrs < 24) return `${Math.round(hrs)}h`;
-    return `${Math.floor(hrs / 24)}d ${Math.floor(hrs % 24)}h`;
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    if (hrs < 24) return plural(Math.round(hrs), "hour");
+    const rest = Math.floor(hrs % 24);
+    return rest > 0 ? `${plural(Math.floor(hrs / 24), "day")} ${plural(rest, "hr")}` : plural(Math.floor(hrs / 24), "day");
   };
 
-  // On a phone the figure scales with the screen and stays on one line: at a
-  // fixed size "UGX 338.5K" broke in two beside a tile that did not.
-  const Figure = ({ label, value, note, href, loss }: { label: string; value: ReactNode; note?: ReactNode; href?: string; loss?: boolean }) => {
-    const body = (
-      <>
-        <p className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">{label}</p>
-        <p className={`mt-1 whitespace-nowrap text-[clamp(0.875rem,4.6vw,1.125rem)] font-bold leading-tight tabular-nums sm:text-[1.5rem] ${loss ? "text-red-500" : "text-[var(--ink)]"}`}>{value}</p>
-        {note ? <div className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{note}</div> : null}
-      </>
-    );
-    return href ? (
-      <Link href={href} className="dc-card block px-3 py-3.5 transition-colors hover:bg-[var(--panel-strong)] sm:px-4">{body}</Link>
-    ) : (
-      <div className="dc-card px-3 py-3.5 sm:px-4">{body}</div>
-    );
-  };
-
-  const FourFigures = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{children}</div>;
-
-  const SectionTitle = ({ children, aside }: { children: ReactNode; aside?: ReactNode }) => (
-    <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
-      <h2 className="text-sm font-semibold text-[var(--ink)]">{children}</h2>
-      {aside}
-    </div>
-  );
-
-  /** The lesser boxes of a tab, closed until asked for. */
   const tabExports = tab === "business" ? businessExports : tab === "operations" ? operationsExports : tab === "commercial" ? commercialExports : teamExports;
 
-  /** This tab's files, in one menu instead of a row of boxes under the report. */
-  const DownloadMenu = ({ items }: { items: { title: string; caption: string; href: string }[] }) =>
-    items.length === 0 ? null : (
-      <details className="group relative">
-        <summary className="flex h-9 cursor-pointer max-sm:h-10 list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
-          Download
-        </summary>
-        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2.5rem)] rounded-xl max-sm:fixed max-sm:left-4 max-sm:right-4 max-sm:top-auto max-sm:w-auto max-sm:max-w-none border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
-          {items.map((item) => (
-            <a key={item.href} href={item.href} className="block rounded-lg px-3 py-2 transition-colors hover:bg-[var(--panel-strong)]">
-              <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.title}</span>
-              <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.caption} (CSV file)</span>
-            </a>
-          ))}
-        </div>
-      </details>
-    );
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const marginWord = grossMarginPct >= 60 ? "healthy" : grossMarginPct >= 40 ? "thin" : "low";
+  const quoteWord = quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low";
+  const moneyInNote =
+    moneyInChangePct === null
+      ? "Repairs, shop sales and invoices"
+      : moneyInChangePct === 0
+        ? "Same as the period before"
+        : `${moneyInChangePct > 0 ? "Up" : "Down"} ${Math.abs(moneyInChangePct)}% on the period before`;
+  const hideBelowXl = "hidden xl:table-cell";
 
   return (
     <div className="space-y-4">
-      {/* ── HEADER ─────────────────────────────────────────────────── */}
-      <div>
-        <PageHeader
-          description={period === "year" ? `${selectedYear}, full year` : periodLabel}
-          actions={
-            <>
-              {/* Period toggle */}
-              <div className="flex h-9 items-stretch rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5 max-sm:h-11">
-                <Link
-                  href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}`}
-                  className={`flex items-center rounded-md px-3 text-xs font-semibold transition max-sm:!min-h-0 ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-                >
-                  Month
-                </Link>
-                <Link
-                  href={`/reports?period=year&year=${selectedYear}&tab=${tab}`}
-                  className={`flex items-center rounded-md px-3 text-xs font-semibold transition max-sm:!min-h-0 ${period === "year" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-                >
-                  Year
-                </Link>
-              </div>
-              {/* Month / year selector */}
-              <MonthSelectForm
-                options={selectableMonths}
-                name={period === "year" ? "year" : "month"}
-                value={period === "year" ? String(selectedYear) : selectedMonthString}
-                hiddenFields={{ period, tab }}
-                className="max-sm:order-last max-sm:basis-full"
-              />
-              <DownloadMenu items={tabExports} />
-            </>
-          }
-        />
+      {/* ── Toolbar: period, month and this tab's files in one row; the four tabs under it ── */}
+      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <div className="flex h-9 items-stretch rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5 max-sm:h-10">
+            <Link
+              href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}`}
+              aria-current={period === "month" ? "page" : undefined}
+              className={`flex items-center rounded-md px-3 text-[0.75rem] font-semibold transition max-sm:!min-h-0 ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+            >
+              Month
+            </Link>
+            <Link
+              href={`/reports?period=year&year=${selectedYear}&tab=${tab}`}
+              aria-current={period === "year" ? "page" : undefined}
+              className={`flex items-center rounded-md px-3 text-[0.75rem] font-semibold transition max-sm:!min-h-0 ${period === "year" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+            >
+              Year
+            </Link>
+          </div>
+          <MonthSelectForm
+            options={selectableMonths}
+            name={period === "year" ? "year" : "month"}
+            value={period === "year" ? String(selectedYear) : selectedMonthString}
+            hiddenFields={{ period, tab }}
+            className="max-sm:order-last max-sm:basis-full"
+          />
+          <div className="ml-auto">
+            <DownloadMenu items={tabExports} />
+          </div>
+        </div>
+        <nav aria-label="Report sections" className="flex flex-wrap items-center gap-x-0.5 border-t border-[var(--line)] px-2">
+          {TABS.map((t) => (
+            <Link
+              key={t.key}
+              href={tabHref(t.key)}
+              aria-current={tab === t.key ? "page" : undefined}
+              className={`relative inline-flex items-center whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+                tab === t.key
+                  ? "text-[var(--ink)] after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
       </div>
 
-      {/* ── TAB NAV: the same four tabs on a phone and a laptop ── */}
-      <div>
-      <div className="flex gap-1 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-1">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={tabHref(t.key)}
-            className={`flex-1 rounded-lg px-3 py-2 text-center text-[0.8125rem] font-semibold transition ${tab === t.key ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════════════
-          TAB CONTENT: one layout for every screen size.
-          Each tab is four figures and one table. Everything else waits under
-          "More detail", so the page answers its main question on one screen.
-      ══════════════════════════════════════════════════════════════════════ */}
-      <div className="space-y-4">
+      {/* Each tab is four figures and one table. Everything else waits under
+          "More detail", so the page answers its main question on one screen. */}
 
       {tab === "business" && (
         <>
-          <FourFigures>
-            <Figure
-              label="Money in"
-              value={formatMoneyCompact(totalAllChannels, currency)}
-              href="/finance"
-              note={moneyInChangePct === null ? "Repairs, shop sales and invoices" : moneyInChangePct === 0 ? "Same as the period before" : `${moneyInChangePct > 0 ? "Up" : "Down"} ${Math.abs(moneyInChangePct)}% on the period before`}
-            />
-            <Figure label="Money out" value={formatMoneyCompact(totalAllChannels - netProfit, currency)} note="Costs, running costs and refunds" />
-            <Figure
-              label="Profit"
-              value={formatMoneyCompact(netProfit, currency)}
-              loss={netProfit < 0}
-              href="/finance/reports/pl"
-              note={netProfit < 0 ? "More went out than came in" : <ToneNote tone={rateTone(grossMarginPct, 60, 40)}>{grossMarginPct}% left after direct costs, {grossMarginPct >= 60 ? "healthy" : grossMarginPct >= 40 ? "thin" : "low"}</ToneNote>}
-            />
-            <Figure
-              label="Owed to you"
-              value={formatMoneyCompact(receivables.total, currency)}
-              href="/documents/invoices"
-              note={receivables.invoiceCount + receivables.saleCount === 0 ? "Nothing is unpaid" : `${receivables.invoiceCount + receivables.saleCount} unpaid`}
-            />
-          </FourFigures>
+          <Figures
+            items={[
+              { label: "Money in", value: formatMoneyCompact(totalAllChannels, currency), href: "/finance", sub: moneyInNote },
+              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: "Costs, running costs and refunds" },
+              {
+                label: "Profit",
+                value: formatMoneyCompact(netProfit, currency),
+                loss: netProfit < 0,
+                href: "/finance/reports/pl",
+                sub: netProfit < 0 ? "More went out than came in" : `${grossMarginPct}% left after direct costs, ${marginWord}`,
+                note: netProfit < 0 ? undefined : <ToneNote tone={rateTone(grossMarginPct, 60, 40)}>{grossMarginPct}% left after direct costs, {marginWord}</ToneNote>,
+              },
+              {
+                label: "Owed to you",
+                value: formatMoneyCompact(receivables.total, currency),
+                href: "/documents/invoices",
+                sub: receivables.invoiceCount + receivables.saleCount === 0 ? "Nothing is unpaid" : `${receivables.invoiceCount + receivables.saleCount} unpaid`,
+              },
+            ]}
+          />
 
-          <section className="dc-card overflow-hidden">
-            <SectionTitle aside={<Link href="/finance/reports/pl" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full profit and loss</Link>}>
+          <section className={cardClass}>
+            <CardHead aside={<Link href="/finance/reports/pl" className={headLinkClass}>Full profit and loss</Link>}>
               Where the money went
-            </SectionTitle>
+            </CardHead>
             {(() => {
               type PlRow = {
                 key: string;
@@ -675,16 +737,12 @@ export default async function ReportsPage({
                   : []),
                 { key: "netProfit", label: "Profit", hint: "Money in less every cost", period: netProfit, ytd: ytdNetProfit, kind: "total" },
               ];
+              const yearSoFarLabel = `${new Date().getFullYear()} so far`;
 
               /**
-               * Costs are marked by the minus sign, not by being red.
-               *
-               * Every positive figure here used to be emerald, so a healthy P&L
-               * was a wall of green in which nothing stood out — and green on
-               * "Cost of Goods Sold" is not good news, it is just a number that
-               * happens to be above zero. Loss keeps its red, because a
-               * negative gross profit or net profit is the one thing on this
-               * table that genuinely needs to be seen from across the room.
+               * Costs are marked by the minus sign, not by being red. Loss keeps
+               * its red, because a negative figure on a subtotal or on Profit is
+               * the one thing on this table that needs to be seen at once.
                */
               function amountCell(row: PlRow, value: number) {
                 if (row.kind === "negative") {
@@ -695,7 +753,7 @@ export default async function ReportsPage({
                   );
                 }
                 const weight = row.kind === "total" ? "font-black" : "font-bold";
-                const ink = value < 0 ? "text-red-500" : "text-[var(--ink)]";
+                const ink = value < 0 ? lossText : "text-[var(--ink)]";
                 return <span className={`${weight} tabular-nums ${ink}`}>{formatMoneyCompact(value, currency)}</span>;
               }
 
@@ -711,35 +769,44 @@ export default async function ReportsPage({
                         ? "border-t-2 border-[var(--line)]"
                         : undefined
                   }
+                  renderMobileCard={(row) => (
+                    <div className={`px-4 py-3 ${row.kind === "subtotal" && row.key !== "revenue" ? "bg-[var(--panel-strong)]/50" : ""}`}>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className={`min-w-0 text-[0.875rem] ${row.kind === "negative" ? "text-[var(--ink-muted)]" : "font-semibold text-[var(--ink)]"}`}>{row.label}</p>
+                        <p className="shrink-0 whitespace-nowrap text-[0.875rem]">{amountCell(row, row.period)}</p>
+                      </div>
+                      {row.hint || period !== "year" ? (
+                        <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                          <p className="min-w-0">{row.hint ?? ""}</p>
+                          {period !== "year" ? (
+                            <p className="shrink-0 whitespace-nowrap tabular-nums">
+                              {yearSoFarLabel}: {row.kind === "negative" ? "− " : ""}{formatMoneyCompact(row.ytd, currency)}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                   columns={[
                     {
                       key: "label",
-                      header: "",
+                      header: "Line",
                       cell: (row) => (
                         <>
-                          <p className={`${row.kind ==="negative" ? "text-[var(--ink-muted)]" : "font-bold text-[var(--ink)]"}`}>{row.label}</p>
+                          <p className={`${row.kind === "negative" ? "text-[var(--ink-muted)]" : "font-bold text-[var(--ink)]"}`}>{row.label}</p>
                           {row.hint ? <p className="text-[0.75rem] text-[var(--ink-muted)]">{row.hint}</p> : null}
                         </>
                       ),
                     },
                     /**
-                     * Each line as a share of revenue, drawn.
-                     *
-                     * The table gave eight exact figures and no shape, so
-                     * working out whether wages or parts were eating the month
-                     * meant doing arithmetic on every row. The bar answers that
-                     * before anything is read; the exact numbers are still
-                     * right there for when the shape raises a question.
-                     *
-                     * Everything is scaled against revenue, so bars are
-                     * comparable down the column — scaling each to its own row
-                     * would make the smallest cost look identical to the
-                     * largest.
+                     * Each line as a share of money in, drawn, so the shape is
+                     * seen before the figures are read. Everything is scaled
+                     * against money in, so bars compare down the column.
                      */
                     {
                       key: "share",
                       header: "Share of money in",
-                      className: "hidden w-40 md:table-cell",
+                      className: "w-40",
                       cell: (row) => {
                         if (totalAllChannels <= 0 || row.key === "revenue") return null;
                         const pct = Math.min(100, (Math.abs(row.period) / totalAllChannels) * 100);
@@ -770,7 +837,7 @@ export default async function ReportsPage({
                     // A whole year beside "this year so far" is the same column twice.
                     ...(period === "year" ? [] : [{
                       key: "ytd",
-                      header: `${new Date().getFullYear()} so far`,
+                      header: yearSoFarLabel,
                       align: "right" as const,
                       className: "w-32 whitespace-nowrap tabular-nums",
                       cell: (row: (typeof plRows)[number]) => amountCell(row, row.ytd),
@@ -782,40 +849,41 @@ export default async function ReportsPage({
           </section>
 
           <MoreDetail>
-          {teamTargetRevenue > 0 && (
-            <section className="dc-card px-4 py-4">
-              <div className="flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Money in against target</p>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${teamTargetPct !== null && teamTargetPct >= 100 ? "bg-emerald-500/15 text-emerald-600" : teamTargetPct !== null && teamTargetPct >= 80 ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-600"}`}>
-                  {teamTargetPct ?? 0}%
-                </span>
-              </div>
-              <div className="mt-3 space-y-1.5">
-                <div className="flex justify-between text-xs text-[var(--ink-muted)]">
-                  <span>{formatMoneyCompact(totalAllChannels, currency)} in</span>
-                  <span>Target: {formatMoneyCompact(teamTargetRevenue, currency)}</span>
+            {teamTargetRevenue > 0 && (
+              <section className={cardClass}>
+                <CardHead
+                  aside={
+                    <StatusBadge tone={teamTargetPct !== null && teamTargetPct >= 100 ? "success" : teamTargetPct !== null && teamTargetPct >= 80 ? "warning" : "danger"}>
+                      {teamTargetPct ?? 0}%
+                    </StatusBadge>
+                  }
+                >
+                  Money in against target
+                </CardHead>
+                <div className="space-y-1.5 px-4 py-3">
+                  <div className="flex justify-between gap-3 text-[0.8125rem] text-[var(--ink-muted)]">
+                    <span className="tabular-nums">{formatMoneyCompact(totalAllChannels, currency)} in</span>
+                    <span className="tabular-nums">Target: {formatMoneyCompact(teamTargetRevenue, currency)}</span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-strong)]">
+                    <div
+                      className={`h-full rounded-full ${(teamTargetPct ?? 0) >= 100 ? "bg-emerald-500" : (teamTargetPct ?? 0) >= 80 ? "bg-amber-500" : "bg-red-500"}`}
+                      style={{ width: `${Math.min(teamTargetPct ?? 0, 100)}%` }}
+                    />
+                  </div>
+                  {(teamTargetPct ?? 0) < 100 && (
+                    <p className="text-[0.8125rem] tabular-nums text-[var(--ink-muted)]">
+                      {formatMoneyCompact(Math.max(0, teamTargetRevenue - totalAllChannels), currency)} to go
+                    </p>
+                  )}
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--panel-strong)]">
-                  <div
-                    className={`h-full rounded-full ${(teamTargetPct ?? 0) >= 100 ? "bg-emerald-500" : (teamTargetPct ?? 0) >= 80 ? "bg-amber-500" : "bg-red-500"}`}
-                    style={{ width: `${Math.min(teamTargetPct ?? 0, 100)}%` }}
-                  />
-                </div>
-                {(teamTargetPct ?? 0) < 100 && (
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    {formatMoneyCompact(Math.max(0, teamTargetRevenue - totalAllChannels), currency)} to go
-                  </p>
-                )}
-              </div>
-            </section>
-          )}
-            <section className="dc-card px-4 py-3.5">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">You owe suppliers</p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(payablesOutstanding, currency)}</p>
-                </div>
-                <div className="flex flex-wrap justify-end gap-x-5 gap-y-1 text-[0.8125rem] font-semibold">
+              </section>
+            )}
+            <section className={cardClass}>
+              <CardHead>You owe suppliers</CardHead>
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+                <p className="text-[1.125rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(payablesOutstanding, currency)}</p>
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem] font-semibold">
                   <Link href="/inventory/supplier-bills" className="text-[var(--accent)] hover:underline">Supplier bills</Link>
                   <Link href="/finance/reports/balance-sheet" className="text-[var(--accent)] hover:underline">Balance sheet</Link>
                   <Link href="/finance/bank" className="text-[var(--accent)] hover:underline">Bank accounts</Link>
@@ -828,220 +896,248 @@ export default async function ReportsPage({
 
       {tab === "operations" && (
         <>
-          <FourFigures>
-            <Figure
-              label="Jobs finished"
-              value={completedSelected.length}
-              href="/jobs?status=COMPLETED"
-              note={completedPrev.length > 0 ? `${Math.abs(completedSelected.length - completedPrev.length)} ${completedSelected.length >= completedPrev.length ? "more" : "fewer"} than the period before` : "In this period"}
-            />
-            <Figure
-              label="Money from repairs"
-              value={formatMoneyCompact(revenueSelected, currency)}
-              note={avgJobValue > 0 ? `About ${formatMoneyCompact(avgJobValue, currency)} a job` : "No finished jobs yet"}
-            />
-            <Figure
-              label="Jobs in progress"
-              value={openJobs.length}
-              href={`/jobs?status=${OPEN_JOB_STATUSES.join(",")}`}
-              note={delayedJobs.length > 0 ? <ToneNote tone={delayedJobs.length >= 5 ? "critical" : "serious"}>{delayedJobs.length} open more than 3 days</ToneNote> : "None open more than 3 days"}
-            />
-            <Figure label="Usual time to finish" value={avgTurnaround > 0 ? turnaroundLabel(avgTurnaround) : "—"} note="Across all finished jobs" />
-          </FourFigures>
+          <Figures
+            items={[
+              {
+                label: "Jobs finished",
+                value: completedSelected.length,
+                href: "/jobs?status=COMPLETED",
+                sub: completedPrev.length > 0 ? `${Math.abs(completedSelected.length - completedPrev.length)} ${completedSelected.length >= completedPrev.length ? "more" : "fewer"} than the period before` : "In this period",
+              },
+              {
+                label: "Money from repairs",
+                value: formatMoneyCompact(revenueSelected, currency),
+                sub: avgJobValue > 0 ? `About ${formatMoneyCompact(avgJobValue, currency)} a job` : "No finished jobs yet",
+              },
+              {
+                label: "Jobs in progress",
+                value: openJobs.length,
+                href: `/jobs?status=${OPEN_JOB_STATUSES.join(",")}`,
+                sub: agingJobs.length > 0 ? `${agingJobs.length} open more than 3 days` : "None open more than 3 days",
+                note: agingJobs.length > 0 ? <ToneNote tone={agingJobs.length >= 5 ? "critical" : "serious"}>{agingJobs.length} open more than 3 days</ToneNote> : undefined,
+                tone: agingJobs.length >= 5 ? "crit" : agingJobs.length > 0 ? "warn" : undefined,
+              },
+              { label: "Usual time to finish", value: avgTurnaround > 0 ? turnaroundLabel(avgTurnaround) : "—", sub: "Jobs finished in the last 12 months" },
+            ]}
+          />
 
-          <section className="dc-card overflow-hidden">
-            <SectionTitle aside={<Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">All jobs</Link>}>
-              Jobs open more than 3 days
-            </SectionTitle>
-            {delayedJobs.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">No job has been open more than 3 days.</p>
-            ) : (
-                <DataTable
-                  frameless
-                  dense
-                  rows={delayedJobs}
-                  getRowKey={(job) => job.id}
-                  columns={[
-                    {
-                      key: "job",
-                      header: "Job",
-                      cell: (job) => (
-                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="font-medium text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
-                      ),
-                    },
-                    {
-                      key: "status",
-                      header: "Status",
-                      className: "text-[var(--ink-muted)]",
-                      cell: (job) => statusLabel[normalizeJobStatus(job.status as JobStatus)],
-                    },
-                    {
-                      key: "age",
-                      header: "Age",
-                      align: "right",
-                      cell: (job) => (
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${job.ageDays >= 8 ? "bg-red-500/15 text-red-600" : "bg-amber-500/15 text-amber-600"}`}>
-                          {job.ageDays}d
-                        </span>
-                      ),
-                    },
-                  ]}
-                />
-            )}
+          <section className={cardClass}>
+            <CardHead aside={<Link href="/jobs" className={headLinkClass}>All jobs</Link>}>
+              Jobs open more than 3 days{agingJobs.length > delayedJobs.length ? `, oldest ${delayedJobs.length} of ${agingJobs.length}` : ""}
+            </CardHead>
+            <DataTable
+              frameless
+              dense
+              rows={delayedJobs}
+              getRowKey={(job) => job.id}
+              empty="No job has been open more than 3 days."
+              renderMobileCard={(job) => (
+                <div className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                    <StatusBadge tone={job.ageDays >= 8 ? "danger" : "warning"}>{days(job.ageDays)}</StatusBadge>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{statusLabel[normalizeJobStatus(job.status as JobStatus)]}</p>
+                </div>
+              )}
+              columns={[
+                {
+                  key: "job",
+                  header: "Job",
+                  cell: (job) => (
+                    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Stage",
+                  className: "text-[var(--ink-muted)]",
+                  cell: (job) => statusLabel[normalizeJobStatus(job.status as JobStatus)],
+                },
+                {
+                  key: "age",
+                  header: "Open for",
+                  align: "right",
+                  cell: (job) => <StatusBadge tone={job.ageDays >= 8 ? "danger" : "warning"}>{days(job.ageDays)}</StatusBadge>,
+                },
+              ]}
+            />
           </section>
 
           <MoreDetail>
-          <section className="dc-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-3">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Jobs by stage now</p>
-            </div>
-            <div className="flex overflow-x-auto">
-              {statusData.map((s) => (
-                <Link key={s.key} href={`/jobs?status=${s.key}`}
-                  className="flex min-w-[88px] shrink-0 flex-col items-center border-r border-[var(--line)] px-3 py-3.5 text-center transition hover:bg-[var(--panel-strong)] last:border-r-0">
-                  <span className="text-xl font-bold text-[var(--ink)]">{s.value}</span>
-                  <span className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">{s.name}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-            <div className="grid gap-4">
-            <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Device types</p>
-              <div className="mt-3">
-                <DataTable
-                  frameless
-                  dense
-                  rows={deviceRows}
-                  getRowKey={(row) => row.device}
-                  empty="No jobs in this period"
-                  columns={[
-                    { key: "device", header: "Device", className: "font-medium text-[var(--ink)]", cell: (row) => row.device },
-                    { key: "total", header: "Jobs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.total },
-                    { key: "done", header: "Finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.completed },
-                    { key: "rate", header: "Finished %", align: "right", className: "text-[var(--ink-muted)]", cell: (row) => `${Math.round(row.completionRate)}%` },
-                    { key: "revenue", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => (row.revenue > 0 ? formatMoneyCompact(row.revenue, currency) : "—") },
-                  ]}
-                />
-              </div>
+            <section className={cardClass}>
+              <CardHead>Jobs by stage now</CardHead>
+              <DataTable
+                frameless
+                dense
+                rows={statusData}
+                getRowKey={(s) => s.key}
+                renderMobileCard={(s) => (
+                  <Link href={`/jobs?status=${s.key}`} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--panel-strong)]">
+                    <span className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{s.name}</span>
+                    <span className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{s.value}</span>
+                  </Link>
+                )}
+                columns={[
+                  {
+                    key: "stage",
+                    header: "Stage",
+                    cell: (s) => <Link href={`/jobs?status=${s.key}`} className="font-medium text-[var(--ink)] hover:underline">{s.name}</Link>,
+                  },
+                  { key: "jobs", header: "Jobs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (s) => s.value },
+                ]}
+              />
             </section>
-            </div>
+            <section className={cardClass}>
+              <CardHead>Device types</CardHead>
+              <DataTable
+                frameless
+                dense
+                rows={deviceRows}
+                getRowKey={(row) => row.device}
+                empty="No jobs in this period."
+                renderMobileCard={(row) => (
+                  <div className="px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{row.device}</p>
+                      <p className="shrink-0 whitespace-nowrap text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{row.revenue > 0 ? formatMoneyCompact(row.revenue, currency) : "—"}</p>
+                    </div>
+                    <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                      {row.total} {row.total === 1 ? "job" : "jobs"}, {row.completed} finished ({Math.round(row.completionRate)}%)
+                    </p>
+                  </div>
+                )}
+                columns={[
+                  { key: "device", header: "Device", className: "font-medium text-[var(--ink)]", cell: (row) => row.device },
+                  { key: "total", header: "Jobs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.total },
+                  { key: "done", header: "Finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => row.completed },
+                  { key: "rate", header: "Share finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => `${Math.round(row.completionRate)}%` },
+                  { key: "revenue", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (row) => (row.revenue > 0 ? formatMoneyCompact(row.revenue, currency) : "—") },
+                ]}
+              />
+            </section>
           </MoreDetail>
         </>
       )}
 
       {tab === "commercial" && (
         <>
-          <FourFigures>
-            <Figure label="Shop sales" value={formatMoneyCompact(posSalesTotal, currency)} href="/pos" note={`${salesByPeriod.length} ${salesByPeriod.length === 1 ? "sale" : "sales"} in this period`} />
-            <Figure
-              label="New clients"
-              value={newClientsCount}
-              href="/clients"
-              note={uniqueClientsCount > 0 ? `${returningClientRows.length} of ${uniqueClientsCount} clients came back` : "Joined in this period"}
-            />
-            <Figure
-              label="Leads won"
-              value={totalLeads > 0 ? `${leadConversion}%` : "—"}
-              href="/sales/leads"
-              note={totalLeads > 0 ? <ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} leads</ToneNote> : "No leads yet"}
-            />
-            <Figure
-              label="Quotes accepted"
-              value={quotationsApproved}
-              href="/documents/quotations"
-              note={quotationTotal > 0 ? `${quotationConversionPct}% of quotes sent` : "No quotes in this period"}
-            />
-          </FourFigures>
+          <Figures
+            items={[
+              { label: "Shop sales", value: formatMoneyCompact(posSalesTotal, currency), href: "/pos", sub: `${salesByPeriod.length} ${salesByPeriod.length === 1 ? "sale" : "sales"} in this period` },
+              {
+                label: "New clients",
+                value: newClientsCount,
+                href: "/clients",
+                sub: uniqueClientsCount > 0 ? `${returningClientRows.length} of ${uniqueClientsCount} clients came back` : "Joined in this period",
+              },
+              {
+                label: "Leads won",
+                value: totalLeads > 0 ? `${leadConversion}%` : "—",
+                href: "/sales/leads",
+                sub: totalLeads > 0 ? `${wonLeads} won of ${totalLeads} leads` : "No leads yet",
+                note: totalLeads > 0 ? <ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} leads</ToneNote> : undefined,
+              },
+              {
+                label: "Quotes accepted",
+                value: quotationsApproved,
+                href: "/documents/quotations",
+                sub: quotationTotal > 0 ? `${quotationConversionPct}% of quotes sent` : "No quotes in this period",
+              },
+            ]}
+          />
 
-          <section className="dc-card overflow-hidden">
-            <SectionTitle aside={teamTargetRevenue > 0 ? <span className="text-[0.8125rem] text-[var(--ink-muted)]">Team target: {formatMoneyCompact(teamTargetRevenue, currency)}</span> : null}>
+          <section className={cardClass}>
+            <CardHead aside={teamTargetRevenue > 0 ? <span className="font-normal tabular-nums text-[var(--ink-muted)]">Team target: {formatMoneyCompact(teamTargetRevenue, currency)}</span> : null}>
               Money brought in by each person
-            </SectionTitle>
-            {staffRevRows.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">Nobody has brought in money in this period yet.</p>
-            ) : (
+            </CardHead>
+            {(() => {
+              const ofTarget = (row: (typeof staffRevRows)[number]) => {
+                const pct = row.target > 0 ? Math.round((row.total / row.target) * 100) : null;
+                return pct !== null ? (
+                  <StatusBadge tone={pct >= 100 ? "success" : "warning"} className="tabular-nums">
+                    <span aria-hidden>{pct >= 100 ? "✓" : "↓"}</span>
+                    <span className="sr-only">{pct >= 100 ? "Target met, " : "Below target, "}</span>
+                    {pct}%
+                  </StatusBadge>
+                ) : (
+                  <span className="text-[0.75rem] text-[var(--ink-muted)]">—</span>
+                );
+              };
+              return (
                 <DataTable
                   frameless
                   dense
                   rows={staffRevRows}
                   getRowKey={(row) => row.name}
+                  empty="Nobody has brought in money in this period yet."
+                  renderMobileCard={(row) => (
+                    <div className="px-4 py-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{row.name}</p>
+                        <p className="shrink-0 whitespace-nowrap text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(row.total, currency)}</p>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                        <p className="min-w-0 tabular-nums">Repairs {formatMoneyCompact(row.repairRev, currency)}, shop sales {formatMoneyCompact(row.posRev, currency)}</p>
+                        {row.target > 0 ? <span className="shrink-0">{ofTarget(row)}</span> : null}
+                      </div>
+                    </div>
+                  )}
                   columns={[
                     { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (row) => row.name },
                     { key: "repairs", header: "Repairs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.repairRev, currency) },
                     { key: "pos", header: "Shop sales", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.posRev, currency) },
                     { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (row) => formatMoneyCompact(row.total, currency) },
-                    { key: "target", header: "Target", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => (row.target > 0 ? formatMoneyCompact(row.target, currency) : "—") },
-                    {
-                      key: "pct",
-                      header: "Of target",
-                      align: "right",
-                      cell: (row) => {
-                        const pct = row.target > 0 ? Math.round((row.total / row.target) * 100) : null;
-                        return pct !== null ? (
-                          /* A chip in a table row has no space for a word, so
-                             the state goes in the glyph: met or short. */
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-bold tabular-nums ${pct >= 100 ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
-                            <span aria-hidden>{pct >= 100 ? "✓" : "↓"}</span>
-                            <span className="sr-only">{pct >= 100 ? "Target met — " : "Below target — "}</span>
-                            {pct}%
-                          </span>
-                        ) : (
-                          <span className="text-[0.75rem] text-[var(--ink-muted)]">—</span>
-                        );
-                      },
-                    },
+                    { key: "target", header: "Target", align: "right", className: `${hideBelowXl} whitespace-nowrap tabular-nums text-[var(--ink-muted)]`, headerClassName: hideBelowXl, cell: (row) => (row.target > 0 ? formatMoneyCompact(row.target, currency) : "—") },
+                    { key: "pct", header: "Of target", align: "right", cell: (row) => ofTarget(row) },
                   ]}
                 />
-            )}
+              );
+            })()}
           </section>
 
           <MoreDetail>
-            <section className="dc-card overflow-hidden">
-              <SectionTitle>Leads by stage, all time</SectionTitle>
+            <section className={cardClass}>
+              <CardHead>Leads by stage, all time</CardHead>
               {totalLeads > 0 ? (
-                <div className="flex overflow-x-auto">
-                  {(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"] as const).map((key) => {
-                    const labels: Record<string, string> = { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", PROPOSAL: "Proposal", WON: "Won", LOST: "Lost" };
-                    const count = leadCountMap.get(key) ?? 0;
-                    return (
-                      <Link key={key} href={`/sales/leads?status=${key}`}
-                        className="flex min-w-[88px] shrink-0 flex-col items-center border-r border-[var(--line)] px-3 py-3.5 text-center transition hover:bg-[var(--panel-strong)] last:border-r-0">
-                        <span className="text-xl font-bold text-[var(--ink)]">{count}</span>
-                        <span className="mt-1 text-[0.75rem] leading-tight text-[var(--ink-muted)]">{labels[key]}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
+                <DataTable
+                  frameless
+                  dense
+                  rows={LEAD_STAGES.map((stage) => ({ ...stage, count: leadCountMap.get(stage.key) ?? 0 }))}
+                  getRowKey={(stage) => stage.key}
+                  renderMobileCard={(stage) => (
+                    <Link href={`/sales/leads?status=${stage.key}`} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--panel-strong)]">
+                      <span className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{stage.label}</span>
+                      <span className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{stage.count}</span>
+                    </Link>
+                  )}
+                  columns={[
+                    {
+                      key: "stage",
+                      header: "Stage",
+                      cell: (stage) => <Link href={`/sales/leads?status=${stage.key}`} className="font-medium text-[var(--ink)] hover:underline">{stage.label}</Link>,
+                    },
+                    { key: "leads", header: "Leads", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (stage) => stage.count },
+                  ]}
+                />
               ) : (
-                <p className="px-4 py-6 text-center text-sm text-[var(--ink-muted)]">No leads recorded yet.</p>
+                <p className="px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No leads recorded yet.</p>
               )}
             </section>
-            <section className="dc-card px-3 py-2.5">
-              <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Quotes</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                  <p className="text-xl font-bold text-[var(--ink)]">{quotationsSent}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Sent</p>
-                </div>
-                <div className="rounded-lg border border-emerald-200 bg-emerald-500/10 p-3 text-center">
-                  <p className="text-xl font-bold text-emerald-600">{quotationsApproved}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-emerald-700">Accepted</p>
-                </div>
-                <div className="rounded-lg border border-red-200 bg-red-500/10 p-3 text-center">
-                  <p className="text-xl font-bold text-red-500">{quotationsExpired}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-red-600">Expired</p>
-                </div>
-                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center">
-                  <p className="text-xl font-bold tabular-nums text-[var(--ink)]">{quotationConversionPct}%</p>
-                  <p className="mt-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Accepted of sent</p>
-                  <span className="mt-1 flex justify-center">
-                    <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>
-                      {quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low"}
-                    </ToneNote>
-                  </span>
-                </div>
-              </div>
+            <section className={cardClass}>
+              <CardHead>Quotes in this period</CardHead>
+              <FactRows
+                items={[
+                  { label: "Sent", value: quotationsSent },
+                  { label: "Accepted", value: quotationsApproved },
+                  { label: "Expired", value: quotationsExpired },
+                  {
+                    label: "Accepted of sent",
+                    value: `${quotationConversionPct}%`,
+                    note: <ToneNote tone={rateTone(quotationConversionPct, 60, 40)}>{quoteWord}</ToneNote>,
+                  },
+                ]}
+              />
             </section>
           </MoreDetail>
         </>
@@ -1049,102 +1145,115 @@ export default async function ReportsPage({
 
       {tab === "team" && (
         <>
-          <FourFigures>
-            <Figure label="People with jobs" value={techPerf.length} href="/technicians" note={techPerf.length > 0 ? `Most jobs: ${techPerf[0].name}` : "Nobody was given a job"} />
-            <Figure label="Jobs given out" value={techPerf.reduce((sum, t) => sum + t.total, 0)} note="In this period" />
-            <Figure
-              label="Jobs finished"
-              value={techPerf.reduce((sum, t) => sum + t.completed, 0)}
-              note={techPerf.length > 0 ? `${techPerf.filter((t) => t.completionRate >= 80).length} of ${techPerf.length} finished 80% or more of their jobs` : "In this period"}
-            />
-            <Figure
-              label="Waiting on a client"
-              value={approvalDelays.length}
-              href="/jobs?status=AWAITING_APPROVAL"
-              note={approvalDelays.length > 0 ? "Need the client's yes" : "No job is waiting"}
-            />
-          </FourFigures>
+          <Figures
+            items={[
+              { label: "People with jobs", value: techPerf.length, href: "/technicians", sub: techPerf.length > 0 ? `Most jobs: ${techPerf[0].name}` : "Nobody was given a job" },
+              { label: "Jobs given out", value: techPerf.reduce((sum, t) => sum + t.total, 0), sub: "In this period" },
+              {
+                label: "Jobs finished",
+                value: techPerf.reduce((sum, t) => sum + t.completed, 0),
+                sub: techPerf.length > 0 ? `${techPerf.filter((t) => t.completionRate >= 80).length} of ${techPerf.length} finished 80% or more of their jobs` : "In this period",
+              },
+              {
+                label: "Waiting on a client",
+                value: approvalDelays.length,
+                href: "/jobs?status=AWAITING_APPROVAL",
+                sub: approvalDelays.length > 0 ? "Need the client's yes" : "No job is waiting",
+              },
+            ]}
+          />
 
-          <section className="dc-card overflow-hidden">
-            <SectionTitle>Work by each person</SectionTitle>
-            {techPerf.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">Nobody was given a job in this period.</p>
-            ) : (
-                  <DataTable
-                    frameless
-                    dense
-                    rows={techPerf}
-                    getRowKey={(t) => t.name}
-                    columns={[
-                      { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (t) => t.name },
-                      { key: "role", header: "Role", className: "text-[0.75rem] text-[var(--ink-muted)]", cell: (t) => (t.role === "TECHNICIAN_EXTERNAL" ? "Outside" : "In-house") },
-                      { key: "total", header: "Given", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.total },
-                      { key: "done", header: "Finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.completed },
-                      {
-                        key: "rate",
-                        header: "Finished %",
-                        align: "right",
-                        cell: (t) => (
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-bold tabular-nums ${t.completionRate >= 80 ? "bg-emerald-500/15 text-emerald-600" : t.completionRate >= 50 ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-600"}`}>
-                            <span aria-hidden>{t.completionRate >= 80 ? "✓" : t.completionRate >= 50 ? "~" : "↓"}</span>
-                            <span className="sr-only">{t.completionRate >= 80 ? "On track — " : t.completionRate >= 50 ? "Mixed — " : "Behind — "}</span>
-                            {Math.round(t.completionRate)}%
-                          </span>
-                        ),
-                      },
-                      { key: "avgTime", header: "Usual time", align: "right", className: "text-[var(--ink-muted)]", cell: (t) => (t.avgTurnaround > 0 ? turnaroundLabel(t.avgTurnaround) : "—") },
-                      { key: "revenue", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => (t.revenue > 0 ? formatMoneyCompact(t.revenue, currency) : "—") },
-                    ]}
-                  />
-            )}
+          <section className={cardClass}>
+            <CardHead>Work by each person</CardHead>
+            {(() => {
+              const finishedShare = (t: (typeof techPerf)[number]) => (
+                <StatusBadge tone={t.completionRate >= 80 ? "success" : t.completionRate >= 50 ? "warning" : "danger"} className="tabular-nums">
+                  <span aria-hidden>{t.completionRate >= 80 ? "✓" : t.completionRate >= 50 ? "~" : "↓"}</span>
+                  <span className="sr-only">{t.completionRate >= 80 ? "On track, " : t.completionRate >= 50 ? "Mixed, " : "Behind, "}</span>
+                  {Math.round(t.completionRate)}%
+                </StatusBadge>
+              );
+              const roleWord = (t: (typeof techPerf)[number]) => (t.role === "TECHNICIAN_EXTERNAL" ? "Outside" : "In-house");
+              return (
+                <DataTable
+                  frameless
+                  dense
+                  rows={techPerf}
+                  getRowKey={(t) => t.name}
+                  empty="Nobody was given a job in this period."
+                  renderMobileCard={(t) => (
+                    <div className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{t.name}</p>
+                        <span className="shrink-0">{finishedShare(t)}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                        <p className="min-w-0 tabular-nums">{roleWord(t)}, {t.total} given, {t.completed} finished</p>
+                        <p className="shrink-0 whitespace-nowrap tabular-nums">{t.revenue > 0 ? formatMoneyCompact(t.revenue, currency) : "—"}</p>
+                      </div>
+                    </div>
+                  )}
+                  columns={[
+                    { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (t) => t.name },
+                    { key: "role", header: "Works", className: `${hideBelowXl} text-[var(--ink-muted)]`, headerClassName: hideBelowXl, cell: (t) => roleWord(t) },
+                    { key: "total", header: "Jobs given", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.total },
+                    { key: "done", header: "Finished", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => t.completed },
+                    { key: "rate", header: "Share finished", align: "right", cell: (t) => finishedShare(t) },
+                    { key: "avgTime", header: "Usual time", align: "right", className: `${hideBelowXl} whitespace-nowrap tabular-nums text-[var(--ink-muted)]`, headerClassName: hideBelowXl, cell: (t) => (t.avgTurnaround > 0 ? turnaroundLabel(t.avgTurnaround) : "—") },
+                    { key: "revenue", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (t) => (t.revenue > 0 ? formatMoneyCompact(t.revenue, currency) : "—") },
+                  ]}
+                />
+              );
+            })()}
           </section>
 
           {approvalDelays.length > 0 ? (
             <MoreDetail>
-              {approvalDelays.length > 0 ? (
-                <section className="dc-card overflow-hidden">
-                  <SectionTitle aside={<Link href="/jobs?status=AWAITING_APPROVAL" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Open these jobs</Link>}>
-                    Waiting for the client to say yes
-                  </SectionTitle>
+              <section className={cardClass}>
+                <CardHead aside={<Link href="/jobs?status=AWAITING_APPROVAL" className={headLinkClass}>Open these jobs</Link>}>
+                  Waiting for the client to say yes
+                </CardHead>
                 <DataTable
                   frameless
                   dense
                   rows={approvalDelays}
                   getRowKey={(job) => job.id}
+                  renderMobileCard={(job) => (
+                    <div className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <StatusBadge tone={job.daysPending >= 3 ? "danger" : "warning"}>{days(job.daysPending)}</StatusBadge>
+                      </div>
+                      <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{deviceLabel[job.deviceType] ?? job.deviceType}, {job.brand} {job.model}</p>
+                    </div>
+                  )}
                   columns={[
                     {
                       key: "job",
                       header: "Job",
                       cell: (job) => (
-                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="font-medium text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
                       ),
                     },
                     {
                       key: "device",
                       header: "Device",
                       className: "text-[var(--ink-muted)]",
-                      cell: (job) => `${deviceLabel[job.deviceType] ?? job.deviceType} · ${job.brand} ${job.model}`,
+                      cell: (job) => `${deviceLabel[job.deviceType] ?? job.deviceType}, ${job.brand} ${job.model}`,
                     },
                     {
                       key: "pending",
-                      header: "Waiting",
+                      header: "Waiting for",
                       align: "right",
-                      cell: (job) => (
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${job.daysPending >= 3 ? "bg-red-500/15 text-red-600" : "bg-amber-500/15 text-amber-600"}`}>
-                          {job.daysPending}d
-                        </span>
-                      ),
+                      cell: (job) => <StatusBadge tone={job.daysPending >= 3 ? "danger" : "warning"}>{days(job.daysPending)}</StatusBadge>,
                     },
                   ]}
                 />
-                </section>
-              ) : null}
+              </section>
             </MoreDetail>
           ) : null}
         </>
       )}
-
-      </div>
     </div>
   );
 }
