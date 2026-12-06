@@ -5,7 +5,7 @@ import { useState } from "react";
 
 const field =
   "w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#C9A227]/50";
-const label = "text-[0.75rem] font-semibold uppercase tracking-wide text-white/50";
+const label = "text-[0.75rem] font-semibold text-white/50";
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [state, setState] = useState<"idle" | "saving" | "done">("idle");

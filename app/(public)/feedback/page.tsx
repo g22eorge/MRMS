@@ -177,7 +177,7 @@ export default async function FeedbackPage({
     <div className="min-h-screen bg-[var(--bg)] p-4">
       <div className="mx-auto max-w-lg space-y-4 py-8">
         <div className="text-center">
-          <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             {shopName}
           </p>
           <h1 className="mt-1 text-xl font-black text-[var(--ink)]">Submit a Complaint</h1>
@@ -195,13 +195,12 @@ export default async function FeedbackPage({
         <form action={submitComplaintAction} className="space-y-4">
           {/* Job number lookup */}
           <div className="dc-card p-4 space-y-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
               Your Job Reference
             </p>
             <input
               name="jobNumber"
               defaultValue={ref}
-              placeholder="e.g. EI-2024-0001"
               required
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50"
             />
@@ -216,7 +215,7 @@ export default async function FeedbackPage({
 
           {/* Contact info */}
           <div className="dc-card p-4 space-y-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
               Your Details
             </p>
             <input
@@ -240,7 +239,7 @@ export default async function FeedbackPage({
 
           {/* Complaint details */}
           <div className="dc-card p-4 space-y-3">
-            <p className="text-[0.75rem] font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
+            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
               Complaint Details
             </p>
             <select

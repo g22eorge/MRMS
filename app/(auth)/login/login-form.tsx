@@ -60,7 +60,7 @@ export function LoginForm({
     <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
       {/* Email */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="email">
+        <label className="text-xs font-medium text-white/60" htmlFor="email">
           Email
         </label>
         <input
@@ -69,14 +69,13 @@ export function LoginForm({
           type="email"
           required
           autoComplete="email"
-          placeholder="you@example.com"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
         />
       </div>
 
       {/* Password */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="password">
+        <label className="text-xs font-medium text-white/60" htmlFor="password">
           Password
         </label>
         <div className="relative">
@@ -86,7 +85,6 @@ export function LoginForm({
             type={showPassword ? "text" : "password"}
             required
             autoComplete="current-password"
-            placeholder="••••••••"
             className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-20 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
           />
           <button

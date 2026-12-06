@@ -30,7 +30,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
 
       {/* Pre-filled email (read-only) */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60">
+        <label className="text-xs font-medium text-white/60">
           Email
         </label>
         <div className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/50">
@@ -40,7 +40,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
 
       {/* Name */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="name">
+        <label className="text-xs font-medium text-white/60" htmlFor="name">
           Your name
         </label>
         <input
@@ -50,7 +50,6 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
           required
           autoFocus
           autoComplete="name"
-          placeholder="Jane Doe"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:ring-2 focus:ring-[#C9A227]/15"
         />
         {state.fieldErrors?.name && (
@@ -60,7 +59,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
 
       {/* Password */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="password">
+        <label className="text-xs font-medium text-white/60" htmlFor="password">
           Set a password
         </label>
         <div className="relative">
@@ -88,7 +87,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
 
       {/* Confirm */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="confirm">
+        <label className="text-xs font-medium text-white/60" htmlFor="confirm">
           Confirm password
         </label>
         <input

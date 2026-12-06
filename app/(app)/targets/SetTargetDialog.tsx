@@ -219,7 +219,6 @@ export function SetTargetDialog({ users, departments, branches }: Props) {
                   value={targetValue}
                   onChange={(e) => setTargetValue(e.target.value)}
                   className="input mt-1 w-full"
-                  placeholder="e.g. 5000000"
                   required
                 />
               </div>

@@ -64,7 +64,7 @@ export function NewProductModal({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-1">
               <label className={label}>Product name</label>
-              <input aria-label="Product name" name="name" required placeholder="e.g. HP EliteBook 14" className={input} />
+              <input aria-label="Product name" name="name" required className={input} />
             </div>
             <div>
               <label className={label}>Category</label>

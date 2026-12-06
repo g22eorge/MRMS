@@ -57,7 +57,6 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
             name="brand"
             defaultValue={job.brand}
             required
-            placeholder="e.g. Apple, Samsung, HP"
             className="w-full rounded-md border border-[var(--line)] px-3 py-2"
           />
         </label>
@@ -67,7 +66,6 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
             name="model"
             defaultValue={job.model}
             required
-            placeholder="e.g. iPhone 11, Galaxy A12"
             className="w-full rounded-md border border-[var(--line)] px-3 py-2"
           />
         </label>
@@ -95,7 +93,6 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
             name="issueDescription"
             defaultValue={job.issueDescription}
             required
-            placeholder="e.g. Screen cracked, won't turn on"
             className="w-full rounded-md border border-[var(--line)] px-3 py-2"
           />
         </label>

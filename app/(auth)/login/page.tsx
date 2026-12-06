@@ -46,7 +46,7 @@ export default async function LoginPage() {
 
           <div className="relative space-y-7">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C9A227]/70">All-in-one Business OS</p>
+              <p className="text-xs font-semibold text-[#C9A227]/70">All-in-one Business OS</p>
               <h1 className="mt-2 text-2xl font-semibold leading-snug text-white xl:text-3xl">
                 Every module your<br />business needs
               </h1>
@@ -106,7 +106,7 @@ export default async function LoginPage() {
 
             {/* Role strip */}
             <div>
-              <p className="text-[0.75rem] uppercase tracking-widest text-white/60 mb-2">9 role-isolated access levels</p>
+              <p className="text-[0.75rem] text-white/60 mb-2">Each role sees only its own work</p>
               <div className="flex flex-wrap gap-1.5">
                 {["Admin", "Tech Manager", "Sales Manager", "Operations", "Technician", "Sales", "Front Desk", "Cashier", "External Tech"].map((r) => (
                   <span key={r} className="rounded-full border border-[#C9A227]/20 bg-[#C9A227]/6 px-2.5 py-0.5 text-[0.75rem] font-medium text-[#C9A227]/70">

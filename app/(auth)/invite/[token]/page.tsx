@@ -33,7 +33,6 @@ export default async function AcceptInvitePage({ params }: Props) {
           {isInvalid ? (
             /* ── Invalid / expired / used ── */
             <div className="rounded-2xl border border-white/10 bg-white/5 p-6 text-center space-y-3">
-              <p className="text-2xl">⚠️</p>
               <h2 className="text-lg font-semibold text-white">
                 {isUsed ? "Invite already used" : isExpired ? "Invite expired" : "Invalid invite link"}
               </h2>
@@ -49,7 +48,7 @@ export default async function AcceptInvitePage({ params }: Props) {
             /* ── Accept form ── */
             <div className="space-y-6">
               <div className="text-center">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C9A227]/70">
+                <p className="text-xs font-semibold text-[#C9A227]/70">
                   You&apos;ve been invited
                 </p>
                 <h2 className="mt-2 text-2xl font-semibold text-white">

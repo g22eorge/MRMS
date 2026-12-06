@@ -272,7 +272,6 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Monthly rent — May 2025"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
             />
           </div>

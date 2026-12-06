@@ -185,7 +185,7 @@ export default async function RecurringExpensesPage({
           <form action={createTemplateAction} className="grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-2">
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)] sm:col-span-2">
               Description <span className="text-red-500">*</span>
-              <input name="description" required placeholder="e.g. Shop rent" className={`mt-1 ${field}`} />
+              <input name="description" required className={`mt-1 ${field}`} />
             </label>
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Amount ({currency}) <span className="text-red-500">*</span>
@@ -218,7 +218,7 @@ export default async function RecurringExpensesPage({
             ) : null}
             <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
               Notes <span className="font-normal">(optional)</span>
-              <input name="notes" placeholder="e.g. Paid to landlord by the 5th" className={`mt-1 ${field}`} />
+              <input name="notes" className={`mt-1 ${field}`} />
             </label>
             <label className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]">
               <input name="autoIssue" type="checkbox" defaultChecked className="h-4 w-4" />

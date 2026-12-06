@@ -29,7 +29,7 @@ export function CampaignTemplateForm({ name, language }: { name: string | null; 
       <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Template name</span>
-          <input name="campaignWhatsAppTemplate" defaultValue={name ?? ""} placeholder="shop_offer" autoComplete="off" disabled={pending} className={field} />
+          <input name="campaignWhatsAppTemplate" defaultValue={name ?? ""} autoComplete="off" disabled={pending} className={field} />
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Language</span>

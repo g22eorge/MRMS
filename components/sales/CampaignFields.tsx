@@ -42,10 +42,11 @@ export function CampaignFields({
         rows={3}
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        placeholder="Message * (type {name} where the person's name goes)"
+        placeholder="Message *"
         aria-label="Message"
         className={`${field} sm:col-span-2`}
       />
+      <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">Type {"{name}"} where the person&apos;s name goes.</p>
       {body.trim() ? (
         <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/50 px-3 py-2 sm:col-span-2" aria-live="polite">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

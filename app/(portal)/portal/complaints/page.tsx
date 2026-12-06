@@ -160,7 +160,7 @@ export default async function PortalComplaintsPage({
           </div>
           <div>
             <label className={labelCls} htmlFor="expectedResolution">What would put it right? <span className="font-normal">(optional)</span></label>
-            <input id="expectedResolution" name="expectedResolution" placeholder="e.g. a re-do, a refund, a call back" className={fieldCls} />
+            <input id="expectedResolution" name="expectedResolution" className={fieldCls} />
           </div>
           <div className="flex justify-end">
             <SubmitButton bare pendingLabel="Submitting…" className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] text-white disabled:opacity-60">

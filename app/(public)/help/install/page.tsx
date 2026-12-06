@@ -16,7 +16,7 @@ export default function InstallHelpPage() {
   return (
     <div className="min-h-dvh bg-[#050505] text-white">
       <main className="mx-auto max-w-2xl px-4 py-10 md:px-6 md:py-14">
-        <p className="mb-2 text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]/80">Help</p>
+        <p className="mb-2 text-[0.8125rem] font-bold text-[#C9A227]/80">Help</p>
         <h1 className="text-2xl font-bold">Install the app</h1>
         <p className="mb-8 mt-2 text-sm leading-relaxed text-white/65">
           There is nothing to download from an app store. You add the app from your browser and it opens from an icon,

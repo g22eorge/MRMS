@@ -344,7 +344,6 @@ export default async function ChartOfAccountsPage({
             <input id="f-code"
               name="code"
               required
-              placeholder="e.g. 1000"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
             />
           </div>

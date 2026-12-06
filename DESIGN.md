@@ -16,6 +16,10 @@ being swept into conformance module by module. Reference implementations to copy
   highlighted tab names the page, the record bar names the record. Nothing
   repeats them: no module-name line above a title, no title equal to the tab.
 - **Labels are plain words:** sentence case, no capitals, no letter spacing.
+- **Hint text in a box is a whisper (2026-12-06).** Every box has a label or
+  a spoken name of its own; the grey words inside it are faint (one rule at
+  the end of `app/globals.css`) and are never an example ("e.g. ...", a sample
+  name, a sample address) or something a person must read to fill it in.
 - **Stored codes never reach the screen.** `plainCode` / `plainDetails` in
   `lib/ui/plain-words.ts` turn `BRANDING_UPDATED` and raw records into words.
 - **Times are to the minute** (`formatEATDateTime`).

@@ -57,7 +57,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
 
           <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
             Description <span className="text-red-500">*</span>
-            <input name="description" required placeholder="e.g. Office rent — April" className={`mt-1 ${field}`} />
+            <input name="description" required className={`mt-1 ${field}`} />
           </label>
 
           <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">

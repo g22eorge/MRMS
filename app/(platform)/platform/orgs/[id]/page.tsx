@@ -264,7 +264,6 @@ export default async function OrgDetailPage({
             <input
               type="text" name="senderId"
               defaultValue={orgWaCfg?.atSenderId ?? ""}
-              placeholder="e.g. EagleInfo"
               maxLength={11} pattern="[A-Za-z0-9]*"
               className="w-40 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 mono text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
             />

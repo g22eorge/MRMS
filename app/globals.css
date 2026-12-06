@@ -1367,3 +1367,14 @@ tr:has(details[open]) {
     display: none !important;
   }
 }
+
+/* Hint text inside a box (owner's decision, 2026-12-06).
+   A hint is a whisper, not a second label: every box that needs naming has a
+   label or a spoken name of its own, so the grey words inside it are kept
+   faint on purpose, below the contrast asked of text people must read.
+   One rule for the whole system, whatever colour a box gives its hint; it
+   fades the hint and never the words a person has typed. Do not use a hint
+   for an example or for something a person has to know to fill the box in. */
+:is(input, textarea)::placeholder {
+  opacity: 0.55 !important;
+}

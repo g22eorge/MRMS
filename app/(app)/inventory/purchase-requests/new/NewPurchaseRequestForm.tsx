@@ -86,7 +86,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
             {
               key: "description",
               header: "Name / description",
-              cell: (line) => <input aria-label="Item" required value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} placeholder="e.g. iPhone 11 screen" className={lineItemInputClass} />,
+              cell: (line) => <input aria-label="Item" required value={line.description} onChange={(e) => updateLine(line.key, { description: e.target.value })} className={lineItemInputClass} />,
             },
             {
               key: "qty",
@@ -166,7 +166,7 @@ export function NewPurchaseRequestForm({ suppliers, parts }: { suppliers: Suppli
           </div>
           <div>
             <label htmlFor="pr-reason" className={label}>Reason</label>
-            <input id="pr-reason" name="reason" placeholder="e.g. low stock, customer repair" className={field} />
+            <input id="pr-reason" name="reason" className={field} />
           </div>
           <textarea name="notes" rows={2} placeholder="Additional notes" aria-label="Additional notes" className={`${field} sm:col-span-2 xl:col-span-4`} />
         </div>

@@ -39,7 +39,7 @@ export function VerifyCodeForm() {
   return (
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <label className="block space-y-1.5">
-        <span className="text-[0.75rem] font-semibold uppercase tracking-wide text-white/50">
+        <span className="text-[0.75rem] font-semibold text-white/50">
           {mode === "app" ? "Code from your authenticator app" : "Backup code"}
         </span>
         <input aria-label="Code"

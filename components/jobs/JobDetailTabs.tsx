@@ -2631,7 +2631,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 </div>
                 <div>
                   <label htmlFor="f-repairTimeline" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">ETA</label>
-                  <input id="f-repairTimeline" name="repairTimeline" defaultValue={job.repairTimeline ?? ""} placeholder="e.g. 2-3 days" className={fieldClass} />
+                  <input id="f-repairTimeline" name="repairTimeline" defaultValue={job.repairTimeline ?? ""} className={fieldClass} />
                 </div>
               </div>
 
@@ -2645,7 +2645,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 <textarea
                   name="statusNote"
                   defaultValue={job.statusNote ?? ""}
-                  placeholder="e.g. Waiting for a part, expected Friday"
                   className={areaClass}
                 />
                 <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">The customer sees this on their tracking page and in the portal.</p>

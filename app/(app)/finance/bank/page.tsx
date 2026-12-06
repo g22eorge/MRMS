@@ -297,7 +297,6 @@ export default async function BankPage({
             <input id="f-bankName"
               name="bankName"
               required
-              placeholder="Stanbic Bank"
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
             />
           </div>

@@ -30,7 +30,6 @@ export function PortalLoginForm() {
           name="email"
           required
           autoComplete="email"
-          placeholder="you@company.com"
           className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50"
         />
       </div>
@@ -41,7 +40,6 @@ export function PortalLoginForm() {
           name="password"
           required
           autoComplete="current-password"
-          placeholder="••••••••"
           className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50"
         />
       </div>

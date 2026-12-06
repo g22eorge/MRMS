@@ -54,7 +54,7 @@ export function RegisterForm() {
     <form onSubmit={onSubmit} className="space-y-4">
       {/* Full name */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="name">
+        <label className="text-xs font-medium text-white/60" htmlFor="name">
           Full name
         </label>
         <input
@@ -63,14 +63,13 @@ export function RegisterForm() {
           type="text"
           required
           autoComplete="name"
-          placeholder="Jane Doe"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
         />
       </div>
 
       {/* Email */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="email">
+        <label className="text-xs font-medium text-white/60" htmlFor="email">
           Work email
         </label>
         <input
@@ -79,14 +78,13 @@ export function RegisterForm() {
           type="email"
           required
           autoComplete="email"
-          placeholder="you@yourbusiness.com"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
         />
       </div>
 
       {/* Password */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="password">
+        <label className="text-xs font-medium text-white/60" htmlFor="password">
           Password
         </label>
         <div className="relative">
@@ -111,7 +109,7 @@ export function RegisterForm() {
 
       {/* Confirm password */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/60" htmlFor="confirmPassword">
+        <label className="text-xs font-medium text-white/60" htmlFor="confirmPassword">
           Confirm password
         </label>
         <input

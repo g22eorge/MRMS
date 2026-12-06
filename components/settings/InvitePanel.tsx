@@ -58,7 +58,6 @@ export function InvitePanel({ inviteAction, roleOptions }: Props) {
           required
           type="email"
           name="email"
-          placeholder="teammate@example.com"
           className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
         />
         <select aria-label="Role"

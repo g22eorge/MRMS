@@ -79,7 +79,7 @@ export function CreateRecurringTemplateDialog({
 
           <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
             Subject <span className="text-red-500">*</span>
-            <input name="subject" required placeholder="e.g. Monthly maintenance contract" className={`mt-1 ${field}`} />
+            <input name="subject" required className={`mt-1 ${field}`} />
           </label>
 
           <div className="grid grid-cols-2 gap-2">

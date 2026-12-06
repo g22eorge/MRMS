@@ -154,7 +154,6 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
               type="text"
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
-              placeholder="e.g. Eagle Info Repairs"
               required
               minLength={2}
               maxLength={100}
@@ -202,7 +201,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold text-[var(--ink)]">{MODULE_LABELS[m]}</span>
                       {badge && (
-                        <span className="rounded-full bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.8125rem] font-bold uppercase tracking-wide text-[var(--ink-muted)] border border-[var(--line)]">
+                        <span className="rounded-full bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--ink-muted)] border border-[var(--line)]">
                           {badge}+
                         </span>
                       )}
@@ -284,7 +283,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
 
           {/* Selected modules summary */}
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-            <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-widest text-[var(--ink-muted)]">
+            <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">
               Enabled modules
             </p>
             <div className="flex flex-wrap gap-1.5">

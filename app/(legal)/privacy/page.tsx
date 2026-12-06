@@ -29,7 +29,7 @@ export default function PrivacyPage() {
       {/* Content */}
       <main className="mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
         <div className="mb-8">
-          <p className="mb-2 text-[0.8125rem] font-bold uppercase tracking-[0.18em] text-[#C9A227]/70">Legal</p>
+          <p className="mb-2 text-[0.8125rem] font-bold text-[#C9A227]/70">Legal</p>
           <h1 className="mb-2 text-3xl font-bold text-white">Privacy Policy</h1>
           <p className="text-sm text-white/60">Effective date: {EFFECTIVE_DATE}</p>
         </div>

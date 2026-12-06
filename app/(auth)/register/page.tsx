@@ -49,7 +49,7 @@ export default async function RegisterPage() {
 
           <div className="relative space-y-8">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C9A227]/70">Business OS</p>
+              <p className="text-xs font-semibold text-[#C9A227]/70">Business OS</p>
               <h1 className="mt-3 text-3xl font-semibold leading-snug text-white xl:text-4xl">
                 Your operations,<br />fully organised
               </h1>

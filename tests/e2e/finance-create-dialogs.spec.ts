@@ -130,7 +130,7 @@ test("/finance/expenses: a rejected expense says why, inside the panel", async (
   // action, which is precisely the input that used to save nothing and say
   // nothing.
   const dialog = page.getByRole("dialog");
-  await dialog.getByPlaceholder("e.g. Office rent — April").fill("   ");
+  await dialog.getByLabel(/^Description/).fill("   ");
   await dialog.getByPlaceholder("0.00").fill("100");
   await dialog.getByRole("button", { name: "Save Expense" }).click();
 

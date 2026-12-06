@@ -296,8 +296,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
             <div>
               <label className={labelCls} htmlFor="rr-brand">Make</label>
               <input
-                id="rr-brand" value={data.brand} onChange={(e) => set("brand", e.target.value)}
-                placeholder="Samsung, Apple" className={inputCls}
+                id="rr-brand" value={data.brand} onChange={(e) => set("brand", e.target.value)} className={inputCls}
               />
             </div>
             <div>
@@ -316,7 +315,6 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
             <textarea
               id="rr-problem" rows={3} value={data.problem_description}
               onChange={(e) => set("problem_description", e.target.value)}
-              placeholder="Screen cracked, won't charge, very slow…"
               className={`${inputCls} resize-none`}
             />
           </div>
@@ -331,8 +329,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
               <label className={labelCls} htmlFor="rr-name">Your name</label>
               <input
                 id="rr-name" value={data.customer_name} autoComplete="name"
-                onChange={(e) => set("customer_name", e.target.value)}
-                placeholder="Sarah Namutebi" className={inputCls}
+                onChange={(e) => set("customer_name", e.target.value)} className={inputCls}
               />
             </div>
             <div>
@@ -350,8 +347,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
             </label>
             <input
               id="rr-email" type="email" value={data.email} autoComplete="email"
-              onChange={(e) => set("email", e.target.value)}
-              placeholder="you@example.com" className={inputCls}
+              onChange={(e) => set("email", e.target.value)} className={inputCls}
             />
           </div>
           <p className="mt-3 text-[13px] leading-snug text-[#6A6154]">

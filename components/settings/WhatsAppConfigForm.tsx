@@ -71,7 +71,6 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
               name="phoneNumberId"
               type="text"
               required
-              placeholder="1234567890"
               defaultValue={current?.phoneNumberId ?? ""}
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
             />
@@ -100,7 +99,6 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
             <input aria-label="Business account ID"
               name="businessAccountId"
               type="text"
-              placeholder="1234567890"
               defaultValue={current?.businessAccountId ?? ""}
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
             />

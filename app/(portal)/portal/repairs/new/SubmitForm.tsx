@@ -44,11 +44,11 @@ export function SubmitForm() {
         </label>
         <label className="text-[0.75rem] font-medium text-[var(--ink-muted)]">
           Brand
-          <input name="brand" required placeholder="e.g. Dell, Apple, Samsung" className={`mt-1 ${input}`} />
+          <input name="brand" required className={`mt-1 ${input}`} />
         </label>
         <label className="text-[0.75rem] font-medium text-[var(--ink-muted)]">
           Model (optional)
-          <input name="model" placeholder="e.g. Latitude 5420" className={`mt-1 ${input}`} />
+          <input name="model" className={`mt-1 ${input}`} />
         </label>
         <label className="text-[0.75rem] font-medium text-[var(--ink-muted)] sm:col-span-2">
           Serial / asset tag (optional)
