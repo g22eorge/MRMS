@@ -15,7 +15,7 @@ import {
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge as SharedStatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
-import { RowActionsMenu, MenuActionButton } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuActionLink } from "@/components/shared/RowActionsMenu";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { formatEATMediumDate } from "@/lib/date-eat";
@@ -35,10 +35,10 @@ const HANDOVER_LABEL: Record<string, string> = {
 };
 
 const DEVICE_LABEL: Record<string, string> = {
-  PHONE_ANDROID: "Android Phone",
+  PHONE_ANDROID: "Android phone",
   PHONE_IPHONE:  "iPhone",
   TABLET:        "Tablet",
-  WINDOWS_PC:    "Windows PC / Laptop",
+  WINDOWS_PC:    "Windows PC or laptop",
   MAC:           "Mac",
   OTHER:         "Other",
 };
@@ -67,11 +67,15 @@ function DRow({ label, value }: { label: string; value?: string | null }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-6">
-      <p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-2">{title}</p>
+      <p className="mb-2 text-[0.8125rem] font-semibold text-[var(--ink)]">{title}</p>
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-1">{children}</div>
     </div>
   );
 }
+
+const editLabelClass = "block text-[0.8125rem] font-medium text-[var(--ink-muted)]";
+const editInputClass =
+  "mt-1 block w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
 
 /* ── action button ── */
 function ActionBtn({
@@ -211,7 +215,7 @@ function RequestDrawer({
         {/* header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] bg-[var(--panel)]">
           <div>
-            <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">Repair Request</p>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">Repair request</p>
             <h2 className="text-lg font-bold text-[var(--ink)]">{req.requestNumber}</h2>
           </div>
           <div className="flex items-center gap-3">
@@ -249,10 +253,9 @@ function RequestDrawer({
             <p className="text-xs text-[var(--ink)] font-medium">This request was converted to a job.</p>
             <a
               href={`/jobs/${req.linkedJobId}`}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90 transition-colors"
+              className="btn-premium inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-semibold"
             >
-              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-              Open Job
+              Open job
             </a>
           </div>
         )}
@@ -265,7 +268,7 @@ function RequestDrawer({
                 <ActionBtn
                   label="Approve"
                   disabled={pending}
-                  className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
+                  className="btn-premium"
                   onClick={() => act("APPROVED")}
                   icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>}
                 />
@@ -280,9 +283,9 @@ function RequestDrawer({
             )}
             {isApproved && (
               <ActionBtn
-                label="Convert to Job"
+                label="Convert to job"
                 disabled={pending}
-                className="bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90"
+                className="btn-premium"
                 onClick={() => act("CONVERTED_TO_JOB")}
                 icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>}
               />
@@ -297,55 +300,40 @@ function RequestDrawer({
         <div className="flex-1 overflow-y-auto px-6 py-5">
           {editMode && canManageIntake ? (
             <form action={saveEdits} className="mb-6 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 panel-shadow">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)] mb-3">Edit Request</p>
+              <p className="mb-3 text-[0.8125rem] font-semibold text-[var(--ink)]">Edit request</p>
               <div className="grid grid-cols-1 gap-3">
-                <input
-                  name="customerName"
-                  defaultValue={req.customerName}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Customer name"
-                />
-                <input aria-label="Phone"
-                  name="phone"
-                  defaultValue={req.phone}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Phone"
-                />
-                <input aria-label="Email"
-                  name="email"
-                  defaultValue={req.email ?? ""}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Email"
-                />
-                <input
-                  name="brand"
-                  defaultValue={req.brand}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Brand"
-                />
-                <input
-                  name="model"
-                  defaultValue={req.model ?? ""}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Model"
-                />
-                <input
-                  name="serialNumber"
-                  defaultValue={req.serialNumber ?? ""}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Serial / IMEI"
-                />
-                <textarea
-                  name="problemDescription"
-                  defaultValue={req.problemDescription}
-                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-[0.8125rem]"
-                  placeholder="Problem description"
-                  rows={4}
-                />
+                <label className={editLabelClass}>
+                  Customer name
+                  <input name="customerName" defaultValue={req.customerName} className={editInputClass} />
+                </label>
+                <label className={editLabelClass}>
+                  Phone
+                  <input name="phone" defaultValue={req.phone} className={editInputClass} />
+                </label>
+                <label className={editLabelClass}>
+                  Email
+                  <input name="email" defaultValue={req.email ?? ""} className={editInputClass} />
+                </label>
+                <label className={editLabelClass}>
+                  Brand
+                  <input name="brand" defaultValue={req.brand} className={editInputClass} />
+                </label>
+                <label className={editLabelClass}>
+                  Model
+                  <input name="model" defaultValue={req.model ?? ""} className={editInputClass} />
+                </label>
+                <label className={editLabelClass}>
+                  Serial number or IMEI
+                  <input name="serialNumber" defaultValue={req.serialNumber ?? ""} className={editInputClass} />
+                </label>
+                <label className={editLabelClass}>
+                  What is wrong
+                  <textarea name="problemDescription" defaultValue={req.problemDescription} className={editInputClass} rows={4} />
+                </label>
               </div>
               <div className="mt-3 flex items-center gap-2">
                 <SubmitButton bare disabled={pending}
- className="rounded-lg px-3 py-2 text-xs font-semibold bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90 disabled:opacity-40">
+ className="btn-premium rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40">
                   Save
                 </SubmitButton>
                 {pending ? <span className="text-xs text-[var(--ink-muted)]">Saving…</span> : null}
@@ -357,14 +345,14 @@ function RequestDrawer({
             <DRow label="Name"              value={req.customerName} />
             <DRow label="Phone"             value={req.phone} />
             <DRow label="Email"             value={req.email} />
-            <DRow label="Preferred Contact" value={req.preferredContactMethod} />
+            <DRow label="Preferred contact" value={req.preferredContactMethod} />
           </Section>
 
           <Section title="Device">
             <DRow label="Type"          value={DEVICE_LABEL[req.deviceType] ?? req.deviceType} />
             <DRow label="Brand"         value={req.brand} />
             <DRow label="Model"         value={req.model || "—"} />
-            <DRow label="Serial Number" value={req.serialNumber} />
+            <DRow label="Serial number" value={req.serialNumber} />
           </Section>
 
           <Section title="Issue">
@@ -375,20 +363,20 @@ function RequestDrawer({
             <DRow label="Method" value={HANDOVER_LABEL[req.handoverMethod] ?? req.handoverMethod} />
             {req.handoverMethod === "SELF_DROPOFF" && (
               <>
-                <DRow label="Preferred Date" value={req.preferredDropoffDate} />
-                <DRow label="Preferred Time" value={req.preferredDropoffTime} />
+                <DRow label="Preferred date" value={req.preferredDropoffDate} />
+                <DRow label="Preferred time" value={req.preferredDropoffTime} />
                 <DRow label="Notes"          value={req.dropoffNotes} />
               </>
             )}
             {req.handoverMethod === "SEND_WITH_DELIVERY_PERSON" && (
               <>
-                <DRow label="Delivery Person"    value={req.deliveryPersonName} />
-                <DRow label="Delivery Phone"     value={req.deliveryPersonPhone} />
-                <DRow label="Courier Company"    value={req.deliveryCompany} />
-                <DRow label="Dispatch Date"      value={req.dispatchDate} />
-                <DRow label="Expected Arrival"   value={req.expectedArrivalTime} />
-                <DRow label="Tracking Ref"       value={req.deliveryTrackingReference} />
-                <DRow label="Fee Responsibility" value={req.deliveryFeeResponsibility} />
+                <DRow label="Delivery person"    value={req.deliveryPersonName} />
+                <DRow label="Delivery phone"     value={req.deliveryPersonPhone} />
+                <DRow label="Courier company"    value={req.deliveryCompany} />
+                <DRow label="Dispatch date"      value={req.dispatchDate} />
+                <DRow label="Expected arrival"   value={req.expectedArrivalTime} />
+                <DRow label="Tracking number"      value={req.deliveryTrackingReference} />
+                <DRow label="Who pays delivery" value={req.deliveryFeeResponsibility} />
                 <DRow label="Notes"              value={req.deliveryNotes} />
               </>
             )}
@@ -396,11 +384,11 @@ function RequestDrawer({
               <>
                 <DRow label="Address"        value={req.pickupAddress} />
                 <DRow label="Landmark"       value={req.pickupLandmark} />
-                <DRow label="Preferred Date" value={req.preferredPickupDate} />
-                <DRow label="Preferred Time" value={req.preferredPickupTime} />
-                <DRow label="Alt. Contact"   value={req.alternateContactPerson} />
-                <DRow label="Alt. Phone"     value={req.alternateContactPhone} />
-                <DRow label="Pickup Notes"   value={req.pickupNotes} />
+                <DRow label="Preferred date" value={req.preferredPickupDate} />
+                <DRow label="Preferred time" value={req.preferredPickupTime} />
+                <DRow label="Other contact"  value={req.alternateContactPerson} />
+                <DRow label="Other phone"    value={req.alternateContactPhone} />
+                <DRow label="Pickup notes"   value={req.pickupNotes} />
                 {/* Book the collection with what the client already gave, so
                     Operations do not retype it; linked to the job once converted. */}
                 {canScheduleVisits ? (
@@ -435,9 +423,9 @@ function RequestDrawer({
             )}
           </Section>
 
-          <Section title="Meta">
+          <Section title="Request">
             <DRow label="Submitted" value={fmt(req.createdAt)} />
-            <DRow label="Request #" value={req.requestNumber} />
+            <DRow label="Number" value={req.requestNumber} />
           </Section>
         </div>
       </div>
@@ -517,14 +505,11 @@ function RowActions({
         >
           Convert to job
         </button>
-      ) : jobHref ? (
-        <a href={jobHref} className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-          Open job
-        </a>
       ) : null}
-      {hasMenu ? (
+      {hasMenu || jobHref ? (
         <RowActionsMenu label={`Actions for ${req.requestNumber}`}>
           <div className="p-1">
+            {jobHref ? <MenuActionLink href={jobHref} icon="open">Open job</MenuActionLink> : null}
             {canManageIntake && isPending ? (
               <form action={run(() => act("REJECTED"))}>
                 <MenuActionButton icon="close" tone="danger">Reject</MenuActionButton>
@@ -547,15 +532,6 @@ function RowActions({
   );
 }
 
-/* ── status strip colour per request status ── */
-function requestStripClass(status: string): string {
-  if (status === "PENDING_INTAKE" || status === "PENDING_FRONT_DESK") return "bg-amber-400";
-  if (status === "APPROVED") return "bg-[var(--accent)]";
-  if (status === "CONVERTED_TO_JOB") return "bg-emerald-400";
-  if (status === "REJECTED") return "bg-slate-400";
-  return "bg-slate-200";
-}
-
 /* ── mobile card — Jobs flat-row pattern ── */
 function MobileCard({
   req,
@@ -576,19 +552,16 @@ function MobileCard({
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={(e) => e.key === "Enter" && onSelect()}
-      className="relative bg-[var(--panel)] transition-colors hover:bg-[var(--panel-strong)]/40 active:bg-[var(--panel-strong)]/55 cursor-pointer"
+      className="cursor-pointer bg-[var(--panel)] transition-colors hover:bg-[var(--panel-strong)]/40 active:bg-[var(--panel-strong)]/55"
     >
-      <span className={`absolute inset-y-0 left-0 w-[5px] ${requestStripClass(req.requestStatus)}`} aria-hidden="true" />
-      <div className="px-4 py-3 pl-6">
+      <div className="px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{req.customerName}</p>
+          <p className="min-w-0 truncate font-semibold text-[var(--ink)]">{req.customerName}</p>
           <StatusBadge status={req.requestStatus} />
         </div>
-        <div className="mt-1 flex items-center gap-1 text-[0.8125rem] text-[var(--ink-muted)]">
-          <span className="truncate font-medium">{device}</span>
-          <span className="shrink-0 opacity-40">·</span>
+        <div className="mt-0.5 flex items-center gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
+          <span className="truncate">{device}</span>
           <span className="mono shrink-0">{req.requestNumber}</span>
-          <span className="shrink-0 opacity-40">·</span>
           <span className="shrink-0">{fmt(req.createdAt)}</span>
         </div>
       </div>
@@ -715,7 +688,7 @@ export function IntakeClient({
         }}
       />
       {/* Toolbar: search, refresh on the right, then underline status tabs. */}
-      <div className="dc-card mb-3">
+      <div className="mb-4 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <div className="flex items-center gap-2 px-3 pt-3">
           <div className="relative w-full max-w-sm">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
@@ -726,7 +699,7 @@ export function IntakeClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search requests"
-              placeholder="Search client, phone, device or REQ #"
+              placeholder="Search client, phone, device or request number"
               className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
           </div>
@@ -782,8 +755,6 @@ export function IntakeClient({
       <DataTable
         rows={filtered}
         getRowKey={(req) => req.id}
-        frameless
-        className="dc-card overflow-hidden"
         empty={needle ? "No requests match that search." : filter === "ALL" ? "No repair requests yet. Requests sent from your website form appear here." : "No requests in this category."}
         onRowClick={(req) => { setDrawerMode("view"); setSelected(req); }}
         rowClassName={() => "group cursor-pointer"}
@@ -807,18 +778,25 @@ export function IntakeClient({
         columns={[
           {
             key: "customer",
-            header: "Client / device",
+            header: "Client and device",
             cell: (req) => (
               <div className="min-w-0 max-w-[22rem] lg:max-w-[16rem] xl:max-w-[18rem] 2xl:max-w-[22rem]">
-                <div className="truncate font-semibold text-[var(--ink)]">
-                  {req.customerName}
-                  <span className="font-normal text-[var(--ink-muted)]"> · {[req.brand, req.model].filter(Boolean).join(" ") || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}</span>
-                </div>
+                <div className="truncate font-semibold text-[var(--ink)]">{req.customerName}</div>
                 <div className="truncate text-[0.75rem] text-[var(--ink-muted)]">
-                  <span className="mono">{req.requestNumber}</span>
-                  {req.phone ? <> · {req.phone}</> : null}
+                  {[req.brand, req.model].filter(Boolean).join(" ") || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}
                 </div>
               </div>
+            ),
+          },
+          {
+            key: "request",
+            header: "Request",
+            className: "whitespace-nowrap",
+            cell: (req) => (
+              <>
+                <p className="mono text-[var(--ink)]">{req.requestNumber}</p>
+                {req.phone ? <p className="text-[0.75rem] text-[var(--ink-muted)]">{req.phone}</p> : null}
+              </>
             ),
           },
           {
@@ -849,7 +827,7 @@ export function IntakeClient({
           },
           {
             key: "date",
-            header: "Date",
+            header: "Received",
             headerClassName: "hidden lg:table-cell",
             className: "hidden whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)] lg:table-cell",
             cell: (req) => fmt(req.createdAt),

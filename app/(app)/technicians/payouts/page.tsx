@@ -7,16 +7,16 @@ import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { formatEATDate } from "@/lib/date-eat";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { DataTable } from "@/components/ui/DataTable";
-import { ListPageLayout } from "@/components/ui/ListPageLayout";
+import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { icontains } from "@/lib/db/search";
-import { StatusFilter } from "@/components/shared/StatusFilter";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 type SearchParams = {
   q?: string;
@@ -29,9 +29,9 @@ const statusOptionLabel = {
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
   REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting Approval",
-  IN_REPAIR: "In Repair",
-  READY_FOR_PICKUP: "Ready for Pickup",
+  AWAITING_APPROVAL: "Awaiting approval",
+  IN_REPAIR: "In repair",
+  READY_FOR_PICKUP: "Ready for pickup",
   COMPLETED: "Completed",
   CLOSED: "Closed",
 } as const;
@@ -123,7 +123,31 @@ export default async function TechnicianPayoutsPage({
   const paid = jobs.reduce((sum, job) => sum + Math.min(resolveJobFee(job), paidForJob(job.id)), 0);
   const unpaid = jobs.reduce((sum, job) => sum + balanceForJob(job), 0);
   const controlClass =
-    "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20";
+    "h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+  const quietButton =
+    "inline-flex h-9 items-center rounded-[10px] border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]";
+  const quietLink = "px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]";
+  const paidTabHref = (key: string) =>
+    `/technicians/payouts?paid=${key}${q ? `&q=${encodeURIComponent(q)}` : ""}${filters.month ? `&month=${filters.month}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`;
+  const jobsWord = `${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}`;
+
+  // Month and order. The search box and the tabs ride along as hidden inputs,
+  // so choosing a month does not drop them.
+  const filterForm = (
+    <form method="GET" action="/technicians/payouts" className="flex flex-wrap items-center gap-1.5">
+      {q ? <input type="hidden" name="q" value={q} /> : null}
+      <input type="hidden" name="paid" value={paidFilter} />
+      <input type="month" name="month" aria-label="Month finished" title="Month finished" defaultValue={filters.month} className={controlClass} />
+      <select name="sort" aria-label="Sort by" defaultValue={sort} className={controlClass}>
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="highest">Highest fee first</option>
+      </select>
+      <button type="submit" className={`${quietButton} cursor-pointer`}>Apply</button>
+      <Link href="/technicians/payouts" className={quietLink}>Reset</Link>
+    </form>
+  );
+  const otherLinks = <Link href="/dashboard" className={quietLink}>Dashboard</Link>;
 
   // Per-row payout status — computed once, reused in the table and mobile card.
   type PayoutRow = (typeof jobs)[number];
@@ -143,65 +167,65 @@ export default async function TechnicianPayoutsPage({
   }
 
   return (
-    <ListPageLayout
-      header={{
-        title: "My Payouts",
-        kpis: [
-          { label: "Total in view", value: formatMoney(total, currency), sub: `${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}` },
-          { label: "Paid", value: formatMoney(paid, currency), sub: "settled", valueClass: paid > 0 ? "text-emerald-600" : undefined },
-          { label: "Outstanding", value: formatMoney(unpaid, currency), sub: "still owed", valueClass: unpaid > 0 ? "text-amber-600" : undefined },
-        ],
-        actions: (
-          <Link href="/dashboard" className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
-            ← Dashboard
-          </Link>
-        ),
-      }}
-      filters={
-        <>
-          <div className="dc-card space-y-2.5 p-3">
-          <StatusFilter
-            active={paidFilter}
-            options={[
-              { key: "all", label: "All" },
-              { key: "paid", label: "Paid" },
-              { key: "unpaid", label: "Unpaid" },
-            ].map((s) => ({
-              ...s,
-              href: `/technicians/payouts?paid=${s.key}${q ? `&q=${encodeURIComponent(q)}` : ""}${filters.month ? `&month=${filters.month}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`,
-            }))}
-          />
-          <form className="grid gap-2 lg:grid-cols-4">
-            <input name="q" aria-label="Search" defaultValue={q} placeholder="Search job # / device" className={controlClass} />
-            <input type="hidden" name="paid" value={paidFilter} />
-            <input type="month" name="month" aria-label="Month" defaultValue={filters.month} className={controlClass} />
-            <select name="sort" aria-label="Sort by" defaultValue={sort} className={controlClass}>
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="highest">Highest fee</option>
-            </select>
-            <div className="flex gap-2">
-              <button type="submit" className="btn-premium-secondary rounded-lg px-3 py-2">Apply</button>
-              <Link href="/technicians/payouts" className="btn-premium-secondary rounded-lg px-3 py-2 text-sm">Reset</Link>
-            </div>
-          </form>
+    <section className="space-y-4 pb-24 lg:pb-8">
+      {/* Phone: the three figures in one strip (the cards show from a laptop up). */}
+      <div className="grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
+        {[
+          { label: "Your fees", value: formatMoneyCompact(total, currency) },
+          { label: "Paid to you", value: formatMoneyCompact(paid, currency) },
+          { label: "Still owed", value: formatMoneyCompact(unpaid, currency) },
+        ].map(({ label, value }) => (
+          <div key={label} className="min-w-0 px-1 py-3 text-center">
+            <p className="truncate text-[0.9375rem] font-bold leading-tight tabular-nums text-[var(--ink)]">{value}</p>
+            <p className="mt-0.5 truncate text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
           </div>
-        </>
-      }
-    >
+        ))}
+      </div>
+
+      <StatCards
+        cards={[
+          { label: "Your fees", value: formatMoney(total, currency), sub: jobsWord },
+          { label: "Paid to you", value: formatMoney(paid, currency), valueClass: paid > 0 ? "text-emerald-600 dark:text-emerald-400" : undefined, muted: paid === 0 },
+          { label: "Still owed to you", value: formatMoney(unpaid, currency), valueClass: unpaid > 0 ? "text-amber-700 dark:text-amber-400" : undefined, muted: unpaid === 0 },
+        ]}
+      />
+
+      <DocListToolbar
+        action="/technicians/payouts"
+        q={q}
+        hidden={{
+          paid: paidFilter,
+          month: filters.month ?? "",
+          sort: sort !== "newest" ? sort : "",
+        }}
+        clearHref={`/technicians/payouts?paid=${paidFilter}${filters.month ? `&month=${filters.month}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
+        label="Search"
+        placeholder="Search job number or device"
+        phonePlaceholder="Search payouts"
+        navLabel="Filter by payment"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "paid", label: "Paid" },
+          { key: "unpaid", label: "Unpaid" },
+        ].map((s) => ({ ...s, href: paidTabHref(s.key), active: paidFilter === s.key }))}
+        extra={<>{filterForm}{otherLinks}</>}
+      />
+      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{filterForm}{otherLinks}</div>
+
       <DataTable stickyHeader
         rows={jobs}
         getRowKey={(job) => job.id}
-        empty="No payout records found for these filters."
+        empty="No payouts match. Try another tab, month or search."
         rowClassName={(job) => {
           const s = payoutStatus(job);
-          return s.isPaid ? undefined : s.isPartPaid ? "bg-blue-500/5" : "bg-amber-500/5";
+          return s.isPaid ? undefined : s.isPartPaid ? "bg-sky-500/5" : "bg-amber-500/5";
         }}
         columns={[
           {
             key: "job",
             header: "Job",
-            className: "mono font-semibold",
+            className: "mono whitespace-nowrap font-semibold",
             cell: (job) => (
               <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="text-[var(--ink)] hover:text-[var(--accent)]">
                 {job.jobNumber}
@@ -216,15 +240,16 @@ export default async function TechnicianPayoutsPage({
           },
           {
             key: "stage",
-            header: "Stage",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden text-[var(--ink-muted)] md:table-cell",
-            cell: (job) => (
-              <>
-                {(statusOptionLabel as Record<string, string>)[job.status] ?? job.status}
-                {job.completedAt ? ` · ${formatEATDate(job.completedAt)}` : ""}
-              </>
-            ),
+            header: "Job status",
+            className: "text-[var(--ink-muted)]",
+            cell: (job) => (statusOptionLabel as Record<string, string>)[job.status] ?? job.status,
+          },
+          {
+            key: "finished",
+            header: "Finished",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
+            cell: (job) => (job.completedAt ? formatEATDate(job.completedAt) : "—"),
           },
           {
             key: "status",
@@ -236,7 +261,7 @@ export default async function TechnicianPayoutsPage({
           },
           {
             key: "amount",
-            header: "Paid / Fee",
+            header: "Paid / fee",
             align: "right",
             className: "tabular-nums whitespace-nowrap font-semibold text-[var(--ink)]",
             cell: (job) => {
@@ -249,28 +274,25 @@ export default async function TechnicianPayoutsPage({
           const s = payoutStatus(job);
           return (
             <div className="px-4 py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]">{job.jobNumber}</Link>
-                  <p className="truncate text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{s.device}</p>
-                  <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
-                    {(statusOptionLabel as Record<string, string>)[job.status] ?? job.status}
-                    {job.completedAt ? ` · ${formatEATDate(job.completedAt)}` : ""}
-                    {s.payout?.externalPaymentRef ? ` · Ref: ${s.payout.externalPaymentRef}` : ""}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <StatusBadge tone={s.tone}>{s.label}</StatusBadge>
-                  <p className="mt-1 text-[0.8125rem] font-bold text-[var(--ink)]">{formatMoney(s.paidAmount, currency)} / {formatMoney(s.feeAmount, currency)}</p>
-                  {!s.isPaid && s.paidAmount > 0 ? (
-                    <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Outstanding {formatMoney(s.balance, currency)}</p>
-                  ) : null}
-                </div>
+              {/* Line 1: the device and the money. Line 2: the quieter facts and the status. */}
+              <div className="flex items-center justify-between gap-3">
+                <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{s.device}</Link>
+                <p className="shrink-0 text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(s.paidAmount, currency)} / {formatMoney(s.feeAmount, currency)}</p>
+              </div>
+              <div className="mt-0.5 flex items-start justify-between gap-3">
+                <p className="flex min-w-0 flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
+                  <span className="mono">{job.jobNumber}</span>
+                  <span>{(statusOptionLabel as Record<string, string>)[job.status] ?? job.status}</span>
+                  {job.completedAt ? <span>{formatEATDate(job.completedAt)}</span> : null}
+                  {s.payout?.externalPaymentRef ? <span>Ref {s.payout.externalPaymentRef}</span> : null}
+                  {!s.isPaid && s.paidAmount > 0 ? <span className="font-semibold">Still owed {formatMoney(s.balance, currency)}</span> : null}
+                </p>
+                <span className="shrink-0"><StatusBadge tone={s.tone}>{s.label}</StatusBadge></span>
               </div>
             </div>
           );
         }}
       />
-    </ListPageLayout>
+    </section>
   );
 }

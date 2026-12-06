@@ -9,7 +9,7 @@ import { orgDb } from "@/lib/db";
 import { StatCards } from "@/components/ui/StatCards";
 import { enumLabel } from "@/lib/labels";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
-import { formatEATTime } from "@/lib/date-eat";
+import { formatEATShortDate, formatEATTime } from "@/lib/date-eat";
 import { formatMoneyCompact } from "@/lib/currency";
 import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -19,6 +19,10 @@ const ACTIVE_VISIT_STATUSES = ["SCHEDULED", "EN_ROUTE", "ARRIVED"] as const;
 const OPEN_COMPLAINT_STATUSES = ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] as const;
 // The same jobs Payables lists as technician payouts, so the two pages agree.
 const PAID_PATH_STATUSES = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as const;
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass =
+  "flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 
 export default async function ServiceHubPage() {
   const { user, orgId, org } = await requireOrgSession();
@@ -114,15 +118,15 @@ export default async function ServiceHubPage() {
       <ServiceHubNav />
 
       {/* Phone: StatCards render from lg up, so a compact linked number strip. */}
-      <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] lg:hidden">
+      <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
         {([
           { label: "Open jobs", value: openJobs, href: "/jobs", warn: false },
-          { label: "Intake", value: pendingIntake, href: "/intake", warn: (pendingIntake ?? 0) > 0 },
-          { label: "Visits", value: visitsTodayCount, href: "/field", warn: false },
+          { label: "Requests", value: pendingIntake, href: "/intake", warn: (pendingIntake ?? 0) > 0 },
+          { label: "Visits today", value: visitsTodayCount, href: "/field", warn: false },
           { label: "Complaints", value: openComplaintsCount, href: "/complaints", warn: (openComplaintsCount ?? 0) > 0 },
         ]).map(({ label, value, href, warn }) => (
-          <Link key={label} href={href} className="flex flex-col items-center py-3 active:bg-[var(--panel-strong)]/50">
-            <p className={`text-[1.375rem] font-black leading-none tabular-nums ${warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>{value ?? "—"}</p>
+          <Link key={label} href={href} className="flex flex-col items-center px-1 py-3 text-center active:bg-[var(--panel-strong)]/50">
+            <p className={`text-[1.375rem] font-bold leading-none tabular-nums ${warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>{value ?? "—"}</p>
             <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
           </Link>
         ))}
@@ -131,29 +135,37 @@ export default async function ServiceHubPage() {
       {/* No header card: the layout names the page, and each card below
           already links to its list (Jobs, Intake, Visits, Complaints). */}
       <StatCards
-        columns={5}
         cards={[
-          { label: "Open Jobs", value: openJobs ?? "—", sub: "in progress", tone: "accent", href: "/jobs" },
-          { label: "Pending Intake", value: pendingIntake ?? "—", sub: "awaiting intake", tone: (pendingIntake ?? 0) > 0 ? "warn" : "neutral", href: "/intake" },
-          { label: "Visits Today", value: visitsTodayCount ?? "—", sub: "scheduled today", tone: (visitsTodayCount ?? 0) > 0 ? "accent" : "neutral", href: "/field" },
-          { label: "Open Complaints", value: openComplaintsCount ?? "—", sub: "need attention", tone: (openComplaintsCount ?? 0) > 0 ? "warn" : "neutral", href: "/complaints" },
-          {
-            label: "Unpaid Payouts",
-            value: payoutCount,
-            sub: payoutCount > 0 ? `${formatMoneyCompact(payoutOwed, currency)} owed` : "all settled",
-            tone: payoutCount > 0 ? "crit" : "neutral",
-            muted: payoutCount === 0,
-            href: "/jobs",
-          },
+          { label: "Open jobs", value: openJobs ?? "—", href: "/jobs" },
+          { label: "Requests waiting", value: pendingIntake ?? "—", sub: "Not yet reviewed", tone: (pendingIntake ?? 0) > 0 ? "warn" : "neutral", muted: pendingIntake === 0, href: "/intake" },
+          { label: "Visits today", value: visitsTodayCount ?? "—", muted: visitsTodayCount === 0, href: "/field" },
+          { label: "Open complaints", value: openComplaintsCount ?? "—", tone: (openComplaintsCount ?? 0) > 0 ? "warn" : "neutral", muted: openComplaintsCount === 0, href: "/complaints" },
         ]}
       />
 
-      {/* ── At-a-glance: today's field visits + open complaints ── */}
-      <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
-        <div className="dc-card overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Today&apos;s Field Visits</p>
-            <Link href="/field" className="text-xs font-semibold text-[var(--accent)] hover:underline">All visits</Link>
+      {/* What outside technicians are still owed: a plain line, not a fifth card. */}
+      <Link
+        href="/jobs"
+        className={`${cardClass} flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-[0.8125rem] transition hover:bg-[var(--panel-strong)]/50`}
+      >
+        <span className="font-semibold text-[var(--ink)]">Technician payouts not yet paid</span>
+        {payoutCount > 0 ? (
+          <span className="text-[var(--ink-muted)]">
+            <span className="font-semibold tabular-nums text-red-600 dark:text-red-400">{formatMoneyCompact(payoutOwed, currency)}</span>
+            {" owed on "}
+            <span className="tabular-nums">{payoutCount}</span> {payoutCount === 1 ? "job" : "jobs"}
+          </span>
+        ) : (
+          <span className="text-[var(--ink-muted)]">Nothing owed</span>
+        )}
+      </Link>
+
+      {/* At a glance: today's field visits and open complaints. */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className={cardClass}>
+          <div className={cardHeadClass}>
+            <p>Today&apos;s field visits</p>
+            <Link href="/field" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">All visits</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">
             {todaysVisits.map((visit) => (
@@ -162,13 +174,13 @@ export default async function ServiceHubPage() {
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">
                     {visit.contactName ?? visit.address}
                   </p>
-                  <p className="truncate text-xs text-[var(--ink-muted)]">
-                    {enumLabel(visit.type)}
-                    {visit.assignedTo?.name ? ` · ${visit.assignedTo.name}` : ""}
+                  <p className="flex min-w-0 gap-x-2 text-xs text-[var(--ink-muted)]">
+                    <span className="shrink-0">{enumLabel(visit.type)}</span>
+                    {visit.assignedTo?.name ? <span className="truncate">{visit.assignedTo.name}</span> : null}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-sm font-black tabular-nums text-[var(--ink)]">{formatEATTime(visit.scheduledAt)}</p>
+                  <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatEATTime(visit.scheduledAt)}</p>
                   <p className="text-[0.6875rem] text-[var(--ink-muted)]">{enumLabel(visit.status)}</p>
                 </div>
               </Link>
@@ -179,28 +191,29 @@ export default async function ServiceHubPage() {
           </div>
         </div>
 
-        <div className="dc-card overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Open Complaints</p>
-            <Link href="/complaints" className="text-xs font-semibold text-[var(--accent)] hover:underline">All complaints</Link>
+        <div className={cardClass}>
+          <div className={cardHeadClass}>
+            <p>Open complaints</p>
+            <Link href="/complaints" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">All complaints</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">
             {openComplaints.map((complaint) => (
               <Link key={complaint.id} href={`/complaints?edit=${complaint.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{complaint.clientName}</p>
-                  <p className="truncate text-xs text-[var(--ink-muted)]">
-                    <span className="mono">{complaint.complaintNumber}</span> · {enumLabel(complaint.category)}
+                  <p className="flex min-w-0 gap-x-2 text-xs text-[var(--ink-muted)]">
+                    <span className="mono shrink-0">{complaint.complaintNumber}</span>
+                    <span className="truncate">{enumLabel(complaint.category)}</span>
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{enumLabel(complaint.status)}</p>
-                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{complaint.createdAt.toLocaleDateString("en-UG", { day: "numeric", month: "short" })}</p>
+                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{formatEATShortDate(complaint.createdAt)}</p>
                 </div>
               </Link>
             ))}
             {openComplaints.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">No open complaints. All clear.</p>
+              <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">No open complaints.</p>
             ) : null}
           </div>
         </div>

@@ -24,12 +24,16 @@ import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { StatCards } from "@/components/ui/StatCards";
 import { enumLabel } from "@/lib/labels";
+import { formatEATDate } from "@/lib/date-eat";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
 
 const STATUSES = COMPLAINT_STATUSES as unknown as ComplaintStatus[];
 const ALLOWED_ROLES = ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS"] as const;
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 
 const STATUS_TONES: Record<string, BadgeTone> = {
   RECEIVED: "warning",
@@ -181,8 +185,28 @@ export default async function ComplaintsPage({
   // Text editing lives in the ?edit= dialog below, not in this menu.
   const updateMenu = (c: (typeof complaints)[0]) => (
     <RowActionsMenu label="Update complaint">
-      <MenuActionLink href={`/complaints?edit=${c.id}`} icon="open">Update & resolve</MenuActionLink>
+      <MenuActionLink href={`/complaints?edit=${c.id}`} icon="open">Update or resolve</MenuActionLink>
     </RowActionsMenu>
+  );
+
+  const resolvedCount = (byStatus["RESOLVED"] ?? 0) + (byStatus["CLOSED"] ?? 0);
+  const acknowledgedCount = byStatus["ACKNOWLEDGED"] ?? 0;
+  const tabHref = (key: string) => {
+    const sp = new URLSearchParams();
+    if (key) sp.set("status", key);
+    if (qSearch) sp.set("q", qSearch);
+    const qs = sp.toString();
+    return qs ? `/complaints?${qs}` : "/complaints";
+  };
+  const feedbackLink = (
+    <a
+      href="/feedback"
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex h-9 items-center rounded-[10px] border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+    >
+      Feedback form
+    </a>
   );
 
   return (
@@ -193,91 +217,60 @@ export default async function ComplaintsPage({
           <StatCards
             columns={4}
             cards={[
-              { key: "total", label: "Total", value: complaintsTotal, sub: "all matching", muted: complaintsTotal === 0 },
-              { key: "open", label: "Open", value: totalOpen, sub: "active cases", tone: totalOpen > 0 ? "warn" : undefined, muted: totalOpen === 0 },
-              { key: "resolved", label: "Resolved", value: (byStatus["RESOLVED"] ?? 0) + (byStatus["CLOSED"] ?? 0), sub: "resolved + closed", muted: (byStatus["RESOLVED"] ?? 0) + (byStatus["CLOSED"] ?? 0) === 0 },
-              { key: "ack", label: "Acknowledged", value: byStatus["ACKNOWLEDGED"] ?? 0, sub: "in progress", muted: (byStatus["ACKNOWLEDGED"] ?? 0) === 0 },
+              { key: "total", label: "Complaints", value: complaintsTotal, sub: filterStatus || qSearch ? "In this view" : undefined, muted: complaintsTotal === 0 },
+              { key: "open", label: "Open", value: totalOpen, sub: "Still being handled", tone: totalOpen > 0 ? "warn" : undefined, muted: totalOpen === 0 },
+              { key: "resolved", label: "Resolved", value: resolvedCount, sub: "Including closed", muted: resolvedCount === 0 },
+              { key: "ack", label: "Acknowledged", value: acknowledgedCount, sub: "Waiting to be looked into", muted: acknowledgedCount === 0 },
             ]}
           />
           {/* What clients said after delivery, and how fast complaints end. */}
-          <div className="dc-card flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-            <p className="font-semibold text-[var(--ink)]">Last {feedback.days} days</p>
-            {feedback.ratings > 0 ? (
-              <p>
-                Clients rated us <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.average} out of 5</span> across {feedback.ratings} {feedback.ratings === 1 ? "job" : "jobs"}
-                {feedback.low > 0 ? <span className="font-semibold text-red-600 dark:text-red-400"> · {feedback.low} rated 1 or 2</span> : null}
-              </p>
-            ) : (
-              <p>No ratings yet. Clients are asked to rate each job when it is completed.</p>
-            )}
-            {feedback.averageDaysToResolve !== null ? (
-              <p>
-                {feedback.resolved} {feedback.resolved === 1 ? "complaint" : "complaints"} resolved, in <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.averageDaysToResolve} {feedback.averageDaysToResolve === 1 ? "day" : "days"}</span> on average
-              </p>
-            ) : null}
-            {feedback.reopened > 0 ? <p className="font-semibold text-amber-700 dark:text-amber-400">{feedback.reopened} reopened by the client</p> : null}
-          </div>
-          {/* Toolbar: search and the feedback form link, then underline status tabs. */}
-          <div className="dc-card">
-            <div className="flex items-center gap-2 px-3 pt-3">
-              <form method="GET" action="/complaints" className="relative w-full max-w-sm">
-                {filterStatus && <input type="hidden" name="status" value={filterStatus} />}
-                {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={String(pageSize)} /> : null}
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-                </svg>
-                <input
-                  name="q"
-                  defaultValue={qSearch}
-                  aria-label="Search complaints"
-                  placeholder="Search client or ref"
-                  className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
-                />
-              </form>
-              {qSearch ? (
-                <Link href={filterStatus ? `/complaints?status=${filterStatus}` : "/complaints"} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
+          <div className={cardClass}>
+            <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Last {feedback.days} days</p>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+              {feedback.ratings > 0 ? (
+                <p>
+                  Clients rated us <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.average} out of 5</span> across {feedback.ratings} {feedback.ratings === 1 ? "job" : "jobs"}
+                </p>
+              ) : (
+                <p>No ratings yet. Clients are asked to rate each job when it is completed.</p>
+              )}
+              {feedback.ratings > 0 && feedback.low > 0 ? (
+                <p className="font-semibold text-red-600 dark:text-red-400">{feedback.low} rated 1 or 2</p>
               ) : null}
-              <a
-                href="/feedback"
-                target="_blank"
-                rel="noreferrer"
-                className="ml-auto shrink-0 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                Feedback form ↗
-              </a>
+              {feedback.averageDaysToResolve !== null ? (
+                <p>
+                  {feedback.resolved} {feedback.resolved === 1 ? "complaint" : "complaints"} resolved, in <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.averageDaysToResolve} {feedback.averageDaysToResolve === 1 ? "day" : "days"}</span> on average
+                </p>
+              ) : null}
+              {feedback.reopened > 0 ? <p className="font-semibold text-amber-700 dark:text-amber-400">{feedback.reopened} reopened by the client</p> : null}
             </div>
-            <nav aria-label="Filter by status" className="mt-2 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2 [scrollbar-width:none]">
-              {[
-                { label: "All", key: "", n: Object.values(byStatus).reduce((a, b) => a + Number(b), 0) },
-                ...STATUSES.map((st) => ({ label: COMPLAINT_STATUS_LABELS[st], key: st as string, n: Number(byStatus[st] ?? 0) })),
-              ].map(({ label, key, n }) => {
-                const active = (filterStatus ?? "") === key;
-                const href = (() => {
-                  const sp = new URLSearchParams();
-                  if (key) sp.set("status", key);
-                  if (qSearch) sp.set("q", qSearch);
-                  const qs = sp.toString();
-                  return qs ? `/complaints?${qs}` : "/complaints";
-                })();
-                return (
-                  <Link
-                    key={key || "all"}
-                    href={href}
-                    className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
-                      active
-                        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
-                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                    }`}
-                  >
-                    {label}
-                    {n > 0 ? (
-                      <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span>
-                    ) : null}
-                  </Link>
-                );
-              })}
-            </nav>
           </div>
+          {/* Complaints come in through the feedback form, so there is no New button. */}
+          <DocListToolbar
+            action="/complaints"
+            q={qSearch}
+            hidden={{
+              status: filterStatus ?? "",
+              size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+            }}
+            clearHref={filterStatus ? `/complaints?status=${filterStatus}` : "/complaints"}
+            label="Search complaints"
+            placeholder="Search client or complaint number"
+            phonePlaceholder="Search complaints"
+            tabs={[
+              { label: "All", key: "", n: Object.values(byStatus).reduce((a, b) => a + Number(b), 0) },
+              ...STATUSES.map((st) => ({ label: COMPLAINT_STATUS_LABELS[st], key: st as string, n: Number(byStatus[st] ?? 0) })),
+            ].map(({ label, key, n }) => ({
+              key: key || "all",
+              label,
+              href: tabHref(key),
+              count: n,
+              active: (filterStatus ?? "") === key,
+            }))}
+            extra={feedbackLink}
+          />
+          {/* The toolbar shows this on a laptop only; a phone gets it here. */}
+          <div className="flex lg:hidden">{feedbackLink}</div>
         </>
       }
     >
@@ -291,7 +284,7 @@ export default async function ComplaintsPage({
             <div className="space-y-2">
               <p>No complaints yet. Customers raise them from your feedback form, and you can log one there for a customer who calls in.</p>
               <a href="/feedback" target="_blank" rel="noreferrer" className="inline-block text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
-                Open the feedback form ↗
+                Open the feedback form
               </a>
             </div>
           )
@@ -307,11 +300,11 @@ export default async function ComplaintsPage({
                   {COMPLAINT_STATUS_LABELS[c.status]}
                 </StatusBadge>
               </div>
-              <p className="mt-0.5 truncate text-[0.8125rem] text-[var(--ink-muted)]">
+              <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
                 <span className="mono">{c.complaintNumber}</span>
-                {" · "}{COMPLAINT_CATEGORY_LABELS[c.category]}
-                {sla === "overdue-ack" ? <span className="font-semibold text-red-600 dark:text-red-400"> · Not acknowledged in time</span> : null}
-                {sla === "overdue-res" ? <span className="font-semibold text-amber-700 dark:text-amber-400"> · Resolution overdue</span> : null}
+                <span>{COMPLAINT_CATEGORY_LABELS[c.category]}</span>
+                {sla === "overdue-ack" ? <span className="font-semibold text-red-600 dark:text-red-400">Not acknowledged in time</span> : null}
+                {sla === "overdue-res" ? <span className="font-semibold text-amber-700 dark:text-amber-400">Resolution overdue</span> : null}
               </p>
             </Link>
           );
@@ -322,16 +315,17 @@ export default async function ComplaintsPage({
             header: "Client",
             cell: (c) => (
               <>
-                <p className="font-semibold text-[var(--ink)]">{c.clientName}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                  <span className="mono">{c.complaintNumber}</span> · {new Date(c.createdAt).toLocaleDateString()}
+                <Link href={`/complaints?edit=${c.id}`} className="font-semibold text-[var(--ink)] hover:underline">{c.clientName}</Link>
+                <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
+                  <span className="mono">{c.complaintNumber}</span>
+                  <span>{formatEATDate(c.createdAt)}</span>
                 </p>
               </>
             ),
           },
           {
             key: "status",
-            header: "Status / SLA",
+            header: "Status",
             cell: (c) => {
               const sla = slaStatus(c);
               return (
@@ -350,13 +344,16 @@ export default async function ComplaintsPage({
             cell: (c) => (
               <>
                 <p className="text-[var(--ink)]">{COMPLAINT_CATEGORY_LABELS[c.category]}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{enumLabel(c.channel)}{c.clientPhone ? ` · ${c.clientPhone}` : ""}</p>
+                <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
+                  <span>{enumLabel(c.channel)}</span>
+                  {c.clientPhone ? <span>{c.clientPhone}</span> : null}
+                </p>
               </>
             ),
           },
           {
             key: "description",
-            header: "Description",
+            header: "What they said",
             className: "max-w-[200px]",
             cell: (c) => (
               <p className="line-clamp-3 text-[var(--ink-muted)]" title={c.description}>{c.description}</p>
@@ -387,7 +384,7 @@ export default async function ComplaintsPage({
       />
 
       {editComplaint ? (
-        <EditDialog title={`Update · ${editComplaint.complaintNumber}`} closeHref="/complaints">
+        <EditDialog title={`Update ${editComplaint.complaintNumber}`} closeHref="/complaints">
           <form action={updateStatusAction} className="space-y-3">
             <input type="hidden" name="id" value={editComplaint.id} />
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Status

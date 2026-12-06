@@ -52,7 +52,7 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
       <div className="dc-card px-3 py-2.5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs text-[var(--ink-muted)]">Client Profile</p>
+            <p className="text-xs text-[var(--ink-muted)]">Client profile</p>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">Contact details, address, and internal notes.</p>
           </div>
           {canEdit ? (
@@ -70,9 +70,9 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
           <ViewRow label="Full name" value={client.fullName} />
           <ViewRow label="Phone" value={client.phone} />
           <ViewRow label="Email" value={client.email} />
-          <ViewRow label="Organization" value={client.organization} />
+          <ViewRow label="Business name" value={client.organization} />
           <div className="md:col-span-2">
-            <ViewRow label="Address / location" value={client.address} />
+            <ViewRow label="Address or location" value={client.address} />
           <ViewRow label="Account number" value={client.accountNumber} />
           </div>
           <div className="md:col-span-2">
@@ -87,7 +87,7 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
     <form action={formAction} className="dc-card space-y-4 px-3 py-2.5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-[var(--ink-muted)]">Edit Client Profile</p>
+          <p className="text-xs text-[var(--ink-muted)]">Edit client profile</p>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">Update contact details, address, and internal notes.</p>
         </div>
       </div>
@@ -115,12 +115,12 @@ export function ClientProfileCard({ client, canEdit, action }: Props) {
         </label>
 
         <label className="space-y-1">
-          <label htmlFor="f-organization" className="text-xs font-medium text-[var(--ink-muted)]">Organization</label>
+          <label htmlFor="f-organization" className="text-xs font-medium text-[var(--ink-muted)]">Business name</label>
           <input id="f-organization" name="organization" defaultValue={client.organization ?? ""} className={controlClass} />
         </label>
 
         <label className="space-y-1 md:col-span-2">
-          <label htmlFor="f-address" className="text-xs font-medium text-[var(--ink-muted)]">Address / location</label>
+          <label htmlFor="f-address" className="text-xs font-medium text-[var(--ink-muted)]">Address or location</label>
           <input id="f-address" name="address" defaultValue={client.address ?? ""} className={controlClass} />
         </label>
 

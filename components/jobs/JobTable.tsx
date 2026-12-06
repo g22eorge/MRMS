@@ -83,8 +83,8 @@ const workflowReasonConfig: Record<HighlightReason, { badge: string; label: stri
   CUSTOMER_CANCELLED:   { badge: "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]",    label: "Cancelled" },
   OTHER:                { badge: "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]",    label: "Other" },
   CLIENT_APPROVED:      { badge: "bg-emerald-500/10 text-emerald-700 border border-emerald-400/30 dark:text-emerald-400", label: "Approved" },
-  CLIENT_APPROVED_PARTS_PENDING: { badge: "bg-amber-500/10 text-amber-800 border border-amber-400/30 dark:text-amber-400", label: "Approved · parts pending" },
-  CLIENT_APPROVED_AWAITING_DEVICE: { badge: "bg-sky-500/10 text-sky-700 border border-sky-400/30 dark:text-sky-400", label: "Approved · awaiting device" },
+  CLIENT_APPROVED_PARTS_PENDING: { badge: "bg-amber-500/10 text-amber-800 border border-amber-400/30 dark:text-amber-400", label: "Approved, parts pending" },
+  CLIENT_APPROVED_AWAITING_DEVICE: { badge: "bg-sky-500/10 text-sky-700 border border-sky-400/30 dark:text-sky-400", label: "Approved, awaiting device" },
 };
 
 type JobListFlag = { badge: string; label: string };
@@ -342,7 +342,7 @@ export function JobTable({
     },
     {
       key: "jobNumber",
-      header: "Job #",
+      header: "Job",
       // The device and client carry a row; the number is a reference, so it
       // gives way first on narrower screens. Beside the sidebar a 1366px
       // laptop leaves about 1060px, so a long number wraps there; kept on one
@@ -379,7 +379,7 @@ export function JobTable({
     ...(canSeeAssignment
       ? [{
           key: "assigned",
-          header: "Assigned",
+          header: "Technician",
           headerClassName: "hidden 2xl:table-cell",
           className: "hidden 2xl:table-cell",
           cell: (job: JobRow) =>
@@ -404,7 +404,7 @@ export function JobTable({
     },
     {
       key: "age",
-      header: "Age",
+      header: "Waiting",
       sortKey: "age",
       sortFirst: "desc",
       className: "whitespace-nowrap",
@@ -432,7 +432,7 @@ export function JobTable({
     ...(canSeeCost
       ? [{
           key: "cost",
-          header: showClientFacingCostOnly ? "Balance" : "Ext. Bill",
+          header: showClientFacingCostOnly ? "Balance" : "Outside repair cost",
           align: "right" as const,
           headerClassName: "hidden whitespace-nowrap xl:table-cell",
           className: "hidden whitespace-nowrap xl:table-cell",
@@ -581,7 +581,7 @@ export function JobTable({
                   {/* Line 2: who it belongs to, then the one coloured element. */}
                   <div className="mt-1 flex items-center justify-between gap-3">
                     <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                      {metaParts.join(" · ")}
+                      {metaParts.join(", ")}
                       {showStale && (
                         <span className="ml-1 text-amber-600 dark:text-amber-400">· no update {formatElapsedHours(updatedAgo)}</span>
                       )}
@@ -623,7 +623,6 @@ export function JobTable({
       {jobs.length > 0 ? (
         <p className="px-1 text-center text-[0.8125rem] text-[var(--ink-muted)] lg:hidden">
           {total != null ? `${total} repair${total !== 1 ? "s" : ""}` : `${jobs.length} shown`}
-          {" · "}All caught up ✓
         </p>
       ) : null}
     </div>

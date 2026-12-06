@@ -30,7 +30,7 @@ import { clientDisplayName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ShareButton } from "@/components/shared/ShareButton";
-import { eatDateKey } from "@/lib/date-eat";
+import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 export default async function JobDetailPage({
@@ -368,7 +368,8 @@ export default async function JobDetailPage({
   const maySetWarranty = canManageJobAssessment(assessmentUser, assessmentJob, "approve");
   // Portal replies: same roles as the WhatsApp manual reply.
   const canReplyPortal = ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
-  const ta = "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
+  const fieldLabel = "block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const ta = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
 
   // ADMIN/OPS can move this job to a different client account (e.g. sort a
   // C-Care job that belongs to IMC but was booked under IHK).
@@ -465,14 +466,14 @@ export default async function JobDetailPage({
   // Client portal thread — visible to staff; two-way with the customer's portal.
   const portalPanel = portalMessages.length > 0 ? (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-      <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Client Portal Messages</p>
+      <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Client portal messages</p>
       <ul className="mb-3 space-y-2">
         {portalMessages.map((m) => {
           const staff = m.authorType === "STAFF";
           return (
             <li key={m.id} className={`flex flex-col ${staff ? "items-end" : "items-start"}`}>
-              <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[0.8125rem] ${staff ? "bg-[var(--accent)]/15 text-[var(--ink)]" : "bg-[var(--panel-strong)] text-[var(--ink)]"}`}>{m.body}</div>
-              <span className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{staff ? m.authorName : `${m.authorName} (client)`} · {eatDateKey(m.createdAt)}</span>
+              <div className={`max-w-[85%] rounded-xl px-3 py-2 text-[0.8125rem] ${staff ? "bg-[var(--accent)]/15 text-[var(--ink)]" : "bg-[var(--panel-strong)] text-[var(--ink)]"}`}>{m.body}</div>
+              <span className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{staff ? m.authorName : `${m.authorName} (client)`}, {formatEATDateTime(m.createdAt)}</span>
             </li>
           );
         })}
@@ -480,7 +481,7 @@ export default async function JobDetailPage({
       {canReplyPortal ? (
         <form action={staffReplyRepairMessageAction} className="flex gap-2">
           <input type="hidden" name="jobId" value={id} />
-          <input name="body" required pattern=".*\S.*" title="Type a message before sending." maxLength={4000} placeholder="Reply to the client…" className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+          <input name="body" required pattern=".*\S.*" title="Type a message before sending." maxLength={4000} aria-label="Reply to the client" placeholder="Reply to the client" className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem]">Reply</SubmitButton>
         </form>
       ) : null}
@@ -497,7 +498,7 @@ export default async function JobDetailPage({
   const assessmentPanel = (
     <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Assessment Report</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Assessment report</p>
           <div className="flex items-center gap-2">
               {assessments.length > 0 && canAssess ? (
                 <ShareButton url={`/api/jobs/${id}/assessment-pdf`} />
@@ -525,7 +526,7 @@ export default async function JobDetailPage({
             return (
               <div key={r.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${visible ? "bg-emerald-500/15 text-emerald-600" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>{visible ? "Visible to client" : "Internal draft"}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${visible ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>{visible ? "Visible to client" : "Internal draft"}</span>
                   {mayAssess ? <div className="flex gap-2">
                     <form action={publishAssessmentAction}>
                       <input type="hidden" name="reportId" value={r.id} />
@@ -536,17 +537,29 @@ export default async function JobDetailPage({
                     <form action={deleteAssessmentAction}>
                       <input type="hidden" name="reportId" value={r.id} />
                       <input type="hidden" name="jobId" value={id} />
-                      <SubmitButton bare className="rounded-lg border border-red-400/40 px-2.5 py-1 text-[0.75rem] font-semibold text-red-500 hover:bg-red-500/10">Delete</SubmitButton>
+                      <SubmitButton bare className="rounded-lg border border-red-400/40 px-2.5 py-1 text-[0.75rem] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Delete</SubmitButton>
                     </form>
                   </div> : null}
                 </div>
                 <form action={updateAssessmentAction} className="space-y-2">
                   <input type="hidden" name="reportId" value={r.id} />
                   <input type="hidden" name="jobId" value={id} />
-                  <input name="summary" defaultValue={r.summary} placeholder="Summary" className={ta} />
-                  <textarea name="findings" defaultValue={r.findings ?? ""} rows={2} placeholder="Inspection findings" className={ta} />
-                  <textarea name="recommendedWork" defaultValue={r.recommendedWork ?? ""} rows={2} placeholder="Recommended / completed work" className={ta} />
-                  <textarea name="riskNotes" defaultValue={r.riskNotes ?? ""} rows={2} placeholder="Notes / recommendations" className={ta} />
+                  <label className={fieldLabel}>
+                    Summary
+                    <input name="summary" defaultValue={r.summary} className={ta} />
+                  </label>
+                  <label className={fieldLabel}>
+                    What we found
+                    <textarea name="findings" defaultValue={r.findings ?? ""} rows={2} className={ta} />
+                  </label>
+                  <label className={fieldLabel}>
+                    Work recommended or done
+                    <textarea name="recommendedWork" defaultValue={r.recommendedWork ?? ""} rows={2} className={ta} />
+                  </label>
+                  <label className={fieldLabel}>
+                    Notes and advice
+                    <textarea name="riskNotes" defaultValue={r.riskNotes ?? ""} rows={2} className={ta} />
+                  </label>
                   {mayAssess ? <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Save report</SubmitButton> : null}
                 </form>
               </div>
@@ -558,13 +571,13 @@ export default async function JobDetailPage({
           <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
           <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
             {warrantyInfo?.warrantyExpiresAt
-              ? `Covered for ${warrantyInfo.warrantyMonths} month${warrantyInfo.warrantyMonths === 1 ? "" : "s"} — until ${eatDateKey(warrantyInfo.warrantyExpiresAt)}.`
+              ? `Covered for ${warrantyInfo.warrantyMonths} month${warrantyInfo.warrantyMonths === 1 ? "" : "s"}, until ${formatEATDate(warrantyInfo.warrantyExpiresAt)}.`
               : "No warranty set."}
           </p>
           {maySetWarranty ? (
             <form action={setWarrantyAction} className="flex items-center gap-2">
               <input type="hidden" name="jobId" value={id} />
-              <input name="months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
+              <input name="months" aria-label="Warranty in months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
               <span className="text-[0.8125rem] text-[var(--ink-muted)]">months</span>
               <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Set warranty</SubmitButton>
             </form>

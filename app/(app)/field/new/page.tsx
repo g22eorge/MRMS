@@ -8,6 +8,8 @@ import { redirect } from "next/navigation";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ScheduleVisitForm } from "./ScheduleVisitForm";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
@@ -77,18 +79,16 @@ export default async function ScheduleVisitPage({
     contactPhone: params.contactPhone ?? linkedJob?.client?.phone ?? "",
     notes: params.notes ?? "",
   };
-  const heading = type === "COLLECTION" ? "Schedule collection" : type === "DELIVERY" ? "Schedule delivery" : "Schedule Field Visit";
+  const heading = type === "COLLECTION" ? "Schedule collection" : type === "DELIVERY" ? "Schedule delivery" : "Schedule visit";
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 p-6">
-      <div className="dc-card overflow-hidden">
-        <div className="px-4 py-3">
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">Field</p>
-          <p className="text-[0.8125rem] font-bold text-[var(--ink)]">{heading}{linkedJob ? ` · ${linkedJob.jobNumber}` : ""}</p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-2xl space-y-4">
+      <PageHeader
+        title={linkedJob ? `${heading} for job ${linkedJob.jobNumber}` : heading}
+        actions={<Button href="/field" variant="secondary" size="sm">All visits</Button>}
+      />
 
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6">
+      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 sm:p-5">
         <ScheduleVisitForm users={fieldUsers} jobs={jobs} initial={initial} />
       </div>
     </div>

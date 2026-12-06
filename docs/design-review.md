@@ -602,3 +602,38 @@ on the test copy (no campaign was sent).
       while they run.
 - [ ] R10. Not done: no statement can be exported to a spreadsheet, only
       printed; a journal entry has no page of its own.
+
+## S. Service matches Documents (2026-12-06)
+
+- [x] S1. Jobs, Clients, Technicians, a technician's payouts, Repair
+      requests, Warranty, Complaints and Field visits are lists on the
+      Documents recipe: at most four plain cards, one toolbar with search,
+      tabs with counts and one main button, the standard table with a row
+      menu and a two-line card on a phone. Buttons and headings are in plain
+      case with no leading "+" ("New job", "New client", "Schedule visit").
+- [x] S2. Plain words in the tables: "Job", "Technician", "Waiting",
+      "Outside repair cost", "Client since"; dates read "6 Dec 2026".
+- [x] S3. A client's page: what they owe and the facts on the left; profile,
+      repairs (a table with status tabs), statement and notes on the right.
+      Figures are no longer repeated above the statement.
+- [x] S4. A field visit's page shows each fact once, with one main button
+      for its state ("Mark on the way", "Mark arrived", "Complete visit");
+      the sign-off form is there as soon as the visit is marked arrived.
+      The schedule form names every box.
+- [x] S5. Searching field visits returned nothing for any search (it looked
+      for a visit number, which a visit does not have). It now searches the
+      job, client, technician, address and contact name.
+- [x] S6. The Service overview has four cards; unpaid technician payouts are
+      one line under them.
+- [ ] S7. Owner to decide: on Jobs, "All" and "My jobs" do not clear each
+      other; the "Finished, not paid" card counts unpaid finished jobs but
+      opens every completed job; "Overdue" means waiting more than 7 days,
+      not past a promised date.
+- [ ] S8. Owner to decide: on a phone the extra job filters (device, repaired
+      by, price, dates) cannot be reached.
+- [ ] S9. Owner to decide: the Technicians workload card counts only the jobs
+      on the page being shown; "Active jobs" follows whichever tab is open.
+- [ ] S10. Not done: the page names "Technician Portal", "Client Details",
+      "Repair Requests" and "Service Hub" in the top strip are set elsewhere
+      and still in capitals; the job page itself was left as it is apart
+      from wording.

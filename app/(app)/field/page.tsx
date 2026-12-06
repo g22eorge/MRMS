@@ -11,7 +11,9 @@ import { orgDb } from "@/lib/db";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
-import { StatusSelect } from "@/components/shared/StatusFilter";
+import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { StatCards } from "@/components/ui/StatCards";
+import { DocListToolbar } from "../documents/invoices/DocListToolbar";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -21,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 const STATUS_LABELS: Record<FieldVisitStatus, string> = {
   SCHEDULED:  "Scheduled",
-  EN_ROUTE:   "En Route",
+  EN_ROUTE:   "On the way",
   ARRIVED:    "Arrived",
   COMPLETED:  "Completed",
   FAILED:     "Failed",
@@ -29,9 +31,9 @@ const STATUS_LABELS: Record<FieldVisitStatus, string> = {
 };
 
 const STATUS_TONES: Record<FieldVisitStatus, BadgeTone> = {
-  SCHEDULED: "info",
+  SCHEDULED: "sky",
   EN_ROUTE:  "warning",
-  ARRIVED:   "orange",
+  ARRIVED:   "warning",
   COMPLETED: "success",
   FAILED:    "danger",
   CANCELLED: "neutral",
@@ -40,17 +42,9 @@ const STATUS_TONES: Record<FieldVisitStatus, BadgeTone> = {
 const TYPE_LABELS: Record<string, string> = {
   COLLECTION:   "Collection",
   DELIVERY:     "Delivery",
-  ONSITE_REPAIR:"Onsite Repair",
+  ONSITE_REPAIR:"On-site repair",
   ASSESSMENT:   "Assessment",
   FOLLOWUP:     "Follow-up",
-};
-
-const TYPE_TONES: Record<string, BadgeTone> = {
-  COLLECTION:    "purple",
-  DELIVERY:      "teal",
-  ONSITE_REPAIR: "danger",
-  ASSESSMENT:    "violet",
-  FOLLOWUP:      "neutral",
 };
 
 const TAB_OPTIONS = [
@@ -154,7 +148,7 @@ export default async function FieldPage({
   }
   const typeBreakdown = Object.entries(typeCount)
     .sort((a, b) => b[1] - a[1])
-    .map(([type, count]) => ({ type, count, label: TYPE_LABELS[type] ?? type, tone: toneFor(TYPE_TONES, type) }));
+    .map(([type, count]) => ({ type, count, label: TYPE_LABELS[type] ?? type }));
 
   // ── Completion rate for KPI sub-label ────────────────────────────────────
   const terminalMonth = kpiCompletedMonth + kpiFailedMonth;
@@ -172,7 +166,10 @@ export default async function FieldPage({
     ...(!isManager ? { assignedToId: user.id } : {}),
     ...(q ? {
       OR: [
-        { visitNumber: icontains(q) },
+        // A visit has no number of its own. Searching on one made the whole
+        // query fail, and the list then showed no visits for any search.
+        { address: icontains(q) },
+        { contactName: icontains(q) },
         { job: { jobNumber: icontains(q) } },
         { job: { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } } },
         { assignedTo: { name: icontains(q) } },
@@ -200,210 +197,132 @@ export default async function FieldPage({
   const visitsHref = pageHrefBuilder("/field", visitsHrefFilters);
   const visitsHrefSize = sizeHrefBuilder("/field", visitsHrefFilters);
 
+  const tabHref = (key: string) => `/field?status=${key}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  // Only these two tabs have a count that is true for the whole tab; the
+  // completed and failed figures above cover this month only.
+  const tabCounts: Record<string, number> = { upcoming: kpiPending, ALL: kpiTotal };
+  const typeLabel = (visit: (typeof visits)[number]) => TYPE_LABELS[visit.type] ?? visit.type;
+  const statusBadge = (visit: (typeof visits)[number]) => (
+    <StatusBadge tone={toneFor(STATUS_TONES, visit.status)}>{STATUS_LABELS[visit.status]}</StatusBadge>
+  );
+  const renderVisitActions = (visit: (typeof visits)[number]) => (
+    <RowActionsMenu label="Visit actions">
+      <MenuActionLink href={`/field/${shortId(visit.id)}`}>Open</MenuActionLink>
+      {visit.job ? (
+        <MenuActionLink href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`}>Open job {visit.job.jobNumber}</MenuActionLink>
+      ) : null}
+    </RowActionsMenu>
+  );
+  const rateClass = (row: StaffRow) =>
+    row.completed + row.failed === 0
+      ? "text-[var(--ink-muted)]"
+      : row.rate >= 80
+        ? "text-emerald-700 dark:text-emerald-400"
+        : row.rate >= 60
+          ? "text-amber-700 dark:text-amber-400"
+          : "text-red-600 dark:text-red-400";
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
   return (
-    <ListPageLayout
-      topBar={<ServiceHubNav />}
-      header={{
-        description: isManager ? "All scheduled field visits" : "Your assigned field visits",
-        kpis: [
-          { label: "Today's Visits", value: kpiToday, sub: "scheduled today" },
-          { label: "Pending", value: kpiPending, sub: "scheduled · en route · arrived" },
-          { label: "Completed This Month", value: kpiCompletedMonth, sub: completionRate !== null ? `${completionRate}% success rate` : "this month", tone: "good" },
-          { label: "Failed This Month", value: kpiFailedMonth, sub: terminalMonth > 0 ? `${100 - (completionRate ?? 100)}% failure rate` : "this month", tone: kpiFailedMonth > 0 ? "crit" : "neutral" },
-          { label: "Total Visits", value: kpiTotal, sub: "all time" },
-        ],
-        actions: isManager ? (
-          <Link
-            href="/field/new"
-            className="btn-premium inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[0.75rem]"
-          >
-            <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
-              <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
-            </svg>
-            Schedule Visit
-          </Link>
-        ) : undefined,
-      }}
-    >
-      <div className="space-y-4">
-
-      {/* ── Visit Type Breakdown + Staff Breakdown (manager only) ── */}
-      {isManager && (
-        <div className="grid gap-4 lg:grid-cols-3">
-
-          {/* Visit type breakdown */}
-          <div className="dc-card px-3 py-2.5">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Visit Types, This Month</p>
-            {typeBreakdown.length === 0 ? (
-              <p className="mt-3 text-sm text-[var(--ink-muted)]">No visits this month.</p>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {typeBreakdown.map(({ type, count, label, tone }) => {
-                  const pct = monthVisits.length > 0 ? Math.round((count / monthVisits.length) * 100) : 0;
-                  return (
-                    <div key={type}>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <StatusBadge tone={tone}>{label}</StatusBadge>
-                        <span className="text-xs font-semibold tabular-nums text-[var(--ink)]">{count} <span className="text-[var(--ink-muted)] font-normal">({pct}%)</span></span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--panel-strong)]">
-                        <div className="h-full rounded-full bg-[var(--accent)]/60" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Staff breakdown */}
-          <div className="lg:col-span-2 dc-card overflow-hidden xl:overflow-clip">
-            <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/50 px-4 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Staff Performance, This Month</p>
-            </div>
-            <DataTable stickyHeader
-              frameless
-              rows={staffRows}
-              getRowKey={(row) => row.id}
-              empty="No visits assigned this month."
-              renderMobileCard={(row) => (
-                <div className="px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-medium text-[var(--ink)]">{row.name}</p>
-                      <p className="text-[0.8125rem] text-[var(--ink-muted)] capitalize">{row.role.replace(/_/g, " ").toLowerCase()}</p>
-                    </div>
-                    <span className={`text-sm font-bold tabular-nums ${row.rate >= 80 ? "text-emerald-700" : row.rate >= 60 ? "text-amber-700" : row.completed + row.failed > 0 ? "text-red-600" : "text-[var(--ink-muted)]"}`}>
-                      {row.completed + row.failed > 0 ? `${row.rate}%` : "—"}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-                    <span>Total: <strong className="text-[var(--ink)]">{row.total}</strong></span>
-                    <span>Pending: {row.pending}</span>
-                    <span className="text-emerald-700">Done: <strong>{row.completed}</strong></span>
-                    {row.failed > 0 && <span className="text-red-600">Failed: <strong>{row.failed}</strong></span>}
-                  </div>
-                </div>
-              )}
-              columns={[
-                {
-                  key: "staff",
-                  header: "Staff Member",
-                  cell: (row) => (
-                    <>
-                      <p className="font-medium text-[var(--ink)]">{row.name}</p>
-                      <p className="text-[var(--ink-muted)] capitalize">{row.role.replace(/_/g, " ").toLowerCase()}</p>
-                    </>
-                  ),
-                },
-                { key: "total", header: "Total", align: "right", className: "font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]", cell: (row) => row.total },
-                { key: "pending", header: "Pending", align: "right", className: "tabular-nums whitespace-nowrap text-[var(--ink-muted)]", cell: (row) => row.pending },
-                { key: "completed", header: "Completed", align: "right", className: "tabular-nums whitespace-nowrap text-emerald-700 font-semibold", cell: (row) => row.completed },
-                {
-                  key: "failed",
-                  header: "Failed",
-                  align: "right",
-                  className: "tabular-nums whitespace-nowrap",
-                  cell: (row) => <span className={row.failed > 0 ? "font-semibold text-red-600" : "text-[var(--ink-muted)]"}>{row.failed}</span>,
-                },
-                {
-                  key: "rate",
-                  header: "Success Rate",
-                  align: "right",
-                  cell: (row) => (
-                    <span className={`font-bold tabular-nums ${row.rate >= 80 ?"text-emerald-700" : row.rate >= 60 ? "text-amber-700" : "text-red-600"}`}>
-                      {row.completed + row.failed > 0 ? `${row.rate}%` : "—"}
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* ── Search + tab bar ── */}
-      <div className="flex flex-wrap items-center gap-2">
-        <form method="GET" className="flex gap-2 flex-1 min-w-[200px]">
-          {statusParam && <input type="hidden" name="status" value={statusParam} />}
-          <input name="q" aria-label="Search" defaultValue={q} placeholder="Search visit #, job, client, technician…"
-            className="h-8 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-          <button type="submit" className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</button>
-          {q && <a href={`/field${statusParam ? `?status=${statusParam}` : ""}`} className="flex h-8 items-center rounded-lg border border-[var(--line)] px-3 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</a>}
-        </form>
-      </div>
-
-      <StatusSelect
-        className="w-full sm:hidden"
-        active={activeTab}
-        options={TAB_OPTIONS.map((tab) => ({ key: tab.key, label: tab.label, href: `/field?status=${tab.key}${q ? `&q=${encodeURIComponent(q)}` : ""}` }))}
+    <ListPageLayout topBar={<ServiceHubNav />}>
+      <StatCards
+        cards={[
+          { label: "Visits today", value: kpiToday, muted: kpiToday === 0 },
+          { label: "Still to do", value: kpiPending, sub: "planned, on the way or arrived", muted: kpiPending === 0, href: "/field?status=upcoming" },
+          { label: "Completed this month", value: kpiCompletedMonth, sub: completionRate !== null ? `${completionRate}% of visits that ended` : undefined, tone: "good", muted: kpiCompletedMonth === 0 },
+          { label: "Failed this month", value: kpiFailedMonth, sub: terminalMonth > 0 ? `${100 - (completionRate ?? 100)}% of visits that ended` : undefined, tone: kpiFailedMonth > 0 ? "crit" : "neutral", muted: kpiFailedMonth === 0 },
+        ]}
       />
-      <div className="hidden gap-1 border-b border-[var(--line)] sm:flex">
-        {TAB_OPTIONS.map((tab) => (
-          <Link
-            key={tab.key}
-            href={`/field?status=${tab.key}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab.key
-                ? "border-[var(--accent)] text-[var(--ink)]"
-                : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]"
-            }`}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
 
-      {/* ── Visit list ── */}
+      <DocListToolbar
+        action="/field"
+        q={q}
+        hidden={{ status: statusParam ?? "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "" }}
+        clearHref={`/field${statusParam ? `?status=${statusParam}` : ""}`}
+        label="Search visits"
+        placeholder={isManager ? "Search job, client, address or technician" : "Search job, client or address"}
+        phonePlaceholder="Search visits"
+        tabs={TAB_OPTIONS.map((tab) => ({
+          key: tab.key,
+          label: tab.label,
+          href: tabHref(tab.key),
+          active: activeTab === tab.key,
+          count: tabCounts[tab.key],
+          danger: tab.key === "FAILED",
+        }))}
+        primary={isManager ? <Link href="/field/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">Schedule visit</Link> : undefined}
+        phonePrimary={isManager ? <Link href="/field/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">Schedule visit</Link> : undefined}
+      />
+
       <DataTable stickyHeader
-        className="panel-shadow"
         rows={visits}
         getRowKey={(visit) => visit.id}
-        empty="No field visits found for this filter."
+        empty={
+          q || activeTab !== "upcoming" ? (
+            <>No visits match. <Link href="/field" className="text-[var(--accent)] hover:underline">Show upcoming visits</Link></>
+          ) : isManager ? (
+            <>No visits waiting. <Link href="/field/new" className="text-[var(--accent)] hover:underline">Schedule visit</Link></>
+          ) : (
+            "No visits waiting for you."
+          )
+        }
         renderMobileCard={(visit) => (
-          <div className="px-4 py-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <StatusBadge tone={toneFor(TYPE_TONES, visit.type)}>{TYPE_LABELS[visit.type] ?? visit.type}</StatusBadge>
-                <StatusBadge tone={toneFor(STATUS_TONES, visit.status)}>{STATUS_LABELS[visit.status]}</StatusBadge>
+          <div className="relative">
+            <Link href={`/field/${shortId(visit.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{typeLabel(visit)}</p>
+                <p className="shrink-0 text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatEATDateTime(visit.scheduledAt)}</p>
               </div>
-              <Link href={`/field/${shortId(visit.id)}`} className="shrink-0 text-xs font-semibold text-[var(--accent)] hover:underline">View →</Link>
-            </div>
-            <p className="mt-1 text-[0.75rem] text-[var(--ink)]">{formatEATDateTime(visit.scheduledAt)}</p>
-            <p className="mt-0.5 line-clamp-1 text-[var(--ink-muted)]">{visit.address}</p>
-            <div className="mt-0.5 flex flex-wrap gap-x-3 text-[var(--ink-muted)]">
-              {visit.contactName && <span>Contact: {visit.contactName}{visit.contactPhone ? ` (${visit.contactPhone})` : ""}</span>}
-              {isManager && <span>Assigned: <span className="text-[var(--ink)]">{visit.assignedTo.name}</span></span>}
-              {visit.job && (
-                <span>Job: <Link href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">{visit.job.jobNumber}</Link></span>
-              )}
-            </div>
+              <div className="mt-0.5 flex items-start justify-between gap-3 text-[0.75rem]">
+                <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                  {visit.address}
+                  {visit.contactName ? `, ${visit.contactName}${visit.contactPhone ? ` (${visit.contactPhone})` : ""}` : ""}
+                  {isManager ? `, ${visit.assignedTo.name}` : ""}
+                  {visit.job ? <>, job <span className="mono">{visit.job.jobNumber}</span></> : null}
+                </p>
+                {statusBadge(visit)}
+              </div>
+            </Link>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderVisitActions(visit)}</div>
           </div>
         )}
         columns={[
           {
-            key: "scheduledAt",
-            header: "Date / Time",
-            className: "whitespace-nowrap text-[var(--ink)]",
-            cell: (visit) => formatEATDateTime(visit.scheduledAt),
+            key: "type",
+            header: "Visit",
+            className: "whitespace-nowrap",
+            cell: (visit) => (
+              <Link href={`/field/${shortId(visit.id)}`} className="font-semibold text-[var(--ink)] hover:underline">{typeLabel(visit)}</Link>
+            ),
           },
           {
-            key: "type",
-            header: "Type",
-            className: "whitespace-nowrap",
-            cell: (visit) => <StatusBadge tone={toneFor(TYPE_TONES, visit.type)}>{TYPE_LABELS[visit.type] ?? visit.type}</StatusBadge>,
+            key: "scheduledAt",
+            header: "When",
+            className: "whitespace-nowrap tabular-nums text-[var(--ink)]",
+            cell: (visit) => formatEATDateTime(visit.scheduledAt),
           },
           {
             key: "address",
             header: "Address",
-            className: "max-w-[180px] truncate text-[var(--ink)]",
-            cell: (visit) => visit.address,
+            className: "max-w-[220px] text-[var(--ink)]",
+            cell: (visit) => (
+              <>
+                <p className="truncate">{visit.address}</p>
+                {/* The contact has its own column only on a wide screen. */}
+                {visit.contactName ? (
+                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)] xl:hidden">
+                    {visit.contactName}{visit.contactPhone ? ` (${visit.contactPhone})` : ""}
+                  </p>
+                ) : null}
+              </>
+            ),
           },
           ...(isManager
             ? [
                 {
                   key: "assignedTo",
-                  header: "Assigned To",
+                  header: "Technician",
                   className: "whitespace-nowrap text-[var(--ink)]",
                   cell: (visit: (typeof visits)[number]) => visit.assignedTo.name,
                 },
@@ -412,12 +331,13 @@ export default async function FieldPage({
           {
             key: "contact",
             header: "Contact",
-            className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
             cell: (visit) => (
               <>
                 {visit.contactName ?? "—"}
                 {visit.contactPhone && (
-                  <span className="ml-1 text-[var(--ink-muted)]/60">({visit.contactPhone})</span>
+                  <span className="ml-1">({visit.contactPhone})</span>
                 )}
               </>
             ),
@@ -439,14 +359,10 @@ export default async function FieldPage({
             key: "status",
             header: "Status",
             className: "whitespace-nowrap",
-            cell: (visit) => <StatusBadge tone={toneFor(STATUS_TONES, visit.status)}>{STATUS_LABELS[visit.status]}</StatusBadge>,
+            cell: (visit) => statusBadge(visit),
           },
         ]}
-        actions={(visit) => (
-          <Link href={`/field/${shortId(visit.id)}`} className="font-semibold text-[var(--accent)] hover:underline whitespace-nowrap">
-            View →
-          </Link>
-        )}
+        actions={renderVisitActions}
       />
 
       <TablePagination
@@ -460,7 +376,91 @@ export default async function FieldPage({
         pageSize={pageSize}
         hrefForSize={visitsHrefSize}
       />
-      </div>
+
+      {/* This month, for the people who plan the visits. */}
+      {isManager && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className={cardClass}>
+            <p className={cardHead}>Visits by type this month</p>
+            {typeBreakdown.length === 0 ? (
+              <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">No visits this month.</p>
+            ) : (
+              <div className="space-y-2.5 px-4 py-3">
+                {typeBreakdown.map(({ type, count, label }) => {
+                  const pct = monthVisits.length > 0 ? Math.round((count / monthVisits.length) * 100) : 0;
+                  return (
+                    <div key={type}>
+                      <div className="mb-1 flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                        <span className="font-medium text-[var(--ink)]">{label}</span>
+                        <span className="font-semibold tabular-nums text-[var(--ink)]">{count} <span className="font-normal text-[var(--ink-muted)]">({pct}%)</span></span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--panel-strong)]">
+                        <div className="h-full rounded-full bg-[var(--accent)]/60" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className={`${cardClass} lg:col-span-2`}>
+            <p className={cardHead}>Visits by technician this month</p>
+            <DataTable
+              frameless
+              rows={staffRows}
+              getRowKey={(row) => row.id}
+              empty="No visits given to anyone this month."
+              renderMobileCard={(row) => (
+                <div className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{row.name}</p>
+                    <p className={`shrink-0 text-[0.9375rem] font-bold tabular-nums ${rateClass(row)}`}>
+                      {row.completed + row.failed > 0 ? `${row.rate}%` : "—"}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                    {row.total} visits, {row.pending} still to do, {row.completed} completed{row.failed > 0 ? `, ${row.failed} failed` : ""}
+                  </p>
+                </div>
+              )}
+              columns={[
+                {
+                  key: "staff",
+                  header: "Technician",
+                  cell: (row) => (
+                    <>
+                      <p className="font-medium text-[var(--ink)]">{row.name}</p>
+                      <p className="text-[0.75rem] capitalize text-[var(--ink-muted)]">{row.role.replace(/_/g, " ").toLowerCase()}</p>
+                    </>
+                  ),
+                },
+                { key: "total", header: "Visits", align: "right", className: "font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]", cell: (row) => row.total },
+                { key: "pending", header: "Still to do", align: "right", className: "tabular-nums whitespace-nowrap text-[var(--ink-muted)]", cell: (row) => row.pending },
+                { key: "completed", header: "Completed", align: "right", className: "tabular-nums whitespace-nowrap font-semibold text-emerald-700 dark:text-emerald-400", cell: (row) => row.completed },
+                {
+                  key: "failed",
+                  header: "Failed",
+                  align: "right",
+                  className: "tabular-nums whitespace-nowrap",
+                  cell: (row) => <span className={row.failed > 0 ? "font-semibold text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}>{row.failed}</span>,
+                },
+                {
+                  key: "rate",
+                  header: "Share completed",
+                  align: "right",
+                  className: "whitespace-nowrap",
+                  cell: (row) => (
+                    <span className={`font-bold tabular-nums ${rateClass(row)}`}>
+                      {row.completed + row.failed > 0 ? `${row.rate}%` : "—"}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </div>
+      )}
     </ListPageLayout>
   );
 }

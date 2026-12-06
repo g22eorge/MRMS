@@ -26,7 +26,7 @@ type Props = {
 const TYPE_LABELS: Record<FieldVisitType, string> = {
   COLLECTION: "Collection",
   DELIVERY: "Delivery",
-  ONSITE_REPAIR: "Onsite Repair",
+  ONSITE_REPAIR: "On-site repair",
   ASSESSMENT: "Assessment",
   FOLLOWUP: "Follow-up",
 };
@@ -49,7 +49,7 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
     setError(null);
 
     if (!assignedToId || !scheduledAt || !address.trim()) {
-      setError("Assigned to, scheduled date, and address are required.");
+      setError("Choose who is going, set the date and time, and type the address.");
       return;
     }
 
@@ -71,61 +71,26 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
     });
   }
 
+  const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+  const boxClass = "w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40";
+  const star = <span className="text-red-500">*</span>;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {error && (
-        <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
+        <div role="alert" className="rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
           {error}
         </div>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label htmlFor="visit-1" className="block text-sm font-medium text-[var(--ink)]">
-            Linked Job <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
-          </label>
-          <select id="visit-1"
-            value={jobId}
-            onChange={(e) => setJobId(e.target.value)}
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-          >
-            <option value="">None</option>
-            {jobs.map((job) => (
-              <option key={job.id} value={job.id}>
-                {job.jobNumber}, {job.brand} {job.model}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="visit-2" className="block text-sm font-medium text-[var(--ink)]">
-            Assign To <span className="text-red-500">*</span>
-          </label>
-          <select id="visit-2"
-            value={assignedToId}
-            onChange={(e) => setAssignedToId(e.target.value)}
-            required
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-          >
-            <option value="">— Select a person —</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="visit-3" className="block text-sm font-medium text-[var(--ink)]">
-            Visit Type <span className="text-red-500">*</span>
-          </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="visit-3" className={labelClass}>Kind of visit {star}</label>
           <select id="visit-3"
             value={type}
             onChange={(e) => setType(e.target.value as FieldVisitType)}
             required
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+            className={boxClass}
           >
             {Object.entries(TYPE_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
@@ -135,84 +100,109 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
           </select>
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="visit-4" className="block text-sm font-medium text-[var(--ink)]">
-            Scheduled Date & Time <span className="text-red-500">*</span>
-          </label>
+        <div>
+          <label htmlFor="visit-2" className={labelClass}>Who is going {star}</label>
+          <select id="visit-2"
+            value={assignedToId}
+            onChange={(e) => setAssignedToId(e.target.value)}
+            required
+            className={boxClass}
+          >
+            <option value="">Choose a person</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="sm:col-span-2">
+          <label htmlFor="visit-4" className={labelClass}>Date and time of the visit {star}</label>
           <input id="visit-4"
             type="datetime-local"
             value={scheduledAt}
             onChange={(e) => setScheduledAt(e.target.value)}
             required
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+            className={`${boxClass} sm:max-w-xs`}
           />
         </div>
 
-        <div className="space-y-1.5 sm:col-span-2">
-          <label htmlFor="visit-5" className="block text-sm font-medium text-[var(--ink)]">
-            Address <span className="text-red-500">*</span>
-          </label>
+        <div className="sm:col-span-2">
+          <label htmlFor="visit-5" className={labelClass}>Address to go to {star}</label>
           <input id="visit-5"
             type="text"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             required
-            placeholder="Full address for the visit"
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+            className={boxClass}
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="visit-6" className="block text-sm font-medium text-[var(--ink)]">
-            Contact Name <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
-          </label>
+        <div>
+          <label htmlFor="visit-6" className={labelClass}>Name of the person to ask for</label>
           <input id="visit-6"
             type="text"
             value={contactName}
             onChange={(e) => setContactName(e.target.value)}
-            placeholder="On-site contact person"
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+            className={boxClass}
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="visit-7" className="block text-sm font-medium text-[var(--ink)]">
-            Contact Phone <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
-          </label>
+        <div>
+          <label htmlFor="visit-7" className={labelClass}>Their phone number</label>
           <input id="visit-7"
             type="tel"
             value={contactPhone}
             onChange={(e) => setContactPhone(e.target.value)}
-            placeholder="+256 ..."
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-          />
-        </div>
-
-        <div className="space-y-1.5 sm:col-span-2">
-          <label htmlFor="visit-8" className="block text-sm font-medium text-[var(--ink)]">
-            Notes <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
-          </label>
-          <textarea id="visit-8"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={3}
-            placeholder="Any additional instructions or context for the technician"
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 resize-none"
+            className={boxClass}
           />
         </div>
       </div>
 
-      <div className="flex items-center gap-3 pt-2">
+      {/* Opened already when a job or a note came in with the link. */}
+      <details open={Boolean(initial?.jobId || initial?.notes)} className="rounded-lg border border-[var(--line)] px-3 py-2">
+        <summary className="cursor-pointer text-[0.8125rem] font-medium text-[var(--ink-muted)]">More: job and notes</summary>
+        <div className="mt-3 space-y-4 pb-1">
+          <div>
+            <label htmlFor="visit-1" className={labelClass}>Job this visit is for</label>
+            <select id="visit-1"
+              value={jobId}
+              onChange={(e) => setJobId(e.target.value)}
+              className={boxClass}
+            >
+              <option value="">No job</option>
+              {jobs.map((job) => (
+                <option key={job.id} value={job.id}>
+                  {job.jobNumber}, {job.brand} {job.model}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="visit-8" className={labelClass}>Notes for the person going</label>
+            <textarea id="visit-8"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={3}
+              className={`${boxClass} resize-none`}
+            />
+          </div>
+        </div>
+      </details>
+
+      <div className="flex items-center gap-3">
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-black hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="btn-premium inline-flex items-center rounded-[10px] px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-50"
         >
-          {isPending ? "Scheduling…" : "Schedule Visit"}
+          {isPending ? "Saving…" : "Schedule visit"}
         </button>
         <Link
           href="/field"
-          className="text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors"
+          className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline"
         >
           Cancel
         </Link>

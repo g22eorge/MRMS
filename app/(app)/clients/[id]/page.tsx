@@ -11,7 +11,8 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { SearchToggle } from "@/components/shared/SearchToggle";
-import { JobStatusBadge, statusStripClass } from "@/components/jobs/JobStatusBadge";
+import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
+import { DataTable } from "@/components/ui/DataTable";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
@@ -28,7 +29,10 @@ import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
 import { clientDisplayName } from "@/lib/client-name";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { formatEATDate, formatEATDateTime, eatDateKey } from "@/lib/date-eat";
+import { formatEATDocDate, formatEATDateTime } from "@/lib/date-eat";
+
+// "6 Dec 2026", not 06/12/2026.
+const plainDate = (value: Date | string) => formatEATDocDate(new Date(value));
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
@@ -60,9 +64,9 @@ const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> =
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
   REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting Approval",
-  IN_REPAIR: "In Repair",
-  READY_FOR_PICKUP: "Ready for Pickup",
+  AWAITING_APPROVAL: "Awaiting approval",
+  IN_REPAIR: "In repair",
+  READY_FOR_PICKUP: "Ready for pickup",
   COMPLETED: "Completed",
   CLOSED: "Closed",
 };
@@ -325,28 +329,44 @@ export default async function ClientDetailPage({
     ? "Showing filtered jobs. Clear the filters to see all of this client's repairs."
     : null;
 
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const quietButton =
+    "rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const boxClass =
+    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+  const tabClass = (active: boolean) =>
+    `relative inline-flex items-center whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
+      active
+        ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+    }`;
+  type JobRow = ClientDetail["jobs"][number];
+  const deviceName = (job: JobRow) => [job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || "Device";
+  const jobHref = (job: JobRow) => `/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/clients/${client.id}&returnLabel=Client`;
+  const accountName = (c: { organization: string | null; fullName: string }) =>
+    c.organization ? `${c.organization}, ${c.fullName}` : c.fullName;
+
   return (
     <div className="space-y-4">
       <RecordAddress kind="client" id={id} orgId={orgId} />
       <FormErrorBanner message={filters.error} />
+      {clientBrief ? (
+        <p className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{clientBrief}</p>
+      ) : null}
       <RecordActionBar
         backHref="/clients"
         // The organisation is the account; the contact shows in the details below.
         title={clientDisplayName(client)}
+        // The one filled button on the page.
         secondary={canEdit && hasJobs ? (
-          <Link href={`/jobs/new?clientId=${client.id}`} className="btn-premium shrink-0 rounded-lg px-3 py-1.5 text-[0.75rem]">+ New Repair</Link>
+          <Link href={`/jobs/new?clientId=${client.id}`} className="btn-premium shrink-0 rounded-lg px-3 py-1.5 text-[0.75rem]">New repair</Link>
         ) : undefined}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-5">
-          {clientBrief ? (
-            <div className="dc-card overflow-hidden">
-              <div className="border-b border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-3">
-                <p className="text-sm text-[var(--ink)] [overflow-wrap:anywhere]">{clientBrief}</p>
-              </div>
-            </div>
-          ) : null}
+        <div className="flex min-w-0 flex-col gap-4">
 
       <ClientProfileCard
         client={{
@@ -364,173 +384,256 @@ export default async function ClientDetailPage({
 
       {/* Repair history. Left out for a business without the repair module. */}
       {hasJobs ? (
-      <div className="dc-card px-3 py-2.5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Job History</p>
-          <div className="flex items-center gap-2">
-            {/* Status filter chips */}
-            <div className="flex flex-wrap items-center gap-0.5">
-              <Link
-                href={`/clients/${shortId(id)}`}
-                className={`relative px-2 py-1 text-[0.8125rem] font-medium transition-colors ${!filters.status ? "text-[var(--ink)] after:absolute after:inset-x-1.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-              >
-                All
-              </Link>
-              {UI_JOB_STATUSES.map((status) => (
-                <Link
-                  key={status}
-                  href={`/clients/${shortId(id)}?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), status }).toString()}`}
-                  className={`relative hidden whitespace-nowrap px-2 py-1 text-[0.8125rem] font-medium transition-colors sm:block ${filters.status === status ? "text-[var(--ink)] after:absolute after:inset-x-1.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--accent)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-                >
-                  {statusOptionLabel[status]}
-                </Link>
-              ))}
-            </div>
-            <SearchToggle
-              basePath={`/clients/${shortId(id)}`}
-              defaultValue={filters.q}
-              placeholder="Search job # or device"
-              preserve={{ status: filters.status }}
-            />
-          </div>
+      <div className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2.5">
+          <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Repairs</p>
+          <SearchToggle
+            basePath={`/clients/${shortId(id)}`}
+            defaultValue={filters.q}
+            placeholder="Search job number or device"
+            preserve={{ status: filters.status }}
+          />
         </div>
+        <nav aria-label="Filter repairs by status" className="mt-1 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2">
+          <Link href={`/clients/${shortId(id)}`} className={tabClass(!filters.status)} aria-current={!filters.status ? "page" : undefined}>
+            All
+          </Link>
+          {UI_JOB_STATUSES.map((status) => (
+            <Link
+              key={status}
+              href={`/clients/${shortId(id)}?${new URLSearchParams({ ...(filters.q ? { q: filters.q } : {}), status }).toString()}`}
+              className={tabClass(filters.status === status)}
+              aria-current={filters.status === status ? "page" : undefined}
+            >
+              {statusOptionLabel[status]}
+            </Link>
+          ))}
+        </nav>
 
-        {client.jobs.length === 0 ? (
-          <p className="text-sm text-[var(--ink-muted)]">No jobs match this filter.</p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-            {client.jobs.map((job: ClientDetail["jobs"][number]) => {
-              const strip = statusStripClass(job.status);
-              const device = [job.brand, job.model].filter(v => v && v !== "Unknown").join(" ") || "Device";
-              return (
-                <div key={job.id} className="relative border-b border-[var(--line)] bg-[var(--panel)] last:border-b-0 transition-colors hover:bg-[var(--panel-strong)]/40">
-                  <span className={`absolute inset-y-0 left-0 w-[5px] ${strip}`} aria-hidden="true" />
-                  <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/clients/${client.id}&returnLabel=Client`} className="absolute inset-0 z-0" aria-label={`Open ${job.jobNumber}`} />
-                  <div className="pointer-events-none relative z-10 px-4 py-3 pl-6">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="mono text-[0.75rem] font-medium tracking-wide text-[var(--ink-muted)]/50">{job.jobNumber}</span>
-                      <svg viewBox="0 0 6 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-2.5 w-1.5 shrink-0 text-[var(--ink-muted)]/25" aria-hidden="true"><path d="M1 1l4 4-4 4"/></svg>
-                    </div>
-                    <p className="text-[0.9375rem] font-bold leading-snug tracking-tight text-[var(--ink)]">{device}</p>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <JobStatusBadge status={job.status} />
-                      <span className="text-[0.8125rem] text-[var(--ink-muted)]">· {formatEATDate(job.receivedAt)}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <DataTable
+          frameless
+          rows={client.jobs as JobRow[]}
+          getRowKey={(job) => job.id}
+          empty={hasHistoryFilters ? "No jobs match this filter." : "No repairs for this client yet."}
+          columns={[
+            {
+              key: "job",
+              header: "Job",
+              className: "whitespace-nowrap",
+              cell: (job) => (
+                <Link href={jobHref(job)} className="mono font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+              ),
+            },
+            {
+              key: "device",
+              header: "Device",
+              className: "font-medium text-[var(--ink)]",
+              cell: (job) => deviceName(job),
+            },
+            {
+              key: "status",
+              header: "Status",
+              cell: (job) => <JobStatusBadge status={job.status} />,
+            },
+            {
+              key: "received",
+              header: "Brought in",
+              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              cell: (job) => plainDate(job.receivedAt),
+            },
+          ]}
+          renderMobileCard={(job) => (
+            <div className="px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <Link href={jobHref(job)} className="mono min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)]">{job.jobNumber}</Link>
+                <span className="shrink-0"><JobStatusBadge status={job.status} /></span>
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                <p className="min-w-0 [overflow-wrap:anywhere]">{deviceName(job)}</p>
+                <p className="shrink-0">{plainDate(job.receivedAt)}</p>
+              </div>
+            </div>
+          )}
+        />
       </div>
       ) : null}
 
       {statement ? (
-        <div className="dc-card px-3 py-2.5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Statement of Account</p>
+        <div className={cardClass}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+            <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Statement of account</p>
+            <div className="flex flex-wrap items-center gap-2">
               {/* Same document the customer downloads from the portal. */}
-              <a
-                href={`/api/clients/${id}/statement`}
-                className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]"
-              >
-                PDF
+              <a href={`/api/clients/${id}/statement`} className={quietButton}>
+                Download PDF
               </a>
-              {/* Sends a portal link, not an /api PDF path — those need a staff
+              {/* Sends a portal link, not an /api PDF path: those need a staff
                   session, so a customer clicking one only reaches a login page. */}
               {client.phone ? (
                 <form action={sendStatementAction}>
                   <input type="hidden" name="channel" value="whatsapp" />
-                  <button className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]">
-                    Send WhatsApp
+                  <button className={quietButton}>
+                    Send by WhatsApp
                   </button>
                 </form>
               ) : null}
               {client.email ? (
                 <form action={sendStatementAction}>
                   <input type="hidden" name="channel" value="email" />
-                  <button className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]">
-                    Send email
+                  <button className={quietButton}>
+                    Send by email
                   </button>
                 </form>
               ) : null}
             </div>
-            <div className="flex items-center gap-4 text-[0.8125rem]">
-              <span className="text-[var(--ink-muted)]">Billed <span className="font-semibold text-[var(--ink)] tabular-nums">{formatMoney(statement.totals.billed, statement.currency)}</span></span>
-              {statement.totals.credited ? (
-                <span className="text-[var(--ink-muted)]">Credited <span className="font-semibold text-[var(--ink)] tabular-nums">{formatMoney(statement.totals.credited, statement.currency)}</span></span>
-              ) : null}
-              <span className="text-[var(--ink-muted)]">Paid <span className="font-semibold text-emerald-600 tabular-nums">{formatMoney(statement.totals.paid, statement.currency)}</span></span>
-              <span className="text-[var(--ink-muted)]">Outstanding <span className={`font-black tabular-nums ${statement.totals.outstanding > 0 ? "text-red-500" : "text-emerald-600"}`}>{formatMoney(statement.totals.outstanding, statement.currency)}</span></span>
-            </div>
           </div>
-          {statement.lines.length === 0 ? (
-            <p className="text-sm text-[var(--ink-muted)]">No billed documents yet.</p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-              <table className="w-full min-w-[520px] text-[0.8125rem]">
-                <thead>
-                  <tr className="border-b border-[var(--line)] text-[0.6875rem] text-[var(--ink-muted)]">
-                    <th className="px-3 py-2 text-left font-bold">Document</th>
-                    <th className="px-3 py-2 text-left font-bold">Date</th>
-                    <th className="px-3 py-2 text-right font-bold">Billed</th>
-                    {statement.totals.credited ? <th className="px-3 py-2 text-right font-bold">Credited</th> : null}
-                    <th className="px-3 py-2 text-right font-bold">Paid</th>
-                    <th className="px-3 py-2 text-right font-bold">Balance</th>
-                    <th className="px-3 py-2 text-right font-bold">Running balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {statement.lines.map((l) => (
-                    <tr key={`${l.type}-${l.number}`} className="border-b border-[var(--line)]/60 last:border-0">
-                      <td className="px-3 py-2">
-                        <span className="mr-2 rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-muted)]">{l.type}</span>
-                        <span className="mono text-[var(--ink)]">{l.number}</span>
-                      </td>
-                      <td className="px-3 py-2 text-[var(--ink-muted)]">{eatDateKey(l.date)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatMoney(l.billed, statement.currency)}</td>
-                      {statement.totals.credited ? (
-                        <td className="px-3 py-2 text-right tabular-nums text-[var(--ink-muted)]">{l.credited ? formatMoney(l.credited, statement.currency) : "—"}</td>
-                      ) : null}
-                      <td className="px-3 py-2 text-right tabular-nums text-emerald-600">{l.paid ? formatMoney(l.paid, statement.currency) : "—"}</td>
-                      <td className={`px-3 py-2 text-right tabular-nums ${l.balance > 0 ? "text-red-500" : "text-[var(--ink-muted)]"}`}>{formatMoney(l.balance, statement.currency)}</td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMoney(l.running, statement.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DataTable
+            frameless
+            rows={statement.lines}
+            getRowKey={(l) => `${l.type}-${l.number}`}
+            empty="Nothing has been billed to this client yet."
+            columns={[
+              {
+                key: "document",
+                header: "Document",
+                cell: (l) => (
+                  <>
+                    <p className="whitespace-nowrap">
+                      <span className="text-[var(--ink-muted)]">{l.type}</span>{" "}
+                      <span className="mono font-semibold text-[var(--ink)]">{l.number}</span>
+                    </p>
+                    {/* Beside the summary a laptop has no room for a date column. */}
+                    <p className="text-[0.75rem] text-[var(--ink-muted)] 2xl:hidden">{plainDate(l.date)}</p>
+                  </>
+                ),
+              },
+              {
+                key: "date",
+                header: "Date",
+                headerClassName: "hidden 2xl:table-cell",
+                className: "hidden whitespace-nowrap text-[var(--ink-muted)] 2xl:table-cell",
+                cell: (l) => plainDate(l.date),
+              },
+              {
+                key: "billed",
+                header: "Billed",
+                align: "right" as const,
+                className: "whitespace-nowrap tabular-nums",
+                cell: (l) => formatMoney(l.billed, statement.currency),
+              },
+              ...(statement.totals.credited ? [{
+                key: "credited",
+                header: "Credited",
+                align: "right" as const,
+                headerClassName: "hidden 2xl:table-cell",
+                className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] 2xl:table-cell",
+                cell: (l: (typeof statement.lines)[number]) => (l.credited ? formatMoney(l.credited, statement.currency) : "—"),
+              }] : []),
+              {
+                key: "paid",
+                header: "Paid",
+                align: "right" as const,
+                className: "whitespace-nowrap tabular-nums text-emerald-600 dark:text-emerald-400",
+                cell: (l) => (l.paid ? formatMoney(l.paid, statement.currency) : "—"),
+              },
+              {
+                key: "balance",
+                header: "Still owed",
+                align: "right" as const,
+                className: "whitespace-nowrap tabular-nums",
+                cell: (l) => (
+                  <span className={l.balance > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}>{formatMoney(l.balance, statement.currency)}</span>
+                ),
+              },
+              {
+                key: "running",
+                header: "Running balance",
+                align: "right" as const,
+                className: "whitespace-nowrap font-semibold tabular-nums",
+                cell: (l) => formatMoney(l.running, statement.currency),
+              },
+            ]}
+            renderMobileCard={(l) => (
+              <div className="px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 text-[0.9375rem] [overflow-wrap:anywhere]">
+                    <span className="text-[var(--ink-muted)]">{l.type}</span>{" "}
+                    <span className="mono font-semibold text-[var(--ink)]">{l.number}</span>
+                  </p>
+                  <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(l.billed, statement.currency)}</p>
+                </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                  <p className="min-w-0">
+                    {plainDate(l.date)}, paid {formatMoney(l.paid, statement.currency)}
+                    {l.credited ? `, credited ${formatMoney(l.credited, statement.currency)}` : ""}
+                  </p>
+                  <p className={`shrink-0 tabular-nums ${l.balance > 0 ? "text-red-600 dark:text-red-400" : ""}`}>
+                    Still owed {formatMoney(l.balance, statement.currency)}
+                  </p>
+                </div>
+              </div>
+            )}
+          />
         </div>
       ) : null}
 
+      <div className={cardClass}>
+        <p className={cardHead}>Notes for staff</p>
+        <form action={addClientNote} className="flex flex-col gap-2 p-4">
+          <label className="block">
+            <span className={labelClass}>Write a note about this client. Only staff see it.</span>
+            <textarea name="body" required className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
+          </label>
+          <SubmitButton bare disabled={!notesFeatureAvailable} className="btn-premium-secondary self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold disabled:opacity-60">Add note</SubmitButton>
+        </form>
+
+        <div className="space-y-2 px-4 pb-4">
+          {!notesFeatureAvailable ? (
+            <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes could not be loaded just now. Try again in a moment; if it keeps happening, tell your administrator.</p>
+          ) : null}
+
+          {client.notesEntries.length === 0 ? (
+            <p className="text-[0.75rem] text-[var(--ink-muted)]">No notes yet.</p>
+          ) : (
+            client.notesEntries.map((note: ClientDetail["notesEntries"][number]) => (
+              <div key={note.id} className="border-t border-[var(--line)] pt-2 first:border-t-0 first:pt-0">
+                <p className="text-[0.8125rem] leading-relaxed text-[var(--ink)]/90 [overflow-wrap:anywhere]">{note.body}</p>
+                <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">
+                  {note.author.name}, {formatEATDateTime(note.createdAt)}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
       {canEdit ? (
-        <div className="dc-card px-3 py-2.5">
-          <div className="mb-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Portal Access</p>
-          </div>
+        <div className={cardClass}>
+          <p className={cardHead}>Client portal logins</p>
+          <div className="p-4">
 
           {portalUsers.length > 0 && (
-            <div className="mb-3 space-y-1.5">
+            <div className="mb-3 space-y-2">
               {portalUsers.map((pu) => (
-                <div key={pu.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-2 text-[0.8125rem]">
+                <div key={pu.id} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-2 text-[0.8125rem]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-medium text-[var(--ink)]">{pu.name}</span>
-                      <span className="ml-1.5 text-[var(--ink-muted)]">· {pu.email} · {enumLabel(pu.role)}</span>
-                      {!pu.isActive && <span className="ml-1.5 rounded bg-red-500/10 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-red-500">revoked</span>}
+                    <div className="min-w-0">
+                      <p className="font-medium text-[var(--ink)]">
+                        {pu.name}
+                        {!pu.isActive && <span className="ml-1.5 rounded bg-red-500/10 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-red-600 dark:text-red-400">Access removed</span>}
+                      </p>
+                      <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{pu.email}, {enumLabel(pu.role)}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <form action={togglePortalUserAction}>
                         <input type="hidden" name="portalUserId" value={pu.id} />
                         <input type="hidden" name="clientId" value={client.id} />
                         <SubmitButton bare className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold hover:bg-[var(--panel-strong)]">
-                          {pu.isActive ? "Revoke" : "Restore"}
+                          {pu.isActive ? "Remove access" : "Give access back"}
                         </SubmitButton>
                       </form>
-                      {/* Revoking keeps the login so it can be restored; deleting
-                          removes it for good, for one created in error. */}
+                      {/* Removing access keeps the login so it can be given back;
+                          deleting removes it for good, for one created in error. */}
                       <form action={deletePortalUserAction}>
                         <input type="hidden" name="portalUserId" value={pu.id} />
                         <input type="hidden" name="clientId" value={client.id} />
@@ -549,19 +652,21 @@ export default async function ClientDetailPage({
                       page next to every login. */}
                   <details className="mt-2">
                     <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Reset password</summary>
-                    <form action={resetPortalUserPasswordAction} className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <form action={resetPortalUserPasswordAction} className="mt-1.5 flex flex-wrap items-end gap-1.5">
                       <input type="hidden" name="portalUserId" value={pu.id} />
                       <input type="hidden" name="clientId" value={client.id} />
-                      <input
-                        name="password"
-                        type="text"
-                        required
-                        minLength={8}
-                        autoComplete="off"
-                        aria-label={`New temporary password for ${pu.email}`}
-                        placeholder="New temporary password (min 8)"
-                        className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-[0.75rem] outline-none focus:border-[var(--accent)]/50"
-                      />
+                      <label className="block min-w-0 flex-1">
+                        <span className={labelClass}>New temporary password, at least 8 characters</span>
+                        <input
+                          name="password"
+                          type="text"
+                          required
+                          minLength={8}
+                          autoComplete="off"
+                          aria-label={`New temporary password for ${pu.email}`}
+                          className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-[0.75rem] outline-none focus:border-[var(--accent)]/50"
+                        />
+                      </label>
                       <SubmitButton bare className="whitespace-nowrap rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)]">
                         Set new password
                       </SubmitButton>
@@ -572,7 +677,7 @@ export default async function ClientDetailPage({
                   </details>
                   {/* Multi-account: this login also manages these client accounts. */}
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]/80">Also manages</span>
+                    <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Also manages</span>
                     {pu.linkedClients.length === 0 ? (
                       <span className="text-[0.75rem] text-[var(--ink-muted)]">this account only</span>
                     ) : (
@@ -582,7 +687,7 @@ export default async function ClientDetailPage({
                           <input type="hidden" name="clientId" value={l.client.id} />
                           <input type="hidden" name="fromClientId" value={client.id} />
                           <SubmitButton bare title="Remove this account" className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2 py-0.5 text-[0.71875rem] font-semibold text-[var(--ink)] hover:bg-red-500/10">
-                            {l.client.organization ? `${l.client.organization} — ${l.client.fullName}` : l.client.fullName} <span className="text-red-500">×</span>
+                            {accountName(l.client)} <span className="text-red-600 dark:text-red-400">×</span>
                           </SubmitButton>
                         </form>
                       ))
@@ -592,9 +697,9 @@ export default async function ClientDetailPage({
                         <input type="hidden" name="portalUserId" value={pu.id} />
                         <input type="hidden" name="fromClientId" value={client.id} />
                         <select name="clientId" aria-label="Add another client account to this login" defaultValue="" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 text-[0.71875rem]">
-                          <option value="" disabled>+ add account…</option>
+                          <option value="" disabled>Add another account</option>
                           {mergeCandidates.map((c) => (
-                            <option key={c.id} value={c.id}>{c.organization ? `${c.organization} — ${c.fullName}` : c.fullName}</option>
+                            <option key={c.id} value={c.id}>{accountName(c)}</option>
                           ))}
                         </select>
                         <SubmitButton bare className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[0.71875rem] font-semibold text-[var(--accent)]">Add</SubmitButton>
@@ -610,23 +715,36 @@ export default async function ClientDetailPage({
               password field. */}
           <details className="group">
             <summary className="cursor-pointer list-none text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline [&::-webkit-details-marker]:hidden">
-              + {portalUsers.length > 0 ? "Add another portal login" : "Create a portal login"}
+              {portalUsers.length > 0 ? "Add another portal login" : "Create a portal login"}
             </summary>
-            <div className="mt-2">
-              <form action={createPortalUserAction} className="grid gap-2 sm:grid-cols-2">
+            <div className="mt-3">
+              <form action={createPortalUserAction} className="grid gap-3 sm:grid-cols-2">
                 <input type="hidden" name="clientId" value={client.id} />
-                <input aria-label="Full name" name="name" required placeholder="Full name" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-                <input aria-label="Email" name="email" type="email" required placeholder="Email" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
-                <select name="role" aria-label="Role" defaultValue="IT_OFFICER" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]">
-                  <option value="IT_OFFICER">IT Officer</option>
-                  <option value="ORG_ADMIN">Organization Administrator</option>
-                  <option value="MEMBER">Member</option>
-                </select>
-                <input aria-label="Temporary password" name="password" type="text" required minLength={8} placeholder="Temporary password (min 8)" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50" />
+                <label className="block">
+                  <span className={labelClass}>Full name <span className="text-red-600 dark:text-red-400">*</span></span>
+                  <input name="name" required className={boxClass} />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>Email they sign in with <span className="text-red-600 dark:text-red-400">*</span></span>
+                  <input name="email" type="email" required className={boxClass} />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>What they are at the client</span>
+                  <select name="role" defaultValue="IT_OFFICER" className={boxClass}>
+                    <option value="IT_OFFICER">IT Officer</option>
+                    <option value="ORG_ADMIN">Organization Administrator</option>
+                    <option value="MEMBER">Member</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className={labelClass}>Temporary password, at least 8 characters <span className="text-red-600 dark:text-red-400">*</span></span>
+                  <input name="password" type="text" required minLength={8} className={boxClass} />
+                </label>
                 <SubmitButton bare className="btn-premium-secondary justify-self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold sm:col-span-2">Create portal login</SubmitButton>
               </form>
             </div>
           </details>
+          </div>
         </div>
       ) : null}
 
@@ -636,65 +754,40 @@ export default async function ClientDetailPage({
 
         </div>
 
-        {/* Summary rail plus notes, so this column runs as long as the main one. */}
-        <div className="space-y-4 lg:order-first">
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
           <RecordSummaryRail
             headline={statement
-              ? { label: "Outstanding", value: formatMoney(statement.totals.outstanding, statement.currency), tone: statement.totals.outstanding > 0 ? "crit" : "good" }
+              ? { label: "They owe", value: formatMoney(statement.totals.outstanding, statement.currency), tone: statement.totals.outstanding > 0 ? "crit" : "good" }
               : hasJobs
-                ? { label: "Total jobs", value: String(totalJobs) }
-                : { label: "Client since", value: formatEATDate(client.createdAt) }}
+                ? { label: "Repairs so far", value: String(totalJobs) }
+                : { label: "Client since", value: plainDate(client.createdAt) }}
             rows={[
               ...(hasJobs
                 ? [
-                    { label: "Total jobs", value: totalJobs },
-                    { label: "Open", value: openJobs },
-                    { label: "Completed", value: completedJobs },
-                    { label: "Completion", value: `${completionRate.toFixed(0)}%` },
+                    // Already the headline when there is no statement to lead with.
+                    ...(statement ? [{ label: "Repairs so far", value: totalJobs }] : []),
+                    { label: "Still open", value: openJobs },
+                    { label: "Finished", value: completedJobs },
+                    { label: "Share finished", value: `${completionRate.toFixed(0)}%` },
                   ]
                 : []),
               ...(statement
                 ? [
                     { label: "Billed", value: formatMoney(statement.totals.billed, statement.currency) },
+                    ...(statement.totals.credited
+                      ? [{ label: "Credited", value: formatMoney(statement.totals.credited, statement.currency) }]
+                      : []),
                     { label: "Paid", value: formatMoney(statement.totals.paid, statement.currency) },
                     ...(uninvoicedWork > 0
-                      ? [{ label: "Uninvoiced work", value: formatMoney(uninvoicedWork, statement.currency) }]
+                      ? [{ label: "Work not yet invoiced", value: formatMoney(uninvoicedWork, statement.currency) }]
                       : []),
                   ]
                 : []),
-              { label: "Joined", value: formatEATDate(client.createdAt) },
-              { label: "Last activity", value: formatEATDate(latestActivity) },
+              // Already the headline for a business with no repairs and no statement.
+              ...(statement || hasJobs ? [{ label: "Client since", value: plainDate(client.createdAt) }] : []),
+              { label: "Last activity", value: plainDate(latestActivity) },
             ] as SummaryRow[]}
           />
-          <div className="dc-card overflow-hidden">
-            <div className="flex items-baseline gap-2 px-4 py-2.5">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]/70">Client Notes</p>
-              <span className="text-[0.6875rem] text-[var(--ink-muted)]/70">internal</span>
-            </div>
-            <form action={addClientNote} className="flex flex-col gap-2 p-4">
-              <textarea aria-label="Note" name="body" required placeholder="Add note" className="min-h-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
-              <SubmitButton bare disabled={!notesFeatureAvailable} className="btn-premium-secondary self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold disabled:opacity-60">Add note</SubmitButton>
-            </form>
-
-            <div className="space-y-2 px-4 pb-4">
-              {!notesFeatureAvailable ? (
-                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes could not be loaded just now. Try again in a moment; if it keeps happening, tell your administrator.</p>
-              ) : null}
-
-              {client.notesEntries.length === 0 ? (
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">No notes yet.</p>
-              ) : (
-                client.notesEntries.map((note: ClientDetail["notesEntries"][number]) => (
-                  <div key={note.id} className="border-l-2 border-[var(--line)] pl-3 py-1">
-                    <p className="text-[0.8125rem] leading-relaxed text-[var(--ink)]/90">{note.body}</p>
-                    <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]/80">
-                      {note.author.name} · {formatEATDateTime(note.createdAt)}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
         </div>
       </div>
     </div>

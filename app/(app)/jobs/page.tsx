@@ -20,8 +20,8 @@ import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/li
 import { clientDisplayName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
 import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
-import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
-import { StatusSelect } from "@/components/shared/StatusFilter";
+import { NEED_FILTER_LABEL, STUCK_AFTER_DAYS, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
+import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
 type SearchParams = {
   status?: string;
   pricing?: string;
@@ -112,9 +112,9 @@ const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> =
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
   REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting Approval",
-  IN_REPAIR: "In Repair",
-  READY_FOR_PICKUP: "Ready for Pickup",
+  AWAITING_APPROVAL: "Awaiting approval",
+  IN_REPAIR: "In repair",
+  READY_FOR_PICKUP: "Ready for pickup",
   COMPLETED: "Completed",
   CLOSED: "Closed",
 };
@@ -447,7 +447,9 @@ export default async function JobsPage({
   const hasAnyFilter = Boolean(filters.q || filters.status || filters.overdue || need || hasAdvancedFilters);
   const showAdv = filters.adv === "1" || hasAdvancedFilters;
 
-  const ctrlClass = "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/15";
+  const ctrlClass = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/15";
+  const filterLabelClass = "block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 
   const preservedWithoutStatus = Object.fromEntries(
     Object.entries(preserved).filter(([key]) => key !== "status" && key !== "page"),
@@ -475,388 +477,233 @@ export default async function JobsPage({
     return qs ? `/jobs?${qs}` : "/jobs";
   })();
 
+  const clearNeedHref = (() => {
+    const p = new URLSearchParams(Object.fromEntries(Object.entries(preserved).filter(([k]) => k !== "need" && k !== "page")));
+    const qs = p.toString();
+    return qs ? `/jobs?${qs}` : "/jobs";
+  })();
+
+  const clearSearchHref = (() => {
+    const p = new URLSearchParams(preserved);
+    p.delete("q");
+    p.delete("page");
+    const qs = p.toString();
+    return qs ? `/jobs?${qs}` : "/jobs";
+  })();
+
+  // "My jobs" is a phone control: jobs assigned to the person signed in.
+  const isMine = filters.mine === "1";
+  const mineHref = isMine ? statusChipHref("") : (() => {
+    const p = new URLSearchParams(preservedWithoutStatus);
+    p.set("mine", "1"); p.delete("status");
+    return `/jobs?${p.toString()}`;
+  })();
+  // The overdue filter also arrives from the dashboard as ?overdue=1. "All" is
+  // only the lit tab when nothing else is narrowing the list.
+  const isOverdue = filters.overdue === "1";
+
+  // Short names keep the tabs on one line at laptop widths.
+  const TAB_LABEL: Partial<Record<string, string>> = { AWAITING_APPROVAL: "Awaiting", READY_FOR_PICKUP: "Ready", REFERRED: "Sent out" };
+  const MAIN_TABS = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
+  const tabStatuses = [
+    ...MAIN_TABS,
+    ...UI_JOB_STATUSES.filter((st) => !(MAIN_TABS as readonly string[]).includes(st)),
+  ];
+  const tabs: DocListTab[] = [
+    { key: "all", label: "All", href: statusChipHref(""), count: allJobsCount || (total ?? 0), active: !statusValue && !isMine && !isOverdue && !need },
+    ...tabStatuses.map((st) => ({
+      key: st,
+      label: TAB_LABEL[st] ?? statusOptionLabel[st],
+      href: statusChipHref(st),
+      count: uiStatusCountMap.get(st) ?? 0,
+      active: statusValue === st,
+    })),
+    { key: "overdue", label: "Overdue", href: overdueChipHref, count: overdueCount, active: isOverdue, danger: true },
+  ];
+
+  const canFilterByPrice = !isExternalTech && can.approveInvoices(user);
+
   return (
-    <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+5.25rem)] sm:pb-4">
+    <section className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+5.25rem)] sm:pb-4">
 
       {jobsError && (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400"
+          className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600 dark:text-red-400"
         >
           {jobsError}
         </p>
       )}
 
-      {/* ── New Job shortcut — desktop only; mobile uses Quick Actions on home ── */}
-      {can.createJob(user) ? (
-        <Link href="/jobs/new" className="hidden" aria-label="New Job" />
-      ) : null}
-
       {/* A dashboard "Needs action" row, named, at every width. */}
       {need ? (
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3.5 py-2.5 text-[0.8125rem]">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem]">
           <span className="text-[var(--ink)]">
             Showing: <span className="font-semibold">{NEED_FILTER_LABEL[need]}</span>
-            <span className="text-[var(--ink-muted)]"> · {total ?? 0} {(total ?? 0) === 1 ? "job" : "jobs"}</span>
+            <span className="text-[var(--ink-muted)]"> ({total ?? 0} {(total ?? 0) === 1 ? "job" : "jobs"})</span>
           </span>
           <Link
-            href={(() => {
-              const p = new URLSearchParams(Object.fromEntries(Object.entries(preserved).filter(([k]) => k !== "need" && k !== "page")));
-              const qs = p.toString();
-              return qs ? `/jobs?${qs}` : "/jobs";
-            })()}
+            href={clearNeedHref}
             className="shrink-0 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline"
           >
             Clear
           </Link>
         </div>
       ) : null}
-      {/* ═══ MOBILE header + chips ═══════════════════════════════════════ */}
-      <div className="lg:hidden -mx-4 px-4">
 
-        {/* Row 1: title, count, and New job within thumb reach */}
-        <div className="flex items-center gap-2 pb-3">
-          <h2 className="text-[1.25rem] font-bold tracking-[-0.01em] text-[var(--ink)]">Repairs</h2>
-          {total > 0 && (
-            <span className="text-[0.875rem] font-semibold tabular-nums text-[var(--ink-muted)]">{total}</span>
-          )}
-          {can.createJob(user) ? (
-            <Link
-              href="/jobs/new"
-              className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black active:opacity-80"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              New
-            </Link>
-          ) : null}
-        </div>
-
-        {/* Row 2: Always-visible search bar */}
-        <form method="GET" action="/jobs" className="mb-3 flex items-center gap-2">
-          {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-          {filters.deviceType ? <input type="hidden" name="deviceType" value={filters.deviceType} /> : null}
-          {filters.repairPath ? <input type="hidden" name="repairPath" value={filters.repairPath} /> : null}
-          {filters.pricing ? <input type="hidden" name="pricing" value={filters.pricing} /> : null}
-          {sort !== "received_desc" ? <input type="hidden" name="sort" value={sort} /> : null}
-          {filters.from ? <input type="hidden" name="from" value={filters.from} /> : null}
-          {filters.to ? <input type="hidden" name="to" value={filters.to} /> : null}
-          <div className="relative flex-1">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]/50" aria-hidden="true">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input
-              type="search"
-              name="q" aria-label="Search"
-              defaultValue={filters.q}
-              placeholder={isExternalTech ? "Search job #…" : lookupByPhone ? "Name, phone or job #…" : "Search job #…"}
-              className="h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-4 text-[0.8125rem] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 outline-none focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/14"
-            />
-            {filters.q ? (
-              <a href={`/jobs?${new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "q") as [string,string][])).toString()}`} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]/50 hover:text-[var(--ink-muted)]" aria-label="Clear search">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </a>
-            ) : null}
-          </div>
-          {/* Filter toggle — desktop only; chips handle mobile filtering */}
-          {!isExternalTech ? (
-            <Link
-              href={advToggleHref}
-              aria-label="Filters"
-              className={`relative hidden lg:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
-                hasAdvancedFilters
-                  ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
-                  : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"
-              }`}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/>
-              </svg>
-              {hasAdvancedFilters ? (
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-              ) : null}
-            </Link>
-          ) : null}
-        </form>
-
-        {/* Row 3: key status chips */}
-        {(() => {
-          const isMine = filters.mine === "1";
-          const mineHref = isMine ? statusChipHref("") : (() => {
-            const p = new URLSearchParams(preservedWithoutStatus);
-            p.set("mine", "1"); p.delete("status");
-            return `/jobs?${p.toString()}`;
-          })();
-          // The overdue filter arrives from the dashboard as ?overdue=1. Without a
-          // chip for it, mobile showed "All" highlighted over a filtered list —
-          // so a shop with 34 jobs looked like it had 20, with no way to clear it.
-          const isOverdue = filters.overdue === "1";
-          const KEY_CHIPS = [
-            { href: statusChipHref(""),                  label: "All",      count: allJobsCount || (total ?? 0),                   active: !statusValue && !isMine && !isOverdue && !need },
-            { href: mineHref,                            label: "Mine",     count: null,                                           active: isMine                  },
-            { href: overdueChipHref,                     label: "Overdue",  count: overdueCount,                                   active: isOverdue               },
-            { href: statusChipHref("AWAITING_APPROVAL"), label: "Awaiting", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0,  active: statusValue === "AWAITING_APPROVAL" },
-            { href: statusChipHref("IN_REPAIR"),         label: "In Repair",count: uiStatusCountMap.get("IN_REPAIR") ?? 0,          active: statusValue === "IN_REPAIR" },
-            { href: statusChipHref("READY_FOR_PICKUP"),  label: "Ready",    count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0,   active: statusValue === "READY_FOR_PICKUP" },
-          ];
-          return (
-            <StatusSelect
-              label="Show jobs"
-              className="mb-2 w-full"
-              active={KEY_CHIPS.find((c) => c.active)?.label ?? null}
-              options={KEY_CHIPS.map((c) => ({ key: c.label, href: c.href, label: c.count ? `${c.label} (${c.count})` : c.label }))}
-            />
-          );
-        })()}
-
-        {/* Advanced filters — desktop only (chips handle mobile) */}
-        {showAdv ? (
-          <form method="GET" className="mb-3 hidden lg:block overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] divide-y divide-[var(--line)]">
-            {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-            {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-            <input type="hidden" name="adv" value="1" />
-            <div className="flex items-center justify-between px-4 py-2.5">
-              <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Device</label>
-              <select aria-label="Device" name="deviceType" defaultValue={filters.deviceType}
-                className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
-                <option value="">All</option>
-                <option value="PHONE_ANDROID">Android</option>
-                <option value="PHONE_IPHONE">iPhone</option>
-                <option value="TABLET">Tablet</option>
-                <option value="WINDOWS_PC">Windows PC</option>
-                <option value="MAC">Mac</option>
-                <option value="OTHER">Other</option>
-              </select>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2.5">
-              <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Path</label>
-              <select aria-label="Path" name="repairPath" defaultValue={filters.repairPath}
-                className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
-                <option value="">All</option>
-                <option value="IN_HOUSE">In-house</option>
-                <option value="EXTERNAL">External</option>
-              </select>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2.5">
-              <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Sort</label>
-              <select aria-label="Sort" name="sort" defaultValue={sort}
-                className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
-                <option value="received_desc">Newest first</option>
-                <option value="job_number_desc">Job # desc</option>
-              </select>
-            </div>
-            {!isExternalTech && can.approveInvoices(user) ? (
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <label className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Pricing</label>
-                <select aria-label="Pricing" name="pricing" defaultValue={pricingFilter}
-                  className="border-0 bg-transparent text-right text-[0.8125rem] font-semibold text-[var(--ink)] outline-none">
-                  <option value="">All</option>
-                  <option value="needs">Needs pricing</option>
-                  <option value="priced">Priced</option>
-                </select>
-              </div>
-            ) : null}
-            {/* Footer: Apply + optional Clear */}
-            <div className="flex items-center gap-3 px-4 py-2.5">
-              <button type="submit" className="btn-premium rounded-xl px-5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
-              {hasAdvancedFilters && (
-                <Link href="/jobs?adv=1" className="text-[0.8125rem] font-medium text-[var(--ink-muted)]">Clear</Link>
-              )}
-            </div>
-          </form>
-        ) : null}
-
-      </div>
-      {/* ═══ END mobile header ═══════════════════════════════════════════ */}
-
-      {/* ── External tech notice ── */}
+      {/* External technicians get no cards: the counts are the shop's, not theirs. */}
       {isExternalTech ? (
-        <div className="flex items-center gap-2 rounded-lg border border-[var(--accent)]/25 bg-[var(--accent)]/8 px-3 py-2 text-xs text-[var(--accent)]">
-          <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
-            <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 2.5a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5ZM7.25 6h1.5v5h-1.5V6Z"/>
-          </svg>
-          Diagnosis and updates are inside each work order.      </div>
-      ) : null}
-
-      {/* ── Attention strip (desktop) — action-first cards ── */}
-      {!isExternalTech ? (
+        <p className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
+          Open a job to add your diagnosis and updates.
+        </p>
+      ) : (
         <JobsAttentionStrip
           cards={[
-            { key: "overdue", label: "Overdue", count: overdueCount, sub: "past promised date", tone: "crit", href: overdueChipHref },
-            { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, sub: "quotes pending", tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
-            { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, sub: "nudge the client", tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
+            { key: "overdue", label: "Overdue", count: overdueCount, sub: `Waiting more than ${STUCK_AFTER_DAYS} days`, tone: "crit", href: overdueChipHref },
+            { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, sub: "The client has not answered yet", tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
+            { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, sub: "Remind the client to collect", tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
             // Money: only for roles that can act on it.
             ...(can.viewFinancials(user)
-              ? [{ key: "unpaid", label: "Completed · unpaid", count: completedUnpaidCount, sub: "awaiting payment", tone: "accent" as const, href: statusChipHref("COMPLETED") }]
+              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, sub: "Money still to collect", tone: "accent" as const, href: statusChipHref("COMPLETED") }]
               : []),
           ]}
         />
-      ) : null}
+      )}
 
-      {/* ── Desktop filter bar (hidden on mobile) ──
-          Two rows: tools (search, filters, New job) and then status tabs.
-          The tabs used to share one row with everything and ran off the edge;
-          the less-used statuses now sit under "More". */}
-      <div className="dc-card hidden lg:block">
-        <div className="flex items-center gap-2 px-3 pt-3">
-          <form method="GET" action="/jobs" className="relative w-full max-w-sm">
-            {Object.entries(preserved)
-              .filter(([k]) => k !== "q" && k !== "page")
-              .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              type="text"
-              name="q"
-              defaultValue={filters.q}
-              aria-label="Search jobs"
-              placeholder={isExternalTech ? "Search job #" : lookupByPhone ? "Search job #, client or phone" : "Search job #"}
-              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
-            />
-          </form>
-          {filters.q ? (
-            <Link href={(() => { const p = new URLSearchParams(preserved); p.delete("q"); p.delete("page"); const qs = p.toString(); return qs ? `/jobs?${qs}` : "/jobs"; })()} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-              Clear
+      <DocListToolbar
+        action="/jobs"
+        q={q}
+        hidden={Object.fromEntries(Object.entries(preserved).filter(([k]) => k !== "q" && k !== "page"))}
+        clearHref={clearSearchHref}
+        label="Search jobs"
+        placeholder={isExternalTech ? "Search job number" : lookupByPhone ? "Search job number, client or phone" : "Search job number"}
+        phonePlaceholder="Search jobs"
+        navLabel="Show jobs"
+        tabs={tabs}
+        extra={
+          !isExternalTech ? (
+            <Link
+              href={advToggleHref}
+              aria-expanded={showAdv}
+              className={`rounded-[10px] border px-3 py-2 text-[0.8125rem] font-semibold transition ${
+                hasAdvancedFilters
+                  ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
+                  : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Filters
             </Link>
-          ) : null}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          ) : undefined
+        }
+        primary={
+          can.createJob(user) ? (
+            <Link href="/jobs/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">
+              New job
+            </Link>
+          ) : undefined
+        }
+        phonePrimary={
+          can.createJob(user) ? (
+            <Link href="/jobs/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">
+              New job
+            </Link>
+          ) : undefined
+        }
+      />
 
-            {!isExternalTech ? (
-              <Link
-                href={advToggleHref}
-                aria-label="Toggle advanced filters"
-                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border transition ${
-                  hasAdvancedFilters
-                    ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
-                    : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                }`}
-              >
-                <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden="true">
-                  <path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                </svg>
-                {hasAdvancedFilters ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--accent)]" /> : null}
-              </Link>
-            ) : null}
-            {can.createJob(user) ? (
-              <Link href="/jobs/new" className="btn-premium hidden rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold sm:inline-flex">
-                + New Job
-              </Link>
-            ) : null}
-          </div>
-        </div>
+      {/* Phone only: the two controls the toolbar has no room for. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <Link
+          href={mineHref}
+          aria-current={isMine ? "true" : undefined}
+          className={`rounded-lg border px-3 py-1.5 text-[0.8125rem] font-semibold ${
+            isMine
+              ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
+              : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)]"
+          }`}
+        >
+          My jobs
+        </Link>
+        {q ? (
+          <Link href={clearSearchHref} className="px-1 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
+            Clear search
+          </Link>
+        ) : null}
+      </div>
 
-        {/* Status tabs */}
-        <nav aria-label="Filter by status" className="mt-2 flex flex-wrap items-center gap-x-0.5 border-b border-[var(--line)] px-2">
-          {(() => {
-            const MAIN = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
-            // Short names keep the tabs on one line at laptop widths.
-            const TAB_LABEL: Partial<Record<string, string>> = { AWAITING_APPROVAL: "Awaiting", READY_FOR_PICKUP: "Ready" };
-            const rest = UI_JOB_STATUSES.filter((st) => !(MAIN as readonly string[]).includes(st));
-            const restActive = rest.find((st) => st === statusValue);
-            const tab = (active: boolean) =>
-              `relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
-                active
-                  ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
-                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              }`;
-            const count = (n: number, active: boolean) =>
-              n > 0 ? <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span> : null;
-            const allActive = !statusValue && filters.overdue !== "1";
-            return (
-              <>
-                <Link href={statusChipHref("")} className={tab(allActive)}>All {count(allJobsCount || (total ?? 0), allActive)}</Link>
-                {MAIN.map((st) => {
-                  const active = statusValue === st;
-                  return (
-                    <Link key={st} href={statusChipHref(st)} className={tab(active)}>
-                      {TAB_LABEL[st] ?? statusOptionLabel[st]} {count(uiStatusCountMap.get(st) ?? 0, active)}
-                    </Link>
-                  );
-                })}
-                {rest.length > 0 ? (
-                  <details className="group relative">
-                    <summary className={`${tab(Boolean(restActive))} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
-                      {restActive ? statusOptionLabel[restActive] : "More"}
-                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>
-                    </summary>
-                    <div className="absolute left-0 top-full z-20 mt-1 min-w-[11rem] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-1 shadow-lg">
-                      {rest.map((st) => (
-                        <Link key={st} href={statusChipHref(st)} className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${statusValue === st ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
-                          {statusOptionLabel[st]}
-                          <span className="tabular-nums">{uiStatusCountMap.get(st) ?? 0}</span>
-                        </Link>
-                      ))}
-                    </div>
-                  </details>
-                ) : null}
-                <span className="mx-1 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
-                <Link href={overdueChipHref} className={`${tab(filters.overdue === "1")} ${filters.overdue === "1" ? "" : "hover:!text-red-500"}`}>
-                  Overdue {overdueCount > 0 ? <span className="rounded-full bg-red-600 px-1.5 text-[0.6875rem] tabular-nums text-white">{overdueCount}</span> : null}
-                </Link>
-              </>
-            );
-          })()}
-        </nav>
-
-        {/* Advanced filters — only when toggled or active */}
-        {showAdv ? (
-          <form className={`rounded-b-[12px] border-t border-[var(--line)] bg-[var(--panel-strong)]/50 p-3 grid grid-cols-2 gap-2 sm:grid-cols-3 ${
-            !isExternalTech && can.approveInvoices(user) ? "lg:grid-cols-6" : "lg:grid-cols-5"
-          }`}>
-            {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-            {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
+      {/* More filters, on a laptop, when opened or in use. */}
+      {showAdv ? (
+        <form className={`${cardClass} hidden gap-3 p-3 lg:grid ${canFilterByPrice ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
+          {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+          {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
+          <label className={filterLabelClass}>
+            Device
             <select name="deviceType" defaultValue={filters.deviceType} className={ctrlClass}>
               <option value="">All devices</option>
-              <option value="PHONE_ANDROID">Android Phone</option>
+              <option value="PHONE_ANDROID">Android phone</option>
               <option value="PHONE_IPHONE">iPhone</option>
               <option value="TABLET">Tablet</option>
               <option value="WINDOWS_PC">Windows PC</option>
               <option value="MAC">Mac</option>
               <option value="OTHER">Other</option>
             </select>
+          </label>
+          <label className={filterLabelClass}>
+            Repaired by
             <select name="repairPath" defaultValue={filters.repairPath} className={ctrlClass}>
-              <option value="">All paths</option>
-              <option value="IN_HOUSE">In-house</option>
-              <option value="EXTERNAL">External</option>
+              <option value="">Anyone</option>
+              <option value="IN_HOUSE">Our workshop</option>
+              <option value="EXTERNAL">Outside technician</option>
             </select>
-            {!isExternalTech && can.approveInvoices(user) ? (
+          </label>
+          {canFilterByPrice ? (
+            <label className={filterLabelClass}>
+              Price
               <select name="pricing" defaultValue={pricingFilter} className={ctrlClass}>
-                <option value="">All pricing</option>
-                <option value="needs">Needs pricing</option>
-                <option value="priced">Priced</option>
+                <option value="">Any</option>
+                <option value="needs">No price yet</option>
+                <option value="priced">Has a price</option>
               </select>
-            ) : null}
+            </label>
+          ) : null}
+          <label className={filterLabelClass}>
+            Order
             <select name="sort" defaultValue={sort} className={ctrlClass}>
               <option value="received_desc">Newest first</option>
-              <option value="job_number_desc">Job # desc</option>
+              <option value="job_number_desc">Highest job number first</option>
             </select>
+          </label>
+          <label className={filterLabelClass}>
+            From
             <input type="date" name="from" defaultValue={filters.from} className={ctrlClass} />
+          </label>
+          <label className={filterLabelClass}>
+            To
             <input type="date" name="to" defaultValue={filters.to} className={ctrlClass} />
-            {filters.dateField ? <input type="hidden" name="dateField" value={filters.dateField} /> : null}
-            <div className="col-span-2 flex items-center gap-2 sm:col-span-3 lg:col-span-full">
-              <button type="submit" className="btn-premium rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
-              {hasAnyFilter ? <Link href="/jobs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link> : null}
-            </div>
-          </form>
-        ) : null}
-        {filters.dateField === "completedAt" && (filters.from || filters.to) ? (
-          <p className="border-t border-[var(--line)] bg-[var(--accent)]/10 px-3 py-1.5 text-[0.8125rem] text-[var(--accent)]">
-            Date range is filtering by <strong>completion date</strong>.
-          </p>
-        ) : null}
-      </div>
+          </label>
+          {filters.dateField ? <input type="hidden" name="dateField" value={filters.dateField} /> : null}
+          <div className="col-span-full flex items-center gap-3">
+            <button type="submit" className="btn-premium-secondary rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
+            {hasAnyFilter ? <Link href="/jobs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link> : null}
+          </div>
+        </form>
+      ) : null}
+      {filters.dateField === "completedAt" && (filters.from || filters.to) ? (
+        <p className="hidden rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem] text-[var(--ink)] lg:block">
+          These dates are the day each job was finished.
+        </p>
+      ) : null}
 
       {/* ── Results ── */}
       {rows.length === 0 ? (
-        <div className="dc-card flex flex-col items-center gap-3 py-16 text-center">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-10 w-10 text-[var(--ink-muted)] opacity-30" aria-hidden><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-          <p className="text-[0.875rem] font-semibold text-[var(--ink-muted)]">No repairs found</p>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            {hasAnyFilter ? "Try a different status or clear filters" : "New jobs will appear here"}
+        <div className={`${cardClass} flex flex-col items-center gap-2 px-4 py-14 text-center`}>
+          <p className="text-[0.875rem] font-semibold text-[var(--ink)]">No jobs found</p>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+            {hasAnyFilter ? "Try another tab, or clear the filters." : "New jobs will show here."}
           </p>
           {hasAnyFilter && (
-            <Link href="/jobs" className="mt-1 inline-flex rounded-full border border-[var(--accent)]/40 px-4 py-1.5 text-[0.75rem] font-semibold text-[var(--accent)]">
-              Clear filters
+            <Link href="/jobs" className="mt-1 text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
+              Show all jobs
             </Link>
           )}
         </div>
@@ -901,6 +748,6 @@ export default async function JobsPage({
           }}
         />
       )}
-    </div>
+    </section>
   );
 }

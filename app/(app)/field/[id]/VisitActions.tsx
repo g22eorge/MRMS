@@ -1,6 +1,7 @@
 "use client";
 
 import { useConfirm } from "@/components/shared/useConfirm";
+import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { useState, useTransition } from "react";
 import type { FieldVisitStatus } from "@prisma/client";
 
@@ -13,15 +14,27 @@ type Props = {
   isFieldTech: boolean;
   /** Collection and delivery name the person handing over or receiving the device. */
   visitType?: string;
+  /**
+   * Which piece of the record page this is: the one main button in the top
+   * bar, the More menu beside it, or the sign-off form in the page body.
+   */
+  part: "primary" | "overflow" | "signoff";
 };
 
-export function VisitActions({ visitId, status, isManager, isFieldTech, visitType }: Props) {
-  const signoffLabel = visitType === "COLLECTION" ? "Device handed over by" : visitType === "DELIVERY" ? "Device received by" : "Signoff Name";
+const SIGNOFF_FORM_ID = "visit-signoff";
+
+const STATUS_DONE: Partial<Record<FieldVisitStatus, string>> = {
+  EN_ROUTE: "Marked on the way.",
+  ARRIVED: "Marked arrived.",
+  CANCELLED: "Visit cancelled.",
+};
+
+export function VisitActions({ visitId, status, isManager, isFieldTech, visitType, part }: Props) {
+  const signoffLabel = visitType === "COLLECTION" ? "Device handed over by" : visitType === "DELIVERY" ? "Device received by" : "Name of the person signing off";
   const [ask, dialog] = useConfirm();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [showSignoffForm, setShowSignoffForm] = useState(false);
   const [signoffName, setSignoffName] = useState("");
   const [outcomeNotes, setOutcomeNotes] = useState("");
 
@@ -39,13 +52,14 @@ export function VisitActions({ visitId, status, isManager, isFieldTech, visitTyp
   }
 
   function handleStatusUpdate(newStatus: FieldVisitStatus) {
-    act(() => updateVisitStatus(visitId, newStatus), `Status updated to ${newStatus.replace("_", " ")}`);
+    act(() => updateVisitStatus(visitId, newStatus), STATUS_DONE[newStatus] ?? "Saved.");
   }
 
   function handleSignoffSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isPending) return;
     if (!signoffName.trim()) {
-      setError("Signoff name is required.");
+      setError("Type the name of the person signing off.");
       return;
     }
     act(
@@ -54,112 +68,108 @@ export function VisitActions({ visitId, status, isManager, isFieldTech, visitTyp
     );
   }
 
+  const canMove = isFieldTech || isManager;
+  const primaryClass = "btn-premium inline-flex items-center rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold disabled:opacity-50";
+  const note = error ? (
+    <span role="alert" className="text-[0.75rem] font-medium text-red-600 dark:text-red-400">{error}</span>
+  ) : success ? (
+    <span role="status" className="text-[0.75rem] text-[var(--ink-muted)]">{success}</span>
+  ) : null;
+
+  // The one main button, in the bar at the top of the record.
+  if (part === "primary") {
+    return (
+      <>
+        {note}
+        {status === "SCHEDULED" && canMove && (
+          <button type="button" onClick={() => handleStatusUpdate("EN_ROUTE")} disabled={isPending} className={primaryClass}>
+            {isPending ? "Saving…" : "Mark on the way"}
+          </button>
+        )}
+        {status === "EN_ROUTE" && canMove && (
+          <button type="button" onClick={() => handleStatusUpdate("ARRIVED")} disabled={isPending} className={primaryClass}>
+            {isPending ? "Saving…" : "Mark arrived"}
+          </button>
+        )}
+        {/* On a laptop the bar's button sends the sign-off form below; a phone
+            has the same button under the form, where the thumb already is. */}
+        {status === "ARRIVED" && canMove && (
+          <button type="submit" form={SIGNOFF_FORM_ID} className={`${primaryClass} hidden lg:inline-flex`}>
+            Complete visit
+          </button>
+        )}
+      </>
+    );
+  }
+
+  // Rare and destructive: the More menu.
+  if (part === "overflow") {
+    if (!(isManager && (status === "SCHEDULED" || status === "EN_ROUTE" || status === "ARRIVED"))) return null;
+    return (
+      <>
+        {dialog}
+        {note}
+        <RowActionsMenu label="More actions">
+          <MenuDestructiveRow>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (isPending) return;
+                if (await ask({ title: "Cancel this visit?", description: "The visit is marked cancelled and the technician is no longer expected. This cannot be undone.", confirmLabel: "Cancel visit", variant: "danger" })) handleStatusUpdate("CANCELLED");
+              }}
+            >
+              <MenuActionButton icon="delete" tone="danger">Cancel visit</MenuActionButton>
+            </form>
+          </MenuDestructiveRow>
+        </RowActionsMenu>
+      </>
+    );
+  }
+
+  // The sign-off form, shown once the technician has arrived.
+  if (!(status === "ARRIVED" && canMove)) return null;
+  const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+  const boxClass = "w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40";
   return (
-    <div className="space-y-4">
-      {dialog}
+    <form id={SIGNOFF_FORM_ID} onSubmit={handleSignoffSubmit} className="space-y-4">
       {error && (
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3 text-sm text-red-600">
+        <div role="alert" className="rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] text-red-600 dark:text-red-400">
           {error}
         </div>
       )}
       {success && (
-        <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/8 px-4 py-3 text-sm text-[var(--ink)]">
+        <div role="status" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink)]">
           {success}
         </div>
       )}
-
-      {status === "SCHEDULED" && (isFieldTech || isManager) && (
-        <button
-          type="button"
-          onClick={() => handleStatusUpdate("EN_ROUTE")}
-          disabled={isPending}
-          className="btn-premium inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
-        >
-          Mark En Route
-        </button>
-      )}
-
-      {status === "EN_ROUTE" && (isFieldTech || isManager) && (
-        <button
-          type="button"
-          onClick={() => handleStatusUpdate("ARRIVED")}
-          disabled={isPending}
-          className="btn-premium inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
-        >
-          Mark Arrived
-        </button>
-      )}
-
-      {status === "ARRIVED" && (isFieldTech || isManager) && !showSignoffForm && (
-        <button
-          type="button"
-          onClick={() => setShowSignoffForm(true)}
-          className="btn-premium inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold"
-        >
-          Record Sign-off
-        </button>
-      )}
-
-      {status === "ARRIVED" && showSignoffForm && (
-        <form onSubmit={handleSignoffSubmit} className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">Record Sign-off</h3>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-[var(--ink)]">
-              {signoffLabel} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={signoffName}
-              onChange={(e) => setSignoffName(e.target.value)}
-              required
-              aria-label="Name of person signing off"
-              placeholder={visitType === "COLLECTION" || visitType === "DELIVERY" ? "Client or person present" : "Name of person signing off"}
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-[var(--ink)]">
-              Outcome Notes <span className="text-[var(--ink-muted)] font-normal">(optional)</span>
-            </label>
-            <textarea aria-label="Outcome notes"
-              value={outcomeNotes}
-              onChange={(e) => setOutcomeNotes(e.target.value)}
-              rows={3}
-              placeholder="Describe work done, outcomes, or any issues"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 resize-none"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="submit"
-              disabled={isPending}
-              className="btn-premium inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
-            >
-              {isPending ? "Saving…" : "Complete Visit"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSignoffForm(false)}
-              className="text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      {isManager && (status === "SCHEDULED" || status === "EN_ROUTE" || status === "ARRIVED") && (
-        <button
-          type="button"
-          onClick={async () => {
-            if (await ask({ title: "Cancel this visit?", description: "The visit is marked cancelled and the technician is no longer expected. This cannot be undone.", confirmLabel: "Cancel visit", variant: "danger" })) handleStatusUpdate("CANCELLED");
-          }}
-          disabled={isPending}
-          className="ml-3 inline-flex items-center gap-2 rounded-lg border border-red-400/30 bg-red-500/5 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-50 dark:text-red-400"
-        >
-          Cancel Visit
-        </button>
-      )}
-    </div>
+      <div>
+        <label htmlFor="visit-signoff-name" className={labelClass}>
+          {signoffLabel} <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="visit-signoff-name"
+          type="text"
+          value={signoffName}
+          onChange={(e) => setSignoffName(e.target.value)}
+          required
+          className={boxClass}
+        />
+      </div>
+      <div>
+        <label htmlFor="visit-signoff-notes" className={labelClass}>
+          What was done, and anything that went wrong
+        </label>
+        <textarea
+          id="visit-signoff-notes"
+          value={outcomeNotes}
+          onChange={(e) => setOutcomeNotes(e.target.value)}
+          rows={3}
+          className={`${boxClass} resize-none`}
+        />
+      </div>
+      <button type="submit" disabled={isPending} className={`${primaryClass} lg:hidden`}>
+        {isPending ? "Saving…" : "Complete visit"}
+      </button>
+    </form>
   );
 }

@@ -63,7 +63,7 @@ export function DocListToolbar({
   const bubble = (t: DocListTab) =>
     t.count && t.count > 0 ? (
       <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${
-        t.danger ? "bg-red-500/10 text-red-500" : t.active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"
+        t.danger ? "bg-red-500/10 text-red-700 dark:text-red-400" : t.active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"
       }`}>{t.count}</span>
     ) : null;
 

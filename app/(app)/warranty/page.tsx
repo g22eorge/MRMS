@@ -16,6 +16,9 @@ import { ListPageLayout } from "@/components/ui/ListPageLayout";
 // every other list and offers 50 or 100, which is a wider reach than it had.
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
+import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
+import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { formatMoney } from "@/lib/currency";
 import { warrantyCostSummary, WARRANTY_COST_PERIODS, type WarrantyCostPeriod } from "@/lib/warranty/cost";
 
@@ -29,11 +32,13 @@ const STATUS_TABS = [
   { key: "all", label: "All", status: null },
 ] as const;
 
-function chipClass(status: string) {
-  if (status === "RESOLVED") return "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400";
-  if (status === "REJECTED") return "bg-red-500/12 text-red-600 dark:text-red-400";
-  return "bg-amber-500/12 text-amber-700 dark:text-amber-400";
-}
+const STATUS_TONES: Record<string, BadgeTone> = {
+  OPEN: "warning",
+  RESOLVED: "success",
+  REJECTED: "danger",
+};
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 
 const fmt = (d: Date) => formatEATDate(d);
 
@@ -138,52 +143,73 @@ export default async function WarrantyClaimsPage({
   const hrefFor = pageHrefBuilder("/warranty", hrefForFilters);
   const hrefForSize = sizeHrefBuilder("/warranty", hrefForFilters);
 
+  const periodKeys = Object.keys(WARRANTY_COST_PERIODS) as WarrantyCostPeriod[];
+  const jobHref = (job: { id: string; jobNumber: string }) => `/jobs/${linkRef(job.jobNumber, job.id)}`;
+  type ClaimRow = (typeof claims)[number];
+  const deviceOf = (claim: ClaimRow) =>
+    [claim.originalJob?.brand, claim.originalJob?.model].filter((v) => v && v !== "Unknown").join(" ") || "Device not recorded";
+  const clientOf = (claim: ClaimRow) =>
+    claim.originalJob?.client ? clientDisplayName(claim.originalJob.client, "No client") : "No client";
+  const statusBadge = (claim: ClaimRow) => (
+    <StatusBadge tone={toneFor(STATUS_TONES, claim.status, "warning")}>{enumLabel(claim.status)}</StatusBadge>
+  );
+  // The same menu in the table row and in the phone card.
+  const renderClaimActions = (claim: ClaimRow) =>
+    claim.originalJob || claim.warrantyJob ? (
+      <RowActionsMenu label="Claim actions">
+        {claim.originalJob ? <MenuActionLink href={jobHref(claim.originalJob)} icon="open">Open job</MenuActionLink> : null}
+        {claim.warrantyJob ? <MenuActionLink href={jobHref(claim.warrantyJob)} icon="open">Open warranty repair</MenuActionLink> : null}
+      </RowActionsMenu>
+    ) : null;
+
   return (
     <ListPageLayout>
-      <section aria-label="Cost of honouring claims" className="dc-card p-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
-            Cost of honouring claims
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {(Object.keys(WARRANTY_COST_PERIODS) as WarrantyCostPeriod[]).map((k) => (
-              <Link
-                key={k}
-                href={linkWith({ cost: k })}
-                className={`rounded px-2 py-1 text-[0.6875rem] font-semibold transition ${
-                  k === costPeriod
-                    ? "bg-[var(--panel-strong)] text-[var(--ink)]"
-                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {WARRANTY_COST_PERIODS[k].label}
-              </Link>
-            ))}
-          </div>
+      <section aria-label="Cost of honouring claims" className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-[var(--line)] px-4">
+          <p className="py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Cost of honouring claims</p>
+          <nav aria-label="Period" className="flex items-center gap-x-0.5 overflow-x-auto [scrollbar-width:none]">
+            {periodKeys.map((k) => {
+              const active = k === costPeriod;
+              return (
+                <Link
+                  key={k}
+                  href={linkWith({ cost: k })}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative whitespace-nowrap px-2.5 py-2.5 text-[0.75rem] font-medium transition-colors ${
+                    active
+                      ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {WARRANTY_COST_PERIODS[k].label}
+                </Link>
+              );
+            })}
+          </nav>
         </div>
 
         {cost.claimsHonoured === 0 ? (
-          <p className="mt-2 text-[0.8125rem] text-[var(--ink-muted)]">
+          <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
             No warranty claims honoured in this period.
           </p>
         ) : (
-          <>
-            <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+          <div className="px-4 py-3">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Total cost</dt>
-                <dd className="mt-0.5 truncate text-sm font-bold tabular-nums text-[var(--ink)]">{formatMoney(cost.totalCost)}</dd>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Total cost</dt>
+                <dd className="mt-0.5 truncate text-lg font-bold tabular-nums text-[var(--ink)]">{formatMoney(cost.totalCost)}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Parts</dt>
-                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.partsCost)}</dd>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Parts</dt>
+                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.partsCost)}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Labour</dt>
-                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.payoutCost + cost.externalCost)}</dd>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Labour</dt>
+                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.payoutCost + cost.externalCost)}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Per claim</dt>
-                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.averagePerClaim)}</dd>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Average for each claim</dt>
+                <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cost.averagePerClaim)}</dd>
               </div>
             </dl>
             <p className="mt-2.5 text-[0.75rem] text-[var(--ink-muted)]">
@@ -192,55 +218,32 @@ export default async function WarrantyClaimsPage({
                 ? ` ${cost.billedAnyway.count} of those warranty repairs still billed the customer ${formatMoney(cost.billedAnyway.amount)}, which is not counted above.`
                 : ""}
             </p>
-          </>
+          </div>
         )}
       </section>
 
-      {/* Toolbar: search, then underline status tabs. Claims are raised from a repair, so there is no New button here. */}
-      <div className="dc-card">
-        <div className="flex items-center gap-2 px-3 pt-3">
-          <form method="GET" action="/warranty" className="relative w-full max-w-sm">
-            <input type="hidden" name="tab" value={tab.key} />
-            {filters.cost ? <input type="hidden" name="cost" value={filters.cost} /> : null}
-            {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={String(pageSize)} /> : null}
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              name="q"
-              defaultValue={q}
-              aria-label="Search claims"
-              placeholder="Search client, device or job #"
-              className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
-            />
-          </form>
-          {q ? (
-            <Link href={`/warranty?tab=${tab.key}${filters.cost ? `&cost=${filters.cost}` : ""}`} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
-          ) : null}
-        </div>
-        <nav aria-label="Filter claims" className="mt-2 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2 [scrollbar-width:none]">
-          {STATUS_TABS.map((t) => {
-            const n = countFor(t.status);
-            const active = t.key === tab.key;
-            return (
-              <Link
-                key={t.key}
-                href={linkWith({ tab: t.key })}
-                className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[0.8125rem] font-medium transition-colors ${
-                  active
-                    ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
-                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {t.label}
-                {n > 0 ? (
-                  <span className={`rounded-full px-1.5 text-[0.6875rem] tabular-nums ${active ? "bg-[var(--accent)]/15 text-[var(--accent)]" : "bg-[var(--panel-strong)]"}`}>{n}</span>
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+      {/* Claims are raised from a repair, so there is no New button here. */}
+      <DocListToolbar
+        action="/warranty"
+        q={q}
+        hidden={{
+          tab: tab.key,
+          cost: filters.cost ?? "",
+          size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+        }}
+        clearHref={`/warranty?tab=${tab.key}${filters.cost ? `&cost=${filters.cost}` : ""}`}
+        label="Search claims"
+        placeholder="Search client, device or job number"
+        phonePlaceholder="Search claims"
+        navLabel="Filter claims"
+        tabs={STATUS_TABS.map((t) => ({
+          key: t.key,
+          label: t.label,
+          href: linkWith({ tab: t.key }),
+          count: countFor(t.status),
+          active: t.key === tab.key,
+        }))}
+      />
 
       <DataTable
         rows={claims}
@@ -251,23 +254,37 @@ export default async function WarrantyClaimsPage({
             Raise a claim from the repair&apos;s Assessment tab.
           </>
         }
+        renderMobileCard={(claim) => (
+          <div className="flex items-start gap-2 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate font-semibold text-[var(--ink)]">{clientOf(claim)}</p>
+                <span className="shrink-0">{statusBadge(claim)}</span>
+              </div>
+              <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
+                <span className="min-w-0 truncate">{deviceOf(claim)}</span>
+                {claim.originalJob ? <span className="mono">{claim.originalJob.jobNumber}</span> : null}
+                <span>Opened {fmt(claim.openedAt)}</span>
+              </p>
+              <p className="mt-0.5 line-clamp-2 text-[0.8125rem] text-[var(--ink)]">{claim.reason}</p>
+            </div>
+            <div className="shrink-0">{renderClaimActions(claim)}</div>
+          </div>
+        )}
+        actions={renderClaimActions}
         columns={[
           {
             key: "client",
             header: "Client and device",
             cell: (claim) => {
               const job = claim.originalJob;
-              const device = [job?.brand, job?.model].filter((v) => v && v !== "Unknown").join(" ");
               return (
                 <div className="min-w-0 max-w-[18rem]">
-                  <p className="truncate font-semibold text-[var(--ink)]">{job?.client ? clientDisplayName(job.client, "No client") : "No client"}</p>
-                  <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
-                    {device || "Device not recorded"}
+                  <p className="truncate font-semibold text-[var(--ink)]">{clientOf(claim)}</p>
+                  <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
+                    <span className="min-w-0 truncate">{deviceOf(claim)}</span>
                     {job ? (
-                      <>
-                        {", "}
-                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
-                      </>
+                      <Link href={jobHref(job)} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
                     ) : null}
                   </p>
                 </div>
@@ -286,7 +303,7 @@ export default async function WarrantyClaimsPage({
                 {claim.warrantyJob ? (
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
                     Repaired under warranty on{" "}
-                    <Link href={`/jobs/${linkRef(claim.warrantyJob.jobNumber, claim.warrantyJob.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">
+                    <Link href={jobHref(claim.warrantyJob)} className="mono font-semibold text-[var(--accent)] hover:underline">
                       {claim.warrantyJob.jobNumber}
                     </Link>
                   </p>
@@ -307,7 +324,7 @@ export default async function WarrantyClaimsPage({
                   <p className="text-[var(--ink)]">{fmt(claim.openedAt)}</p>
                   <p className="text-[0.75rem] text-[var(--ink-muted)]">
                     {claim.closedAt ? `Closed ${fmt(claim.closedAt)}` : claim.status === "OPEN" && age > 0 ? (
-                      <span className={`tabular-nums ${age >= 7 ? "font-semibold text-red-600 dark:text-red-400" : ""}`}>{age}d open</span>
+                      <span className={`tabular-nums ${age >= 7 ? "font-semibold text-red-600 dark:text-red-400" : ""}`}>Waiting {age} {age === 1 ? "day" : "days"}</span>
                     ) : null}
                     {lapsed ? <span className="block text-amber-700 dark:text-amber-400">Raised after cover ended</span> : null}
                   </p>
@@ -319,9 +336,7 @@ export default async function WarrantyClaimsPage({
             key: "status",
             header: "Status",
             className: "whitespace-nowrap",
-            cell: (claim) => (
-              <span className={`rounded-full px-2 py-0.5 text-[0.75rem] font-medium ${chipClass(claim.status)}`}>{enumLabel(claim.status)}</span>
-            ),
+            cell: (claim) => statusBadge(claim),
           },
         ]}
       />

@@ -4,7 +4,6 @@
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { FieldVisitStatus } from "@prisma/client";
 
@@ -21,7 +20,7 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 const STATUS_LABELS: Record<FieldVisitStatus, string> = {
   SCHEDULED: "Scheduled",
-  EN_ROUTE: "En Route",
+  EN_ROUTE: "On the way",
   ARRIVED: "Arrived",
   COMPLETED: "Completed",
   FAILED: "Failed",
@@ -32,16 +31,19 @@ const STATUS_LABELS: Record<FieldVisitStatus, string> = {
 const TYPE_LABELS: Record<string, string> = {
   COLLECTION: "Collection",
   DELIVERY: "Delivery",
-  ONSITE_REPAIR: "Onsite Repair",
+  ONSITE_REPAIR: "On-site repair",
   ASSESSMENT: "Assessment",
   FOLLOWUP: "Follow-up",
 };
 
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-0.5 py-3 border-b border-[var(--line)] last:border-0 sm:grid-cols-3 sm:gap-4">
-      <dt className="text-sm font-medium text-[var(--ink-muted)]">{label}</dt>
-      <dd className="text-sm text-[var(--ink)] sm:col-span-2">{value ?? <span className="text-[var(--ink-muted)]">—</span>}</dd>
+    <div className="grid grid-cols-1 gap-0.5 px-4 py-2.5 sm:grid-cols-3 sm:gap-4">
+      <dt className="text-[0.8125rem] text-[var(--ink-muted)]">{label}</dt>
+      <dd className="text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere] sm:col-span-2">{value ?? <span className="text-[var(--ink-muted)]">—</span>}</dd>
     </div>
   );
 }
@@ -93,126 +95,105 @@ export default async function FieldVisitDetailPage({
     (isFieldTech && visit.assignedToId === user.id);
 
   const device = [visit.job?.brand, visit.job?.model].filter(Boolean).join(" ").trim();
+  // What has happened to the visit, oldest first. The rail holds the facts;
+  // this is the only place the times after scheduling are shown.
   const activity: ActivityItem[] = [
-    { label: "Scheduled", at: formatEATDateTime(visit.scheduledAt) },
-    ...(visit.startedAt ? [{ label: "Started", at: formatEATDateTime(visit.startedAt) }] : []),
+    { label: `Scheduled by ${visit.scheduledBy.name}`, at: formatEATDateTime(visit.scheduledAt) },
+    ...(visit.startedAt ? [{ label: "Set off", at: formatEATDateTime(visit.startedAt) }] : []),
     ...(visit.completedAt ? [{ label: STATUS_LABELS[visit.status], at: formatEATDateTime(visit.completedAt) }] : []),
-    ...(visit.signoffAt ? [{ label: `Signed off${visit.signoffName ? ` · ${visit.signoffName}` : ""}`, at: formatEATDateTime(visit.signoffAt) }] : []),
+    ...(visit.signoffAt ? [{ label: visit.signoffName ? `Signed off by ${visit.signoffName}` : "Signed off", at: formatEATDateTime(visit.signoffAt) }] : []),
   ];
+  const open = canAct && !["COMPLETED", "FAILED", "CANCELLED"].includes(visit.status);
+  const actionProps = { visitId: visit.id, status: visit.status, isManager, isFieldTech, visitType: visit.type };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+    <div className="space-y-4">
       <RecordAddress kind="fieldVisit" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/field"
-        title={`${TYPE_LABELS[visit.type] ?? visit.type} Visit`}
+        title={`${TYPE_LABELS[visit.type] ?? visit.type} visit`}
         status={{ label: STATUS_LABELS[visit.status], tone: visit.status === "COMPLETED" ? "success" : visit.status === "CANCELLED" || visit.status === "FAILED" ? "danger" : visit.status === "EN_ROUTE" || visit.status === "ARRIVED" ? "warning" : "sky" }}
+        primary={open ? <VisitActions {...actionProps} part="primary" /> : undefined}
+        overflow={open && isManager ? <VisitActions {...actionProps} part="overflow" /> : undefined}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-4">
-      {canAct && !["COMPLETED", "FAILED", "CANCELLED"].includes(visit.status) && (
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <p className="mb-4 text-xs font-bold text-[var(--ink-muted)]">Actions</p>
-          <VisitActions
-            visitId={visit.id}
-            status={visit.status}
-            isManager={isManager}
-            isFieldTech={isFieldTech}
-            visitType={visit.type}
+        <div className="flex min-w-0 flex-col gap-4">
+          {open && visit.status === "ARRIVED" && (
+            <div className={cardClass}>
+              <p className={cardHead}>Sign off the visit</p>
+              <div className="px-4 py-3">
+                <VisitActions {...actionProps} part="signoff" />
+              </div>
+            </div>
+          )}
+
+          <div className={cardClass}>
+            <p className={cardHead}>Where to go and who to ask for</p>
+            <dl className="divide-y divide-[var(--line)]">
+              <DetailRow label="Address" value={visit.address} />
+              {(visit.gpsLat && visit.gpsLng) && (
+                <DetailRow
+                  label="Map position"
+                  value={
+                    <a
+                      href={`https://www.google.com/maps?q=${visit.gpsLat},${visit.gpsLng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--accent)] hover:underline"
+                    >
+                      {visit.gpsLat.toFixed(5)}, {visit.gpsLng.toFixed(5)}
+                    </a>
+                  }
+                />
+              )}
+              <DetailRow label="Contact name" value={visit.contactName} />
+              <DetailRow label="Contact phone" value={visit.contactPhone} />
+            </dl>
+          </div>
+
+          {(visit.notes || visit.outcomeNotes) && (
+            <div className={cardClass}>
+              <p className={cardHead}>Notes</p>
+              <dl className="divide-y divide-[var(--line)]">
+                {visit.notes && <DetailRow label="Before the visit" value={<span className="whitespace-pre-wrap">{visit.notes}</span>} />}
+                {visit.outcomeNotes && <DetailRow label="What happened" value={<span className="whitespace-pre-wrap">{visit.outcomeNotes}</span>} />}
+              </dl>
+            </div>
+          )}
+
+          <div className={cardClass}>
+            <p className={cardHead}>Activity</p>
+            <ol className="flex flex-col gap-3 px-4 py-3">
+              {activity.map((a, i) => (
+                <li key={`${a.label}-${i}`} className="grid grid-cols-[10px_1fr] gap-2 text-[0.8125rem]">
+                  <span className="mt-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  <span>
+                    <span className="font-medium text-[var(--ink)]">{a.label}</span>
+                    <span className="block text-[0.75rem] text-[var(--ink-muted)]">{a.at}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{ label: "Scheduled for", value: formatEATDateTime(visit.scheduledAt) }}
+            rows={[
+              { label: "Kind of visit", value: TYPE_LABELS[visit.type] ?? visit.type },
+              { label: "Technician", value: visit.assignedTo.name },
+              { label: "Scheduled by", value: visit.scheduledBy.name },
+            ]}
+            party={
+              isManager && visit.job?.client
+                ? { title: "Client", name: clientDisplayName(visit.job.client), lines: [visit.job.client.phone] }
+                : null
+            }
+            related={visit.job ? [{ label: visit.job.jobNumber, href: `/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`, sub: device || undefined }] : []}
           />
         </div>
-      )}
-
-      {visit.job && (
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Linked Job</p>
-          <dl className="divide-y divide-[var(--line)]">
-            <DetailRow
-              label="Job Number"
-              value={
-                <Link href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`} className="text-[var(--accent)] hover:underline">
-                  {visit.job.jobNumber}
-                </Link>
-              }
-            />
-            <DetailRow label="Device" value={`${visit.job.brand} ${visit.job.model}`} />
-            {isManager && visit.job.client && (
-              <DetailRow label="Client" value={`${clientDisplayName(visit.job.client)} — ${visit.job.client.phone}`} />
-            )}
-          </dl>
-        </div>
-      )}
-
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-        <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Visit Details</p>
-        <dl className="divide-y divide-[var(--line)]">
-          <DetailRow label="Type" value={TYPE_LABELS[visit.type] ?? visit.type} />
-          <DetailRow label="Assigned To" value={visit.assignedTo.name} />
-          <DetailRow label="Scheduled By" value={visit.scheduledBy.name} />
-          <DetailRow label="Scheduled At" value={formatEATDateTime(visit.scheduledAt)} />
-          {visit.startedAt && (
-            <DetailRow label="Started At" value={formatEATDateTime(visit.startedAt)} />
-          )}
-          {visit.completedAt && (
-            <DetailRow label="Completed At" value={formatEATDateTime(visit.completedAt)} />
-          )}
-        </dl>
-      </div>
-
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-        <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Location & Contact</p>
-        <dl className="divide-y divide-[var(--line)]">
-          <DetailRow label="Address" value={visit.address} />
-          {(visit.gpsLat && visit.gpsLng) && (
-            <DetailRow
-              label="GPS"
-              value={
-                <a
-                  href={`https://www.google.com/maps?q=${visit.gpsLat},${visit.gpsLng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[var(--accent)] hover:underline"
-                >
-                  {visit.gpsLat.toFixed(5)}, {visit.gpsLng.toFixed(5)}
-                </a>
-              }
-            />
-          )}
-          <DetailRow label="Contact Name" value={visit.contactName} />
-          <DetailRow label="Contact Phone" value={visit.contactPhone} />
-        </dl>
-      </div>
-
-      {(visit.notes || visit.outcomeNotes || visit.signoffName) && (
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5">
-          <p className="mb-3 text-xs font-bold text-[var(--ink-muted)]">Notes & Sign-off</p>
-          <dl className="divide-y divide-[var(--line)]">
-            {visit.notes && <DetailRow label="Notes" value={visit.notes} />}
-            {visit.outcomeNotes && <DetailRow label="Outcome Notes" value={visit.outcomeNotes} />}
-            {visit.signoffName && <DetailRow label="Signed Off By" value={visit.signoffName} />}
-            {visit.signoffAt && <DetailRow label="Signed Off At" value={formatEATDateTime(visit.signoffAt)} />}
-          </dl>
-        </div>
-      )}
-        </div>
-
-        <RecordSummaryRail
-          headline={{ label: "Scheduled", value: formatEATDateTime(visit.scheduledAt) }}
-          rows={[
-            { label: "Type", value: TYPE_LABELS[visit.type] ?? visit.type },
-            { label: "Assigned To", value: visit.assignedTo.name },
-            { label: "Scheduled By", value: visit.scheduledBy.name },
-            { label: "Status", value: STATUS_LABELS[visit.status] },
-          ]}
-          party={
-            visit.contactName || visit.contactPhone || visit.address
-              ? { title: "Contact", name: visit.contactName ?? "On-site contact", lines: [visit.contactPhone, visit.address] }
-              : null
-          }
-          related={visit.job ? [{ label: visit.job.jobNumber, href: `/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`, sub: device || undefined }] : []}
-          activity={activity}
-        />
       </div>
     </div>
   );

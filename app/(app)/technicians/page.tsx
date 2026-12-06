@@ -61,12 +61,19 @@ const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> =
   RECEIVED: "Received",
   DIAGNOSING: "Diagnosing",
   REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting Approval",
-  IN_REPAIR: "In Repair",
-  READY_FOR_PICKUP: "Ready for Pickup",
+  AWAITING_APPROVAL: "Awaiting approval",
+  IN_REPAIR: "In repair",
+  READY_FOR_PICKUP: "Ready for pickup",
   COMPLETED: "Completed",
   CLOSED: "Closed",
 };
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
+function days(n: number) {
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -279,15 +286,15 @@ export default async function TechniciansPage({
   return (
     <ListPageLayout topBar={<ServiceHubNav />}>
       {/* ── Mobile KPI strip ── */}
-      <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden xl:overflow-clip rounded-2xl border border-[var(--line)] lg:hidden">
+      <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
         {([
-          { label: "Techs", value: totalTechs },
-          { label: "Active", value: assignedCount },
+          { label: "Technicians", value: totalTechs },
+          { label: "Active jobs", value: assignedCount },
           { label: "Ready", value: readyCount },
           { label: "Overdue", value: overdueCount },
         ] as const).map(({ label, value }) => (
           <div key={label} className="flex flex-col items-center py-3">
-            <p className="text-[1.375rem] font-black leading-none tabular-nums text-[var(--ink)]">{value}</p>
+            <p className="text-[1.375rem] font-bold leading-none tabular-nums text-[var(--ink)]">{value}</p>
             <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
           </div>
         ))}
@@ -297,32 +304,32 @@ export default async function TechniciansPage({
       <StatCards
         columns={4}
         cards={[
-          { key: "techs", label: "Total technicians", value: totalTechs, sub: `${internalCount} internal · ${externalCount} external`, muted: totalTechs === 0 },
-          { key: "active", label: "Active jobs", value: assignedCount, sub: "in the queue now", tone: "accent", muted: assignedCount === 0 },
-          { key: "ready", label: "Ready to complete", value: readyCount, sub: "approved, awaiting handover", tone: "good", muted: readyCount === 0 },
-          { key: "overdue", label: "Overdue", value: overdueCount, sub: `assigned jobs over ${STUCK_AFTER_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
+          { key: "techs", label: "Technicians", value: totalTechs, sub: `${internalCount} in-house, ${externalCount} outside`, muted: totalTechs === 0 },
+          { key: "active", label: "Active jobs", value: assignedCount, sub: "Assigned and still open", tone: "accent", muted: assignedCount === 0 },
+          { key: "ready", label: "Ready to finish", value: readyCount, sub: "Client agreed, repair under way", tone: "good", muted: readyCount === 0 },
+          { key: "overdue", label: "Overdue", value: overdueCount, sub: `Open for more than ${STUCK_AFTER_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
         ]}
       />
 
       {/* ── Per-tech workload (admin/ops only) ── */}
       {isAdmin && techWorkload.length > 0 && (
-        <div className="dc-card overflow-hidden xl:overflow-clip">
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Technician Workload</p>
-            <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage</Link>
+        <div className={cardClass}>
+          <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
+            <h2>Technician workload</h2>
+            <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage technicians</Link>
           </div>
           <div className="divide-y divide-[var(--line)]">
             {techWorkload.map((tech) => (
-              <div key={tech.name} className="flex items-center gap-4 px-4 py-3">
+              <div key={tech.name} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
                 {/* Avatar */}
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--panel-strong)] text-[0.75rem] font-bold text-[var(--ink-muted)]">
                   {tech.name[0]?.toUpperCase() ?? "?"}
                 </div>
                 {/* Name + load bar */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{tech.name}</p>
-                    <p className="text-[0.75rem] font-bold text-[var(--ink)]">{tech.active} active</p>
+                <div className="min-w-[9rem] flex-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="min-w-0 truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{tech.name}</p>
+                    <p className="shrink-0 text-[0.75rem] font-semibold tabular-nums text-[var(--ink)]">{tech.active} active</p>
                   </div>
                   <div className="mt-1 flex items-center gap-1">
                     {/* Load bar */}
@@ -334,11 +341,11 @@ export default async function TechniciansPage({
                     </div>
                   </div>
                 </div>
-                {/* Status badges */}
-                <div className="flex shrink-0 items-center gap-3">
+                {/* The breakdown; wraps under the bar on a phone. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 max-sm:w-full max-sm:pl-12">
                   {tech.inRepair > 0 && <span className="text-[0.75rem] text-[var(--ink-muted)]">{tech.inRepair} in repair</span>}
                   {tech.awaiting > 0 && <span className="text-[0.75rem] text-amber-700 dark:text-amber-400">{tech.awaiting} awaiting approval</span>}
-                  {tech.ready > 0 && <span className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">{tech.ready} ready</span>}
+                  {tech.ready > 0 && <span className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">{tech.ready} ready to finish</span>}
                   {tech.overdue > 0 && <span className="text-[0.75rem] font-semibold text-red-600 dark:text-red-400">{tech.overdue} overdue</span>}
                 </div>
               </div>
@@ -363,7 +370,7 @@ export default async function TechniciansPage({
               name="q"
               defaultValue={filters.q}
               aria-label="Search jobs"
-              placeholder="Search job # or device"
+              placeholder="Search job number or device"
               className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
           </form>
@@ -375,7 +382,7 @@ export default async function TechniciansPage({
               href={user.role === "TECHNICIAN_EXTERNAL" ? "/technicians/payouts" : `/jobs?status=IN_REPAIR&returnTo=${encodeURIComponent(boardReturnTo)}`}
               className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
             >
-              {user.role === "TECHNICIAN_EXTERNAL" ? "My payouts →" : "Timeline notes →"}
+              {user.role === "TECHNICIAN_EXTERNAL" ? "My payouts" : "Timeline notes"}
             </Link>
             <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">All jobs</Link>
           </div>
@@ -420,13 +427,13 @@ export default async function TechniciansPage({
         })()}
       </section>
 
-      {/* Work Queue */}
-      <section className="dc-card overflow-hidden xl:overflow-clip">
+      {/* Assigned jobs */}
+      <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] xl:overflow-clip">
         <DataTable stickyHeader
           frameless
           rows={pageRows}
           getRowKey={(job) => job.id}
-          empty="No jobs in this queue. Try changing filters."
+          empty="No jobs here. Try another tab or a different search."
           rowClassName={(job) => (spotlightJobIds.has(job.id) ? "bg-[var(--accent)]/[0.04]" : undefined)}
           renderSectionRow={(job, idx) => {
             const isFirstNonSpotlight =
@@ -444,17 +451,20 @@ export default async function TechniciansPage({
                 className={`relative block px-4 py-3 pl-5 transition-colors active:bg-[var(--panel-strong)]/50 ${isSpotlight ? "bg-[var(--accent)]/[0.04]" : "bg-[var(--panel)]"}`}
               >
                 <span className={`absolute inset-y-0 left-0 w-[3px] ${isSpotlight ? "bg-[var(--accent)]" : statusStripClass(job.status)}`} aria-hidden="true" />
+                {/* Line 1: what it is and where it stands. Line 2: the quieter facts. */}
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 text-[0.9375rem] font-bold text-[var(--ink)]">{device}</p>
+                  <p className="min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{device}</p>
                   <JobStatusBadge status={job.status} />
                 </div>
-                <p className="mt-0.5 truncate text-[0.8125rem] text-[var(--ink-muted)]">
+                <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
                   <span className="mono">{job.jobNumber}</span>
-                  {" · "}{job.assignedTo?.name ?? "Unassigned"}
-                  {" · "}{job.ageDays}d
-                  {job.overdue ? <span className="font-semibold text-red-600 dark:text-red-400"> · Overdue</span> : null}
-                  {job.timelineNote ? <span className="text-amber-700 dark:text-amber-400"> · Delay: {shortText(job.timelineNote, 40)}</span> : null}
+                  <span>{job.assignedTo?.name ?? "Unassigned"}</span>
+                  <span className="tabular-nums">{days(job.ageDays)}</span>
+                  {job.overdue ? <span className="font-semibold text-red-600 dark:text-red-400">Overdue</span> : null}
                 </p>
+                {job.timelineNote ? (
+                  <p className="mt-0.5 truncate text-[0.75rem] text-amber-700 dark:text-amber-400">Delay: {shortText(job.timelineNote, 40)}</p>
+                ) : null}
               </Link>
             );
           }}
@@ -495,24 +505,25 @@ export default async function TechniciansPage({
             },
             {
               key: "assigned",
-              header: "Assigned",
+              header: "Technician",
               className: "text-[var(--ink-muted)]",
               cell: (job) => job.assignedTo?.name ?? "—",
             },
             {
               key: "received",
               header: "Received",
-              className: "whitespace-nowrap text-[var(--ink-muted)]",
+              headerClassName: "hidden xl:table-cell",
+              className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
               cell: (job) => formatEATDate(job.receivedAt),
             },
             {
               key: "age",
-              header: "Age / ETA",
+              header: "Waiting / due",
               cell: (job) => (
                 <>
-                  <p className="text-[var(--ink-muted)]">{job.ageDays}d old</p>
+                  <p className="whitespace-nowrap tabular-nums text-[var(--ink-muted)]">{days(job.ageDays)}</p>
                   {job.repairTimeline ? (
-                    <p className="text-[var(--accent)]">ETA {job.repairTimeline}</p>
+                    <p className="text-[var(--accent)]">Should take {job.repairTimeline}</p>
                   ) : null}
                   {typeof job.etaProgress === "number" ? (
                     <div className="mt-1 h-1 w-20 rounded-full bg-[var(--line)]">
