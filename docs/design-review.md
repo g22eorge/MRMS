@@ -551,11 +551,12 @@ on the test copy (no campaign was sent).
       landing page and its three product pictures, the "updating" page shown
       during a deploy, and the name a phone gives the installed app.
 - [x] Q2. New logo in `public/brand/`, drawn by `scripts/brand/make-logo.mjs`:
-      a V in two halves that meet at a point, dark and gold (chosen from four
-      drawn side by side), and VALUDUKA in the
-      same wide letters. Three arrangements as before (beside the name on two
-      lines, above the name, the V alone), light and dark, plus the browser
-      tab and home-screen icons.
+      a gold price tag with the V cut out of it (the owner's pick from eight
+      drawn side by side), and VALUDUKA in the same wide letters. Three
+      arrangements as before (beside the name on two lines, above the name,
+      the tag alone), light and dark. The home-screen icon is the tag on the
+      dark tile; the browser tab, too small for the tag's point and hole, is
+      the V alone on a gold square.
 - [x] Q3. The default footer on documents says ValuDuka. An organisation that
       never changed its footer gets the new wording; an edited footer is left
       as it is.

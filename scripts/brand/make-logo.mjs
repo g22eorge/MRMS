@@ -34,13 +34,16 @@ function word(text, colourAt, triAt) {
   return { w: x - GAP + PAD, body: `<g clip-path="url(#caps)">${body}</g>` };
 }
 
-// The mark: a V in two halves that meet at a point, dark on the left and the
-// gold of the old logo on the right.
+// The mark: a gold price tag with the V cut out of it, so the page shows
+// through the letter and the string hole.
+const PAGE = { light: "#FFFFFF", dark: "#0F1115" };
 function mark(ink) {
-  const w = 180, h = 160;
+  const page = ink === INK.light ? PAGE.light : PAGE.dark;
+  const w = 184, h = 150;
   const body =
-    `<path d="M0,0 L52,0 L90,67.6 L90,160 Z" fill="${ink}"/>` +
-    `<path d="M180,0 L128,0 L90,67.6 L90,160 Z" fill="${GOLD}"/>`;
+    `<path d="M52,0 H168 a16,16 0 0 1 16,16 V134 a16,16 0 0 1 -16,16 H52 L0,75 Z" fill="${GOLD}"/>` +
+    `<circle cx="42" cy="75" r="10" fill="${page}"/>` +
+    `<path d="M82,40 L113,112 L144,40" fill="none" stroke="${page}" stroke-width="22" stroke-linejoin="miter"/>`;
   return { w, h, body };
 }
 
@@ -63,9 +66,10 @@ for (const tone of ["light", "dark"]) {
     files[`valuduka-stack-${tone}`] = { w, h, svg: svg(w, h, `<g transform="translate(${(w - mk.w * s) / 2},0) scale(${s})">${mk.body}</g><g transform="translate(0,${mh + gap})">${wd.body}</g>`) }; }
   files[`valuduka-mark-${tone}`] = { w: mk.w, h: mk.h, svg: svg(mk.w, mk.h, mk.body) };
 }
-// browser-tab icon: the mark on the dark tile
-{ const mk = mark(INK.dark), S = 64, s = 36 / mk.w;
-  files["valuduka-icon-64"] = { w: S, h: S, scale: 1, svg: svg(S, S, `<g transform="translate(${(S - mk.w * s) / 2},${(S - mk.h * s) / 2}) scale(${s})">${mk.body}</g>`, `<rect width="${S}" height="${S}" rx="12" fill="#0F1115"/>`) }; }
+// browser-tab icon: at 16 pixels the tag's point and hole blur, so the tab
+// gets the V alone on a gold square.
+{ const S = 64;
+  files["valuduka-icon-64"] = { w: S, h: S, scale: 1, svg: svg(S, S, `<rect width="${S}" height="${S}" rx="14" fill="${GOLD}"/><path d="M17,17 L32,49 L47,17" fill="none" stroke="${PAGE.dark}" stroke-width="10" stroke-linejoin="miter"/>`) }; }
 
 const sizes = {};
 for (const [name, f] of Object.entries(files)) {

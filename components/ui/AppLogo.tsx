@@ -11,7 +11,7 @@
  * variant
  *   "lockup"  mark beside the name on two lines: bars (the sidebar)
  *   "stack"   mark above the name: sign-in pages, the phone header
- *   "mark"    the V alone: where there is only room for a square
+ *   "mark"    the tag alone: where there is only room for a square
  *
  * AppLogo      follows the theme
  * AppLogoDark  always the version for dark surfaces (sign-in pages)
@@ -24,9 +24,9 @@ export type LogoVariant = "lockup" | "stack" | "mark";
 
 /** Pixel size of each file; the ratio sets the width for a given height. */
 const SIZE: Record<LogoVariant, { width: number; height: number }> = {
-  lockup: { width: 1804, height: 448 },
+  lockup: { width: 1850, height: 448 },
   stack: { width: 2340, height: 692 },
-  mark: { width: 360, height: 320 },
+  mark: { width: 368, height: 300 },
 };
 
 type Props = {
