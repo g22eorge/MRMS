@@ -12,12 +12,17 @@ type Props = {
   methods: { value: string; label: string }[];
   suppliers: { id: string; name: string }[];
   currency: string;
+  /** The opening button's look: the list toolbar sizes it for laptop and phone. */
+  triggerClassName?: string;
 };
 
 const field =
-  "input-base w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.75rem]";
+  "input-base w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]";
+const label = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+const hint = "mt-1 text-[0.75rem] text-[var(--ink-muted)]";
+const star = <span className="text-red-500">*</span>;
 
-export function CreateExpenseDialog({ action, categories, methods, suppliers, currency }: Props) {
+export function CreateExpenseDialog({ action, categories, methods, suppliers, currency, triggerClassName }: Props) {
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // Close and clear only on success — a rejected expense stays open with the
@@ -40,34 +45,29 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-premium cursor-pointer rounded-lg px-3 py-1.5 text-[0.75rem]"
+        className={triggerClassName ?? "btn-premium cursor-pointer rounded-lg px-3 py-1.5 text-[0.75rem]"}
       >
-        + Record Expense
+        + Record expense
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Record Business Expense">
-        <ModalHeader title="Record Business Expense" onClose={() => setOpen(false)} />
+      <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Record business expense">
+        <ModalHeader title="Record business expense" onClose={() => setOpen(false)} />
 
-        <form ref={formRef} action={formAction} className="flex flex-col gap-3 p-4">
+        <form ref={formRef} action={formAction} className="flex max-h-[75vh] flex-col gap-3 overflow-y-auto p-4">
           {state?.error ? (
-            <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] font-medium text-red-600">
+            <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
               {state.error}
             </p>
           ) : null}
 
-          <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-            Description <span className="text-red-500">*</span>
+          <label className={label}>
+            Description {star}
             <input name="description" required className={`mt-1 ${field}`} />
           </label>
 
-          <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-            Expense number <span className="font-normal">(blank = auto, e.g. Exp/EIS/26/09/042)</span>
-            <input name="expenseNumber" placeholder="Auto" className={`mt-1 ${field}`} />
-          </label>
-
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-              Amount <span className="text-red-500">*</span>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={label}>
+              Amount {star}
               <input aria-label="Amount"
                 name="amount"
                 type="number"
@@ -79,16 +79,16 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
               />
             </label>
             <div>
-              <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Currency</span>
+              <span className={label}>Currency</span>
               {/* Locked to org base currency server-side; shown so the amount is unambiguous. */}
               <div className={`${field} flex items-center text-[var(--ink-muted)]`}>{currency}</div>
               <input type="hidden" name="currency" value={currency} />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="f-category" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Category</label>
+              <label htmlFor="f-category" className={label}>Category</label>
               <select id="f-category" name="category" className={field}>
                 {categories.map((c) => (
                   <option key={c.value} value={c.value}>{c.label}</option>
@@ -96,8 +96,8 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
               </select>
             </div>
             <div>
-              <label htmlFor="f-method" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Payment Method</label>
-              <select aria-label="Method" id="f-method" name="method" className={field}>
+              <label htmlFor="f-method" className={label}>How it was paid</label>
+              <select id="f-method" name="method" className={field}>
                 <option value="">None</option>
                 {methods.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
@@ -106,33 +106,29 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
             </div>
           </div>
 
+          <div>
+            <label htmlFor="f-paidAt" className={label}>Date paid</label>
+            <input id="f-paidAt" name="paidAt" type="date" className={field} />
+            <p className={hint}>Leave empty if it is not paid yet. It is then kept as money you owe.</p>
+          </div>
+
           {/* Rarely-needed fields stay in the form (native <details> keeps them
               in the DOM so they still submit) but collapse by default so
-              "rent, 500k, cash" is a three-field job. */}
+              "rent, 500k, cash" is a short job. */}
           <details className="rounded-lg border border-[var(--line)]">
-            <summary className="cursor-pointer select-none px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">
-              More details <span className="font-normal text-[var(--ink-muted)]">optional</span>
+            <summary className="cursor-pointer select-none px-3 py-2 text-[0.8125rem] font-medium text-[var(--ink)]">
+              More: due date, supplier, receipt number, notes
             </summary>
             <div className="space-y-3 px-3 pb-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                    Date paid <span className="font-normal">(empty = owed)</span>
-                  </span>
-                  <input aria-label="Date paid" name="paidAt" type="date" className={field} />
-                </div>
-                <div>
-                  <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                    Due date <span className="font-normal">(optional)</span>
-                  </span>
-                  <input aria-label="Due date" name="dueAt" type="date" className={field} />
-                </div>
+              <div>
+                <label htmlFor="f-dueAt" className={label}>Due date</label>
+                <input id="f-dueAt" name="dueAt" type="date" className={field} />
               </div>
               {suppliers.length > 0 && (
                 <div>
-                  <label htmlFor="f-supplierId" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Supplier</label>
+                  <label htmlFor="f-supplierId" className={label}>Supplier</label>
                   <select id="f-supplierId" name="supplierId" className={field}>
-                    <option value="">— none —</option>
+                    <option value="">None</option>
                     {suppliers.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
@@ -140,13 +136,16 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
                 </div>
               )}
               <div>
-                <span className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                  Reference / Receipt #
-                </span>
-                <input aria-label="Invoice or receipt number" name="reference" placeholder="Invoice or receipt number" className={field} />
+                <label htmlFor="f-reference" className={label}>Receipt or invoice number</label>
+                <input id="f-reference" name="reference" className={field} />
               </div>
               <div>
-                <label htmlFor="f-notes" className="mb-1 block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Notes</label>
+                <label htmlFor="f-expenseNumber" className={label}>Expense number</label>
+                <input id="f-expenseNumber" name="expenseNumber" className={field} />
+                <p className={hint}>Leave empty and the next number is given for you.</p>
+              </div>
+              <div>
+                <label htmlFor="f-notes" className={label}>Notes</label>
                 <textarea id="f-notes" name="notes" rows={2} className={field} />
               </div>
             </div>
@@ -165,7 +164,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
               disabled={pending}
               className="flex-1 btn-premium rounded-lg py-2 text-sm font-semibold disabled:opacity-60"
             >
-              {pending ? "Saving…" : "Save Expense"}
+              {pending ? "Saving…" : "Save expense"}
             </button>
           </div>
         </form>

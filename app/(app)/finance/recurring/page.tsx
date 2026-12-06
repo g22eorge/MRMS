@@ -9,16 +9,16 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { RowActionsMenu, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { clientDisplayName } from "@/lib/client-name";
 import { findRecentDuplicate } from "@/lib/dedup";
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { CreateRecurringTemplateDialog, type RecurringFormState } from "./CreateRecurringTemplateDialog";
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ const FREQ_LABELS: Record<Frequency, string> = {
   WEEKLY: "Weekly",
   MONTHLY: "Monthly",
   QUARTERLY: "Quarterly",
-  ANNUAL: "Annual",
+  ANNUAL: "Yearly",
 };
 
 const INVOICE_TYPES = ["SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"] as const;
@@ -58,7 +58,7 @@ function nextDueDateFromFrequency(from: Date, freq: Frequency): Date {
 export default async function RecurringInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; size?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; size?: string; error?: string; status?: string }>;
 }) {
   const sp = await searchParams;
   const q = sp.q?.toLowerCase().trim() ?? "";
@@ -66,8 +66,11 @@ export default async function RecurringInvoicesPage({
   const pageSize = parsePageSize(sp.size);
   const { user, orgId, org } = await requireOrgSession();
   if (!can.viewFinancials(user)) redirect("/dashboard");
+  const now = new Date();
+  const statusFilter = ["active", "paused", "due"].includes(sp.status ?? "") ? (sp.status as string) : "all";
 
-  const where = {
+  // Everything the search matches; the tabs narrow it further.
+  const searchWhere = {
     orgId,
     ...(q
       ? {
@@ -76,6 +79,13 @@ export default async function RecurringInvoicesPage({
             { client: { fullName: { contains: q, mode: "insensitive" as const } } },
           ],
         }
+      : {}),
+  };
+  const where = {
+    ...searchWhere,
+    ...(statusFilter === "active" ? { isActive: true }
+      : statusFilter === "paused" ? { isActive: false }
+      : statusFilter === "due" ? { isActive: true, nextDueAt: { lte: now } }
       : {}),
   };
 
@@ -105,7 +115,6 @@ export default async function RecurringInvoicesPage({
   ]);
 
   const currency = org.baseCurrency ?? "UGX";
-  const now = new Date();
 
   const activeCount = await prisma.recurringInvoice.count({
     where: { orgId, isActive: true },
@@ -113,6 +122,14 @@ export default async function RecurringInvoicesPage({
   const dueNow = await prisma.recurringInvoice.count({
     where: { orgId, isActive: true, nextDueAt: { lte: now } },
   }).catch(() => 0);
+  // For the counts on the tabs: the same search as the list.
+  const [allMatching, activeMatching, dueMatching] = statusFilter === "all" && !q
+    ? [total, activeCount, dueNow]
+    : await Promise.all([
+        prisma.recurringInvoice.count({ where: searchWhere }).catch(() => 0),
+        prisma.recurringInvoice.count({ where: { ...searchWhere, isActive: true } }).catch(() => 0),
+        prisma.recurringInvoice.count({ where: { ...searchWhere, isActive: true, nextDueAt: { lte: now } } }).catch(() => 0),
+      ]);
 
   async function createRecurringAction(_prev: RecurringFormState, formData: FormData): Promise<RecurringFormState> {
     "use server";
@@ -303,6 +320,7 @@ export default async function RecurringInvoicesPage({
   }
 
   const recurringHrefFilters = { q: sp.q?.trim() ?? "",
+    status: statusFilter !== "all" ? statusFilter : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
   };
   const recurringHref = pageHrefBuilder("/finance/recurring", recurringHrefFilters);
@@ -310,87 +328,125 @@ export default async function RecurringInvoicesPage({
 
   // Named so the same actions menu renders in the desktop table AND mobile card.
   const renderRecurringActions = (rec: (typeof pageRows)[number]) => (
-    <RowActionsMenu label="Template actions">
-      <MenuSection label="Actions" />
-      <div className="px-3 py-1">
-        <form action={issueNowAction}>
-          <input type="hidden" name="recurringId" value={rec.id} />
-          <SubmitButton bare className="w-full rounded py-1.5 text-left text-[0.75rem] text-[var(--ink)] hover:text-[var(--accent)]">
-            Issue Invoice Now
-          </SubmitButton>
-        </form>
-        <form action={toggleRecurringAction}>
-          <input type="hidden" name="recurringId" value={rec.id} />
-          <SubmitButton bare className="w-full rounded py-1.5 text-left text-[0.75rem] text-[var(--ink)] hover:text-[var(--accent)]">
-            {rec.isActive ? "Pause" : "Resume"}
-          </SubmitButton>
-        </form>
-      </div>
+    <RowActionsMenu label={`Actions for ${rec.subject}`}>
+      <form action={issueNowAction}>
+        <input type="hidden" name="recurringId" value={rec.id} />
+        <MenuActionButton icon="invoice" tone="accent">Raise the invoice now</MenuActionButton>
+      </form>
+      <form action={toggleRecurringAction}>
+        <input type="hidden" name="recurringId" value={rec.id} />
+        <MenuActionButton icon={rec.isActive ? "close" : "save"}>{rec.isActive ? "Pause" : "Resume"}</MenuActionButton>
+      </form>
       <MenuDestructiveRow>
         <form action={deleteRecurringAction}>
           <input type="hidden" name="recurringId" value={rec.id} />
           <ConfirmSubmitButton
-            message={`Delete recurring template "${rec.subject}"? This does not delete already-issued invoices.`}
-            className="w-full text-left text-[0.75rem] text-red-600"
+            message={`Delete the recurring invoice "${rec.subject}"? Invoices it has already raised are kept.`}
+            className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
           >
-            Delete template
+            Delete
           </ConfirmSubmitButton>
         </form>
       </MenuDestructiveRow>
     </RowActionsMenu>
   );
 
+  type Rec = (typeof pageRows)[number];
+  const searchText = sp.q?.trim() ?? "";
+  const listHref = (status: string, query: string) => {
+    const p = new URLSearchParams();
+    if (status !== "all") p.set("status", status);
+    if (query) p.set("q", query);
+    if (pageSize !== PAGE_SIZE) p.set("size", String(pageSize));
+    const qs = p.toString();
+    return qs ? `/finance/recurring?${qs}` : "/finance/recurring";
+  };
+  const tabCounts: Record<string, number> = {
+    all: allMatching,
+    active: activeMatching,
+    paused: Math.max(0, allMatching - activeMatching),
+    due: dueMatching,
+  };
+  const isDue = (rec: Rec) => rec.isActive && rec.nextDueAt <= now;
+  const amountOf = (rec: Rec) => `${rec.currency} ${rec.items.reduce((s, i) => s + i.lineTotal, 0).toLocaleString()}`;
+  const repeats = (rec: Rec) => FREQ_LABELS[rec.frequency as Frequency] ?? rec.frequency;
+  const statusBadges = (rec: Rec) => (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <StatusBadge tone={rec.isActive ? "success" : "neutral"}>{rec.isActive ? "Active" : "Paused"}</StatusBadge>
+      {isDue(rec) ? <StatusBadge tone="warning">Due now</StatusBadge> : null}
+    </span>
+  );
+  const dialog = (triggerClassName: string) => (
+    <CreateRecurringTemplateDialog
+      action={createRecurringAction}
+      clients={clients.map((c) => ({ id: c.id, name: clientDisplayName(c) }))}
+      frequencies={[...FREQUENCIES]}
+      freqLabels={FREQ_LABELS}
+      invoiceTypes={[...INVOICE_TYPES]}
+      typeLabels={TYPE_LABELS}
+      currency={currency}
+      triggerClassName={triggerClassName}
+    />
+  );
+
   return (
-    <div className="space-y-4">
-      {/* Header */}
+    <section className="space-y-4 pb-24 lg:pb-8">
       <FormErrorBanner message={sp.error} />
-      <PageHeader
-        title="Recurring Invoices"
-        description={`${activeCount} active${dueNow > 0 ? ` · ${dueNow} due` : ""} — templates that auto-generate or remind you to issue invoices on schedule.`}
-        kpis={[
-          { label: "Templates", value: total, sub: "total schedules" },
-          { label: "Active", value: activeCount, sub: "running", tone: activeCount > 0 ? "good" : "neutral" },
-          { label: "Due Now", value: dueNow, sub: "ready to issue", tone: dueNow > 0 ? "warn" : "neutral", muted: dueNow === 0 },
+
+      <StatCards
+        cards={[
+          { label: "Recurring invoices", value: allMatching, sub: "set up", muted: allMatching === 0 },
+          { label: "Active", value: activeCount, sub: "still running", tone: activeCount > 0 ? "good" : "neutral", muted: activeCount === 0, href: "/finance/recurring?status=active" },
+          { label: "Due now", value: dueNow, sub: "ready to raise", tone: dueNow > 0 ? "warn" : "neutral", muted: dueNow === 0, href: "/finance/recurring?status=due" },
         ]}
-        actions={
-        <CreateRecurringTemplateDialog
-          action={createRecurringAction}
-          clients={clients.map((c) => ({ id: c.id, name: clientDisplayName(c) }))}
-          frequencies={[...FREQUENCIES]}
-          freqLabels={FREQ_LABELS}
-          invoiceTypes={[...INVOICE_TYPES]}
-          typeLabels={TYPE_LABELS}
-          currency={currency}
-        />
-        }
       />
 
-      {/* Search */}
-      <form method="GET" className="flex gap-2">
-        <input name="q" aria-label="Search" defaultValue={q} placeholder="Search subject, client…"
-          className="h-8 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-        <SubmitButton bare className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</SubmitButton>
-        {q && <a href="/finance/recurring" className="flex h-8 items-center rounded-lg border border-[var(--line)] px-3 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</a>}
-      </form>
+      <DocListToolbar
+        action="/finance/recurring"
+        q={searchText}
+        hidden={{
+          status: statusFilter !== "all" ? statusFilter : "",
+          size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+        }}
+        clearHref={listHref(statusFilter, "")}
+        label="Search recurring invoices"
+        placeholder="Search what it is for or the client"
+        phonePlaceholder="Search recurring invoices"
+        navLabel="Show recurring invoices"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "active", label: "Active" },
+          { key: "paused", label: "Paused" },
+          { key: "due", label: "Due now" },
+        ].map((t) => ({
+          ...t,
+          href: listHref(t.key, searchText),
+          active: statusFilter === t.key,
+          count: tabCounts[t.key] ?? 0,
+        }))}
+        primary={dialog("btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold")}
+        phonePrimary={dialog("btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold")}
+      />
 
-      {/* List */}
       <DataTable stickyHeader
-        className="panel-shadow"
         rows={pageRows}
         getRowKey={(rec) => rec.id}
-        empty="No recurring invoice templates yet."
+        empty={
+          q || statusFilter !== "all" ? (
+            <>No recurring invoices match. <a href="/finance/recurring" className="text-[var(--accent)] hover:underline">Show all of them</a></>
+          ) : (
+            "No recurring invoices yet. Add one for a client you bill on a regular day."
+          )
+        }
         columns={[
           {
             key: "subject",
-            header: "Subject",
+            header: "Invoice for",
             cell: (rec) => (
               <>
-                <p className="font-medium text-[var(--ink)]">{rec.subject}</p>
-                <p className="text-[var(--ink-muted)]">
+                <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{rec.subject}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">
                   {rec.items.length} line{rec.items.length !== 1 ? "s" : ""}
-                </p>
-                <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] md:hidden">
-                  {FREQ_LABELS[rec.frequency as Frequency] ?? rec.frequency} · {TYPE_LABELS[rec.invoiceType] ?? rec.invoiceType}
                 </p>
               </>
             ),
@@ -403,79 +459,50 @@ export default async function RecurringInvoicesPage({
           },
           {
             key: "frequency",
-            header: "Frequency",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
-            cell: (rec) => FREQ_LABELS[rec.frequency as Frequency] ?? rec.frequency,
+            header: "Repeats",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (rec) => repeats(rec),
           },
           {
             key: "type",
             header: "Type",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden text-[var(--ink-muted)] xl:table-cell",
             cell: (rec) => TYPE_LABELS[rec.invoiceType] ?? rec.invoiceType,
+          },
+          {
+            key: "nextDue",
+            header: "Next due",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (rec) => fmt(rec.nextDueAt),
+          },
+          {
+            key: "status",
+            header: "Status",
+            cell: (rec) => statusBadges(rec),
           },
           {
             key: "amount",
             header: "Amount",
             align: "right",
-            className: "whitespace-nowrap tabular-nums",
-            cell: (rec) => (
-              <span className="font-semibold tabular-nums text-[var(--ink)]">
-                {rec.currency} {rec.items.reduce((s, i) => s + i.lineTotal, 0).toLocaleString()}
-              </span>
-            ),
-          },
-          {
-            key: "nextDue",
-            header: "Next Due",
-            align: "center",
-            cell: (rec) => {
-              const isDue = rec.isActive && rec.nextDueAt <= now;
-              return (
-                <>
-                  <p className={`text-[0.75rem] font-medium ${isDue ? "text-amber-600" : "text-[var(--ink-muted)]"}`}>
-                    {fmt(rec.nextDueAt)}
-                  </p>
-                  {isDue && (
-                    <p className="text-[0.75rem] font-bold text-amber-600">Due Now</p>
-                  )}
-                </>
-              );
-            },
-          },
-          {
-            key: "status",
-            header: "Status",
-            align: "center",
-            headerClassName: "hidden sm:table-cell",
-            className: "hidden sm:table-cell",
-            cell: (rec) => (
-              <StatusBadge tone={rec.isActive ? "success" : "neutral"}>
-                {rec.isActive ? "Active" : "Paused"}
-              </StatusBadge>
-            ),
+            className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+            cell: (rec) => amountOf(rec),
           },
         ]}
         actions={renderRecurringActions}
-        renderMobileCard={(rec) => {
-          const isDue = rec.isActive && rec.nextDueAt <= now;
-          return (
-            <div className="flex items-start justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate font-bold text-[var(--ink)]">{rec.subject}</p>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{clientDisplayName(rec.client)} · {FREQ_LABELS[rec.frequency as Frequency] ?? rec.frequency}</p>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
-                  {rec.currency} {rec.items.reduce((s, i) => s + i.lineTotal, 0).toLocaleString()} · <span className={isDue ? "font-semibold text-amber-600" : ""}>{isDue ? "Due now" : `Next ${fmt(rec.nextDueAt)}`}</span>
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <StatusBadge tone={rec.isActive ? "success" : "neutral"}>{rec.isActive ? "Active" : "Paused"}</StatusBadge>
-                {renderRecurringActions(rec)}
-              </div>
+        renderMobileCard={(rec) => (
+          <div className="relative px-4 py-3 pr-14">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{rec.subject}</p>
+              <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{amountOf(rec)}</p>
             </div>
-          );
-        }}
+            <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+              <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">{clientDisplayName(rec.client)}, {repeats(rec).toLowerCase()}, next {fmt(rec.nextDueAt)}</p>
+              {statusBadges(rec)}
+            </div>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderRecurringActions(rec)}</div>
+          </div>
+        )}
       />
 
       <TablePagination
@@ -484,11 +511,11 @@ export default async function RecurringInvoicesPage({
         rangeStart={pageView.rangeStart}
         rangeEnd={pageView.rangeEnd}
         total={pageView.total}
-        unit="templates"
+        unit="recurring invoices"
         hrefForPage={recurringHref}
-          pageSize={pageSize}
-          hrefForSize={recurringHrefSize}
+        pageSize={pageSize}
+        hrefForSize={recurringHrefSize}
       />
-    </div>
+    </section>
   );
 }

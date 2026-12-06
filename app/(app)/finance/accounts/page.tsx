@@ -13,14 +13,14 @@ import { orgDb } from "@/lib/db";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import { formatMoneyCompact } from "@/lib/currency";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { RowActionsMenu, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { can } from "@/lib/permissions";
 import { DEFAULT_COA } from "@/lib/default-coa";
 import { DataTable } from "@/components/ui/DataTable";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { AddAccountDialog } from "./AddAccountDialog";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
-import { PageEmptyState } from "@/components/page-state/PageEmptyState";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
@@ -30,11 +30,20 @@ const ACCOUNT_TYPES: AccountType[] = ["ASSET", "LIABILITY", "EQUITY", "REVENUE",
 
 // Plain-English names so a non-accountant can pick the right type.
 const TYPE_LABELS: Record<AccountType, string> = {
-  ASSET: "Asset — things you own",
-  LIABILITY: "Liability — money you owe",
-  EQUITY: "Equity — owner's stake",
-  REVENUE: "Revenue — money coming in",
-  EXPENSE: "Expense — money going out",
+  ASSET: "Asset: things you own",
+  LIABILITY: "Liability: money you owe",
+  EQUITY: "Equity: the owner's stake",
+  REVENUE: "Revenue: money coming in",
+  EXPENSE: "Expense: money going out",
+};
+
+// What each kind is called on the tabs, the cards and the table's headings.
+const TYPE_PLURAL: Record<AccountType, string> = {
+  ASSET: "Assets",
+  LIABILITY: "Liabilities",
+  EQUITY: "Equity",
+  REVENUE: "Revenue",
+  EXPENSE: "Expenses",
 };
 
 const TYPE_TONES: Record<AccountType, BadgeTone> = {
@@ -45,22 +54,14 @@ const TYPE_TONES: Record<AccountType, BadgeTone> = {
   EXPENSE:   "warning",
 };
 
-const TYPE_HEADER: Record<AccountType, string> = {
-  ASSET:     "bg-blue-500/10 text-blue-600",
-  LIABILITY: "bg-red-500/10 text-red-600",
-  EQUITY:    "bg-[var(--accent)]/10 text-[var(--accent)]",
-  REVENUE:   "bg-emerald-500/10 text-emerald-600",
-  EXPENSE:   "bg-amber-500/10 text-amber-600",
-};
-
 export const dynamic = "force-dynamic";
 
 export default async function ChartOfAccountsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ error?: string }>;
+  searchParams?: Promise<{ error?: string; type?: string; q?: string }>;
 }) {
-  const acctParams = searchParams ? await searchParams : {};
+  const acctParams: { error?: string; type?: string; q?: string } = searchParams ? await searchParams : {};
   const { user } = await getCurrentUserRole();
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
@@ -233,322 +234,305 @@ export default async function ChartOfAccountsPage({
   const totals: Record<AccountType, number> = { ASSET: 0, LIABILITY: 0, EQUITY: 0, REVENUE: 0, EXPENSE: 0 };
   for (const t of ACCOUNT_TYPES) totals[t] = accounts.filter((a) => a.type === t).length;
 
+  // The tab and the search narrow the rows shown; every card, count and total
+  // above them is still worked out from all the accounts.
+  const typeFilter = ACCOUNT_TYPES.find((t) => t.toLowerCase() === (acctParams.type ?? "").trim().toLowerCase()) ?? null;
+  const q = (acctParams.q ?? "").trim();
+  const needle = q.toLowerCase();
+  const shownAccounts = ACCOUNT_TYPES.flatMap((t) =>
+    accounts.filter(
+      (a) =>
+        a.type === t &&
+        (!typeFilter || a.type === typeFilter) &&
+        (!needle || [a.code, a.name, a.description ?? ""].some((v) => v.toLowerCase().includes(needle))),
+    ),
+  );
+  const listHref = (type: AccountType | null, query: string) => {
+    const p = new URLSearchParams();
+    if (type) p.set("type", type.toLowerCase());
+    if (query) p.set("q", query);
+    const qs = p.toString();
+    return qs ? `/finance/accounts?${qs}` : "/finance/accounts";
+  };
+
+  const hasActivity = (acc: (typeof accounts)[number]) =>
+    (balanceMap.get(acc.id) ?? 0) !== 0 || (monthlyMap.get(acc.id) ?? 0) !== 0;
+  const balanceText = (acc: (typeof accounts)[number]) => {
+    const balance = balanceMap.get(acc.id) ?? 0;
+    return balance !== 0 ? `${balance < 0 ? "−" : ""}${formatMoneyCompact(Math.abs(balance), currency)}` : "—";
+  };
+  const monthText = (acc: (typeof accounts)[number]) => {
+    const monthly = monthlyMap.get(acc.id) ?? 0;
+    return monthly !== 0 ? `${monthly >= 0 ? "+" : "−"}${formatMoneyCompact(Math.abs(monthly), currency)}` : null;
+  };
+  const statusBadge = (acc: (typeof accounts)[number]) =>
+    acc.isSystem ? (
+      <StatusBadge tone="neutral">Built in</StatusBadge>
+    ) : (
+      <StatusBadge tone={acc.isActive ? "success" : "neutral"}>{acc.isActive ? "Active" : "Inactive"}</StatusBadge>
+    );
+
   // Named so the same row actions render in the desktop table AND mobile card.
   const renderAccountActions = (acc: (typeof accounts)[number]) => {
-    const balance = balanceMap.get(acc.id) ?? 0;
-    const monthly = monthlyMap.get(acc.id) ?? 0;
-    const hasActivity = balance !== 0 || monthly !== 0;
+    if (!hasActivity(acc) && acc.isSystem) return null;
     return (
-      <>
-        {hasActivity && (
-          <Link
-            href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
-            className="rounded-lg border border-[var(--line)] px-2 py-1 font-medium text-[var(--ink-muted)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
-          >
-            Ledger
-          </Link>
+      <RowActionsMenu label={`Account ${acc.code} ${acc.name}`}>
+        {hasActivity(acc) && (
+          <MenuActionLink href={`/finance/accounts/${linkRef(acc.code, acc.id)}`} icon="open">Open</MenuActionLink>
         )}
         {!acc.isSystem && (
-          <RowActionsMenu label="Account actions">
-            <MenuSection label="Actions" />
+          <>
             <form action={toggleActive}>
               <input type="hidden" name="id" value={acc.id} />
-              <SubmitButton bare className="w-full px-3 py-1.5 text-left hover:bg-[var(--panel)]">
-                {acc.isActive ? "Deactivate" : "Activate"}
-              </SubmitButton>
+              <MenuActionButton icon="save">{acc.isActive ? "Deactivate" : "Activate"}</MenuActionButton>
             </form>
+            <MenuSection label="Danger zone" />
             <MenuDestructiveRow>
               <form action={deleteAccount}>
                 <input type="hidden" name="id" value={acc.id} />
                 <ConfirmSubmitButton
                   message="Delete this account? Cannot be undone if it has no transactions."
-                  className="w-full px-3 py-1.5 text-left text-red-600 hover:bg-red-500/10 dark:text-red-400"
+                  className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
                 >
                   Delete
                 </ConfirmSubmitButton>
               </form>
             </MenuDestructiveRow>
-          </RowActionsMenu>
+          </>
         )}
-      </>
+      </RowActionsMenu>
     );
   };
 
-  return (
-    <div className="space-y-4">
-      <FormErrorBanner message={acctParams.error} />
-      <PageHeader
-        description="Click an account to see its history."
-        actions={
-          <Link
-            href="/finance/reports/pl"
-            className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-          >
-            P&amp;L →
-          </Link>
-        }
-      />
-
-      <StatCards columns={4} cards={(
-          [
-            { type: "ASSET" as AccountType, label: "Total Assets", colorVal: "text-blue-600" },
-            { type: "LIABILITY" as AccountType, label: "Total Liabilities", colorVal: "text-red-600" },
-            { type: "EQUITY" as AccountType, label: "Total Equity", colorVal: "text-[var(--accent)]" },
-            { type: "REVENUE" as AccountType, label: "Total Revenue", colorVal: "text-emerald-600" },
-            { type: "EXPENSE" as AccountType, label: "Total Expenses", colorVal: "text-amber-700" },
-          ] as const
-        ).map(({ type, label, colorVal }) => {
-          const bal = byType.find((b) => b.type === type)!.totalBalance;
-          return {
-            label,
-            value: bal !== 0 ? formatMoneyCompact(Math.abs(bal), currency) : "—",
-            valueClass: colorVal,
-            sub: `${totals[type]} account${totals[type] !== 1 ? "s" : ""}`,
-          };
-        })} />
-
-      {/* ── DEFAULT ACCOUNTS BANNER ─────────────────────────────────────── */}
-      {accounts.length === 0 ? (
-        <PageEmptyState
-          variant="dashed"
-          title="No accounts yet"
-          description="Load the standard chart of accounts: 40 accounts you can edit afterwards."
-          action={
-            <form action={seedDefaults}>
-              <SubmitButton bare className="btn-premium rounded-lg px-5 py-2.5 text-sm font-semibold">
-                Load standard accounts
-              </SubmitButton>
-            </form>
-          }
-        />
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  const filledButton = "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold";
+  const phoneFilledButton = "btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold";
+  const noAccounts = accounts.length === 0;
+  const addAccount = (triggerClassName: string) => (
+    <AddAccountDialog
+      action={createAccount}
+      types={ACCOUNT_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+      parents={accounts.map((a) => ({ id: a.id, code: a.code, name: a.name }))}
+      triggerClassName={triggerClassName}
+    />
+  );
+  // With no accounts the thing to do next is load the standard set; after
+  // that it is adding one, and the standard set becomes a quiet top-up.
+  const loadStandard = (className: string) => (
+    <form action={seedDefaults}>
+      <SubmitButton bare className={className}>Load standard accounts</SubmitButton>
+    </form>
+  );
+  // The other things to do here; a laptop gets them in the toolbar, a phone under it.
+  const otherActions = (
+    <>
+      <Link href="/finance/reports/pl" className={quietButton}>Profit and loss</Link>
+      {noAccounts ? (
+        addAccount(quietButton)
       ) : (
-        <form action={seedDefaults} className="flex justify-end">
-          <SubmitButton bare title="Adds any missing standard accounts — existing codes are skipped"
- className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]">
-            + Load standard defaults
+        <form action={seedDefaults}>
+          <SubmitButton bare title="Adds any standard accounts that are missing. Codes you already have are left alone." className={quietButton}>
+            Add missing standard accounts
           </SubmitButton>
         </form>
       )}
+    </>
+  );
 
-      {/* ── CREATE FORM ──────────────────────────────────────────────────── */}
-      <details className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-        <summary className="cursor-pointer list-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)]/40 group-open:border-b group-open:border-[var(--line)]">
-          + Add Account
-        </summary>
-        <form
-          action={createAccount}
-          className="grid grid-cols-2 gap-4 border-t border-[var(--line)] p-5 sm:grid-cols-3"
-        >
-          <div>
-            <label htmlFor="f-code" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Code *</label>
-            <input id="f-code"
-              name="code"
-              required
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div>
-            <label htmlFor="f-name" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Name *</label>
-            <input id="f-name"
-              name="name"
-              required
-              placeholder="Cash & Bank"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div>
-            <label htmlFor="f-type" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Type *</label>
-            <select id="f-type"
-              name="type"
-              required
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            >
-              {ACCOUNT_TYPES.map((t) => (
-                <option key={t} value={t}>{TYPE_LABELS[t]}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="f-parentId" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Parent account</label>
-            <select id="f-parentId"
-              name="parentId"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            >
-              <option value="">None</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>{a.code} {a.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="f-description" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Description</label>
-            <input id="f-description"
-              name="description"
-              placeholder="Optional"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div className="flex justify-end sm:col-span-3">
-            <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold">
-              Create Account
-            </SubmitButton>
-          </div>
-        </form>
-      </details>
+  return (
+    <section className="space-y-4">
+      <FormErrorBanner message={acctParams.error} />
 
-      {/* ── ACCOUNTS BY TYPE ─────────────────────────────────────────────── */}
-      {byType.map(({ type, items, totalBalance }) => (
-        <div key={type}>
-          <div className={`mb-2 flex items-center justify-between rounded-lg px-3 py-2 ${TYPE_HEADER[type]}`}>
-            <div className="flex items-center gap-2">
-              <StatusBadge tone={toneFor(TYPE_TONES, type)}>{type}</StatusBadge>
-              <span className="text-xs text-[var(--ink-muted)]">
-                {items.length} account{items.length !== 1 ? "s" : ""}
-              </span>
-            </div>
-            {totalBalance !== 0 && (
-              <span className="text-sm font-bold tabular-nums">
-                {formatMoneyCompact(Math.abs(totalBalance), currency)}
-              </span>
-            )}
-          </div>
+      <StatCards cards={(["ASSET", "LIABILITY", "REVENUE", "EXPENSE"] as const).map((type) => {
+          const bal = byType.find((b) => b.type === type)!.totalBalance;
+          return {
+            key: type,
+            label: TYPE_PLURAL[type],
+            value: bal !== 0 ? formatMoneyCompact(Math.abs(bal), currency) : "—",
+            sub: `${totals[type]} account${totals[type] !== 1 ? "s" : ""}`,
+            href: listHref(type, ""),
+            active: typeFilter === type,
+            muted: bal === 0,
+          };
+        })} />
 
-          {items.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-[var(--line)] px-4 py-3 text-sm text-[var(--ink-muted)]">
-              No {type.toLowerCase()} accounts yet.
-            </p>
+      <DocListToolbar
+        action="/finance/accounts"
+        q={q}
+        hidden={{ type: typeFilter ? typeFilter.toLowerCase() : "" }}
+        clearHref={listHref(typeFilter, "")}
+        label="Search accounts"
+        placeholder="Search code or name"
+        phonePlaceholder="Search accounts"
+        navLabel="Filter by kind of account"
+        tabs={[
+          { key: "all", label: "All", href: listHref(null, q), active: !typeFilter, count: accounts.length },
+          ...ACCOUNT_TYPES.map((t) => ({
+            key: t.toLowerCase(),
+            label: TYPE_PLURAL[t],
+            href: listHref(t, q),
+            active: typeFilter === t,
+            count: totals[t],
+          })),
+        ]}
+        extra={otherActions}
+        primary={noAccounts ? loadStandard(filledButton) : addAccount(filledButton)}
+        phonePrimary={noAccounts ? loadStandard(phoneFilledButton) : addAccount(phoneFilledButton)}
+      />
+      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherActions}</div>
+
+      <DataTable stickyHeader
+        rows={shownAccounts}
+        getRowKey={(acc) => acc.id}
+        empty={
+          noAccounts ? (
+            "No accounts yet. Load the standard accounts (40 you can change afterwards) or add your own."
+          ) : q ? (
+            <>No accounts match. <Link href={listHref(typeFilter, "")} className="text-[var(--accent)] hover:underline">Clear the search</Link></>
           ) : (
-            <DataTable stickyHeader
-              rows={items}
-              getRowKey={(acc) => acc.id}
-              columns={[
-                {
-                  key: "code",
-                  header: "Code",
-                  cell: (acc) => (
-                    <span className="mono font-semibold text-[var(--accent)]">
-                      {acc.code}
-                    </span>
-                  ),
-                },
-                {
-                  key: "name",
-                  header: "Name",
-                  cell: (acc) => {
-                    const balance = balanceMap.get(acc.id) ?? 0;
-                    const monthly = monthlyMap.get(acc.id) ?? 0;
-                    const hasActivity = balance !== 0 || monthly !== 0;
-                    return (
-                      <>
-                        {hasActivity ? (
-                          <Link
-                            href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
-                            className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
-                          >
-                            {acc.name}
-                          </Link>
-                        ) : (
-                          <span className="font-medium text-[var(--ink)]">{acc.name}</span>
-                        )}
-                        {acc.description && (
-                          <p className="text-[var(--ink-muted)]">{acc.description}</p>
-                        )}
-                      </>
-                    );
-                  },
-                },
-                {
-                  key: "parent",
-                  header: "Parent",
-                  headerClassName: "hidden md:table-cell",
-                  className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
-                  cell: (acc) => (acc.parent ? `${acc.parent.code} ${acc.parent.name}` : "—"),
-                },
-                {
-                  key: "balance",
-                  header: "Balance",
-                  align: "right",
-                  className: "whitespace-nowrap tabular-nums",
-                  cell: (acc) => {
-                    const balance = balanceMap.get(acc.id) ?? 0;
-                    return balance !== 0 ? (
-                      <Link
-                        href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
-                        className={`font-semibold tabular-nums hover:underline ${balance >= 0 ? "text-[var(--ink)]" : "text-red-600"}`}
-                      >
-                        {balance < 0 ? "−" : ""}
-                        {formatMoneyCompact(Math.abs(balance), currency)}
-                      </Link>
-                    ) : (
-                      <span className="text-[var(--ink-muted)]">—</span>
-                    );
-                  },
-                },
-                {
-                  key: "month",
-                  header: "This Month",
-                  align: "right",
-                  headerClassName: "hidden lg:table-cell",
-                  className: "hidden lg:table-cell whitespace-nowrap tabular-nums",
-                  cell: (acc) => {
-                    const monthly = monthlyMap.get(acc.id) ?? 0;
-                    return monthly !== 0 ? (
-                      <span
-                        className={`font-semibold tabular-nums ${monthly >= 0 ?"text-emerald-600" : "text-red-500"}`}
-                      >
-                        {monthly >= 0 ? "+" : "−"}
-                        {formatMoneyCompact(Math.abs(monthly), currency)}
-                      </span>
-                    ) : (
-                      <span className="text-[var(--ink-muted)]">—</span>
-                    );
-                  },
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  cell: (acc) =>
-                    acc.isSystem ? (
-                      <span className="text-[0.75rem] text-[var(--ink-muted)]">System</span>
-                    ) : (
-                      <StatusBadge tone={acc.isActive ? "success" : "neutral"}>
-                        {acc.isActive ? "Active" : "Inactive"}
-                      </StatusBadge>
-                    ),
-                },
-              ]}
-              actions={renderAccountActions}
-              renderMobileCard={(acc) => {
-                const balance = balanceMap.get(acc.id) ?? 0;
-                const monthly = monthlyMap.get(acc.id) ?? 0;
-                return (
-                  <div className="flex items-start justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate">
-                        <span className="mono font-semibold text-[var(--accent)]">{acc.code}</span>
-                        <span className="ml-2 font-medium text-[var(--ink)]">{acc.name}</span>
-                      </p>
-                      {acc.parent && <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{acc.parent.code} {acc.parent.name}</p>}
-                      <p className="mt-0.5 tabular-nums text-[0.75rem] text-[var(--ink-muted)]">
-                        Balance {balance !== 0 ? `${balance < 0 ? "−" : ""}${formatMoneyCompact(Math.abs(balance), currency)}` : "—"}
-                        {monthly !== 0 ? ` · ${monthly >= 0 ? "+" : "−"}${formatMoneyCompact(Math.abs(monthly), currency)} this month` : ""}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1.5">
-                      {acc.isSystem ? (
-                        <span className="text-[0.75rem] text-[var(--ink-muted)]">System</span>
-                      ) : (
-                        <StatusBadge tone={acc.isActive ? "success" : "neutral"}>{acc.isActive ? "Active" : "Inactive"}</StatusBadge>
-                      )}
-                      <div className="flex items-center gap-1.5">{renderAccountActions(acc)}</div>
-                    </div>
-                  </div>
-                );
-              }}
-            />
-          )}
-        </div>
-      ))}
-    </div>
+            `No ${typeFilter ? TYPE_PLURAL[typeFilter].toLowerCase() : ""} accounts yet.`
+          )
+        }
+        // One heading line per kind of account, with how many and their total.
+        renderSectionRow={(acc, i) => {
+          if (i > 0 && shownAccounts[i - 1].type === acc.type) return null;
+          const group = byType.find((b) => b.type === acc.type)!;
+          const shownCount = shownAccounts.filter((a) => a.type === acc.type).length;
+          return (
+            <span className="flex items-center justify-between gap-3 text-[0.75rem]">
+              <span className="flex items-center gap-2">
+                <StatusBadge tone={toneFor(TYPE_TONES, acc.type)}>{TYPE_PLURAL[acc.type]}</StatusBadge>
+                <span>{shownCount} account{shownCount !== 1 ? "s" : ""}</span>
+              </span>
+              {!q && group.totalBalance !== 0 && (
+                <span className="text-[0.8125rem] font-bold tabular-nums text-[var(--ink)]">
+                  {formatMoneyCompact(Math.abs(group.totalBalance), currency)}
+                </span>
+              )}
+            </span>
+          );
+        }}
+        columns={[
+          {
+            key: "code",
+            header: "Code",
+            cell: (acc) =>
+              hasActivity(acc) ? (
+                <Link href={`/finance/accounts/${linkRef(acc.code, acc.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">
+                  {acc.code}
+                </Link>
+              ) : (
+                <span className="mono font-semibold text-[var(--ink)]">{acc.code}</span>
+              ),
+          },
+          {
+            key: "name",
+            header: "Name",
+            cell: (acc) => (
+              <>
+                {hasActivity(acc) ? (
+                  <Link
+                    href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
+                    className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
+                  >
+                    {acc.name}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-[var(--ink)]">{acc.name}</span>
+                )}
+                {acc.description && (
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">{acc.description}</p>
+                )}
+              </>
+            ),
+          },
+          {
+            key: "parent",
+            header: "Sits under",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden text-[var(--ink-muted)] xl:table-cell",
+            cell: (acc) => (acc.parent ? `${acc.parent.code} ${acc.parent.name}` : "—"),
+          },
+          {
+            key: "balance",
+            header: "Balance",
+            align: "right",
+            className: "whitespace-nowrap tabular-nums",
+            cell: (acc) => {
+              const balance = balanceMap.get(acc.id) ?? 0;
+              return balance !== 0 ? (
+                <Link
+                  href={`/finance/accounts/${linkRef(acc.code, acc.id)}`}
+                  className={`font-semibold tabular-nums hover:underline ${balance >= 0 ? "text-[var(--ink)]" : "text-red-600 dark:text-red-400"}`}
+                >
+                  {balanceText(acc)}
+                </Link>
+              ) : (
+                <span className="text-[var(--ink-muted)]">—</span>
+              );
+            },
+          },
+          {
+            key: "month",
+            header: "This month",
+            align: "right",
+            className: "whitespace-nowrap tabular-nums",
+            cell: (acc) => {
+              const monthly = monthlyMap.get(acc.id) ?? 0;
+              return monthly !== 0 ? (
+                <span className={`font-semibold tabular-nums ${monthly >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                  {monthText(acc)}
+                </span>
+              ) : (
+                <span className="text-[var(--ink-muted)]">—</span>
+              );
+            },
+          },
+          {
+            key: "status",
+            header: "Status",
+            cell: (acc) => statusBadge(acc),
+          },
+        ]}
+        actions={renderAccountActions}
+        renderMobileCard={(acc) => {
+          const month = monthText(acc);
+          const lines = (
+            <>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
+                  <span className="mono">{acc.code}</span> {acc.name}
+                </p>
+                <p className={`shrink-0 text-[0.9375rem] font-bold tabular-nums ${(balanceMap.get(acc.id) ?? 0) >= 0 ? "text-[var(--ink)]" : "text-red-600 dark:text-red-400"}`}>
+                  {balanceText(acc)}
+                </p>
+              </div>
+              <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+                <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                  {TYPE_PLURAL[acc.type]}
+                  {acc.parent ? `, under ${acc.parent.code} ${acc.parent.name}` : ""}
+                  {month ? `, ${month} this month` : ""}
+                </p>
+                <span className="shrink-0">{statusBadge(acc)}</span>
+              </div>
+            </>
+          );
+          return (
+            <div className="relative">
+              {hasActivity(acc) ? (
+                <Link href={`/finance/accounts/${linkRef(acc.code, acc.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                  {lines}
+                </Link>
+              ) : (
+                <div className="px-4 py-3 pr-14">{lines}</div>
+              )}
+              <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderAccountActions(acc)}</div>
+            </div>
+          );
+        }}
+      />
+    </section>
   );
 }

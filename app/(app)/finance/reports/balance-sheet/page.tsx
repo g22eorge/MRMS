@@ -2,7 +2,7 @@
 import { StatCards } from "@/components/ui/StatCards";
 import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 
@@ -25,56 +25,50 @@ function ratio(numerator: number, denominator: number, decimals = 2) {
   return (numerator / denominator).toFixed(decimals);
 }
 
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+const lineClass = "flex items-start justify-between gap-3 px-4 py-2.5 text-[0.8125rem]";
+const totalClass = "flex items-center justify-between gap-3 bg-[var(--panel-strong)]/50 px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
 function AccountSection({
   title,
   items,
   total,
   currency,
-  accentClass,
-  badgeClass,
 }: {
   title: string;
   items: AccountSummary[];
   total: number;
   currency: string;
-  accentClass: string;
-  badgeClass: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--line)]">
-      <div className={`px-4 py-2.5 ${accentClass}`}>
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold">{title}</p>
-          <span className={`rounded-full px-2.5 py-0.5 text-[0.8125rem] font-bold tabular-nums ${badgeClass}`}>
-            {formatMoneyCompact(total, currency)}
-          </span>
-        </div>
+    <section className={cardClass}>
+      <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
+        <span>{title}</span>
+        <span className="whitespace-nowrap tabular-nums text-[var(--ink-muted)]">{formatMoneyCompact(total, currency)}</span>
       </div>
       {items.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-[var(--ink-muted)]">No activity</p>
+        <p className="px-4 py-4 text-[0.8125rem] text-[var(--ink-muted)]">No activity</p>
       ) : (
-        <div>
+        <div className="divide-y divide-[var(--line)]">
           {items.map((item) => (
-            <div
-              key={item.code}
-              className="flex items-center justify-between px-4 py-2.5 text-sm odd:bg-[var(--bg)] even:bg-[var(--panel)]/40"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="mono text-xs text-[var(--accent)]">{item.code}</span>
-                <span className="text-[var(--ink)]">{item.name}</span>
+            <div key={item.code} className={lineClass}>
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                <span className="mono shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{item.code}</span>
+                <span className="min-w-0 text-[var(--ink)]">{item.name}</span>
               </div>
-              <span className="tabular-nums whitespace-nowrap font-medium text-[var(--ink)]">
+              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[var(--ink)]">
                 {formatMoney(item.balance, currency)}
               </span>
             </div>
           ))}
-          <div className={`flex items-center justify-between border-t border-[var(--line)] px-4 py-2.5 font-bold ${accentClass}`}>
-            <span className="text-sm">Total {title}</span>
-            <span className="text-sm tabular-nums">{formatMoney(total, currency)}</span>
+          <div className={totalClass}>
+            <span>Total {title.toLowerCase()}</span>
+            <span className="whitespace-nowrap tabular-nums">{formatMoney(total, currency)}</span>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -156,62 +150,82 @@ export default async function BalanceSheetPage({
 
   const hasData = lines.length > 0;
 
+  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
+  const goodText = "text-emerald-700 dark:text-emerald-400";
+  const warnText = "text-amber-700 dark:text-amber-400";
+  const badText = "text-red-700 dark:text-red-400";
+
+  // The same three ratios as before, as one plain card of rows.
+  const currentRatio = totalLiabilities !== 0 ? totalAssets / totalLiabilities : null;
+  const dte =
+    totalEquityAndRetained !== 0
+      ? totalLiabilities / Math.abs(totalEquityAndRetained)
+      : null;
+  const ratioRows = [
+    {
+      label: "Current ratio",
+      how: "Assets divided by liabilities (approx.)",
+      value: currentRatio !== null ? currentRatio.toFixed(2) : "—",
+      color:
+        currentRatio === null ? "text-[var(--ink-muted)]"
+        : currentRatio >= 2 ? goodText
+        : currentRatio >= 1 ? warnText
+        : badText,
+    },
+    {
+      label: "Debt-to-equity",
+      how: "Liabilities divided by equity",
+      value: dte !== null ? dte.toFixed(2) : "—",
+      color:
+        dte === null ? "text-[var(--ink-muted)]"
+        : dte < 1 ? goodText
+        : dte < 2 ? warnText
+        : badText,
+    },
+    {
+      label: "Working capital",
+      how: "Assets less liabilities (approx.)",
+      value: `${workingCapital < 0 ? "−" : ""}${formatMoneyCompact(Math.abs(workingCapital), currency)}`,
+      color: workingCapital >= 0 ? goodText : badText,
+    },
+  ];
+
   return (
     <div className="print-area space-y-4">
-      {/* ── HEADER ───────────────────────────────────────────────────────── */}
-      <PageHeader
-        title="Balance Sheet"
-        description={`As of ${MONTHS[month - 1]} ${year}`}
-        actions={
-          <>
-            <PrintReportButton />
-            <Link
-              href={`/finance/reports/pl?year=${year}&month=${month}`}
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--panel-strong)]"
-            >
-              ← P&amp;L
-            </Link>
-            <Link
-              href="/finance/accounts"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--panel-strong)]"
-            >
-              Chart of Accounts
-            </Link>
-          </>
-        }
-      />
+      {/* The section tabs name the page on screen; paper needs its own heading. */}
+      <div className="hidden print:block">
+        <p className="text-base font-bold text-[var(--ink)]">Balance sheet</p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">As of {MONTHS[month - 1]} {year}</p>
+      </div>
 
-      {/* ── PERIOD SELECTOR ──────────────────────────────────────────────── */}
-      <form method="GET" className="no-print flex items-center gap-2">
-        <select
-          name="month" aria-label="Month"
-          defaultValue={month}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          {MONTHS.map((m, i) => (
-            <option key={i} value={i + 1}>{m}</option>
-          ))}
-        </select>
-        <select
-          name="year" aria-label="Year"
-          defaultValue={year}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          {[year - 2, year - 1, year, year + 1].map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-        <button
-          type="submit"
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-        >
-          View
-        </button>
-      </form>
+      {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <form method="GET" className="flex flex-wrap items-center gap-2">
+          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
+            {MONTHS.map((m, i) => (
+              <option key={i} value={i + 1}>{m}</option>
+            ))}
+          </select>
+          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
+            {[year - 2, year - 1, year, year + 1].map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5"
+          >
+            View
+          </button>
+        </form>
+        <div className="ml-auto">
+          <PrintReportButton label="Print" />
+        </div>
+      </div>
 
       {!hasData ? (
-        <div className="rounded-xl border border-dashed border-[var(--line)] py-14 text-center">
-          <p className="text-sm text-[var(--ink-muted)]">
+        <div className={`${cardClass} px-4 py-12 text-center`}>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
             No posted accounting entries up to this date.
           </p>
         </div>
@@ -219,12 +233,12 @@ export default async function BalanceSheetPage({
         <>
           {/* ── BALANCE WARNING ──────────────────────────────────────────── */}
           {!balanced && (
-            <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
-              Balance sheet doesn&apos;t balance. Check for missing or incorrect entries.
+            <div className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] text-red-700 dark:text-red-400">
+              The balance sheet does not balance. Check for missing or incorrect entries.
             </div>
           )}
 
-          {/* ── Financial ratios ─────────────────────────────────────────── */}
+          {/* ── Headline figures (laptop) ────────────────────────────────── */}
           <StatCards
             columns={4}
             cards={[
@@ -232,7 +246,7 @@ export default async function BalanceSheetPage({
                 key: "assets",
                 label: "Total assets",
                 value: formatMoneyCompact(totalAssets, currency),
-                sub: "cumulative to date",
+                sub: "everything up to this date",
                 tone: "accent",
                 muted: totalAssets === 0,
               },
@@ -240,7 +254,7 @@ export default async function BalanceSheetPage({
                 key: "workingCapital",
                 label: "Working capital",
                 value: `${workingCapital < 0 ? "-" : ""}${formatMoneyCompact(Math.abs(workingCapital), currency)}`,
-                sub: "assets − liabilities",
+                sub: "assets less liabilities",
                 tone: workingCapital >= 0 ? "good" : "crit",
                 muted: workingCapital === 0,
               },
@@ -248,7 +262,7 @@ export default async function BalanceSheetPage({
                 key: "debtRatio",
                 label: "Debt ratio",
                 value: debtRatio !== null ? debtRatio : "—",
-                sub: "liabilities / assets",
+                sub: "liabilities divided by assets",
                 tone: Number(debtRatio ?? 0) <= 0.5 ? "good" : "warn",
                 muted: debtRatio === null,
               },
@@ -256,7 +270,7 @@ export default async function BalanceSheetPage({
                 key: "debtToEquity",
                 label: "Debt-to-equity",
                 value: debtToEquity !== null ? debtToEquity : "—",
-                sub: "liabilities / equity",
+                sub: "liabilities divided by equity",
                 tone: Number(debtToEquity ?? 0) <= 1 ? "good" : "warn",
                 muted: debtToEquity === null,
               },
@@ -264,172 +278,97 @@ export default async function BalanceSheetPage({
           />
 
           {/* ── MAIN LAYOUT: two columns on wide screens ─────────────────── */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
             {/* Left: Assets */}
-            <AccountSection
-              title="Assets"
-              items={assets}
-              total={totalAssets}
-              currency={currency}
-              accentClass="bg-blue-500/5 text-blue-700 dark:text-blue-300"
-              badgeClass="bg-blue-500/15 text-blue-700 dark:text-blue-300"
-            />
+            <div className="min-w-0">
+              <AccountSection title="Assets" items={assets} total={totalAssets} currency={currency} />
+            </div>
 
             {/* Right: Liabilities + Equity */}
-            <div className="space-y-4">
-              <AccountSection
-                title="Liabilities"
-                items={liabilities}
-                total={totalLiabilities}
-                currency={currency}
-                accentClass="bg-red-500/5 text-red-700 dark:text-red-300"
-                badgeClass="bg-red-500/15 text-red-700 dark:text-red-300"
-              />
+            <div className="flex min-w-0 flex-col gap-4">
+              <AccountSection title="Liabilities" items={liabilities} total={totalLiabilities} currency={currency} />
 
               {/* Equity (including retained earnings) */}
-              <div className="overflow-hidden rounded-xl border border-[var(--line)]">
-                <div className="bg-[var(--accent)]/5 px-4 py-2.5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-[var(--accent)] dark:text-[var(--accent)]">
-                      Equity
-                    </p>
-                    <span className="rounded-full bg-[var(--accent)]/15 px-2.5 py-0.5 text-[0.8125rem] font-bold tabular-nums text-[var(--accent)] dark:text-[var(--accent)]">
-                      {formatMoneyCompact(totalEquityAndRetained, currency)}
-                    </span>
-                  </div>
-                </div>
-                {equity.map((e) => (
-                  <div
-                    key={e.code}
-                    className="flex items-center justify-between px-4 py-2.5 text-sm odd:bg-[var(--bg)] even:bg-[var(--panel)]/40"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="mono text-xs text-[var(--accent)]">{e.code}</span>
-                      <span className="text-[var(--ink)]">{e.name}</span>
-                    </div>
-                    <span className="tabular-nums whitespace-nowrap font-medium">{formatMoney(e.balance, currency)}</span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between px-4 py-2.5 text-sm odd:bg-[var(--bg)]">
-                  <span className="italic text-[var(--ink-muted)]">Retained Earnings (net income)</span>
-                  <span
-                    className={`tabular-nums whitespace-nowrap font-medium ${retainedEarnings >= 0 ? "text-emerald-600" : "text-red-500"}`}
-                  >
-                    {formatMoney(retainedEarnings, currency)}
+              <section className={cardClass}>
+                <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
+                  <span>Equity</span>
+                  <span className="whitespace-nowrap tabular-nums text-[var(--ink-muted)]">
+                    {formatMoneyCompact(totalEquityAndRetained, currency)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--accent)]/10 px-4 py-2.5 font-bold text-[var(--accent)] dark:text-[var(--accent)]">
-                  <span className="text-sm">Total Equity</span>
-                  <span className="text-sm tabular-nums">{formatMoney(totalEquityAndRetained, currency)}</span>
+                <div className="divide-y divide-[var(--line)]">
+                  {equity.map((e) => (
+                    <div key={e.code} className={lineClass}>
+                      <div className="flex min-w-0 items-baseline gap-1.5">
+                        <span className="mono shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{e.code}</span>
+                        <span className="min-w-0 text-[var(--ink)]">{e.name}</span>
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-[var(--ink)]">{formatMoney(e.balance, currency)}</span>
+                    </div>
+                  ))}
+                  <div className={lineClass}>
+                    <span className="text-[var(--ink-muted)]">Retained earnings (net income)</span>
+                    <span className={`shrink-0 whitespace-nowrap font-medium tabular-nums ${retainedEarnings >= 0 ? goodText : badText}`}>
+                      {formatMoney(retainedEarnings, currency)}
+                    </span>
+                  </div>
+                  <div className={totalClass}>
+                    <span>Total equity</span>
+                    <span className="whitespace-nowrap tabular-nums">{formatMoney(totalEquityAndRetained, currency)}</span>
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
           </div>
 
           {/* ── EQUATION CHECK ───────────────────────────────────────────── */}
-          <div
-            className={`overflow-hidden rounded-xl border px-5 py-4 ${
-              balanced
-                ? "border-emerald-500/30 bg-emerald-500/8"
-                : "border-red-300/40 bg-red-500/10"
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-sm font-bold text-[var(--ink)]">
-                  Accounting Equation: Assets = Liabilities + Equity
-                </p>
-                <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  {formatMoney(totalAssets, currency)} ={" "}
-                  {formatMoney(totalLiabilities, currency)} +{" "}
-                  {formatMoney(totalEquityAndRetained, currency)}
-                </p>
-              </div>
-              <span
-                className={`rounded-full px-3 py-1.5 text-sm font-bold ${
-                  balanced
-                    ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                    : "bg-red-500/20 text-red-600 dark:text-red-400"
-                }`}
-              >
-                {balanced ? "Balanced" : "Out of balance"}
-              </span>
+          <section className={cardClass}>
+            <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
+              <span>Assets = Liabilities + Equity</span>
+              <StatusBadge tone={balanced ? "success" : "danger"}>{balanced ? "Balanced" : "Out of balance"}</StatusBadge>
             </div>
-          </div>
+            <p className="px-4 py-2.5 text-[0.8125rem] tabular-nums text-[var(--ink-muted)]">
+              {formatMoney(totalAssets, currency)} ={" "}
+              {formatMoney(totalLiabilities, currency)} +{" "}
+              {formatMoney(totalEquityAndRetained, currency)}
+            </p>
+          </section>
 
           {/* ── FINANCIAL RATIOS ─────────────────────────────────────────── */}
-          <div>
-            <p className="mb-3 text-[0.8125rem] font-bold text-[var(--ink-muted)]">Financial Ratios</p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {/* Current Ratio (using total assets / total liabilities as proxy) */}
-              {(() => {
-                const currentRatio = totalLiabilities !== 0 ? totalAssets / totalLiabilities : null;
-                const color =
-                  currentRatio === null ? "text-[var(--ink-muted)]"
-                  : currentRatio >= 2 ? "text-emerald-600"
-                  : currentRatio >= 1 ? "text-amber-600"
-                  : "text-red-500";
-                return (
-                  <div className="dc-card px-3 py-2.5">
-                    <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Current Ratio</p>
-                    <p className={`mt-1 text-xl font-bold tabular-nums ${color}`}>
-                      {currentRatio !== null ? currentRatio.toFixed(2) : "—"}
-                    </p>
-                    <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Assets / Liabilities (approx.)</p>
-                  </div>
-                );
-              })()}
-              {/* Debt-to-Equity */}
-              {(() => {
-                const dte =
-                  totalEquityAndRetained !== 0
-                    ? totalLiabilities / Math.abs(totalEquityAndRetained)
-                    : null;
-                const color =
-                  dte === null ? "text-[var(--ink-muted)]"
-                  : dte < 1 ? "text-emerald-600"
-                  : dte < 2 ? "text-amber-600"
-                  : "text-red-500";
-                return (
-                  <div className="dc-card px-3 py-2.5">
-                    <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Debt-to-Equity</p>
-                    <p className={`mt-1 text-xl font-bold tabular-nums ${color}`}>
-                      {dte !== null ? dte.toFixed(2) : "—"}
-                    </p>
-                    <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Liabilities / Equity</p>
-                  </div>
-                );
-              })()}
-              {/* Working Capital */}
-              <div className="dc-card px-3 py-2.5">
-                <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Working Capital</p>
-                <p className={`mt-1 text-xl font-bold tabular-nums ${workingCapital >= 0 ? "text-emerald-600" : "text-red-500"}`}>
-                  {workingCapital < 0 ? "−" : ""}{formatMoneyCompact(Math.abs(workingCapital), currency)}
-                </p>
-                <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Assets − Liabilities (approx.)</p>
-              </div>
+          <section className={cardClass}>
+            <div className={cardHeadClass}>Ratios</div>
+            <div className="divide-y divide-[var(--line)]">
+              {ratioRows.map((r) => (
+                <div key={r.label} className={lineClass}>
+                  <span className="min-w-0">
+                    <span className="block text-[var(--ink)]">{r.label}</span>
+                    <span className="block text-[0.75rem] text-[var(--ink-muted)]">{r.how}</span>
+                  </span>
+                  <span className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${r.color}`}>{r.value}</span>
+                </div>
+              ))}
             </div>
-          </div>
-
-          {/* ── QUICK LINKS ────────────────────────────────────────────────── */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { label: "P&L Statement", href: `/finance/reports/pl?year=${year}&month=${month}` },
-              { label: "Trial Balance", href: `/finance/reports/trial-balance?year=${year}&month=${month}` },
-              { label: "Chart of Accounts", href: "/finance/accounts" },
-              { label: "Bank Accounts", href: "/finance/bank" },
-            ].map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-center text-sm font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </div>
+          </section>
         </>
       )}
+
+      {/* ── Related pages, as one quiet line ────────────────────────────── */}
+      <nav aria-label="Related pages" className="no-print flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+        {[
+          { label: "Profit and loss", href: `/finance/reports/pl?year=${year}&month=${month}` },
+          { label: "Trial balance", href: `/finance/reports/trial-balance?year=${year}&month=${month}` },
+          { label: "Accounts", href: "/finance/accounts" },
+          { label: "Bank accounts", href: "/finance/bank" },
+        ].map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0"
+          >
+            {link.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

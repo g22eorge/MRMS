@@ -1,7 +1,6 @@
 import { StatCards } from "@/components/ui/StatCards";
 import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 
@@ -164,10 +163,10 @@ export default async function PLPage({
   const hasTrend = trendLines.length > 0;
 
   const periodLabel = mode === "ytd"
-    ? `Jan–${MONTHS[month - 1]} ${year} YTD`
+    ? `Jan to ${MONTHS[month - 1]} ${year}`
     : `${MONTHS[month - 1]} ${year}`;
   const priorLabel = mode === "ytd"
-    ? `Jan–${MONTHS[month - 1]} ${year - 1}`
+    ? `Jan to ${MONTHS[month - 1]} ${year - 1}`
     : month === 1
       ? `${MONTHS[11]} ${year - 1}`
       : `${MONTHS[month - 2]} ${year}`;
@@ -184,159 +183,110 @@ export default async function PLPage({
     ...(revenues.length === 0
       ? [{ id: "rev-empty", kind: "empty", section: "REVENUE", label: "No revenue accounts with activity" } as PLRow]
       : revenues.map((r): PLRow => ({ id: `rev-${r.code}`, kind: "account", section: "REVENUE", ...r }))),
-    { id: "rev-total", kind: "total", section: "REVENUE", label: "Total Revenue", amount: totalRevenue, priorAmount: priorRevenue },
+    { id: "rev-total", kind: "total", section: "REVENUE", label: "Total revenue", amount: totalRevenue, priorAmount: priorRevenue },
     ...(expenses.length === 0
       ? [{ id: "exp-empty", kind: "empty", section: "EXPENSE", label: "No expense accounts with activity" } as PLRow]
       : expenses.map((e): PLRow => ({ id: `exp-${e.code}`, kind: "account", section: "EXPENSE", ...e }))),
-    { id: "exp-total", kind: "total", section: "EXPENSE", label: "Total Expenses", amount: totalExpense, priorAmount: priorExpense },
+    { id: "exp-total", kind: "total", section: "EXPENSE", label: "Total expenses", amount: totalExpense, priorAmount: priorExpense },
   ];
+
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
+  const goodText = "text-emerald-700 dark:text-emerald-400";
+  const badText = "text-red-700 dark:text-red-400";
 
   return (
     <div className="print-area space-y-4">
-      {/* ── HEADER ───────────────────────────────────────────────────────── */}
-      <PageHeader
-        title="Profit & Loss"
-        description={periodLabel}
-        actions={
-          <>
-            <PrintReportButton />
-            <Link
-              href={`/finance/reports/balance-sheet?year=${year}&month=${month}`}
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--panel-strong)]"
-            >
-              Balance Sheet →
-            </Link>
-            <Link
-              href={`/finance/reports/trial-balance?year=${year}&month=${month}`}
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--panel-strong)]"
-            >
-              Trial Balance
-            </Link>
-            <Link
-              href="/finance/accounts"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--panel-strong)]"
-            >
-              Chart of Accounts
-            </Link>
-          </>
-        }
-      />
-
-      {/* ── PROFIT: the figure every screen shows ───────────────────────── */}
-      <div className={`rounded-xl border px-5 py-4 ${figures.netProfit >= 0 ? "border-emerald-500/30 bg-emerald-500/8" : "border-red-500/30 bg-red-500/8"}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Profit, {periodLabel}</p>
-            <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${figures.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
-              {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
-            </p>
-            <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-              Money in less external repairs, cost of goods sold, expenses and refunds
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-4">
-            {([
-              ["Money in", figures.moneyIn],
-              ["External repairs", figures.technicianCost],
-              ["Cost of goods", figures.costOfGoods],
-              ["Expenses", figures.expenses],
-              ["Refunds", figures.refunds],
-            ] as const).map(([label, amount]) => (
-              <div key={label}>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{label}</p>
-                <p className="text-[1.0625rem] font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(amount, currency)}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* The section tabs name the page on screen; paper needs its own heading. */}
+      <div className="hidden print:block">
+        <p className="text-base font-bold text-[var(--ink)]">Profit and loss</p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">{periodLabel}</p>
       </div>
 
-      {/* ── LEDGER VIEW ─────────────────────────────────────────────────── */}
-      {hasData && (
-        <div className={`rounded-xl border px-5 py-4 ${netIncome >= 0 ? "border-emerald-500/30 bg-emerald-500/8" : "border-red-500/30 bg-red-500/8"}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Ledger view, {periodLabel}</p>
-              <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${netIncome >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}>
-                {netIncome < 0 ? "−" : ""}{formatMoney(Math.abs(netIncome), currency)}
-              </p>
-              <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-                What the ledger accounts below add up to; stock cost counts here when a supplier is paid. Net margin {netMargin.toFixed(1)}%
-                {priorNetIncome !== 0 && <span className={`ml-2 font-semibold ${netIncome >= priorNetIncome ? "text-emerald-500" : "text-red-400"}`}>
-                  {changePct(netIncome, priorNetIncome)} vs {priorLabel}
-                </span>}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-4">
-              <div>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">Revenue</p>
-                <p className="text-[1.0625rem] font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoneyCompact(totalRevenue, currency)}</p>
-              </div>
-              <div>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">Expenses</p>
-                <p className="text-[1.0625rem] font-black tabular-nums text-red-500">{formatMoneyCompact(totalExpense, currency)}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── PERIOD SELECTOR ──────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-3">
-        <form method="GET" className="no-print flex items-center gap-2">
+      {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <form method="GET" className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="mode" value={mode} />
-          <select
-            name="month" aria-label="Month"
-            defaultValue={month}
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-          >
+          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
             {MONTHS.map((m, i) => (
               <option key={i} value={i + 1}>{m}</option>
             ))}
           </select>
-          <select
-            name="year" aria-label="Year"
-            defaultValue={year}
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-          >
+          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
             {[year - 2, year - 1, year, year + 1].map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
           <button
             type="submit"
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+            className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5"
           >
             View
           </button>
         </form>
 
-        {/* Monthly / YTD toggle */}
+        {/* One month, or the year so far */}
         <div className="flex rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5">
           <Link
             href={`/finance/reports/pl?year=${year}&month=${month}&mode=month`}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+            aria-current={mode === "month" ? "page" : undefined}
+            className={`rounded-md px-3 py-1.5 text-[0.75rem] font-semibold transition ${
               mode === "month"
                 ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
-            Monthly
+            Month
           </Link>
           <Link
             href={`/finance/reports/pl?year=${year}&month=${month}&mode=ytd`}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+            aria-current={mode === "ytd" ? "page" : undefined}
+            className={`rounded-md px-3 py-1.5 text-[0.75rem] font-semibold transition ${
               mode === "ytd"
                 ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
-            YTD
+            Year to date
           </Link>
+        </div>
+
+        <div className="ml-auto">
+          <PrintReportButton label="Print" />
         </div>
       </div>
 
-      {/* ── KPI cards ────────────────────────────────────────────────────── */}
+      {/* ── PROFIT: the figure every screen shows ───────────────────────── */}
+      <section className={cardClass}>
+        <div className={cardHeadClass}>Profit, {periodLabel}</div>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className={`text-[1.5rem] font-bold leading-none tabular-nums ${figures.netProfit >= 0 ? goodText : badText}`}>
+              {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
+            </p>
+            <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
+              Money in less external repairs, cost of goods sold, expenses and refunds
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {([
+              ["Money in", figures.moneyIn],
+              ["External repairs", figures.technicianCost],
+              ["Cost of goods sold", figures.costOfGoods],
+              ["Expenses", figures.expenses],
+              ["Refunds", figures.refunds],
+            ] as const).map(([label, amount]) => (
+              <div key={label}>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{label}</p>
+                <p className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(amount, currency)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── KPI cards (laptop) ──────────────────────────────────────────── */}
       {hasData && (
         <StatCards
           columns={4}
@@ -354,14 +304,14 @@ export default async function PLPage({
               label: "Expenses",
               value: formatMoneyCompact(totalExpense, currency),
               sub: priorExpense > 0 ? `${changePct(totalExpense, priorExpense)} vs ${priorLabel}` : undefined,
-              tone: "crit",
+              tone: "neutral",
               muted: totalExpense === 0,
             },
             {
               key: "net",
               label: `Net ${netIncome >= 0 ? "income" : "loss"}`,
               value: formatMoneyCompact(Math.abs(netIncome), currency),
-              sub: priorNetIncome !== 0 ? `${changePct(netIncome, priorNetIncome)} vs prior` : undefined,
+              sub: priorNetIncome !== 0 ? `${changePct(netIncome, priorNetIncome)} vs ${priorLabel}` : undefined,
               tone: netIncome >= 0 ? "good" : "crit",
               muted: netIncome === 0,
             },
@@ -369,7 +319,7 @@ export default async function PLPage({
               key: "margin",
               label: "Net margin",
               value: `${netMargin.toFixed(1)}%`,
-              sub: `prior: ${priorRevenue > 0 ? priorNetMargin.toFixed(1) + "%" : "—"}`,
+              sub: `${priorLabel}: ${priorRevenue > 0 ? priorNetMargin.toFixed(1) + "%" : "—"}`,
               tone: netMargin >= 0 ? "good" : "crit",
               muted: netMargin === 0,
             },
@@ -379,15 +329,50 @@ export default async function PLPage({
 
       {/* ── EMPTY STATE ──────────────────────────────────────────────────── */}
       {!hasData ? (
-        <div className="rounded-xl border border-dashed border-[var(--line)] py-14 text-center space-y-2">
-          <p className="text-sm font-medium text-[var(--ink-muted)]">
+        <div className={`${cardClass} px-4 py-12 text-center`}>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
             No posted accounting entries for this period.
           </p>
         </div>
       ) : (
         <>
           {/* ── P&L TABLE ──────────────────────────────────────────────────── */}
+          <section className={cardClass}>
+            <div className={cardHeadClass}>Ledger accounts, {periodLabel}</div>
+            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">
+              What the ledger accounts add up to. Stock cost counts here when a supplier is paid, so this can differ from the profit above.
+            </p>
+            {/* The figure cards show from a laptop up; a phone and paper read the same figures here. */}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-[var(--line)] px-4 py-3 lg:hidden">
+              <div>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Net {netIncome >= 0 ? "income" : "loss"}</dt>
+                <dd className={`text-[0.9375rem] font-semibold tabular-nums ${netIncome >= 0 ? goodText : badText}`}>
+                  {netIncome < 0 ? "−" : ""}{formatMoney(Math.abs(netIncome), currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Net margin</dt>
+                <dd className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">
+                  {netMargin.toFixed(1)}%
+                  {priorNetIncome !== 0 && (
+                    <span className={`ml-2 text-[0.75rem] ${netIncome >= priorNetIncome ? goodText : badText}`}>
+                      {changePct(netIncome, priorNetIncome)} vs {priorLabel}
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Revenue</dt>
+                <dd className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(totalRevenue, currency)}</dd>
+              </div>
+              <div>
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">Expenses</dt>
+                <dd className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(totalExpense, currency)}</dd>
+              </div>
+            </dl>
           <DataTable
+            frameless
+            noAutoCard
             dense
             rows={plRows}
             getRowKey={(row) => row.id}
@@ -442,7 +427,7 @@ export default async function PLPage({
                 key: "current",
                 header: periodLabel,
                 align: "right",
-                className: "w-28 whitespace-nowrap tabular-nums",
+                className: "whitespace-nowrap tabular-nums",
                 cell: (row) => {
                   if (row.kind === "empty") return null;
                   if (row.kind === "total")
@@ -464,7 +449,7 @@ export default async function PLPage({
                 key: "prior",
                 header: priorLabel,
                 align: "right",
-                className: "w-28 whitespace-nowrap tabular-nums",
+                className: "whitespace-nowrap tabular-nums",
                 cell: (row) => {
                   if (row.kind === "empty") return null;
                   if (row.kind === "total")
@@ -490,14 +475,14 @@ export default async function PLPage({
                 key: "change",
                 header: "Change",
                 align: "right",
-                className: "w-16 whitespace-nowrap",
+                className: "whitespace-nowrap",
                 cell: (row) => {
                   if (row.kind === "empty") return null;
                   const improved =
                     row.section === "REVENUE" ? row.amount >= row.priorAmount : row.amount <= row.priorAmount;
                   return (
                     <span
-                      className={`font-semibold tabular-nums ${improved ?"text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}
+                      className={`font-semibold tabular-nums ${improved ? goodText : badText}`}
                     >
                       {changePct(row.amount, row.priorAmount) ?? "—"}
                     </span>
@@ -509,12 +494,12 @@ export default async function PLPage({
               <tr className={netIncome >= 0 ? "bg-emerald-500/15" : "bg-red-500/15"}>
                 <td className="px-3 py-4">
                   <span className="text-base font-bold text-[var(--ink)]">
-                    Net {netIncome >= 0 ? "Income" : "Loss"}
+                    Net {netIncome >= 0 ? "income" : "loss"}
                   </span>
                   {totalRevenue > 0 && (
                     <span
                       className={`ml-2 text-[0.8125rem] font-semibold ${
-                        netMargin >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"
+                        netMargin >= 0 ? goodText : badText
                       }`}
                     >
                       ({netMargin.toFixed(1)}% margin)
@@ -537,7 +522,7 @@ export default async function PLPage({
                 </td>
                 <td
                   className={`px-3 py-4 text-right text-[0.8125rem] font-semibold tabular-nums ${
-                    netIncome >= priorNetIncome ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"
+                    netIncome >= priorNetIncome ? goodText : badText
                   }`}
                 >
                   {changePct(netIncome, priorNetIncome) ?? "—"}
@@ -545,20 +530,19 @@ export default async function PLPage({
               </tr>
             }
           />
+          </section>
 
           {/* ── 6-MONTH TREND ────────────────────────────────────────────────── */}
           {hasTrend && (
-            <section className="dc-card px-3 py-2.5">
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">
-                  6-Month Trend
-                </p>
-                <p className="text-[0.8125rem] text-[var(--ink-muted)]">Revenue · Expenses · Net</p>
+            <section className={cardClass}>
+              <div className={cardHeadClass}>Last 6 months</div>
+              <div className="px-3 py-3">
+                <PLTrendChart data={trendData} currency={currency} />
               </div>
-              <PLTrendChart data={trendData} currency={currency} />
-              <div className="mt-4 doc-list">
+              <div className="border-t border-[var(--line)]">
                 <DataTable
                   frameless
+                  noAutoCard
                   dense
                   rows={trendData}
                   getRowKey={(row) => row.key}
@@ -573,7 +557,7 @@ export default async function PLPage({
                       key: "revenue",
                       header: "Revenue",
                       align: "right",
-                      className: "tabular-nums whitespace-nowrap text-emerald-600 dark:text-emerald-400",
+                      className: "tabular-nums whitespace-nowrap text-[var(--ink)]",
                       cell: (row) => formatMoneyCompact(row.revenue, currency),
                     },
                     {
@@ -589,11 +573,7 @@ export default async function PLPage({
                       align: "right",
                       className: "whitespace-nowrap tabular-nums",
                       cell: (row) => (
-                        <span
-                          className={`text-sm font-semibold tabular-nums ${
-                            row.net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"
-                          }`}
-                        >
+                        <span className={`font-semibold tabular-nums ${row.net >= 0 ? goodText : badText}`}>
                           {row.net < 0 ? "−" : ""}
                           {formatMoneyCompact(Math.abs(row.net), currency)}
                         </span>
@@ -603,10 +583,11 @@ export default async function PLPage({
                       key: "margin",
                       header: "Margin",
                       align: "right",
+                      className: "whitespace-nowrap",
                       cell: (row) => (
                         <span
-                          className={`text-[0.8125rem] tabular-nums ${
-                            row.revenue > 0 && row.net / row.revenue >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"
+                          className={`tabular-nums ${
+                            row.revenue > 0 && row.net / row.revenue >= 0 ? goodText : badText
                           }`}
                         >
                           {row.revenue > 0 ? ((row.net / row.revenue) * 100).toFixed(1) + "%" : "—"}
@@ -618,25 +599,27 @@ export default async function PLPage({
               </div>
             </section>
           )}
-
-          {/* ── QUICK LINKS ────────────────────────────────────────────────── */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { label: "Balance Sheet", href: `/finance/reports/balance-sheet?year=${year}&month=${month}` },
-              { label: "Expenses", href: "/finance/expenses" },
-              { label: "Bank Accounts", href: "/finance/bank" },
-            ].map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-center text-sm font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </div>
         </>
       )}
+
+      {/* ── Related pages, as one quiet line ────────────────────────────── */}
+      <nav aria-label="Related pages" className="no-print flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+        {[
+          { label: "Balance sheet", href: `/finance/reports/balance-sheet?year=${year}&month=${month}` },
+          { label: "Trial balance", href: `/finance/reports/trial-balance?year=${year}&month=${month}` },
+          { label: "Accounts", href: "/finance/accounts" },
+          { label: "Expenses", href: "/finance/expenses" },
+          { label: "Bank accounts", href: "/finance/bank" },
+        ].map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0"
+          >
+            {link.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

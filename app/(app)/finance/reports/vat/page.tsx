@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 
 import { StatCards } from "@/components/ui/StatCards";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable } from "@/components/ui/DataTable";
 import { requireOrgSession } from "@/lib/org-context";
 import { loadVatFigures } from "@/lib/finance/vat";
@@ -63,187 +62,192 @@ export default async function VatReportPage({
 
   const hasData = posGross > 0 || invoiceGross > 0 || figures.credits.count > 0 || inputVat > 0 || purchasesNet > 0;
 
-  const periodLabel = mode === "ytd" ? `Jan–${MONTHS[month - 1]} ${year} YTD` : `${MONTHS[month - 1]} ${year}`;
+  const periodLabel = mode === "ytd" ? `Jan to ${MONTHS[month - 1]} ${year}` : `${MONTHS[month - 1]} ${year}`;
 
   type OutRow = { id: string; channel: string; gross: number; vat: number; net: number; kind: "channel" | "total" };
   const outputRows: OutRow[] = [
-    { id: "pos", channel: "POS Sales", gross: posGross, vat: posVat, net: posNet, kind: "channel" },
+    { id: "pos", channel: "Point of Sale", gross: posGross, vat: posVat, net: posNet, kind: "channel" },
     { id: "invoices", channel: "Invoices", gross: invoiceGross, vat: invoiceVat, net: invoiceNet, kind: "channel" },
     ...(figures.credits.count > 0
       ? [{ id: "credits", channel: "Less credit notes", gross: -figures.credits.gross, vat: -figures.credits.vat, net: -(figures.credits.gross - figures.credits.vat), kind: "channel" as const }]
       : []),
-    { id: "total", channel: "Total Output", gross: grossRevenue, vat: outputVat, net: netRevenue, kind: "total" },
+    { id: "total", channel: "Total output", gross: grossRevenue, vat: outputVat, net: netRevenue, kind: "total" },
   ];
+
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
+  const netVatLabel = `Net VAT ${netVatPayable >= 0 ? "payable" : "reclaimable"}`;
+  const netVatColor = netVatPayable >= 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400";
 
   return (
     <div className="print-area space-y-4">
-      <PageHeader
-        title="VAT Summary"
-        description={periodLabel}
-        actions={
-          <>
-            <PrintReportButton />
-            <Link
-              href={`/finance/reports/pl?year=${year}&month=${month}`}
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--panel-strong)]"
-            >
-              Profit &amp; Loss →
-            </Link>
-          </>
-        }
-      />
+      {/* The section tabs name the page on screen; paper needs its own heading. */}
+      <div className="hidden print:block">
+        <p className="text-base font-bold text-[var(--ink)]">VAT</p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">{periodLabel}</p>
+      </div>
 
-      {/* ── VAT POSITION SUMMARY ─────────────────────────────────────────── */}
-      {hasData && (
-        <div className={`rounded-xl border px-5 py-4 ${netVatPayable >= 0 ? "border-amber-500/30 bg-amber-500/8" : "border-emerald-500/30 bg-emerald-500/8"}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">
-                Net VAT {netVatPayable >= 0 ? "Payable" : "Reclaimable"}, {periodLabel}
-              </p>
-              <p className={`mt-1 text-[1.75rem] font-black leading-none tabular-nums ${netVatPayable >= 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                {netVatPayable < 0 ? "−" : ""}{formatMoney(Math.abs(netVatPayable), currency)}
-              </p>
-              <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-                Output VAT {formatMoneyCompact(outputVat, currency)} − Input VAT {formatMoneyCompact(inputVat, currency)}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-4">
-              <div>
-                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Net Revenue (ex-VAT)</p>
-                <p className="text-[1.0625rem] font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoneyCompact(netRevenue, currency)}</p>
-              </div>
-              <div>
-                <p className="text-[0.6875rem] text-[var(--ink-muted)]">Gross Revenue</p>
-                <p className="text-[1.0625rem] font-black tabular-nums text-[var(--ink)]">{formatMoneyCompact(grossRevenue, currency)}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── PERIOD SELECTOR ──────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-3">
-        <form method="GET" className="no-print flex items-center gap-2">
+      {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <form method="GET" className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="mode" value={mode} />
-          <select name="month" aria-label="Month" defaultValue={month} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]">
+          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
             {MONTHS.map((m, i) => (
               <option key={i} value={i + 1}>{m}</option>
             ))}
           </select>
-          <select name="year" aria-label="Year" defaultValue={year} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]">
+          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
             {[year - 2, year - 1, year, year + 1].map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
-          <button type="submit" className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black">View</button>
+          <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">View</button>
         </form>
 
         <div className="flex rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5">
           <Link
             href={`/finance/reports/vat?year=${year}&month=${month}&mode=month`}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${mode === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+            aria-current={mode === "month" ? "page" : undefined}
+            className={`rounded-md px-3 py-1.5 text-[0.75rem] font-semibold transition ${mode === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
           >
-            Monthly
+            Month
           </Link>
           <Link
             href={`/finance/reports/vat?year=${year}&month=${month}&mode=ytd`}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${mode === "ytd" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+            aria-current={mode === "ytd" ? "page" : undefined}
+            className={`rounded-md px-3 py-1.5 text-[0.75rem] font-semibold transition ${mode === "ytd" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
           >
-            YTD
+            Year to date
           </Link>
+        </div>
+
+        <div className="ml-auto">
+          <PrintReportButton label="Print" />
         </div>
       </div>
 
       {!hasData ? (
-        <div className="rounded-xl border border-dashed border-[var(--line)] py-14 text-center">
-          <p className="text-sm font-medium text-[var(--ink-muted)]">No sales, invoices or purchases in this period.</p>
+        <div className={`${cardClass} px-4 py-12 text-center`}>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">No sales, invoices or purchases in this period.</p>
         </div>
       ) : (
         <>
-          {/* ── KPI cards ──────────────────────────────────────────────────── */}
+          {/* ── Headline figures (laptop) ──────────────────────────────────── */}
           <StatCards
             columns={4}
             cards={[
-              { key: "net", label: "Net Revenue (ex-VAT)", value: formatMoneyCompact(netRevenue, currency), tone: "good", muted: netRevenue === 0 },
-              { key: "output", label: "VAT Collected", value: formatMoneyCompact(outputVat, currency), tone: "accent", muted: outputVat === 0 },
-              { key: "input", label: "VAT on Purchases", value: formatMoneyCompact(inputVat, currency), tone: "neutral", muted: inputVat === 0 },
-              { key: "payable", label: `Net VAT ${netVatPayable >= 0 ? "Payable" : "Reclaimable"}`, value: formatMoneyCompact(Math.abs(netVatPayable), currency), tone: netVatPayable >= 0 ? "warn" : "good", muted: netVatPayable === 0 },
+              { key: "net", label: "Net revenue (without VAT)", value: formatMoneyCompact(netRevenue, currency), tone: "good", muted: netRevenue === 0 },
+              { key: "output", label: "VAT collected", value: formatMoneyCompact(outputVat, currency), tone: "accent", muted: outputVat === 0 },
+              { key: "input", label: "VAT on purchases", value: formatMoneyCompact(inputVat, currency), tone: "neutral", muted: inputVat === 0 },
+              { key: "payable", label: netVatLabel, value: formatMoneyCompact(Math.abs(netVatPayable), currency), tone: netVatPayable >= 0 ? "warn" : "good", muted: netVatPayable === 0 },
             ]}
           />
 
-          {/* ── OUTPUT VAT BY CHANNEL ──────────────────────────────────────── */}
-          <section className="dc-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-2.5">
-              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Output VAT, Sales Collected in {periodLabel}</p>
+          {/* ── The same position for a phone and for paper ───────────────── */}
+          <section className={`${cardClass} lg:hidden`}>
+            <div className={cardHeadClass}>{netVatLabel}, {periodLabel}</div>
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className={`text-[1.5rem] font-bold leading-none tabular-nums ${netVatColor}`}>
+                  {netVatPayable < 0 ? "−" : ""}{formatMoney(Math.abs(netVatPayable), currency)}
+                </p>
+                <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
+                  Output VAT {formatMoneyCompact(outputVat, currency)} less input VAT {formatMoneyCompact(inputVat, currency)}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                <div>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">Net revenue (without VAT)</p>
+                  <p className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(netRevenue, currency)}</p>
+                </div>
+                <div>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">Gross revenue</p>
+                  <p className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(grossRevenue, currency)}</p>
+                </div>
+              </div>
             </div>
+          </section>
+
+          {/* ── OUTPUT VAT BY CHANNEL: scrolls inside its own card when narrow ── */}
+          <section className={cardClass}>
+            <div className={cardHeadClass}>Output VAT: sales paid in {periodLabel}</div>
             <DataTable
               frameless
+              noAutoCard
               dense
               rows={outputRows}
               getRowKey={(row) => row.id}
-              rowClassName={(row) => (row.kind === "total" ? "bg-[var(--panel-strong)]" : undefined)}
+              rowClassName={(row) => (row.kind === "total" ? "bg-[var(--panel-strong)]/50" : undefined)}
               columns={[
                 {
                   key: "channel",
-                  header: "Channel",
-                  cell: (row) => <span className={row.kind === "total" ? "text-sm font-bold text-[var(--ink)]" : "text-[var(--ink)]"}>{row.channel}</span>,
+                  header: "Where",
+                  cell: (row) => <span className={row.kind === "total" ? "font-semibold text-[var(--ink)]" : "text-[var(--ink)]"}>{row.channel}</span>,
                 },
                 {
                   key: "gross",
-                  header: "Gross (incl. VAT)",
+                  header: "Gross (with VAT)",
                   align: "right",
-                  className: "w-32 whitespace-nowrap tabular-nums",
-                  cell: (row) => <span className={row.kind === "total" ? "text-sm font-bold tabular-nums" : "tabular-nums text-[var(--ink-muted)]"}>{formatMoney(row.gross, currency)}</span>,
+                  className: "whitespace-nowrap tabular-nums",
+                  cell: (row) => <span className={row.kind === "total" ? "font-semibold tabular-nums text-[var(--ink)]" : "tabular-nums text-[var(--ink-muted)]"}>{formatMoney(row.gross, currency)}</span>,
                 },
                 {
                   key: "vat",
                   header: "VAT",
                   align: "right",
-                  className: "w-28 whitespace-nowrap tabular-nums",
-                  cell: (row) => <span className={`tabular-nums ${row.kind === "total" ? "text-sm font-bold text-[var(--accent)]" : "font-medium text-[var(--accent)]"}`}>{formatMoney(row.vat, currency)}</span>,
+                  className: "whitespace-nowrap tabular-nums",
+                  cell: (row) => <span className={`tabular-nums text-[var(--ink)] ${row.kind === "total" ? "font-semibold" : "font-medium"}`}>{formatMoney(row.vat, currency)}</span>,
                 },
                 {
                   key: "net",
-                  header: "Net (ex-VAT)",
+                  header: "Net (without VAT)",
                   align: "right",
-                  className: "w-32 whitespace-nowrap tabular-nums",
-                  cell: (row) => <span className={row.kind === "total" ? "text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400" : "tabular-nums"}>{formatMoney(row.net, currency)}</span>,
+                  className: "whitespace-nowrap tabular-nums",
+                  cell: (row) => <span className={row.kind === "total" ? "font-semibold tabular-nums text-[var(--ink)]" : "tabular-nums"}>{formatMoney(row.net, currency)}</span>,
                 },
               ]}
             />
           </section>
 
           {/* ── INPUT VAT / NET POSITION ───────────────────────────────────── */}
-          <section className="dc-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-2.5">
-              <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]/70">Input VAT — Purchases (bills issued in {periodLabel})</p>
-            </div>
+          <section className={cardClass}>
+            <div className={cardHeadClass}>Input VAT: supplier bills issued in {periodLabel}</div>
             <dl className="divide-y divide-[var(--line)]">
               {[
-                ["Net purchases (ex-VAT)", formatMoney(purchasesNet, currency)],
+                ["Net purchases (without VAT)", formatMoney(purchasesNet, currency)],
                 ["Input VAT (reclaimable)", formatMoney(inputVat, currency)],
                 ["Output VAT (collected)", formatMoney(outputVat, currency)],
               ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between px-4 py-2.5">
+                <div key={label} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <dt className="text-[0.8125rem] text-[var(--ink-muted)]">{label}</dt>
-                  <dd className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{value}</dd>
+                  <dd className="whitespace-nowrap text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{value}</dd>
                 </div>
               ))}
-              <div className="flex items-center justify-between bg-[var(--panel-strong)] px-4 py-3">
-                <dt className="text-sm font-bold text-[var(--ink)]">Net VAT {netVatPayable >= 0 ? "Payable" : "Reclaimable"}</dt>
-                <dd className={`text-base font-black tabular-nums ${netVatPayable >= 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+              <div className="flex items-center justify-between gap-3 bg-[var(--panel-strong)]/50 px-4 py-3">
+                <dt className="text-[0.8125rem] font-semibold text-[var(--ink)]">{netVatLabel}</dt>
+                <dd className={`whitespace-nowrap text-[0.9375rem] font-bold tabular-nums ${netVatColor}`}>
                   {netVatPayable < 0 ? "−" : ""}{formatMoney(Math.abs(netVatPayable), currency)}
                 </dd>
               </div>
             </dl>
           </section>
 
-          <p className="px-1 text-[0.6875rem] text-[var(--ink-muted)]">
+          <p className="px-1 text-[0.75rem] text-[var(--ink-muted)]">
             Output VAT: sales and invoices paid in the period. Input VAT: supplier bills issued in it. Read from documents, not the ledger.
           </p>
         </>
       )}
+
+      {/* ── Related pages, as one quiet line ────────────────────────────── */}
+      <nav aria-label="Related pages" className="no-print flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+        <Link
+          href={`/finance/reports/pl?year=${year}&month=${month}`}
+          className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0"
+        >
+          Profit and loss
+        </Link>
+      </nav>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 
 import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 import { INCOMING_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
@@ -21,13 +21,13 @@ const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   RENT: "Rent",
   UTILITIES: "Utilities",
-  SALARIES: "Salaries & Wages",
+  SALARIES: "Salaries and wages",
   SUPPLIES: "Supplies",
   MARKETING: "Marketing",
   TRAVEL: "Travel",
   EQUIPMENT: "Equipment",
   MAINTENANCE: "Maintenance",
-  TAXES: "Taxes & Levies",
+  TAXES: "Taxes and levies",
   OTHER: "Other",
 };
 
@@ -192,10 +192,10 @@ export default async function CashFlowPage({
 
   // ── Period label ────────────────────────────────────────────────────────────
   const periodLabel = mode === "ytd"
-    ? `YTD ${year} (Jan–${MONTHS_SHORT[month - 1]})`
+    ? `Jan to ${MONTHS_SHORT[month - 1]} ${year}`
     : `${MONTHS_SHORT[month - 1]} ${year}`;
   const priorLabel = mode === "ytd"
-    ? `YTD ${year - 1}`
+    ? `Jan to ${MONTHS_SHORT[month - 1]} ${year - 1}`
     : `${MONTHS_SHORT[month === 1 ? 11 : month - 2]} ${month === 1 ? year - 1 : year}`;
 
   // Year / month selector arrays
@@ -210,7 +210,7 @@ export default async function CashFlowPage({
 
   const changeCell = (c: string | null, good: boolean) =>
     c ? (
-      <span className={good ? "text-emerald-600" : "text-red-500"}>{c}</span>
+      <span className={good ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}>{c}</span>
     ) : (
       <span className="text-[var(--ink-muted)]">—</span>
     );
@@ -218,9 +218,9 @@ export default async function CashFlowPage({
   const statementRows = [
     {
       id: "invoice-receipts",
-      section: "Operating Activities",
+      section: "Operating activities",
       label: <span className="block pl-4 text-sm text-[var(--ink)]">Repair invoice receipts</span>,
-      current: <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(invoicePaymentsTotal, currency)}</span>,
+      current: <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{formatMoney(invoicePaymentsTotal, currency)}</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">{formatMoney(priorInvoiceTotal, currency)}</span>,
       change: (
         <span className="text-[0.8125rem]">
@@ -230,8 +230,8 @@ export default async function CashFlowPage({
     },
     {
       id: "sale-receipts",
-      label: <span className="block pl-4 text-sm text-[var(--ink)]">POS / sale receipts</span>,
-      current: <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(salePaymentsTotal, currency)}</span>,
+      label: <span className="block pl-4 text-sm text-[var(--ink)]">Point of Sale receipts</span>,
+      current: <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{formatMoney(salePaymentsTotal, currency)}</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">{formatMoney(priorSaleTotal, currency)}</span>,
       change: (
         <span className="text-[0.8125rem]">
@@ -241,9 +241,9 @@ export default async function CashFlowPage({
     },
     {
       id: "total-inflows",
-      className: "border-t border-[var(--line)] bg-emerald-50/30 font-medium hover:bg-emerald-50/50",
-      label: <span className="block pl-2 text-sm font-semibold text-[var(--ink)]">Total Cash Inflows</span>,
-      current: <span className="font-bold tabular-nums text-emerald-700">{formatMoney(totalInflow, currency)}</span>,
+      className: "border-t border-[var(--line)] bg-emerald-500/5 font-medium hover:bg-emerald-500/10",
+      label: <span className="block pl-2 text-sm font-semibold text-[var(--ink)]">Total cash inflows</span>,
+      current: <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400">{formatMoney(totalInflow, currency)}</span>,
       prior: <span className="font-semibold tabular-nums text-[var(--ink-muted)]">{formatMoney(priorInflow, currency)}</span>,
       change: (
         <span className="text-[0.8125rem] font-semibold">
@@ -254,7 +254,7 @@ export default async function CashFlowPage({
     {
       id: "expenses-paid",
       label: <span className="block pl-4 text-sm text-[var(--ink)]">Operating expenses paid</span>,
-      current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(expensesTotal, currency)})</span>,
+      current: <span className="font-semibold tabular-nums text-red-700 dark:text-red-400">({formatMoney(expensesTotal, currency)})</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorExpensesTotal, currency)})</span>,
       change: (
         <span className="text-[0.8125rem]">
@@ -265,29 +265,29 @@ export default async function CashFlowPage({
     {
       id: "supplier-payments",
       label: <span className="block pl-4 text-sm text-[var(--ink)]">Supplier payments</span>,
-      current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(supplierPaymentsTotal, currency)})</span>,
+      current: <span className="font-semibold tabular-nums text-red-700 dark:text-red-400">({formatMoney(supplierPaymentsTotal, currency)})</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorSupplierTotal, currency)})</span>,
       change: <span className="text-[0.8125rem]">—</span>,
     },
     {
       id: "technician-payouts",
       label: <span className="block pl-4 text-sm text-[var(--ink)]">External technicians paid</span>,
-      current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(technicianTotal, currency)})</span>,
+      current: <span className="font-semibold tabular-nums text-red-700 dark:text-red-400">({formatMoney(technicianTotal, currency)})</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorTechnicianTotal, currency)})</span>,
       change: <span className="text-[0.8125rem]">—</span>,
     },
     {
       id: "refunds-paid",
       label: <span className="block pl-4 text-sm text-[var(--ink)]">Refunds paid to customers</span>,
-      current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(refundsTotal, currency)})</span>,
+      current: <span className="font-semibold tabular-nums text-red-700 dark:text-red-400">({formatMoney(refundsTotal, currency)})</span>,
       prior: <span className="tabular-nums text-[var(--ink-muted)]">({formatMoney(priorRefundsTotal, currency)})</span>,
       change: <span className="text-[0.8125rem]">—</span>,
     },
     {
       id: "total-outflows",
       className: "border-t border-[var(--line)] bg-red-500/5 font-medium hover:bg-red-500/10",
-      label: <span className="block pl-2 text-sm font-semibold text-[var(--ink)]">Total Cash Outflows</span>,
-      current: <span className="font-bold tabular-nums text-red-600">({formatMoney(totalOutflow, currency)})</span>,
+      label: <span className="block pl-2 text-sm font-semibold text-[var(--ink)]">Total cash outflows</span>,
+      current: <span className="font-bold tabular-nums text-red-700 dark:text-red-400">({formatMoney(totalOutflow, currency)})</span>,
       prior: <span className="font-semibold tabular-nums text-[var(--ink-muted)]">({formatMoney(priorOutflow, currency)})</span>,
       change: (
         <span className="text-[0.8125rem] font-semibold">
@@ -298,9 +298,9 @@ export default async function CashFlowPage({
     {
       id: "net-operating",
       className: `border-t-2 border-[var(--line)] ${netOperating >= 0 ? "bg-emerald-500/10" : "bg-red-500/10"}`,
-      label: <span className="block text-sm font-bold text-[var(--ink)]">Net Operating Cash Flow</span>,
+      label: <span className="block text-sm font-bold text-[var(--ink)]">Net operating cash flow</span>,
       current: (
-        <span className={`text-base font-bold tabular-nums ${netOperating >= 0 ? "text-emerald-700" : "text-red-600"}`}>
+        <span className={`text-base font-bold tabular-nums ${netOperating >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
           {netOperating >= 0 ? "+" : ""}{formatMoney(netOperating, currency)}
         </span>
       ),
@@ -319,25 +319,25 @@ export default async function CashFlowPage({
       ? [
           {
             id: "bank-credits",
-            section: "Bank Activity (Reconciliation Reference)",
+            section: "Bank activity (to check against the bank)",
             label: <span className="block pl-4 text-sm text-[var(--ink)]">Bank deposits / credits</span>,
-            current: <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(bankCreditTotal, currency)}</span>,
+            current: <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{formatMoney(bankCreditTotal, currency)}</span>,
             prior: <span className="text-[var(--ink-muted)]">—</span>,
             change: <span>—</span>,
           },
           {
             id: "bank-debits",
             label: <span className="block pl-4 text-sm text-[var(--ink)]">Bank withdrawals / debits</span>,
-            current: <span className="font-semibold tabular-nums text-red-600">({formatMoney(bankDebitTotal, currency)})</span>,
+            current: <span className="font-semibold tabular-nums text-red-700 dark:text-red-400">({formatMoney(bankDebitTotal, currency)})</span>,
             prior: <span className="text-[var(--ink-muted)]">—</span>,
             change: <span>—</span>,
           },
           {
             id: "net-bank",
-            className: "border-t border-[var(--line)] bg-sky-50/30 font-medium",
-            label: <span className="block pl-2 text-sm font-semibold text-[var(--ink)]">Net Bank Movement</span>,
+            className: "border-t border-[var(--line)] bg-[var(--panel-strong)]/50 font-medium",
+            label: <span className="block pl-2 text-sm font-semibold text-[var(--ink)]">Net bank movement</span>,
             current: (
-              <span className={`font-bold tabular-nums ${netBank >= 0 ? "text-emerald-700" : "text-amber-600"}`}>
+              <span className={`font-bold tabular-nums ${netBank >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
                 {netBank >= 0 ? "+" : ""}{formatMoney(netBank, currency)}
               </span>
             ),
@@ -348,166 +348,213 @@ export default async function CashFlowPage({
       : []),
   ];
 
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
+  const goodText = "text-emerald-700 dark:text-emerald-400";
+  const badText = "text-red-700 dark:text-red-400";
+
+  const inflowChange = pctChange(totalInflow, priorInflow);
+  const outflowChange = pctChange(totalOutflow, priorOutflow);
+  const netOperatingText = `${netOperating >= 0 ? "+" : ""}${formatMoneyCompact(netOperating, currency)}`;
+  const netBankText = `${netBank >= 0 ? "+" : ""}${formatMoneyCompact(netBank, currency)}`;
+  const bankAccountsText = `${bankAccountsCount} bank account${bankAccountsCount !== 1 ? "s" : ""}`;
+
   return (
     <div className="print-area space-y-4">
-      {/* ── Header ────────────────────────────────────────────────────────── */}
-      <PageHeader
-        title="Cash Flow Statement"
-        description={periodLabel}
-        actions={
-          <div className="no-print flex flex-wrap items-center gap-2">
-            <PrintReportButton />
-            <Link href="/finance/reports" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs">← Reports</Link>
-            <form className="flex flex-wrap gap-1.5" method="GET">
-              <select name="mode" aria-label="Period" defaultValue={mode} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs outline-none">
-                <option value="month">Monthly</option>
-                <option value="ytd">YTD</option>
-              </select>
-              <select name="month" aria-label="Month" defaultValue={month} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs outline-none">
-                {monthOptions.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-              <select name="year" aria-label="Year" defaultValue={year} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs outline-none">
-                {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
-              </select>
-              <button type="submit" className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold">Apply</button>
-            </form>
-          </div>
-        }
+      {/* The section tabs name the page on screen; paper needs its own heading. */}
+      <div className="hidden print:block">
+        <p className="text-base font-bold text-[var(--ink)]">Cash flow</p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">{periodLabel}</p>
+      </div>
+
+      {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <form className="flex flex-wrap items-center gap-2" method="GET">
+          <select name="mode" aria-label="Period" defaultValue={mode} className={selectClass}>
+            <option value="month">Month</option>
+            <option value="ytd">Year to date</option>
+          </select>
+          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
+            {monthOptions.map((m) => (
+              <option key={m.value} value={m.value}>{m.label}</option>
+            ))}
+          </select>
+          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
+            {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">View</button>
+        </form>
+        <div className="ml-auto">
+          <PrintReportButton label="Print" />
+        </div>
+      </div>
+
+      {/* ── Headline figures (laptop) ───────────────────────────────────── */}
+      <StatCards
+        columns={4}
+        cards={[
+          {
+            key: "in",
+            label: "Money in",
+            value: formatMoneyCompact(totalInflow, currency),
+            sub: inflowChange ? `${inflowChange} vs ${priorLabel}` : "Nothing earlier to compare",
+            tone: "good",
+          },
+          {
+            key: "out",
+            label: "Money out",
+            value: formatMoneyCompact(totalOutflow, currency),
+            sub: outflowChange ? `${outflowChange} vs ${priorLabel}` : "Nothing earlier to compare",
+            tone: "neutral",
+          },
+          {
+            key: "net",
+            label: "Net cash flow",
+            value: netOperatingText,
+            sub: `${operatingMarginPct}% of money in`,
+            tone: netOperating >= 0 ? "good" : "crit",
+          },
+          {
+            key: "bank",
+            label: "Net bank movement",
+            value: netBankText,
+            sub: bankAccountsText,
+            tone: "neutral",
+          },
+        ]}
       />
 
-      {/* ── KPI Strip ─────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash Inflow</p>
-          <p className="mt-1 text-lg font-bold text-emerald-600">{formatMoneyCompact(totalInflow, currency)}</p>
-          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-            {pctChange(totalInflow, priorInflow) ? (
-              <span className={totalInflow >= priorInflow ? "text-emerald-600" : "text-red-500"}>{pctChange(totalInflow, priorInflow)} vs {priorLabel}</span>
-            ) : "No prior data"}
-          </p>
-        </div>
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Cash Outflow</p>
-          <p className="mt-1 text-lg font-bold text-red-500">{formatMoneyCompact(totalOutflow, currency)}</p>
-          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">
-            {pctChange(totalOutflow, priorOutflow) ? (
-              <span className={totalOutflow <= priorOutflow ? "text-emerald-600" : "text-red-500"}>{pctChange(totalOutflow, priorOutflow)} vs {priorLabel}</span>
-            ) : "No prior data"}
-          </p>
-        </div>
-        <div className={`panel-shadow rounded-xl border px-4 py-3 ${netOperating >= 0 ? "border-emerald-400/30 bg-emerald-500/10" : "border-red-400/30 bg-red-500/10"}`}>
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Net Cash Flow</p>
-          <p className={`mt-1 text-lg font-bold ${netOperating >= 0 ? "text-emerald-700" : "text-red-600"}`}>
-            {netOperating >= 0 ? "+" : ""}{formatMoneyCompact(netOperating, currency)}
-          </p>
-          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{operatingMarginPct}% operating margin</p>
-        </div>
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Net Bank Activity</p>
-          <p className={`mt-1 text-lg font-bold ${netBank >= 0 ? "text-emerald-600" : "text-amber-600"}`}>
-            {netBank >= 0 ? "+" : ""}{formatMoneyCompact(netBank, currency)}
-          </p>
-          <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">{bankAccountsCount} bank account{bankAccountsCount !== 1 ? "s" : ""}</p>
-        </div>
-      </div>
+      {/* ── The same figures for a phone and for paper ──────────────────── */}
+      <section className={`${cardClass} lg:hidden`}>
+        <div className={cardHeadClass}>{periodLabel}</div>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3">
+          <div>
+            <dt className="text-[0.75rem] text-[var(--ink-muted)]">Money in</dt>
+            <dd className={`text-[0.9375rem] font-semibold tabular-nums ${goodText}`}>{formatMoneyCompact(totalInflow, currency)}</dd>
+            <dd className="text-[0.75rem] text-[var(--ink-muted)]">
+              {inflowChange ? (
+                <span className={totalInflow >= priorInflow ? goodText : badText}>{inflowChange} vs {priorLabel}</span>
+              ) : "Nothing earlier to compare"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[0.75rem] text-[var(--ink-muted)]">Money out</dt>
+            <dd className="text-[0.9375rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(totalOutflow, currency)}</dd>
+            <dd className="text-[0.75rem] text-[var(--ink-muted)]">
+              {outflowChange ? (
+                <span className={totalOutflow <= priorOutflow ? goodText : badText}>{outflowChange} vs {priorLabel}</span>
+              ) : "Nothing earlier to compare"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[0.75rem] text-[var(--ink-muted)]">Net cash flow</dt>
+            <dd className={`text-[0.9375rem] font-semibold tabular-nums ${netOperating >= 0 ? goodText : badText}`}>{netOperatingText}</dd>
+            <dd className="text-[0.75rem] text-[var(--ink-muted)]">{operatingMarginPct}% of money in</dd>
+          </div>
+          <div>
+            <dt className="text-[0.75rem] text-[var(--ink-muted)]">Net bank movement</dt>
+            <dd className={`text-[0.9375rem] font-semibold tabular-nums ${netBank >= 0 ? goodText : "text-amber-700 dark:text-amber-400"}`}>{netBankText}</dd>
+            <dd className="text-[0.75rem] text-[var(--ink-muted)]">{bankAccountsText}</dd>
+          </div>
+        </dl>
+      </section>
 
-      {/* ── Statement Table ────────────────────────────────────────────────── */}
-      <div className="dc-card overflow-hidden">
-        <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/60 px-4 py-2.5">
-          <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">
-            Statement of Cash Flows — {periodLabel}
-          </p>
-        </div>
-        <div className="doc-list">
-          <DataTable
-            frameless
-            dense
-            rows={statementRows}
-            getRowKey={(row) => row.id}
-            renderSectionRow={(row) => row.section ?? null}
-            rowClassName={(row) => row.className}
-            columns={[
-              {
-                key: "lineItem",
-                header: "Line Item",
-                cell: (row) => row.label,
-              },
-              {
-                key: "current",
-                header: periodLabel,
-                align: "right",
-                className: "whitespace-nowrap tabular-nums",
-                cell: (row) => row.current,
-              },
-              {
-                key: "prior",
-                header: priorLabel,
-                align: "right",
-                headerClassName: "hidden md:table-cell",
-                className: "hidden md:table-cell whitespace-nowrap tabular-nums",
-                cell: (row) => row.prior,
-              },
-              {
-                key: "change",
-                header: "Change",
-                align: "right",
-                headerClassName: "hidden md:table-cell",
-                className: "hidden md:table-cell",
-                cell: (row) => row.change,
-              },
-            ]}
-          />
-        </div>
-      </div>
+      {/* ── Statement table: scrolls inside its own card on a narrow screen ── */}
+      <section className={cardClass}>
+        <div className={cardHeadClass}>Cash flow statement, {periodLabel}</div>
+        <DataTable
+          frameless
+          noAutoCard
+          dense
+          rows={statementRows}
+          getRowKey={(row) => row.id}
+          renderSectionRow={(row) => row.section ?? null}
+          rowClassName={(row) => row.className}
+          columns={[
+            {
+              key: "lineItem",
+              header: "Line",
+              cell: (row) => row.label,
+            },
+            {
+              key: "current",
+              header: periodLabel,
+              align: "right",
+              className: "whitespace-nowrap tabular-nums",
+              cell: (row) => row.current,
+            },
+            {
+              key: "prior",
+              header: priorLabel,
+              align: "right",
+              headerClassName: "hidden md:table-cell",
+              className: "hidden md:table-cell whitespace-nowrap tabular-nums",
+              cell: (row) => row.prior,
+            },
+            {
+              key: "change",
+              header: "Change",
+              align: "right",
+              headerClassName: "hidden md:table-cell",
+              className: "hidden md:table-cell",
+              cell: (row) => row.change,
+            },
+          ]}
+        />
+      </section>
 
       {/* ── Expense Breakdown ─────────────────────────────────────────────── */}
       {topExpenseCategories.length > 0 && (
-        <div className="dc-card overflow-hidden">
-          <div className="border-b border-[var(--line)] bg-[var(--panel-strong)]/60 px-4 py-2.5">
-            <p className="text-[0.8125rem] font-bold text-[var(--ink-muted)]">Expense Breakdown — {periodLabel}</p>
-          </div>
+        <section className={cardClass}>
+          <div className={cardHeadClass}>Expenses by type, {periodLabel}</div>
           <div className="divide-y divide-[var(--line)]">
             {topExpenseCategories.map(([cat, amount]) => {
               return (
-                <div key={cat} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="w-[130px] shrink-0 text-xs font-medium text-[var(--ink)]">
+                <div key={cat} className="flex items-center gap-3 px-4 py-2.5 text-[0.8125rem]">
+                  <span className="min-w-0 flex-1 text-[var(--ink)]">
                     {EXPENSE_CATEGORY_LABELS[cat] ?? cat}
                   </span>
-                  <span className="flex-1" />
-                  <span className="w-[90px] shrink-0 text-right text-[0.8125rem] font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-[var(--ink)]">
                     {formatMoney(amount, currency)}
                   </span>
-                  <span className="w-[36px] shrink-0 text-right text-[0.75rem] text-[var(--ink-muted)]">
+                  <span className="w-[36px] shrink-0 text-right text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
                     {totalOutflow > 0 ? Math.round((amount / totalOutflow) * 100) : 0}%
                   </span>
                 </div>
               );
             })}
-          </div>
-          <div className="border-t border-[var(--line)] px-4 py-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[var(--ink)]">Total Expenses</span>
-              <span className="font-bold tabular-nums text-red-600">{formatMoney(expensesTotal, currency)}</span>
+            <div className="flex items-center justify-between gap-3 bg-[var(--panel-strong)]/50 px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">
+              <span>Total expenses</span>
+              <span className="whitespace-nowrap tabular-nums">{formatMoney(expensesTotal, currency)}</span>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* ── Summary callout ───────────────────────────────────────────────── */}
-      <div className={`panel-shadow rounded-xl border px-4 py-3 ${netOperating >= 0 ? "border-emerald-400/30 bg-emerald-500/10" : "border-red-400/30 bg-red-500/10"}`}>
-        <p className="text-xs font-semibold text-[var(--ink)]">
+      {/* ── Summary, as a one-line strip ──────────────────────────────────── */}
+      <div className={`rounded-xl border px-4 py-2.5 ${netOperating >= 0 ? "border-emerald-400/30 bg-emerald-500/10" : "border-red-400/30 bg-red-500/10"}`}>
+        <p className={`text-[0.8125rem] font-medium ${netOperating >= 0 ? goodText : badText}`}>
           {netOperating >= 0
             ? `Cash positive: ${formatMoney(netOperating, currency)} more came in than went out during ${periodLabel}.`
             : `Cash deficit: ${formatMoney(Math.abs(netOperating), currency)} more was spent than received during ${periodLabel}. Review outflows.`}
         </p>
         {priorNet !== 0 && (
-          <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-            Prior period ({priorLabel}) net: {priorNet >= 0 ? "+" : ""}{formatMoney(priorNet, currency)}
+          <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+            The period before ({priorLabel}): {priorNet >= 0 ? "+" : ""}{formatMoney(priorNet, currency)}
           </p>
         )}
       </div>
+
+      {/* ── Related pages, as one quiet line ────────────────────────────── */}
+      <nav aria-label="Related pages" className="no-print flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+        <Link
+          href="/finance/reports"
+          className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0"
+        >
+          All reports
+        </Link>
+      </nav>
     </div>
   );
 }

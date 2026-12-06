@@ -10,9 +10,10 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuDestructiveRow, MenuActionButton } from "@/components/shared/RowActionsMenu";
 import { DataTable } from "@/components/ui/DataTable";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { SubmitButton } from "@/components/ui/SubmitButton";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { NewRecurringExpenseModal } from "./NewRecurringExpenseModal";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { issueRecurringExpense } from "@/lib/commercial/recurring-expenses";
 import {
@@ -33,19 +34,16 @@ const FREQ_LABELS: Record<RecurringFrequency, string> = {
   MONTHLY: "Monthly",
   MONTH_END: "Month end",
   QUARTERLY: "Quarterly",
-  ANNUAL: "Annual",
+  ANNUAL: "Yearly",
 };
 
 const fmt = (d: Date | null) =>
   d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
 
-const field =
-  "input-base w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.75rem]";
-
 export default async function RecurringExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; q?: string; status?: string }>;
 }) {
   const sp = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
@@ -168,167 +166,185 @@ export default async function RecurringExpensesPage({
 
   const now = new Date();
 
+  type Template = (typeof templates)[number];
+  const isDue = (t: Template) => t.isActive && t.nextDueAt <= now;
+  const amountOf = (t: Template) => `${t.currency} ${t.amount.toLocaleString()}`;
+  const repeats = (t: Template) => FREQ_LABELS[t.frequency as keyof typeof FREQ_LABELS] ?? t.frequency;
+  const statusBadges = (t: Template) => (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <StatusBadge tone={t.isActive ? (t.autoIssue ? "success" : "warning") : "neutral"}>
+        {!t.isActive ? "Paused" : t.autoIssue ? "Records itself" : "Recorded by hand"}
+      </StatusBadge>
+      {isDue(t) ? <StatusBadge tone="danger">Due</StatusBadge> : null}
+    </span>
+  );
+
+  // The search and the tabs narrow the rows already loaded; the query is the same.
+  const q = (sp.q ?? "").trim();
+  const needle = q.toLowerCase();
+  const statusFilter = ["active", "paused", "due"].includes(sp.status ?? "") ? (sp.status as string) : "all";
+  const matching = needle
+    ? templates.filter((t) =>
+        [t.description, t.supplier?.name ?? "", t.notes ?? ""].some((text) => text.toLowerCase().includes(needle)),
+      )
+    : templates;
+  const inTab = (t: Template, tab: string) =>
+    tab === "active" ? t.isActive : tab === "paused" ? !t.isActive : tab === "due" ? isDue(t) : true;
+  const rows = matching.filter((t) => inTab(t, statusFilter));
+  const listHref = (status: string, query: string) => {
+    const p = new URLSearchParams();
+    if (status !== "all") p.set("status", status);
+    if (query) p.set("q", query);
+    const qs = p.toString();
+    return qs ? `/finance/recurring-expenses?${qs}` : "/finance/recurring-expenses";
+  };
+  const activeCount = templates.filter((t) => t.isActive).length;
+  const dueCount = templates.filter(isDue).length;
+
+  // Named so the same actions render in the desktop table AND the mobile card.
+  const renderTemplateActions = (t: Template) => (
+    <RowActionsMenu label={`Actions for ${t.description}`}>
+      <form action={issueNowAction}>
+        <input type="hidden" name="id" value={t.id} />
+        <MenuActionButton icon="save" tone="accent">Record it now</MenuActionButton>
+      </form>
+      <form action={toggleTemplateAction}>
+        <input type="hidden" name="id" value={t.id} />
+        <MenuActionButton icon="close">{t.isActive ? "Pause" : "Resume"}</MenuActionButton>
+      </form>
+      {user.role === "ADMIN" ? (
+        <MenuDestructiveRow>
+          <form action={deleteTemplateAction}>
+            <input type="hidden" name="id" value={t.id} />
+            <ConfirmSubmitButton
+              message={`Delete the "${t.description}" recurring expense? Expenses it has already recorded are kept.`}
+              className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
+            >
+              Delete
+            </ConfirmSubmitButton>
+          </form>
+        </MenuDestructiveRow>
+      ) : null}
+    </RowActionsMenu>
+  );
+
+  const newButton = (triggerClassName: string) =>
+    canWrite ? (
+      <NewRecurringExpenseModal
+        action={createTemplateAction}
+        currency={currency}
+        frequencies={RECURRING_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] }))}
+        categories={CATEGORIES.map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() }))}
+        suppliers={suppliers}
+        error={sp.error}
+        triggerClassName={triggerClassName}
+      />
+    ) : undefined;
+
   return (
-    <div className="space-y-4">
+    <section className="space-y-4 pb-24 lg:pb-8">
       <FormErrorBanner message={sp.error} />
-      <PageHeader
-        title="Recurring Expenses"
-        description="Rent, retainers and subscriptions that raise themselves each month."
+
+      <StatCards
+        cards={[
+          { label: "Recurring expenses", value: templates.length, sub: "rent, retainers, subscriptions", muted: templates.length === 0 },
+          { label: "Active", value: activeCount, sub: "still running", tone: activeCount > 0 ? "good" : "neutral", muted: activeCount === 0, href: "/finance/recurring-expenses?status=active" },
+          { label: "Due now", value: dueCount, sub: "ready to record", tone: dueCount > 0 ? "warn" : "neutral", muted: dueCount === 0, href: "/finance/recurring-expenses?status=due" },
+        ]}
       />
 
-      {/* ── New schedule ─────────────────────────────────────────────── */}
-      {canWrite ? (
-        <details className="dc-card overflow-hidden xl:overflow-clip">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-[var(--ink)]">
-            + New schedule
-          </summary>
-          <form action={createTemplateAction} className="grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-2">
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)] sm:col-span-2">
-              Description <span className="text-red-500">*</span>
-              <input name="description" required className={`mt-1 ${field}`} />
-            </label>
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-              Amount ({currency}) <span className="text-red-500">*</span>
-              <input aria-label="Amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" className={`mt-1 ${field}`} />
-            </label>
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-              Frequency
-              <select name="frequency" defaultValue="MONTHLY" className={`mt-1 ${field}`}>
-                {RECURRING_FREQUENCIES.map((f) => <option key={f} value={f}>{FREQ_LABELS[f]}</option>)}
-              </select>
-            </label>
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-              Category
-              <select name="category" defaultValue="RENT" className={`mt-1 ${field}`}>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>)}
-              </select>
-            </label>
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-              First due
-              <input name="startDate" type="date" className={`mt-1 ${field}`} />
-            </label>
-            {suppliers.length > 0 ? (
-              <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                Supplier <span className="font-normal">(optional)</span>
-                <select name="supplierId" className={`mt-1 ${field}`}>
-                  <option value="">None</option>
-                  {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </label>
-            ) : null}
-            <label className="block text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-              Notes <span className="font-normal">(optional)</span>
-              <input name="notes" className={`mt-1 ${field}`} />
-            </label>
-            <label className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]">
-              <input name="autoIssue" type="checkbox" defaultChecked className="h-4 w-4" />
-              Raise automatically when due
-            </label>
-            <div className="sm:col-span-2">
-              <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60">
-                Save schedule
-              </SubmitButton>
-            </div>
-          </form>
-        </details>
-      ) : null}
+      <DocListToolbar
+        action="/finance/recurring-expenses"
+        q={q}
+        hidden={{ status: statusFilter !== "all" ? statusFilter : "" }}
+        clearHref={listHref(statusFilter, "")}
+        label="Search recurring expenses"
+        placeholder="Search what it is for, supplier or notes"
+        phonePlaceholder="Search recurring expenses"
+        navLabel="Show recurring expenses"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "active", label: "Active" },
+          { key: "paused", label: "Paused" },
+          { key: "due", label: "Due now" },
+        ].map((t) => ({
+          ...t,
+          href: listHref(t.key, q),
+          active: statusFilter === t.key,
+          count: matching.filter((row) => inTab(row, t.key)).length,
+        }))}
+        primary={newButton("btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold")}
+        phonePrimary={newButton("btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold")}
+      />
 
-      {/* ── Schedules ────────────────────────────────────────────────── */}
-      <div className="dc-card overflow-hidden xl:overflow-clip">
-        <DataTable stickyHeader
-          frameless
-          rows={templates}
-          getRowKey={(t) => t.id}
-          empty="No schedules yet."
-          columns={[
-            {
-              key: "what",
-              header: "Schedule",
-              cell: (t) => (
-                <>
-                  <p className="font-medium text-[var(--ink)]">{t.description}</p>
-                  <p className="text-[var(--ink-muted)]">{t.supplier?.name ?? "No supplier"}{t.notes ? ` · ${t.notes}` : ""}</p>
-                </>
-              ),
-            },
-            {
-              key: "amount",
-              header: "Amount",
-              className: "whitespace-nowrap tabular-nums",
-              cell: (t) => <span className="font-semibold tabular-nums text-[var(--ink)]">{t.currency} {t.amount.toLocaleString()}</span>,
-            },
-            {
-              key: "freq",
-              header: "Repeats",
-              cell: (t) => FREQ_LABELS[t.frequency as keyof typeof FREQ_LABELS] ?? t.frequency,
-            },
-            {
-              key: "next",
-              header: "Next due",
-              cell: (t) => (
-                t.nextDueAt <= now && t.isActive
-                  ? <StatusBadge tone="danger">Due {fmt(t.nextDueAt)}</StatusBadge>
-                  : <span className="text-[var(--ink-muted)]">{fmt(t.nextDueAt)}</span>
-              ),
-            },
-            {
-              key: "status",
-              header: "Status",
-              cell: (t) => (
-                <StatusBadge tone={t.isActive ? (t.autoIssue ? "success" : "warning") : "neutral"}>
-                  {!t.isActive ? "Paused" : t.autoIssue ? "Auto" : "Manual"}
-                </StatusBadge>
-              ),
-            },
-            {
-              key: "last",
-              header: "Last raised",
-              className: "text-[var(--ink-muted)]",
-              cell: (t) => fmt(t.lastIssuedAt),
-            },
-          ]}
-          actions={(t) => (
-            <RowActionsMenu label="Schedule actions">
-              <form action={issueNowAction}>
-                <input type="hidden" name="id" value={t.id} />
-                <MenuActionButton icon="save" tone="accent">Raise now</MenuActionButton>
-              </form>
-              <form action={toggleTemplateAction}>
-                <input type="hidden" name="id" value={t.id} />
-                <MenuActionButton icon="close">{t.isActive ? "Pause" : "Resume"}</MenuActionButton>
-              </form>
-              {user.role === "ADMIN" ? (
-                <MenuDestructiveRow>
-                  <form action={deleteTemplateAction}>
-                    <input type="hidden" name="id" value={t.id} />
-                    <ConfirmSubmitButton
-                      message={`Delete the "${t.description}" schedule? Already-raised expenses stay on the books.`}
-                      className="w-full text-left text-[0.75rem] text-red-600"
-                    >
-                      Delete
-                    </ConfirmSubmitButton>
-                  </form>
-                </MenuDestructiveRow>
-              ) : null}
-            </RowActionsMenu>
-          )}
-          renderMobileCard={(t) => (
-            <div className="flex items-start justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate font-bold text-[var(--ink)]">{t.description}</p>
-                <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
-                  {t.currency} {t.amount.toLocaleString()} · {FREQ_LABELS[t.frequency as keyof typeof FREQ_LABELS] ?? t.frequency} · next {fmt(t.nextDueAt)}
-                </p>
-                <p className="mt-1">
-                  <StatusBadge tone={t.isActive ? (t.autoIssue ? "success" : "warning") : "neutral"}>
-                    {!t.isActive ? "Paused" : t.autoIssue ? "Auto" : "Manual"}
-                  </StatusBadge>
-                </p>
-              </div>
+      <DataTable stickyHeader
+        rows={rows}
+        getRowKey={(t) => t.id}
+        empty={
+          q || statusFilter !== "all" ? (
+            <>No recurring expenses match. <a href="/finance/recurring-expenses" className="text-[var(--accent)] hover:underline">Show all of them</a></>
+          ) : (
+            "No recurring expenses yet. Add rent or a subscription and it is recorded each time it falls due."
+          )
+        }
+        columns={[
+          {
+            key: "what",
+            header: "Expense",
+            cell: (t) => (
+              <>
+                <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{t.description}</p>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.supplier?.name ?? "No supplier"}{t.notes ? `, ${t.notes}` : ""}</p>
+              </>
+            ),
+          },
+          {
+            key: "freq",
+            header: "Repeats",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (t) => repeats(t),
+          },
+          {
+            key: "next",
+            header: "Next due",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (t) => fmt(t.nextDueAt),
+          },
+          {
+            key: "last",
+            header: "Last recorded",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
+            cell: (t) => fmt(t.lastIssuedAt),
+          },
+          {
+            key: "status",
+            header: "Status",
+            cell: (t) => statusBadges(t),
+          },
+          {
+            key: "amount",
+            header: "Amount",
+            align: "right",
+            className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+            cell: (t) => amountOf(t),
+          },
+        ]}
+        actions={renderTemplateActions}
+        renderMobileCard={(t) => (
+          <div className="relative px-4 py-3 pr-14">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{t.description}</p>
+              <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{amountOf(t)}</p>
             </div>
-          )}
-        />
-      </div>
-    </div>
+            <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+              <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">{repeats(t)}, next {fmt(t.nextDueAt)}</p>
+              {statusBadges(t)}
+            </div>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderTemplateActions(t)}</div>
+          </div>
+        )}
+      />
+    </section>
   );
 }

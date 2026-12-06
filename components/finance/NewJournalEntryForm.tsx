@@ -7,7 +7,7 @@
  * picker above it.  When the user selects one of the 12 pre-defined templates
  * the form is pre-populated with:
  *   • the canonical narration text
- *   • the Dr / Cr account lines (best-match from their COA, or blank)
+ *   • the debit / credit account lines (best match from their accounts, or blank)
  *   • the line memos (role label, e.g. "Rent Expense")
  *
  * The user still enters the amount(s) before saving as Draft.
@@ -84,9 +84,20 @@ type Props = {
   accounts: Account[];
   /** Server action – returns { ok: true } on success or { error: string } on failure. */
   createEntry: (fd: FormData) => Promise<{ ok?: boolean; error?: string } | undefined | void>;
+  /** Called after a confirmed save, so a dialog holding the form can close. */
+  onSaved?: () => void;
+  /** Shows a quiet Cancel beside the save button. */
+  onCancel?: () => void;
 };
 
-export function NewJournalEntryForm({ accounts, createEntry }: Props) {
+const labelClass = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
+const inputClass =
+  "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+const cellInputClass =
+  "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+const star = <span className="text-red-600 dark:text-red-400">*</span>;
+
+export function NewJournalEntryForm({ accounts, createEntry, onSaved, onCancel }: Props) {
   const [showPicker, setShowPicker]   = useState(false);
   const [activeId,   setActiveId]     = useState<string | null>(null);
   const [description, setDescription] = useState("");
@@ -153,6 +164,7 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
       setDate(eatDateKey());
       setReference("");
       setLines(emptyLines());
+      onSaved?.();
     });
   }
 
@@ -161,21 +173,57 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
   const activeTpl = activeId ? JOURNAL_TEMPLATES.find((t) => t.id === activeId) : null;
   const groups = groupedTemplates();
 
+  const accountPicker = (line: Line, i: number, className: string) => (
+    <select
+      name={`lines[${i}][accountId]`}
+      aria-label={`Account for line ${i + 1}`}
+      value={line.accountId}
+      onChange={(e) => setLine(i, { accountId: e.target.value })}
+      className={`${cellInputClass} ${className}`}
+    >
+      <option value="">Choose an account</option>
+      {accounts.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.code} {a.name}
+        </option>
+      ))}
+    </select>
+  );
+  const memoBox = (line: Line, i: number, className: string) => (
+    <input
+      aria-label={`Note for line ${i + 1}`}
+      name={`lines[${i}][description]`}
+      value={line.description}
+      onChange={(e) => setLine(i, { description: e.target.value })}
+      className={`${cellInputClass} ${className}`}
+    />
+  );
+  const amountBox = (line: Line, i: number, side: "debit" | "credit", className: string) => (
+    <input
+      aria-label={`${side === "debit" ? "Debit" : "Credit"} for line ${i + 1}`}
+      name={`lines[${i}][${side}]`}
+      type="number"
+      min="0"
+      step="1"
+      value={line[side]}
+      onChange={(e) => setLine(i, side === "debit" ? { debit: e.target.value } : { credit: e.target.value })}
+      className={`${cellInputClass} text-right tabular-nums ${className}`}
+    />
+  );
+  const balanceTone = balanced ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400";
+
   return (
-    <div className="border-t border-[var(--line)] p-5 space-y-5">
+    <div className="max-h-[75vh] space-y-4 overflow-y-auto p-4">
 
       {/* ── Template Picker toggle ──────────────────────────────────────── */}
       <div>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setShowPicker((v) => !v)}
-            className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)] transition-colors"
+            className="rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
           >
-            {showPicker ? "Hide standard templates" : "Use a standard template"}
-            <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 mono text-[0.75rem] text-[var(--accent)]">
-              12
-            </span>
+            {showPicker ? "Hide ready-made entries" : `Start from a ready-made entry (${JOURNAL_TEMPLATES.length})`}
           </button>
 
           {activeTpl && (
@@ -187,10 +235,9 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
               <button
                 type="button"
                 onClick={clearTemplate}
-                className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                title="Clear template"
+                className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
-                ✕ clear
+                Clear
               </button>
             </div>
           )}
@@ -198,39 +245,39 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
 
         {/* ── Template grid ────────────────────────────────────────────── */}
         {showPicker && (
-          <div className="mt-4 space-y-4">
+          <div className="mt-3 space-y-3">
             {groups.map(({ category, templates }) => (
               <div key={category}>
-                <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">
+                <p className="mb-1.5 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
                   {category}
                 </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {templates.map((t) => (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => applyTemplate(t)}
-                      className={`rounded-xl border p-3 text-left transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--panel)] ${
+                      className={`rounded-xl border p-3 text-left transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--panel-strong)] ${
                         activeId === t.id
                           ? "border-[var(--accent)]/60 bg-[var(--accent)]/5"
-                          : "border-[var(--line)] bg-[var(--bg)]"
+                          : "border-[var(--line)] bg-[var(--panel)]"
                       }`}
                     >
-                      <div className="text-xl mb-1.5">{t.icon}</div>
-                      <p className="text-xs font-semibold text-[var(--ink)] leading-snug">
+                      <div className="mb-1.5 text-xl">{t.icon}</div>
+                      <p className="text-xs font-semibold leading-snug text-[var(--ink)]">
                         {t.title}
                       </p>
                       <div className="mt-2 space-y-0.5">
                         {t.lines.map((line, i) => (
                           <p key={i} className="flex items-start gap-1 text-[0.75rem] leading-snug">
                             <span
-                              className={`mt-px shrink-0 rounded px-1 py-px font-bold ${
+                              className={`mt-px shrink-0 rounded px-1 py-px font-semibold ${
                                 line.side === "DR"
-                                  ? "bg-sky-500/10 text-sky-600"
-                                  : "bg-emerald-500/10 text-emerald-600"
+                                  ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                               }`}
                             >
-                              {line.side}
+                              {line.side === "DR" ? "Debit" : "Credit"}
                             </span>
                             <span className="text-[var(--ink-muted)]">{line.role}</span>
                           </p>
@@ -249,10 +296,10 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
       <form onSubmit={handleSubmit} className="space-y-4">
 
         {/* Meta row */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
           <div>
-            <label htmlFor="journal-1" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
-              Date *
+            <label htmlFor="journal-1" className={labelClass}>
+              Date {star}
             </label>
             <input id="journal-1"
               name="date"
@@ -260,48 +307,32 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
+              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="journal-2" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
-              Description / Narration *
+            <label htmlFor="journal-2" className={labelClass}>
+              What this entry is for {star}
             </label>
             <input id="journal-2"
               name="description"
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div>
-            <label htmlFor="journal-3" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">
-              Reference / Source Doc
-            </label>
-            <input id="journal-3"
-              name="reference"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="INV-001, Receipt #42…"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
+              className={inputClass}
             />
           </div>
         </div>
 
         {/* Lines table */}
         <div>
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-              Line items: debits must equal credits
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <p className="text-[0.8125rem] font-medium text-[var(--ink)]">
+              Lines: debits must equal credits
             </p>
             {hasAmounts && (
-              <span
-                className={`text-[0.8125rem] font-semibold tabular-nums ${
-                  balanced ? "text-emerald-600" : "text-amber-600"
-                }`}
-              >
-                {balanced ? "✓ Balanced" : `DR ${totalDR.toLocaleString()} · CR ${totalCR.toLocaleString()}`}
+              <span className={`text-[0.8125rem] font-semibold tabular-nums ${balanceTone}`}>
+                {balanced ? "Balanced" : `Debit ${totalDR.toLocaleString()}, credit ${totalCR.toLocaleString()}`}
               </span>
             )}
           </div>
@@ -309,104 +340,79 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
           <DataTable
             frameless
             dense
-            className="overflow-hidden rounded-lg border border-[var(--line)]"
+            className="overflow-hidden rounded-xl border border-[var(--line)]"
             rows={lines}
             getRowKey={(_line, i) => String(i)}
-            empty="No journal lines."
+            empty="No lines yet."
             rowClassName={(line) => (line.accountId ? undefined : "opacity-60 focus-within:opacity-100")}
             columns={[
               {
                 key: "account",
-                header: "Account *",
+                header: <>Account {star}</>,
                 headerClassName: "w-2/5",
                 className: "w-2/5",
-                cell: (line, i) => (
-                  <select
-                    name={`lines[${i}][accountId]`}
-                    aria-label={`Account for line ${i + 1}`}
-                    value={line.accountId}
-                    onChange={(e) => setLine(i, { accountId: e.target.value })}
-                    className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5"
-                  >
-                    <option value="">— Select account —</option>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.code} — {a.name}
-                      </option>
-                    ))}
-                  </select>
-                ),
+                cell: (line, i) => accountPicker(line, i, "w-full"),
               },
               {
                 key: "memo",
-                header: "Memo",
-                cell: (line, i) => (
-                  <input aria-label="Memo"
-                    name={`lines[${i}][description]`}
-                    value={line.description}
-                    onChange={(e) => setLine(i, { description: e.target.value })}
-                    placeholder="optional memo"
-                    className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5"
-                  />
-                ),
+                header: "Note",
+                cell: (line, i) => memoBox(line, i, "w-full"),
               },
               {
                 key: "debit",
-                header: "Debit (DR)",
+                header: "Debit",
                 align: "right",
-                headerClassName: "!text-sky-600",
-                cell: (line, i) => (
-                  <input aria-label="Debit"
-                    name={`lines[${i}][debit]`}
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={line.debit}
-                    onChange={(e) => setLine(i, { debit: e.target.value })}
-                    placeholder="0"
-                    className="w-28 rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-right"
-                  />
-                ),
+                cell: (line, i) => amountBox(line, i, "debit", "w-28"),
               },
               {
                 key: "credit",
-                header: "Credit (CR)",
+                header: "Credit",
                 align: "right",
-                headerClassName: "!text-emerald-600",
-                cell: (line, i) => (
-                  <input aria-label="Credit"
-                    name={`lines[${i}][credit]`}
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={line.credit}
-                    onChange={(e) => setLine(i, { credit: e.target.value })}
-                    placeholder="0"
-                    className="w-28 rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-right"
-                  />
-                ),
+                cell: (line, i) => amountBox(line, i, "credit", "w-28"),
               },
             ]}
+            renderMobileCard={(line, i) => (
+              <div className={`space-y-2 px-3 py-3 ${line.accountId ? "" : "opacity-60 focus-within:opacity-100"}`}>
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Account for line {i + 1}
+                  {accountPicker(line, i, "mt-1 w-full")}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                    Debit
+                    {amountBox(line, i, "debit", "mt-1 w-full")}
+                  </label>
+                  <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                    Credit
+                    {amountBox(line, i, "credit", "mt-1 w-full")}
+                  </label>
+                </div>
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Note
+                  {memoBox(line, i, "mt-1 w-full")}
+                </label>
+              </div>
+            )}
             tableFooter={
               hasAmounts ? (
                 <>
                   <tr>
                     <td
                       colSpan={2}
-                      className="px-3 py-2 text-[0.75rem] font-bold text-[var(--ink-muted)]"
+                      className="px-3 py-2 text-[0.75rem] font-semibold text-[var(--ink-muted)]"
                     >
                       Totals
                     </td>
-                    <td className={`px-3 py-2 text-right font-bold tabular-nums ${balanced ?"text-emerald-600" : "text-amber-600"}`}>
+                    <td className={`px-3 py-2 text-right font-bold tabular-nums ${balanceTone}`}>
                       {totalDR.toLocaleString()}
                     </td>
-                    <td className={`px-3 py-2 text-right font-bold tabular-nums ${balanced ?"text-emerald-600" : "text-amber-600"}`}>
+                    <td className={`px-3 py-2 text-right font-bold tabular-nums ${balanceTone}`}>
                       {totalCR.toLocaleString()}
                     </td>
                   </tr>
                   {!balanced && (
                     <tr>
-                      <td colSpan={4} className="px-3 pb-2 text-right text-[0.75rem] font-semibold text-amber-600">
+                      <td colSpan={4} className="px-3 pb-2 text-right text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">
                         Difference: {Math.abs(totalDR - totalCR).toLocaleString()}. The entry cannot be saved until it balances.
                       </td>
                     </tr>
@@ -416,48 +422,64 @@ export function NewJournalEntryForm({ accounts, createEntry }: Props) {
             }
           />
 
+          {/* The table foot is laptop only; a phone reads the totals here. */}
+          {hasAmounts && !balanced ? (
+            <p className="mt-2 text-[0.75rem] font-semibold text-amber-600 lg:hidden dark:text-amber-400">
+              Difference: {Math.abs(totalDR - totalCR).toLocaleString()}. The entry cannot be saved until it balances.
+            </p>
+          ) : null}
+
           {lines.length < MAX_LINES ? (
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, { ...EMPTY_LINE }])}
-              className="btn-premium-secondary mt-2 inline-flex min-h-10 items-center rounded-lg px-3 text-[0.8125rem] font-semibold"
+              className="mt-2 rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             >
               Add a line
             </button>
           ) : null}
-
-          <p className="mt-2 flex items-start gap-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mt-0.5 h-3 w-3 shrink-0"
-              aria-hidden
-            >
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
-            Saved as <strong>Draft</strong>. Entry is rejected server-side if Σ Debit ≠ Σ Credit.
-            Post manually after review.
-          </p>
         </div>
 
+        <details className="rounded-lg border border-[var(--line)]">
+          <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: reference</summary>
+          <div className="border-t border-[var(--line)] p-3">
+            <label htmlFor="journal-3" className={labelClass}>
+              Reference, such as the number on the paper this entry comes from
+            </label>
+            <input id="journal-3"
+              name="reference"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        </details>
+
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          This saves a draft. Check it in the list, then post it from its menu.
+        </p>
+
         {serverError && (
-          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-[0.8125rem] text-red-600">
+          <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] text-red-600 dark:text-red-400">
             {serverError}
           </p>
         )}
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
+          {onCancel ? (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-[10px] px-4 py-2 text-[0.8125rem] font-semibold text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"
+            >
+              Cancel
+            </button>
+          ) : null}
           <button
             type="submit"
             disabled={isPending}
-            className="btn-premium rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-50"
+            className="btn-premium rounded-[10px] px-5 py-2 text-[0.8125rem] font-semibold disabled:opacity-50"
           >
-            {isPending ? "Saving…" : "Save as Draft"}
+            {isPending ? "Saving…" : "Save draft"}
           </button>
         </div>
       </form>

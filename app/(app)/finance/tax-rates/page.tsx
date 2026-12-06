@@ -6,20 +6,20 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { RowActionsMenu, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { DataTable } from "@/components/ui/DataTable";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { CreateTaxRateDialog, type TaxRateFormState } from "./CreateTaxRateDialog";
 export const dynamic = "force-dynamic";
 
 export default async function TaxRatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; error?: string; status?: string }>;
 }) {
   const sp = await searchParams;
   const q = sp.q?.toLowerCase().trim() ?? "";
@@ -30,9 +30,14 @@ export default async function TaxRatesPage({
     where: { orgId },
     orderBy: [{ isDefault: "desc" }, { code: "asc" }],
   });
-  const filteredTaxRates = q
+  const matchingTaxRates = q
     ? taxRates.filter((r) => r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q))
     : taxRates;
+  // The tabs narrow the rows already loaded.
+  const statusFilter = ["active", "inactive"].includes(sp.status ?? "") ? (sp.status as string) : "all";
+  const inTab = (r: (typeof taxRates)[number], tab: string) =>
+    tab === "active" ? r.isActive : tab === "inactive" ? !r.isActive : true;
+  const filteredTaxRates = matchingTaxRates.filter((r) => inTab(r, statusFilter));
   const activeRates = taxRates.filter((r) => r.isActive).length;
   const defaultRate = taxRates.find((r) => r.isDefault);
 
@@ -134,32 +139,25 @@ export default async function TaxRatesPage({
 
   // Named so the same actions menu renders in the desktop table AND mobile card.
   const renderRateActions = (rate: (typeof filteredTaxRates)[number]) => (
-    <RowActionsMenu label="Rate actions">
-      <MenuSection label="Actions" />
-      <div className="px-3 py-1">
+    <RowActionsMenu label={`Actions for ${rate.code}`}>
+      <form action={toggleTaxRateAction}>
+        <input type="hidden" name="taxRateId" value={rate.id} />
+        <input type="hidden" name="action" value="toggle" />
+        <MenuActionButton icon={rate.isActive ? "close" : "save"}>{rate.isActive ? "Stop using it" : "Use it again"}</MenuActionButton>
+      </form>
+      {!rate.isDefault && (
         <form action={toggleTaxRateAction}>
           <input type="hidden" name="taxRateId" value={rate.id} />
-          <input type="hidden" name="action" value="toggle" />
-          <SubmitButton bare className="w-full rounded py-1.5 text-left text-[0.75rem] text-[var(--ink)] hover:text-[var(--accent)]">
-            {rate.isActive ? "Deactivate" : "Activate"}
-          </SubmitButton>
+          <input type="hidden" name="action" value="setDefault" />
+          <MenuActionButton icon="save" tone="accent">Make it the default</MenuActionButton>
         </form>
-        {!rate.isDefault && (
-          <form action={toggleTaxRateAction}>
-            <input type="hidden" name="taxRateId" value={rate.id} />
-            <input type="hidden" name="action" value="setDefault" />
-            <SubmitButton bare className="w-full rounded py-1.5 text-left text-[0.75rem] text-[var(--ink)] hover:text-[var(--accent)]">
-              Set as Default
-            </SubmitButton>
-          </form>
-        )}
-      </div>
+      )}
       <MenuDestructiveRow>
         <form action={deleteTaxRateAction}>
           <input type="hidden" name="taxRateId" value={rate.id} />
           <ConfirmSubmitButton
             message={`Delete tax rate ${rate.code}? This cannot be undone.`}
-            className="w-full text-left text-[0.75rem] text-red-600"
+            className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
           >
             Delete
           </ConfirmSubmitButton>
@@ -168,48 +166,76 @@ export default async function TaxRatesPage({
     </RowActionsMenu>
   );
 
+  type Rate = (typeof filteredTaxRates)[number];
+  const searchText = sp.q?.trim() ?? "";
+  const listHref = (status: string, query: string) => {
+    const p = new URLSearchParams();
+    if (status !== "all") p.set("status", status);
+    if (query) p.set("q", query);
+    const qs = p.toString();
+    return qs ? `/finance/tax-rates?${qs}` : "/finance/tax-rates";
+  };
+  const usedOn = (rate: Rate) =>
+    [rate.appliesToSales ? "sales" : null, rate.appliesToPurchases ? "purchases" : null].filter(Boolean).join(" and ");
+  const statusBadges = (rate: Rate) => (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      {rate.isDefault ? <StatusBadge tone="info">Default</StatusBadge> : null}
+      <StatusBadge tone={rate.isActive ? "success" : "neutral"}>{rate.isActive ? "Active" : "Not in use"}</StatusBadge>
+    </span>
+  );
+  const yesNo = (on: boolean) =>
+    on ? <span className="text-[var(--ink)]">Yes</span> : <span className="text-[var(--ink-muted)]">—</span>;
+
   return (
-    <div className="space-y-4">
-      {/* Header */}
+    <section className="space-y-4 pb-24 lg:pb-8">
       <FormErrorBanner message={sp.error} />
-      <PageHeader
-        description={`${taxRates.length} configured — VAT, WHT, and other tax codes applied to invoices and purchases.`}
-        kpis={[
-          { label: "Rates", value: taxRates.length, sub: "total configured" },
-          { label: "Active", value: activeRates, sub: "in use", tone: activeRates > 0 ? "good" : "neutral" },
-          { label: "Default", value: defaultRate ? `${defaultRate.rate}%` : "—", sub: defaultRate ? defaultRate.code : "none set", tone: defaultRate ? "accent" : "neutral", muted: !defaultRate },
+
+      <StatCards
+        cards={[
+          { label: "Tax rates", value: taxRates.length, sub: "set up", muted: taxRates.length === 0 },
+          { label: "Active", value: activeRates, sub: "in use", tone: activeRates > 0 ? "good" : "neutral", muted: activeRates === 0, href: "/finance/tax-rates?status=active" },
+          { label: "Default rate", value: defaultRate ? `${defaultRate.rate}%` : "—", sub: defaultRate ? defaultRate.code : "none chosen", tone: defaultRate ? "accent" : "neutral", muted: !defaultRate },
         ]}
-        actions={
-        <CreateTaxRateDialog action={createTaxRateAction} />
-        }
       />
 
-      {/* Search */}
-      <form method="GET" className="flex gap-2">
-        <input name="q" aria-label="Search" defaultValue={q} placeholder="Search name, code…"
-          className="h-8 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
-        <SubmitButton bare className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">Search</SubmitButton>
-        {q && <a href="/finance/tax-rates" className="flex h-8 items-center rounded-lg border border-[var(--line)] px-3 text-[0.75rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</a>}
-      </form>
+      <DocListToolbar
+        action="/finance/tax-rates"
+        q={searchText}
+        hidden={{ status: statusFilter !== "all" ? statusFilter : "" }}
+        clearHref={listHref(statusFilter, "")}
+        label="Search tax rates"
+        placeholder="Search name or code"
+        phonePlaceholder="Search tax rates"
+        navLabel="Show tax rates"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "active", label: "Active" },
+          { key: "inactive", label: "Not in use" },
+        ].map((t) => ({
+          ...t,
+          href: listHref(t.key, searchText),
+          active: statusFilter === t.key,
+          count: matchingTaxRates.filter((r) => inTab(r, t.key)).length,
+        }))}
+        primary={<CreateTaxRateDialog action={createTaxRateAction} triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" />}
+        phonePrimary={<CreateTaxRateDialog action={createTaxRateAction} triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" />}
+      />
 
-      {/* Tax rate table */}
       <DataTable stickyHeader
-        className="panel-shadow"
         rows={filteredTaxRates}
         getRowKey={(rate) => rate.id}
-        empty="No tax rates configured. Add VAT, WHT, or other rates above."
+        empty={
+          q || statusFilter !== "all" ? (
+            <>No tax rates match. <a href="/finance/tax-rates" className="text-[var(--accent)] hover:underline">Show all tax rates</a></>
+          ) : (
+            "No tax rates yet. Add VAT or any other tax you charge or pay."
+          )
+        }
         columns={[
           {
             key: "code",
             header: "Code",
-            cell: (rate) => (
-              <span className="inline-flex items-center gap-2">
-                <span className="mono rounded-md bg-[var(--panel-strong)] px-2 py-1 text-[0.75rem] font-bold text-[var(--ink)]">
-                  {rate.code}
-                </span>
-                {rate.isDefault && <StatusBadge tone="success">Default</StatusBadge>}
-              </span>
-            ),
+            cell: (rate) => <span className="mono font-semibold text-[var(--ink)]">{rate.code}</span>,
           },
           {
             key: "name",
@@ -218,68 +244,45 @@ export default async function TaxRatesPage({
             cell: (rate) => rate.name,
           },
           {
-            key: "rate",
-            header: "Rate",
-            align: "right",
-            className: "font-semibold tabular-nums text-[var(--ink)]",
-            cell: (rate) => `${rate.rate}%`,
-          },
-          {
             key: "sales",
-            header: "Sales",
-            align: "center",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden md:table-cell",
-            cell: (rate) =>
-              rate.appliesToSales ? (
-                <span className="text-emerald-600">✓</span>
-              ) : (
-                <span className="text-[var(--ink-muted)]">—</span>
-              ),
+            header: "On sales",
+            cell: (rate) => yesNo(rate.appliesToSales),
           },
           {
             key: "purchases",
-            header: "Purchases",
-            align: "center",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden md:table-cell",
-            cell: (rate) =>
-              rate.appliesToPurchases ? (
-                <span className="text-emerald-600">✓</span>
-              ) : (
-                <span className="text-[var(--ink-muted)]">—</span>
-              ),
+            header: "On purchases",
+            cell: (rate) => yesNo(rate.appliesToPurchases),
           },
           {
             key: "status",
             header: "Status",
-            align: "center",
-            cell: (rate) => (
-              <StatusBadge tone={rate.isActive ? "success" : "neutral"}>
-                {rate.isActive ? "Active" : "Inactive"}
-              </StatusBadge>
-            ),
+            cell: (rate) => statusBadges(rate),
+          },
+          {
+            key: "rate",
+            header: "Rate",
+            align: "right",
+            className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+            cell: (rate) => `${rate.rate}%`,
           },
         ]}
         actions={renderRateActions}
         renderMobileCard={(rate) => (
-          <div className="flex items-start justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 truncate">
-                <span className="mono rounded-md bg-[var(--panel-strong)] px-2 py-0.5 text-[0.75rem] font-bold text-[var(--ink)]">{rate.code}</span>
-                <span className="font-semibold tabular-nums text-[var(--ink)]">{rate.rate}%</span>
-                {rate.isDefault && <StatusBadge tone="success">Default</StatusBadge>}
+          <div className="relative px-4 py-3 pr-14">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
+                <span className="mono">{rate.code}</span> {rate.name}
               </p>
-              <p className="mt-0.5 truncate text-[var(--ink)]">{rate.name}</p>
-              <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{[rate.appliesToSales ? "Sales" : null, rate.appliesToPurchases ? "Purchases" : null].filter(Boolean).join(" · ") || "Not applied"}</p>
+              <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{rate.rate}%</p>
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1.5">
-              <StatusBadge tone={rate.isActive ? "success" : "neutral"}>{rate.isActive ? "Active" : "Inactive"}</StatusBadge>
-              {renderRateActions(rate)}
+            <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+              <p className="text-[var(--ink-muted)]">{usedOn(rate) ? `On ${usedOn(rate)}` : "Not charged on anything"}</p>
+              {statusBadges(rate)}
             </div>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderRateActions(rate)}</div>
           </div>
         )}
       />
-    </div>
+    </section>
   );
 }

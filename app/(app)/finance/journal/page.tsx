@@ -13,21 +13,19 @@ import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import { createManualEntry, isSystemEntryReference, voidManualEntry } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { RowActionsMenu, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { can } from "@/lib/permissions";
-import { NewJournalEntryForm } from "@/components/finance/NewJournalEntryForm";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { NewJournalEntryModal } from "./NewJournalEntryModal";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
-import { PageEmptyState } from "@/components/page-state/PageEmptyState";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { parsePeriodInt } from "@/lib/date-eat";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 const MONTHS = [
   "January","February","March","April","May","June",
@@ -35,6 +33,12 @@ const MONTHS = [
 ];
 
 const STATUSES: JournalEntryStatus[] = ["DRAFT", "POSTED", "VOID"];
+
+const STATUS_LABELS: Record<JournalEntryStatus, string> = {
+  DRAFT:  "Draft",
+  POSTED: "Posted",
+  VOID:   "Void",
+};
 
 const STATUS_TONES: Record<JournalEntryStatus, BadgeTone> = {
   DRAFT:  "warning",
@@ -234,6 +238,7 @@ export default async function JournalPage({
     ytdStats,
     draftCount,
     voidCount,
+    statusCounts,
   ] = await Promise.all([
     db.journalEntry.findMany({
       where: entriesWhere,
@@ -272,6 +277,8 @@ export default async function JournalPage({
     }),
     db.journalEntry.count({ where: { status: "DRAFT" } }),
     db.journalEntry.count({ where: { status: "VOID" } }),
+    // For the counts on the status tabs: the same period and search as the list.
+    db.journalEntry.groupBy({ by: ["status"], where: { date: periodFilter, ...searchWhere }, _count: { _all: true } }),
   ]);
 
   // ── KPI computations ──────────────────────────────────────────────────────
@@ -308,312 +315,306 @@ export default async function JournalPage({
   const journalHref = pageHrefBuilder("/finance/journal", journalHrefFilters);
   const journalHrefSize = sizeHrefBuilder("/finance/journal", journalHrefFilters);
 
-  return (
-    <div className="space-y-4">
+  // The other filters a tab, a search or a period change has to carry along.
+  const thisYear = now.getFullYear();
+  const listHref = (status: string, query: string) => {
+    const p = new URLSearchParams();
+    if (month > 0) p.set("month", String(month));
+    if (year !== thisYear) p.set("year", String(year));
+    if (status !== "all") p.set("status", status);
+    if (query) p.set("q", query);
+    if (pageSize !== PAGE_SIZE) p.set("size", String(pageSize));
+    const qs = p.toString();
+    return qs ? `/finance/journal?${qs}` : "/finance/journal";
+  };
+  const countFor = (status: string) => statusCounts.find((row) => row.status === status)?._count._all ?? 0;
+  const tabCounts: Record<string, number> = {
+    all: statusCounts.reduce((sum, row) => sum + row._count._all, 0),
+    DRAFT: countFor("DRAFT"),
+    POSTED: countFor("POSTED"),
+    VOID: countFor("VOID"),
+  };
 
-      {/* ── HEADER ─────────────────────────────────────────────────────────── */}
-      <PageHeader
-        title="Journal Entries"
-        description="Double-entry ledger — every entry's debits must equal its credits"
-        actions={
-          <>
-            <Link
-              href="/finance/accounts"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-            >
-              Chart of Accounts
-            </Link>
-            <Link
-              href="/finance/reports/pl"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-            >
-              P&amp;L →
-            </Link>
-          </>
-        }
-      />
+  type Entry = (typeof entries)[number];
+  const lineTotals = (entry: Entry) => {
+    const debit  = entry.lines.reduce((s, l) => s + l.debit,  0);
+    const credit = entry.lines.reduce((s, l) => s + l.credit, 0);
+    return { debit, credit, balanced: Math.abs(debit - credit) < 0.01 };
+  };
+  const entryDate = (entry: Entry) =>
+    new Date(entry.date).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
+  const statusBadges = (entry: Entry) => (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <StatusBadge tone={toneFor(STATUS_TONES, entry.status)}>{STATUS_LABELS[entry.status] ?? entry.status}</StatusBadge>
+      {!lineTotals(entry).balanced ? <StatusBadge tone="danger">Does not balance</StatusBadge> : null}
+    </span>
+  );
+  // The system's own references (pay:…, refund:…) are record ids, not words.
+  const shownReference = (entry: Entry) =>
+    entry.reference && !isSystemEntryReference(entry.reference) ? entry.reference : null;
+
+  // There is no page for one entry, so its lines open in place under it.
+  const entryLines = (entry: Entry) => {
+    const totals = lineTotals(entry);
+    return (
+      <details className="mt-1">
+        <summary className="cursor-pointer text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+          Show the {entry.lines.length} line{entry.lines.length === 1 ? "" : "s"}
+        </summary>
+        <div className="mt-2 max-w-xl rounded-lg border border-[var(--line)] text-[0.75rem]">
+          {entry.lines.map((line) => (
+            <div key={line.id} className="flex items-baseline justify-between gap-3 border-b border-[var(--line)] px-3 py-1.5">
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="mono text-[var(--ink)]">{line.account.code}</span>
+                <span className="ml-1.5 text-[var(--ink)]">{line.account.name}</span>
+                {line.description ? <span className="ml-1.5 text-[var(--ink-muted)]">{line.description}</span> : null}
+              </p>
+              <p className="shrink-0 whitespace-nowrap tabular-nums text-[var(--ink)]">
+                {line.debit > 0 ? <>Debit {formatMoney(line.debit, currency)}</> : null}
+                {line.debit > 0 && line.credit > 0 ? ", " : null}
+                {line.credit > 0 ? <>Credit {formatMoney(line.credit, currency)}</> : null}
+              </p>
+            </div>
+          ))}
+          <div className="flex items-baseline justify-between gap-3 px-3 py-1.5 font-semibold text-[var(--ink)]">
+            <p>Totals</p>
+            <p className="shrink-0 whitespace-nowrap tabular-nums">
+              Debit {formatMoney(totals.debit, currency)}, Credit {formatMoney(totals.credit, currency)}
+            </p>
+          </div>
+          {!totals.balanced ? (
+            <p className="px-3 pb-2 text-right font-semibold text-red-600 dark:text-red-400">
+              Out by {formatMoney(Math.abs(totals.debit - totals.credit), currency)}
+            </p>
+          ) : null}
+        </div>
+      </details>
+    );
+  };
+
+  // Named so the same actions render in the desktop table AND the mobile card.
+  const renderEntryActions = (entry: Entry) => {
+    const canVoid = entry.status === "POSTED" && !isSystemEntryReference(entry.reference);
+    if (entry.status !== "DRAFT" && !canVoid) return null;
+    return (
+      <RowActionsMenu label={`Entry ${entry.entryNumber}`}>
+        {entry.status === "DRAFT" && (
+          <form action={postEntry}>
+            <input type="hidden" name="id" value={entry.id} />
+            <MenuActionButton icon="save" tone="accent">Post entry</MenuActionButton>
+          </form>
+        )}
+        {canVoid && (
+          <form action={voidEntry}>
+            <input type="hidden" name="id" value={entry.id} />
+            <MenuActionButton icon="close">Void entry</MenuActionButton>
+          </form>
+        )}
+        {entry.status === "DRAFT" && (
+          <MenuDestructiveRow>
+            <form action={deleteEntry}>
+              <input type="hidden" name="id" value={entry.id} />
+              <ConfirmSubmitButton
+                message="Delete this draft entry? This cannot be undone."
+                className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
+              >
+                Delete draft
+              </ConfirmSubmitButton>
+            </form>
+          </MenuDestructiveRow>
+        )}
+      </RowActionsMenu>
+    );
+  };
+
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  const selectClass =
+    "h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+  const periodForm = (
+    <form method="GET" action="/finance/journal" className="flex flex-wrap items-center gap-1.5">
+      {searchQ ? <input type="hidden" name="q" value={searchQ} /> : null}
+      {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
+      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
+        <option value="0">All months</option>
+        {MONTHS.map((m, i) => (
+          <option key={i} value={i + 1}>{m}</option>
+        ))}
+      </select>
+      <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
+        {availableYears.map((y) => (
+          <option key={y} value={y}>{y}</option>
+        ))}
+      </select>
+      <button type="submit" className={quietButton}>Apply</button>
+      {(month > 0 || statusFilter !== "all" || searchQ) && (
+        <Link href="/finance/journal" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+      )}
+    </form>
+  );
+  const entryWord = (n: number) => `${n} entr${n === 1 ? "y" : "ies"}`;
+
+  return (
+    <section className="space-y-4 pb-24 lg:pb-8">
+      {accounts.length === 0 ? (
+        <p className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
+          Set up your{" "}
+          <Link href="/finance/accounts" className="font-semibold text-[var(--accent)] hover:underline">
+            accounts
+          </Link>{" "}
+          before you record journal entries.
+        </p>
+      ) : null}
 
       <StatCards columns={4} cards={[
           {
-            label: "Posted This Month",
+            label: "Posted this month",
             value: formatMoneyCompact(thisMonthAmt, currency),
-            sub: `${thisMonthStats._count} entr${thisMonthStats._count === 1 ? "y" : "ies"}${
+            sub: `${entryWord(thisMonthStats._count)}${
               momChange !== null
-                ? ` · ${momChange >= 0 ? "+" : ""}${momChange.toFixed(1)}% vs last mo.`
+                ? `, ${momChange >= 0 ? "+" : ""}${momChange.toFixed(1)}% on last month`
                 : ""
             }`,
           },
           {
-            label: "YTD Posted",
+            label: "Posted this year",
             value: formatMoneyCompact(ytdAmt, currency),
-            sub: `${ytdCount} posted entr${ytdCount === 1 ? "y" : "ies"} in ${now.getFullYear()}`,
+            sub: `${entryWord(ytdCount)} in ${now.getFullYear()}`,
           },
           {
-            label: "Drafts Pending",
+            label: "Drafts to post",
             value: draftCount,
-            valueClass: draftCount > 0 ? "text-amber-600" : undefined,
-            sub: draftCount > 0 ? "Need review & posting" : "All entries posted",
+            tone: draftCount > 0 ? "warn" : "neutral",
+            muted: draftCount === 0,
+            sub: draftCount > 0 ? "check them, then post" : "nothing waiting",
+            href: "/finance/journal?status=DRAFT",
           },
           {
-            label: "Avg Entry (YTD)",
+            label: "Average entry this year",
             value: formatMoneyCompact(avgEntryAmt, currency),
-            sub: `${voidCount} voided entr${voidCount === 1 ? "y" : "ies"} this year`,
+            sub: `${entryWord(voidCount)} voided`,
           },
         ]} />
 
-      {/* ── NEW ENTRY FORM ─────────────────────────────────────────────────── */}
-      {accounts.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[var(--line)] p-6 text-center text-sm text-[var(--ink-muted)]">
-          Set up your{" "}
-          <Link href="/finance/accounts" className="text-[var(--accent)] underline">
-            chart of accounts
-          </Link>{" "}
-          before recording journal entries.
-        </div>
-      ) : (
-        <details className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-          <summary className="cursor-pointer list-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)]/40 group-open:border-b group-open:border-[var(--line)]">
-            + New Journal Entry
-          </summary>
-          <NewJournalEntryForm accounts={accounts} createEntry={createEntry} />
-        </details>
-      )}
+      <DocListToolbar
+        action="/finance/journal"
+        q={searchQ}
+        hidden={{
+          month: month > 0 ? String(month) : "",
+          year: year !== thisYear ? String(year) : "",
+          status: statusFilter !== "all" ? statusFilter : "",
+          size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+        }}
+        clearHref={listHref(statusFilter, "")}
+        label="Search journal entries"
+        placeholder="Search number, description or reference"
+        phonePlaceholder="Search entries"
+        navLabel="Show entries"
+        tabs={[
+          { key: "all", label: "All" },
+          ...STATUSES.map((s) => ({ key: s as string, label: STATUS_LABELS[s] })),
+        ].map((t) => ({
+          ...t,
+          href: listHref(t.key, searchQ),
+          active: statusFilter === t.key,
+          count: tabCounts[t.key] ?? 0,
+        }))}
+        extra={periodForm}
+        primary={accounts.length > 0 ? (
+          <NewJournalEntryModal accounts={accounts} createEntry={createEntry} triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" />
+        ) : undefined}
+        phonePrimary={accounts.length > 0 ? (
+          <NewJournalEntryModal accounts={accounts} createEntry={createEntry} triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" />
+        ) : undefined}
+      />
+      {/* The toolbar shows the period on a laptop only; a phone gets it here. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{periodForm}</div>
 
-      {/* ── FILTERS ────────────────────────────────────────────────────────── */}
-      <form method="GET" className="hidden lg:flex flex-wrap items-center gap-2">
-        <select
-          name="month" aria-label="Month"
-          defaultValue={month}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          <option value="0">All months</option>
-          {MONTHS.map((m, i) => (
-            <option key={i} value={i + 1}>{m}</option>
-          ))}
-        </select>
-        <select
-          name="year" aria-label="Year"
-          defaultValue={year}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          {availableYears.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-        <select
-          name="status" aria-label="Status"
-          defaultValue={statusFilter}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          <option value="all">All statuses</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        <input
-          name="q" aria-label="Search"
-          defaultValue={sp.q ?? ""}
-          placeholder="Search description, reference…"
-          className="min-w-[180px] flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        />
-        <SubmitButton bare className="btn-premium-secondary rounded-lg px-4 py-2 text-sm font-semibold">
-          Filter
-        </SubmitButton>
-        {(month > 0 || statusFilter !== "all" || searchQ) && (
-          <Link
-            href="/finance/journal"
-            className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-          >
-            Clear
-          </Link>
-        )}
-      </form>
-
-      {/* Period summary bar */}
+      {/* What the list is showing, and what it adds up to. */}
       {total > 0 && (
-        <div className="flex flex-wrap items-center gap-4 rounded-lg bg-[var(--panel-strong)]/50 px-4 py-2.5">
-          <span className="text-xs text-[var(--ink-muted)]">
-            <span className="font-semibold text-[var(--ink)]">{total}</span>{" "}
-            {statusFilter === "all" ? "entries" : statusFilter.toLowerCase() + " entries"}{" "}
-            in <span className="font-semibold">{periodLabel}</span>
-          </span>
-          {filteredTotal > 0 && (
-            <span className="text-xs text-[var(--ink-muted)]">
-              Posted total:{" "}
-              <span className="font-semibold text-emerald-600">
-                {formatMoney(filteredTotal, currency)}
-              </span>
-            </span>
-          )}
-          {draftCount > 0 && statusFilter !== "POSTED" && (
-            <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-amber-600">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 shrink-0" aria-hidden><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              {draftCount} draft{draftCount !== 1 ? "s" : ""} awaiting posting
-            </span>
-          )}
-        </div>
+        <p className="px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+          {periodLabel}: {entryWord(total)}
+          {filteredTotal > 0 ? (
+            <>, posted total <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(filteredTotal, currency)}</span></>
+          ) : null}
+        </p>
       )}
 
-      {/* ── ENTRIES LIST ───────────────────────────────────────────────────── */}
-      {total === 0 ? (
-        <PageEmptyState
-          title="No journal entries found for this period."
-          description={
-            searchQ
-              ? "Try a different search term or clear the filter."
-              : "Adjust the filters above or create a new entry."
-          }
-        />
-      ) : (
-        <div className="space-y-3">
-          {entries.map((entry) => {
-            const lineDebit  = entry.lines.reduce((s, l) => s + l.debit,  0);
-            const lineCredit = entry.lines.reduce((s, l) => s + l.credit, 0);
-            const balanced   = Math.abs(lineDebit - lineCredit) < 0.01;
-            return (
-              <div
-                key={entry.id}
-                className="overflow-hidden xl:overflow-clip rounded-xl border border-[var(--line)] bg-[var(--panel)]"
-              >
-                {/* ── Entry header row ─────────────────────────── */}
-                <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--panel)]/50 px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="mono text-xs font-bold text-[var(--accent)]">
-                      {entry.entryNumber}
-                    </span>
-                    <StatusBadge tone={toneFor(STATUS_TONES, entry.status)} dot>
-                      {entry.status}
-                    </StatusBadge>
-                    {!balanced && (
-                      <StatusBadge tone="danger" dot>UNBALANCED</StatusBadge>
-                    )}
-                    <span className="text-xs text-[var(--ink-muted)]">
-                      {new Date(entry.date).toLocaleDateString("en-UG", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <p className="text-sm font-bold tabular-nums text-[var(--ink)]">
-                      {formatMoney(entry.totalAmount, currency)}
-                    </p>
-                    <RowActionsMenu label="Entry actions">
-                      <MenuSection label="Actions" />
-                      {entry.status === "DRAFT" && (
-                        <form action={postEntry}>
-                          <input type="hidden" name="id" value={entry.id} />
-                          <SubmitButton bare className="w-full px-3 py-1.5 text-left text-sm hover:bg-[var(--panel)]">
-                            ✓ Post Entry
-                          </SubmitButton>
-                        </form>
-                      )}
-                      {entry.status === "POSTED" && !isSystemEntryReference(entry.reference) && (
-                        <form action={voidEntry}>
-                          <input type="hidden" name="id" value={entry.id} />
-                          <SubmitButton bare className="w-full px-3 py-1.5 text-left text-sm hover:bg-[var(--panel)]">
-                            Void Entry
-                          </SubmitButton>
-                        </form>
-                      )}
-                      {entry.status === "DRAFT" && (
-                        <MenuDestructiveRow>
-                          <form action={deleteEntry}>
-                            <input type="hidden" name="id" value={entry.id} />
-                            <ConfirmSubmitButton
-                              message="Delete this draft entry? This cannot be undone."
-                              className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                            >
-                              Delete draft
-                            </ConfirmSubmitButton>
-                          </form>
-                        </MenuDestructiveRow>
-                      )}
-                    </RowActionsMenu>
-                  </div>
-                </div>
-
-                {/* ── Description + reference ──────────────────── */}
-                <div className="flex items-baseline gap-3 px-4 py-2.5">
-                  <p className="text-sm font-medium text-[var(--ink)]">{entry.description}</p>
-                  {/* The system's own references (pay:…, refund:…) are record ids, not words. */}
-                  {entry.reference && !isSystemEntryReference(entry.reference) && (
-                    <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 mono text-[0.8125rem] text-[var(--ink-muted)]">
-                      {entry.reference}
-                    </span>
-                  )}
-                </div>
-
-                {/* ── Lines table ──────────────────────────────── */}
-                <div className="px-4 pb-3.5">
-                  <DataTable stickyHeader
-                    frameless
-                    dense
-                    rows={entry.lines}
-                    getRowKey={(line) => line.id}
-                    columns={[
-                      {
-                        key: "account",
-                        header: "Account",
-                        cell: (line) => (
-                          <>
-                            <span className="mono text-[var(--accent)]">{line.account.code}</span>
-                            <span className="ml-1.5 text-[var(--ink-muted)]">{line.account.name}</span>
-                          </>
-                        ),
-                      },
-                      {
-                        key: "memo",
-                        header: "Memo",
-                        className: "max-w-[200px] truncate text-[var(--ink-muted)]",
-                        cell: (line) => line.description || "—",
-                      },
-                      {
-                        key: "debit",
-                        header: "Debit",
-                        align: "right",
-                        className: "font-medium text-[var(--ink)] whitespace-nowrap tabular-nums",
-                        cell: (line) => (line.debit > 0 ? formatMoney(line.debit, currency) : ""),
-                      },
-                      {
-                        key: "credit",
-                        header: "Credit",
-                        align: "right",
-                        className: "text-[var(--ink-muted)] whitespace-nowrap tabular-nums",
-                        cell: (line) => (line.credit > 0 ? formatMoney(line.credit, currency) : ""),
-                      },
-                    ]}
-                    tableFooter={
-                      <>
-                        <tr>
-                          <td colSpan={2} className="px-3 py-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">
-                            Totals
-                          </td>
-                          <td className="px-3 py-2 text-right font-semibold text-[var(--ink)]">
-                            {formatMoney(lineDebit, currency)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-semibold text-[var(--ink-muted)]">
-                            {formatMoney(lineCredit, currency)}
-                          </td>
-                        </tr>
-                        {!balanced && (
-                          <tr>
-                            <td colSpan={4} className="px-3 pb-2 text-right text-[0.75rem] font-semibold text-red-500">
-                              Imbalance: {formatMoney(Math.abs(lineDebit - lineCredit), currency)}
-                            </td>
-                          </tr>
-                        )}
-                      </>
-                    }
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <DataTable stickyHeader
+        rows={entries}
+        getRowKey={(entry) => entry.id}
+        empty={
+          searchQ || statusFilter !== "all" || month > 0 ? (
+            <>No journal entries match. <Link href="/finance/journal" className="text-[var(--accent)] hover:underline">Show all entries</Link></>
+          ) : (
+            <>No journal entries in {periodLabel}.</>
+          )
+        }
+        columns={[
+          {
+            key: "number",
+            header: "Entry",
+            className: "align-top whitespace-nowrap",
+            cell: (entry) => <span className="mono font-semibold text-[var(--ink)]">{entry.entryNumber}</span>,
+          },
+          {
+            key: "date",
+            header: "Date",
+            className: "align-top whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (entry) => entryDate(entry),
+          },
+          {
+            key: "description",
+            header: "What it is for",
+            className: "align-top",
+            cell: (entry) => (
+              <>
+                <p className="font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{entry.description}</p>
+                {entryLines(entry)}
+              </>
+            ),
+          },
+          {
+            key: "reference",
+            header: "Reference",
+            headerClassName: "hidden xl:table-cell",
+            className: "hidden align-top text-[var(--ink-muted)] xl:table-cell",
+            cell: (entry) => (shownReference(entry) ? <span className="mono">{shownReference(entry)}</span> : "—"),
+          },
+          {
+            key: "status",
+            header: "Status",
+            className: "align-top",
+            cell: (entry) => statusBadges(entry),
+          },
+          {
+            key: "amount",
+            header: "Amount",
+            align: "right",
+            className: "align-top whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
+            cell: (entry) => formatMoney(entry.totalAmount, currency),
+          },
+        ]}
+        renderMobileCard={(entry) => (
+          <div className="relative px-4 py-3 pr-14">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{entry.entryNumber}</p>
+              <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(entry.totalAmount, currency)}</p>
+            </div>
+            <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+              <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                {entryDate(entry)}, {entry.description}
+                {shownReference(entry) ? <>, <span className="mono">{shownReference(entry)}</span></> : null}
+              </p>
+              {statusBadges(entry)}
+            </div>
+            {entryLines(entry)}
+            <div className="absolute right-2 top-3">{renderEntryActions(entry)}</div>
+          </div>
+        )}
+        actions={renderEntryActions}
+      />
 
       <TablePagination
         page={pageView.page}
@@ -623,43 +624,19 @@ export default async function JournalPage({
         total={pageView.total}
         unit="entries"
         hrefForPage={journalHref}
-          pageSize={pageSize}
-          hrefForSize={journalHrefSize}
+        pageSize={pageSize}
+        hrefForSize={journalHrefSize}
       />
 
-      {/* ── QUICK LINKS ────────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
-        <Link
-          href="/finance/accounts"
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-        >
-          Chart of Accounts
-        </Link>
-        <Link
-          href="/finance/reports/pl"
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-        >
-          P&amp;L Report
-        </Link>
-        <Link
-          href="/finance/reports/balance-sheet"
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-        >
-          Balance Sheet
-        </Link>
-        <Link
-          href="/finance/bank"
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-        >
-          Bank Accounts
-        </Link>
-        <Link
-          href="/finance/expenses"
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-        >
-          Expenses
-        </Link>
-      </div>
-    </div>
+      {/* The pages an entry is usually checked against. */}
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--line)] px-1 pt-3 text-[0.8125rem]">
+        <span className="text-[var(--ink-muted)]">See also</span>
+        <Link href="/finance/accounts" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Accounts</Link>
+        <Link href="/finance/reports/pl" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Profit and loss</Link>
+        <Link href="/finance/reports/balance-sheet" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Balance sheet</Link>
+        <Link href="/finance/bank" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Bank accounts</Link>
+        <Link href="/finance/expenses" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Expenses</Link>
+      </p>
+    </section>
   );
 }

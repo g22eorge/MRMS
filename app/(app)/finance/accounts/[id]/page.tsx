@@ -1,12 +1,13 @@
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
+import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/session";
 
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
-import { formatMoney, formatMoneyCompact } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -30,6 +31,21 @@ const TYPE_TONES: Record<string, BadgeTone> = {
   EXPENSE:   "warning",
 };
 
+// What the stored kind of account reads as on the screen.
+const TYPE_LABELS: Record<string, string> = {
+  ASSET: "Asset",
+  LIABILITY: "Liability",
+  EQUITY: "Equity",
+  REVENUE: "Revenue",
+  EXPENSE: "Expense",
+};
+
+const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+const fieldClass =
+  "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50";
+const quietButton =
+  "rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+
 export default async function AccountLedgerPage({
   params,
   searchParams,
@@ -40,6 +56,8 @@ export default async function AccountLedgerPage({
   const { user } = await getCurrentUserRole();
   const db = orgDb(user.orgId);
   if (!can.viewFinancials(user)) redirect("/dashboard");
+  // Same rule as the accounts list this page is opened from.
+  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
 
   const { id: ref } = await params;
   const id = await recordId("account", ref, user.orgId);
@@ -154,7 +172,7 @@ export default async function AccountLedgerPage({
       ? `${MONTHS[month - 1]} ${year}`
       : year !== now.getFullYear()
         ? `Year ${year}`
-        : "All Time";
+        : "All time";
 
   const availableYears = [now.getFullYear() - 1, now.getFullYear()];
 
@@ -194,7 +212,7 @@ export default async function AccountLedgerPage({
     .slice(-6)
     .reverse()
     .map((r) => ({
-      label: `${r.journalEntry.entryNumber} · ${r.net < 0 ? "−" : "+"}${formatMoney(Math.abs(r.net), currency)}`,
+      label: `${r.journalEntry.entryNumber}, ${r.net < 0 ? "−" : "+"}${formatMoney(Math.abs(r.net), currency)}`,
       at: new Date(r.journalEntry.date).toLocaleDateString("en-UG", {
         day: "numeric",
         month: "short",
@@ -202,248 +220,236 @@ export default async function AccountLedgerPage({
       }),
     }));
 
+  const rowDate = (row: LedgerRow) =>
+    !row.journalEntry
+      ? "—"
+      : new Date(row.journalEntry.date).toLocaleDateString("en-UG", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+  const signed = (amount: number) => `${amount < 0 ? "−" : ""}${formatMoney(Math.abs(amount), currency)}`;
+
   return (
     <div className="space-y-4">
       <RecordAddress kind="account" id={id} orgId={user.orgId} />
-      {/* ── HEADER ───────────────────────────────────────────────────────── */}
       <RecordActionBar
         backHref="/finance/accounts"
-        title={`${account.code} · ${account.name}`}
-        status={{ label: account.type, tone: toneFor(TYPE_TONES, account.type) }}
+        title={`${account.code} ${account.name}`}
+        status={{ label: TYPE_LABELS[account.type] ?? account.type, tone: toneFor(TYPE_TONES, account.type) }}
         secondary={
-          <Link href="/finance/reports/pl" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel)]">
-            P&L →
+          <Link href="/finance/reports/pl" className={quietButton}>
+            Profit and loss
           </Link>
         }
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-4">
-      {(account.parent || account.description) && (
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          {account.parent ? <>under <span className="mono">{account.parent.code}</span> {account.parent.name}</> : null}
-          {account.parent && account.description ? " · " : null}
-          {account.description ?? ""}
-        </p>
-      )}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+              <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Ledger, {month > 0 || year !== now.getFullYear() ? periodLabel : "all time"}</p>
+              {/* Which month and year the lines below cover. */}
+              <form method="GET" className="flex flex-wrap items-center gap-2">
+                <select name="month" aria-label="Month" defaultValue={month} className={fieldClass}>
+                  <option value="0">All months</option>
+                  {MONTHS.map((m, i) => (
+                    <option key={i} value={i + 1}>{m}</option>
+                  ))}
+                </select>
+                <select name="year" aria-label="Year" defaultValue={year} className={fieldClass}>
+                  {availableYears.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                <button type="submit" className={quietButton}>Apply</button>
+                {(month > 0 || year !== now.getFullYear()) && (
+                  <Link href={`/finance/accounts/${id}`} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">
+                    Clear
+                  </Link>
+                )}
+              </form>
+            </div>
 
-      {/* ── PERIOD SELECTOR ──────────────────────────────────────────────── */}
-      <form method="GET" className="hidden lg:flex flex-wrap items-center gap-2">
-        <select
-          name="month" aria-label="Month"
-          defaultValue={month}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          <option value="0">All months</option>
-          {MONTHS.map((m, i) => (
-            <option key={i} value={i + 1}>{m}</option>
-          ))}
-        </select>
-        <select
-          name="year" aria-label="Year"
-          defaultValue={year}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem]"
-        >
-          {availableYears.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-        <button
-          type="submit"
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-        >
-          Filter
-        </button>
-        {(month > 0 || year !== now.getFullYear()) && (
-          <Link
-            href={`/finance/accounts/${id}`}
-            className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--ink-muted)] hover:bg-[var(--panel)]"
-          >
-            Clear
-          </Link>
-        )}
-      </form>
-
-      {/* ── KPI TILES ────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-            All-Time Balance
-          </p>
-          <p className={`mt-1 text-lg font-bold tabular-nums ${allTimeBalance >= 0 ? "text-[var(--ink)]" : "text-red-500"}`}>
-            {allTimeBalance < 0 ? "−" : ""}
-            {formatMoneyCompact(Math.abs(allTimeBalance), currency)}
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{allTimeCount} postings</p>
+            <DataTable
+              frameless
+              rows={ledgerRows}
+              getRowKey={(row) => row.id}
+              empty="No posted transactions for this period."
+              rowClassName={(row) => (row.id === "__opening__" ? "bg-[var(--panel-strong)]/50" : undefined)}
+              columns={[
+                {
+                  key: "date",
+                  header: "Date",
+                  // Beside the summary a laptop has no room for these two
+                  // columns: the date and entry number sit under the description.
+                  headerClassName: "hidden 2xl:table-cell",
+                  className: "hidden whitespace-nowrap text-[var(--ink-muted)] 2xl:table-cell",
+                  cell: (row) => rowDate(row),
+                },
+                {
+                  key: "entry",
+                  header: "Entry",
+                  headerClassName: "hidden 2xl:table-cell",
+                  className: "hidden 2xl:table-cell",
+                  cell: (row) =>
+                    !row.journalEntry ? null : (
+                      <span className="mono font-semibold text-[var(--ink)]">
+                        {row.journalEntry.entryNumber}
+                      </span>
+                    ),
+                },
+                {
+                  key: "description",
+                  header: "Description",
+                  cell: (row) =>
+                    !row.journalEntry ? (
+                      <span className="italic text-[var(--ink-muted)]">Opening balance</span>
+                    ) : (
+                      <>
+                        <p className="font-medium text-[var(--ink)]">{row.journalEntry.description}</p>
+                        <p className="text-[0.75rem] text-[var(--ink-muted)] 2xl:hidden">
+                          {rowDate(row)}, <span className="mono">{row.journalEntry.entryNumber}</span>
+                        </p>
+                        {row.journalEntry.reference && !isSystemEntryReference(row.journalEntry.reference) && (
+                          <p className="text-[0.75rem] text-[var(--ink-muted)]">{row.journalEntry.reference}</p>
+                        )}
+                      </>
+                    ),
+                },
+                {
+                  key: "memo",
+                  header: "Note",
+                  headerClassName: "hidden 2xl:table-cell",
+                  className: "hidden text-[var(--ink-muted)] 2xl:table-cell",
+                  cell: (row) => (row.id === "__opening__" ? null : row.description || "—"),
+                },
+                {
+                  key: "debit",
+                  header: "Debit",
+                  align: "right",
+                  className: "tabular-nums whitespace-nowrap",
+                  cell: (row) =>
+                    row.id === "__opening__" ? null : row.debit > 0 ? (
+                      <span className="font-medium text-[var(--ink)]">{formatMoney(row.debit, currency)}</span>
+                    ) : (
+                      <span className="text-[var(--ink-muted)]">—</span>
+                    ),
+                },
+                {
+                  key: "credit",
+                  header: "Credit",
+                  align: "right",
+                  className: "tabular-nums whitespace-nowrap",
+                  cell: (row) =>
+                    row.id === "__opening__" ? null : row.credit > 0 ? (
+                      <span className="text-[var(--ink-muted)]">{formatMoney(row.credit, currency)}</span>
+                    ) : (
+                      <span className="text-[var(--ink-muted)]">—</span>
+                    ),
+                },
+                {
+                  key: "balance",
+                  header: "Balance",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums",
+                  cell: (row) =>
+                    row.id === "__opening__" ? (
+                      <span className="font-semibold tabular-nums text-[var(--ink-muted)]">
+                        {formatMoney(openingBalance, currency)}
+                      </span>
+                    ) : (
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          row.runningBalance >= 0 ? "text-[var(--ink)]" : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {signed(row.runningBalance)}
+                      </span>
+                    ),
+                },
+              ]}
+              tableFooter={
+                <tr>
+                  {/* Three of the four leading columns only show on a wide
+                      screen, so the label takes one cell and the spacer the rest. */}
+                  <td className="px-4 py-3 font-bold text-[var(--ink)]">Totals</td>
+                  <td colSpan={3} className="hidden 2xl:table-cell" />
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">
+                    {formatMoney(totalDebit, currency)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink-muted)]">
+                    {formatMoney(totalCredit, currency)}
+                  </td>
+                  <td
+                    className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${
+                      closingBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {signed(closingBalance)}
+                  </td>
+                </tr>
+              }
+              renderMobileCard={(row) =>
+                !row.journalEntry ? (
+                  <div className="flex items-baseline justify-between gap-3 bg-[var(--panel-strong)]/50 px-4 py-3">
+                    <p className="text-[0.8125rem] italic text-[var(--ink-muted)]">Opening balance</p>
+                    <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink-muted)]">{formatMoney(openingBalance, currency)}</p>
+                  </div>
+                ) : (
+                  <div className="px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{row.journalEntry.description}</p>
+                      <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">
+                        {row.debit > 0 ? `Debit ${formatMoney(row.debit, currency)}` : row.credit > 0 ? `Credit ${formatMoney(row.credit, currency)}` : "—"}
+                      </p>
+                    </div>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                      <p className="min-w-0 [overflow-wrap:anywhere]">
+                        {rowDate(row)}, <span className="mono">{row.journalEntry.entryNumber}</span>
+                      </p>
+                      <p className={`shrink-0 tabular-nums ${row.runningBalance >= 0 ? "" : "text-red-600 dark:text-red-400"}`}>
+                        Balance {signed(row.runningBalance)}
+                      </p>
+                    </div>
+                  </div>
+                )
+              }
+            />
+          </div>
         </div>
 
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-            {periodLabel}, Debits
-          </p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">
-            {formatMoneyCompact(totalDebit, currency)}
-          </p>
+        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+          <RecordSummaryRail
+            headline={{
+              label: "All-time balance",
+              value: signed(allTimeBalance),
+              tone: allTimeBalance >= 0 ? "good" : "crit",
+            }}
+            rows={[
+              { label: "Code", value: <span className="mono">{account.code}</span> },
+              { label: "Kind", value: TYPE_LABELS[account.type] ?? account.type },
+              { label: "Normal balance", value: isDebitNormal ? "Debit" : "Credit" },
+              { label: "Entries posted", value: allTimeCount },
+              ...(account.parent
+                ? [{ label: "Sits under", value: `${account.parent.code} ${account.parent.name}` }]
+                : []),
+              ...(account.description ? [{ label: "Note", value: account.description }] : []),
+              { label: `${periodLabel} debits`, value: formatMoney(totalDebit, currency) },
+              { label: `${periodLabel} credits`, value: formatMoney(totalCredit, currency) },
+              {
+                label: "Closing balance",
+                value: (
+                  <span className={closingBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
+                    {signed(closingBalance)}
+                  </span>
+                ),
+              },
+              { label: `${periodLabel} lines`, value: lines.length },
+            ]}
+            activity={recentActivity}
+          />
         </div>
-
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-            {periodLabel}, Credits
-          </p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-[var(--ink)]">
-            {formatMoneyCompact(totalCredit, currency)}
-          </p>
-        </div>
-
-        <div className="dc-card px-3 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Closing Balance</p>
-          <p className={`mt-1 text-lg font-bold tabular-nums ${closingBalance >= 0 ? "text-emerald-600" : "text-red-500"}`}>
-            {closingBalance < 0 ? "−" : ""}
-            {formatMoneyCompact(Math.abs(closingBalance), currency)}
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">{lines.length} transactions</p>
-        </div>
-      </div>
-
-      {/* ── LEDGER TABLE ─────────────────────────────────────────────────── */}
-      <DataTable
-        rows={ledgerRows}
-        getRowKey={(row) => row.id}
-        empty="No posted transactions for this period."
-        rowClassName={(row) => (row.id === "__opening__" ? "bg-[var(--panel-strong)]/50" : undefined)}
-        columns={[
-          {
-            key: "date",
-            header: "Date",
-            className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]",
-            cell: (row) =>
-              !row.journalEntry
-                ? "—"
-                : new Date(row.journalEntry.date).toLocaleDateString("en-UG", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  }),
-          },
-          {
-            key: "entry",
-            header: "Entry",
-            cell: (row) =>
-              !row.journalEntry ? null : (
-                <span className="mono font-semibold text-[var(--accent)]">
-                  {row.journalEntry.entryNumber}
-                </span>
-              ),
-          },
-          {
-            key: "description",
-            header: "Description",
-            cell: (row) =>
-              !row.journalEntry ? (
-                <span className="italic text-[var(--ink-muted)]">Opening balance</span>
-              ) : (
-                <span className="font-medium text-[var(--ink)]">
-                  {row.journalEntry.description}
-                  {row.journalEntry.reference && !isSystemEntryReference(row.journalEntry.reference) && (
-                    <span className="ml-1.5 font-normal text-[var(--ink-muted)]">
-                      · {row.journalEntry.reference}
-                    </span>
-                  )}
-                </span>
-              ),
-          },
-          {
-            key: "memo",
-            header: "Memo",
-            headerClassName: "hidden md:table-cell",
-            className: "hidden text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
-            cell: (row) => (row.id === "__opening__" ? null : row.description || "—"),
-          },
-          {
-            key: "debit",
-            header: "Debit",
-            align: "right",
-            className: "tabular-nums whitespace-nowrap",
-            cell: (row) =>
-              row.id === "__opening__" ? null : row.debit > 0 ? (
-                <span className="font-medium text-[var(--ink)]">{formatMoney(row.debit, currency)}</span>
-              ) : (
-                <span className="text-[var(--ink-muted)]">—</span>
-              ),
-          },
-          {
-            key: "credit",
-            header: "Credit",
-            align: "right",
-            className: "tabular-nums whitespace-nowrap",
-            cell: (row) =>
-              row.id === "__opening__" ? null : row.credit > 0 ? (
-                <span className="text-[var(--ink-muted)]">{formatMoney(row.credit, currency)}</span>
-              ) : (
-                <span className="text-[var(--ink-muted)]">—</span>
-              ),
-          },
-          {
-            key: "balance",
-            header: "Balance",
-            align: "right",
-            className: "whitespace-nowrap tabular-nums",
-            cell: (row) =>
-              row.id === "__opening__" ? (
-                <span className="font-semibold tabular-nums text-[var(--ink-muted)]">
-                  {formatMoney(openingBalance, currency)}
-                </span>
-              ) : (
-                <span
-                  className={`text-[0.75rem] font-semibold tabular-nums ${
-                    row.runningBalance >= 0 ? "text-[var(--ink)]" : "text-red-600"
-                  }`}
-                >
-                  {row.runningBalance < 0 ? "−" : ""}
-                  {formatMoney(Math.abs(row.runningBalance), currency)}
-                </span>
-              ),
-          },
-        ]}
-        tableFooter={
-          <tr>
-            <td colSpan={4} className="px-4 py-3 font-bold text-[var(--ink)]">Totals</td>
-            <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">
-              {formatMoney(totalDebit, currency)}
-            </td>
-            <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink-muted)]">
-              {formatMoney(totalCredit, currency)}
-            </td>
-            <td
-              className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${
-                closingBalance >= 0 ? "text-emerald-600" : "text-red-600"
-              }`}
-            >
-              {closingBalance < 0 ? "−" : ""}
-              {formatMoney(Math.abs(closingBalance), currency)}
-            </td>
-          </tr>
-        }
-      />
-        </div>
-
-        <RecordSummaryRail
-          headline={{
-            label: "All-time balance",
-            value: `${allTimeBalance < 0 ? "−" : ""}${formatMoney(Math.abs(allTimeBalance), currency)}`,
-            tone: allTimeBalance >= 0 ? "good" : "crit",
-          }}
-          rows={[
-            { label: "Code", value: <span className="mono">{account.code}</span> },
-            { label: "Type", value: account.type },
-            { label: "Normal balance", value: isDebitNormal ? "Debit" : "Credit" },
-            { label: "Postings", value: allTimeCount },
-            ...(account.parent
-              ? [{ label: "Parent", value: `${account.parent.code} · ${account.parent.name}` }]
-              : []),
-          ]}
-          activity={recentActivity}
-        />
       </div>
     </div>
   );

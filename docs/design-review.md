@@ -566,3 +566,39 @@ on the test copy (no campaign was sent).
 - [ ] Q5. Not changed, waiting on the domain: the web address, the address
       emails are sent from, and the SMS and WhatsApp sender names registered
       with the providers.
+- [x] Q6. A ValuDuka link shared in a chat shows ValuDuka: the tag, the name
+      and one line of what it does, with the page's own wording and address.
+      The repair shop's site keeps its own picture. Only the front page does
+      this; a shared link to any other page (sign-in, terms) on the ValuDuka
+      address still shows the shop's picture.
+
+## R. Finance matches Documents (2026-12-06)
+
+- [x] R1. Expenses, Bank, Recurring invoices, Recurring expenses, Tax rates,
+      Accounts, Journal, Payables and Collections are lists on the Documents
+      recipe: at most four plain cards, one toolbar with search, tabs with
+      counts and one main button, the standard table with a row menu, and a
+      two-line card on a phone. No title bars, no pill filter rows.
+- [x] R2. Every "add" form opens from the main button, names every box above
+      it, keeps the extras under one "More" line and has one filled button.
+- [x] R3. An account's page has its balance and facts on the left and its
+      ledger on the right. Only the roles that may open the accounts list may
+      open it.
+- [x] R4. The five statements (profit and loss, balance sheet, cash flow,
+      trial balance, VAT) keep their tables and figures; the period, View and
+      Print sit in one row, and on a phone the real table scrolls inside its
+      card instead of being broken into cards that lost the section headings.
+- [x] R5. Bank lines no longer show the system's own reference codes; on a
+      laptop the date sits under the description so the table fits.
+- [ ] R6. Owner to decide: an expense saved with no "Date paid" is recorded
+      as owed, even when "How it was paid" is chosen. Should the date start
+      as today?
+- [ ] R7. Owner to decide: the Export button on Expenses always downloads
+      the current month, whatever period is filtered.
+- [ ] R8. Owner to decide: a recurring invoice has an "auto-raise" tick but
+      no scheduled job was found that raises it.
+- [ ] R9. Owner to decide: voiding a journal entry has no "are you sure"
+      step; Post, Void, Raise and Pause in the row menus no longer grey out
+      while they run.
+- [ ] R10. Not done: no statement can be exported to a spreadsheet, only
+      printed; a journal entry has no page of its own.

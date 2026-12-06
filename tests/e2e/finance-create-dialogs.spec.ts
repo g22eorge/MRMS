@@ -93,8 +93,9 @@ async function expectPanelOnScreen(page: Page, submitLabel: string) {
 
 const CONTROLS = [
   { path: "/finance/expenses", trigger: "+ Record Expense", heading: "Record Business Expense", submit: "Save Expense" },
-  { path: "/finance/tax-rates", trigger: "+ Add Tax Rate", heading: "New Tax Rate", submit: "Create Tax Rate" },
-  { path: "/finance/recurring", trigger: "+ New Template", heading: "New Recurring Invoice", submit: "Create Template" },
+  // Reworded with the Finance redesign (plain words, no "template").
+  { path: "/finance/tax-rates", trigger: "Add tax rate", heading: "New tax rate", submit: "Save tax rate" },
+  { path: "/finance/recurring", trigger: "New recurring invoice", heading: "New recurring invoice", submit: "Save recurring invoice" },
 ];
 
 for (const control of CONTROLS) {

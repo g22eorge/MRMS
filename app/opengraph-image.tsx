@@ -1,4 +1,8 @@
 import { ImageResponse } from "next/og";
+import { headers } from "next/headers";
+
+import { valuDukaShareCard } from "@/lib/brand/share-card";
+import { isCommercialHost } from "@/lib/commercial-domain";
 import { eagleLogo } from "@/lib/eagle-logo";
 
 export const size = {
@@ -8,7 +12,10 @@ export const size = {
 
 export const contentType = "image/png";
 
-export default function OpenGraphImage() {
+// One picture per site: the ValuDuka site shows ValuDuka, the repair shop's
+// site shows the shop.
+export default async function OpenGraphImage() {
+  if (isCommercialHost((await headers()).get("host"))) return valuDukaShareCard(size);
   return new ImageResponse(
     (
       <div

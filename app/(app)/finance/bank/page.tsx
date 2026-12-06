@@ -13,7 +13,8 @@ import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { can } from "@/lib/permissions";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { AddBankAccountDialog, AddBankTransactionDialog } from "./BankDialogs";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
@@ -26,6 +27,12 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
+
+// A line the system wrote carries its own marker ("bank:pay:<id>") as the
+// reference, which means nothing to a person; only a typed one is shown.
+function shownReference(reference: string | null | undefined) {
+  return reference && !reference.startsWith("bank:") ? reference : null;
+}
 
 export default async function BankPage({
   searchParams,
@@ -232,295 +239,215 @@ export default async function BankPage({
 
   const totalBalance = bankAccounts.filter((a) => a.isActive).reduce((s, a) => s + a.currentBalance, 0);
 
-  return (
-    <div className="space-y-4">
-      {/* ── HEADER ───────────────────────────────────────────────────────── */}
-      <FormErrorBanner message={sp.error} />
-      <PageHeader
-        title="Bank & cash"
-        actions={
-          <Link
-            href="/finance/accounts"
-            className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--panel-strong)]"
-          >
-            Accounts
-          </Link>
-        }
-      />
+  // How many of this account's transactions fall in each period, for the tabs.
+  const lastMonthCount = allTransactions.filter((t) => t.date >= lastMonthStart && t.date <= lastMonthEnd).length;
+  const periodTabs = [
+    { key: "all", label: "All", val: "", count: allTransactions.length },
+    { key: "month", label: "This month", val: "month", count: thisMonthTx.length },
+    { key: "last", label: "Last month", val: "last", count: lastMonthCount },
+  ];
+  const checkedCount = allTransactions.filter((t) => t.reconciledAt).length;
+  const txDate = (d: Date) => new Date(d).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
 
-      <StatCards columns={4} cards={[
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  const filledButton = "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold";
+  const phoneFilledButton = "btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold";
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+
+  // One tap per line: ticking transactions off against the bank statement is
+  // done many times in a row, so it stays a button on the row, not in a menu.
+  const renderTxActions = (tx: (typeof pageTransactions)[number]) => (
+    <form action={reconcile}>
+      <input type="hidden" name="id" value={tx.id} />
+      <SubmitButton bare className="whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
+        {tx.reconciledAt ? "Undo" : "Mark checked"}
+      </SubmitButton>
+    </form>
+  );
+
+  // The other things to do here; a laptop gets them in the toolbar, a phone under it.
+  const otherActions = activeAccount ? (
+    <>
+      <Link href="/finance/accounts" className={quietButton}>Ledger accounts</Link>
+      <AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={quietButton} />
+      <RowActionsMenu label="Account actions">
+        <MenuDestructiveRow>
+          <form action={deleteBankAccount}>
+            <input type="hidden" name="id" value={activeAccount.id} />
+            <ConfirmSubmitButton
+              message="Delete this bank account and all its transactions?"
+              className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
+            >
+              Delete bank account
+            </ConfirmSubmitButton>
+          </form>
+        </MenuDestructiveRow>
+      </RowActionsMenu>
+    </>
+  ) : null;
+
+  return (
+    <section className="space-y-4">
+      <FormErrorBanner message={sp.error} />
+
+      <StatCards cards={[
           {
-            label: "Total Accounts",
+            label: "Bank accounts",
             value: bankAccounts.filter((a) => a.isActive).length,
-            sub: "active bank accounts",
+            sub: "in use",
           },
           {
-            label: "Net Bank Position",
+            label: "Money in the bank",
             value: `${totalBalance < 0 ? "−" : ""}${formatMoneyCompact(Math.abs(totalBalance), currency)}`,
-            valueClass: totalBalance >= 0 ? undefined : "text-red-500",
+            valueClass: totalBalance >= 0 ? undefined : "text-red-600 dark:text-red-400",
             sub: "across all accounts",
           },
           {
-            label: "Credits This Month",
+            label: "Money in this month",
             value: formatMoneyCompact(globalCreditsThisMonth, currency),
             valueClass: "text-emerald-600 dark:text-emerald-400",
             sub: "all accounts",
           },
           {
-            label: "Debits This Month",
+            label: "Money out this month",
             value: formatMoneyCompact(globalDebitsThisMonth, currency),
-            valueClass: "text-red-500",
+            valueClass: "text-red-600 dark:text-red-400",
             sub: "all accounts",
           },
         ]} />
 
-      {/* ── ADD BANK ACCOUNT ─────────────────────────────────────────────── */}
-      <details className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-        <summary className="cursor-pointer list-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)]/40 group-open:border-b group-open:border-[var(--line)]">
-          + Add Bank Account
-        </summary>
-        <form
-          action={createBankAccount}
-          className="grid grid-cols-2 gap-4 border-t border-[var(--line)] p-5 sm:grid-cols-4"
-        >
-          <div>
-            <label htmlFor="f-name" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Account Name *</label>
-            <input id="f-name"
-              name="name"
-              required
-              placeholder="Main Operations"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div>
-            <label htmlFor="f-bankName" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Bank Name *</label>
-            <input id="f-bankName"
-              name="bankName"
-              required
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div>
-            <label htmlFor="f-accountNumber" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Account Number</label>
-            <input id="f-accountNumber"
-              name="accountNumber"
-              placeholder="9030012345"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div>
-            <label htmlFor="f-openingBalance" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Opening Balance</label>
-            <input id="f-openingBalance"
-              name="openingBalance"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-            />
-          </div>
-          <div className="flex justify-end sm:col-span-4">
-            <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold">
-              Create
-            </SubmitButton>
-          </div>
-        </form>
-      </details>
-
       {bankAccounts.length === 0 ? (
-        <PageEmptyState title="No bank accounts yet" description="Add a bank account to start." />
+        <PageEmptyState
+          title="No bank accounts yet"
+          description="Add a bank account to start."
+          action={<AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={filledButton} />}
+        />
       ) : (
-        <div className="grid grid-cols-12 gap-5">
-          {/* ── ACCOUNT SIDEBAR ──────────────────────────────────────────── */}
-          <div className="col-span-12 space-y-2 lg:col-span-3">
-            {bankAccounts.map((acc) => {
-              const acctMonthTx = allTransactions.filter(
-                (t) => t.bankAccountId === acc.id && t.date >= thisMonthStart && t.date <= thisMonthEnd,
-              );
-              const acctMonthNet = acctMonthTx.reduce(
-                (s, t) => s + (t.type === "CREDIT" ? t.amount : -t.amount),
-                0,
-              );
-              return (
-                <a
-                  key={acc.id}
-                  href={`/finance/bank?account=${acc.id}`}
-                  className={`block rounded-xl border p-4 transition-colors ${
-                    activeAccount?.id === acc.id
-                      ? "border-[var(--accent)] bg-[var(--accent)]/5"
-                      : "border-[var(--line)] bg-[var(--panel)] hover:bg-[var(--panel-strong)]"
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-[var(--ink)]">{acc.name}</p>
-                  <p className="text-xs text-[var(--ink-muted)]">{acc.bankName}</p>
-                  {acc.ledgerCode === "1010" || acc.ledgerCode === "1020" || acc.ledgerCode === "1030" ? (
-                    <p className="mt-1 inline-block rounded-full bg-[var(--accent)]/10 px-2 py-0.5 text-[0.6875rem] font-bold text-[var(--accent)]">
-                      Tracks {acc.ledgerCode === "1010" ? "Till" : acc.ledgerCode === "1020" ? "Mobile Money" : "Bank"} postings
-                    </p>
-                  ) : null}
-                  {acc.accountNumber && (
-                    <p className="mono text-xs text-[var(--ink-muted)]">{acc.accountNumber}</p>
-                  )}
-                  <p className="mt-2 text-base font-bold tabular-nums text-[var(--ink)]">
-                    {formatMoney(acc.currentBalance, currency)}
-                  </p>
-                  <div className="mt-1 flex items-center justify-between">
-                    <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                      {acc._count.transactions} tx
-                    </p>
-                    {acctMonthNet !== 0 && (
-                      <p
-                        className={`text-[0.75rem] font-semibold ${acctMonthNet >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}
-                      >
-                        {acctMonthNet >= 0 ? "+" : "−"}
-                        {formatMoneyCompact(Math.abs(acctMonthNet), currency)} this month
-                      </p>
-                    )}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          {/* Which bank account is being shown. */}
+          <div className="flex min-w-0 flex-col gap-4 lg:self-start">
+            <div className={cardClass}>
+              <p className={cardHeadClass}>Bank accounts</p>
+              <div className="divide-y divide-[var(--line)]/50">
+                {bankAccounts.map((acc) => {
+                  const acctMonthTx = allTransactions.filter(
+                    (t) => t.bankAccountId === acc.id && t.date >= thisMonthStart && t.date <= thisMonthEnd,
+                  );
+                  const acctMonthNet = acctMonthTx.reduce(
+                    (s, t) => s + (t.type === "CREDIT" ? t.amount : -t.amount),
+                    0,
+                  );
+                  const isShown = activeAccount?.id === acc.id;
+                  return (
+                    <a
+                      key={acc.id}
+                      href={`/finance/bank?account=${acc.id}`}
+                      aria-current={isShown ? "true" : undefined}
+                      className={`block px-4 py-3 transition-colors ${
+                        isShown ? "bg-[var(--accent)]/10" : "hover:bg-[var(--panel-strong)]/60"
+                      }`}
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{acc.name}</p>
+                        <p className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">
+                          {formatMoney(acc.currentBalance, currency)}
+                        </p>
+                      </div>
+                      <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                        <p className="min-w-0 [overflow-wrap:anywhere]">
+                          {acc.bankName}
+                          {acc.accountNumber ? <>, <span className="mono">{acc.accountNumber}</span></> : null}
+                        </p>
+                        <p className="shrink-0 tabular-nums">{acc._count.transactions} transactions</p>
+                      </div>
+                      {acc.ledgerCode === "1010" || acc.ledgerCode === "1020" || acc.ledgerCode === "1030" ? (
+                        <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+                          Tracks {acc.ledgerCode === "1010" ? "Till" : acc.ledgerCode === "1020" ? "Mobile Money" : "Bank"} postings
+                        </p>
+                      ) : null}
+                      {acctMonthNet !== 0 && (
+                        <p className={`mt-0.5 text-[0.75rem] font-semibold tabular-nums ${acctMonthNet >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                          {acctMonthNet >= 0 ? "+" : "−"}
+                          {formatMoneyCompact(Math.abs(acctMonthNet), currency)} this month
+                        </p>
+                      )}
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Checking the shown account against the bank statement. */}
+            {activeAccount && allTransactions.length > 0 && (
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
+                <p className="mb-2 text-[0.8125rem] font-semibold text-[var(--ink)]">Checked off</p>
+                <dl className="flex flex-col gap-1.5 text-[0.78125rem]">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="text-[var(--ink-muted)]">Checked</dt>
+                    <dd className="text-right font-medium tabular-nums">
+                      {checkedCount} of {allTransactions.length}
+                    </dd>
                   </div>
-                </a>
-              );
-            })}
+                  {unreconciledTx.length > 0 && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-[var(--ink-muted)]">Not checked yet</dt>
+                      <dd className="text-right font-medium tabular-nums text-amber-600 dark:text-amber-400">
+                        {unreconciledTx.length}, {formatMoneyCompact(Math.abs(unreconciledAmount), currency)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            )}
           </div>
 
-          {/* ── TRANSACTIONS PANEL ───────────────────────────────────────── */}
-          <div className="col-span-12 space-y-4 lg:col-span-9">
+          {/* The shown account's transactions. */}
+          <div className="flex min-w-0 flex-col gap-4">
             {activeAccount && (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold text-[var(--ink)]">{activeAccount.name}</h2>
-                    <p className="text-sm text-[var(--ink-muted)]">
-                      {activeAccount.bankName}
-                      {activeAccount.accountNumber ? ` · ${activeAccount.accountNumber}` : ""}
-                    </p>
-                  </div>
-                  <RowActionsMenu label="Account actions">
-                    <MenuDestructiveRow>
-                      <form action={deleteBankAccount}>
-                        <input type="hidden" name="id" value={activeAccount.id} />
-                        <ConfirmSubmitButton
-                          message="Delete this bank account and all its transactions?"
-                          className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                        >
-                          Delete account
-                        </ConfirmSubmitButton>
-                      </form>
-                    </MenuDestructiveRow>
-                  </RowActionsMenu>
-                </div>
+                <DocListToolbar
+                  action="/finance/bank"
+                  q={q}
+                  hidden={{ account: activeAccount.id, txperiod: sp.txperiod ?? "" }}
+                  clearHref={`/finance/bank?account=${activeAccount.id}`}
+                  label="Search transactions"
+                  placeholder={`Search ${activeAccount.name}`}
+                  phonePlaceholder="Search transactions"
+                  navLabel="Filter by period"
+                  tabs={periodTabs.map((t) => ({
+                    key: t.key,
+                    label: t.label,
+                    href: `/finance/bank?account=${activeAccount.id}&txperiod=${t.val}`,
+                    active: (sp.txperiod ?? "") === t.val,
+                    count: t.count,
+                  }))}
+                  extra={otherActions}
+                  primary={
+                    <AddBankTransactionDialog
+                      action={addTransaction}
+                      bankAccountId={activeAccount.id}
+                      accountName={activeAccount.name}
+                      currency={currency}
+                      today={eatDateKey()}
+                      triggerClassName={filledButton}
+                    />
+                  }
+                  phonePrimary={
+                    <AddBankTransactionDialog
+                      action={addTransaction}
+                      bankAccountId={activeAccount.id}
+                      accountName={activeAccount.name}
+                      currency={currency}
+                      today={eatDateKey()}
+                      triggerClassName={phoneFilledButton}
+                    />
+                  }
+                />
+                {/* The toolbar shows these on a laptop only; a phone gets them here. */}
+                <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherActions}</div>
 
-                {/* Reconciliation status bar */}
-                {allTransactions.length > 0 && (
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Checked off</p>
-                      <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                        {allTransactions.filter((t) => t.reconciledAt).length} of{" "}
-                        {allTransactions.length} checked
-                      </p>
-                    </div>
-                    {unreconciledTx.length > 0 && (
-                      <p className="mt-1.5 text-[0.8125rem] text-amber-600 dark:text-amber-400">
-                        {unreconciledTx.length} not checked yet ·{" "}
-                        {formatMoneyCompact(Math.abs(unreconciledAmount), currency)}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* ── ADD TRANSACTION ─────────────────────────────────── */}
-                <details className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-                  <summary className="cursor-pointer list-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)]/40 group-open:border-b group-open:border-[var(--line)]">
-                    + Add Transaction
-                  </summary>
-                  <form
-                    action={addTransaction}
-                    className="grid grid-cols-2 gap-3 border-t border-[var(--line)] p-4"
-                  >
-                    <input type="hidden" name="bankAccountId" value={activeAccount.id} />
-                    <div>
-                      <label htmlFor="f-date" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date *</label>
-                      <input id="f-date"
-                        name="date"
-                        type="date"
-                        required
-                        defaultValue={eatDateKey()}
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="f-type" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Type *</label>
-                      <select id="f-type"
-                        name="type"
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-                      >
-                        <option value="CREDIT">Credit (Money In)</option>
-                        <option value="DEBIT">Debit (Money Out)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="f-description" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Description *</label>
-                      <input id="f-description"
-                        name="description"
-                        required
-                        placeholder="Payment received..."
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="f-amount" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Amount *</label>
-                      <input aria-label="Amount" id="f-amount"
-                        name="amount"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        required
-                        placeholder="0.00"
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="f-reference" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Reference</label>
-                      <input id="f-reference"
-                        name="reference"
-                        placeholder="Cheque #, transfer ref..."
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]"
-                      />
-                    </div>
-                    <div className="flex items-end">
-                      <SubmitButton bare className="w-full rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black">
-                        Add
-                      </SubmitButton>
-                    </div>
-                  </form>
-                </details>
-
-                {/* ── SEARCH BAR ──────────────────────────────────────── */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Period chips */}
-                  <div className="flex gap-1">
-                    {(["All", "This month", "Last month"] as const).map((label) => {
-                      const val = label === "All" ? "" : label === "This month" ? "month" : "last";
-                      const active = (sp.txperiod ?? "") === val;
-                      return (
-                        <a key={label} href={`/finance/bank?account=${activeAccount.id}&txperiod=${val}`}
-                          className={`rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold transition ${active ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"}`}>
-                          {label}
-                        </a>
-                      );
-                    })}
-                  </div>
-                  <form method="GET" className="flex gap-2 flex-1 min-w-0">
-                    <input type="hidden" name="account" value={activeAccount.id} />
-                    {sp.txperiod && <input type="hidden" name="txperiod" value={sp.txperiod} />}
-                    <input name="q" aria-label="Search" defaultValue={q} placeholder="Search…"
-                      className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none" />
-                    <SubmitButton bare className="h-8 rounded-lg border border-[var(--line)] px-3 text-sm font-medium hover:bg-[var(--panel-strong)]">Search</SubmitButton>
-                    {q && <a href={`/finance/bank?account=${activeAccount.id}`} className="h-8 rounded-lg border border-[var(--line)] px-3 text-sm font-medium leading-8 hover:bg-[var(--panel-strong)]">Clear</a>}
-                  </form>
-                </div>
-
-                {/* ── TRANSACTION TABLE ───────────────────────────────── */}
                 <DataTable stickyHeader
                   rows={pageTransactions}
                   getRowKey={(tx) => tx.id}
@@ -530,9 +457,11 @@ export default async function BankPage({
                     {
                       key: "date",
                       header: "Date",
-                      className: "whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]",
-                      cell: (tx) =>
-                        new Date(tx.date).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }),
+                      // Beside the list of accounts a laptop has no room for
+                      // it: the date then sits under the description.
+                      headerClassName: "hidden 2xl:table-cell",
+                      className: "hidden whitespace-nowrap text-[var(--ink-muted)] 2xl:table-cell",
+                      cell: (tx) => txDate(tx.date),
                     },
                     {
                       key: "description",
@@ -540,24 +469,30 @@ export default async function BankPage({
                       cell: (tx) => (
                         <>
                           <p className="font-medium text-[var(--ink)]">{tx.description}</p>
-                          {tx.reference && <p className="text-[0.75rem] text-[var(--ink-muted)]">{tx.reference}</p>}
+                          <p className="text-[0.75rem] text-[var(--ink-muted)]">
+                            <span className="2xl:hidden">{txDate(tx.date)}</span>
+                            {shownReference(tx.reference) && (
+                              <span>
+                                <span className="2xl:hidden">, </span>
+                                {shownReference(tx.reference)}
+                              </span>
+                            )}
+                          </p>
                         </>
                       ),
                     },
                     {
                       key: "in",
-                      header: "In",
+                      header: "Money in",
                       align: "right",
-                      headerClassName: "text-emerald-700 dark:text-emerald-400",
                       className: "font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap tabular-nums",
                       cell: (tx) => (tx.type === "CREDIT" ? formatMoney(tx.amount, currency) : ""),
                     },
                     {
                       key: "out",
-                      header: "Out",
+                      header: "Money out",
                       align: "right",
-                      headerClassName: "text-red-700 dark:text-red-400",
-                      className: "font-medium text-red-600 whitespace-nowrap tabular-nums",
+                      className: "font-medium text-red-600 dark:text-red-400 whitespace-nowrap tabular-nums",
                       cell: (tx) => (tx.type === "DEBIT" ? formatMoney(tx.amount, currency) : ""),
                     },
                     {
@@ -568,7 +503,7 @@ export default async function BankPage({
                       cell: (tx) => {
                         const rb = balanceById.get(tx.id);
                         return (
-                          <span className={`text-[0.75rem] font-semibold tabular-nums ${(rb ?? 0) >= 0 ? "text-[var(--ink)]" : "text-red-600"}`}>
+                          <span className={`font-semibold tabular-nums ${(rb ?? 0) >= 0 ? "text-[var(--ink)]" : "text-red-600 dark:text-red-400"}`}>
                             {rb !== undefined ? `${rb < 0 ? "−" : ""}${formatMoney(Math.abs(rb), currency)}` : "—"}
                           </span>
                         );
@@ -591,14 +526,7 @@ export default async function BankPage({
                         ),
                     },
                   ]}
-                  actions={(tx) => (
-                    <form action={reconcile}>
-                      <input type="hidden" name="id" value={tx.id} />
-                      <SubmitButton bare className="whitespace-nowrap text-[var(--accent)] hover:underline">
-                        {tx.reconciledAt ? "Undo" : "Mark checked"}
-                      </SubmitButton>
-                    </form>
-                  )}
+                  actions={renderTxActions}
                   tableFooter={
                     <tr>
                       <td colSpan={2} className="px-4 py-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">
@@ -607,7 +535,7 @@ export default async function BankPage({
                       <td className="px-4 py-2.5 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                         {formatMoney(txCreditsTotal, currency)}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-bold tabular-nums text-red-600">
+                      <td className="px-4 py-2.5 text-right font-bold tabular-nums text-red-600 dark:text-red-400">
                         {formatMoney(txDebitsTotal, currency)}
                       </td>
                       <td className="px-4 py-2.5 text-right font-bold tabular-nums text-[var(--ink)]">
@@ -621,30 +549,23 @@ export default async function BankPage({
                     return (
                       <>
                         <div className={`px-4 py-3 ${tx.reconciledAt ? "opacity-60" : ""}`}>
-                          <div className="mb-0.5 flex items-start justify-between gap-2">
-                            <p className="font-medium text-[var(--ink)]">{tx.description}</p>
-                            <span className={`shrink-0 font-bold tabular-nums ${tx.type ==="CREDIT" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>
+                          <div className="flex items-baseline justify-between gap-3">
+                            <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{tx.description}</p>
+                            <span className={`shrink-0 text-[0.9375rem] font-bold tabular-nums ${tx.type === "CREDIT" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
                               {tx.type === "CREDIT" ? "+" : "−"}{formatMoney(tx.amount, currency)}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink-muted)]">
-                              <span>{new Date(tx.date).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" })}</span>
-                              {tx.reference && <><span className="opacity-40">·</span><span>{tx.reference}</span></>}
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {rb !== undefined && (
-                                <span className={`text-[0.8125rem] tabular-nums ${(rb ?? 0) >= 0 ? "text-[var(--ink-muted)]" : "text-red-600"}`}>
-                                  bal {rb < 0 ? "−" : ""}{formatMoney(Math.abs(rb), currency)}
+                          <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+                            <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                              {txDate(tx.date)}
+                              {shownReference(tx.reference) ? `, ${shownReference(tx.reference)}` : ""}
+                              {rb !== undefined ? (
+                                <span className={`tabular-nums ${rb >= 0 ? "" : "text-red-600 dark:text-red-400"}`}>
+                                  , balance {rb < 0 ? "−" : ""}{formatMoney(Math.abs(rb), currency)}
                                 </span>
-                              )}
-                              <form action={reconcile}>
-                                <input type="hidden" name="id" value={tx.id} />
-                                <SubmitButton bare className="text-[0.8125rem] text-[var(--accent)] hover:underline">
-                                  {tx.reconciledAt ? "Undo" : "Mark checked"}
-                                </SubmitButton>
-                              </form>
-                            </div>
+                              ) : null}
+                            </p>
+                            <div className="shrink-0">{renderTxActions(tx)}</div>
                           </div>
                         </div>
                         {i === pageTransactions.length - 1 && (
@@ -666,14 +587,14 @@ export default async function BankPage({
                   total={txPageView.total}
                   unit="transactions"
                   hrefForPage={bankHref}
-          pageSize={pageSize}
-          hrefForSize={bankHrefSize}
+                  pageSize={pageSize}
+                  hrefForSize={bankHrefSize}
                 />
               </>
             )}
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

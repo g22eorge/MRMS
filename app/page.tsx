@@ -19,13 +19,34 @@ import "./landing.css";
 // Reads the live session and request headers; never prerender.
 export const dynamic = "force-dynamic";
 
+const COMMERCIAL_DESCRIPTION =
+  "Sell, stock, invoice and get paid: sales, Point of Sale, inventory, finance, documents, customers, service jobs and messages in one place.";
+
 export async function generateMetadata(): Promise<Metadata> {
   if (isCommercialHost((await headers()).get("host"))) {
     return {
       title: "ValuDuka — Business Management Software",
-      description:
-        "ValuDuka is a complete business management platform for any business — sales, POS, inventory, finance, documents, CRM, service jobs, and communications in one place.",
+      description: COMMERCIAL_DESCRIPTION,
+      // The app-wide base is the repair shop's address, which made a shared
+      // ValuDuka link point at the shop's site and show the shop's picture.
+      metadataBase: new URL(commercialOrigin()),
       alternates: { canonical: "/" },
+      // Without these a shared link shows the app-wide wording, which talks
+      // about repairs first.
+      openGraph: {
+        title: "ValuDuka",
+        description: COMMERCIAL_DESCRIPTION,
+        url: "/",
+        siteName: "ValuDuka",
+        type: "website",
+        images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "ValuDuka" }],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "ValuDuka",
+        description: COMMERCIAL_DESCRIPTION,
+        images: ["/twitter-image"],
+      },
     };
   }
 

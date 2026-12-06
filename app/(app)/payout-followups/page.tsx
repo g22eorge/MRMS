@@ -19,16 +19,17 @@ import { requireOrgSession } from "@/lib/org-context";
 import { PAYMENT_METHODS, formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { DataTable } from "@/components/ui/DataTable";
-import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { StatCards } from "@/components/ui/StatCards";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { MenuActionLink, MenuSection, RowActionsMenu } from "@/components/shared/RowActionsMenu";
 import { enumLabel } from "@/lib/labels";
 import { clientDisplayName } from "@/lib/client-name";
 
 import { icontains } from "@/lib/db/search";
 import { receiveInvoicePaymentAction } from "./actions";
-import { FilterDisclosure, RelatedLinks, ToolbarSearch, UnderlineTabs, filterCtrl, quietLink } from "./toolbar-parts";
+import { DocListToolbar } from "../documents/invoices/DocListToolbar";
+import { FilterDisclosure, RelatedLinks, filterCtrl } from "./toolbar-parts";
 type SearchParams = {
   q?: string;
   tech?: string;
@@ -211,8 +212,8 @@ export default async function PayoutFollowupsPage({
   // Shell view: only the active section's list renders.
   // Outgoing money lives on the Payables page; this one is collections.
   const sectionTabs = [
-    { key: "invoices", label: "Invoice collections", count: invoiceTotal, allowed: canSeeInvoices },
-    { key: "repairs", label: "Client payments", count: clientTotal, allowed: canSeeRepairs },
+    { key: "invoices", label: "Unpaid invoices", count: invoiceTotal, allowed: canSeeInvoices },
+    { key: "repairs", label: "Unpaid repairs", count: clientTotal, allowed: canSeeRepairs },
   ].filter((t) => t.allowed);
   const requestedSection = filters.section ?? "";
   const activeTab = sectionTabs.some((t) => t.key === requestedSection) ? requestedSection : (sectionTabs[0]?.key ?? "invoices");
@@ -261,124 +262,134 @@ export default async function PayoutFollowupsPage({
         <MenuSection label="Collect a payment" />
         <form action={receiveInvoicePaymentAction} className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
           <input type="hidden" name="invoiceId" value={inv.id} />
-          <input name="amount" required type="number" min="0.01" step="0.01" max={balance} defaultValue={String(balance)} placeholder="Amount" aria-label="Amount" className="h-8 w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
+          <input name="amount" required type="number" min="0.01" step="0.01" max={balance} defaultValue={String(balance)} aria-label="Amount" className="h-8 w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
           <select name="method" defaultValue="CASH" aria-label="Payment method" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
             {PAYMENT_METHODS.map(m => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
           </select>
           <SubmitButton bare pendingLabel="…" className="h-8 rounded-lg bg-emerald-600 px-2.5 text-[0.75rem] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">Collect</SubmitButton>
         </form>
         <MenuSection label="More" />
-        <MenuActionLink href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} icon="open">Open invoice</MenuActionLink>
-        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Download invoice</MenuActionLink> : null}
+        <MenuActionLink href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} icon="open">Open</MenuActionLink>
+        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Download PDF</MenuActionLink> : null}
       </RowActionsMenu>
     );
   };
 
-  return (
-    <ListPageLayout
-      headerNode={
-        <>
-          <FormErrorBanner message={filters.error} />
-          <StatCards
-            cards={[
-            ...(canSeeInvoices ? [{
-              label: "Invoice receivables",
-              value: formatMoneyCompact(invoiceReceivable, currency),
-              sub: `${invoiceSummary._count.id} invoice${invoiceSummary._count.id !== 1 ? "s" : ""} outstanding`,
-            }] : []),
-            ...(canSeeRepairs ? [{
-              label: "Repair collections",
-              value: formatMoneyCompact(repairReceivable, currency),
-              sub: `${repairSummary._count.id} job${repairSummary._count.id !== 1 ? "s" : ""} pending`,
-            }] : []),
-            ]}
-          />
-          <p className="text-[0.75rem] text-[var(--ink-muted)] lg:hidden">
-            {totalReceivable > 0 ? `${formatMoneyCompact(totalReceivable, currency)} to collect` : "Nothing outstanding, all settled"}
-          </p>
-        </>
-      }
-    >
-      {/* Toolbar: search, filters and export, then the section tabs. */}
-      <div className="dc-card">
-        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
-          <ToolbarSearch
-            action="/payout-followups"
-            q={filters.q}
-            hidden={{ section: activeTab, tech: filters.tech, sort: filters.sort }}
-            label="Search collections"
-            placeholder={activeTab === "repairs" ? "Search client, job # or technician" : "Search client, invoice # or subject"}
-          />
-          {filters.q ? (
-            <Link href={clearSearchHref} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
-          ) : null}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <FilterDisclosure active={filtersActive}>
-              <form method="GET" action="/payout-followups" className="space-y-2">
-                <input type="hidden" name="section" value={activeTab} />
-                {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-                {canSeeRepairs ? (
-                  <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
-                    Technician <span className="font-normal">(client payments)</span>
-                    <select name="tech" defaultValue={filters.tech} className={`mt-1 ${filterCtrl}`}>
-                      <option value="">All technicians</option>
-                      {technicians.map((tech) => (
-                        <option key={tech.id} value={tech.id}>{tech.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
-                  Order
-                  <select name="sort" defaultValue={sort} className={`mt-1 ${filterCtrl}`}>
-                    <option value="due">Due first</option>
-                    <option value="newest">Newest</option>
-                    <option value="highest">Highest first</option>
-                  </select>
-                </label>
-                <div className="flex items-center gap-2 pt-1">
-                  <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</SubmitButton>
-                  <Link href={`/payout-followups?section=${activeTab}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
-                </div>
-              </form>
-            </FilterDisclosure>
-            <a href={exportHref} className={quietLink} title="Download the current list as CSV">Export CSV</a>
-          </div>
-        </div>
-        <div className="mt-2">
-          <UnderlineTabs
-            label="Collections sections"
-            tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
-          />
-        </div>
-      </div>
+  const repairMenu = (job: (typeof clientRows)[number]) => (
+    <RowActionsMenu label={`Actions for ${job.jobNumber}`}>
+      <MenuActionLink href={jobHref(job.id)} icon="open">Open</MenuActionLink>
+    </RowActionsMenu>
+  );
 
-      {/* ── Invoice collections ────────────────────────────────────────────── */}
+  const quietButton =
+    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
+  // Technician and order live behind one quiet Filters button.
+  const filterPanel = (
+    <FilterDisclosure active={filtersActive}>
+      <form method="GET" action="/payout-followups" className="space-y-2">
+        <input type="hidden" name="section" value={activeTab} />
+        {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+        {canSeeRepairs ? (
+          <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+            Technician <span className="font-normal">(unpaid repairs only)</span>
+            <select name="tech" defaultValue={filters.tech} className={`mt-1 ${filterCtrl}`}>
+              <option value="">All technicians</option>
+              {technicians.map((tech) => (
+                <option key={tech.id} value={tech.id}>{tech.name}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+          Order
+          <select name="sort" defaultValue={sort} className={`mt-1 ${filterCtrl}`}>
+            <option value="due">Due first</option>
+            <option value="newest">Newest first</option>
+            <option value="highest">Highest first</option>
+          </select>
+        </label>
+        <div className="flex items-center gap-2 pt-1">
+          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</SubmitButton>
+          <Link href={`/payout-followups?section=${activeTab}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+        </div>
+      </form>
+    </FilterDisclosure>
+  );
+  const exportLink = <a href={exportHref} className={quietButton} title="Download this list as a spreadsheet file">Export</a>;
+
+  return (
+    <section className="space-y-4 pb-24 lg:pb-8">
+      <FormErrorBanner message={filters.error} />
+
+      <StatCards
+        cards={[
+          {
+            label: "Owed to you",
+            value: formatMoneyCompact(totalReceivable, currency),
+            sub: totalReceivable > 0 ? "Still to collect from clients" : "Nothing to collect, all settled",
+            muted: totalReceivable === 0,
+          },
+          ...(canSeeInvoices ? [{
+            label: "Unpaid invoices",
+            value: formatMoneyCompact(invoiceReceivable, currency),
+            sub: `${invoiceSummary._count.id} invoice${invoiceSummary._count.id !== 1 ? "s" : ""} not paid yet`,
+            muted: invoiceReceivable === 0,
+          }] : []),
+          ...(canSeeRepairs ? [{
+            label: "Unpaid repairs",
+            value: formatMoneyCompact(repairReceivable, currency),
+            sub: `${repairSummary._count.id} finished job${repairSummary._count.id !== 1 ? "s" : ""} with no invoice`,
+            muted: repairReceivable === 0,
+          }] : []),
+        ]}
+      />
+      <p className="text-[0.75rem] text-[var(--ink-muted)] lg:hidden">
+        {totalReceivable > 0 ? `${formatMoneyCompact(totalReceivable, currency)} to collect` : "Nothing to collect, all settled"}
+      </p>
+
+      <DocListToolbar
+        action="/payout-followups"
+        q={filters.q ?? ""}
+        hidden={{ section: activeTab, tech: filters.tech ?? "", sort: filters.sort ?? "" }}
+        clearHref={clearSearchHref}
+        label="Search what is owed to you"
+        placeholder={activeTab === "repairs" ? "Search client, job number or technician" : "Search client, invoice number or subject"}
+        phonePlaceholder="Search"
+        navLabel="Show"
+        tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
+        extra={<>{filterPanel}{exportLink}</>}
+      />
+      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
+      <div className="relative flex flex-wrap items-center justify-end gap-2 lg:hidden">{exportLink}{filterPanel}</div>
+
+      {/* ── Unpaid invoices ────────────────────────────────────────────────── */}
       {activeTab === "invoices" && canSeeInvoices && (
         <DataTable stickyHeader
           rows={invoiceRows}
           getRowKey={(inv) => inv.id}
-          empty={filters.q ? "No invoices match this search." : "No outstanding invoices. All settled."}
+          empty={filters.q ? "No invoices match this search." : "No unpaid invoices. All settled."}
           pagination={pagination}
           renderMobileCard={(inv) => {
             const balance = documentOwed(inv, currency).doc.owed;
             const overdueDays = daysOverdue(inv.dueDate);
             return (
-              <div className="flex items-center gap-2 px-4 py-3">
-                <Link href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold text-[var(--ink)]">{clientDisplayName(inv.client, "—")}</span>
-                    <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(balance, currency)}</span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-[0.75rem] text-[var(--ink-muted)]">
-                    <span className="mono">{inv.invoiceNumber}</span>
-                    {" · "}
+              <div className="relative">
+                <Link href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{clientDisplayName(inv.client, "—")}</p>
+                    <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(balance, currency)}</p>
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
+                    <p className="truncate text-[var(--ink-muted)]">
+                      <span className="mono">{inv.invoiceNumber}</span>
+                      {inv.dueDate ? `, due ${formatEATDocDate(new Date(inv.dueDate))}` : ", no due date"}
+                    </p>
                     {overdueDays != null
-                      ? <span className="font-semibold text-red-600 dark:text-red-400">{overdueDays}d overdue</span>
-                      : inv.dueDate ? `Due ${formatEATDocDate(new Date(inv.dueDate))}` : "No due date"}
-                  </span>
+                      ? <StatusBadge tone="danger">{overdueDays}d overdue</StatusBadge>
+                      : <StatusBadge tone="neutral">On time</StatusBadge>}
+                  </div>
                 </Link>
-                {invoiceMenu(inv)}
+                <div className="absolute right-2 top-1/2 -translate-y-1/2">{invoiceMenu(inv)}</div>
               </div>
             );
           }}
@@ -396,17 +407,17 @@ export default async function PayoutFollowupsPage({
             },
             {
               key: "subject",
-              header: "For",
+              header: "What it is for",
               cell: (inv) => (
                 <span className="block min-w-0">
                   <span className="block max-w-[14rem] truncate text-[var(--ink)]">{inv.subject ?? "—"}</span>
-                  <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{enumLabel(inv.invoiceType)}{inv.client?.phone ? ` · ${inv.client.phone}` : ""}</span>
+                  <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{enumLabel(inv.invoiceType)}{inv.client?.phone ? `, ${inv.client.phone}` : ""}</span>
                 </span>
               ),
             },
             {
               key: "balance",
-              header: "Balance",
+              header: "Still to collect",
               align: "right",
               cell: (inv) => (
                 <span className="block whitespace-nowrap tabular-nums">
@@ -437,27 +448,30 @@ export default async function PayoutFollowupsPage({
         />
       )}
 
-      {/* ── Client payments (repairs without an invoice) ───────────────────── */}
+      {/* ── Unpaid repairs (finished jobs without an invoice) ──────────────── */}
       {activeTab === "repairs" && canSeeRepairs && (
         <DataTable stickyHeader
           rows={clientRows}
           getRowKey={(job) => job.id}
-          empty={filters.q || filters.tech ? "No repairs match these filters." : "All repair client payments are settled."}
+          empty={filters.q || filters.tech ? "No repairs match these filters." : "No unpaid repairs. All settled."}
           pagination={pagination}
           renderMobileCard={(job) => {
             const doneAt = job.deliveredAt ?? job.completedAt;
             return (
-              <Link href={jobHref(job.id)} className="block px-4 py-3">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "—")}</span>
-                  <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{formatMoneyCompact(job.clientBill ?? 0, currency)}</span>
-                </span>
-                <span className="mt-0.5 block truncate text-[0.75rem] text-[var(--ink-muted)]">
-                  <span className="mono">{job.jobNumber}</span>
-                  {` · ${job.assignedTo?.name ?? "Unassigned"}`}
-                  {doneAt ? ` · ${formatEATDocDate(new Date(doneAt))}` : ""}
-                </span>
-              </Link>
+              <div className="relative">
+                <Link href={jobHref(job.id)} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "—")}</p>
+                    <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(job.clientBill ?? 0, currency)}</p>
+                  </div>
+                  <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
+                    <span className="mono">{job.jobNumber}</span>
+                    {`, ${job.assignedTo?.name ?? "Unassigned"}`}
+                    {doneAt ? `, ${formatEATDocDate(new Date(doneAt))}` : ""}
+                  </p>
+                </Link>
+                <div className="absolute right-2 top-1/2 -translate-y-1/2">{repairMenu(job)}</div>
+              </div>
             );
           }}
           columns={[
@@ -468,7 +482,7 @@ export default async function PayoutFollowupsPage({
                 <Link href={jobHref(job.id)} className="block min-w-0">
                   <span className="block max-w-[14rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{clientDisplayName(job.client, "—")}</span>
                   <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">
-                    <span className="mono">{job.jobNumber}</span>{job.client?.phone ? ` · ${job.client.phone}` : ""}
+                    <span className="mono">{job.jobNumber}</span>{job.client?.phone ? `, ${job.client.phone}` : ""}
                   </span>
                 </Link>
               ),
@@ -479,7 +493,7 @@ export default async function PayoutFollowupsPage({
               cell: (job) => (
                 <span className="block whitespace-nowrap">
                   <span className="block text-[var(--ink)]">{job.assignedTo?.name ?? "Unassigned"}</span>
-                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{job.repairPath === "EXTERNAL" ? "External" : "In-house"}</span>
+                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{job.repairPath === "EXTERNAL" ? "Outside technician" : "In-house"}</span>
                 </span>
               ),
             },
@@ -487,7 +501,8 @@ export default async function PayoutFollowupsPage({
               key: "repairCost",
               header: "Repair cost",
               align: "right",
-              className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]",
+              headerClassName: "hidden xl:table-cell",
+              className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] xl:table-cell",
               cell: (job) => {
                 const repairCost = resolveTechCost(job.externalTechFee, job.externalTechBill);
                 return repairCost > 0 ? formatMoneyCompact(repairCost, currency) : "—";
@@ -495,14 +510,14 @@ export default async function PayoutFollowupsPage({
             },
             {
               key: "clientBill",
-              header: "Amount",
+              header: "Still to collect",
               align: "right",
               className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]",
               cell: (job) => formatMoneyCompact(job.clientBill ?? 0, currency),
             },
             {
               key: "doneAt",
-              header: "Done",
+              header: "Finished on",
               className: "whitespace-nowrap text-[var(--ink-muted)]",
               cell: (job) => {
                 const doneAt = job.deliveredAt ?? job.completedAt;
@@ -510,22 +525,18 @@ export default async function PayoutFollowupsPage({
               },
             },
           ]}
-          actions={(job) => (
-            <RowActionsMenu label={`Actions for ${job.jobNumber}`}>
-              <MenuActionLink href={jobHref(job.id)} icon="open">Open job</MenuActionLink>
-            </RowActionsMenu>
-          )}
+          actions={repairMenu}
         />
       )}
 
       <RelatedLinks
         links={[
-          { label: "Payables", href: "/payables" },
+          { label: "What you owe", href: "/payables" },
           ...(canSeeInvoices ? [{ label: "All invoices", href: "/documents/invoices" }] : []),
           ...(canSeeRepairs ? [{ label: "All jobs", href: "/jobs" }] : []),
           { label: "Accounts", href: "/finance/accounts" },
         ]}
       />
-    </ListPageLayout>
+    </section>
   );
 }

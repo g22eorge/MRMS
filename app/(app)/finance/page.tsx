@@ -90,12 +90,12 @@ export default async function FinancePage() {
     } : null,
     dueWeekBills > 0 ? {
       label: `${dueWeekBills} bill${dueWeekBills !== 1 ? "s" : ""} due within 7 days`,
-      detail: "Maturing this week",
+      detail: "Coming due this week",
       href: "/payables?section=bills",
       tone: "amber",
     } : null,
     openExpensesCount > 0 ? {
-      label: `${openExpensesCount} open expense${openExpensesCount !== 1 ? "s" : ""}`,
+      label: `${openExpensesCount} unpaid expense${openExpensesCount !== 1 ? "s" : ""}`,
       detail: `${formatMoneyCompact(expensesBase, currency)} owed`,
       href: "/finance/expenses?status=unpaid",
       tone: "amber",
@@ -107,7 +107,7 @@ export default async function FinancePage() {
       tone: "red",
     } : null,
     techDueCount > 0 ? {
-      label: `${techDueCount} tech payout${techDueCount !== 1 ? "s" : ""} pending`,
+      label: `${techDueCount} technician payout${techDueCount !== 1 ? "s" : ""} waiting`,
       detail: `${formatMoneyCompact(techDueBase, currency)} to pay`,
       href: "/payables?section=tech",
       tone: "amber",
@@ -116,70 +116,28 @@ export default async function FinancePage() {
 
 
   const revPctStr = revPct !== null ? `${revPct >= 0 ? "+" : "-"}${Math.abs(revPct)}% vs last month` : null;
-  /** Money for the tight mobile strip — currency lives in the header line. */
-  const compactAmount = (value: number) => formatMoneyCompact(value, currency).replace(`${currency} `, "");
+  const monthLabel = now.toLocaleDateString("en-UG", { month: "long", year: "numeric" });
+  const owedCount = receivables.invoiceCount + receivables.saleCount;
+
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+  const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
+  const rowClass = "flex items-start justify-between gap-3 px-4 py-2.5";
+  const rowLabelClass = "block text-[0.8125rem] text-[var(--ink)]";
+  const rowSubClass = "block text-[0.75rem] text-[var(--ink-muted)]";
+  const rowValueClass = "shrink-0 whitespace-nowrap text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]";
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
-
-      {/* ══ MOBILE HEADER ══ */}
-      <div className="space-y-3 lg:hidden">
-        {/* The layout header already names the page ("Finance Hub"); a second
-            heading under the tabs said it twice. */}
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          {now.toLocaleDateString("en-UG", { month: "long", year: "numeric" })} · amounts in {currency}
-        </p>
-        <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
-          {([
-            { label: "In", value: compactAmount(revTotal) },
-            { label: "Costs", value: compactAmount(expTotal) },
-            { label: "Profit", value: compactAmount(netMtd) },
-            { label: "Due", value: compactAmount(receivables.total) },
-          ] as const).map(({ label, value }) => (
-            <div key={label} className="min-w-0 px-1.5 py-3 text-center">
-              <p className="truncate text-[1.0625rem] font-black leading-none tabular-nums text-[var(--ink)]">{value}</p>
-              <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ══ DESKTOP HEADER: period on the left, related pages as one quiet line ══ */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <p className="hidden text-[0.8125rem] text-[var(--ink-muted)] lg:block">
-          Cash position for {now.toLocaleDateString("en-UG", { month: "long", year: "numeric" })}
-        </p>
-        <nav aria-label="Finance pages" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-[var(--ink-muted)]">
-          {([
-            { label: "Collections", href: "/payout-followups" },
-            { label: "Payables", href: "/payables" },
-            { label: "Invoices", href: "/documents/invoices" },
-            { label: "Cash flow", href: "/finance/reports/cash-flow" },
-          ] as const).map(({ label, href }) => (
-            <Link key={href} href={href} className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0">
-              {label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-
-      {/* ══ DESKTOP: KPI cards ══ */}
+      {/* The section tabs already name the page, so it starts with the figures. */}
       <StatCards
-        columns={5}
+        columns={4}
         cards={[
           {
             key: "in",
             label: "Money in this month",
             value: formatMoney(revTotal, currency),
-            sub: revPctStr ?? "collections received",
+            sub: revPctStr ?? "payments received",
             muted: revTotal === 0,
-          },
-          {
-            key: "out",
-            label: "Costs this month",
-            value: formatMoney(expTotal, currency),
-            sub: `${formatMoneyCompact(expensesTotal, currency)} expenses, ${formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods`,
-            muted: expTotal === 0,
           },
           {
             key: "net",
@@ -190,52 +148,111 @@ export default async function FinancePage() {
           },
           {
             key: "receivables",
-            label: "Accounts receivable",
+            label: "Owed to you",
             value: formatMoney(receivables.total, currency),
-            sub: `${receivables.invoiceCount + receivables.saleCount} open invoices`,
+            sub: `${owedCount} unpaid invoice${owedCount !== 1 ? "s" : ""} and sales`,
             muted: receivables.total === 0,
             href: "/documents/invoices",
           },
           {
             key: "payables",
-            label: "Accounts payable",
+            label: "You owe",
             value: formatMoney(payablesBase, currency),
-            sub: "bills + open expenses + tech",
+            sub: "bills, unpaid expenses and technicians",
             muted: payablesBase === 0,
             href: "/payables",
           },
         ]}
       />
 
-      {/* ── Needs action ── */}
-      {attentionItems.length > 0 ? (
-        <section aria-label="Needs action" className="dc-card overflow-hidden">
-          <p className="px-4 pt-2.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
-            Needs action
-          </p>
-          <div className="mt-1 divide-y divide-[var(--line)]">
-            {attentionItems.map((item) => (
-              <Link key={item.label} href={item.href} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-[var(--panel-strong)]">
-                <span className={`mt-0 h-1.5 w-1.5 shrink-0 rounded-full ${item.tone === "red" ? "bg-red-500" : "bg-amber-500"}`} aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.label}</span>
-                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.detail}</span>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-label="This month" className={cardClass}>
+            <div className={cardHeadClass}>This month, {monthLabel}</div>
+            <div className="divide-y divide-[var(--line)]">
+              <div className={rowClass}>
+                <span className="min-w-0">
+                  <span className={rowLabelClass}>Money in</span>
+                  <span className={rowSubClass}>{revPctStr ?? "payments received"}</span>
                 </span>
-                <span className="shrink-0 text-[0.8125rem] font-bold text-[var(--ink-muted)]" aria-hidden></span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : (
-        <p className="text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">All clear: nothing overdue or owed.</p>
-      )}
+                <span className={rowValueClass}>{formatMoney(revTotal, currency)}</span>
+              </div>
+              <div className={rowClass}>
+                <span className="min-w-0">
+                  <span className={rowLabelClass}>Costs</span>
+                  <span className={rowSubClass}>
+                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods
+                  </span>
+                </span>
+                <span className={rowValueClass}>{formatMoney(expTotal, currency)}</span>
+              </div>
+              <div className={`${rowClass} bg-[var(--panel-strong)]/50`}>
+                <span className="min-w-0">
+                  <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">Profit</span>
+                  <span className={rowSubClass}>money in less costs, expenses and refunds</span>
+                </span>
+                <span className={`shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums ${netMtd < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--ink)]"}`}>
+                  {formatMoney(netMtd, currency)}
+                </span>
+              </div>
+            </div>
+          </section>
 
-      {/* The "How clients paid" bar and the cash flow chart were here. The
-          dashboard shows the split by channel and Reports has the Cash flow
-          report, so this page keeps the five figures and what needs action. */}
-      {/* Module navigation now lives in the finance hub tabs (shell), so the
-          redundant launcher grid was removed — the overview stays focused on
-          the numbers + what needs action. */}
+          {/* The figure cards show from a laptop up; a phone reads the same two here. */}
+          <section aria-label="Money owed" className={`${cardClass} lg:hidden`}>
+            <div className={cardHeadClass}>Money owed</div>
+            <div className="divide-y divide-[var(--line)]">
+              <Link href="/documents/invoices" className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
+                <span className="min-w-0">
+                  <span className={rowLabelClass}>Owed to you</span>
+                  <span className={rowSubClass}>{owedCount} unpaid invoice{owedCount !== 1 ? "s" : ""} and sales</span>
+                </span>
+                <span className={rowValueClass}>{formatMoney(receivables.total, currency)}</span>
+              </Link>
+              <Link href="/payables" className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
+                <span className="min-w-0">
+                  <span className={rowLabelClass}>You owe</span>
+                  <span className={rowSubClass}>bills, unpaid expenses and technicians</span>
+                </span>
+                <span className={rowValueClass}>{formatMoney(payablesBase, currency)}</span>
+              </Link>
+            </div>
+          </section>
+        </div>
+
+        <section aria-label="Needs action" className={`min-w-0 ${cardClass}`}>
+          <div className={cardHeadClass}>Needs action</div>
+          {attentionItems.length > 0 ? (
+            <div className="divide-y divide-[var(--line)]">
+              {attentionItems.map((item) => (
+                <Link key={item.label} href={item.href} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-[var(--panel-strong)]">
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.tone === "red" ? "bg-red-500" : "bg-amber-500"}`} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{item.label}</span>
+                    <span className="block text-[0.75rem] text-[var(--ink-muted)]">{item.detail}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="px-4 py-3 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">All clear: nothing overdue or owed.</p>
+          )}
+        </section>
+      </div>
+
+      {/* Related pages outside the Finance tabs, as one quiet line. */}
+      <nav aria-label="Finance pages" className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+        {([
+          { label: "Collections", href: "/payout-followups" },
+          { label: "Payables", href: "/payables" },
+          { label: "Invoices", href: "/documents/invoices" },
+          { label: "Cash flow", href: "/finance/reports/cash-flow" },
+        ] as const).map(({ label, href }) => (
+          <Link key={href} href={href} className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0">
+            {label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }
