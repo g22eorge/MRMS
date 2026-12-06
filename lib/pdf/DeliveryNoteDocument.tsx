@@ -9,8 +9,10 @@ import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import {
   HouseDocHead, HouseLetterhead, HousePageFooter, HouseTopRule,
-  INK, MUTED, SP, companyLetterheadLines, house,
+  INK, MUTED, SP, companyLetterheadLines, house, softBreaks,
 } from "@/lib/pdf/house";
+import { methodWords, tidyText } from "@/lib/pdf/pdf-text";
+import { hasValue } from "@/lib/pdf/pdf-utils";
 
 const s = StyleSheet.create({
   colNum:  { width: 22 },
@@ -18,6 +20,8 @@ const s = StyleSheet.create({
   colQty:  { width: "15%", textAlign: "right" },
 
   noteBlock: { marginBottom: SP.md },
+  // A long value in the Dispatch column wraps under itself, not into its label.
+  metaWrap: { flex: 1, marginLeft: SP.sm },
   noteText: { fontSize: 8.5, color: INK, lineHeight: 1.45 },
 
   // Signatures. The rule sits under an empty run of space rather than under the
@@ -47,6 +51,9 @@ type Props = {
   deliveredAt: string;
   saleRef: string;
   clientName: string;
+  /** The person, when the client is an organisation. */
+  clientAttn?: string | null;
+  clientPhone?: string | null;
   clientAddress?: string | null;
   clientAccountNumber?: string | null;
   deliveredByName: string;
@@ -54,12 +61,16 @@ type Props = {
   receivedBySignatureText?: string | null;
   deliveryMethod?: string | null;
   note?: string | null;
+  /** The client's own order reference (a purchase order number). */
+  orderReference?: string | null;
+  /** What the source document was for. */
+  subject?: string | null;
   items: DeliveryItem[];
 };
 
 export function DeliveryNoteDocument({
   branding, deliveryNoteNumber, deliveredAt, saleRef, clientName,
-  clientAddress, clientAccountNumber,
+  clientAttn, clientPhone, clientAddress, clientAccountNumber, orderReference, subject,
   deliveredByName, receivedByName, receivedBySignatureText, deliveryMethod, note, items,
 }: Props) {
   const lines = companyLetterheadLines({
@@ -81,7 +92,7 @@ export function DeliveryNoteDocument({
             docTitle="Delivery Note"
             docNumber={deliveryNoteNumber}
             cardLabel="Reference"
-            cardValue={saleRef}
+            cardValue={hasValue(saleRef) ? softBreaks(saleRef) : null}
             cardIsText
           />
         </View>
@@ -90,10 +101,12 @@ export function DeliveryNoteDocument({
         <View style={house.band} wrap={false}>
           <View style={house.bandCol}>
             <Text style={house.label}>Delivered To</Text>
-            <Text style={house.partyName}>{clientName}</Text>
-            {clientAddress ? <Text style={house.partyLine}>{clientAddress}</Text> : null}
+            {/* Only what has a value; an empty line is left out, not dashed. */}
+            {hasValue(clientName) ? <Text style={house.partyName}>{tidyText(clientName)}</Text> : null}
+            {hasValue(clientAttn) ? <Text style={house.partyAttn}>Attn: {tidyText(clientAttn)}</Text> : null}
+            {hasValue(clientPhone) ? <Text style={house.partyLine}>{clientPhone}</Text> : null}
+            {hasValue(clientAddress) ? <Text style={house.partyLine}>{tidyText(clientAddress)}</Text> : null}
             {clientAccountNumber ? <Text style={house.partyLine}>Account: {clientAccountNumber}</Text> : null}
-            {deliveryMethod ? <Text style={house.partyLine}>{deliveryMethod}</Text> : null}
           </View>
           <View style={house.bandColDivided}>
             <Text style={house.label}>Dispatch</Text>
@@ -103,6 +116,32 @@ export function DeliveryNoteDocument({
               <View style={house.metaRow}>
                 <Text style={house.metaLabel}>Date</Text>
                 <Text style={house.metaValue}>{deliveredAt}</Text>
+              </View>
+            ) : null}
+            {/* What this delivers: the document it was ordered on, the client's
+                own order reference and what it was for, where the source has them. */}
+            {hasValue(saleRef) ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>Ordered on</Text>
+                <Text style={[house.metaValue, s.metaWrap]}>{softBreaks(saleRef)}</Text>
+              </View>
+            ) : null}
+            {hasValue(orderReference) ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>Your reference</Text>
+                <Text style={[house.metaValue, s.metaWrap]}>{softBreaks(tidyText(orderReference))}</Text>
+              </View>
+            ) : null}
+            {hasValue(subject) ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>For</Text>
+                <Text style={[house.metaValue, s.metaWrap]}>{tidyText(subject)}</Text>
+              </View>
+            ) : null}
+            {hasValue(deliveryMethod) ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>Method</Text>
+                <Text style={house.metaValue}>{methodWords(deliveryMethod)}</Text>
               </View>
             ) : null}
             <View style={house.metaRow}>
@@ -126,7 +165,7 @@ export function DeliveryNoteDocument({
           {items.map((it, i) => (
             <View key={i} style={i % 2 === 1 ? [house.tableRow, house.tableRowAlt] : house.tableRow} wrap={false}>
               <Text style={[house.cellMuted, s.colNum]}>{i + 1}</Text>
-              <Text style={[house.cell, s.colDesc]}>{it.description}</Text>
+              <Text style={[house.cell, s.colDesc]}>{tidyText(it.description)}</Text>
               <Text style={[house.cellStrong, s.colQty]}>{String(it.quantity)}</Text>
             </View>
           ))}

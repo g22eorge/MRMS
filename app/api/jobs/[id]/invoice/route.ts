@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { can } from "@/lib/permissions";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
-import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
+import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -16,7 +16,7 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { id } = await context.params;
   const { session, user, orgId, org: orgCtx } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "JOBS");

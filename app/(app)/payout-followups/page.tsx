@@ -27,6 +27,7 @@ import { enumLabel } from "@/lib/labels";
 import { clientDisplayName } from "@/lib/client-name";
 
 import { icontains } from "@/lib/db/search";
+import { peopleForFilter } from "@/lib/users/person-choices";
 import { receiveInvoicePaymentAction } from "./actions";
 import { DocListToolbar } from "../documents/invoices/DocListToolbar";
 import { FilterDisclosure, RelatedLinks, filterCtrl } from "./toolbar-parts";
@@ -98,7 +99,7 @@ export default async function PayoutFollowupsPage({
   const sort = filters.sort === "newest" ? "newest" : filters.sort === "highest" ? "highest" : "due";
   const repairOrderBy =
     sort === "newest"
-      ? [{ createdAt: "desc" } as const, { updatedAt: "desc" } as const]
+      ? [{ receivedAt: "desc" } as const, { updatedAt: "desc" } as const]
       : sort === "highest"
         ? [{ clientBill: "desc" } as const, { updatedAt: "desc" } as const]
         : [{ deliveredAt: "desc" } as const, { completedAt: "desc" } as const, { updatedAt: "desc" } as const];
@@ -170,12 +171,13 @@ export default async function PayoutFollowupsPage({
     }) : Promise.resolve([]),
     canSeeInvoices ? prisma.invoice.count({ where: invoiceWhere }) : Promise.resolve(0),
 
-    // Technician filter options
+    // Technician filter options. A removed technician is left out unless
+    // the list is already filtered by them (lib/users/person-choices.ts).
     prisma.user.findMany({
       where: { orgId, role: { in: ["TECHNICIAN_EXTERNAL", "TECHNICIAN_INTERNAL"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
+      select: { id: true, name: true, deletedAt: true },
+    }).then((people) => peopleForFilter(people, filters.tech)),
 
     // Summary aggregates (unfiltered)
     canSeeRepairs ? prisma.job.aggregate({
@@ -270,7 +272,7 @@ export default async function PayoutFollowupsPage({
         </form>
         <MenuSection label="More" />
         <MenuActionLink href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} icon="open">Open</MenuActionLink>
-        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf`} external icon="download">Download PDF</MenuActionLink> : null}
+        {canInvoicePdf ? <MenuActionLink href={`/api/invoices/${inv.id}/pdf?download=1`} external icon="download">Download PDF</MenuActionLink> : null}
       </RowActionsMenu>
     );
   };

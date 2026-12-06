@@ -5,6 +5,7 @@
  * before setting it as default. Uses realistic dummy data — no real job or
  * client data is exposed.
  */
+import { pdfInline, safePdfFilename } from "@/lib/pdf/pdf-response";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { readFile } from "node:fs/promises";
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest) {
     return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
       headers: {
         "content-type":        "application/pdf",
-        "content-disposition": `inline; filename="${filename}"`,
+        "content-disposition": `${pdfInline(searchParams) ? "inline" : "attachment"}; filename="${safePdfFilename(filename)}"`,
         "cache-control":       "private, max-age=60",
       },
     });

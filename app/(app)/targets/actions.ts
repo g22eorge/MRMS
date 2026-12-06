@@ -8,6 +8,8 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { saveTarget } from "@/lib/targets/save-target";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 
 const setTargetSchema = z.object({
   entityType: z.nativeEnum(TargetEntityType),
@@ -47,7 +49,7 @@ export async function setTarget(data: {
 
   if (d.entityType === "USER") {
     if (!d.userId) throw new Error("User is required");
-    const targetUser = await prisma.user.findFirst({ where: { id: d.userId, orgId }, select: { id: true } });
+    const targetUser = await prisma.user.findFirst({ where: { id: d.userId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
     if (!targetUser) throw new Error("User not found");
   } else if (d.entityType === "DEPARTMENT") {
     if (!d.departmentId) throw new Error("Department is required");
@@ -59,46 +61,19 @@ export async function setTarget(data: {
     if (!branch) throw new Error("Branch not found");
   }
 
-  const existing = await prisma.salesTarget.findFirst({
-    where: {
-      entityType: d.entityType,
-      orgId,
-      userId: d.userId ?? null,
-      departmentId: d.departmentId ?? null,
-      branchId: d.branchId ?? null,
-      metric: d.metric,
-      period: d.period,
-      periodLabel: d.periodLabel,
-    },
-    select: { id: true },
+  await saveTarget({
+    orgId,
+    entityType: d.entityType,
+    userId: d.userId ?? null,
+    departmentId: d.departmentId ?? null,
+    branchId: d.branchId ?? null,
+    metric: d.metric,
+    period: d.period,
+    periodLabel: d.periodLabel,
+    targetValue: d.targetValue,
+    notes: d.notes ?? null,
+    setById: user.id,
   });
-
-  if (existing) {
-    await prisma.salesTarget.updateMany({
-      where: { id: existing.id, orgId },
-      data: {
-        targetValue: d.targetValue,
-        notes: d.notes ?? null,
-        setById: user.id,
-      },
-    });
-  } else {
-    await prisma.salesTarget.create({
-      data: {
-        entityType: d.entityType,
-        orgId,
-        userId: d.userId ?? null,
-        departmentId: d.departmentId ?? null,
-        branchId: d.branchId ?? null,
-        metric: d.metric,
-        period: d.period,
-        periodLabel: d.periodLabel,
-        targetValue: d.targetValue,
-        notes: d.notes ?? null,
-        setById: user.id,
-      },
-    });
-  }
 
   revalidatePath("/targets");
 }

@@ -45,7 +45,8 @@ const KINDS = {
   supplier: { type: "short", table: "Supplier" },
   lead: { type: "short", table: "Lead" },
   fieldVisit: { type: "short", table: "FieldVisit" },
-  refund: { type: "short", table: "Refund" },
+  // Old addresses carry the end of the id; they still open (see recordId).
+  refund: { type: "numbered", table: "Refund", column: "refundNumber" },
   purchaseOrder: { type: "short", table: "PurchaseOrder" },
 } as const satisfies Record<string, Numbered | Coded | Short>;
 

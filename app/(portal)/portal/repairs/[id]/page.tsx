@@ -189,7 +189,7 @@ export default async function PortalRepairDetail({
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Assessment Report</p>
-            <a href={`/api/portal/assessment/${job.id}`} target="_blank" rel="noopener" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold text-white">
+            <a href={`/api/portal/assessment/${job.id}?download=1`} target="_blank" rel="noopener" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold text-white">
               ↓ Download PDF
             </a>
             <ShareButton url={`/api/portal/assessment/${job.id}`} />

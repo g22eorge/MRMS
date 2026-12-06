@@ -1,5 +1,6 @@
-import { safePdfFilename } from "@/lib/pdf/pdf-response";
+import { pdfInline, pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { legacyReceiptReference } from "@/lib/commercial/legacy-references";
 import { formatEATDocDateTime } from "@/lib/date-eat";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -22,7 +23,7 @@ function prettyEnum(value: string) {
 }
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { user, orgId, org } = await requireOrgSession();
   if (!canOpenPage("/documents/receipts", user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -166,7 +167,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const element = createElement(PaymentReceiptDocument as never, {
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
-    receiptNumber: receipt?.receiptNumber ?? `RCPT-${payment.id.slice(0, 8).toUpperCase()}`,
+    receiptNumber: receipt?.receiptNumber ?? legacyReceiptReference(payment.id),
     receivedAt: formatEATDocDateTime(payment.receivedAt),
     method: prettyEnum(payment.method),
     reference: payment.reference,
@@ -189,10 +190,5 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   });
 
   const pdf = await renderToBuffer(element as never);
-  return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
-    headers: {
-      "content-type": "application/pdf",
-      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${safePdfFilename(`receipt-${receipt?.receiptNumber ?? payment.id.slice(0, 8)}.pdf`)}"`,
-    },
-  });
+  return pdfAttachmentResponse(pdf, `receipt-${receipt?.receiptNumber ?? payment.id.slice(0, 8)}.pdf`, inline);
 }

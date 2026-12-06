@@ -13,6 +13,7 @@ import {
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { commercialLineTotal, emptyCommercialLineItem } from "@/lib/forms/line-items";
+import { priceInDocCurrency, reconvertProductLines, type ProductPriceMarks } from "@/lib/forms/product-price-conversion";
 import { eatDateKey } from "@/lib/date-eat";
 
 type PartOption = {
@@ -104,7 +105,10 @@ export function CreateStandaloneInvoiceForm({
 }: Props) {
   const [error, setError] = useState<string | null>(null);
   const customer = useCustomerPicker(clients);
-  const { lines, addLine, removeLine, updateLine, serialize, replaceLines } = useLineItemsState(emptyCommercialLineItem);
+  const { lines, setLines, addLine, removeLine, updateLine, serialize, replaceLines } = useLineItemsState(emptyCommercialLineItem);
+  // Which lines had their price filled in from a product, so those prices can
+  // be converted again when the currency or the rate changes.
+  const [priceMarks, setPriceMarks] = useState<ProductPriceMarks>({});
   const [taxEnabled, setTaxEnabled] = useState(initialData?.taxEnabled ?? defaultTaxApplicable);
   const [partsList, setPartsList] = useState<PartOption[]>(parts);
   // An invoice may be raised in another currency the business uses. An edit
@@ -114,7 +118,21 @@ export function CreateStandaloneInvoiceForm({
   const [exchangeRate, setExchangeRate] = useState("");
   const currency = currencyChoices ? docCurrency : homeCurrency;
   const isForeign = currency !== homeCurrency;
-  const rateNumber = Number(exchangeRate.replace(/,/g, ""));
+  const parseRate = (text: string) => Number(text.replace(/,/g, ""));
+  const rateNumber = parseRate(exchangeRate);
+
+  // The currency or the rate changed: product prices follow, whatever order
+  // the form was filled in. A price typed by hand stays as typed.
+  function convertProductPricesFor(nextCurrency: string, nextRateText: string) {
+    const result = reconvertProductLines(lines, priceMarks, {
+      homeCurrency,
+      currency: nextCurrency,
+      rate: parseRate(nextRateText),
+    });
+    if (!result.changed) return;
+    setLines(result.lines);
+    setPriceMarks(result.marks);
+  }
 
   // Seed from initialData when available (edit mode)
   useEffect(() => {
@@ -173,19 +191,29 @@ export function CreateStandaloneInvoiceForm({
   // currency they are converted at the rate typed in, rounded up so the line
   // never falls below the product's minimum.
   function toDocPrice(homePrice: number) {
-    if (!isForeign || !(rateNumber > 0)) return homePrice;
-    const factor = new Set(["UGX", "JPY", "KRW"]).has(currency) ? 1 : 100;
-    return Math.ceil((homePrice / rateNumber) * factor - 1e-9) / factor;
+    return priceInDocCurrency(homePrice, { homeCurrency, currency, rate: rateNumber });
   }
 
   function selectPart(key: number, partId: string, partObj?: PartOption) {
     const part = partObj ?? partsList.find((item) => item.id === partId);
+    const homePrice = part?.sellingPrice ?? part?.unitCost ?? 0;
+    const price = toDocPrice(homePrice);
     updateLine(key, {
       partId,
       description: part ? part.name : "",
-      unitPrice: toDocPrice(part?.sellingPrice ?? part?.unitCost ?? 0),
+      unitPrice: price,
     });
+    setPriceMarks((prev) => ({ ...prev, [key]: { partId, homePrice, price } }));
   }
+
+  // The minimum shown under a price is the product's selling price in the
+  // invoice's own currency. With no rate yet there is nothing to compare, so
+  // no minimum is shown until one is typed; the server checks either way.
+  const editorParts = partsList.map((part) => ({
+    ...part,
+    sellingPrice:
+      part.sellingPrice == null ? part.sellingPrice : isForeign ? (rateNumber > 0 ? toDocPrice(part.sellingPrice) : null) : part.sellingPrice,
+  }));
 
   const subtotal = lines.reduce((sum, item) => sum + commercialLineTotal(item, canOverrideDiscount), 0);
   const taxRate = taxEnabled ? Math.max(0, Number(selectedTax?.taxRate ?? 0)) : 0;
@@ -281,7 +309,10 @@ export function CreateStandaloneInvoiceForm({
                     <select
                       aria-label="Currency"
                       value={docCurrency}
-                      onChange={(event) => setDocCurrency(event.target.value)}
+                      onChange={(event) => {
+                        setDocCurrency(event.target.value);
+                        convertProductPricesFor(event.target.value, exchangeRate);
+                      }}
                       className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
                     >
                       {currencyChoices.map((code) => (
@@ -294,7 +325,10 @@ export function CreateStandaloneInvoiceForm({
                       <input
                         aria-label={`How many ${homeCurrency} for 1 ${currency}`}
                         value={exchangeRate}
-                        onChange={(event) => setExchangeRate(event.target.value)}
+                        onChange={(event) => {
+                          setExchangeRate(event.target.value);
+                          convertProductPricesFor(currency, event.target.value);
+                        }}
                         inputMode="decimal"
                         autoComplete="off"
                         className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
@@ -324,7 +358,7 @@ export function CreateStandaloneInvoiceForm({
               </div>
               <CommercialLineItemsEditor
                 items={lines}
-                parts={partsList.map((part) => ({ ...part, unitCost: part.unitCost, qtyOnHand: part.qtyOnHand }))}
+                parts={editorParts}
                 canOverrideDiscount={canOverrideDiscount}
                 formatAmount={formatAmount}
                 onAddLine={addLine}

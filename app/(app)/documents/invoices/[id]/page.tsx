@@ -14,6 +14,7 @@ import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { exchangeDifference } from "@/lib/currency/settings";
+import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
 import { computeVat } from "@/lib/commercial/vat";
 import { formatEATDate, eatDateKey } from "@/lib/date-eat";
 import { DataTable } from "@/components/ui/DataTable";
@@ -145,7 +146,7 @@ export default async function InvoiceDetailPage({
         orderBy: { issuedAt: "desc" },
       },
       refunds: {
-        select: { id: true, amount: true, currency: true, method: true, refundedAt: true, creditNoteId: true },
+        select: { id: true, refundNumber: true, amount: true, currency: true, method: true, refundedAt: true, creditNoteId: true },
         orderBy: { refundedAt: "desc" },
       },
       payments: {
@@ -583,8 +584,8 @@ export default async function InvoiceDetailPage({
                         key: "refund",
                         header: "Refund",
                         cell: (row) => (
-                          <Link href={`/documents/refunds/${shortId(row.id)}`} className="text-[var(--accent)] hover:underline">
-                            {formatEATDate(row.refundedAt)}
+                          <Link href={`/documents/refunds/${linkRef(row.refundNumber, shortId(row.id))}`} className="text-[var(--accent)] hover:underline">
+                            {row.refundNumber ? <span className="mono">{row.refundNumber}</span> : null}{row.refundNumber ? " · " : ""}{formatEATDate(row.refundedAt)}
                           </Link>
                         ),
                       },
@@ -676,7 +677,7 @@ export default async function InvoiceDetailPage({
             // not its lines (see below). This used to return silently.
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
-              select: { id: true, status: true, currency: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true },
+              select: { id: true, status: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true },
             });
             if (!target) redirect(flashError("/documents/invoices", "Invoice not found."));
             if (target.status === "VOID") redirect(flashError(`/documents/invoices/${fdId}`, "A void invoice cannot be edited."));
@@ -718,7 +719,7 @@ export default async function InvoiceDetailPage({
             const editTaxParts = editPartIds.length
               ? await prisma.part.findMany({
                   where: { id: { in: editPartIds }, orgId },
-                  select: { id: true, taxable: true, taxRate: true, saleUomFactor: true, name: true, qtyOnHand: true },
+                  select: { id: true, taxable: true, taxRate: true, saleUomFactor: true, name: true, qtyOnHand: true, sellingPrice: true },
                 })
               : [];
             const editTaxByPart = new Map(editTaxParts.map((p) => [p.id, p]));
@@ -798,6 +799,27 @@ export default async function InvoiceDetailPage({
             // through a credit note.
             if (target.status === "PAID") {
               redirect(flashError(`/documents/invoices/${fdId}`, "A paid invoice's lines cannot be changed. Issue a credit note instead."));
+            }
+
+            // A product's selling price is its minimum, as on a new invoice.
+            // The minimum is in the home currency, so an invoice in another
+            // currency is compared at its own rate. A line whose price is not
+            // lower than the one already saved for that product is let
+            // through: its minimum may have been raised since. An invoice in
+            // another currency that still has no rate cannot be compared and
+            // is not checked; it is on the "needs a rate" list in Settings.
+            const editRateToHome =
+              invoiceCurrency === baseCurrency ? 1 : target.exchangeRateToBase && target.exchangeRateToBase > 0 ? target.exchangeRateToBase : null;
+            if (editRateToHome !== null) {
+              const belowMinimum = findLineBelowMinimum(items, editTaxParts, {
+                rateToHome: editRateToHome,
+                alreadySaved: savedLines
+                  .filter((line) => line.sourceType === "Part" && line.sourceId)
+                  .map((line) => ({ partId: line.sourceId, unitPrice: line.unitPrice })),
+              });
+              if (belowMinimum) {
+                redirect(flashError(`/documents/invoices/${fdId}`, `${belowMinimum.part.name} cannot be invoiced below its minimum of ${formatMoney(belowMinimum.part.sellingPrice, baseCurrency)}.`));
+              }
             }
 
             // Stock check up front (friendly message); the in-txn guarded

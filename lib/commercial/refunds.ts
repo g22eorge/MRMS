@@ -2,6 +2,8 @@ import type { PaymentMethod } from "@prisma/client";
 
 import { postRefund } from "@/lib/accounting/post";
 import { branchForNewRecord } from "@/lib/branches/scope";
+import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
+import { REFUND_NUMBER_TYPE } from "@/lib/commercial/legacy-references";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { refundableCeiling } from "@/lib/commercial/refundable";
 import { currencyDecimals, formatMoney, normalizeCurrency, toBaseAmount } from "@/lib/currency";
@@ -181,10 +183,14 @@ export async function issueRefund(
 
   // The refund goes on its credit note's branch, else its invoice's or sale's (ADR-012).
   const branchId = await branchForNewRecord(tx, orgId, null, creditNote?.branchId ?? parent?.branchId);
+  // The business's next refund number, taken inside this transaction like a
+  // credit note's: a refund that fails gives its number back.
+  const refundNumber = await nextDocumentNumber(tx, REFUND_NUMBER_TYPE, "refund", orgId);
   const refund = await tx.refund.create({
     data: {
       orgId,
       branchId,
+      refundNumber,
       invoiceId,
       saleId,
       creditNoteId: creditNote?.id ?? null,

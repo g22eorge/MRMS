@@ -10,8 +10,10 @@ import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import {
   HouseDocHead, HouseLetterhead, HousePageFooter, HouseTopRule,
-  DIVIDER, INK, MUTED, PANEL, SP, companyLetterheadLines, house,
+  DIVIDER, INK, MUTED, PANEL, SP, companyLetterheadLines, house, softBreaks,
 } from "@/lib/pdf/house";
+import { methodWords, tidyText } from "@/lib/pdf/pdf-text";
+import { hasValue } from "@/lib/pdf/pdf-utils";
 
 const s = StyleSheet.create({
   grid2: { flexDirection: "row", gap: SP.lg, marginBottom: SP.md },
@@ -45,6 +47,15 @@ const s = StyleSheet.create({
   sigLabel: { fontSize: 7.5, color: MUTED },
 
   noteText: { fontSize: 8, color: MUTED, lineHeight: 1.45 },
+
+  // Collection terms and the hand-written screen lock, side by side.
+  termsRow: { flexDirection: "row", gap: SP.lg, marginBottom: SP.sm },
+  termLine: { fontSize: 8, color: INK, lineHeight: 1.45 },
+  lockLabel: { fontSize: 8.5, color: MUTED },
+  lockRule: { borderBottomWidth: 1, borderBottomColor: INK, marginTop: 16 },
+  trackText: { fontSize: 8, color: MUTED, marginTop: SP.sm },
+  // The business's footer line ("Powered by ...") is the last thing on the card.
+  closing: { marginTop: SP.md, fontSize: 7.5, color: MUTED, textAlign: "center" },
 });
 
 type Props = {
@@ -81,6 +92,13 @@ type Props = {
   signatureCompanyLabel: string;
   signatureClientLabel: string;
   statusQrDataUrl?: string;
+  /** Pre-formatted, and only passed for someone who may see prices. */
+  estimatedCost?: string | null;
+  /** The promised time, or the timeline as written. */
+  expectedBy?: string | null;
+  collectionTerms?: string[] | null;
+  /** The public tracking page for this job, printed as text. */
+  trackingUrl?: string | null;
 };
 
 const DEVICE_CHECKLIST = [
@@ -88,8 +106,10 @@ const DEVICE_CHECKLIST = [
   "Charger", "Earphones", "Screen protector", "Case / Cover",
 ];
 
-const has = (v?: string | null) => Boolean(v && v !== "N/A" && v.trim());
-const orDash = (v?: string | null) => (has(v) ? (v as string) : "—");
+const has = (v?: string | null) => hasValue(v);
+// An empty field stays empty: the row keeps its rule, so it can be filled in
+// by hand at the counter, and no placeholder is printed in it.
+const orBlank = (v?: string | null) => (has(v) ? tidyText(v) : "");
 
 export function EagleInfoJobCardDocument(props: Props) {
   const letterhead = companyLetterheadLines({
@@ -105,7 +125,9 @@ export function EagleInfoJobCardDocument(props: Props) {
   const diagnosis = [
     has(props.diagnosisSummary) ? props.diagnosisSummary : "",
     has(props.partsNeeded) ? `Parts: ${props.partsNeeded}` : "",
-  ].filter(Boolean).join("\n") || "—";
+  ].filter(Boolean).join("\n");
+  const organization = has(props.clientOrganization) ? tidyText(props.clientOrganization) : "";
+  const terms = (props.collectionTerms ?? []).filter((line) => has(line));
 
   return (
     <Document title={`Job Card ${props.documentNumber}`}>
@@ -119,7 +141,7 @@ export function EagleInfoJobCardDocument(props: Props) {
             docTitle="Job Card"
             docNumber={props.documentNumber}
             cardLabel="Status"
-            cardValue={props.status}
+            cardValue={methodWords(props.status)}
             cardIsText
           />
         </View>
@@ -129,10 +151,11 @@ export function EagleInfoJobCardDocument(props: Props) {
           <View style={house.bandLeft}>
             <Text style={house.label}>Client</Text>
             {/* The organisation is the account; the person is the contact on it. */}
-            <Text style={house.partyName}>{props.clientOrganization || props.clientName}</Text>
-            {props.clientOrganization ? <Text style={house.partyAttn}>Attn: {props.clientName}</Text> : null}
+            <Text style={house.partyName}>{organization || tidyText(props.clientName)}</Text>
+            {organization ? <Text style={house.partyAttn}>Attn: {tidyText(props.clientName)}</Text> : null}
             {has(props.clientPhone) ? <Text style={house.partyLine}>{props.clientPhone}</Text> : null}
             {has(props.clientEmail) ? <Text style={house.partyLine}>{props.clientEmail}</Text> : null}
+            {has(props.clientAddress) ? <Text style={house.partyLine}>{tidyText(props.clientAddress)}</Text> : null}
           </View>
           <View style={house.bandRight}>
             <View style={house.metaRow}>
@@ -147,6 +170,18 @@ export function EagleInfoJobCardDocument(props: Props) {
               <Text style={house.metaLabel}>Received by</Text>
               <Text style={house.metaValue}>{props.preparedByName}</Text>
             </View>
+            {has(props.expectedBy) ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>Expected by</Text>
+                <Text style={house.metaValue}>{props.expectedBy}</Text>
+              </View>
+            ) : null}
+            {has(props.estimatedCost) ? (
+              <View style={house.metaRow}>
+                <Text style={house.metaLabel}>Estimated cost</Text>
+                <Text style={house.metaValue}>{props.estimatedCost}</Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -155,10 +190,10 @@ export function EagleInfoJobCardDocument(props: Props) {
           <View style={s.col}>
             <Text style={house.sectionLabel}>Device</Text>
             {[
-              { label: "Type", value: orDash(props.deviceType) },
-              { label: "Brand / Model", value: orDash(props.deviceLabel) },
-              { label: "Serial / IMEI", value: orDash(props.serialOrImei) },
-              { label: "Condition", value: orDash(props.physicalCondition) },
+              { label: "Type", value: orBlank(props.deviceType) },
+              { label: "Brand / Model", value: orBlank(props.deviceLabel) },
+              { label: "Serial / IMEI", value: orBlank(props.serialOrImei) },
+              { label: "Condition", value: orBlank(props.physicalCondition) },
             ].map((r, i) => (
               <View key={i} style={s.fieldRow}>
                 <Text style={s.fieldLabel}>{r.label}</Text>
@@ -187,7 +222,7 @@ export function EagleInfoJobCardDocument(props: Props) {
           <View style={s.col}>
             <Text style={house.sectionLabel}>Reported by Customer</Text>
             <View style={s.contentBox}>
-              <Text style={s.contentText}>{orDash(props.customerIssue)}</Text>
+              <Text style={s.contentText}>{orBlank(props.customerIssue)}</Text>
             </View>
           </View>
           <View style={s.col}>
@@ -209,7 +244,17 @@ export function EagleInfoJobCardDocument(props: Props) {
 
         {/* Signatures stay whole; a rule stranded on its own page signs nothing. */}
         <View style={s.sigWrap} wrap={false}>
-          {props.footerText ? <Text style={s.noteText}>{props.footerText}</Text> : null}
+          <View style={s.termsRow}>
+            <View style={s.col}>
+              <Text style={house.sectionLabel}>Collection terms</Text>
+              {terms.map((line, i) => <Text key={i} style={s.termLine}>{line}</Text>)}
+            </View>
+            <View style={s.col}>
+              {/* Written by hand, and only if the client chooses to share it. */}
+              <Text style={s.lockLabel}>Screen lock (if shared):</Text>
+              <View style={s.lockRule} />
+            </View>
+          </View>
           <View style={s.sigRow}>
             <View style={s.sigCol}>
               <View style={s.sigLine} />
@@ -220,6 +265,11 @@ export function EagleInfoJobCardDocument(props: Props) {
               <Text style={s.sigLabel}>{props.signatureClientLabel || "Client Signature"}</Text>
             </View>
           </View>
+          {has(props.trackingUrl) ? (
+            <Text style={s.trackText}>Follow this repair online: {softBreaks(props.trackingUrl)}</Text>
+          ) : null}
+          {/* Below the signatures: it is not something the client signs under. */}
+          {has(props.footerText) ? <Text style={s.closing}>{tidyText(props.footerText)}</Text> : null}
         </View>
 
         <HousePageFooter companyName={props.companyName} docTitle="Job Card" docNumber={props.documentNumber} />

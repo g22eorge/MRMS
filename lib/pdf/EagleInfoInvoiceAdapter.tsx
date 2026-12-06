@@ -4,6 +4,7 @@
  */
 import { EagleInfoDocument, type EagleInfoLineItem } from "./EagleInfoDocument";
 import type { PdfLineItem } from "./pdf-line-items";
+import { hasValue } from "./pdf-utils";
 
 type Props = {
   companyName: string;
@@ -67,6 +68,12 @@ export function EagleInfoInvoiceAdapter(props: Props) {
   // invoice omits the VAT row entirely when there's none).
   const showVat = props.vatApplicable && !!props.vatAmount && props.vatAmount !== "UGX 0";
 
+  const organization = hasValue(props.clientOrganization) ? props.clientOrganization : "";
+  // Money received is printed when there is some; an unpaid invoice ends on
+  // its balance without a "Payment Made UGX 0" row above it.
+  const paidLabel = props.paymentMade ?? (props.isPaid ? props.totalAmountPayable : null);
+  const anythingPaid = Boolean(paidLabel && /[1-9]/.test(paidLabel));
+
   // Build line items — use provided lines, or synthesise from repair data
   let items: EagleInfoLineItem[];
   if (props.lineItems && props.lineItems.length > 0) {
@@ -79,8 +86,8 @@ export function EagleInfoInvoiceAdapter(props: Props) {
     }));
   } else {
     // Repair invoice: single composite line
-    const parts   = props.partsReplaced !== "N/A" ? `\nParts: ${props.partsReplaced}` : "";
-    const workDesc = props.workDone !== "N/A"     ? props.workDone : props.diagnosisSummary;
+    const parts   = hasValue(props.partsReplaced) ? `\nParts: ${props.partsReplaced}` : "";
+    const workDesc = hasValue(props.workDone)     ? props.workDone : props.diagnosisSummary;
     items = [{
       name:     `Device Repair — ${props.deviceLabel}`,
       sku:      props.repairId,
@@ -89,7 +96,7 @@ export function EagleInfoInvoiceAdapter(props: Props) {
       // Line amount is the pre-VAT charge (= rate × 1); VAT is added in the totals.
       amount:   props.repairCost,
     }];
-    if (workDesc && workDesc !== "N/A") {
+    if (hasValue(workDesc)) {
       items[0] = { ...items[0], name: `${items[0].name}\n${workDesc}${parts}` };
     }
   }
@@ -108,14 +115,19 @@ export function EagleInfoInvoiceAdapter(props: Props) {
       docDate={props.dateIssued}
       primaryDateLabel="Invoice Date:"
       terms={props.paymentTerms ?? null}
-      dueDate={props.isPaid ? "Paid" : (props.dueDate ?? null)}
+      // A due date is a date. A paid invoice says so with its own mark, and
+      // keeps the date it was due when one was set.
+      dueDate={props.dueDate || null}
+      paidStamp={props.isPaid ? "Paid" : null}
       clientLabel="Bill To"
-      clientName={props.clientOrganization || props.clientName}
-      clientAttn={props.clientOrganization ? props.clientName : null}
-      clientEmail={props.clientEmail || null}
-      clientPhone={props.clientPhone || null}
+      // The client is named by name. An organisation heads the block only when
+      // there is one, with the person on the Attn line.
+      clientName={organization || props.clientName}
+      clientAttn={organization ? props.clientName : null}
+      clientEmail={hasValue(props.clientEmail) ? props.clientEmail : null}
+      clientPhone={hasValue(props.clientPhone) ? props.clientPhone : null}
       clientLocation={null}
-      clientAddress={props.clientAddress ?? null}
+      clientAddress={hasValue(props.clientAddress) ? props.clientAddress : null}
       clientAccountNumber={props.clientAccountNumber ?? null}
       lineItems={items}
       subTotal={props.subtotalValue || props.repairCost || null}
@@ -125,7 +137,8 @@ export function EagleInfoInvoiceAdapter(props: Props) {
       totalAmount={props.totalAmountPayable}
       amountInWords={props.amountWords || null}
       creditedAmount={props.creditedAmount ?? null}
-      paymentMade={props.paymentMade ?? (props.isPaid ? props.totalAmountPayable : "UGX 0")}
+      paymentMade={anythingPaid ? paidLabel : null}
+      paymentMadeLabel="Amount Paid"
       balanceDue={props.balanceDue ?? (props.isPaid ? "UGX 0" : props.totalAmountPayable)}
       // The invoice's own notes for the customer. The Branding footer line
       // ("Powered by…", a thank-you) used to print here under "Notes", where

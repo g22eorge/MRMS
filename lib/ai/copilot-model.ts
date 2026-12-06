@@ -188,9 +188,12 @@ export async function askCopilot(params: {
   };
 }
 
-/** Whether the failure is worth telling the user about specifically. */
-export function copilotErrorNote(err: unknown): string | null {
-  if (err instanceof Anthropic.RateLimitError) return "The copilot is busy — this answer comes from the built-in rules instead.";
-  if (err instanceof Anthropic.AuthenticationError) return "The copilot's API key was rejected — this answer comes from the built-in rules instead.";
-  return null;
+/**
+ * What kind of trouble stopped the assistant, for the plain-word line shown
+ * above the figures (`assistantDownNote` in `lib/ai/copilot-fallback.ts`).
+ */
+export function copilotTrouble(err: unknown): "busy" | "settings" | "down" {
+  if (err instanceof Anthropic.RateLimitError) return "busy";
+  if (err instanceof Anthropic.AuthenticationError) return "settings";
+  return "down";
 }

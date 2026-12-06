@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ScheduleVisitForm } from "./ScheduleVisitForm";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 
 const VISIT_TYPES = ["COLLECTION", "DELIVERY", "ONSITE_REPAIR", "ASSESSMENT", "FOLLOWUP"] as const;
 type VisitType = (typeof VISIT_TYPES)[number];
@@ -39,7 +40,7 @@ export default async function ScheduleVisitPage({
   const [fieldUsers, recentJobs] = await Promise.all([
     prisma.user.findMany({
       where: {
-        isActive: true,
+        ...CAN_BE_GIVEN_WORK,
         orgId,
         role: { in: [...ASSIGNABLE_ROLES] },
       },

@@ -8,7 +8,8 @@ import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
-import { receiptSettlement } from "@/lib/pdf/receipt-settlement";
+import { receiptSettlement, saleReceivedBy } from "@/lib/pdf/receipt-settlement";
+import { methodWords, pageOfPages, tidyText } from "@/lib/pdf/pdf-text";
 import type { CreditedRow } from "@/lib/commercial/amount-owed";
 import { saleCustomerName } from "@/lib/client-name";
 
@@ -28,7 +29,9 @@ type Sale = {
   /** Select these so the balance reflects returns; see lib/pdf/receipt-settlement. */
   exchangeRateToBase?: number | null; creditNotes?: CreditedRow[] | null;
   items: Array<{ id: string; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
-  payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date }>;
+  payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date; createdBy?: { name: string | null } | null }>;
+  /** Who made the sale: "Received by" when no payment names anyone. */
+  createdBy?: { name: string | null } | null;
 };
 
 const s = StyleSheet.create({
@@ -68,7 +71,8 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
   // An estimate that errs long: react-pdf needs the height before it lays the
   // page out, and a receipt cut short would run onto a second ticket.
   const headerLines = [branding?.companyAddressLine1, branding?.companyAddressLine2, branding?.companyContacts, branding?.companyEmail, branding?.companyTaxId, branding?.companyWebsite].filter(Boolean).length;
-  const metaRows = 3 + [sale.client?.phone, sale.client?.address, sale.client?.accountNumber, sale.branch].filter(Boolean).length + (sale.client?.address ? 2 : 0);
+  const receivedBy = saleReceivedBy(sale);
+  const metaRows = 3 + (receivedBy ? 1 : 0) + [sale.client?.phone, sale.client?.address, sale.client?.accountNumber, sale.branch].filter(Boolean).length + (sale.client?.address ? 2 : 0);
   const itemsHeight = sale.items.reduce((h, it) => h + 12 + Math.ceil(it.description.length / 20) * 11, 0);
   const pageHeight = Math.max(
     320,
@@ -103,13 +107,14 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         {sale.client?.address ? <View style={s.metaRow}><Text style={s.metaLbl}>Address</Text><Text style={s.metaVal}>{sale.client.address}</Text></View> : null}
         {sale.client?.accountNumber ? <View style={s.metaRow}><Text style={s.metaLbl}>Account</Text><Text style={s.metaVal}>{sale.client.accountNumber}</Text></View> : null}
         {sale.branch        ? <View style={s.metaRow}><Text style={s.metaLbl}>Branch</Text><Text style={s.metaVal}>{sale.branch.name}</Text></View>  : null}
+        {receivedBy         ? <View style={s.metaRow}><Text style={s.metaLbl}>Received by</Text><Text style={s.metaVal}>{receivedBy}</Text></View> : null}
 
         <View style={s.solidDiv} />
 
         {/* ── Items ── */}
         {sale.items.map((it) => (
           <View style={s.itemRow} key={it.id}>
-            <Text style={s.itemName}>{it.description}</Text>
+            <Text style={s.itemName}>{tidyText(it.description)}</Text>
             <View style={s.itemQtyAmt}>
               <Text style={s.itemQty}>×{it.quantity}</Text>
               <Text style={s.itemAmt}>{formatMoney(it.lineTotal, currency)}</Text>
@@ -122,7 +127,7 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         {/* ── Totals ── */}
         <View style={s.totalRow}><Text style={s.totalLbl}>Subtotal</Text><Text style={s.totalVal}>{formatMoney(sale.subtotal, currency)}</Text></View>
         {sale.discountAmount > 0 ? <View style={s.totalRow}><Text style={s.totalLbl}>Discount</Text><Text style={s.totalVal}>-{formatMoney(sale.discountAmount, currency)}</Text></View> : null}
-        {sale.vatAmount > 0       ? <View style={s.totalRow}><Text style={s.totalLbl}>VAT</Text><Text style={s.totalVal}>{formatMoney(sale.vatAmount, currency)}</Text></View>           : null}
+        {sale.vatAmount > 0       ? <View style={s.totalRow}><Text style={s.totalLbl}>VAT{branding?.vatRatePercent ? ` (${branding.vatRatePercent}%)` : ""}</Text><Text style={s.totalVal}>{formatMoney(sale.vatAmount, currency)}</Text></View>           : null}
         <View style={s.dashedDiv} />
         <View style={s.grandRow}><Text style={s.grandLbl}>TOTAL</Text><Text style={s.grandVal}>{formatMoney(sale.totalAmount, currency)}</Text></View>
         {settle.rows.map((r) => (
@@ -137,7 +142,7 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
             <Text style={s.payLabel}>Payment</Text>
             {sale.payments.map((p) => (
               <View style={s.payRow} key={p.id}>
-                <Text style={s.payMth}>{p.method.replaceAll("_", " ")}{p.reference ? ` · ${p.reference}` : ""}</Text>
+                <Text style={s.payMth}>{methodWords(p.method)}{p.reference ? ` · ${p.reference}` : ""}</Text>
                 <Text style={s.payAmt}>{formatMoney(p.amount, currency)}</Text>
               </View>
             ))}
@@ -150,6 +155,12 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         <Text style={s.thanks}>Thank you!</Text>
         {branding?.companyWebsite ? <Text style={s.website}>{branding.companyWebsite}</Text> : null}
         <Text style={s.farewell}>Please come again</Text>
+        {/* Only if the estimate of the roll's length fell short and it ran over. */}
+        <Text
+          fixed
+          style={{ position: "absolute", bottom: 6, left: 14, right: 14, textAlign: "center", fontSize: 6.5, color: "#888" }}
+          render={({ pageNumber, totalPages }) => pageOfPages(pageNumber, totalPages)}
+        />
       </Page>
     </Document>
   );

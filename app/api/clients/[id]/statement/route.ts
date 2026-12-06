@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { can } from "@/lib/permissions";
 import { generateStatementBuffer } from "@/lib/pdf/generate-statement";
-import { pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
+import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { requireOrgSession } from "@/lib/org-context";
 
 export const runtime = "nodejs";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  * chase what it is owed.
  */
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { id } = await context.params;
   const { user, orgId, org } = await requireOrgSession();
 

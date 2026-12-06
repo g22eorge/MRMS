@@ -81,6 +81,7 @@ const defs = [
   { href: "/finance/reports/cash-flow", label: "Cash Flow" },
   { href: "/finance/reports/trial-balance", label: "Trial Balance" },
   { href: "/finance/reports/vat", label: "VAT Summary" },
+  { href: "/finance/reports/aged-receivables", label: "Aged Receivables" },
   { href: "/payout-followups", label: "Collections", shortLabel: "Collect" },
   { href: "/payables", label: "Payables" },
 

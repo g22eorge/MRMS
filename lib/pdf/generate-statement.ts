@@ -4,9 +4,12 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { formatEATDocDate, eatDateKey } from "@/lib/date-eat";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
+import { methodWords } from "@/lib/pdf/pdf-text";
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { resolvePdfLogo } from "@/lib/pdf/pdf-utils";
-import { StatementDocument, type StatementDocLine } from "@/lib/pdf/StatementDocument";
+import { StatementDocument, type StatementDocLine, type StatementPaymentLine } from "@/lib/pdf/StatementDocument";
 import { prisma } from "@/lib/prisma";
 
 export type GenerateStatementResult =
@@ -50,6 +53,37 @@ export async function generateStatementBuffer(
     balance: money(line.balance),
   }));
 
+  // Each payment on the account as a row of its own, against the document it
+  // paid. The ledger above already carries the paid figure per document (net
+  // of refunds); this is the list a customer checks their own records against.
+  // Same account, same rule as the ledger: this business, this client, no
+  // voided documents.
+  const paymentRows = await prisma.payment.findMany({
+    where: {
+      orgId,
+      // Money in. A refund is a payment row of its own kind and is not one.
+      ...INCOMING_PAYMENT,
+      OR: [
+        { invoice: { orgId, clientId, status: { not: "VOID" } } },
+        { sale: { orgId, clientId, status: { not: "VOID" } } },
+      ],
+    },
+    select: {
+      id: true, amount: true, currency: true, method: true, reference: true, receivedAt: true,
+      invoice: { select: { invoiceNumber: true } },
+      sale: { select: { saleNumber: true } },
+    },
+    orderBy: { receivedAt: "asc" },
+  });
+  const payments: StatementPaymentLine[] = paymentRows.map((p) => ({
+    id: p.id,
+    date: formatEATDocDate(p.receivedAt),
+    method: methodWords(p.method),
+    reference: p.reference?.trim() || null,
+    against: p.invoice?.invoiceNumber ?? p.sale?.saleNumber ?? "",
+    amount: formatMoney(p.amount, normalizeCurrency(p.currency, currency)),
+  }));
+
   const first = statement.lines[0]?.date;
   const last = statement.lines[statement.lines.length - 1]?.date;
   const periodLabel = first && last
@@ -72,6 +106,7 @@ export async function generateStatementBuffer(
       companyTaxId: branding.companyTaxId || null,
       companyLogoUrl: logoUrl,
       footerText: branding.footerText,
+      paymentInstructions: branding.paymentInstructions || null,
     },
     statementNumber,
     issuedAt: formatEATDocDate(issuedAt),
@@ -85,6 +120,7 @@ export async function generateStatementBuffer(
       accountNumber: client.accountNumber ?? null,
     },
     lines,
+    payments,
     totals: {
       billed: money(statement.totals.billed),
       credited: statement.totals.credited ? money(statement.totals.credited) : null,
@@ -99,7 +135,7 @@ export async function generateStatementBuffer(
   return {
     ok: true,
     buffer,
-    filename: `statement-${(client.organization || client.fullName).replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}.pdf`,
+    filename: safePdfFilename(`statement-${(client.organization || client.fullName).replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}.pdf`),
     outstanding: statement.totals.outstanding,
     currency,
   };

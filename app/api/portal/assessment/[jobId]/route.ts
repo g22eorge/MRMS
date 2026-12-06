@@ -3,12 +3,12 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
-import { pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
+import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ jobId: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { jobId } = await ctx.params;
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });

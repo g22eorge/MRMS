@@ -27,6 +27,7 @@ import { mapColumns } from "@/lib/import/csv";
 import { LEAD_COLUMNS, planLeadImport } from "@/lib/import/leads";
 import { readCsvUpload } from "@/lib/import/upload";
 import type { ImportResult } from "@/app/(app)/settings/data/actions";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 const createLeadSchema = z.object({
   fullName: z.string().min(2),
   phone: z.string().min(3),
@@ -78,7 +79,8 @@ export async function createLead(data: {
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
   }
   if (parsed.data.assignedToId) {
-    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId }, select: { id: true } });
+    // Never someone removed or archived, whatever the form offered.
+    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
     if (!assignee) throw new Error("Assigned user not found");
   }
 
@@ -214,11 +216,13 @@ export async function updateLeadDetails(
     ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
   };
 
-  const existing = await prisma.lead.findFirst({ where: leadAccessWhere, select: { id: true } });
+  const existing = await prisma.lead.findFirst({ where: leadAccessWhere, select: { id: true, assignedToId: true } });
   if (!existing) throw new Error("Lead not found");
 
-  if (parsed.data.assignedToId) {
-    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId }, select: { id: true } });
+  // A lead may keep the person it already has. Giving it to someone new
+  // needs a person who can take it: never someone removed or archived.
+  if (parsed.data.assignedToId && parsed.data.assignedToId !== existing.assignedToId) {
+    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
     if (!assignee) throw new Error("Assigned user not found");
   }
 

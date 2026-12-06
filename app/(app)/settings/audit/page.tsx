@@ -24,10 +24,10 @@ export default async function SettingsAuditPage({
   const action = typeof params.action === "string" ? params.action.trim() : "";
   const page = parsePage(params.page);
   const pageSize = parsePageSize(params.size);
-  const exportHref = `/api/audit/export${action ? `?action=${encodeURIComponent(action)}` : ""}`;
-
   // Two parts of one record: the system record, and the history of jobs.
   const source = params.source === "job" ? ("job" as const) : ("system" as const);
+  // The download is the part on screen, with the same "what was done" choice.
+  const exportHref = `/api/audit/export?${new URLSearchParams({ source, ...(action ? { action } : {}) }).toString()}`;
   // A record that cannot be read is an error, not an empty list that reads as
   // "nothing happened".
   const { total: eventsTotal, rows: events, actions: actionOptions } = await auditPage({

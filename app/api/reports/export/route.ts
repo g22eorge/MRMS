@@ -9,12 +9,14 @@ import { getCurrentUserRoleOptional } from "@/lib/session";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
-import { getJobPayoutsByIds } from "@/lib/payouts";
+import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
 import { clientDisplayName } from "@/lib/client-name";
 import { JOB_STATUSES, isOpenJobStatus } from "@/lib/job-status";
-import { eatDateKey } from "@/lib/date-eat";
+import { csvDate, csvDateTime, csvMoney, csvResponse, csvWords, toCsv } from "@/lib/csv";
+import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { leadScore, leadTemperature } from "@/lib/leads/score";
 import { apiModuleDenied } from "@/lib/module-access";
 import { percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 
@@ -31,34 +33,34 @@ type ExportType =
   | "leads"
   | "staff-sales";
 
-/**
- * columns is required rather than inferred from the first row, because the
- * empty case is the one that mattered: with no rows there is no first row to
- * read keys from, so an export with nothing to report produced a zero-byte
- * file. A spreadsheet opens that as nothing at all, which is indistinguishable
- * from a failed download — and "no sales in this month" is a real answer that
- * the report should be able to give.
- */
-function toCsv(rows: Array<Record<string, string | number>>, columns: string[]) {
-  const headers = columns.length > 0 ? columns : Object.keys(rows[0] ?? {});
-  const escape = (value: string | number) => {
-    const raw = String(value ?? "");
-    if (raw.includes(",") || raw.includes("\n") || raw.includes('"')) {
-      return `"${raw.replaceAll('"', '""')}"`;
-    }
-    return raw;
-  };
-
-  const lines = [headers.join(",")];
-  for (const row of rows) {
-    lines.push(headers.map((header) => escape(row[header] ?? "")).join(","));
-  }
-  return lines.join("\n");
-}
-
 /** The period a download covers: see periodFromParam. The name is kept because every caller reads it as "the month". */
 function parseMonth(value: string | null, zone: string) {
   return periodFromParam(value, zone);
+}
+
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+/** A percentage as a plain number with at most one decimal: 85 or 33.3. */
+const percent = (part: number, whole: number) => Math.round((part / whole) * 1000) / 10;
+
+/** An average time taken, in whole hours and in whole days. Empty when nothing was completed. */
+function turnaround(hours: number | null): { turnaroundHours: number | ""; turnaroundDays: number | "" } {
+  return hours === null ? { turnaroundHours: "", turnaroundDays: "" } : { turnaroundHours: Math.round(hours), turnaroundDays: Math.round(hours / 24) };
+}
+
+/** How a document was paid: each method once, in words. */
+function methodsOf(payments: Array<{ method: string }>): string {
+  return [...new Set(payments.map((payment) => csvWords(payment.method)))].join(", ");
+}
+
+/** The one currency every row is in, or null when they differ: a total across currencies means nothing. */
+function oneCurrency(rows: Array<{ currency: string }>): string | null {
+  const currencies = new Set(rows.map((row) => row.currency));
+  return currencies.size === 1 ? [...currencies][0] : null;
+}
+
+function mixedNote(single: string | null, count: number): Array<[string, string]> {
+  return single || count === 0 ? [] : [["Totals", "Not added up: the rows are in more than one currency"]];
 }
 
 function allowedForType(user: { role: Role; permissions: string[] }, type: ExportType) {
@@ -95,21 +97,29 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const exportedAt = new Date().toISOString();
+  const now = new Date();
   // The org's base currency, for rows that carry no currency of their own.
-  const orgRow = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true, timezone: true } });
+  const orgRow = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, baseCurrency: true, timezone: true } });
   const zone = zoneOrDefault(orgRow?.timezone);
   const currency = normalizeCurrency(orgRow?.baseCurrency, getAppCurrency());
+  const today = csvDate(now, zone);
+  // What is true of the whole file, said once at its top.
+  const about = (report: string, facts: { period?: string; currency?: string } = {}): Array<[string, string]> => [
+    ["Business", orgRow?.name ?? ""],
+    ["Report", report],
+    ...(facts.period ? [["Period", facts.period] as [string, string]] : []),
+    ...(facts.currency ? [["Currency", facts.currency] as [string, string]] : []),
+    ["Exported at", csvDateTime(now, zone)],
+  ];
 
   if (type === "pipeline-aging") {
-    const now = Date.now();
-      const jobs = await prisma.job.findMany({
-        where: {
-          orgId,
-          status: {
-            in: JOB_STATUSES.filter(isOpenJobStatus),
-          },
+    const jobs = await prisma.job.findMany({
+      where: {
+        orgId,
+        status: {
+          in: JOB_STATUSES.filter(isOpenJobStatus),
         },
+      },
       select: {
         jobNumber: true, status: true, repairPath: true, repairTimeline: true, receivedAt: true,
         // The three expected-time columns were always empty: the fields were never read.
@@ -119,33 +129,40 @@ export async function GET(req: NextRequest) {
       orderBy: { receivedAt: "asc" },
     });
 
+    const hours = (minutes: number | null) => (minutes ? Math.round((minutes / 60) * 10) / 10 : "");
     const rows = jobs.map((job) => {
-      const withTimeline = job;
-      const ageDays = Math.floor((now - job.receivedAt.getTime()) / (1000 * 60 * 60 * 24));
-      const ageBucket = ageDays <= 2 ? "0-2d" : ageDays <= 7 ? "3-7d" : "8+d";
+      const ageDays = Math.floor((now.getTime() - job.receivedAt.getTime()) / (1000 * 60 * 60 * 24));
       return {
-        exportedAt,
         jobNumber: job.jobNumber,
-        status: job.status,
-        repairPath: job.repairPath ?? "",
-        etaWindow: job.repairTimeline ?? "",
-        etaConfidence: withTimeline.timelineConfidence ?? "",
-        etaMinHours: withTimeline.timelineMinMinutes ? (withTimeline.timelineMinMinutes / 60).toFixed(2) : "",
-        etaMaxHours: withTimeline.timelineMaxMinutes ? (withTimeline.timelineMaxMinutes / 60).toFixed(2) : "",
+        status: csvWords(job.status),
+        repairPath: csvWords(job.repairPath),
+        expectedTime: job.repairTimeline ?? "",
+        confidence: csvWords(job.timelineConfidence),
+        minHours: hours(job.timelineMinMinutes),
+        maxHours: hours(job.timelineMaxMinutes),
         assignedTo: job.assignedTo?.name ?? "Unassigned",
-        receivedAt: job.receivedAt.toISOString(),
+        receivedAt: csvDateTime(job.receivedAt, zone),
         ageDays,
-        ageBucket,
+        ageBucket: ageDays <= 2 ? "0 to 2 days" : ageDays <= 7 ? "3 to 7 days" : "8 days or more",
       };
     });
 
-    const csv = toCsv(rows, ["exportedAt", "jobNumber", "status", "repairPath", "etaWindow", "etaConfidence", "etaMinHours", "etaMaxHours", "assignedTo", "receivedAt", "ageDays", "ageBucket"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="pipeline-aging-${eatDateKey()}.csv"`,
-      },
-    });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "jobNumber", label: "Job number" },
+        { key: "status", label: "Status" },
+        { key: "repairPath", label: "Repaired by" },
+        { key: "expectedTime", label: "Expected time" },
+        { key: "confidence", label: "How sure" },
+        { key: "minHours", label: "Shortest expected (hours)" },
+        { key: "maxHours", label: "Longest expected (hours)" },
+        { key: "assignedTo", label: "Technician" },
+        { key: "receivedAt", label: "Received" },
+        { key: "ageDays", label: "Days open" },
+        { key: "ageBucket", label: "Age group" },
+      ], { about: about("Open jobs by age") }),
+      `pipeline-aging-${today}.csv`,
+    );
   }
 
   if (type === "revenue-variance") {
@@ -160,33 +177,46 @@ export async function GET(req: NextRequest) {
       orderBy: { completedAt: "asc" },
     });
 
+    let costSum = 0;
+    let billSum = 0;
     const rows = jobs.map((job) => {
       const externalTechBill = getExternalTechBill(job) ?? 0;
       const clientBill = getClientBill(job) ?? 0;
       const repairMargin = clientBill - externalTechBill;
-      const marginPct = clientBill > 0 ? (repairMargin / clientBill) * 100 : 0;
+      costSum += externalTechBill;
+      billSum += clientBill;
 
       return {
-        exportedAt,
-        month: month.label,
-        currency,
         jobNumber: job.jobNumber,
         client: clientDisplayName(job.client),
-        completedAt: job.completedAt?.toISOString() ?? "",
-        externalTechBill: externalTechBill.toFixed(2),
-        ourBillToClient: clientBill.toFixed(2),
-        repairMargin: repairMargin.toFixed(2),
-        marginPct: marginPct.toFixed(2),
+        completedAt: csvDate(job.completedAt, zone),
+        clientBill: csvMoney(clientBill),
+        technicianCost: csvMoney(externalTechBill),
+        moneyLeft: csvMoney(repairMargin),
+        marginPct: clientBill > 0 ? percent(repairMargin, clientBill) : 0,
       };
     });
 
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "jobNumber", "client", "completedAt", "externalTechBill", "ourBillToClient", "repairMargin", "marginPct"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="revenue-variance-${month.label}.csv"`,
-      },
-    });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "jobNumber", label: "Job number" },
+        { key: "client", label: "Client" },
+        { key: "completedAt", label: "Completed" },
+        { key: "clientBill", label: "Billed to client" },
+        { key: "technicianCost", label: "Technician cost" },
+        { key: "moneyLeft", label: "Money left" },
+        { key: "marginPct", label: "Money left (%)" },
+      ], {
+        about: about("Money left on repairs", { period: month.label, currency }),
+        totals: {
+          clientBill: csvMoney(billSum),
+          technicianCost: csvMoney(costSum),
+          moneyLeft: csvMoney(billSum - costSum),
+          marginPct: billSum > 0 ? percent(billSum - costSum, billSum) : 0,
+        },
+      }),
+      `revenue-variance-${month.label}.csv`,
+    );
   }
 
   if (type === "external-payouts") {
@@ -196,35 +226,77 @@ export async function GET(req: NextRequest) {
         repairPath: "EXTERNAL",
         assignedTo: { is: { role: "TECHNICIAN_EXTERNAL" } },
       },
-      select: { id: true, jobNumber: true, status: true, completedAt: true, assignedTo: { select: { name: true } } },
+      select: { id: true, jobNumber: true, status: true, completedAt: true, assignedTo: { select: { name: true, phone: true } } },
       orderBy: { receivedAt: "asc" },
     });
-    const payouts = await getJobPayoutsByIds(jobs.map((job) => job.id), orgId);
+    const jobIds = jobs.map((job) => job.id);
+    const showTechPhone = can.reviewExternalBills(permissionUser);
+    const [payouts, paidTotals] = await Promise.all([
+      getJobPayoutsByIds(jobIds, orgId),
+      getTechnicianPayoutTotalsByJobIds(jobIds, orgId),
+    ]);
 
-    const rows = jobs.map((job) => {
+    let feeSum = 0;
+    let paidSum = 0;
+    let remainingSum = 0;
+    let leftOut = 0;
+    const rows = jobs.flatMap((job) => {
       const payout = payouts.get(job.id);
+      const fee = payout?.externalTechFee ?? 0;
+      const recorded = paidTotals.get(job.id)?.paidAmount ?? 0;
+      // A job marked paid before part payments were recorded has no payment
+      // rows: the whole fee was paid.
+      const paid = payout?.externalPaid && recorded === 0 ? fee : recorded;
+      const remaining = payout?.externalPaid ? 0 : Math.max(0, fee - paid);
+      // Still on the bench, no fee agreed, nothing paid: there is nothing to
+      // pay or to have paid, so the row says nothing.
+      if (fee === 0 && paid === 0 && isOpenJobStatus(job.status)) {
+        leftOut += 1;
+        return [];
+      }
+      feeSum += fee;
+      paidSum += paid;
+      remainingSum += remaining;
 
-      return {
-        exportedAt,
-        currency,
+      return [{
         jobNumber: job.jobNumber,
         technician: job.assignedTo?.name ?? "Unassigned",
-        status: job.status,
-        completedAt: job.completedAt?.toISOString() ?? "",
-        externalTechFee: (payout?.externalTechFee ?? 0).toFixed(2),
-        payoutStatus: payout?.externalPaid ? "PAID" : "UNPAID",
-        paidAt: payout?.externalPaidAt?.toISOString() ?? "",
+        technicianPhone: showTechPhone ? job.assignedTo?.phone ?? "" : "",
+        status: csvWords(job.status),
+        completedAt: csvDate(job.completedAt, zone),
+        fee: csvMoney(fee),
+        paid: csvMoney(paid),
+        remaining: csvMoney(remaining),
+        payStatus: payout?.externalPaid ? "Paid" : paid > 0 ? "Part paid" : "Unpaid",
+        paidAt: csvDate(payout?.externalPaidAt, zone),
         paymentRef: payout?.externalPaymentRef ?? "",
-      };
+      }];
     });
 
-    const csv = toCsv(rows, ["exportedAt", "currency", "jobNumber", "technician", "status", "completedAt", "externalTechFee", "payoutStatus", "paidAt", "paymentRef"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="external-payouts-${eatDateKey()}.csv"`,
-      },
-    });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "jobNumber", label: "Job number" },
+        { key: "technician", label: "Technician" },
+        // A staff phone number is for those who settle technician bills; the
+        // other role this file is open to (invoice approval) does not get it.
+        ...(showTechPhone ? [{ key: "technicianPhone" as const, label: "Technician phone" }] : []),
+        { key: "status", label: "Job status" },
+        { key: "completedAt", label: "Completed" },
+        { key: "fee", label: "Technician fee" },
+        { key: "paid", label: "Amount paid" },
+        { key: "remaining", label: "Amount remaining" },
+        { key: "payStatus", label: "Pay status" },
+        { key: "paidAt", label: "Paid on" },
+        { key: "paymentRef", label: "Payment reference" },
+      ], {
+        about: [
+          ...about("Outside technician pay", { currency }),
+          ...(leftOut > 0 ? [["Left out", `${leftOut} open ${leftOut === 1 ? "job" : "jobs"} with no fee set and nothing paid`] as [string, string]] : []),
+        ],
+        totals: { fee: csvMoney(feeSum), paid: csvMoney(paidSum), remaining: csvMoney(remainingSum) },
+      }),
+      `external-payouts-${today}.csv`,
+    );
   }
 
   if (type === "device-performance") {
@@ -263,7 +335,8 @@ export async function GET(req: NextRequest) {
         total: number;
         open: number;
         completed: number;
-        cancelledOrClosed: number;
+        delivered: number;
+        closed: number;
         external: number;
         inHouse: number;
         turnaroundHoursSum: number;
@@ -281,7 +354,8 @@ export async function GET(req: NextRequest) {
         total: 0,
         open: 0,
         completed: 0,
-        cancelledOrClosed: 0,
+        delivered: 0,
+        closed: 0,
         external: 0,
         inHouse: 0,
         turnaroundHoursSum: 0,
@@ -308,9 +382,11 @@ export async function GET(req: NextRequest) {
           bucket.turnaroundCount += 1;
         }
       }
-      if (job.status === "CLOSED") {
-        bucket.cancelledOrClosed += 1;
-      }
+      // There is no cancelled status: this column was named "cancelled or
+      // closed" and counted CLOSED alone. It is named for what it counts, and
+      // DELIVERED, which no column counted, has its own.
+      if (job.status === "DELIVERED") bucket.delivered += 1;
+      if (job.status === "CLOSED") bucket.closed += 1;
       if (job.repairPath === "EXTERNAL") bucket.external += 1;
       if (job.repairPath === "IN_HOUSE") bucket.inHouse += 1;
       if (job.assignedTo?.name) {
@@ -327,36 +403,61 @@ export async function GET(req: NextRequest) {
     }
 
     const rows = [...stats.entries()]
+      .sort((a, b) => b[1].total - a[1].total)
       .map(([deviceType, s]) => {
         const topTech = [...s.techFreq.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
         return {
-          exportedAt,
-          month: month.label,
-          currency,
-          deviceType,
+          deviceType: csvWords(deviceType),
           totalJobs: s.total,
           openJobs: s.open,
           completedJobs: s.completed,
-          cancelledOrClosedJobs: s.cancelledOrClosed,
+          deliveredJobs: s.delivered,
+          closedJobs: s.closed,
           externalJobs: s.external,
           inHouseJobs: s.inHouse,
-          completionRatePct: s.total > 0 ? ((s.completed / s.total) * 100).toFixed(2) : "0.00",
-          avgTurnaroundHours: s.turnaroundCount > 0 ? (s.turnaroundHoursSum / s.turnaroundCount).toFixed(2) : "0.00",
-          revenue: s.revenue.toFixed(2),
-          margin: s.margin.toFixed(2),
-          avgMarginPerJob: s.completed > 0 ? (s.margin / s.completed).toFixed(2) : "0.00",
+          completionRatePct: s.total > 0 ? percent(s.completed, s.total) : 0,
+          ...turnaround(s.turnaroundCount > 0 ? s.turnaroundHoursSum / s.turnaroundCount : null),
+          revenue: csvMoney(s.revenue),
+          margin: csvMoney(s.margin),
+          avgMarginPerJob: csvMoney(s.completed > 0 ? s.margin / s.completed : 0),
           topTechnician: topTech,
         };
-      })
-      .sort((a, b) => b.totalJobs - a.totalJobs);
+      });
+    const all = [...stats.values()];
 
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "deviceType", "totalJobs", "openJobs", "completedJobs", "cancelledOrClosedJobs", "externalJobs", "inHouseJobs", "completionRatePct", "avgTurnaroundHours", "revenue", "margin", "avgMarginPerJob", "topTechnician"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="device-performance-${month.label}.csv"`,
-      },
-    });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "deviceType", label: "Device type" },
+        { key: "totalJobs", label: "Jobs received" },
+        { key: "openJobs", label: "Still open" },
+        { key: "completedJobs", label: "Completed" },
+        { key: "deliveredJobs", label: "Delivered" },
+        { key: "closedJobs", label: "Closed" },
+        { key: "externalJobs", label: "Sent to an outside technician" },
+        { key: "inHouseJobs", label: "Repaired in house" },
+        { key: "completionRatePct", label: "Completed (%)" },
+        { key: "turnaroundHours", label: "Average time to complete (hours)" },
+        { key: "turnaroundDays", label: "Average time to complete (days)" },
+        { key: "revenue", label: "Billed to clients" },
+        { key: "margin", label: "Money left" },
+        { key: "avgMarginPerJob", label: "Money left per completed job" },
+        { key: "topTechnician", label: "Technician with most jobs" },
+      ], {
+        about: about("Device types", { period: month.label, currency }),
+        totals: {
+          totalJobs: sum(all.map((s) => s.total)),
+          openJobs: sum(all.map((s) => s.open)),
+          completedJobs: sum(all.map((s) => s.completed)),
+          deliveredJobs: sum(all.map((s) => s.delivered)),
+          closedJobs: sum(all.map((s) => s.closed)),
+          externalJobs: sum(all.map((s) => s.external)),
+          inHouseJobs: sum(all.map((s) => s.inHouse)),
+          revenue: csvMoney(sum(all.map((s) => s.revenue))),
+          margin: csvMoney(sum(all.map((s) => s.margin))),
+        },
+      }),
+      `device-performance-${month.label}.csv`,
+    );
   }
 
   // ── POS Sales ──────────────────────────────────────────────────────────────
@@ -364,26 +465,59 @@ export async function GET(req: NextRequest) {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const sales = await prisma.sale.findMany({
       where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } },
-      select: { saleNumber: true, paidAt: true, totalAmount: true, discountAmount: true, currency: true, createdBy: { select: { name: true } } },
+      select: {
+        saleNumber: true, name: true, paidAt: true, subtotal: true, vatAmount: true, totalAmount: true, discountAmount: true, currency: true,
+        client: { select: { fullName: true, organization: true } },
+        branch: { select: { name: true } },
+        items: { select: { quantity: true } },
+        payments: { where: INCOMING_PAYMENT, select: { method: true } },
+        createdBy: { select: { name: true } },
+      },
       orderBy: { paidAt: "asc" },
     });
     const rows = sales.map((s) => ({
-      exportedAt,
-      month: month.label,
-      currency: normalizeCurrency(s.currency, currency),
       saleNumber: s.saleNumber,
-      paidAt: s.paidAt?.toISOString() ?? "",
-      totalAmount: s.totalAmount.toFixed(2),
-      discountAmount: s.discountAmount.toFixed(2),
+      paidAt: csvDateTime(s.paidAt, zone),
+      client: clientDisplayName(s.client, s.name?.trim() || "Walk-in"),
+      items: sum(s.items.map((item) => item.quantity)),
+      currency: normalizeCurrency(s.currency, currency),
+      subtotal: csvMoney(s.subtotal),
+      discountAmount: csvMoney(s.discountAmount),
+      vatAmount: csvMoney(s.vatAmount),
+      totalAmount: csvMoney(s.totalAmount),
+      methods: methodsOf(s.payments),
       createdBy: s.createdBy?.name ?? "",
+      branch: s.branch?.name ?? "",
     }));
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "saleNumber", "paidAt", "totalAmount", "discountAmount", "createdBy"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="pos-sales-${month.label}.csv"`,
-      },
-    });
+    const single = oneCurrency(rows);
+    return csvResponse(
+      toCsv(rows, [
+        { key: "saleNumber", label: "Sale number" },
+        { key: "paidAt", label: "Paid" },
+        { key: "client", label: "Client" },
+        { key: "items", label: "Number of items" },
+        { key: "currency", label: "Currency" },
+        { key: "subtotal", label: "Subtotal" },
+        { key: "discountAmount", label: "Discount" },
+        { key: "vatAmount", label: "VAT" },
+        { key: "totalAmount", label: "Total" },
+        { key: "methods", label: "Payment method" },
+        { key: "createdBy", label: "Sold by" },
+        { key: "branch", label: "Branch" },
+      ], {
+        about: [...about("Shop sales", { period: month.label }), ...mixedNote(single, rows.length)],
+        ...(single ? {
+          totals: {
+            items: sum(rows.map((r) => r.items)),
+            subtotal: csvMoney(sum(sales.map((s) => s.subtotal))),
+            discountAmount: csvMoney(sum(sales.map((s) => s.discountAmount))),
+            vatAmount: csvMoney(sum(sales.map((s) => s.vatAmount))),
+            totalAmount: csvMoney(sum(sales.map((s) => s.totalAmount))),
+          },
+        } : {}),
+      }),
+      `pos-sales-${month.label}.csv`,
+    );
   }
 
   // ── Invoices ───────────────────────────────────────────────────────────────
@@ -391,36 +525,89 @@ export async function GET(req: NextRequest) {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const invoices = await prisma.invoice.findMany({
       where: { orgId, issuedAt: { gte: month.start, lte: month.end } },
-      include: { client: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
+      include: {
+        client: true,
+        creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+        job: { select: { jobNumber: true } },
+        lines: { select: { taxAmount: true } },
+        payments: { where: INCOMING_PAYMENT, select: { method: true } },
+        createdBy: { select: { name: true } },
+        branch: { select: { name: true } },
+      },
       orderBy: { issuedAt: "asc" },
     });
-    const rows = invoices.map((inv) => {
+    const figures = invoices.map((inv) => {
       // Every amount on the row is in the invoice's own currency. paidAmount is
       // stored in base, so use the converted net paid from documentOwed.
       const owed = documentOwed(inv, currency);
+      // VAT is what the lines carry; the subtotal is the rest of the total, so
+      // the three always add up.
+      const vat = sum(inv.lines.map((line) => line.taxAmount));
+      return { subtotal: inv.totalAmount - vat, vat, total: inv.totalAmount, paid: owed.netPaid, credited: owed.credited, balance: owed.doc.owed };
+    });
+    const rows = invoices.map((inv, i) => {
+      const f = figures[i];
       return {
-        exportedAt,
-        month: month.label,
-        currency: normalizeCurrency(inv.currency, currency),
         invoiceNumber: inv.invoiceNumber,
-        client: clientDisplayName(inv.client, ""),
-        status: inv.status,
-        issuedAt: inv.issuedAt.toISOString(),
-        dueAt: inv.dueDate?.toISOString() ?? "",
-        paidAt: inv.paidAt?.toISOString() ?? "",
-        totalAmount: inv.totalAmount.toFixed(2),
-        paidAmount: owed.netPaid.toFixed(2),
-        credited: owed.credited.toFixed(2),
-        balance: owed.doc.owed.toFixed(2),
+        invoiceType: csvWords(inv.invoiceType),
+        client: clientDisplayName(inv.client, inv.customerName?.trim() || ""),
+        clientPhone: inv.client?.phone ?? "",
+        jobNumber: inv.job?.jobNumber ?? "",
+        subject: inv.subject ?? "",
+        status: csvWords(inv.status),
+        issuedAt: csvDate(inv.issuedAt, zone),
+        dueAt: csvDate(inv.dueDate, zone),
+        paidAt: csvDate(inv.paidAt, zone),
+        currency: normalizeCurrency(inv.currency, currency),
+        subtotal: csvMoney(f.subtotal),
+        vat: csvMoney(f.vat),
+        totalAmount: csvMoney(f.total),
+        paidAmount: csvMoney(f.paid),
+        credited: csvMoney(f.credited),
+        balance: csvMoney(f.balance),
+        methods: methodsOf(inv.payments),
+        createdBy: inv.createdBy?.name ?? "",
+        branch: inv.branch?.name ?? "",
       };
     });
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "invoiceNumber", "client", "status", "issuedAt", "dueAt", "paidAt", "totalAmount", "paidAmount", "credited", "balance"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="invoices-${month.label}.csv"`,
-      },
-    });
+    const single = oneCurrency(rows);
+    return csvResponse(
+      toCsv(rows, [
+        { key: "invoiceNumber", label: "Invoice number" },
+        { key: "invoiceType", label: "Invoice type" },
+        { key: "client", label: "Client" },
+        { key: "clientPhone", label: "Client phone" },
+        { key: "jobNumber", label: "Job number" },
+        { key: "subject", label: "Subject" },
+        { key: "status", label: "Status" },
+        { key: "issuedAt", label: "Issued" },
+        { key: "dueAt", label: "Due" },
+        { key: "paidAt", label: "Paid on" },
+        { key: "currency", label: "Currency" },
+        { key: "subtotal", label: "Subtotal" },
+        { key: "vat", label: "VAT" },
+        { key: "totalAmount", label: "Total" },
+        { key: "paidAmount", label: "Paid" },
+        { key: "credited", label: "Credited" },
+        { key: "balance", label: "Balance" },
+        { key: "methods", label: "Payment method" },
+        { key: "createdBy", label: "Created by" },
+        { key: "branch", label: "Branch" },
+      ], {
+        about: [...about("Invoices", { period: month.label }), ...mixedNote(single, rows.length)],
+        ...(single ? {
+          totals: {
+            subtotal: csvMoney(sum(figures.map((f) => f.subtotal))),
+            vat: csvMoney(sum(figures.map((f) => f.vat))),
+            totalAmount: csvMoney(sum(figures.map((f) => f.total))),
+            paidAmount: csvMoney(sum(figures.map((f) => f.paid))),
+            credited: csvMoney(sum(figures.map((f) => f.credited))),
+            balance: csvMoney(sum(figures.map((f) => f.balance))),
+          },
+        } : {}),
+      }),
+      `invoices-${month.label}.csv`,
+    );
   }
 
   // ── Expenses ───────────────────────────────────────────────────────────────
@@ -428,32 +615,65 @@ export async function GET(req: NextRequest) {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const expenses = await prisma.expense.findMany({
       where: expenseExportWhere(orgId, month),
-      include: { createdBy: true, supplier: true },
+      include: { createdBy: true, supplier: true, branch: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
     });
+    // A paid expense is paid in full, whatever part payments were recorded on
+    // the way; an unpaid one has paid what its part payments add up to.
+    const paidOf = (e: (typeof expenses)[number]) => (e.paidAt ? e.amount : Math.min(e.amount, Math.max(0, e.paidAmount)));
     const rows = expenses.map((e) => ({
-      exportedAt,
-      month: month.label,
-      currency: normalizeCurrency(e.currency, currency),
       expenseNumber: e.expenseNumber,
-      category: e.category,
+      category: csvWords(e.category),
       description: e.description,
       supplier: e.supplier?.name ?? "",
-      status: expenseExportStatus(e),
-      recordedAt: e.createdAt.toISOString(),
-      paidAt: e.paidAt?.toISOString() ?? "",
-      amount: e.amount.toFixed(2),
-      method: e.method ?? "",
+      status: expenseExportStatus(e) === "Unpaid" && e.paidAmount > 0 ? "Part paid" : expenseExportStatus(e),
+      recordedAt: csvDate(e.createdAt, zone),
+      dueAt: csvDate(e.dueAt, zone),
+      paidAt: csvDate(e.paidAt, zone),
+      currency: normalizeCurrency(e.currency, currency),
+      amount: csvMoney(e.amount),
+      paidSoFar: csvMoney(paidOf(e)),
+      stillOwed: csvMoney(e.amount - paidOf(e)),
+      method: csvWords(e.method),
       reference: e.reference ?? "",
       createdBy: e.createdBy?.name ?? "",
+      branch: e.branch?.name ?? "",
     }));
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "expenseNumber", "category", "description", "supplier", "status", "recordedAt", "paidAt", "amount", "method", "reference", "createdBy"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="expenses-${month.label}.csv"`,
-      },
-    });
+    const single = oneCurrency(rows);
+    return csvResponse(
+      toCsv(rows, [
+        { key: "expenseNumber", label: "Expense number" },
+        { key: "category", label: "Category" },
+        { key: "description", label: "Description" },
+        { key: "supplier", label: "Supplier" },
+        { key: "status", label: "Status" },
+        { key: "recordedAt", label: "Recorded" },
+        { key: "dueAt", label: "Due" },
+        { key: "paidAt", label: "Paid on" },
+        { key: "currency", label: "Currency" },
+        { key: "amount", label: "Amount" },
+        { key: "paidSoFar", label: "Paid so far" },
+        { key: "stillOwed", label: "Still owed" },
+        { key: "method", label: "Payment method" },
+        { key: "reference", label: "Reference" },
+        { key: "createdBy", label: "Recorded by" },
+        { key: "branch", label: "Branch" },
+      ], {
+        about: [
+          ...about("Expenses", { period: month.label }),
+          ["Covers", "Expenses paid in the period, and expenses recorded in it that are not yet paid"],
+          ...mixedNote(single, rows.length),
+        ],
+        ...(single ? {
+          totals: {
+            amount: csvMoney(sum(expenses.map((e) => e.amount))),
+            paidSoFar: csvMoney(sum(expenses.map(paidOf))),
+            stillOwed: csvMoney(sum(expenses.map((e) => e.amount - paidOf(e)))),
+          },
+        } : {}),
+      }),
+      `expenses-${month.label}.csv`,
+    );
   }
 
   // ── Inventory Stock ────────────────────────────────────────────────────────
@@ -463,8 +683,6 @@ export async function GET(req: NextRequest) {
       orderBy: { name: "asc" },
     });
     const rows = parts.map((p) => ({
-      exportedAt,
-      currency,
       sku: p.sku,
       name: p.name,
       manufacturer: p.manufacturer ?? "",
@@ -472,52 +690,90 @@ export async function GET(req: NextRequest) {
       baseUom: p.baseUom ?? "",
       qtyOnHand: p.qtyOnHand,
       reorderLevel: p.reorderLevel,
-      stockStatus: p.qtyOnHand <= 0 ? "OUT_OF_STOCK" : p.qtyOnHand <= p.reorderLevel ? "LOW_STOCK" : "OK",
-      unitCost: p.unitCost?.toFixed(2) ?? "",
-      sellingPrice: p.sellingPrice?.toFixed(2) ?? "",
-      totalValue: p.unitCost != null ? (p.qtyOnHand * p.unitCost).toFixed(2) : "",
+      stockStatus: p.qtyOnHand <= 0 ? "Out of stock" : p.qtyOnHand <= p.reorderLevel ? "Low stock" : "In stock",
+      unitCost: csvMoney(p.unitCost),
+      sellingPrice: csvMoney(p.sellingPrice),
+      totalValue: p.unitCost != null ? csvMoney(p.qtyOnHand * p.unitCost) : "",
       saleUom: p.saleUom ?? "",
       saleUomFactor: p.saleUomFactor ?? "",
       purchaseUom: p.purchaseUom ?? "",
       purchaseUomFactor: p.purchaseUomFactor ?? "",
     }));
-    const csv = toCsv(rows, ["exportedAt", "currency", "sku", "name", "manufacturer", "category", "baseUom", "qtyOnHand", "reorderLevel", "stockStatus", "unitCost", "sellingPrice", "totalValue", "saleUom", "saleUomFactor", "purchaseUom", "purchaseUomFactor"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="inventory-stock-${eatDateKey()}.csv"`,
-      },
-    });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "sku", label: "Item code" },
+        { key: "name", label: "Item" },
+        { key: "manufacturer", label: "Manufacturer" },
+        { key: "category", label: "Category" },
+        { key: "baseUom", label: "Unit" },
+        { key: "qtyOnHand", label: "Quantity on hand" },
+        { key: "reorderLevel", label: "Reorder level" },
+        { key: "stockStatus", label: "Stock status" },
+        { key: "unitCost", label: "Unit cost" },
+        { key: "sellingPrice", label: "Selling price" },
+        { key: "totalValue", label: "Value on hand" },
+        { key: "saleUom", label: "Selling unit" },
+        { key: "saleUomFactor", label: "Units in a selling unit" },
+        { key: "purchaseUom", label: "Buying unit" },
+        { key: "purchaseUomFactor", label: "Units in a buying unit" },
+      ], {
+        about: about("Stock levels", { currency }),
+        totals: { totalValue: csvMoney(sum(parts.map((p) => (p.unitCost != null ? p.qtyOnHand * p.unitCost : 0)))) },
+      }),
+      `inventory-stock-${today}.csv`,
+    );
   }
 
   // ── Leads ──────────────────────────────────────────────────────────────────
   if (type === "leads") {
     const leads = await prisma.lead.findMany({
-      where: { orgId },
-      include: { assignedTo: true },
+      // Someone who sees only their own leads on the page gets only those here.
+      where: { orgId, ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}) },
+      include: {
+        assignedTo: true,
+        // The last thing anyone recorded: what Interest is worked out from.
+        activities: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+      },
       orderBy: { createdAt: "desc" },
     });
-    const rows = leads.map((l) => ({
-      exportedAt,
-      currency,
-      leadName: l.fullName,
-      organization: l.organization ?? "",
-      email: l.email ?? "",
-      phone: l.phone,
-      status: l.status,
-      source: l.source ?? "",
-      estimatedValue: l.estimatedValue?.toFixed(2) ?? "",
-      assignedTo: l.assignedTo?.name ?? "",
-      createdAt: l.createdAt.toISOString(),
-      updatedAt: l.updatedAt.toISOString(),
-    }));
-    const csv = toCsv(rows, ["exportedAt", "currency", "leadName", "organization", "email", "phone", "status", "source", "estimatedValue", "assignedTo", "createdAt", "updatedAt"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="leads-${eatDateKey()}.csv"`,
-      },
+    const rows = leads.map((l) => {
+      const lastTouchAt = l.activities[0]?.createdAt ?? l.createdAt;
+      return {
+        leadName: l.fullName,
+        organization: l.organization ?? "",
+        email: l.email ?? "",
+        phone: l.phone,
+        status: csvWords(l.status),
+        interest: leadTemperature(leadScore({ status: l.status, estimatedValue: l.estimatedValue, lastTouchAt, followUpAt: l.followUpAt }, now)),
+        source: csvWords(l.source),
+        estimatedValue: csvMoney(l.estimatedValue),
+        assignedTo: l.assignedTo?.name ?? "",
+        followUpAt: csvDate(l.followUpAt, zone),
+        lastActivity: csvDate(lastTouchAt, zone),
+        optedOut: l.campaignOptOutAt ? "Yes" : "No",
+        createdAt: csvDate(l.createdAt, zone),
+        updatedAt: csvDate(l.updatedAt, zone),
+      };
     });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "leadName", label: "Name" },
+        { key: "organization", label: "Organisation" },
+        { key: "email", label: "Email" },
+        { key: "phone", label: "Phone" },
+        { key: "status", label: "Stage" },
+        { key: "interest", label: "Interest" },
+        { key: "source", label: "Source" },
+        { key: "estimatedValue", label: "Expected value" },
+        { key: "assignedTo", label: "Owner" },
+        { key: "followUpAt", label: "Next follow-up" },
+        { key: "lastActivity", label: "Last activity" },
+        { key: "optedOut", label: "Opted out of campaigns" },
+        { key: "createdAt", label: "Created" },
+        { key: "updatedAt", label: "Last changed" },
+      ], { about: about("Leads", { currency }) }),
+      `leads-${today}.csv`,
+    );
   }
 
   // ── Staff Sales Performance ────────────────────────────────────────────────
@@ -538,28 +794,45 @@ export async function GET(req: NextRequest) {
       }),
     ]);
     const targetOf = revenueTargetsForPeriod(targets, month.label).byUser;
+    const grand = sum(received.staff.map((s) => s.total));
+    let targetSum = 0;
     const rows = received.staff.map((s) => {
       const target = targetOf.get(s.userId) ?? 0;
+      if (target > 0) targetSum += target;
       return {
-        exportedAt,
-        month: month.label,
-        currency,
         name: s.name,
-        repairRevenue: s.repairs.toFixed(2),
-        posRevenue: s.pos.toFixed(2),
-        invoiceRevenue: s.otherInvoices.toFixed(2),
-        totalRevenue: s.total.toFixed(2),
-        target: target > 0 ? target.toFixed(2) : "",
-        targetPct: target > 0 ? `${percentOfTarget(s.total, target)}%` : "",
+        repairRevenue: csvMoney(s.repairs),
+        posRevenue: csvMoney(s.pos),
+        invoiceRevenue: csvMoney(s.otherInvoices),
+        totalRevenue: csvMoney(s.total),
+        sharePct: grand > 0 ? percent(s.total, grand) : 0,
+        target: target > 0 ? csvMoney(target) : "",
+        // A plain number, like every other percentage: "85", not "85%".
+        targetPct: target > 0 ? percentOfTarget(s.total, target) ?? "" : "",
       };
     });
-    const csv = toCsv(rows, ["exportedAt", "month", "currency", "name", "repairRevenue", "posRevenue", "invoiceRevenue", "totalRevenue", "target", "targetPct"]);
-    return new NextResponse(csv, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="staff-sales-${month.label}.csv"`,
-      },
-    });
+    return csvResponse(
+      toCsv(rows, [
+        { key: "name", label: "Name" },
+        { key: "repairRevenue", label: "From repairs" },
+        { key: "posRevenue", label: "From shop sales" },
+        { key: "invoiceRevenue", label: "From other invoices" },
+        { key: "totalRevenue", label: "Total received" },
+        { key: "sharePct", label: "Share of all received (%)" },
+        { key: "target", label: "Target" },
+        { key: "targetPct", label: "Of target (%)" },
+      ], {
+        about: about("Sales by person", { period: month.label, currency }),
+        totals: {
+          repairRevenue: csvMoney(sum(received.staff.map((s) => s.repairs))),
+          posRevenue: csvMoney(sum(received.staff.map((s) => s.pos))),
+          invoiceRevenue: csvMoney(sum(received.staff.map((s) => s.otherInvoices))),
+          totalRevenue: csvMoney(grand),
+          target: targetSum > 0 ? csvMoney(targetSum) : "",
+        },
+      }),
+      `staff-sales-${month.label}.csv`,
+    );
   }
 
   // ── Technician Performance (fallback) ──────────────────────────────────────
@@ -611,24 +884,29 @@ export async function GET(req: NextRequest) {
     byTech.set(key, bucket);
   }
 
-  const rows = [...byTech.values()].map((tech) => ({
-    exportedAt,
-    month: techPeriod?.label ?? "all",
+  const techs = [...byTech.values()];
+  const rows = techs.map((tech) => ({
     technician: tech.name,
-    role: tech.role,
+    role: csvWords(tech.role),
     assignedJobs: tech.assigned,
     completedJobs: tech.completed,
-    completionRatePct: tech.assigned > 0 ? ((tech.completed / tech.assigned) * 100).toFixed(2) : "0.00",
-    avgTurnaroundHours: tech.completedWithTime > 0
-      ? (tech.totalTurnaroundHours / tech.completedWithTime).toFixed(2)
-      : "0.00",
+    completionRatePct: tech.assigned > 0 ? percent(tech.completed, tech.assigned) : 0,
+    ...turnaround(tech.completedWithTime > 0 ? tech.totalTurnaroundHours / tech.completedWithTime : null),
   }));
 
-  const csv = toCsv(rows, ["exportedAt", "month", "technician", "role", "assignedJobs", "completedJobs", "completionRatePct", "avgTurnaroundHours"]);
-  return new NextResponse(csv, {
-    headers: {
-      "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="technician-performance-${techPeriod?.label ?? eatDateKey()}.csv"`,
-    },
-  });
+  return csvResponse(
+    toCsv(rows, [
+      { key: "technician", label: "Technician" },
+      { key: "role", label: "Role" },
+      { key: "assignedJobs", label: "Jobs given" },
+      { key: "completedJobs", label: "Completed" },
+      { key: "completionRatePct", label: "Completed (%)" },
+      { key: "turnaroundHours", label: "Average time to complete (hours)" },
+      { key: "turnaroundDays", label: "Average time to complete (days)" },
+    ], {
+      about: about("Work by each technician", { period: techPeriod?.label ?? "All time" }),
+      totals: { assignedJobs: sum(techs.map((t) => t.assigned)), completedJobs: sum(techs.map((t) => t.completed)) },
+    }),
+    `technician-performance-${techPeriod?.label ?? today}.csv`,
+  );
 }

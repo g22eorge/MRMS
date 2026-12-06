@@ -5,6 +5,7 @@
  * template (tests/unit/template-previews.test.ts) show the same thing. The
  * data is invented: no real job or client appears in a preview.
  */
+import { collectionTerms } from "@/lib/pdf/pdf-text";
 import { createElement } from "react";
 
 import type { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -90,7 +91,7 @@ const SAMPLE_SALE = {
     { id: "2", description: "USB-C Fast Charger (65W)",        quantity: 1, unitPrice: 50000, lineTotal: 50000 },
   ],
   payments: [
-    { id: "p1", amount: 100300, method: "MOBILE_MONEY", reference: "MPS-2025-A1234", receivedAt: new Date("2025-05-29T11:05:00Z") },
+    { id: "p1", amount: 100300, method: "MOBILE_MONEY", reference: "MPS-2025-A1234", receivedAt: new Date("2025-05-29T11:05:00Z"), createdBy: { name: "Alice Nakato" } },
   ],
 };
 
@@ -183,7 +184,14 @@ export function buildTemplatePreview({ kind, key, branding, currency, logoUrl }:
     filename = `preview-quotation-${key}.pdf`;
   } else if (kind === "JOB_CARD") {
     const Comp = JobCardTemplateComponent(key);
-    element = createElement(Comp as never, sharedRepairProps);
+    element = createElement(Comp as never, {
+      ...sharedRepairProps,
+      // What a real card carries beside the device: when it is expected, what
+      // it is estimated to cost, and the terms for collecting it.
+      expectedBy: SAMPLE.validUntil,
+      estimatedCost: SAMPLE.totalAmountPayable,
+      collectionTerms: collectionTerms(branding.termsText),
+    });
     filename = `preview-job-card-${key}.pdf`;
   } else {
     // RECEIPT — use SaleReceiptDocument with dummy sale

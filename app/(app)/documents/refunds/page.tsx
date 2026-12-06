@@ -1,4 +1,5 @@
-import { shortId } from "@/lib/routing/short-ref";
+import { linkRef, shortId } from "@/lib/routing/short-ref";
+import { refundDisplayNumber, refundIdStartFromSearch } from "@/lib/commercial/legacy-references";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -195,7 +196,11 @@ export default async function RefundsPage({
   if (periodFilter === "this_month") baseWhere.refundedAt = { gte: thisMonthStart };
   else if (periodFilter === "last_month") baseWhere.refundedAt = { gte: lastMonthStart, lte: lastMonthEnd };
   if (q) {
+    // A refund printed before 2026-12-07 says "REF-" and the start of its id.
+    const legacyIdStart = refundIdStartFromSearch(q);
     baseWhere.OR = [
+      { refundNumber: icontains(q) },
+      ...(legacyIdStart ? [{ id: { startsWith: legacyIdStart } }] : []),
       { reference: icontains(q) },
       { note: icontains(q) },
       { invoice: { is: { invoiceNumber: icontains(q) } } },
@@ -208,6 +213,7 @@ export default async function RefundsPage({
 
   const refundListSelect = {
     id: true,
+    refundNumber: true,
     amount: true,
     currency: true,
     method: true,
@@ -444,11 +450,11 @@ export default async function RefundsPage({
     return (
       <RowActionsMenu label={`Refund actions for ${sourceLabel}`}>
         <div className="py-1 text-left">
-          <MenuActionLink href={`/documents/refunds/${shortId(r.id)}`} icon="open">
+          <MenuActionLink href={`/documents/refunds/${linkRef(r.refundNumber, shortId(r.id))}`} icon="open">
             Open refund
           </MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/refunds/${r.id}`} title={`Refund · ${sourceLabel}`} />
-          <MenuActionLink href={`/api/refunds/${r.id}`} external icon="receipt" tone="accent">
+          <MenuActionLink href={`/api/refunds/${r.id}?download=1`} external icon="receipt" tone="accent">
             Download PDF
           </MenuActionLink>
         </div>
@@ -633,7 +639,7 @@ export default async function RefundsPage({
         period={periodFilter}
         periodOptions={DOCUMENT_PERIOD_OPTIONS_SHORT}
         extraQuery={{ method: methodFilter, type: typeFilter }}
-        searchPlaceholder="Search invoice, sale, client, reference…"
+        searchPlaceholder="Search refund #, invoice, sale, client, reference…"
       >
         <form method="GET" className="flex flex-wrap gap-2">
           <input type="hidden" name="period" value={periodFilter} />
@@ -663,6 +669,13 @@ export default async function RefundsPage({
             Filter
           </SubmitButton>
         </form>
+        <a
+          href={`/api/lists/export?${new URLSearchParams({ type: "refunds", method: methodFilter, ...(typeFilter !== "all" ? { refundType: typeFilter } : {}), ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}) }).toString()}`}
+          className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          title="Download the refunds in this list as a spreadsheet file"
+        >
+          Export
+        </a>
       </DocumentFilterBar>
 
       {/* Table */}
@@ -685,6 +698,9 @@ export default async function RefundsPage({
                 </div>
                 <StatusBadge tone="neutral" className="shrink-0">{r.method.replace(/_/g, " ")}</StatusBadge>
               </div>
+              <Link href={`/documents/refunds/${linkRef(r.refundNumber, shortId(r.id))}`} className="mono mt-1 block truncate text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">
+                {refundDisplayNumber(r)}
+              </Link>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem]">
                 <span className="font-medium text-[var(--ink)]">{clientName}</span>
                 <span className="font-bold tabular-nums text-[var(--ink)]">{formatMoney(r.amount, refundCurrency)}</span>
@@ -704,6 +720,16 @@ export default async function RefundsPage({
           );
         }}
         columns={[
+          {
+            key: "number",
+            header: "Refund #",
+            className: "whitespace-nowrap",
+            cell: (r) => (
+              <Link href={`/documents/refunds/${linkRef(r.refundNumber, shortId(r.id))}`} className="mono font-semibold text-[var(--accent)] hover:underline">
+                {refundDisplayNumber(r)}
+              </Link>
+            ),
+          },
           {
             key: "date",
             header: "Date",

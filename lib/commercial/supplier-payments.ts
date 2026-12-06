@@ -199,3 +199,25 @@ export async function deleteSupplierPayment(
   });
   return true;
 }
+
+/**
+ * Give a foreign-currency payment the rate it was recorded without. Only a
+ * payment whose bill has no rate either: one with a rated bill converts with
+ * the bill's rate. Returns how many rows changed (0 or 1).
+ */
+export async function setSupplierPaymentMissingRate(
+  tx: TxClient,
+  input: { orgId: string; id: string; baseCurrency: string; rate: number },
+): Promise<number> {
+  const result = await tx.supplierPayment.updateMany({
+    where: {
+      id: input.id,
+      orgId: input.orgId,
+      currency: { not: input.baseCurrency },
+      exchangeRateToBase: null,
+      bill: { exchangeRateToBase: null },
+    },
+    data: { exchangeRateToBase: input.rate },
+  });
+  return result.count;
+}

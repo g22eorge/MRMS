@@ -378,6 +378,15 @@ export default async function ClientsPage({
           href: segmentHref(t.key),
           active: segment === t.key,
         }))}
+        extra={
+          <a
+            href={`/api/lists/export?${new URLSearchParams({ type: "clients", ...(filters.q ? { q: filters.q } : {}), ...(segment !== "all" ? { segment } : {}) }).toString()}`}
+            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            title="Download the clients in this list as a spreadsheet file"
+          >
+            Export
+          </a>
+        }
         primary={canAdd ? (
           <DisclosureTrigger
             className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold"

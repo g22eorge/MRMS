@@ -11,6 +11,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { canGenerateInvoiceForStatus, deriveDocNumberFromJob } from "@/lib/documents";
 import { compactText, compactListText, prettyEnum, resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import type { PdfLineItem } from "@/lib/pdf/pdf-line-items";
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -64,6 +65,7 @@ export async function generateInvoiceBuffer(
       invoiceNumber: true,
       issuedAt: true,
       invoiceType: true,
+      dueDate: true,
       paidAmount: true,
       creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       lines: {
@@ -199,7 +201,9 @@ export async function generateInvoiceBuffer(
     termsText: invoiceTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline }),
     footerText: normalizedFooterText,
     paymentTerms,
-    dueDate: formatEATDocDate(dueDate),
+    // Only a due date someone set on the invoice. The date worked out above
+    // from the quotation validity is not one, and printed as if it were.
+    dueDate: invoiceRecord?.dueDate ? formatEATDocDate(invoiceRecord.dueDate) : null,
     paymentTo: (branding as unknown as { paymentInstructions?: string | null }).paymentInstructions ?? null,
     signatureCompanyLabel: branding.signatureCompanyLabel ?? "Company",
     signatureClientLabel: branding.signatureClientLabel ?? "Client",
@@ -213,7 +217,7 @@ export async function generateInvoiceBuffer(
     return {
       ok: true,
       buffer: Buffer.from(pdf),
-      filename: `invoice-${job.jobNumber}.pdf`,
+      filename: safePdfFilename(`invoice-${job.jobNumber}.pdf`),
       invoiceNumber,
       clientPhone: job.client.phone,
     };

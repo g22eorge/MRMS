@@ -2,9 +2,14 @@ import { createElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 
-import { formatEATDocDate } from "@/lib/date-eat";
+import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
+import { promisedAt } from "@/lib/jobs/overdue";
+import { can } from "@/lib/permissions";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { compactText, compactListText, prettyEnum, resolvePdfLogo } from "@/lib/pdf/pdf-utils";
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
+import { collectionTerms } from "@/lib/pdf/pdf-text";
 import { JobCardTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
@@ -15,6 +20,13 @@ export type GenerateJobCardResult =
 
 export type GenerateJobCardOptions = {
   logAudit?: boolean;
+  /**
+   * Print the estimated cost. Left out, it follows the role of the person
+   * making the card (the same rule as seeing the approved cost on a job), so
+   * a card made by someone who may not see prices never carries one. A caller
+   * that knows the person's extra permissions passes the answer itself.
+   */
+  showPrices?: boolean;
 };
 
 export async function generateJobCardBuffer(
@@ -25,6 +37,10 @@ export async function generateJobCardBuffer(
   expectedOrgId?: string,
   options: GenerateJobCardOptions = {},
 ): Promise<GenerateJobCardResult> {
+  // External technicians never see a price, whatever the caller asked for.
+  const showPrices = staffRole !== "TECHNICIAN_EXTERNAL"
+    && (options.showPrices ?? can.viewApprovedCost({ role: staffRole as never }));
+
   const job = await prisma.job.findUnique({
     where: expectedOrgId ? { id: jobId, orgId: expectedOrgId } : { id: jobId },
     select: {
@@ -35,7 +51,9 @@ export async function generateJobCardBuffer(
       diagnosisNotes: true, externalDiagnosis: true,
       recommendationOption: true, partsNeeded: true,
       repairTimeline: true, technicianNotes: true, workDone: true,
-      receivedAt: true,
+      receivedAt: true, timelineMinMinutes: true, timelineMaxMinutes: true,
+      // The price is read only for someone who may see it.
+      ...(showPrices ? { clientBill: true } : {}),
       client: { select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, accountNumber: true } },
     },
   });
@@ -43,7 +61,7 @@ export async function generateJobCardBuffer(
   if (!job) return { ok: false, error: "Job not found" };
 
   const orgId = job.orgId ?? undefined;
-  const org = orgId ? await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true } }).catch(() => null) : null;
+  const org = orgId ? await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, baseCurrency: true, trackingLinksEnabled: true } }).catch(() => null) : null;
   const branding = await getDocumentBrandingSettings(orgId);
   const templateKey = resolveTemplateKey({
     kind: "JOB_CARD",
@@ -53,10 +71,24 @@ export async function generateJobCardBuffer(
   const JobCardDoc = JobCardTemplateComponent(templateKey);
   const logoUrl = await resolvePdfLogo();
   const documentNumber = `JC-${job.jobNumber}`;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "").replace(/\/$/, "");
+  // The same public page the status messages link to (/status/<job number>),
+  // slashes left readable, and only where the business sends tracking links.
+  const trackingUrl = baseUrl && (org?.trackingLinksEnabled ?? true)
+    ? `${baseUrl}/status/${encodeURIComponent(job.jobNumber).replace(/%2F/gi, "/")}`
+    : "";
   const statusQrDataUrl = baseUrl
     ? await QRCode.toDataURL(`${baseUrl}/status/${job.jobNumber}`, { width: 120, margin: 1 }).catch(() => undefined)
     : undefined;
+
+  const bill = showPrices ? (job as { clientBill?: number | null }).clientBill ?? null : null;
+  const estimatedCost = typeof bill === "number" && bill > 0
+    ? formatMoney(bill, normalizeCurrency(org?.baseCurrency, "UGX"))
+    : null;
+  // The promised time when the technician gave one in minutes; else the
+  // timeline as it was written.
+  const promised = promisedAt({ status: job.status, receivedAt: job.receivedAt, timelineMinMinutes: job.timelineMinMinutes, timelineMaxMinutes: job.timelineMaxMinutes });
+  const expectedBy = promised ? formatEATDocDateTime(promised) : compactText(job.repairTimeline, 40) || null;
 
   if (staffUserId && options.logAudit !== false) {
     await jobHistoryWrite(prisma, {
@@ -102,13 +134,17 @@ export async function generateJobCardBuffer(
     signatureCompanyLabel: branding.signatureCompanyLabel,
     signatureClientLabel: branding.signatureClientLabel,
     statusQrDataUrl,
+    estimatedCost,
+    expectedBy,
+    collectionTerms: collectionTerms(branding.termsText),
+    trackingUrl: trackingUrl || null,
   });
 
   const pdf = await renderToBuffer(docElement as never);
   return {
     ok: true,
     buffer: Buffer.from(pdf),
-    filename: `job-card-${job.jobNumber}.pdf`,
+    filename: safePdfFilename(`job-card-${job.jobNumber}.pdf`),
     documentNumber,
     clientPhone: job.client.phone,
   };

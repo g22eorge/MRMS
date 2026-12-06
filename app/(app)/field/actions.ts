@@ -15,6 +15,7 @@ import { branchForNewRecord } from "@/lib/branches/scope";
 
 import { flash } from "@/lib/flash";
 import { applyVisitCompletion } from "./visit-completion";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 const scheduleVisitSchema = z.object({
   jobId: z.string().optional(),
   branchId: z.string().optional(),
@@ -48,7 +49,7 @@ export async function scheduleVisit(data: {
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
   }
-  const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, isActive: true }, select: { id: true } });
+  const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
   if (!assignee) throw new Error("Assigned user not found");
   let jobBranchId: string | null = null;
   if (parsed.data.jobId) {

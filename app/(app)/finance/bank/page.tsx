@@ -270,6 +270,13 @@ export default async function BankPage({
   // The other things to do here; a laptop gets them in the toolbar, a phone under it.
   const otherActions = activeAccount ? (
     <>
+      <a
+        href={`/api/lists/export?${new URLSearchParams({ type: "bank-transactions", account: activeAccount.id, ...(txperiod ? { txperiod } : {}), ...(q ? { q } : {}) }).toString()}`}
+        className={quietButton}
+        title="Download the transactions in this list as a spreadsheet file"
+      >
+        Export
+      </a>
       <Link href="/finance/accounts" className={quietButton}>Ledger accounts</Link>
       <AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={quietButton} />
       <RowActionsMenu label="Account actions">

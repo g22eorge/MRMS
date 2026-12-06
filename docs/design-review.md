@@ -609,8 +609,9 @@ on the test copy (no campaign was sent).
       step; Post, Void, Raise and Pause in the row menus no longer grey out
       while they run.
       Closed 2026-12-06: voiding a journal entry asks first; every row-menu button greys out while it runs.
-- [ ] R10. Not done: no statement can be exported to a spreadsheet, only
+- [x] R10. Not done: no statement can be exported to a spreadsheet, only
       printed; a journal entry has no page of its own.
+      Closed 2026-12-07: profit and loss, VAT, balance sheet, cash flow, trial balance and the new aged receivables page each have a Download beside Print; the journal downloads one row per line. Still open: a journal entry has no page of its own.
 
 ## S. Service matches Documents (2026-12-06)
 
@@ -694,6 +695,7 @@ on the test copy (no campaign was sent).
       invoice in another currency does not check product minimum prices; a
       payment to a supplier with no rate of its own is not listed, because it
       uses its bill's rate.
+      Part closed 2026-12-07: a product price filled in on a new invoice is converted again when the currency or rate changes (a typed price is left alone); editing an invoice checks product minimum prices in the invoice's currency; a supplier payment whose bill also has no rate is listed under Settings, Currencies. Still open: setting a missing rate does not post the ledger entry that was skipped for want of one; an expense payment with no rate posts at face value; a recorded expense is always in the home currency.
 - [ ] T11. Owner to decide: whether the platform owner should be able to
       change a business's home currency after it has records (today nobody
       can).
@@ -728,9 +730,10 @@ on the test copy (no campaign was sent).
       which have no tab; there is no way to look at a past period; a target
       beaten by more shows 100%.
       Closed 2026-12-07: the form offers Monthly, Quarterly and Annual; a previous and next control shows other periods; a beaten target shows its real percentage. Still open: one person can hold only one monthly target in all (needs a data change).
-- [ ] U9. Not done on AI Insights: when the answer service is down the
+- [x] U9. Not done on AI Insights: when the answer service is down the
       fallback answers still use technical words; a failed "was this
       useful" still says thank you.
+      Closed 2026-12-07: the fallback answer is in plain words under "What to watch" and "What to do next"; "Thank you" shows only when the answer was saved, otherwise it says it was not saved.
 - [ ] U10. Owner to do: Billing says "Pesapal (test mode)" because the
       server is set to Pesapal's practice system, where no real money moves.
       Going live needs the live Pesapal keys and PESAPAL_ENV=production in
@@ -759,10 +762,11 @@ on the test copy (no campaign was sent).
 - [x] V7. An active user who still has open jobs, leads, visits or
       complaints must be archived first, because archiving asks who takes
       that work over.
-- [ ] V8. Not done: the audit record's download ignores the "Job history"
+- [x] V8. Not done: the audit record's download ignores the "Job history"
       tab; the data repair page says "up to 25" and handles 50; a deleted
       technician still appears in the technician filter on payables and
       payout follow-ups, because old payouts name them.
+      Closed 2026-12-07: the audit download follows the tab on screen, names people instead of ids and removes the contact details of deleted users; the data repair page says what it does (25 listed, 250 handled per press); a removed person is left out of the technician filters and cannot be given a lead or a target.
 - [x] V9. Next batch, decided (ADR-012): a staff member's branch limits what
       they see everywhere. Nothing of it is built yet; Settings, Users has
       no Branch box yet.
@@ -819,5 +823,8 @@ Not done (owner's call):
 
 - X8. Done: the 22 templates are cut to eight (owner's decision). A business on a removed one gets the default.
 - X9. Missing downloads: clients, jobs, payments, quotations, stock movements, aged receivables, CSV for the statements.
+  Done 2026-12-07: Export on Jobs, Clients, Receipts, Quotations, Credit notes, Refunds, Delivery notes, Suppliers, Journal, Bank and stock movements; Download on every statement; an aged receivables page. Each follows the filters on screen and the same access rules as its page.
 - X10. One shared spreadsheet writer with plain-word headers; fuller accountant's files.
+  Done 2026-12-07: every spreadsheet file goes through one writer (lib/csv.ts): plain headings, business time zone, a few lines at the top saying what the file is, totals only when the rows share a currency. The accountant's files carry client phone, VAT, method, branch and balance columns.
 - X11. Receipt and refund running numbers; due date, received-by and date-promised fields on templates; purchasing documents as PDFs.
+  Part done 2026-12-07: every receipt and refund has a running number (old ones numbered by a checked migration; old RCPT- and REF- references still find the record); printed documents no longer show "N/A" lines or "Due date: Paid", receipts say who received the money, the job card carries the expected date, cost and collection terms, the delivery note is addressed to the client, and a sale with no payment prints no receipt. A PDF opens in the tab unless the link says Download. Also: a person can hold more than one target (U8). Still open: purchasing documents in the same look; an opening balance and ageing on the client statement.

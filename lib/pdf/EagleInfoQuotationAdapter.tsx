@@ -5,6 +5,7 @@
 import { EagleInfoDocument, type EagleInfoLineItem } from "./EagleInfoDocument";
 
 import { type QuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
+import { hasValue } from "./pdf-utils";
 type Props = {
   companyName: string;
   companyTagline?: string;
@@ -61,12 +62,14 @@ export function EagleInfoQuotationAdapter(props: Props) {
 
   const showVat = props.vatApplicable && !!props.vatAmount && props.vatAmount !== "UGX 0";
 
+  const organization = hasValue(props.clientOrganization) ? props.clientOrganization : "";
+
   // Build description for the repair line item
   const descParts: string[] = [];
-  if (props.diagnosisSummary && props.diagnosisSummary !== "N/A") {
+  if (hasValue(props.diagnosisSummary)) {
     descParts.push(props.diagnosisSummary);
   }
-  if (props.scopeOfWork && props.scopeOfWork !== "N/A" && props.scopeOfWork !== "To be confirmed after client approval") {
+  if (hasValue(props.scopeOfWork) && props.scopeOfWork !== "To be confirmed after client approval") {
     descParts.push(props.scopeOfWork);
   }
 
@@ -81,8 +84,8 @@ export function EagleInfoQuotationAdapter(props: Props) {
 
   // Notes: merge customer issue + internal notes
   const notesArr = [
-    props.customerIssue !== "N/A" ? `Issue reported: ${props.customerIssue}` : null,
-    props.notes && props.notes !== "N/A" ? props.notes : null,
+    hasValue(props.customerIssue) ? `Issue reported: ${props.customerIssue}` : null,
+    hasValue(props.notes) ? props.notes : null,
   ].filter(Boolean);
 
   return (
@@ -101,12 +104,14 @@ export function EagleInfoQuotationAdapter(props: Props) {
       termsLabel="Valid Until:"
       terms={props.validUntil}
       dueDateLabel="Estimated Time:"
-      dueDate={props.estimatedDuration || null}
-      clientName={props.clientOrganization || props.clientName}
-      clientAttn={props.clientOrganization ? props.clientName : null}
-      clientEmail={props.clientEmail || null}
-      clientPhone={props.clientPhone || null}
+      dueDate={hasValue(props.estimatedDuration) ? props.estimatedDuration : null}
+      clientName={organization || props.clientName}
+      clientAttn={organization ? props.clientName : null}
+      clientEmail={hasValue(props.clientEmail) ? props.clientEmail : null}
+      clientPhone={hasValue(props.clientPhone) ? props.clientPhone : null}
+      clientAddress={hasValue(props.clientAddress) ? props.clientAddress : null}
       clientLocation={null}
+      acceptanceLine
       promo={props.promo ?? null}
       lineItems={items}
       subTotal={showVat ? props.repairCost : null}

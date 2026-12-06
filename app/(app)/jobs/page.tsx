@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 
 import { JobTable, JobRow } from "@/components/jobs/JobTable";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
-import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { UI_JOB_STATUSES, normalizeJobStatus } from "@/lib/job-status";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { can } from "@/lib/permissions";
@@ -18,10 +18,9 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 
 import { clientDisplayName } from "@/lib/client-name";
-import { icontains } from "@/lib/db/search";
-import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
 import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
-import { OVERDUE_FALLBACK_DAYS, overdueJobWhere } from "@/lib/jobs/overdue";
+import { OVERDUE_FALLBACK_DAYS } from "@/lib/jobs/overdue";
+import { JOB_LIST_FILTER_KEYS, UI_TO_DB_STATUSES, jobListWhere } from "@/lib/jobs/list-where";
 import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
 import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
 type SearchParams = {
@@ -121,17 +120,6 @@ const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> =
   CLOSED: "Closed",
 };
 
-const UI_TO_DB_STATUSES: Record<ReturnType<typeof normalizeJobStatus>, JobStatus[]> = {
-  RECEIVED: ["RECEIVED"],
-  DIAGNOSING: ["DIAGNOSING"],
-  REFERRED: ["REFERRED", "PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL"],
-  AWAITING_APPROVAL: ["AWAITING_APPROVAL"],
-  IN_REPAIR: ["IN_REPAIR", "IN_EXTERNAL_REPAIR", "WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL"],
-  READY_FOR_PICKUP: ["READY_FOR_PICKUP"],
-  COMPLETED: ["COMPLETED", "DELIVERED"],
-  CLOSED: ["CLOSED"],
-};
-
 export default async function JobsPage({
   searchParams,
 }: {
@@ -143,23 +131,6 @@ export default async function JobsPage({
   const q = (filters.q ?? "").trim();
   const statusValueRaw = (filters.status ?? "").split(",")[0]?.trim() ?? "";
   const statusValue = (UI_JOB_STATUSES as readonly string[]).includes(statusValueRaw) ? statusValueRaw : "";
-  const statuses = (filters.status ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-
-  const uiStatuses = statuses.filter((status) => (UI_JOB_STATUSES as readonly string[]).includes(status));
-  const dbStatusesRaw = uiStatuses.length
-    ? Array.from(
-        new Set(
-          uiStatuses.flatMap((status) => UI_TO_DB_STATUSES[status as ReturnType<typeof normalizeJobStatus>] ?? []),
-        ),
-      )
-    : [];
-
-  const dbStatuses = dbStatusesRaw as JobStatus[];
-  const pricingFilter = filters.pricing === "needs" || filters.pricing === "priced" ? filters.pricing : "";
-  const payoutFilter = filters.payout === "due" || filters.payout === "paid" ? filters.payout : "";
   const page = Math.max(Number(filters.page ?? "1") || 1, 1);
   // Mobile gets a large batch for continuous scroll; desktop uses pages
   const pageSize = parsePageSize(filters.size);
@@ -171,131 +142,14 @@ export default async function JobsPage({
     : JOB_SORTS[sort];
   // The column a header click sorted by, for its arrow; none for the default.
   const [sortKey, sortDir] = sort === "received_desc" ? [null, "desc" as const] : splitSort(sort);
-  // The same rule as the job page (jobs/[id]/page.tsx), so every row a
-  // technician sees is one they can open. This used can.searchJobs, which is
-  // true for every in-house role: technicians got the whole organisation's
-  // list, with client names and phones, and most rows then refused to open.
-  const internalCanSearchAll =
-    user.role === "TECHNICIAN_INTERNAL"
-    && (user.permissions.includes("can_view_external_updates")
-      || user.permissions.includes("can_view_external_quotes")
-      || can.approveInvoices(user));
-
-  const assignedScopeFilter =
-    filters.assignedToId === "unassigned"
-      ? { assignedToId: null as string | null }
-      : filters.assignedToId
-        ? { assignedToId: filters.assignedToId }
-        : {};
-
-  const salesOwnedServiceScopeFilter: Prisma.JobWhereInput =
-    ["SALES", "SALES_CORPORATE", "SALES_RETAIL"].includes(user.role)
-      ? {
-          OR: [{ assignedToId: session.user.id }, { createdById: session.user.id }],
-          serviceType: { in: ["SOFTWARE", "BOTH"] },
-        }
-      : {};
-
-  const roleScopeFilter =
-    user.role === "TECHNICIAN_EXTERNAL" || (user.role === "TECHNICIAN_INTERNAL" && !internalCanSearchAll)
-      ? { assignedToId: session.user.id }
-      : salesOwnedServiceScopeFilter;
-
-  // "Mine" chip — filter to jobs assigned to the current user
-  const mineFilter = filters.mine === "1" ? { assignedToId: session.user.id } : {};
-
-  const whereBase = {
+  // Which jobs the list shows: lib/jobs/list-where, shared with the
+  // spreadsheet download so the file holds the jobs on screen.
+  const { where, roleScopeFilter, overdueWhere, pricingFilter } = await jobListWhere(prisma, {
     orgId,
-    ...mineFilter,
-    ...(dbStatuses.length > 0 ? { status: { in: dbStatuses } } : {}),
-    ...(pricingFilter === "needs"
-      ? {
-          clientBill: null,
-        status: { in: ["AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP"] as JobStatus[] },
-        }
-      : pricingFilter === "priced"
-        ? { clientBill: { not: null } }
-        : {}),
-    ...(payoutFilter === "due"
-      ? {
-          repairPath: "EXTERNAL" as const,
-          clientBill: { not: null },
-          externalPaid: false,
-          status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] },
-        }
-      : payoutFilter === "paid"
-        ? {
-            repairPath: "EXTERNAL" as const,
-            externalPaid: true,
-            status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] },
-          }
-        : {}),
-    ...(filters.deviceType ? { device: { deviceType: filters.deviceType as never } } : {}),
-    ...(filters.repairPath ? { repairPath: filters.repairPath as never } : {}),
-    ...(filters.from || filters.to
-      ? {
-          [filters.dateField === "completedAt" ? "completedAt" : "receivedAt"]: {
-            // Whole days in East Africa Time. These were midnight UTC, which
-            // started the range at 03:00 and, as the upper bound, left out
-            // the whole of the last day picked.
-            ...(eatDayStart(filters.from, org.timezone) ? { gte: eatDayStart(filters.from, org.timezone) as Date } : {}),
-            ...(eatDayEnd(filters.to, org.timezone) ? { lte: eatDayEnd(filters.to, org.timezone) as Date } : {}),
-          },
-        }
-      : {}),
-    ...assignedScopeFilter,
-    ...roleScopeFilter,
-    // Last, and as an AND, so it narrows whatever else is set rather than
-    // overwriting a status or assignee condition with its own.
-    ...(need ? { AND: [needFilterWhere(need)] } : {}),
-  };
-
-  const filteredWhere: Prisma.JobWhereInput =
-    user.role === "TECHNICIAN_EXTERNAL"
-      ? {
-          ...whereBase,
-          ...(q
-            ? {
-                OR: [
-                  { jobNumber: icontains(q) },
-                  // External techs can still search by device details.
-                  { brand: icontains(q) },
-                  { model: icontains(q) },
-                  { device: { brand: icontains(q) } },
-                  { device: { model: icontains(q) } },
-                  { serialOrImei: icontains(q) },
-                ],
-              }
-            : {}),
-        }
-      : {
-          ...whereBase,
-          ...(q
-            ? {
-                OR: [
-                  { jobNumber: icontains(q) },
-                  { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } },
-                  { client: { phone: icontains(q) } },
-                  // Support both the legacy Job.brand/model fields and the newer Device relation.
-                  { brand: icontains(q) },
-                  { model: icontains(q) },
-                  { device: { brand: icontains(q) } },
-                  { device: { model: icontains(q) } },
-                  { serialOrImei: icontains(q) },
-                  { issueDescription: icontains(q) },
-                ],
-              }
-            : {}),
-        };
-
-  // "Overdue": past the promised time, or over seven days with no promise
-  // (lib/jobs/overdue). Worked out once, for this person's own jobs or the
-  // whole business as their role allows, and used by the card, the tab count
-  // and the list, so the number is the number of jobs it opens. ANDed on, so
-  // it narrows a chosen status or date range instead of replacing it.
-  const overdueWhere = await overdueJobWhere(prisma, { orgId, ...roleScopeFilter });
-  const where: Prisma.JobWhereInput =
-    filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere;
+    zone: org.timezone,
+    user: { id: session.user.id, role: user.role, permissions: user.permissions },
+    filters,
+  });
 
   const externalTechRole = user.role === "TECHNICIAN_EXTERNAL";
   const listSelect = {
@@ -449,6 +303,11 @@ export default async function JobsPage({
     Object.entries(filters).filter(([, value]) => typeof value === "string" && value.length > 0),
   ) as Record<string, string>;
   const returnToQuery = new URLSearchParams(preserved).toString();
+  // The download holds the jobs the list is showing: the same filters, every page.
+  const exportQuery = new URLSearchParams({
+    type: "jobs",
+    ...Object.fromEntries(JOB_LIST_FILTER_KEYS.filter((key) => preserved[key]).map((key) => [key, preserved[key]])),
+  }).toString();
   const returnTo = returnToQuery ? `/jobs?${returnToQuery}` : "/jobs";
 
   const hasAdvancedFilters = Boolean(filters.deviceType || filters.repairPath || filters.pricing || filters.from || filters.to || sort === "job_number_desc");
@@ -659,6 +518,7 @@ export default async function JobsPage({
         tabs={tabs}
         extra={
           !isExternalTech ? (
+            <>
             <Link
               href={advToggleHref}
               aria-expanded={showAdv}
@@ -670,6 +530,8 @@ export default async function JobsPage({
             >
               Filters
             </Link>
+            <a href={`/api/lists/export?${exportQuery}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the jobs in this list as a spreadsheet file">Export</a>
+            </>
           ) : undefined
         }
         primary={

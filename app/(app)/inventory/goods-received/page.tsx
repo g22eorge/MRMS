@@ -137,7 +137,7 @@ export default async function GoodsReceivedPage({
                 </select>
                 <button type="submit" className={quietButton}>Apply</button>
               </form>
-              <Link prefetch={false} href="/api/procurement/export?type=goods-received" className={quietButton}>Export</Link>
+              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "goods-received", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
             </>
           }
           primary={<Link href="/inventory/purchase-orders" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">Receive stock</Link>}

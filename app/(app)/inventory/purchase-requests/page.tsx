@@ -181,7 +181,7 @@ export default async function PurchaseRequestsPage({
     </form>
   );
   const exportLink = (
-    <Link prefetch={false} href="/api/procurement/export?type=purchase-requests" className={quietButton}>Export</Link>
+    <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-requests", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
   );
 
   return (

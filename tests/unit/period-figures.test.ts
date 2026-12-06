@@ -144,9 +144,12 @@ describe("loadCostOfGoodsEvents()", () => {
 
 describe("one profit figure (issue #26)", () => {
   it("Reports, the finance home and the P&L headline read loadPeriodFigures", () => {
-    for (const page of ["app/(app)/reports/page.tsx", "app/(app)/finance/page.tsx", "app/(app)/finance/reports/pl/page.tsx"]) {
+    for (const page of ["app/(app)/reports/page.tsx", "app/(app)/finance/page.tsx"]) {
       expect(read(page)).toContain("loadPeriodFigures(");
     }
+    // The P&L page and its spreadsheet download read it through loadProfitAndLoss.
+    expect(read("app/(app)/finance/reports/pl/page.tsx")).toContain("loadProfitAndLoss({ orgId, baseCurrency: currency, period })");
+    expect(read("lib/finance/statement-figures.ts")).toContain("loadPeriodFigures({ orgId, baseCurrency, range: period.current })");
     const reports = read("app/(app)/reports/page.tsx");
     expect(reports).not.toContain("loadCogsForRange");
     expect(reports).not.toMatch(/const netProfit = grossProfit -/);
@@ -161,7 +164,9 @@ describe("one profit figure (issue #26)", () => {
   });
 
   it("cash flow counts what was paid to external technicians", () => {
-    const src = read("app/(app)/finance/reports/cash-flow/page.tsx");
+    // The page's figures are loadCashFlow, shared with its spreadsheet download.
+    expect(read("app/(app)/finance/reports/cash-flow/page.tsx")).toContain("await loadCashFlow({ orgId, baseCurrency: currency, period })");
+    const src = read("lib/finance/statement-figures.ts");
     expect(src).toContain("loadTechnicianCost(orgId, period.current)");
     expect(src).toMatch(/totalOutflow = expensesTotal \+ supplierPaymentsTotal \+ technicianTotal \+ refundsTotal/);
   });

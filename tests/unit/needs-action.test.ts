@@ -27,7 +27,9 @@ describe("needs action: one definition for the row and the list it opens", () =>
   });
 
   it("is what the job list, its overdue chip and the dashboard use", () => {
-    const jobs = readFileSync("app/(app)/jobs/page.tsx", "utf8");
+    // The job list's filter is lib/jobs/list-where: the page and its spreadsheet download call it.
+    expect(readFileSync("app/(app)/jobs/page.tsx", "utf8")).toContain("await jobListWhere(prisma, {");
+    const jobs = readFileSync("lib/jobs/list-where.ts", "utf8");
     expect(jobs).toContain("...(need ? { AND: [needFilterWhere(need)] } : {})");
     // The overdue chip has its own rule since 2026-12-06 (lib/jobs/overdue,
     // tests/unit/job-overdue.test.ts): past the promised time, else 7 days.

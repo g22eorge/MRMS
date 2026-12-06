@@ -1,3 +1,4 @@
+import { pdfInline, pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
@@ -19,7 +20,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { user, orgId } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
@@ -132,12 +133,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   try {
     const pdf = await renderToBuffer(docElement as never);
-    return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
-      headers: {
-        "content-type": "application/pdf",
-        "content-disposition": `${inline ? "inline" : "attachment"}; filename="credit-note-${creditNote.creditNoteNumber}.pdf"`,
-      },
-    });
+    return pdfAttachmentResponse(pdf, `credit-note-${creditNote.creditNoteNumber}.pdf`, inline);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown PDF generation error";
     return NextResponse.json({ error: `Credit note PDF generation failed: ${message}` }, { status: 500 });

@@ -9,6 +9,7 @@ import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { canGenerateQuotationForStatus, deriveDocNumberFromJob } from "@/lib/documents";
 import { compactText, compactListText, prettyEnum, resolvePdfLogo } from "@/lib/pdf/pdf-utils";
+import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { QuotationTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 
@@ -141,7 +142,7 @@ export async function generateQuotationBuffer(
   return {
     ok: true,
     buffer: Buffer.from(pdf),
-    filename: `quotation-${job.jobNumber}.pdf`,
+    filename: safePdfFilename(`quotation-${job.jobNumber}.pdf`),
     quotationNumber,
     clientPhone: job.client.phone,
   };

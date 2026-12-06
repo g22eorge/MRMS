@@ -1,4 +1,6 @@
+import { csvCell, csvDateTime, csvWords } from "@/lib/csv";
 import { prisma } from "@/lib/prisma";
+import { plainCode } from "@/lib/ui/plain-words";
 
 /**
  * Reading the audit record: the system record and job history as one.
@@ -23,18 +25,153 @@ export type AuditRow = {
   afterJson: string | null;
 };
 
-const COLUMNS = ["createdAt", "source", "orgId", "actorUserId", "entityType", "entityId", "action", "summary", "beforeJson", "afterJson"] as const;
+type Filter = {
+  orgId?: string;
+  action?: string;
+  /** One part of the record, as the audit page's tabs show it. Both when not given. */
+  source?: AuditSource;
+  pageSize?: number;
+};
 
-export const auditCsvHeader = COLUMNS.join(",");
+/** How the file is written: whose clock, and whether rows name their business. */
+export type AuditCsvOptions = {
+  zone?: string;
+  /** Only the platform reads across businesses, so only it gets the column. */
+  withBusiness?: boolean;
+};
 
-function csvEscape(value: unknown) {
-  const raw = value === null || value === undefined ? "" : value instanceof Date ? value.toISOString() : String(value);
-  return /[",\n\r]/.test(raw) ? `"${raw.replaceAll('"', '""')}"` : raw;
+export const AUDIT_SOURCE_WORDS: Record<AuditSource, string> = {
+  system: "Settings, billing and documents",
+  job: "Job history",
+};
+
+function auditCsvColumns(options: AuditCsvOptions): string[] {
+  return ["When", "Part of the record", ...(options.withBusiness ? ["Business"] : []), "Who", "What was done", "Record", "Record number", "Summary", "Before", "After"];
 }
 
-const line = (row: AuditRow) => COLUMNS.map((column) => csvEscape(row[column])).join(",");
+/** The heading line of the audit file. The caller writes the byte-order mark before it. */
+export function auditCsvHeader(options: AuditCsvOptions = {}): string {
+  return auditCsvColumns(options).map(csvCell).join(",");
+}
 
-type Filter = { orgId?: string; action?: string; pageSize?: number };
+const EMAIL = /[^\s@,;:()<>"']+@[^\s@,;:()<>"']+\.[A-Za-z]{2,}/g;
+// Nine to fifteen digits, optionally spaced or hyphenated, standing alone: a
+// phone number. A date, a time or an id with digits in it is not one.
+const PHONE = /(?<![\w.:-])\+?\d(?:[\s-]?\d){8,14}(?![\w.:-])/g;
+const CONTACT_KEY = /e-?mail|phone|mobile|whatsapp|\btel\b/i;
+
+/** Text with anything shaped like an email address or a phone number taken out. */
+export function withoutContactDetails(text: string): string {
+  return text.replace(EMAIL, "[email removed]").replace(PHONE, "[phone removed]");
+}
+
+/** A row about a user's account: a staff or portal sign-in, not a client or a job. */
+function isUserAccountRow(row: Pick<AuditRow, "entityType" | "action">): boolean {
+  return /user/i.test(row.entityType) || /(^|_)USER_/.test(row.action);
+}
+
+const isUserRemoval = (action: string) => /(^|_)USER_(DELETED|REMOVED|ANONYMI[SZ]ED)$/.test(action);
+
+function words(key: string): string {
+  const text = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_.]+/g, " ").toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function readableValue(key: string, value: unknown, redact: boolean): string {
+  if (value === null || value === undefined || value === "") return "none";
+  if (redact && CONTACT_KEY.test(key)) return "[removed]";
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (Array.isArray(value)) return value.length ? value.map((item) => readableValue(key, item, redact)).join(", ") : "none";
+  if (typeof value === "object") {
+    const parts = Object.entries(value).map(([k, v]) => `${words(k)}: ${readableValue(k, v, redact)}`);
+    return parts.length ? `(${parts.join("; ")})` : "none";
+  }
+  // A stored code reads as words. Short capitals are left: they are
+  // currencies and abbreviations (UGX, VAT), not codes.
+  if (typeof value === "string" && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(value) && (value.includes("_") || value.length >= 5)) return csvWords(value);
+  const text = String(value);
+  return redact ? withoutContactDetails(text) : text;
+}
+
+function parsed(json: string | null): unknown {
+  if (!json) return undefined;
+  try {
+    return JSON.parse(json);
+  } catch {
+    return json;
+  }
+}
+
+/**
+ * A stored before or after record as "Name: value; Name: value", whole, so
+ * the file can be read without knowing the stored shape. With `redact`,
+ * contact details are left out; with `nameOnly`, everything but the name is.
+ */
+export function readableRecord(json: string | null, mode: { redact?: boolean; nameOnly?: boolean } = {}): string {
+  const value = parsed(json);
+  if (value === undefined || value === null) return "";
+  const redact = Boolean(mode.redact || mode.nameOnly);
+  if (typeof value !== "object" || Array.isArray(value)) return mode.nameOnly ? "" : readableValue("", value, redact);
+  const entries = Object.entries(value).filter(([key]) => !mode.nameOnly || key === "name" || key === "fullName");
+  return entries.map(([key, v]) => `${words(key)}: ${readableValue(key, v, redact)}`).join("; ");
+}
+
+const ID_SHAPED = /^(c[a-z0-9]{20,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}|[A-Za-z0-9_-]{24,})$/;
+
+/**
+ * The number a person would know the record by: the one its before or after
+ * record carries (invoiceNumber, jobNumber, reference, ...), else its id when
+ * that is already such a number and not a database key.
+ */
+function humanNumber(row: AuditRow): string {
+  for (const json of [row.afterJson, row.beforeJson]) {
+    const value = parsed(json);
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    for (const [key, v] of Object.entries(value)) {
+      if ((/Number$/.test(key) || key === "reference") && (typeof v === "string" || typeof v === "number") && String(v).trim()) return String(v);
+    }
+  }
+  return ID_SHAPED.test(row.entityId) ? "" : row.entityId;
+}
+
+type Names = { users: Map<string, string>; orgs: Map<string, string> };
+
+/**
+ * The people and businesses a page of rows names. People are looked up inside
+ * the business when the export is for one, exactly as its audit page does.
+ */
+async function namesFor(rows: AuditRow[], filter: Filter, options: AuditCsvOptions): Promise<Names> {
+  const userIds = [...new Set(rows.map((row) => row.actorUserId).filter((id): id is string => Boolean(id)))];
+  const orgIds = options.withBusiness ? [...new Set(rows.map((row) => row.orgId).filter((id): id is string => Boolean(id)))] : [];
+  const [users, orgs] = await Promise.all([
+    userIds.length
+      ? prisma.user.findMany({ where: { id: { in: userIds }, ...(filter.orgId ? { orgId: filter.orgId } : {}) }, select: { id: true, name: true } })
+      : Promise.resolve([]),
+    orgIds.length ? prisma.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }) : Promise.resolve([]),
+  ]);
+  return { users: new Map(users.map((u) => [u.id, u.name])), orgs: new Map(orgs.map((o) => [o.id, o.name])) };
+}
+
+/** One row as a CSV line: names for ids, words for codes, no removed user's contact details. */
+function line(row: AuditRow, names: Names, options: AuditCsvOptions): string {
+  const account = isUserAccountRow(row);
+  const removal = account && isUserRemoval(row.action);
+  const who = !row.actorUserId ? "The system" : names.users.get(row.actorUserId) ?? "Someone no longer listed";
+  const business = !row.orgId ? "All businesses" : names.orgs.get(row.orgId) ?? "A business that no longer exists";
+  const cells = [
+    csvDateTime(row.createdAt, options.zone),
+    AUDIT_SOURCE_WORDS[row.source],
+    ...(options.withBusiness ? [business] : []),
+    who,
+    plainCode(row.action),
+    plainCode(row.entityType),
+    humanNumber(row),
+    account && row.summary ? withoutContactDetails(row.summary) : row.summary,
+    readableRecord(row.beforeJson, { redact: account, nameOnly: removal }),
+    readableRecord(row.afterJson, { redact: account }),
+  ];
+  return cells.map(csvCell).join(",");
+}
 
 async function* systemRows({ orgId, action, pageSize = 1000 }: Filter): AsyncGenerator<AuditRow[]> {
   let cursor: string | undefined;
@@ -81,13 +218,22 @@ async function* jobRows({ orgId, action, pageSize = 1000 }: Filter): AsyncGenera
 }
 
 /**
- * The whole record as CSV lines (no header), a page at a time: the system
- * record newest first, then job history newest first. For one organisation
- * when `orgId` is given, otherwise for all of them.
+ * The record as CSV lines (no header), a page at a time: the system record
+ * newest first, then job history newest first, or the one part `source`
+ * names. For one organisation when `orgId` is given, otherwise for all of
+ * them.
  */
-export async function* auditCsvPages(filter: Filter): AsyncGenerator<string> {
-  for await (const page of systemRows(filter)) yield page.map(line).join("\n") + "\n";
-  for await (const page of jobRows(filter)) yield page.map(line).join("\n") + "\n";
+export async function* auditCsvPages(filter: Filter, options: AuditCsvOptions = {}): AsyncGenerator<string> {
+  const parts = [
+    ...(filter.source !== "job" ? [systemRows(filter)] : []),
+    ...(filter.source !== "system" ? [jobRows(filter)] : []),
+  ];
+  for (const part of parts) {
+    for await (const page of part) {
+      const names = await namesFor(page, filter, options);
+      yield page.map((row) => line(row, names, options)).join("\r\n") + "\r\n";
+    }
+  }
 }
 
 export type AuditListRow = AuditRow & { id: string };

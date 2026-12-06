@@ -138,6 +138,14 @@ export default async function SuppliersPage({
           count: tabCounts[t.key] ?? 0,
         }))}
         extra={
+          <>
+          <a
+            href={`/api/lists/export?${new URLSearchParams({ type: "suppliers", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`}
+            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            title="Download the suppliers in this list as a spreadsheet file"
+          >
+            Export
+          </a>
           <form method="GET" action="/inventory/suppliers" className="flex items-center gap-1.5">
             {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
             {q ? <input type="hidden" name="q" value={q} /> : null}
@@ -154,6 +162,7 @@ export default async function SuppliersPage({
               Apply
             </button>
           </form>
+          </>
         }
         primary={
           <Link href="/inventory/suppliers/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">

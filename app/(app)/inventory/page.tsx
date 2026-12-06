@@ -217,7 +217,12 @@ export default async function InventoryPage({
           { key: "inactive", label: "Switched off", href: tabHref("inactive", "all"), active: statusFilter === "inactive", count: inactivePartCount },
           { key: "everything", label: "Everything", href: tabHref("all", "all"), active: statusFilter === "all", count: totalPartCount },
         ]}
-        extra={canManage ? <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button> : null}
+        extra={canManage ? (
+          <>
+            <a href="/api/lists/export?type=stock-movements" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's stock movements as a spreadsheet file">Export movements</a>
+            <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button>
+          </>
+        ) : null}
         primary={canManage ? <NewProductModal action={createPartAction} categories={categories} /> : null}
         phonePrimary={canManage ? <NewProductModal action={createPartAction} categories={categories} /> : null}
       />

@@ -1,4 +1,5 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { legacyReceiptReference } from "@/lib/commercial/legacy-references";
 import { formatEATDocDateTime } from "@/lib/date-eat";
 import { NextRequest } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -9,14 +10,14 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
-import { pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
+import { pdfAttachmentResponse, safePdfFilename, pdfInline } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { paymentId } = await ctx.params;
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
 
   const element = createElement(PaymentReceiptDocument as never, {
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
-    receiptNumber: receipt?.receiptNumber ?? `RCPT-${payment.id.slice(0, 8).toUpperCase()}`,
+    receiptNumber: receipt?.receiptNumber ?? legacyReceiptReference(payment.id),
     receivedAt: formatEATDocDateTime(payment.receivedAt),
     method: payment.method.replaceAll("_", " "),
     reference: payment.reference,
@@ -87,5 +88,5 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
   });
 
   const pdf = await renderToBuffer(element as never);
-  return pdfAttachmentResponse(new Uint8Array(pdf), `receipt-${payment.id.slice(0, 8)}.pdf`, inline);
+  return pdfAttachmentResponse(new Uint8Array(pdf), safePdfFilename(`receipt-${receipt?.receiptNumber ?? payment.id.slice(0, 8)}.pdf`), inline);
 }

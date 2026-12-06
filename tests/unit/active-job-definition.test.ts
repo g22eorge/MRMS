@@ -104,7 +104,10 @@ describe("deliberately left alone", () => {
     // The board groups by pre-normalisation database status and shows
     // WAITING_FOR_PARTS and the two legacy assignment states as their own
     // columns. That is a different question from "is this job open".
-    const src = readFileSync("app/(app)/jobs/page.tsx", "utf8");
+    // The status map moved with the list's filter to lib/jobs/list-where,
+    // which the page and its spreadsheet download both read.
+    expect(readFileSync("app/(app)/jobs/page.tsx", "utf8")).toContain('UI_TO_DB_STATUSES, jobListWhere } from "@/lib/jobs/list-where"');
+    const src = readFileSync("lib/jobs/list-where.ts", "utf8");
     expect(src).toContain("PENDING_EXTERNAL_ASSIGNMENT");
   });
 

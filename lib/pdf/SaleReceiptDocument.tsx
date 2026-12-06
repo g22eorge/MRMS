@@ -10,6 +10,8 @@ import { clientContactName, saleCustomerName } from "@/lib/client-name";
 
 import { receiptTerms } from "@/lib/quote-terms";
 import { documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
+import { methodWords } from "@/lib/pdf/pdf-text";
+import { saleReceivedBy } from "@/lib/pdf/receipt-settlement";
 type Branding = {
   documentTitle?: string | null;
   companyName?: string | null;
@@ -49,7 +51,9 @@ type Sale = {
   /** Select these: without them a returned-and-refunded sale prints as owing. */
   creditNotes?: CreditedRow[] | null;
   items: Array<{ id: string; description: string; quantity: number; unitPrice: number; lineTotal: number; sku?: string | null }>;
-  payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date }>;
+  payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date; createdBy?: { name: string | null } | null }>;
+  /** Who made the sale: "Received by" when no payment names anyone. */
+  createdBy?: { name: string | null } | null;
 };
 
 export function SaleReceiptDocument({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {
@@ -84,15 +88,18 @@ export function SaleReceiptDocument({ sale, branding, baseCurrency }: { sale: Sa
 
   // Method summary for notes
   const methodNote = sale.payments.length > 0
-    ? sale.payments.map(p => `${p.method.replaceAll("_", " ")}: ${formatMoney(p.amount, currency)}`).join(" · ")
+    ? sale.payments.map(p => `${methodWords(p.method)}: ${formatMoney(p.amount, currency)}`).join(" · ")
     : null;
+  const receivedBy = saleReceivedBy(sale);
 
   // Receipt meta (matches the official layout): Receipt Date / Payment Method / Reference.
   const primaryPayment = sale.payments[0] ?? null;
   const metaRows = [
     { label: "Receipt Date", value: dateStr },
-    { label: "Payment Method", value: primaryPayment ? primaryPayment.method.replaceAll("_", " ") : "-" },
+    // A row with nothing in it is left out by the template.
+    { label: "Payment Method", value: primaryPayment ? methodWords(primaryPayment.method) : "" },
     { label: "Reference", value: primaryPayment?.reference || `REF-${sale.saleNumber}` },
+    { label: "Received by", value: receivedBy },
   ];
 
   return (

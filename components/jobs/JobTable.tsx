@@ -285,19 +285,19 @@ export function JobTable({
             </MenuActionLink>
           ) : null}
           {canUseJobCards ? (
-            <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
+            <MenuActionLink href={`/api/jobs/${job.id}/job-card?download=1`} external icon="job" tone="accent">
               Download job card
             </MenuActionLink>
           ) : null}
           {canDownloadQuotation ? (
-            <MenuActionLink href={`/api/jobs/${job.id}/quotation`} external icon="quote" tone="accent">
+            <MenuActionLink href={`/api/jobs/${job.id}/quotation?download=1`} external icon="quote" tone="accent">
               Download quotation
             </MenuActionLink>
           ) : (
             canUseQuotations ? <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Quotation unavailable</span> : null
           )}
           {canDownloadInvoice ? (
-            <MenuActionLink href={`/api/jobs/${job.id}/invoice`} external icon="invoice" tone="accent">
+            <MenuActionLink href={`/api/jobs/${job.id}/invoice?download=1`} external icon="invoice" tone="accent">
               Download invoice
             </MenuActionLink>
           ) : (

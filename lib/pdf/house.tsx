@@ -14,7 +14,10 @@
  * their content, which is the only thing that should differ.
  */
 import "@/lib/pdf/no-hyphenation";
+import { Fragment, type ReactNode } from "react";
 import { Image, StyleSheet, Text, View } from "@react-pdf/renderer";
+
+import { breakParts, pageOfPages } from "@/lib/pdf/pdf-text";
 
 // ── Palette ────────────────────────────────────────────────────────────────
 // One slate family, so the greys read as chosen rather than as several
@@ -187,7 +190,7 @@ export function HouseDocHead({
   docNumber: string;
   accent?: string | null;
   cardLabel?: string | null;
-  cardValue?: string | null;
+  cardValue?: ReactNode;
   /** Words rather than an amount, so they set smaller and wrap. */
   cardIsText?: boolean;
 }) {
@@ -219,8 +222,39 @@ export function HousePageFooter({ companyName, docTitle, docNumber }: {
       </Text>
       <Text
         style={house.pageFootText}
-        render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} of ${totalPages}` : "")}
+        render={({ pageNumber, totalPages }) => pageOfPages(pageNumber, totalPages)}
       />
     </View>
   );
+}
+
+/**
+ * "Page 2 of 3" for the templates that carry their own chrome instead of the
+ * house footer. Pinned to every page; prints nothing on a one-page document.
+ */
+export function PageNumberLine({ bottom = 20, right = 34, left }: { bottom?: number; right?: number; left?: number }) {
+  return (
+    <Text
+      fixed
+      style={{ position: "absolute", bottom, right, left, fontSize: 7, color: FAINT, letterSpacing: 0.4, textAlign: left === undefined ? "right" : "center" }}
+      render={({ pageNumber, totalPages }) => pageOfPages(pageNumber, totalPages)}
+    />
+  );
+}
+
+/**
+ * Text that may wrap at the separators of an overlong reference, for use
+ * inside a <Text>. The engine breaks a line only at a space and adds a hyphen
+ * anywhere else, so each allowed break is a space set too small to see.
+ * Ordinary text and ordinary document numbers come back unchanged.
+ */
+export function softBreaks(value: string | null | undefined): ReactNode {
+  const parts = breakParts(value);
+  if (parts.length <= 1) return parts[0] ?? "";
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 ? <Text style={{ fontSize: 0.1 }}> </Text> : null}
+      {part}
+    </Fragment>
+  ));
 }

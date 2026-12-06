@@ -544,7 +544,7 @@ export default async function CreditNotesPage({
             Open credit note
           </MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/credit-notes/${cn.id}`} title={`Credit note ${cn.creditNoteNumber}`} />
-          <MenuActionLink href={`/api/credit-notes/${cn.id}`} external icon="quote" tone="accent">
+          <MenuActionLink href={`/api/credit-notes/${cn.id}?download=1`} external icon="quote" tone="accent">
             Download PDF
           </MenuActionLink>
         </div>
@@ -713,6 +713,13 @@ export default async function CreditNotesPage({
             </Link>
           ))}
         </div>
+        <a
+          href={`/api/lists/export?${new URLSearchParams({ type: "credit-notes", filter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}) }).toString()}`}
+          className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          title="Download the credit notes in this list as a spreadsheet file"
+        >
+          Export
+        </a>
       </DocumentFilterBar>
 
       {/* Table */}

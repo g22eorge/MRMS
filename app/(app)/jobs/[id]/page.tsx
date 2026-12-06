@@ -33,6 +33,7 @@ import { ShareButton } from "@/components/shared/ShareButton";
 import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -225,7 +226,7 @@ export default async function JobDetailPage({
       ? await prisma.user.findMany({
           where: {
             orgId,
-            isActive: true,
+            ...CAN_BE_GIVEN_WORK,
             role: { in: [Role.TECHNICIAN_INTERNAL, Role.TECHNICIAN_EXTERNAL] },
           },
           select: { id: true, name: true, role: true },

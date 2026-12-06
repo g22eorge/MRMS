@@ -101,10 +101,11 @@ export default async function TechniciansPage({
   const page = parsePage(filters.page);
   const pageSize = parsePageSize(filters.size);
 
+  // A removed technician is not counted; jobs that name one still show the name.
   const [totalTechs, internalCount, externalCount] = await Promise.all([
-    prisma.user.count({ where: { orgId, role: { in: ["TECHNICIAN_INTERNAL", "TECHNICIAN_EXTERNAL"] } } }).catch(() => 0),
-    prisma.user.count({ where: { orgId, role: "TECHNICIAN_INTERNAL" } }).catch(() => 0),
-    prisma.user.count({ where: { orgId, role: "TECHNICIAN_EXTERNAL" } }).catch(() => 0),
+    prisma.user.count({ where: { orgId, deletedAt: null, role: { in: ["TECHNICIAN_INTERNAL", "TECHNICIAN_EXTERNAL"] } } }).catch(() => 0),
+    prisma.user.count({ where: { orgId, deletedAt: null, role: "TECHNICIAN_INTERNAL" } }).catch(() => 0),
+    prisma.user.count({ where: { orgId, deletedAt: null, role: "TECHNICIAN_EXTERNAL" } }).catch(() => 0),
   ]);
 
   const validStatuses = new Set<string>(JOB_STATUSES);

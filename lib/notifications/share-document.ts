@@ -11,6 +11,7 @@ import { renderDeliveryNotePdf, renderInvoicePdf, renderQuotationPdf } from "@/l
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
+import { legacyReceiptReference, refundDisplayNumber } from "@/lib/commercial/legacy-references";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
@@ -282,7 +283,7 @@ async function renderReceiptPDF(
     }
     const element = createElement(PaymentReceiptDocument as never, {
       branding: { ...branding, companyLogoUrl: logoUrl ?? null },
-      receiptNumber: receipt?.receiptNumber ?? `RCPT-${payment.id.slice(0, 8).toUpperCase()}`,
+      receiptNumber: receipt?.receiptNumber ?? legacyReceiptReference(payment.id),
       receivedAt: (payment.receivedAt ? formatEATDocDateTime(payment.receivedAt) : ""),
       method: payment.method ? payment.method.replaceAll("_", " ") : "Payment",
       reference: payment.reference ?? null,
@@ -409,6 +410,7 @@ async function renderRefundPDF(
   orgId: string,
   refund: {
     id: string;
+    refundNumber: string | null;
     amount: number;
     currency: string | null;
     invoice: {
@@ -441,7 +443,7 @@ async function renderRefundPDF(
       companyWebsite: branding.companyWebsite || null,
       companyLogoUrl: logoUrl || null,
       docTitle: "Refund",
-      docNumber: `REF-${refund.id.slice(0, 8).toUpperCase()}`,
+      docNumber: refundDisplayNumber(refund),
       docDate: "",
       terms: null,
       dueDate: null,
@@ -724,6 +726,7 @@ export async function shareRefundDocument(params: {
     where: { id: params.refundId, orgId: params.orgId },
     select: {
       id: true,
+      refundNumber: true,
       amount: true,
       currency: true,
       invoice: { select: linkedInvoiceSelect },
@@ -757,6 +760,7 @@ export async function shareRefundDocument(params: {
   // Try to send the actual PDF; fall back to link-only share.
   const buffer = await renderRefundPDF(params.orgId, {
     id: refund.id,
+    refundNumber: refund.refundNumber,
     amount: refund.amount,
     currency: refund.currency ?? null,
     invoice: refund.invoice ? {
@@ -772,7 +776,7 @@ export async function shareRefundDocument(params: {
       channel: params.channel,
       recipient,
       buffer,
-      filename: `refund-${refund.id.slice(0, 8)}.pdf`,
+      filename: `refund-${refundDisplayNumber(refund)}.pdf`,
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}`,
       jobId: refund.invoice?.job?.id,
     });

@@ -1,7 +1,9 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
-import { AmountInWordsLine, DIVIDER, INK, LABEL_SZ, MUTED, NAVY, PANEL, SHADE, SP, WHITE } from "@/lib/pdf/house";
+import { AmountInWordsLine, DIVIDER, INK, LABEL_SZ, MUTED, NAVY, PANEL, PageNumberLine, SHADE, SP, WHITE, softBreaks } from "@/lib/pdf/house";
 import type { PdfLineItem } from "./pdf-line-items";
+import { methodWords, tidyText } from "./pdf-text";
+import { hasValue } from "./pdf-utils";
 
 /**
  * Itemised invoice — the PREMIUM tier's invoice design.
@@ -32,12 +34,13 @@ const s = StyleSheet.create({
   titleWrap: { alignItems: "flex-end" },
   title: { fontSize: 20, fontFamily: "Helvetica-Bold", color: NAVY, letterSpacing: -0.4 },
   docNo: { fontSize: 8, color: MUTED, marginTop: 1 },
+  paid: { fontSize: 8, fontFamily: "Helvetica-Bold", color: "#15803D", borderWidth: 1, borderColor: "#15803D", borderRadius: 2, paddingHorizontal: 7, paddingVertical: 2.5, letterSpacing: 1.2, marginTop: 4 },
 
   // A settlement strip rather than a single balance box: this design exists to
   // say what is outstanding, not merely what was charged.
   strip: { flexDirection: "row", marginTop: SP.md, borderWidth: 0.5, borderColor: DIVIDER, borderRadius: 3, overflow: "hidden" },
-  cell: { flex: 1, paddingVertical: 7, paddingHorizontal: 9, borderRightWidth: 0.5, borderRightColor: DIVIDER },
-  cellLast: { flex: 1, paddingVertical: 7, paddingHorizontal: 9 },
+  cell: { flex: 1, paddingVertical: 7, paddingHorizontal: 9, borderLeftWidth: 0.5, borderLeftColor: DIVIDER },
+  cellFirst: { flex: 1, paddingVertical: 7, paddingHorizontal: 9 },
   cellLbl: { fontSize: LABEL_SZ, fontFamily: "Helvetica-Bold", color: MUTED, letterSpacing: 0.6, textTransform: "uppercase" },
   cellVal: { fontSize: 10, fontFamily: "Helvetica-Bold", color: INK, marginTop: 2 },
   cellDue: { fontSize: 10, fontFamily: "Helvetica-Bold", color: "#B45309", marginTop: 2 },
@@ -91,6 +94,8 @@ type Props = {
   status: string; currency: string; termsText: string; footerText: string;
   paymentTerms?: string | null; dueDate?: string | null;
   paymentTo?: string | null;
+  /** Notes written on the invoice for the customer. Never the job's technician notes. */
+  customerNotes?: string | null;
   signatureCompanyLabel: string; signatureClientLabel: string;
   invoiceNumber?: string;
   paymentMade?: string | null;
@@ -116,9 +121,28 @@ export function InvoiceDocumentItemized(props: Props) {
     props.companyTaxId ? `TIN: ${props.companyTaxId}` : "",
   ].filter(Boolean);
 
-  const clientLines = [props.clientOrganization, props.clientAddress, props.clientPhone, props.clientEmail].filter(Boolean);
+  // Only lines that carry something: an empty phone or email is left out.
+  const clientLines = [props.clientOrganization, props.clientAddress, props.clientPhone, props.clientEmail]
+    .filter((l): l is string => hasValue(l)).map(tidyText);
   const accountLine = props.clientAccountNumber ? `Account No.: ${props.clientAccountNumber}` : null;
-  const deviceLine = [props.deviceLabel, props.serialOrImei && `S/N ${props.serialOrImei}`].filter(Boolean).join("  ·  ");
+  const deviceLine = [hasValue(props.deviceLabel) ? props.deviceLabel : "", hasValue(props.serialOrImei) ? `S/N ${props.serialOrImei}` : ""].filter(Boolean).join("  ·  ");
+  const repairId = hasValue(props.repairId) ? props.repairId : "";
+  const reference = deviceLine || repairId;
+
+  // What is charged, what has been paid, what is left. Paid appears once
+  // something has been paid; the due date only when one was set.
+  const anythingPaid = Boolean(props.paymentMade && /[1-9]/.test(props.paymentMade));
+  const balance = props.balanceDue ?? (props.isPaid ? null : props.totalAmountPayable);
+  const strip: Array<{ label: string; value: string; due?: boolean }> = [
+    { label: "Invoice total", value: props.totalAmountPayable },
+    ...(anythingPaid ? [{ label: "Amount paid", value: props.paymentMade as string }] : []),
+    ...(balance ? [{ label: "Balance due", value: balance, due: !props.isPaid }] : []),
+    ...(hasValue(props.paymentTerms) ? [{ label: "Payment terms", value: props.paymentTerms as string }] : []),
+    ...(hasValue(props.dueDate) ? [{ label: "Due date", value: props.dueDate as string }] : []),
+  ];
+  // The customer's notes, else the business's footer line. props.notes is the
+  // job's technician notes on a job invoice and does not belong here.
+  const footNote = tidyText(props.customerNotes) || tidyText(props.footerText);
 
   return (
     <Document title={`${props.documentTitle} ${docNumber}`}>
@@ -134,53 +158,36 @@ export function InvoiceDocumentItemized(props: Props) {
             <Text style={s.title}>{props.documentTitle}</Text>
             <Text style={s.docNo}>#{docNumber}</Text>
             <Text style={s.docNo}>Issued {props.dateIssued}</Text>
-            {props.status ? <Text style={s.docNo}>{props.status}</Text> : null}
+            {props.isPaid
+              ? <Text style={s.paid}>PAID</Text>
+              : hasValue(props.status) ? <Text style={s.docNo}>{methodWords(props.status)}</Text> : null}
           </View>
         </View>
 
-        {/* What is charged, what has been paid, what is left. */}
         <View style={s.strip}>
-          <View style={s.cell}>
-            <Text style={s.cellLbl}>Invoice total</Text>
-            <Text style={s.cellVal}>{props.totalAmountPayable}</Text>
-          </View>
-          <View style={s.cell}>
-            <Text style={s.cellLbl}>Paid to date</Text>
-            <Text style={s.cellVal}>{props.paymentMade ?? (props.isPaid ? props.totalAmountPayable : "—")}</Text>
-          </View>
-          <View style={s.cellLast}>
-            <Text style={s.cellLbl}>Balance due</Text>
-            <Text style={props.isPaid ? s.cellVal : s.cellDue}>
-              {props.balanceDue ?? (props.isPaid ? "—" : props.totalAmountPayable)}
-            </Text>
-          </View>
-          {props.paymentTerms ? (
-            <View style={s.cell}>
-              <Text style={s.cellLbl}>Payment terms</Text>
-              <Text style={s.cellVal}>{props.paymentTerms}</Text>
+          {strip.map((c, i) => (
+            <View key={c.label} style={i === 0 ? s.cellFirst : s.cell}>
+              <Text style={s.cellLbl}>{c.label}</Text>
+              <Text style={c.due ? s.cellDue : s.cellVal}>{c.value}</Text>
             </View>
-          ) : null}
-          {props.dueDate ? (
-            <View style={s.cellLast}>
-              <Text style={s.cellLbl}>Due date</Text>
-              <Text style={s.cellVal}>{props.dueDate}</Text>
-            </View>
-          ) : null}
+          ))}
         </View>
 
         <View style={s.parties}>
           <View style={s.party}>
             <Text style={s.partyLbl}>Billed to</Text>
-            <Text style={s.partyName}>{props.clientName}</Text>
+            <Text style={s.partyName}>{tidyText(props.clientName)}</Text>
             {clientLines.map((l, i) => <Text key={i} style={s.partyLine}>{l}</Text>)}
             {accountLine ? <Text style={s.partyLine}>{accountLine}</Text> : null}
           </View>
-          <View style={s.party}>
-            <Text style={s.partyLbl}>{deviceLine ? "Equipment" : "Reference"}</Text>
-            <Text style={s.partyName}>{deviceLine || props.repairId || "—"}</Text>
-            {props.preparedByName ? <Text style={s.partyLine}>Prepared by {props.preparedByName}</Text> : null}
-            {props.repairId && deviceLine ? <Text style={s.partyLine}>Job {props.repairId}</Text> : null}
-          </View>
+          {reference || props.preparedByName ? (
+            <View style={s.party}>
+              <Text style={s.partyLbl}>{deviceLine ? "Equipment" : "Reference"}</Text>
+              {reference ? <Text style={s.partyName}>{softBreaks(tidyText(reference))}</Text> : null}
+              {props.preparedByName ? <Text style={s.partyLine}>Prepared by {props.preparedByName}</Text> : null}
+              {repairId && deviceLine ? <Text style={s.partyLine}>Job {softBreaks(repairId)}</Text> : null}
+            </View>
+          ) : null}
         </View>
 
         <View style={s.tHead}>
@@ -195,12 +202,12 @@ export function InvoiceDocumentItemized(props: Props) {
           <View key={i} style={i % 2 === 1 ? [s.row, s.rowAlt] : s.row} wrap={false}>
             <Text style={[s.muted, s.cNo]}>{i + 1}</Text>
             <View style={s.cDesc}>
-              <Text style={s.cell9}>{it.description}</Text>
+              <Text style={s.cell9}>{softBreaks(tidyText(it.description))}</Text>
               {it.sku ? <Text style={s.sku}>SKU {it.sku}</Text> : null}
             </View>
             <Text style={[s.cell9, s.cQty]}>{it.quantity}</Text>
             <Text style={[s.muted, s.cRate]}>{it.unitPrice}</Text>
-            <Text style={[s.muted, s.cTax]}>{props.vatApplicable ? props.vatLabel : "—"}</Text>
+            <Text style={[s.muted, s.cTax]}>{props.vatApplicable ? props.vatLabel : ""}</Text>
             <Text style={[s.amt, s.cAmt]}>{it.lineTotal}</Text>
           </View>
         ))}
@@ -220,6 +227,20 @@ export function InvoiceDocumentItemized(props: Props) {
             <Text style={[s.tVal, { fontSize: 10 }]}>Total</Text>
             <Text style={[s.tVal, { fontSize: 10 }]}>{props.totalAmountPayable}</Text>
           </View>
+          {anythingPaid ? (
+            <>
+              <View style={s.tRow}>
+                <Text style={s.tLbl}>Amount paid</Text>
+                <Text style={s.tVal}>{props.paymentMade}</Text>
+              </View>
+              {balance ? (
+                <View style={s.tRow}>
+                  <Text style={s.tLbl}>Balance due</Text>
+                  <Text style={s.tVal}>{balance}</Text>
+                </View>
+              ) : null}
+            </>
+          ) : null}
         </View>
 
         <AmountInWordsLine value={props.amountWords} />
@@ -243,11 +264,14 @@ export function InvoiceDocumentItemized(props: Props) {
               ))}
             </View>
           ) : null}
-          <View style={s.footCol}>
-            <Text style={s.footLbl}>Notes</Text>
-            <Text style={s.footText}>{props.notes || props.footerText}</Text>
-          </View>
+          {footNote ? (
+            <View style={s.footCol}>
+              <Text style={s.footLbl}>Notes</Text>
+              <Text style={s.footText}>{footNote}</Text>
+            </View>
+          ) : null}
         </View>
+        <PageNumberLine />
       </Page>
     </Document>
   );

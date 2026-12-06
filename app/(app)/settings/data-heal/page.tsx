@@ -21,6 +21,12 @@ import { flash, flashError } from "@/lib/flash";
 import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
 import { plainCode } from "@/lib/ui/plain-words";
 
+// The words on this page quote these two numbers, so they are named once.
+// The list at the bottom looks at fewer records than a run does, to keep the
+// page quick to open.
+const PREVIEW_LIMIT = 25;
+const RUN_LIMIT = 250;
+
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 const field =
@@ -96,14 +102,14 @@ export default async function DataHealPage({
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
-    runDataHeal(prisma, { dryRun: true, limit: 25 }),
+    runDataHeal(prisma, { dryRun: true, limit: PREVIEW_LIMIT }),
   ]);
 
   async function runDry() {
     "use server";
     const { user: actor } = await getCurrentUserRole();
     if (!(await checkCanRunOpsTools(actor))) return;
-    const result = await runDataHeal(prisma, { dryRun: true, actorUserId: actor.id });
+    const result = await runDataHeal(prisma, { dryRun: true, actorUserId: actor.id, limit: RUN_LIMIT });
     redirect(
       `/settings/data-heal?mode=dry&checked=${result.checked}&fixed=${result.fixed}&pending=${result.pending}&resynced=${result.invoicesResynced ?? 0}&at=${Date.now()}`,
     );
@@ -113,7 +119,7 @@ export default async function DataHealPage({
     "use server";
     const { user: actor } = await getCurrentUserRole();
     if (!(await checkCanRunOpsTools(actor))) return;
-    const result = await runDataHeal(prisma, { dryRun: false, actorUserId: actor.id });
+    const result = await runDataHeal(prisma, { dryRun: false, actorUserId: actor.id, limit: RUN_LIMIT });
     redirect(
       `/settings/data-heal?mode=apply&checked=${result.checked}&fixed=${result.fixed}&pending=${result.pending}&resynced=${result.invoicesResynced ?? 0}&at=${Date.now()}`,
     );
@@ -253,7 +259,9 @@ export default async function DataHealPage({
 
       <section className={cardClass}>
         <p className={cardHead}>What a fix would change</p>
-        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">Up to 25 jobs that can be fixed right now.</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+          This list looks at the {PREVIEW_LIMIT} most recent records of each kind. Fix now and Check only go through up to {RUN_LIMIT} of each at a time. If some are still to fix afterwards, press Fix now again.
+        </p>
         {(preview.resyncedInvoiceNumbers ?? []).length > 0 ? (
           <div className="border-t border-[var(--line)] px-4 py-3">
             <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">

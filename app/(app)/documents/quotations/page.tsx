@@ -267,6 +267,15 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
               placeholder="Search quote #, customer or job #"
               phonePlaceholder="Search quotations"
               tabs={TABS.map((t) => ({ ...t, href: href(t.key, q), active: statusFilter === t.key }))}
+              extra={
+                <a
+                  href={`/api/lists/export?${new URLSearchParams({ type: "quotations", ...(q ? { q } : {}), ...(statusFilter !== "ALL" ? { status: statusFilter } : {}) }).toString()}`}
+                  className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  title="Download the quotations in this list as a spreadsheet file"
+                >
+                  Export
+                </a>
+              }
               primary={canCreate ? <QuotationNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}
               phonePrimary={canCreate ? <QuotationNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}
             />
@@ -320,7 +329,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           <PreviewButton quotationId={row.id} />
           <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
           {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
-          <MenuActionLink href={`/api/quotations/${row.id}`} external icon="download">Download PDF</MenuActionLink>
+          <MenuActionLink href={`/api/quotations/${row.id}?download=1`} external icon="download">Download PDF</MenuActionLink>
           {quotationCanConvert(row.status) && (
             <form action={convertToInvoiceAction}>
               <input type="hidden" name="id" value={row.id} />

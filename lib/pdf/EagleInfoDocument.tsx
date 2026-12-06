@@ -32,7 +32,9 @@ import { isTermsHeading } from "@/lib/quote-terms";
 import { QuotationPromoFooter, PROMO_PINNED_HEIGHT, type QuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
 // Palette and rhythm come from lib/pdf/house, so this template and the delivery
 // note, job card and statement cannot drift apart into slightly different greys.
-import { DIVIDER, FAINT, INK, LABEL_SZ, MUTED, NAVY, PANEL, SHADE, SP, WHITE, ZEBRA } from "@/lib/pdf/house";
+import { DIVIDER, FAINT, INK, LABEL_SZ, MUTED, NAVY, PANEL, SHADE, SP, WHITE, ZEBRA, softBreaks } from "@/lib/pdf/house";
+import { hasValue } from "@/lib/pdf/pdf-utils";
+import { pageOfPages, tidyText } from "@/lib/pdf/pdf-text";
 
 // ── Styles ─────────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
@@ -67,6 +69,8 @@ const s = StyleSheet.create({
   docTitle: { fontSize: 24, fontFamily: "Helvetica-Bold", letterSpacing: -0.5, marginBottom: 2 },
   docNumber: { fontSize: 8.5, color: MUTED, letterSpacing: 0.3, marginBottom: SP.md },
   // The one number a reader looks for first, so it gets the accent edge.
+  // Paid is a mark of its own, not a value in the Due Date row.
+  paidStamp: { fontSize: 8, fontFamily: "Helvetica-Bold", color: "#15803D", borderWidth: 1, borderColor: "#15803D", borderRadius: 2, paddingHorizontal: 7, paddingVertical: 2.5, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: SP.sm },
   balanceBox: { borderWidth: 1, borderColor: DIVIDER, borderLeftWidth: 3, borderRadius: 3, paddingHorizontal: 12, paddingVertical: 9, alignItems: "flex-end", width: "100%", backgroundColor: PANEL },
   balanceLabel: { fontSize: LABEL_SZ, fontFamily: "Helvetica-Bold", color: MUTED, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 4 },
   balanceAmount: { fontSize: 16, fontFamily: "Helvetica-Bold", letterSpacing: -0.3 },
@@ -145,6 +149,12 @@ const s = StyleSheet.create({
   payCol: { flex: 1, paddingVertical: 8, paddingHorizontal: 10 },
   payColDivided: { borderLeftWidth: 1, borderLeftColor: DIVIDER },
   termsBlock: { marginTop: SP.lg, paddingTop: SP.sm, borderTopWidth: 1, borderTopColor: DIVIDER },
+  // Where the client signs to accept a quotation.
+  acceptBlock: { marginTop: SP.md, paddingTop: 6, borderTopWidth: 1, borderTopColor: DIVIDER },
+  acceptText: { fontSize: 8.5, color: INK, lineHeight: 1.3 },
+  acceptRow: { flexDirection: "row", gap: SP.lg, marginTop: 18 },
+  acceptCol: { flex: 1, borderTopWidth: 1, borderTopColor: INK, paddingTop: 3 },
+  acceptLabel: { fontSize: 7.5, color: MUTED },
   closingNote: { marginTop: SP.md, fontSize: 7.5, color: MUTED, textAlign: "center" },
 
   // ── Fixed page footer ──
@@ -195,6 +205,10 @@ export type EagleInfoDocumentProps = {
   dueDate?: string | null;
   /** Label for the due-date row: "Estimated Time:" on a repair quotation. */
   dueDateLabel?: string | null;
+  /** A word stamped under the number, e.g. "Paid". Never put it in the due-date row. */
+  paidStamp?: string | null;
+  /** Quotations: a line for the client to sign their acceptance. */
+  acceptanceLine?: boolean;
   metaRows?: Array<{ label: string; value: string }> | null; // overrides the date/terms/due rows
   topRuleColor?: string | null;  // full-width accent bar at the very top (e.g. receipts)
 
@@ -254,7 +268,7 @@ export type EagleInfoDocumentProps = {
 export function EagleInfoDocument(props: EagleInfoDocumentProps) {
   const {
     companyName, companyAddress, companyPhone, companyEmail, companyWebsite, companyTaxId, companyLogoUrl,
-    docTitle, docNumber, docDate, primaryDateLabel, terms, termsLabel, dueDate, dueDateLabel, metaRows, topRuleColor,
+    docTitle, docNumber, docDate, primaryDateLabel, terms, termsLabel, dueDate, dueDateLabel, metaRows, topRuleColor, paidStamp, acceptanceLine,
     clientLabel = "To", clientName, clientAttn, clientEmail, clientPhone, clientLocation, clientAddress, clientAccountNumber,
     lineItems,
     subTotal, discountLabel, discountAmount, vatLabel, vatAmount, totalLabel = "Total", totalAmount, creditedAmount, paymentMade, paymentMadeLabel, balanceDue, balanceDueLabel, showBalance = true,
@@ -270,11 +284,27 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
         { label: primaryDateLabel || `${docTitle} Date:`, value: docDate },
         { label: termsLabel || "Terms:",       value: terms ?? "" },
         { label: dueDateLabel || "Due Date:",  value: dueDate ?? "" },
-      ]).filter((row) => row.value && row.value.trim() && row.value.trim() !== "-");
+      ]).filter((row) => row.value && row.value.trim() && row.value.trim() !== "-")
+    // An empty field is left out, whatever placeholder the caller had for it.
+    .filter((row) => hasValue(row.value))
+    // A long reference wraps at its separators, not through the middle of a part.
+    .map((row) => ({ label: row.label, value: softBreaks(tidyText(row.value)) }));
 
   // A line with no description is an empty row left in the editor, not
   // something the customer is being charged for.
   const items = lineItems.filter((item) => item.name && item.name.trim());
+  // Printed text is tidied where it is printed: repeated spaces typed into an
+  // item name or a note collapse to one.
+  const partyLine = (v?: string | null) => (hasValue(v) ? tidyText(v) : "");
+  const party = {
+    name: partyLine(clientName),
+    attn: partyLine(clientAttn),
+    email: partyLine(clientEmail),
+    phone: partyLine(clientPhone),
+    address: partyLine(clientAddress),
+    account: partyLine(clientAccountNumber),
+    location: partyLine(clientLocation),
+  };
 
   // Receipts pass their own colour; everything else takes the house navy. This
   // is the single hue that moves, and it appears in exactly three places: the
@@ -329,7 +359,8 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
           {/* Right: doc type + the headline number */}
           <View style={s.headerRight}>
             <Text style={s.docTitle}>{docTitle}</Text>
-            <Text style={s.docNumber}>#{docNumber}</Text>
+            <Text style={paidStamp ? [s.docNumber, { marginBottom: 5 }] : s.docNumber}>#{docNumber}</Text>
+            {paidStamp ? <Text style={s.paidStamp}>{paidStamp}</Text> : null}
             <View style={[s.balanceBox, { borderLeftColor: accent }]}>
               <Text style={s.balanceLabel}>{headlineLabel || "Balance Due"}</Text>
               <Text style={s.balanceAmount}>{headlineAmount || balanceDue}</Text>
@@ -341,13 +372,15 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
         <View style={s.band} wrap={false}>
           <View style={s.bandLeft}>
             <Text style={s.toLabel}>{clientLabel}</Text>
-            <Text style={s.toName}>{clientName}</Text>
-            {clientAttn    ? <Text style={s.toAttn}>Attn: {clientAttn}</Text>  : null}
-            {clientEmail   ? <Text style={s.toLine}>{clientEmail}</Text>   : null}
-            {clientPhone   ? <Text style={s.toLine}>{clientPhone}</Text>   : null}
-            {clientAddress ? <Text style={s.toLine}>{clientAddress}</Text> : null}
-            {clientAccountNumber ? <Text style={s.toLine}>Account: {clientAccountNumber}</Text> : null}
-            {clientLocation? <Text style={s.toLine}>{clientLocation}</Text>: null}
+            {/* Only what has a value: an empty phone or email is left out, never
+                filled with a placeholder. */}
+            {party.name    ? <Text style={s.toName}>{party.name}</Text>           : null}
+            {party.attn    ? <Text style={s.toAttn}>Attn: {party.attn}</Text>     : null}
+            {party.email   ? <Text style={s.toLine}>{party.email}</Text>          : null}
+            {party.phone   ? <Text style={s.toLine}>{party.phone}</Text>          : null}
+            {party.address ? <Text style={s.toLine}>{party.address}</Text>        : null}
+            {party.account ? <Text style={s.toLine}>Account: {party.account}</Text> : null}
+            {party.location? <Text style={s.toLine}>{party.location}</Text>       : null}
           </View>
           <View style={s.bandRight}>
             {dateRows.map((dr, i) => (
@@ -376,8 +409,8 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
             <View key={idx} style={idx % 2 === 1 ? [s.tableRow, s.tableRowAlt] : s.tableRow} wrap={false}>
               <Text style={[s.cellMuted, s.colNum]}>{idx + 1}</Text>
               <View style={s.colDesc}>
-                <Text style={s.itemName}>{item.name}</Text>
-                {item.sku ? <Text style={s.itemSku}>SKU: {item.sku}</Text> : null}
+                <Text style={s.itemName}>{softBreaks(tidyText(item.name))}</Text>
+                {item.sku ? <Text style={s.itemSku}>{/^[A-Za-z ]+:/.test(item.sku) ? "" : "SKU: "}{softBreaks(tidyText(item.sku))}</Text> : null}
               </View>
               <Text style={[s.cell, s.colQty]}>{String(item.quantity)}</Text>
               <Text style={[s.cellMuted, s.colRate]}>{item.rate}</Text>
@@ -404,7 +437,7 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
             {notes ? (
               <View style={amountInWords ? s.notesBlock : undefined}>
                 <Text style={s.wordsLabel}>Notes</Text>
-                <Text style={s.notesText}>{notes}</Text>
+                <Text style={s.notesText}>{softBreaks(tidyText(notes))}</Text>
               </View>
             ) : null}
           </View>
@@ -491,6 +524,21 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
           </View>
         ) : null}
 
+        {/* ── Acceptance ── kept whole: a signature rule alone on a page signs nothing. */}
+        {acceptanceLine ? (
+          <View style={s.acceptBlock} wrap={false}>
+            <Text style={s.acceptText}>
+              <Text style={{ fontFamily: "Helvetica-Bold" }}>Acceptance: </Text>
+              I accept this quotation and authorise the work or supply described above.
+            </Text>
+            <View style={s.acceptRow}>
+              <View style={s.acceptCol}><Text style={s.acceptLabel}>Client name</Text></View>
+              <View style={s.acceptCol}><Text style={s.acceptLabel}>Signature</Text></View>
+              <View style={[s.acceptCol, { flex: 0.6 }]}><Text style={s.acceptLabel}>Date</Text></View>
+            </View>
+          </View>
+        ) : null}
+
         {closingNote ? <Text style={s.closingNote}>{closingNote}</Text> : null}
 
         {/* Sits directly above the page footer: 24 for the footer's offset plus
@@ -505,9 +553,7 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
           </Text>
           <Text
             style={s.pageFootText}
-            render={({ pageNumber, totalPages }) =>
-              totalPages > 1 ? `Page ${pageNumber} of ${totalPages}` : ""
-            }
+            render={({ pageNumber, totalPages }) => pageOfPages(pageNumber, totalPages)}
           />
         </View>
 

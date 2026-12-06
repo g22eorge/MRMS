@@ -9,8 +9,10 @@ import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import {
   HouseDocHead, HouseLetterhead, HousePageFooter, HouseTopRule,
-  DIVIDER, INK, MUTED, SP, companyLetterheadLines, house,
+  DIVIDER, INK, MUTED, SP, companyLetterheadLines, house, softBreaks,
 } from "@/lib/pdf/house";
+import { tidyText } from "@/lib/pdf/pdf-text";
+import { hasValue } from "@/lib/pdf/pdf-utils";
 
 const CRIT = "#B91C1C";
 
@@ -32,6 +34,18 @@ const s = StyleSheet.create({
   grandValue: { fontSize: 12, fontFamily: "Helvetica-Bold", textAlign: "right", letterSpacing: -0.3 },
   crit: { color: CRIT },
 
+  // Payments received, each on its own row.
+  payWrap: { marginTop: SP.lg },
+  colPayDate: { width: 62 },
+  colPayMethod: { width: 96 },
+  colPayRef: { flex: 1, paddingRight: 10 },
+  colPayDoc: { width: 130, paddingRight: 10 },
+  colPayAmt: { width: 84, textAlign: "right" },
+
+  // How to pay what is owed.
+  payPanel: { marginTop: SP.lg, borderWidth: 1, borderColor: DIVIDER, borderRadius: 3, paddingVertical: 8, paddingHorizontal: 10 },
+  payLine: { fontSize: 8.5, color: INK, lineHeight: 1.45 },
+
   footNote: { marginTop: SP.lg, borderTopWidth: 1, borderTopColor: DIVIDER, paddingTop: SP.sm },
   footNoteText: { fontSize: 7.5, color: MUTED, lineHeight: 1.45 },
 });
@@ -47,6 +61,16 @@ export type StatementDocLine = {
   balance: string;
 };
 
+export type StatementPaymentLine = {
+  id: string;
+  date: string;
+  method: string;
+  reference?: string | null;
+  /** The invoice or sale number the payment was for. */
+  against: string;
+  amount: string;
+};
+
 type Props = {
   branding: {
     companyName: string;
@@ -58,12 +82,16 @@ type Props = {
     companyTaxId?: string | null;
     companyLogoUrl?: string | null;
     footerText?: string | null;
+    /** The business's bank or mobile-money details, printed at the foot. */
+    paymentInstructions?: string | null;
   };
   statementNumber: string;
   issuedAt: string;
   periodLabel: string;
   client: { name: string; organization?: string | null; phone?: string | null; email?: string | null; address?: string | null; accountNumber?: string | null };
   lines: StatementDocLine[];
+  /** Each payment received on the account. Left out when there are none. */
+  payments?: StatementPaymentLine[] | null;
   /** `credited` is null when nothing on the account was credited: the column is then left out. */
   totals: { billed: string; credited?: string | null; paid: string; outstanding: string };
   /** "Balance Due", or "Credit Balance" when the account is in the customer's favour. */
@@ -73,7 +101,7 @@ type Props = {
 };
 
 export function StatementDocument({
-  branding, statementNumber, issuedAt, periodLabel, client, lines, totals, isSettled, balanceLabel = "Balance Due",
+  branding, statementNumber, issuedAt, periodLabel, client, lines, payments, totals, isSettled, balanceLabel = "Balance Due",
 }: Props) {
   const showCredited = Boolean(totals.credited);
   const amt = showCredited ? s.colAmtNarrow : s.colAmt;
@@ -106,11 +134,11 @@ export function StatementDocument({
           <View style={house.bandLeft}>
             <Text style={house.label}>Statement For</Text>
             {/* The organisation is the account; the person is the contact on it. */}
-            <Text style={house.partyName}>{client.organization || client.name}</Text>
-            {client.organization ? <Text style={house.partyAttn}>Attn: {client.name}</Text> : null}
-            {client.address ? <Text style={house.partyLine}>{client.address}</Text> : null}
-            {client.phone ? <Text style={house.partyLine}>{client.phone}</Text> : null}
-            {client.email ? <Text style={house.partyLine}>{client.email}</Text> : null}
+            <Text style={house.partyName}>{hasValue(client.organization) ? tidyText(client.organization) : tidyText(client.name)}</Text>
+            {hasValue(client.organization) ? <Text style={house.partyAttn}>Attn: {tidyText(client.name)}</Text> : null}
+            {hasValue(client.address) ? <Text style={house.partyLine}>{tidyText(client.address)}</Text> : null}
+            {hasValue(client.phone) ? <Text style={house.partyLine}>{client.phone}</Text> : null}
+            {hasValue(client.email) ? <Text style={house.partyLine}>{client.email}</Text> : null}
             {client.accountNumber ? <Text style={house.partyLine}>Account: {client.accountNumber}</Text> : null}
           </View>
           <View style={house.bandRight}>
@@ -150,7 +178,7 @@ export function StatementDocument({
             >
               <Text style={[house.cellMuted, s.colDate]}>{line.date}</Text>
               <Text style={[house.cellMuted, s.colType]}>{line.type}</Text>
-              <Text style={[house.cell, s.colDoc]}>{line.number}</Text>
+              <Text style={[house.cell, s.colDoc]}>{softBreaks(line.number)}</Text>
               <Text style={[house.cell, amt]}>{line.billed}</Text>
               {showCredited ? <Text style={[house.cellMuted, amt]}>{line.credited}</Text> : null}
               <Text style={[house.cellMuted, amt]}>{line.paid}</Text>
@@ -185,6 +213,40 @@ export function StatementDocument({
             <Text style={[s.grandValue, isSettled ? {} : s.crit]}>{totals.outstanding}</Text>
           </View>
         </View>
+
+        {/* Payments received, each its own row */}
+        {payments && payments.length > 0 ? (
+          <View style={s.payWrap}>
+            <Text style={house.sectionLabel}>Payments received</Text>
+            {/* Not pinned: the ledger's heading above already repeats on each page. */}
+            <View style={house.tableHead}>
+              <Text style={[house.th, s.colPayDate]}>Date</Text>
+              <Text style={[house.th, s.colPayMethod]}>Method</Text>
+              <Text style={[house.th, s.colPayRef]}>Reference</Text>
+              <Text style={[house.th, s.colPayDoc]}>For</Text>
+              <Text style={[house.th, s.colPayAmt]}>Amount</Text>
+            </View>
+            {payments.map((p, i) => (
+              <View key={p.id} style={i % 2 === 1 ? [house.tableRow, house.tableRowAlt] : house.tableRow} wrap={false}>
+                <Text style={[house.cellMuted, s.colPayDate]}>{p.date}</Text>
+                <Text style={[house.cellMuted, s.colPayMethod]}>{p.method}</Text>
+                <Text style={[house.cellMuted, s.colPayRef]}>{softBreaks(tidyText(p.reference))}</Text>
+                <Text style={[house.cell, s.colPayDoc]}>{softBreaks(p.against)}</Text>
+                <Text style={[house.cellStrong, s.colPayAmt]}>{p.amount}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {/* How to pay: the business's own payment details */}
+        {hasValue(branding.paymentInstructions) ? (
+          <View style={s.payPanel} wrap={false}>
+            <Text style={house.sectionLabel}>Payment details</Text>
+            {(branding.paymentInstructions as string).split("\n").map((l) => l.trim()).filter(Boolean).map((line, i) => (
+              <Text key={i} style={s.payLine}>{line}</Text>
+            ))}
+          </View>
+        ) : null}
 
         {branding.footerText ? (
           <View style={s.footNote} wrap={false}>

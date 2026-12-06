@@ -207,7 +207,7 @@ export default async function PurchaseOrdersPage({
   // The second way to start: goods bought and already in hand.
   const otherLinks = (
     <>
-      <Link prefetch={false} href="/api/procurement/export?type=purchase-orders" className={quietButton}>Export</Link>
+      <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-orders", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
       <Link href="/inventory/purchase-orders/new?fast=1" className={quietButton}>Record a purchase already received</Link>
     </>
   );

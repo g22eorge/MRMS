@@ -496,6 +496,13 @@ export default async function DeliveryNotesPage({
             </Link>
           ))}
         </div>
+        <a
+          href={`/api/lists/export?${new URLSearchParams({ type: "delivery-notes", method: methodFilter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}) }).toString()}`}
+          className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          title="Download the delivery notes in this list as a spreadsheet file"
+        >
+          Export
+        </a>
       </DocumentFilterBar>
 
       <DataTable stickyHeader
@@ -576,7 +583,7 @@ export default async function DeliveryNotesPage({
                     <MenuActionLink href={n.invoice?.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : n.sale ? `/pos/${linkRef(n.sale.saleNumber, n.sale.id)}` : "/documents/delivery-notes"} icon="job">{n.invoice?.job ? "Open the job" : "Open the sale"}</MenuActionLink>
                   ) : null}
                   <DocumentPreviewButton pdfUrl={`/api/delivery-notes/${n.id}`} title={`Delivery note ${n.deliveryNoteNumber}`} />
-                  <MenuActionLink href={`/api/delivery-notes/${n.id}`} external icon="delivery" tone="accent">
+                  <MenuActionLink href={`/api/delivery-notes/${n.id}?download=1`} external icon="delivery" tone="accent">
                     Download PDF
                   </MenuActionLink>
                 </div>

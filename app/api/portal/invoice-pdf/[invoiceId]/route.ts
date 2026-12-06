@@ -4,14 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { portalDirectInvoiceWhere } from "@/lib/portal/invoices";
 import { renderInvoicePdf } from "@/lib/pdf/document-renderers";
-import { pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
+import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** An invoice raised straight to the customer, with no repair behind it. */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ invoiceId: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { invoiceId } = await ctx.params;
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });

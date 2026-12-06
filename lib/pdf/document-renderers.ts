@@ -82,6 +82,7 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
       creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       status: true,
       jobId: true,
+      job: { select: { jobNumber: true } },
       lines: {
         select: {
           description: true,
@@ -146,15 +147,18 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
     validUntil: formatEATDocDate(dueDateVal),
     // Only a due date someone set. The 14-day fallback above is not one.
     dueDate: invoice.dueDate ? formatEATDocDate(invoice.dueDate) : null,
-    repairId: invoice.jobId ?? "—",
+    // The job's number as the customer knows it, or nothing: never the
+    // database id, and never a dash standing in for one.
+    repairId: invoice.job?.jobNumber ?? "",
     preparedByName: "Office",
     preparedByRole: "System",
     // An admin-set name replaces the client's name and organisation on the
     // page; the client record itself is untouched.
-    clientName: printedCustomerName(invoice.customerName, client?.fullName ?? "—"),
+    clientName: printedCustomerName(invoice.customerName, client?.fullName ?? ""),
     clientPhone: client?.phone ?? "",
     clientEmail: client?.email ?? "",
     clientOrganization: hasCustomerNameOverride(invoice.customerName) ? "" : client?.organization ?? "",
+    clientAddress: client?.address ?? null,
     deviceType: invoice.invoiceType,
     deviceLabel: compactText(invoice.subject ?? invoice.invoiceType, 60),
     serialOrImei: "",
@@ -299,6 +303,7 @@ export async function renderQuotationPdf(
     paymentMade: null,
     balanceDue: formatMoney(quotation.totalAmount, currency),
     showBalance: false,
+    acceptanceLine: true,
     notes: [
       quotation.job ? `Job: ${quotation.job.jobNumber} - ${quotation.job.brand} ${quotation.job.model}` : null,
       quotation.job?.issueDescription ? `Issue: ${quotation.job.issueDescription}` : null,
@@ -336,19 +341,24 @@ export async function renderDeliveryNotePdf(orgId: string, id: string): Promise<
         select: {
           saleNumber: true,
           invoiceNumber: true,
-          client: { select: { fullName: true, organization: true } },
+          name: true,
+          client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
         },
       },
       invoice: {
         select: {
           invoiceNumber: true,
           customerName: true,
+          // What was ordered: the invoice's subject and the client's own
+          // order reference, when it has them.
+          subject: true,
+          poNumber: true,
           // invoice.client as well as invoice.job.client: an invoice raised
           // without a job — a straight sale of goods — carries its customer
           // directly, and reading only the job's prints "Delivered To —"
           // for every one of them.
-          client: { select: { fullName: true, organization: true } },
-          job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } },
+          client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
+          job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } } } },
         },
       },
       items: { select: { description: true, quantity: true }, orderBy: { description: "asc" } },
@@ -372,7 +382,8 @@ export async function renderDeliveryNotePdf(orgId: string, id: string): Promise<
           select: {
             saleNumber: true,
             invoiceNumber: true,
-        client: { select: { fullName: true, organization: true, address: true, accountNumber: true } },
+            name: true,
+            client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
           },
         },
         items: { select: { description: true, quantity: true }, orderBy: { description: "asc" } },
@@ -389,27 +400,29 @@ export async function renderDeliveryNotePdf(orgId: string, id: string): Promise<
   ]);
   const sourceRef = note.invoice?.invoiceNumber
     ? `${note.invoice.invoiceNumber}${note.invoice.job ? ` / ${note.invoice.job.jobNumber}` : ""}`
-    : (note.sale?.invoiceNumber ?? note.sale?.saleNumber ?? "-");
-  const clientName = printedCustomerName(
-    note.invoice?.customerName,
-    clientDisplayName(note.invoice?.job?.client ?? note.invoice?.client ?? note.sale?.client, "-"),
-  );
-  const clientAddress = (note.invoice?.job?.client as any)?.address
-    ?? (note.invoice?.client as any)?.address
-    ?? (note.sale?.client as any)?.address
-    ?? null;
-  const clientAccountNumber = (note.invoice?.job?.client as any)?.accountNumber
-    ?? (note.invoice?.client as any)?.accountNumber
-    ?? (note.sale?.client as any)?.accountNumber
-    ?? null;
+    : (note.sale?.invoiceNumber ?? note.sale?.saleNumber ?? "");
+  // The client of whatever this delivers: the invoice's job, the invoice, or
+  // the sale. With no client on any of them (a walk-in sale) the note is
+  // addressed to the person who signed for the goods, never to a dash.
+  const client = note.invoice?.job?.client ?? note.invoice?.client ?? note.sale?.client ?? null;
+  const overridden = hasCustomerNameOverride(note.invoice?.customerName);
+  const clientName = printedCustomerName(note.invoice?.customerName, clientDisplayName(client, ""))
+    || note.receivedByName;
+  const clientAttn = overridden ? null : clientContactName(client);
+  const clientAddress = client?.address ?? null;
+  const clientAccountNumber = client?.accountNumber ?? null;
   const element = createElement(DeliveryNoteDocument as never, {
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
     deliveryNoteNumber: note.deliveryNoteNumber,
     deliveredAt: formatEATDocDateTime(note.deliveredAt),
     saleRef: sourceRef,
     clientName,
+    clientAttn,
+    clientPhone: client?.phone ?? null,
     clientAddress,
     clientAccountNumber,
+    orderReference: note.invoice?.poNumber ?? null,
+    subject: note.invoice?.subject ?? note.sale?.name ?? null,
     deliveredByName: note.deliveredByName,
     receivedByName: note.receivedByName,
     receivedBySignatureText: note.receivedBySignatureText,

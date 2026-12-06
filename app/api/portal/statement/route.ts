@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { generateStatementBuffer } from "@/lib/pdf/generate-statement";
-import { pdfAttachmentResponse, pdfGenerationErrorResponse } from "@/lib/pdf/pdf-response";
+import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
  * creates no document and no numbering.
  */
 export async function GET(req: NextRequest) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
 

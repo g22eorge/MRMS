@@ -826,7 +826,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   // The one filled button follows the sale: money owed, take it; settled, print
   // the receipt. An empty open sale and a void one have neither.
   const canTakePayment = sale.status !== "VOID" && balance > 0;
-  const receiptIsMain = !canTakePayment && !isOpen && sale.status !== "VOID";
+  // No receipt without items and a payment: the receipt route refuses one.
+  const hasReceipt = sale.items.length > 0 && sale.payments.length > 0;
+  const receiptIsMain = hasReceipt && !canTakePayment && !isOpen && sale.status !== "VOID";
   const receiptHref = `/api/sales/${sale.id}/receipt`;
 
   // One control scale for the whole page — same language as the clients workspace.
@@ -883,7 +885,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         title={sale.saleNumber}
         status={{ label: plainCode(sale.status), tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
         secondary={
-          sale.items.length === 0 ? undefined : <>
+          !hasReceipt ? undefined : <>
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={receiptHref} title={`Receipt ${sale.saleNumber}`} />
             <Button href={receiptHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">
               Download receipt

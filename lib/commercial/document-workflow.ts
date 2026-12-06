@@ -6,7 +6,7 @@ import { getOrgNumberConfig, composeUniversalNumber } from "@/lib/commercial/org
 import { roundMoney, toBaseAmount } from "@/lib/currency";
 
 type Tx = TxClient;
-type CountModel = "quotation" | "invoice" | "deliveryNote" | "receipt" | "creditNote" | "complaint";
+type CountModel = "quotation" | "invoice" | "deliveryNote" | "receipt" | "creditNote" | "complaint" | "refund";
 
 /** How far nextDocumentNumber will walk past numbers that are already taken. */
 const MAX_NUMBER_ATTEMPTS = 25;
@@ -61,15 +61,21 @@ export async function nextDocumentNumber(tx: Tx, type: string, countModel: Count
       if (error instanceof Error && "code" in error && (error as { code?: string }).code === "P2002" && attempt < MAX_NUMBER_ATTEMPTS - 1) continue;
       throw error;
     }
-    if (await documentNumberTaken(tx, countModel, candidate)) continue;
+    if (await documentNumberTaken(tx, countModel, candidate, orgId)) continue;
     return candidate;
   }
   throw new Error(`Could not allocate a unique ${type} number for this organisation.`);
 }
 
-/** Is this composed number already used by ANY org? (the columns are global @unique) */
-async function documentNumberTaken(tx: Tx, countModel: CountModel, value: string): Promise<boolean> {
+/**
+ * Is this composed number already used? By ANY org for the older document
+ * types, whose columns are global @unique; within the org for a refund, whose
+ * number is unique per business.
+ */
+async function documentNumberTaken(tx: Tx, countModel: CountModel, value: string, orgId: string): Promise<boolean> {
   switch (countModel) {
+    case "refund":
+      return Boolean(await tx.refund.findFirst({ where: { orgId, refundNumber: value }, select: { id: true } }));
     case "quotation":
       // Job quotations print a number without creating a Quotation row, so the
       // job column has to be checked too — Job.quotationNumber is unique, and a

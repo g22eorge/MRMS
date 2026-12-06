@@ -1,3 +1,4 @@
+import { pdfInline, pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
@@ -8,6 +9,7 @@ import { canOpenPage } from "@/lib/nav/page-access";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ReceiptTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
+import { NO_RECEIPT_MESSAGE, saleHasReceipt } from "@/lib/pdf/receipt-settlement";
 import { apiModuleDenied } from "@/lib/module-access";
 import { CREDIT_NOTE_AMOUNT_SELECT } from "@/lib/commercial/amount-owed";
 
@@ -18,7 +20,7 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const inline = req.nextUrl.searchParams.get("inline") !== "0";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { id } = await context.params;
   const { user, orgId } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "POS");
@@ -46,11 +48,18 @@ export async function GET(
         branch: { select: { name: true } },
         client: { select: { fullName: true, phone: true, organization: true, address: true, accountNumber: true } },
         items: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
-      payments: { select: { id: true, amount: true, method: true, reference: true, receivedAt: true }, orderBy: { receivedAt: "asc" } },
+      payments: { select: { id: true, amount: true, method: true, reference: true, receivedAt: true, createdBy: { select: { name: true } } }, orderBy: { receivedAt: "asc" } },
+        // Who rang the sale up, for "Received by" when no payment names anyone.
+        createdBy: { select: { name: true } },
     },
   });
 
   if (!sale) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // A receipt is for money received. A sale with nothing on it, or nothing
+  // paid, has none to print.
+  if (!saleHasReceipt(sale)) {
+    return NextResponse.json({ error: NO_RECEIPT_MESSAGE }, { status: 409 });
+  }
 
   const [brandingRaw, logoUrl] = await Promise.all([
     getDocumentBrandingSettings(orgId).catch(() => null),
@@ -74,12 +83,7 @@ export async function GET(
       baseCurrency: org?.baseCurrency,
     });
     const pdf = await renderToBuffer(element as never);
-    return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
-      headers: {
-        "content-type": "application/pdf",
-        "content-disposition": `${inline ? "inline" : "attachment"}; filename="receipt-${sale.saleNumber}.pdf"`,
-      },
-    });
+    return pdfAttachmentResponse(pdf, `receipt-${sale.saleNumber}.pdf`, inline);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown PDF generation error";
     return NextResponse.json({ error: `Receipt PDF generation failed: ${message}` }, { status: 500 });

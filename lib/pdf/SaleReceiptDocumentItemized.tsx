@@ -20,6 +20,9 @@ import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { amountInWords } from "@/lib/amount-in-words";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
+import { PageNumberLine } from "@/lib/pdf/house";
+import { methodWords, tidyText } from "@/lib/pdf/pdf-text";
+import { saleReceivedBy } from "@/lib/pdf/receipt-settlement";
 
 type Branding = {
   documentTitle?: string | null;
@@ -59,7 +62,9 @@ type Sale = {
     lineTotal: number;
     sku?: string | null;
   }>;
-  payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date }>;
+  payments: Array<{ id: string; amount: number; method: string; reference: string | null; receivedAt: Date; createdBy?: { name: string | null } | null }>;
+  /** Who made the sale: "Received by" when no payment names anyone. */
+  createdBy?: { name: string | null } | null;
 };
 
 const INK = "#0f172a";
@@ -152,6 +157,7 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
   // After credit notes -- see lib/commercial/amount-owed.
   const balanceDue = owed.doc.owed;
   const unitCount = sale.items.reduce((n, it) => n + it.quantity, 0);
+  const receivedBy = saleReceivedBy(sale);
 
   return (
     <Document title={`Receipt ${sale.saleNumber}`}>
@@ -170,7 +176,7 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
             <Text style={s.docType}>RECEIPT</Text>
             <Text style={s.docNum}>{sale.saleNumber}</Text>
             <Text style={s.docMeta}>{fmtDate(sale.createdAt)}</Text>
-            <Text style={s.docMeta}>{sale.status}</Text>
+            <Text style={s.docMeta}>{methodWords(sale.status)}</Text>
           </View>
         </View>
 
@@ -184,10 +190,18 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
             {sale.client?.address ? <Text style={s.tdMuted}>{sale.client.address}</Text> : null}
             {sale.client?.accountNumber ? <Text style={s.tdMuted}>Account: {sale.client.accountNumber}</Text> : null}
           </View>
-          <View style={s.metaCell}>
-            <Text style={s.label}>Branch</Text>
-            <Text style={s.value}>{sale.branch?.name ?? "-"}</Text>
-          </View>
+          {sale.branch?.name ? (
+            <View style={s.metaCell}>
+              <Text style={s.label}>Branch</Text>
+              <Text style={s.value}>{sale.branch.name}</Text>
+            </View>
+          ) : null}
+          {receivedBy ? (
+            <View style={s.metaCell}>
+              <Text style={s.label}>Received by</Text>
+              <Text style={s.value}>{receivedBy}</Text>
+            </View>
+          ) : null}
           <View style={s.metaCell}>
             <Text style={s.label}>Lines</Text>
             <Text style={s.value}>
@@ -209,7 +223,7 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
           <View key={it.id} style={[s.tr, i % 2 === 1 ? { backgroundColor: ZEBRA } : {}]} wrap={false}>
             <Text style={[s.td, s.colNo]}>{i + 1}</Text>
             <View style={s.colDesc}>
-              <Text style={s.td}>{it.description}</Text>
+              <Text style={s.td}>{tidyText(it.description)}</Text>
               {it.sku ? <Text style={s.tdMuted}>SKU {it.sku}</Text> : null}
             </View>
             <Text style={[s.td, s.colQty]}>{it.quantity}</Text>
@@ -286,7 +300,7 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
             {sale.payments.map((p) => (
               <View key={p.id} style={s.payRow}>
                 <View>
-                  <Text style={s.td}>{p.method.replaceAll("_", " ")}</Text>
+                  <Text style={s.td}>{methodWords(p.method)}</Text>
                   {p.reference ? <Text style={s.tdMuted}>Ref {p.reference}</Text> : null}
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
@@ -306,6 +320,7 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
         ) : null}
 
         {branding?.footerText ? <Text style={s.footer}>{branding.footerText}</Text> : null}
+        <PageNumberLine bottom={10} right={28} />
       </Page>
     </Document>
   );

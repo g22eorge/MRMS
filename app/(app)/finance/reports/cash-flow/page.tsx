@@ -4,15 +4,12 @@ import { PrintReportButton } from "@/components/reports/PrintReportButton";
 import { StatCards } from "@/components/ui/StatCards";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
-import { INCOMING_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
-import { prisma } from "@/lib/prisma";
-import { orgDb } from "@/lib/db";
-import { formatMoney, formatMoneyCompact, toBaseAmount, normalizeCurrency } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact } from "@/lib/currency";
+import { loadCashFlow } from "@/lib/finance/statement-figures";
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { statementPeriod } from "@/lib/date-ranges";
-import { loadTechnicianCost } from "@/lib/finance/period-figures";
 
 export const dynamic = "force-dynamic";
 
@@ -37,32 +34,17 @@ function pctChange(curr: number, prior: number): string | null {
   return (p >= 0 ? "+" : "") + p.toFixed(1) + "%";
 }
 
-/**
- * Money paid back to customers in a period. Refunds are recorded two ways: a
- * Refund row (documents side) and a REFUND-kind Payment (job Billing tab).
- */
-async function loadRefundsOut(orgId: string, from: Date, to: Date) {
-  const select = { amount: true, currency: true, exchangeRateToBase: true } as const;
-  const [refunds, refundPayments] = await Promise.all([
-    prisma.refund.findMany({ where: { orgId, refundedAt: { gte: from, lte: to } }, select }),
-    prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: from, lte: to } }, select }),
-  ]);
-  return [...refunds, ...refundPayments];
-}
-
 export default async function CashFlowPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string>>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
-  const db = orgDb(orgId);
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
   const sp = await searchParams;
   // The org's own base currency: every line is converted into it.
   const currency = org.baseCurrency;
-  const BASE_CURRENCY = org.baseCurrency;
   const now = new Date();
   const year = parsePeriodInt(sp.year, now.getFullYear());
   const month = parsePeriodInt(sp.month, now.getMonth() + 1);
@@ -70,125 +52,17 @@ export default async function CashFlowPage({
 
   // The organisation's calendar, not the server's.
   const period = statementPeriod(year, month, mode, org.timezone);
-  const { start: from, end: to } = period.current;
-  const { start: priorFrom, end: priorTo } = period.prior;
 
-  function toBase(p: { amount: number; currency: string; exchangeRateToBase?: number | null }) {
-    return toBaseAmount({
-      amount: p.amount,
-      currency: normalizeCurrency(p.currency, BASE_CURRENCY),
-      baseCurrency: BASE_CURRENCY,
-      exchangeRateToBase: p.exchangeRateToBase ?? null,
-    });
-  }
-
-  const [
-    invoicePayments,
-    salePayments,
-    expenses,
-    supplierPayments,
-    bankCreditsAgg,
-    bankDebitsAgg,
-    priorInvoicePayments,
-    priorSalePayments,
-    priorExpenses,
-    priorSupplierPayments,
-    bankAccountsCount,
-    refundsOut,
-    priorRefundsOut,
-    technicianTotal,
-    priorTechnicianTotal,
-  ] = await Promise.all([
-    prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, method: true },
-    }),
-    prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, method: true },
-    }),
-    db.expense.findMany({
-      where: { paidAt: { gte: from, lte: to } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, category: true },
-    }),
-    prisma.supplierPayment.findMany({
-      where: { orgId, paidAt: { gte: from, lte: to } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, feeAmount: true },
-    }),
-    prisma.bankTransaction.aggregate({
-      where: { orgId, type: "CREDIT", date: { gte: from, lte: to } },
-      _sum: { amount: true },
-    }),
-    prisma.bankTransaction.aggregate({
-      where: { orgId, type: "DEBIT", date: { gte: from, lte: to } },
-      _sum: { amount: true },
-    }),
-    prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
-      select: { amount: true, currency: true, exchangeRateToBase: true },
-    }),
-    prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
-      select: { amount: true, currency: true, exchangeRateToBase: true },
-    }),
-    db.expense.findMany({
-      where: { paidAt: { gte: priorFrom, lte: priorTo } },
-      select: { amount: true, currency: true, exchangeRateToBase: true },
-    }),
-    prisma.supplierPayment.findMany({
-      where: { orgId, paidAt: { gte: priorFrom, lte: priorTo } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, feeAmount: true },
-    }),
-    db.bankAccount.count(),
-    loadRefundsOut(orgId, from, to),
-    loadRefundsOut(orgId, priorFrom, priorTo),
-    // Paid to external technicians: cash out, by the same rule as the profit figure.
-    loadTechnicianCost(orgId, period.current),
-    loadTechnicianCost(orgId, period.prior),
-  ]);
-
-  // ── Current period computations ────────────────────────────────────────────
-  const invoicePaymentsTotal = invoicePayments.reduce((s, p) => s + toBase(p), 0);
-  const salePaymentsTotal = salePayments.reduce((s, p) => s + toBase(p), 0);
-  const totalInflow = invoicePaymentsTotal + salePaymentsTotal;
-
-  const expensesTotal = expenses.reduce((s, e) => s + toBase(e), 0);
-  // Converted, like every other line on this report. Summing p.amount raw
-  // counted an AED 1,000 payment as 1,000 shillings — a plausible-looking number
-  // that understated the outflow roughly 3,800-fold. Transfer charges are added
-  // because they are cash that left the account, even though the ledger books
-  // them as a finance cost rather than as cost of sales.
-  const supplierPaymentsTotal = supplierPayments.reduce(
-    (s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0);
-  const refundsTotal = refundsOut.reduce((s, r) => s + toBase(r), 0);
-  const totalOutflow = expensesTotal + supplierPaymentsTotal + technicianTotal + refundsTotal;
-
-  const netOperating = totalInflow - totalOutflow;
-  const operatingMarginPct = totalInflow > 0 ? Math.round((netOperating / totalInflow) * 100) : 0;
-
-  const bankCreditTotal = bankCreditsAgg._sum?.amount ?? 0;
-  const bankDebitTotal = bankDebitsAgg._sum?.amount ?? 0;
-  const netBank = bankCreditTotal - bankDebitTotal;
-
-  // ── Prior period ────────────────────────────────────────────────────────────
-  const priorInflow = [...priorInvoicePayments, ...priorSalePayments].reduce((s, p) => s + toBase(p), 0);
-  const priorRefundsTotal = priorRefundsOut.reduce((s, r) => s + toBase(r), 0);
-  const priorOutflow =
-    priorExpenses.reduce((s, e) => s + toBase(e), 0) +
-    priorSupplierPayments.reduce((s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0) +
-    priorTechnicianTotal +
-    priorRefundsTotal;
-  const priorNet = priorInflow - priorOutflow;
-
-  // ── Expense breakdown by category ──────────────────────────────────────────
-  const expenseByCategory = expenses.reduce((acc, e) => {
-    const cat = (e as { category: string }).category;
-    acc[cat] = (acc[cat] ?? 0) + toBase(e);
-    return acc;
-  }, {} as Record<string, number>);
-  const topExpenseCategories = Object.entries(expenseByCategory)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 8);
+  // lib/finance/statement-figures, shared with the spreadsheet download.
+  const {
+    invoicePaymentsTotal, salePaymentsTotal, totalInflow,
+    expensesTotal, supplierPaymentsTotal, technicianTotal, refundsTotal, totalOutflow,
+    netOperating, operatingMarginPct,
+    bankAccountsCount, bankCreditTotal, bankDebitTotal, netBank,
+    priorInvoiceTotal, priorSaleTotal, priorExpensesTotal, priorSupplierTotal,
+    priorTechnicianTotal, priorRefundsTotal, priorInflow, priorOutflow, priorNet,
+    topExpenseCategories,
+  } = await loadCashFlow({ orgId, baseCurrency: currency, period });
 
   // ── Period label ────────────────────────────────────────────────────────────
   const periodLabel = mode === "ytd"
@@ -203,10 +77,6 @@ export default async function CashFlowPage({
   const monthOptions = MONTHS_SHORT.map((m, i) => ({ label: m, value: i + 1 }));
 
   // ── Statement rows (for DataTable) ─────────────────────────────────────────
-  const priorInvoiceTotal = priorInvoicePayments.reduce((s, p) => s + toBase(p), 0);
-  const priorSaleTotal = priorSalePayments.reduce((s, p) => s + toBase(p), 0);
-  const priorExpensesTotal = priorExpenses.reduce((s, e) => s + toBase(e), 0);
-  const priorSupplierTotal = priorSupplierPayments.reduce((s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0);
 
   const changeCell = (c: string | null, good: boolean) =>
     c ? (
@@ -385,7 +255,14 @@ export default async function CashFlowPage({
           </select>
           <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">View</button>
         </form>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href={`/api/finance/statements/export?type=cash-flow&year=${year}&month=${month}&mode=${mode}`}
+            className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+            title="Download these figures as a spreadsheet file"
+          >
+            Download
+          </a>
           <PrintReportButton label="Print" />
         </div>
       </div>

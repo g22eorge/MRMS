@@ -117,9 +117,13 @@ describe("overdue jobs: the count and the list give the answer the rule gives", 
 
   it("is the one rule behind the Jobs card, tab and list, and the Technicians page", () => {
     const jobsPage = readFileSync("app/(app)/jobs/page.tsx", "utf8");
-    expect(jobsPage).toContain("const overdueWhere = await overdueJobWhere(prisma, { orgId, ...roleScopeFilter });");
+    // The list's filter lives in lib/jobs/list-where, which the page and its
+    // spreadsheet download both call; it hands the page the same overdueWhere.
+    const listWhere = readFileSync("lib/jobs/list-where.ts", "utf8");
+    expect(jobsPage).toContain("const { where, roleScopeFilter, overdueWhere, pricingFilter } = await jobListWhere(prisma, {");
+    expect(listWhere).toContain("const overdueWhere = await overdueJobWhere(db, { orgId, ...roleScopeFilter });");
     expect(jobsPage).toContain("prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [overdueWhere] } })");
-    expect(jobsPage).toContain('filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere');
+    expect(listWhere).toContain('filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere');
     const technicians = readFileSync("app/(app)/technicians/page.tsx", "utf8");
     expect(technicians).toContain("isJobOverdue(job, now)");
     expect(technicians).not.toContain("STUCK_AFTER_DAYS");

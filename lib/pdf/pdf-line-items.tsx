@@ -98,7 +98,7 @@ export function LineItemsTable({
             <Text style={[s.td, s.colDesc]}>{it.description}</Text>
             <Text style={[s.td, s.colQty]}>{String(it.quantity)}</Text>
             <Text style={[s.td, s.colPrice]}>{it.unitPrice}</Text>
-            {hasDiscount ? <Text style={[s.td, s.colDisc]}>{it.discount ?? "—"}</Text> : null}
+            {hasDiscount ? <Text style={[s.td, s.colDisc]}>{it.discount ?? ""}</Text> : null}
             <Text style={[s.td, s.colTotal]}>{it.lineTotal}</Text>
           </View>
         ))}

@@ -20,6 +20,7 @@ import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail"
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { refundDisplayNumber } from "@/lib/commercial/legacy-references";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 const clientSelect = { fullName: true, phone: true, email: true, organization: true, address: true } as const;
@@ -40,6 +41,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
     where: { id, orgId },
     select: {
       id: true,
+      refundNumber: true,
       amount: true,
       currency: true,
       method: true,
@@ -102,6 +104,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
   );
 
   const rows = [
+    { label: "Refund #", value: <span className="mono">{refundDisplayNumber(refund)}</span> },
     { label: "Refunded", value: formatEATDate(refund.refundedAt) },
     { label: "Method", value: methodLabel },
     ...(refund.reference ? [{ label: "Reference", value: refund.reference }] : []),
@@ -119,7 +122,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
       <RecordAddress kind="refund" id={id} orgId={orgId} />
       <DocumentActionBar
         backHref="/documents/refunds"
-        title={source ? `Refund · ${source.label}` : "Refund"}
+        title={`Refund ${refundDisplayNumber(refund)}`}
         status={status}
         secondary={secondary}
       />

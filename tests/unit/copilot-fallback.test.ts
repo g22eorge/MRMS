@@ -1,0 +1,106 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+
+import { assistantDownNote, fallbackAnswer, type FallbackData } from "@/lib/ai/copilot-fallback";
+
+const busy: FallbackData = {
+  currency: "UGX",
+  repairs: { overdueJobs: 3, staleJobs: 1, awaitingApproval: 2, waitingForParts: 1 },
+  inventory: { lowStockParts: 2, topLowStockParts: [{ name: "iPhone 12 screen", qtyOnHand: 1, reorderLevel: 3 }] },
+  finance: {
+    overdueInvoices: 4,
+    receivables: 1_250_000,
+    overdueSupplierBills: 1,
+    payables: 300_000,
+    cashReceived: 800_000,
+    cashReceivedPrev: 1_000_000,
+    cashMarginSignal: -150_000,
+    externalRepairCost: 200_000,
+  },
+  sales: { openLeads: 5, pipelineValue: 2_000_000, targetProgressPct: 42.5 },
+};
+
+const quiet: FallbackData = {
+  currency: "UGX",
+  repairs: { overdueJobs: 0, staleJobs: 0, awaitingApproval: 0, waitingForParts: 0 },
+  inventory: { lowStockParts: 0, topLowStockParts: [] },
+  finance: {
+    overdueInvoices: 0, receivables: 0, overdueSupplierBills: 0, payables: 0,
+    cashReceived: 10, cashReceivedPrev: 10, cashMarginSignal: 10, externalRepairCost: 0,
+  },
+  sales: { openLeads: 0, pipelineValue: 0, targetProgressPct: null },
+};
+
+const QUESTIONS = ["How is stock?", "Which jobs are stuck?", "How is cash this month?", "Are sales on target?", "What should I do today?"];
+
+// Words a shop owner does not use, or that describe how the assistant works.
+const TECHNICAL = /\b(API|LLM|model|fallback|service unavailable|error code|rules?-based|built-in rules|copilot|pipeline|receivables?|payables?|threshold|signal|stockouts?|bottlenecks?|KPI|margin)\b/i;
+
+describe("the answer given from the figures when the assistant cannot answer", () => {
+  test("uses no technical words, whatever is asked", () => {
+    for (const data of [busy, quiet]) {
+      for (const question of QUESTIONS) {
+        const answer = fallbackAnswer(question, data);
+        expect(answer).not.toMatch(TECHNICAL);
+        expect(answer).not.toMatch(/\(s\)/); // "3 item(s)" is not how anyone speaks
+      }
+    }
+  });
+
+  test("keeps the real figures", () => {
+    const answer = fallbackAnswer("How is cash this month?", busy);
+    expect(answer).toContain("UGX 200,000"); // outside technicians
+    expect(answer).toContain("4 invoices are past the due date");
+    expect(answer).toContain("UGX 1,250,000");
+    expect(answer).toContain("down 20.0% on last month");
+    expect(answer).toContain("by UGX 150,000");
+    expect(fallbackAnswer("stock", busy)).toContain("iPhone 12 screen (1 left, reorder at 3)");
+    expect(fallbackAnswer("sales target", busy)).toContain("42.5%");
+  });
+
+  test("one of something is not written as many", () => {
+    const answer = fallbackAnswer("jobs", busy);
+    expect(answer).toContain("1 open job has had no update");
+    expect(answer).toContain("1 job is waiting for parts");
+  });
+
+  test("a quiet business is told nothing stands out", () => {
+    const answer = fallbackAnswer("anything", quiet);
+    expect(answer).not.toContain("What to watch");
+    expect(answer).toContain("Nothing stands out today.");
+  });
+});
+
+describe("the line above the figures when the assistant is down", () => {
+  test("says what happened and what to do, in plain words", () => {
+    for (const trouble of ["busy", "settings", "down"] as const) {
+      const note = assistantDownNote(trouble);
+      expect(note).toContain("Here is what your figures say.");
+      expect(note).not.toMatch(TECHNICAL);
+      expect(note).not.toMatch(/key|rejected|rate limit/i);
+    }
+  });
+
+  test("the route puts it above the figures whenever the assistant failed", () => {
+    const route = readFileSync("app/api/ai-business-copilot/route.ts", "utf8");
+    expect(route).toContain('`${assistantDownNote("down")}\\n\\n${fallbackAnswer(question, dataPack)}`');
+    expect(route).toContain("`${assistantDownNote(copilotTrouble(error))}\\n\\n${fallbackAnswer(question, dataPack)}`");
+  });
+});
+
+describe("was this helpful", () => {
+  const src = readFileSync("components/ai-insights/BusinessCopilot.tsx", "utf8");
+
+  test("thanks only once the answer was saved", () => {
+    expect(src).toContain('mark(res.ok ? "saved" : "failed")');
+    expect(src).toContain('{msg.feedbackState === "saved" && (');
+    expect(src).not.toContain("{msg.feedback && (");
+    // A failed request no longer disappears.
+    expect(src).not.toContain(".catch(() => {})");
+  });
+
+  test("a failure says it was not saved and can be tried again", () => {
+    expect(src).toContain("Your answer was not saved. Try again.");
+    expect(src).toContain('disabled={msg.feedbackState === "saving"}');
+  });
+});

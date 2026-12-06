@@ -121,7 +121,7 @@ export default async function PortalDocumentsPage() {
             </span>
           </div>
           <a
-            href="/api/portal/statement"
+            href="/api/portal/statement?download=1"
             className="inline-flex min-h-10 items-center rounded-lg bg-[var(--accent)] px-3 text-[0.8125rem] font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90"
           >
             Download statement (PDF)

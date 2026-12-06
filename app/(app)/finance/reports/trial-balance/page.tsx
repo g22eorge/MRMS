@@ -5,7 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 
-import { prisma } from "@/lib/prisma";
+import { loadTrialBalance } from "@/lib/finance/statement-figures";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { parsePeriodInt } from "@/lib/date-eat";
@@ -25,7 +25,6 @@ const TYPE_WORDS: Record<AccountType, string> = {
   REVENUE: "Revenue",
   EXPENSE: "Expense",
 };
-type TrialRow = { code: string; name: string; type: AccountType; debit: number; credit: number };
 
 export default async function TrialBalancePage({
   searchParams,
@@ -44,51 +43,8 @@ export default async function TrialBalancePage({
   // Trial balance is a cumulative snapshot of all posted activity up to a date.
   const asOf = new Date(year, month, 0, 23, 59, 59);
 
-  // Org-scoped (avoid the C3-class cross-tenant leak the finance reports had).
-  // Per-account totals via GROUP BY — one slim row per account instead of
-  // the entire posted history. Account metadata joins from a single lookup.
-  const [lineSums, accounts] = await Promise.all([
-    prisma.journalLine.groupBy({
-      by: ["accountId"],
-      where: { journalEntry: { orgId, status: "POSTED", date: { lte: asOf } } },
-      _sum: { debit: true, credit: true },
-    }),
-    prisma.chartOfAccount.findMany({
-      where: { orgId },
-      select: { id: true, code: true, name: true, type: true },
-    }),
-  ]);
-  const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const lines = lineSums.flatMap((s) => {
-    const account = accountById.get(s.accountId);
-    if (!account) return [];
-    return [{ accountId: s.accountId, debit: s._sum.debit ?? 0, credit: s._sum.credit ?? 0, account }];
-  });
-
-  // Net each account, then place its balance in the natural column.
-  const byAccount = new Map<string, { code: string; name: string; type: AccountType; net: number }>();
-  for (const l of lines) {
-    const net = l.debit - l.credit;
-    const existing = byAccount.get(l.accountId);
-    if (existing) existing.net += net;
-    else byAccount.set(l.accountId, { code: l.account.code, name: l.account.name, type: l.account.type as AccountType, net });
-  }
-
-  const rows: TrialRow[] = [...byAccount.values()]
-    .filter((a) => Math.abs(a.net) >= 0.01)
-    .map((a) => ({
-      code: a.code,
-      name: a.name,
-      type: a.type,
-      debit: a.net > 0 ? a.net : 0,
-      credit: a.net < 0 ? -a.net : 0,
-    }))
-    .sort((a, b) => a.code.localeCompare(b.code));
-
-  const totalDebit = rows.reduce((s, r) => s + r.debit, 0);
-  const totalCredit = rows.reduce((s, r) => s + r.credit, 0);
-  const difference = totalDebit - totalCredit;
-  const balanced = Math.abs(difference) < 0.01;
+  // lib/finance/statement-figures, shared with the spreadsheet download.
+  const { rows, totalDebit, totalCredit, difference, balanced } = await loadTrialBalance({ orgId, asOf });
   const hasData = rows.length > 0;
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
@@ -120,7 +76,14 @@ export default async function TrialBalancePage({
             View
           </button>
         </form>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href={`/api/finance/statements/export?type=trial-balance&year=${year}&month=${month}`}
+            className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+            title="Download these figures as a spreadsheet file"
+          >
+            Download
+          </a>
           <PrintReportButton label="Print" />
         </div>
       </div>

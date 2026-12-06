@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 
-import { prisma } from "@/lib/prisma";
+import { loadBalanceSheet } from "@/lib/finance/statement-figures";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { parsePeriodInt } from "@/lib/date-eat";
@@ -88,56 +88,12 @@ export default async function BalanceSheetPage({
 
   const asOf = new Date(year, month, 0, 23, 59, 59);
 
-  // Per-account totals via GROUP BY — one slim row per account instead of
-  // the entire posted history. Account metadata joins from a single lookup.
-  const [lineSums, accounts] = await Promise.all([
-    prisma.journalLine.groupBy({
-      by: ["accountId"],
-      where: { journalEntry: { orgId, status: "POSTED", date: { lte: asOf } } },
-      _sum: { debit: true, credit: true },
-    }),
-    prisma.chartOfAccount.findMany({
-      where: { orgId },
-      select: { id: true, code: true, name: true, type: true },
-    }),
-  ]);
-  const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const lines = lineSums.flatMap((s) => {
-    const account = accountById.get(s.accountId);
-    if (!account) return [];
-    return [{ accountId: s.accountId, debit: s._sum.debit ?? 0, credit: s._sum.credit ?? 0, account }];
-  });
-
-  function summarise(
-    type: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE",
-  ): AccountSummary[] {
-    const map = new Map<string, AccountSummary>();
-    for (const l of lines) {
-      if (l.account.type !== type) continue;
-      const normalDebit = type === "ASSET" || type === "EXPENSE";
-      const net = normalDebit ? l.debit - l.credit : l.credit - l.debit;
-      const existing = map.get(l.accountId);
-      if (existing) existing.balance += net;
-      else map.set(l.accountId, { code: l.account.code, name: l.account.name, balance: net });
-    }
-    return [...map.values()].sort((a, b) => a.code.localeCompare(b.code));
-  }
-
-  const assets = summarise("ASSET");
-  const liabilities = summarise("LIABILITY");
-  const equity = summarise("EQUITY");
-  const revenues = summarise("REVENUE");
-  const expenses = summarise("EXPENSE");
-
-  const totalAssets = assets.reduce((s, a) => s + a.balance, 0);
-  const totalLiabilities = liabilities.reduce((s, l) => s + l.balance, 0);
-  const totalEquity = equity.reduce((s, e) => s + e.balance, 0);
-  const retainedEarnings =
-    revenues.reduce((s, r) => s + r.balance, 0) -
-    expenses.reduce((s, e) => s + e.balance, 0);
-  const totalEquityAndRetained = totalEquity + retainedEarnings;
-  const totalLiabEquity = totalLiabilities + totalEquityAndRetained;
-  const balanced = Math.abs(totalAssets - totalLiabEquity) < 0.01;
+  // lib/finance/statement-figures, shared with the spreadsheet download.
+  const {
+    assets, liabilities, equity,
+    totalAssets, totalLiabilities, retainedEarnings,
+    totalEquityAndRetained, balanced, hasData,
+  } = await loadBalanceSheet({ orgId, asOf });
 
   // Financial ratios (using totals as proxy for current since we don't sub-classify)
   const workingCapital = totalAssets - totalLiabilities;
@@ -148,7 +104,6 @@ export default async function BalanceSheetPage({
       ? ratio(totalLiabilities, Math.abs(totalEquityAndRetained))
       : null;
 
-  const hasData = lines.length > 0;
 
   const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
   const goodText = "text-emerald-700 dark:text-emerald-400";
@@ -218,7 +173,14 @@ export default async function BalanceSheetPage({
             View
           </button>
         </form>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href={`/api/finance/statements/export?type=balance-sheet&year=${year}&month=${month}`}
+            className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+            title="Download these figures as a spreadsheet file"
+          >
+            Download
+          </a>
           <PrintReportButton label="Print" />
         </div>
       </div>
@@ -357,6 +319,7 @@ export default async function BalanceSheetPage({
         {[
           { label: "Profit and loss", href: `/finance/reports/pl?year=${year}&month=${month}` },
           { label: "Trial balance", href: `/finance/reports/trial-balance?year=${year}&month=${month}` },
+          { label: "Aged receivables", href: "/finance/reports/aged-receivables" },
           { label: "Accounts", href: "/finance/accounts" },
           { label: "Bank accounts", href: "/finance/bank" },
         ].map((link) => (

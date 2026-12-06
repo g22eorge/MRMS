@@ -526,7 +526,18 @@ export default async function JournalPage({
           active: statusFilter === t.key,
           count: tabCounts[t.key] ?? 0,
         }))}
-        extra={periodForm}
+        extra={
+          <>
+            {periodForm}
+            <a
+              href={`/api/lists/export?${new URLSearchParams({ type: "journal", year: String(year), ...(month > 0 ? { month: String(month) } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(searchQ ? { q: searchQ } : {}) }).toString()}`}
+              className={quietButton}
+              title="Download the entries in this list as a spreadsheet file"
+            >
+              Export
+            </a>
+          </>
+        }
         primary={accounts.length > 0 ? (
           <NewJournalEntryModal accounts={accounts} createEntry={createEntry} triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" />
         ) : undefined}

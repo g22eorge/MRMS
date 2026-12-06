@@ -122,7 +122,14 @@ export default async function VatReportPage({
           </Link>
         </div>
 
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href={`/api/finance/statements/export?type=vat&year=${year}&month=${month}&mode=${mode}`}
+            className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+            title="Download these figures as a spreadsheet file"
+          >
+            Download
+          </a>
           <PrintReportButton label="Print" />
         </div>
       </div>

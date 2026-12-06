@@ -240,7 +240,7 @@ export default async function SupplierBillsPage({
                 </select>
                 <button type="submit" className={quietButton}>Apply</button>
               </form>
-              <Link prefetch={false} href="/api/procurement/export?type=supplier-bills" className={quietButton}>Export</Link>
+              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "supplier-bills", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
             </>
           }
           primary={<Link href="/inventory/supplier-bills/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New bill</Link>}

@@ -1,0 +1,204 @@
+import { pctChange, type BusinessDataPack } from "@/lib/ai/business-metrics";
+
+/**
+ * The answer AI Insights gives from the business's own figures when the
+ * assistant cannot answer. It is read by a shop owner, so it is written in
+ * the words they use: no stored codes, no talk of how the assistant works.
+ */
+export type FallbackData = {
+  currency: string;
+  repairs: Pick<BusinessDataPack["repairs"], "overdueJobs" | "staleJobs" | "awaitingApproval" | "waitingForParts">;
+  inventory: {
+    lowStockParts: number;
+    topLowStockParts: Array<{ name: string; qtyOnHand: number; reorderLevel: number }>;
+  };
+  finance: Pick<
+    BusinessDataPack["finance"],
+    | "overdueInvoices"
+    | "receivables"
+    | "overdueSupplierBills"
+    | "payables"
+    | "cashReceived"
+    | "cashReceivedPrev"
+    | "cashMarginSignal"
+    | "externalRepairCost"
+  >;
+  sales: Pick<BusinessDataPack["sales"], "openLeads" | "pipelineValue" | "targetProgressPct">;
+};
+
+function money(value: number, currency: string) {
+  return `${currency} ${Math.round(value).toLocaleString()}`;
+}
+
+/** "3 jobs", "1 job". */
+function count(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function isAre(n: number) {
+  return n === 1 ? "is" : "are";
+}
+
+function hasHave(n: number) {
+  return n === 1 ? "has" : "have";
+}
+
+function watchList(data: FallbackData) {
+  const { repairs, inventory, finance, sales, currency } = data;
+  const drop = pctChange(finance.cashReceived, finance.cashReceivedPrev);
+  return [
+    repairs.overdueJobs > 0
+      ? `${count(repairs.overdueJobs, "open job")} ${hasHave(repairs.overdueJobs)} been here more than 7 days. The client is waiting and you have not been paid.`
+      : null,
+    repairs.staleJobs > 0
+      ? `${count(repairs.staleJobs, "open job")} ${hasHave(repairs.staleJobs)} had no update for 3 days or more.`
+      : null,
+    repairs.awaitingApproval > 0
+      ? `${count(repairs.awaitingApproval, "job")} ${isAre(repairs.awaitingApproval)} waiting for the client to say yes or no.`
+      : null,
+    repairs.waitingForParts > 0
+      ? `${count(repairs.waitingForParts, "job")} ${isAre(repairs.waitingForParts)} waiting for parts.`
+      : null,
+    inventory.lowStockParts > 0
+      ? `${count(inventory.lowStockParts, "item")} ${isAre(inventory.lowStockParts)} running low. Running out can hold up repairs and sales.`
+      : null,
+    finance.overdueInvoices > 0
+      ? `${count(finance.overdueInvoices, "invoice")} ${isAre(finance.overdueInvoices)} past the due date. Clients owe you ${money(finance.receivables, currency)} in all.`
+      : null,
+    finance.overdueSupplierBills > 0
+      ? `${count(finance.overdueSupplierBills, "supplier bill")} ${isAre(finance.overdueSupplierBills)} past the due date. You owe suppliers ${money(finance.payables, currency)} in all.`
+      : null,
+    finance.cashReceived < finance.cashReceivedPrev
+      ? `Money received this month is down ${Math.abs(drop).toFixed(1)}% on last month.`
+      : null,
+    finance.cashMarginSignal < 0
+      ? `More money has gone out than come in this month, by ${money(Math.abs(finance.cashMarginSignal), currency)}.`
+      : null,
+    sales.targetProgressPct !== null && sales.targetProgressPct < 80
+      ? `Sales are at ${sales.targetProgressPct.toFixed(1)}% of this month's target.`
+      : null,
+  ].filter((item): item is string => Boolean(item));
+}
+
+function nextSteps(data: FallbackData) {
+  const { repairs, inventory, finance, sales } = data;
+  const steps = [
+    repairs.overdueJobs > 0 || repairs.staleJobs > 0
+      ? "Go through the old and quiet jobs today. For each one, name who is on it, what is holding it up and what happens next, and tell the client."
+      : null,
+    repairs.awaitingApproval > 0
+      ? "Call the clients who have not answered and record their yes or no on the job."
+      : null,
+    repairs.waitingForParts > 0 || inventory.lowStockParts > 0
+      ? "Open Stock alerts and order the items that jobs are waiting for."
+      : null,
+    finance.overdueInvoices > 0
+      ? "Chase the oldest and largest unpaid invoices first. Send a reminder, and give a receipt as soon as each is paid."
+      : null,
+    finance.cashMarginSignal < 0
+      ? "Hold back any spending that can wait until more money has come in. Look at what outside technicians are costing."
+      : null,
+    sales.openLeads > 0
+      ? "Follow up the leads worth the most today, starting with the ones closest to buying."
+      : null,
+    sales.targetProgressPct !== null && sales.targetProgressPct < 80
+      ? "Follow up quotations that have had no answer, or send a campaign this week, to close the gap to the sales target."
+      : null,
+    finance.overdueSupplierBills > 0
+      ? "Ask suppliers for more time where money is tight, but pay first the ones whose parts your repairs depend on."
+      : null,
+  ].filter((item): item is string => Boolean(item));
+
+  return steps.length
+    ? steps
+    : ["Nothing stands out today. Keep an eye on jobs moving, money coming in, low stock and spending."];
+}
+
+/** The part of the answer that speaks to what was asked about. */
+function aboutTheQuestion(question: string, data: FallbackData): string[] {
+  const focus = question.toLowerCase();
+  const { repairs, inventory, finance, sales, currency } = data;
+
+  if (focus.includes("inventory") || focus.includes("stock") || focus.includes("part")) {
+    if (inventory.lowStockParts === 0) return ["Stock is fine. Nothing is running low."];
+    const top = inventory.topLowStockParts
+      .map((p) => `${p.name} (${p.qtyOnHand} left, reorder at ${p.reorderLevel})`)
+      .join("; ");
+    return [
+      "Stock running low",
+      `${count(inventory.lowStockParts, "item")} ${isAre(inventory.lowStockParts)} running low${
+        repairs.waitingForParts > 0
+          ? `, and ${count(repairs.waitingForParts, "job")} ${isAre(repairs.waitingForParts)} already waiting for parts. Check whether these are the same items`
+          : ""
+      }.${top ? ` Lowest first: ${top}.` : ""}`,
+    ];
+  }
+
+  if (focus.includes("repair") || focus.includes("job") || focus.includes("technician")) {
+    const held = [
+      repairs.overdueJobs > 0 ? `${repairs.overdueJobs} here more than 7 days` : null,
+      repairs.staleJobs > 0 ? `${repairs.staleJobs} with no update for 3 days or more` : null,
+      repairs.awaitingApproval > 0 ? `${repairs.awaitingApproval} waiting for the client's answer` : null,
+    ].filter(Boolean);
+    if (held.length === 0) return ["Repairs are moving. No job is old or has gone quiet."];
+    if (repairs.waitingForParts > 0) held.push(`${repairs.waitingForParts} waiting for parts`);
+    return ["Jobs held up", `Open jobs that are not moving: ${held.join(", ")}. Each one needs a person on it and a next step today.`];
+  }
+
+  if (focus.includes("cash") || focus.includes("finance") || focus.includes("profit") || focus.includes("expense")) {
+    if (finance.cashMarginSignal < 0) {
+      return [
+        "More going out than coming in",
+        `Outside technicians (${money(finance.externalRepairCost, currency)}), expenses and supplier payments add up to more than the money received this month. Collect what is owed and hold back spending.`,
+      ];
+    }
+    if (finance.overdueInvoices > 0) {
+      return [
+        "Money owed to you",
+        `${count(finance.overdueInvoices, "invoice")} ${isAre(finance.overdueInvoices)} past the due date. Until they are paid you have less money to work with, even in a good month.`,
+      ];
+    }
+    return ["Money looks normal this month."];
+  }
+
+  if (focus.includes("sale") || focus.includes("lead") || focus.includes("target")) {
+    if (sales.targetProgressPct !== null && sales.targetProgressPct < 80) {
+      return [
+        "Behind the sales target",
+        `Sales are at ${sales.targetProgressPct.toFixed(1)}% of this month's target. You have ${count(sales.openLeads, "open lead")} worth about ${money(sales.pipelineValue, currency)}. Turning those into sales this week closes the gap.`,
+      ];
+    }
+    if (sales.openLeads > 0) {
+      return [
+        `You have ${count(sales.openLeads, "open lead")} worth about ${money(sales.pipelineValue, currency)}. Follow up the ones closest to buying today.`,
+      ];
+    }
+    return ["There are no open leads. Add new enquiries under Leads so they can be followed up."];
+  }
+
+  return [];
+}
+
+export function fallbackAnswer(question: string, data: FallbackData) {
+  const lines = aboutTheQuestion(question, data);
+  const watch = watchList(data);
+  if (watch.length > 0) lines.push("What to watch", ...watch.map((r, i) => `${i + 1}. ${r}`));
+  lines.push("What to do next", ...nextSteps(data).map((a, i) => `${i + 1}. ${a}`));
+  return lines.join("\n\n");
+}
+
+export type AssistantTrouble = "busy" | "settings" | "down";
+
+/**
+ * The line that goes above the figures when the assistant itself could not
+ * answer. It says what happened and what to do, and nothing about why.
+ */
+export function assistantDownNote(trouble: AssistantTrouble): string {
+  if (trouble === "busy") {
+    return "The assistant is busy right now. Here is what your figures say. Ask again in a few minutes for a fuller answer.";
+  }
+  if (trouble === "settings") {
+    return "The assistant is switched off for now. Here is what your figures say. If it stays this way, contact support.";
+  }
+  return "The assistant is not answering right now. Here is what your figures say. Ask again later for a fuller answer.";
+}

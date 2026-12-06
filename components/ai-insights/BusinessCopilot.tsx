@@ -7,6 +7,8 @@ type Message = {
   text: string;
   question?: string;
   feedback?: "HELPFUL" | "NOT_HELPFUL";
+  /** Where the rating is: only "saved" may be thanked. */
+  feedbackState?: "saving" | "saved" | "failed";
 };
 
 const SUGGESTED = [
@@ -134,12 +136,22 @@ export function BusinessCopilot() {
 
   async function rate(index: number, message: Message, rating: "HELPFUL" | "NOT_HELPFUL") {
     if (!message.question || !message.text) return;
-    setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedback: rating } : m)));
-    await fetch("/api/ai-feedback", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ feature: "AI_BUSINESS_COPILOT", question: message.question, answer: message.text, rating }),
-    }).catch(() => {});
+    if (message.feedbackState === "saving") return;
+    const mark = (feedbackState: Message["feedbackState"]) =>
+      setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedback: rating, feedbackState } : m)));
+    mark("saving");
+    // The thank-you waits for the answer: a rating that was not saved is said
+    // to be not saved, and the buttons stay so it can be tried again.
+    try {
+      const res = await fetch("/api/ai-feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ feature: "AI_BUSINESS_COPILOT", question: message.question, answer: message.text, rating }),
+      });
+      mark(res.ok ? "saved" : "failed");
+    } catch {
+      mark("failed");
+    }
   }
 
   return (
@@ -186,8 +198,9 @@ export function BusinessCopilot() {
                 <button
                   type="button"
                   onClick={() => rate(index, msg, "HELPFUL")}
-                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 text-[0.75rem] font-semibold transition-colors ${
-                    msg.feedback === "HELPFUL"
+                  disabled={msg.feedbackState === "saving"}
+                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 text-[0.75rem] font-semibold transition-colors disabled:opacity-60 ${
+                    msg.feedback === "HELPFUL" && msg.feedbackState === "saved"
                       ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                       : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}
@@ -199,8 +212,9 @@ export function BusinessCopilot() {
                 <button
                   type="button"
                   onClick={() => rate(index, msg, "NOT_HELPFUL")}
-                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 text-[0.75rem] font-semibold transition-colors ${
-                    msg.feedback === "NOT_HELPFUL"
+                  disabled={msg.feedbackState === "saving"}
+                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 text-[0.75rem] font-semibold transition-colors disabled:opacity-60 ${
+                    msg.feedback === "NOT_HELPFUL" && msg.feedbackState === "saved"
                       ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-400"
                       : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}
@@ -209,9 +223,14 @@ export function BusinessCopilot() {
                 >
                   No
                 </button>
-                {msg.feedback && (
-                  <span className={`text-[0.75rem] font-medium ${msg.feedback === "HELPFUL" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
+                {msg.feedbackState === "saved" && (
+                  <span role="status" className={`text-[0.75rem] font-medium ${msg.feedback === "HELPFUL" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
                     {msg.feedback === "HELPFUL" ? "Thank you." : "Noted. We will improve."}
+                  </span>
+                )}
+                {msg.feedbackState === "failed" && (
+                  <span role="alert" className="text-[0.75rem] font-medium text-red-700 dark:text-red-400">
+                    Your answer was not saved. Try again.
                   </span>
                 )}
               </div>

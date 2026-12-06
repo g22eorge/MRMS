@@ -1,13 +1,19 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 
+/**
+ * These three return "" for an empty field. They used to return the
+ * literal N/A, which is truthy, so it slipped past every `value ? <Text/> : null`
+ * guard and printed on customer documents as the client's organisation, phone
+ * and email. A template now prints a line only when there is something in it.
+ */
 export function prettyEnum(value: string | null | undefined): string {
-  if (!value) return "N/A";
+  if (!value) return "";
   return value.replaceAll("_", " ");
 }
 
 export function compactText(value: string | null | undefined, max = 90): string {
-  if (!value) return "N/A";
+  if (!value) return "";
   const flat = value.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
   return `${flat.slice(0, max - 1)}...`;
@@ -16,10 +22,9 @@ export function compactText(value: string | null | undefined, max = 90): string 
 /**
  * True when a value carries information a reader would want printed.
  *
- * compactText/compactListText return the literal string "N/A" for an empty
- * field, which is truthy — so the usual `{props.x ? <Text/> : null}` guard
- * renders "Accessories: N/A" instead of omitting the line. Templates that care
- * about a clean page should test with this rather than truthiness.
+ * Stored data carries its own placeholders (N/A, a dash, "none") typed into a
+ * form, and older callers passed them through. Templates test with this
+ * rather than truthiness, so none of them reaches the page.
  */
 export function hasValue(value: string | null | undefined): boolean {
   if (!value) return false;
@@ -28,7 +33,7 @@ export function hasValue(value: string | null | undefined): boolean {
 }
 
 export function compactListText(value: string | null | undefined, max = 220): string {
-  if (!value) return "N/A";
+  if (!value) return "";
   const normalized = value
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())

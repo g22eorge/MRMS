@@ -17,6 +17,7 @@ import {
   readCurrencyAndRate,
   roundMoney,
 } from "@/lib/currency";
+import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
 import { JobStatus } from "@/lib/job-status";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { can } from "@/lib/permissions";
@@ -227,17 +228,11 @@ export default async function InvoicesPage({
       // A product's selling price is its minimum: an invoice line may be
       // negotiated up, never below the floor. Same rule as the POS till,
       // enforced here so it holds regardless of what the form sent.
-      const floors = new Map(validParts.map((part) => [part.id, part]));
-      const belowFloor = items.find((item) => {
-        if (!item.partId) return false;
-        const part = floors.get(item.partId);
-        // The minimum is kept in the home currency. Half a cent of slack for
-        // the rounding of a converted price.
-        return part?.sellingPrice != null && item.unitPrice * rateToHome < part.sellingPrice - 0.005;
-      });
+      // The minimum is kept in the home currency; a line in another currency
+      // is compared at the invoice's rate (lib/commercial/price-floor.ts).
+      const belowFloor = findLineBelowMinimum(items, validParts, { rateToHome });
       if (belowFloor) {
-        const part = floors.get(belowFloor.partId as string)!;
-        redirect(`/documents/invoices?error=${encodeURIComponent(`${part.name} cannot be invoiced below its minimum of ${formatMoney(part.sellingPrice as number, org.baseCurrency)}.`)}`);
+        redirect(`/documents/invoices?error=${encodeURIComponent(`${belowFloor.part.name} cannot be invoiced below its minimum of ${formatMoney(belowFloor.part.sellingPrice, org.baseCurrency)}.`)}`);
       }
     }
 
@@ -755,6 +750,9 @@ export default async function InvoicesPage({
               count: tabCounts[t.key] ?? 0,
               danger: t.key === "OVERDUE",
             }))}
+            extra={can.approveInvoices(user) ? (
+              <a href="/api/reports/export?type=invoices" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's invoices as a spreadsheet file">Export</a>
+            ) : undefined}
             primary={canCreateInvoice ? <InvoiceNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}
             phonePrimary={canCreateInvoice ? <InvoiceNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}
           />
@@ -849,7 +847,7 @@ export default async function InvoicesPage({
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} icon="open">Open</MenuActionLink>
                   <PreviewButton invoiceId={row.id} />
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
-                  <MenuActionLink href={`/api/invoices/${row.id}/pdf`} external icon="download">Download PDF</MenuActionLink>
+                  <MenuActionLink href={`/api/invoices/${row.id}/pdf?download=1`} external icon="download">Download PDF</MenuActionLink>
 {!row.isPaid && !row.isVoid ? (
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?pay=1`} icon="payment" tone="success">
                     Collect Payment

@@ -44,6 +44,7 @@ import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/curre
 import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 const workflowReasonValues = [
   "NONE",
   "PARTS_PENDING",
@@ -448,7 +449,7 @@ export async function updateJobAction(formData: FormData) {
           where: {
             id: assigneeId,
             orgId,
-            isActive: true,
+            ...CAN_BE_GIVEN_WORK,
             role: { in: [Role.TECHNICIAN_INTERNAL, Role.TECHNICIAN_EXTERNAL] },
           },
           select: { id: true, role: true },

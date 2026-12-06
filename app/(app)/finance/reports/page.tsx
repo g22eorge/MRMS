@@ -32,6 +32,11 @@ export default async function FinanceReportsPage() {
       desc: "Do the books add up? Every account with its debit or credit balance.",
     },
     {
+      href: "/finance/reports/aged-receivables",
+      title: "Aged receivables",
+      desc: "Who owes the business money, how much, and how long has it been overdue?",
+    },
+    {
       href: "/finance/reports/vat",
       title: "VAT",
       desc: "How much VAT was charged on sales, paid on purchases, and is owed?",

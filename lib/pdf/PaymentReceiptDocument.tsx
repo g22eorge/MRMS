@@ -6,6 +6,7 @@
  */
 import { EagleInfoDocument, type EagleInfoLineItem } from "./EagleInfoDocument";
 import { receiptTerms } from "@/lib/quote-terms";
+import { methodWords } from "./pdf-text";
 
 type ReceiptProps = {
   branding: {
@@ -91,7 +92,8 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
       topRuleColor="#f97316"
       metaRows={[
         { label: "Receipt Date", value: receivedAt },
-        { label: "Payment Method", value: method },
+        // "Mobile money", not the stored code in capitals.
+        { label: "Payment Method", value: methodWords(method) },
         // Only a real reference. Cash has none, and the old fallback invented
         // "REF-<receipt number>", which reads like a transaction id the customer
         // could quote back to a bank and cannot.
@@ -99,7 +101,8 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
         { label: "For", value: forLabel },
       ]}
       clientLabel="Received From"
-      clientName={clientOrganization || clientName || "—"}
+      // No client on the payment prints no name; never a dash in its place.
+      clientName={clientOrganization || clientName || ""}
       clientAttn={clientOrganization ? clientName || null : null}
       clientLocation={null}
       clientPhone={clientPhone || null}
@@ -125,7 +128,7 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
       totalAmount={columnTotal}
       paymentMade={paidLabel || amountLabel}
       balanceDue={balanceLabel || zeroLabel}
-      notes={`Received by: ${receivedBy}`}
+      notes={receivedBy?.trim() ? `Received by: ${receivedBy.trim()}` : null}
       closingNote={branding.footerText || "Thank you for your business."}
       paymentTo={branding.paymentInstructions || null}
       // Receipt terms, not the quotation wording stored in Branding, which

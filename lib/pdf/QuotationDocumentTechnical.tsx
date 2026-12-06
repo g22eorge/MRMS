@@ -1,7 +1,9 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
-import { AmountInWordsLine, DIVIDER, INK, LABEL_SZ, MUTED, NAVY, PANEL, SHADE, SP, WHITE } from "@/lib/pdf/house";
+import { AmountInWordsLine, DIVIDER, INK, LABEL_SZ, MUTED, NAVY, PANEL, PageNumberLine, SHADE, SP, WHITE, softBreaks } from "@/lib/pdf/house";
 import type { PdfLineItem } from "./pdf-line-items";
+import { tidyText } from "./pdf-text";
+import { hasValue } from "./pdf-utils";
 
 /**
  * Technical quotation — the PREMIUM tier's quotation design.
@@ -95,7 +97,7 @@ export function QuotationDocumentTechnical(props: Props) {
   const items = props.lineItems ?? [];
   const rows: PdfLineItem[] = items.length > 0
     ? items
-    : [{ description: props.scopeOfWork || "Repair works as assessed", quantity: 1, unitPrice: props.repairCost, lineTotal: props.repairCost }];
+    : [{ description: (hasValue(props.scopeOfWork) && props.scopeOfWork) || "Repair works as assessed", quantity: 1, unitPrice: props.repairCost, lineTotal: props.repairCost }];
 
   const companyLines = [
     props.companyAddressLine1, props.companyContacts,
@@ -105,8 +107,16 @@ export function QuotationDocumentTechnical(props: Props) {
 
   // deviceLabel is the heading of this cell already; repeating it in the detail
   // line printed the model twice, one above the other.
-  const device = [props.serialOrImei && `S/N ${props.serialOrImei}`, props.physicalCondition && `Condition: ${props.physicalCondition}`]
+  const device = [hasValue(props.serialOrImei) ? `S/N ${props.serialOrImei}` : "", hasValue(props.physicalCondition) ? `Condition: ${props.physicalCondition}` : ""]
     .filter(Boolean).join("  ·  ");
+  // Only what has a value is printed: no placeholder stands in for an empty field.
+  const organization = hasValue(props.clientOrganization) ? tidyText(props.clientOrganization) : "";
+  const contactLine = [organization ? props.clientName : "", hasValue(props.clientPhone) ? props.clientPhone : "", hasValue(props.clientEmail) ? props.clientEmail : ""]
+    .filter(Boolean).join("  ·  ");
+  const equipment = (hasValue(props.deviceLabel) && props.deviceLabel) || (hasValue(props.deviceType) && props.deviceType) || "";
+  const fault = hasValue(props.customerIssue) ? tidyText(props.customerIssue) : "";
+  const assessment = hasValue(props.diagnosisSummary) ? tidyText(props.diagnosisSummary) : "";
+  const scope = hasValue(props.scopeOfWork) ? tidyText(props.scopeOfWork) : "";
 
   return (
     <Document title={`Quotation ${props.quotationNumber}`}>
@@ -129,36 +139,44 @@ export function QuotationDocumentTechnical(props: Props) {
         <View style={s.metaRow}>
           <View style={s.meta}>
             <Text style={s.metaLbl}>Prepared for</Text>
-            <Text style={s.metaVal}>{props.clientOrganization || props.clientName}</Text>
-            <Text style={s.coLine}>{[props.clientOrganization ? props.clientName : "", props.clientPhone].filter(Boolean).join("  ·  ")}</Text>
+            <Text style={s.metaVal}>{organization || tidyText(props.clientName)}</Text>
+            {contactLine ? <Text style={s.coLine}>{contactLine}</Text> : null}
           </View>
-          <View style={s.meta}>
-            <Text style={s.metaLbl}>Equipment</Text>
-            <Text style={s.metaVal}>{props.deviceLabel || props.deviceType || "—"}</Text>
-            {device ? <Text style={s.coLine}>{device}</Text> : null}
-          </View>
+          {equipment || device ? (
+            <View style={s.meta}>
+              <Text style={s.metaLbl}>Equipment</Text>
+              {equipment ? <Text style={s.metaVal}>{equipment}</Text> : null}
+              {device ? <Text style={s.coLine}>{device}</Text> : null}
+            </View>
+          ) : null}
           <View style={s.meta}>
             <Text style={s.metaLbl}>Total</Text>
             <Text style={[s.metaVal, { fontSize: 12, color: NAVY }]}>{props.totalAmountPayable}</Text>
-            {props.estimatedDuration ? <Text style={s.coLine}>Est. {props.estimatedDuration}</Text> : null}
+            {hasValue(props.estimatedDuration) ? <Text style={s.coLine}>Est. {props.estimatedDuration}</Text> : null}
           </View>
         </View>
 
-        <View style={s.twoUp}>
-          <View style={s.half}>
-            <Text style={s.blockLbl}>Reported fault</Text>
-            <Text style={s.blockBody}>{props.customerIssue || "—"}</Text>
+        {fault || assessment ? (
+          <View style={s.twoUp}>
+            {fault ? (
+              <View style={s.half}>
+                <Text style={s.blockLbl}>Reported fault</Text>
+                <Text style={s.blockBody}>{fault}</Text>
+              </View>
+            ) : null}
+            {assessment ? (
+              <View style={s.half}>
+                <Text style={s.blockLbl}>Assessment</Text>
+                <Text style={s.blockBody}>{assessment}</Text>
+              </View>
+            ) : null}
           </View>
-          <View style={s.half}>
-            <Text style={s.blockLbl}>Assessment</Text>
-            <Text style={s.blockBody}>{props.diagnosisSummary || "—"}</Text>
-          </View>
-        </View>
+        ) : null}
 
-        {props.scopeOfWork ? (
+        {scope ? (
           <View style={s.block}>
             <Text style={s.blockLbl}>Proposed works</Text>
-            <Text style={s.blockBody}>{props.scopeOfWork}</Text>
+            <Text style={s.blockBody}>{scope}</Text>
           </View>
         ) : null}
 
@@ -173,7 +191,7 @@ export function QuotationDocumentTechnical(props: Props) {
           <View key={i} style={i % 2 === 1 ? [s.row, s.rowAlt] : s.row} wrap={false}>
             <Text style={[s.muted, s.cNo]}>{i + 1}</Text>
             <View style={s.cSpec}>
-              <Text style={s.cell9}>{it.description}</Text>
+              <Text style={s.cell9}>{softBreaks(tidyText(it.description))}</Text>
               {it.sku ? <Text style={s.spec}>Part reference {it.sku}</Text> : null}
             </View>
             <Text style={[s.cell9, s.cQty]}>{it.quantity}</Text>
@@ -226,6 +244,7 @@ export function QuotationDocumentTechnical(props: Props) {
             <Text style={s.sigLbl}>{props.signatureClientLabel}</Text>
           </View>
         </View>
+        <PageNumberLine />
       </Page>
     </Document>
   );

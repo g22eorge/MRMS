@@ -8,7 +8,10 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { EagleInfoDocument, type EagleInfoLineItem } from "@/lib/pdf/EagleInfoDocument";
-import { resolveInvoiceLogo, prettyEnum } from "@/lib/pdf/pdf-utils";
+import { pdfInline, pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
+import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
+import { methodWords } from "@/lib/pdf/pdf-text";
+import { refundDisplayNumber } from "@/lib/commercial/legacy-references";
 import { prisma } from "@/lib/prisma";
 
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
@@ -17,7 +20,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { user, orgId } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "INVOICING");
   if (moduleDenied) return moduleDenied;
@@ -30,6 +33,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     where: { id, orgId },
     select: {
       id: true,
+      refundNumber: true,
       amount: true,
       currency: true,
       method: true,
@@ -90,7 +94,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     ?? refund.sale?.saleNumber
     ?? refund.creditNote?.creditNoteNumber
     ?? "Refund";
-  const refundNumber = `REF-${refund.id.slice(0, 8).toUpperCase()}`;
+  const refundNumber = refundDisplayNumber(refund);
   const lineItems: EagleInfoLineItem[] = [{
     name: `Refund issued against ${source}`,
     sku: refund.reference ? `Reference: ${refund.reference}` : null,
@@ -111,7 +115,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     docNumber: refundNumber,
     docDate: formatEATDocDate(refund.refundedAt),
     termsLabel: "Method:",
-    terms: prettyEnum(refund.method),
+    terms: methodWords(refund.method),
     dueDate: null,
     clientName: clientDisplayName(recipient, "Walk-in"),
     clientAttn: clientContactName(recipient),
@@ -144,12 +148,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   try {
     const pdf = await renderToBuffer(docElement as never);
-    return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
-      headers: {
-        "content-type": "application/pdf",
-        "content-disposition": `${inline ? "inline" : "attachment"}; filename="refund-${refundNumber}.pdf"`,
-      },
-    });
+    return pdfAttachmentResponse(pdf, `refund-${refundNumber}.pdf`, inline);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown PDF generation error";
     return NextResponse.json({ error: `Refund PDF generation failed: ${message}` }, { status: 500 });

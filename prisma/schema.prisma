@@ -931,7 +931,11 @@ model Refund {
   createdBy          User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
   note               String?
   createdAt          DateTime      @default(now())
+  /// The business's running refund number (TAG/RFD/YYYY/MM/NNNN), given when
+  /// the refund is recorded. Unique within the business.
+  refundNumber       String?
 
+  @@unique([orgId, refundNumber])
   @@index([orgId, refundedAt])
   @@index([saleId])
   @@index([invoiceId])
@@ -2937,7 +2941,12 @@ model SalesTarget {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([orgId, userId, period])
+  // One target per business, owner, kind of period, period and measure. The
+  // unique index ("SalesTarget_owner_metric_period_key") is written by hand in
+  // migration 20261207130000_sales_target_unique_per_period, not declared
+  // here: it treats empty values as equal (NULLS NOT DISTINCT) and leaves out
+  // a target whose person, team or branch has been removed, neither of which
+  // Prisma can say. Prisma does not see a partial index, so it reports no drift.
   @@index([orgId, period])
   @@index([entityType, period, periodLabel])
   @@index([userId])

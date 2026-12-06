@@ -10,6 +10,29 @@ import { formatMoney, normalizeCurrency } from "@/lib/currency";
  * returned and the half refunded must read "Settled", not show half owing.
  * Same arithmetic as everywhere else: lib/commercial/amount-owed.
  */
+export const NO_RECEIPT_MESSAGE = "This sale has no payment to print a receipt for.";
+
+/**
+ * Whether a sale has a receipt to print: it has items and money was received
+ * for it. The pages that link to the receipt ask the same question, so the
+ * link is not offered where the route would refuse.
+ */
+export function saleHasReceipt(sale: { paidAmount: number; items: unknown[]; payments: unknown[] }): boolean {
+  // A payment since refunded in full still has its receipt: paidAmount is net
+  // of refunds, so the recorded payments are counted as well.
+  return sale.items.length > 0 && (sale.paidAmount > 0 || sale.payments.length > 0);
+}
+
+/** Who took the money: the payments' recorders, else whoever made the sale. */
+export function saleReceivedBy(sale: {
+  payments?: Array<{ createdBy?: { name: string | null } | null }> | null;
+  createdBy?: { name: string | null } | null;
+}): string {
+  const names = (sale.payments ?? []).map((p) => p.createdBy?.name?.trim()).filter((n): n is string => Boolean(n));
+  const unique = [...new Set(names)];
+  return unique.length > 0 ? unique.join(", ") : sale.createdBy?.name?.trim() ?? "";
+}
+
 export type ReceiptSettlementSale = {
   totalAmount: number;
   paidAmount: number;

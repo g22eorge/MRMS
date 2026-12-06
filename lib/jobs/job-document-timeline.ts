@@ -60,7 +60,7 @@ export async function loadJobDocumentTimeline(params: {
           orderBy: { deliveredAt: "asc" },
         },
         refunds: {
-          select: { id: true, amount: true, currency: true, refundedAt: true },
+          select: { id: true, refundNumber: true, amount: true, currency: true, refundedAt: true },
           orderBy: { refundedAt: "asc" },
         },
         payments: {
@@ -144,12 +144,12 @@ export async function loadJobDocumentTimeline(params: {
       entries.push({
         id: refund.id,
         kind: "refund",
-        label: `Refund · ${invoice.invoiceNumber}`,
+        label: refund.refundNumber ?? `Refund · ${invoice.invoiceNumber}`,
         amount: refund.amount,
         currency: refund.currency,
         occurredAt: refund.refundedAt,
         pdfHref: `/api/refunds/${refund.id}`,
-        listHref: `${DOCUMENTS_ROUTES.refunds}?q=${encodeURIComponent(invoice.invoiceNumber)}`,
+        listHref: `${DOCUMENTS_ROUTES.refunds}?q=${encodeURIComponent(refund.refundNumber ?? invoice.invoiceNumber)}`,
       });
     }
   }

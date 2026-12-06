@@ -174,7 +174,7 @@ export default async function JobCardsPage({
         <RowActionsMenu label="Job card actions">
           <MenuSection label="Actions" />
           <DocumentPreviewButton pdfUrl={`/api/jobs/${job.id}/job-card`} title={`Job card ${job.jobNumber}`} />
-          <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job" tone="accent">
+          <MenuActionLink href={`/api/jobs/${job.id}/job-card?download=1`} external icon="job" tone="accent">
             Download PDF
           </MenuActionLink>
           <MenuActionLink href={`https://wa.me/${waPhone}?text=${waText}`} external icon="whatsapp" tone="success">

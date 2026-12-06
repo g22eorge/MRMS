@@ -9,6 +9,8 @@
  */
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
+import { hasValue } from "@/lib/pdf/pdf-utils";
+
 import {
   HouseDocHead, HouseLetterhead, HousePageFooter, HouseTopRule,
   DIVIDER, INK, MUTED, SP, companyLetterheadLines, house,
@@ -84,12 +86,8 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   );
 }
 
-/** Upstream compactText yields the literal "N/A" for an empty field, which is
- *  truthy and printed as the account name. Treat it as absent. */
-const real = (v?: string | null) => {
-  const t = (v ?? "").trim();
-  return t && t !== "N/A" ? t : "";
-};
+/** A placeholder typed into the record (N/A, a dash) is treated as absent. */
+const real = (v?: string | null) => (hasValue(v) ? (v ?? "").trim() : "");
 
 export function AssessmentReportDocument(p: AssessmentReportProps) {
   let n = 0;
@@ -124,7 +122,7 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
           <View style={house.bandLeft}>
             <Text style={house.label}>Prepared For</Text>
             {/* The organisation is the account; the person is the contact on it. */}
-            <Text style={house.partyName}>{forOrg || forName || "—"}</Text>
+            {forOrg || forName ? <Text style={house.partyName}>{forOrg || forName}</Text> : null}
             {forOrg && forName ? <Text style={house.partyAttn}>Attn: {forName}</Text> : null}
             {p.preparedForAddress ? <Text style={house.partyLine}>{p.preparedForAddress}</Text> : null}
             {p.preparedForAccountNumber ? <Text style={house.partyLine}>Account: {p.preparedForAccountNumber}</Text> : null}

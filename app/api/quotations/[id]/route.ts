@@ -1,3 +1,4 @@
+import { pdfInline, pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
 import { NextRequest, NextResponse } from "next/server";
 
 import { apiModuleDenied } from "@/lib/module-access";
@@ -11,7 +12,7 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const inline = req.nextUrl.searchParams.get("inline") === "1";
+  const inline = pdfInline(req.nextUrl.searchParams);
   const { id } = await context.params;
   const { user, orgId } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "INVOICING");
@@ -24,10 +25,5 @@ export async function GET(
     createdById: !can.viewAllSales(user) && !can.viewFinancials(user) ? user.id : null,
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return new Response(new Blob([new Uint8Array(result.buffer)], { type: "application/pdf" }), {
-    headers: {
-      "content-type": "application/pdf",
-      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${result.filename}"`,
-    },
-  });
+  return pdfAttachmentResponse(result.buffer, result.filename, inline);
 }

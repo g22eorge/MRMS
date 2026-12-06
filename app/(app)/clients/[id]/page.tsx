@@ -464,7 +464,7 @@ export default async function ClientDetailPage({
             <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Statement of account</p>
             <div className="flex flex-wrap items-center gap-2">
               {/* Same document the customer downloads from the portal. */}
-              <a href={`/api/clients/${id}/statement`} className={quietButton}>
+              <a href={`/api/clients/${id}/statement?download=1`} className={quietButton}>
                 Download PDF
               </a>
               {/* Sends a portal link, not an /api PDF path: those need a staff

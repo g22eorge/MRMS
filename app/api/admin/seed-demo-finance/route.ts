@@ -1,4 +1,5 @@
 import { branchForNewRecord } from "@/lib/branches/scope";
+import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { NextResponse } from "next/server";
 
 import { assertPlatformAdmin } from "@/lib/platform-admin";
@@ -180,6 +181,8 @@ export async function POST(req: Request) {
       },
       select: { id: true },
     });
+    // Receipt number only: no issuedById, so nothing is posted to the ledger here.
+    await createReceiptForPayment(tx, { orgId, paymentId: posPayment.id, saleId: sale.id, amount: 100_000, currency: baseCurrency });
     created.sales += 1;
     created.payments += 1;
 
@@ -251,6 +254,8 @@ export async function POST(req: Request) {
       },
       select: { id: true },
     });
+    // Receipt number only: no issuedById, so nothing is posted to the ledger here.
+    await createReceiptForPayment(tx, { orgId, paymentId: repairPayment.id, invoiceId: invoice.id, amount: 250_000, currency: baseCurrency });
     created.payments += 1;
 
     // Keep legacy job flags in sync so old views also show paid.
@@ -332,7 +337,7 @@ export async function POST(req: Request) {
       });
       created.invoices += 1;
 
-      await tx.payment.create({
+      const trendRepairPayment = await tx.payment.create({
         data: {
           orgId,
           branchId,
@@ -347,6 +352,7 @@ export async function POST(req: Request) {
           note: "Seeded trend repair payment",
         },
       });
+      await createReceiptForPayment(tx, { orgId, paymentId: trendRepairPayment.id, invoiceId: trendInvoice.id, amount: repairTotal, currency: baseCurrency, date: paidAt });
       created.payments += 1;
 
       const deliveryNote = await tx.deliveryNote.create({
@@ -387,7 +393,7 @@ export async function POST(req: Request) {
       });
       created.sales += 1;
 
-      await tx.payment.create({
+      const trendSalePayment = await tx.payment.create({
         data: {
           orgId,
           branchId,
@@ -402,6 +408,7 @@ export async function POST(req: Request) {
           note: "Seeded trend POS payment",
         },
       });
+      await createReceiptForPayment(tx, { orgId, paymentId: trendSalePayment.id, saleId: trendSale.id, amount: 45_000 + index * 10_000, currency: baseCurrency, date: paidAt });
       created.payments += 1;
     }
 

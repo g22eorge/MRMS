@@ -6,8 +6,23 @@ export function safePdfFilename(name: string): string {
   return name.replace(/[\\/:*?"<>|]+/g, "-");
 }
 
-/** Standard response for generated PDF buffers. Pass `inline=false` to force download; default renders inline (mobile share options). */
-export function pdfAttachmentResponse(buffer: Buffer | Uint8Array, filename: string, inline = true) {
+/**
+ * Whether a PDF opens in the browser or downloads. One rule for every PDF
+ * route: it opens inline unless the address carries `?download=1`. The older
+ * `?inline=0` still forces a download, so links written before this keep
+ * working; `?inline=1` is simply the default now.
+ */
+export function pdfInline(searchParams: URLSearchParams): boolean {
+  return searchParams.get("download") !== "1" && searchParams.get("inline") !== "0";
+}
+
+/**
+ * Standard response for generated PDF buffers. Pass `inline=false` to force
+ * download; default renders inline (mobile share options). The file name is
+ * always made safe here, so a caller cannot send a slash by forgetting to.
+ */
+export function pdfAttachmentResponse(buffer: Buffer | Uint8Array, name: string, inline = true) {
+  const filename = safePdfFilename(name);
   const bytes = buffer instanceof Buffer ? new Uint8Array(buffer) : buffer;
   return new Response(new Blob([bytes as BlobPart], { type: "application/pdf" }), {
     headers: {

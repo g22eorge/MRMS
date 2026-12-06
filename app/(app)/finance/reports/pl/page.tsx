@@ -11,8 +11,7 @@ import { PLTrendChart } from "@/components/reports/FinanceCharts";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { monthRange, statementPeriod } from "@/lib/date-ranges";
-import { loadPeriodFigures } from "@/lib/finance/period-figures";
-import { periodExchangeDifference } from "@/lib/currency/settings";
+import { loadProfitAndLoss } from "@/lib/finance/statement-figures";
 
 export const dynamic = "force-dynamic";
 
@@ -50,8 +49,6 @@ export default async function PLPage({
 
   // The organisation's calendar, not the server's.
   const period = statementPeriod(year, month, mode, org.timezone);
-  const { start: from, end: to } = period.current;
-  const { start: priorFrom, end: priorTo } = period.prior;
 
   // 6-month trend window (ending at selected month)
   // The six months ending at the selected one, in the organisation's calendar.
@@ -65,29 +62,10 @@ export default async function PLPage({
   const trendWindowStart = trendMonths[0].start;
   const trendWindowEnd = trendMonths[trendMonths.length - 1].end;
 
-  // Per-account GROUP BY sums for the two statement periods (slim rows, not
-  // full line history) plus one slim 6-month window scan for the trend.
-  // Account metadata joins from a single lookup.
-  // What exchange rates gained or lost on money received in the period.
-  const fxDifference = await periodExchangeDifference(prisma, { orgId, baseCurrency: currency, range: period.current });
-
-  const [figures, curSums, priorSums, accounts, trendLines] = await Promise.all([
-    // The period's profit: the same figure as Reports and the finance home.
-    loadPeriodFigures({ orgId, baseCurrency: currency, range: period.current }),
-    prisma.journalLine.groupBy({
-      by: ["accountId"],
-      where: { journalEntry: { orgId, status: "POSTED", date: { gte: from, lte: to } } },
-      _sum: { debit: true, credit: true },
-    }),
-    prisma.journalLine.groupBy({
-      by: ["accountId"],
-      where: { journalEntry: { orgId, status: "POSTED", date: { gte: priorFrom, lte: priorTo } } },
-      _sum: { debit: true, credit: true },
-    }),
-    prisma.chartOfAccount.findMany({
-      where: { orgId },
-      select: { id: true, code: true, name: true, type: true },
-    }),
+  // The statement's figures: lib/finance/statement-figures, shared with the
+  // spreadsheet download. The 6-month trend is this page's alone.
+  const [statement, trendLines] = await Promise.all([
+    loadProfitAndLoss({ orgId, baseCurrency: currency, period }),
     prisma.journalLine.findMany({
       where: {
         journalEntry: {
@@ -99,52 +77,10 @@ export default async function PLPage({
       select: { debit: true, credit: true, account: { select: { type: true } }, journalEntry: { select: { date: true } } },
     }),
   ]);
-  const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const toLine = (s: { accountId: string; _sum: { debit: number | null; credit: number | null } }) => {
-    const account = accountById.get(s.accountId);
-    if (!account) return null;
-    return { accountId: s.accountId, debit: s._sum.debit ?? 0, credit: s._sum.credit ?? 0, account };
-  };
-  const lines = curSums.map(toLine).filter((l): l is NonNullable<typeof l> => l !== null);
-  const priorLines = priorSums.map(toLine).filter((l): l is NonNullable<typeof l> => l !== null);
-
-  type AccountRow = {
-    code: string;
-    name: string;
-    amount: number;
-    priorAmount: number;
-  };
-
-  function buildRows(type: "REVENUE" | "EXPENSE"): AccountRow[] {
-    const map = new Map<string, AccountRow>();
-
-    for (const l of lines) {
-      if (l.account.type !== type) continue;
-      const net = type === "REVENUE" ? l.credit - l.debit : l.debit - l.credit;
-      const row = map.get(l.accountId);
-      if (row) row.amount += net;
-      else map.set(l.accountId, { code: l.account.code, name: l.account.name, amount: net, priorAmount: 0 });
-    }
-    for (const l of priorLines) {
-      if (l.account.type !== type) continue;
-      const net = type === "REVENUE" ? l.credit - l.debit : l.debit - l.credit;
-      const row = map.get(l.accountId);
-      if (row) row.priorAmount += net;
-      else map.set(l.accountId, { code: l.account.code, name: l.account.name, amount: 0, priorAmount: net });
-    }
-
-    return [...map.values()].sort((a, b) => a.code.localeCompare(b.code));
-  }
-
-  const revenues = buildRows("REVENUE");
-  const expenses = buildRows("EXPENSE");
-
-  const totalRevenue = revenues.reduce((s, r) => s + r.amount, 0);
-  const totalExpense = expenses.reduce((s, e) => s + e.amount, 0);
-  const netIncome = totalRevenue - totalExpense;
-  const priorRevenue = revenues.reduce((s, r) => s + r.priorAmount, 0);
-  const priorExpense = expenses.reduce((s, e) => s + e.priorAmount, 0);
-  const priorNetIncome = priorRevenue - priorExpense;
+  const {
+    figures, fxDifference, revenues, expenses,
+    totalRevenue, totalExpense, netIncome, priorRevenue, priorExpense, priorNetIncome,
+  } = statement;
   const netMargin = totalRevenue > 0 ? (netIncome / totalRevenue) * 100 : 0;
   const priorNetMargin = priorRevenue > 0 ? (priorNetIncome / priorRevenue) * 100 : 0;
 
@@ -163,7 +99,7 @@ export default async function PLPage({
   }
   const trendData = [...trendMap.values()];
 
-  const hasData = lines.length > 0;
+  const hasData = statement.hasData;
   const hasTrend = trendLines.length > 0;
 
   const periodLabel = mode === "ytd"
@@ -256,7 +192,14 @@ export default async function PLPage({
           </Link>
         </div>
 
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href={`/api/finance/statements/export?type=profit-and-loss&year=${year}&month=${month}&mode=${mode}`}
+            className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+            title="Download these figures as a spreadsheet file"
+          >
+            Download
+          </a>
           <PrintReportButton label="Print" />
         </div>
       </div>

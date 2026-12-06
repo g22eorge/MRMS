@@ -30,6 +30,7 @@ import { DocListToolbar } from "../documents/invoices/DocListToolbar";
 import { FilterDisclosure, RelatedLinks, filterCtrl } from "../payout-followups/toolbar-parts";
 
 import { icontains } from "@/lib/db/search";
+import { peopleForFilter } from "@/lib/users/person-choices";
 import {
   markExternalTechPaid,
   paySupplierBillAction,
@@ -205,12 +206,13 @@ export default async function PayablesPage({
     }) : Promise.resolve([]),
     canSeeBills ? prisma.supplierBill.count({ where: billWhere }) : Promise.resolve(0),
 
-    // Technician filter options
+    // Technician filter options. A removed technician is left out unless
+    // the list is already filtered by them (lib/users/person-choices.ts).
     prisma.user.findMany({
       where: { orgId, role: { in: ["TECHNICIAN_EXTERNAL", "TECHNICIAN_INTERNAL"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
+      select: { id: true, name: true, deletedAt: true },
+    }).then((people) => peopleForFilter(people, filters.tech)),
 
     loadPayables(orgId, org.baseCurrency),
   ]);
@@ -475,7 +477,7 @@ export default async function PayablesPage({
       ) : r.kind === "TECH" ? (
         <>
           <MenuActionLink href={`/jobs/${r.id}?tab=financials&returnTo=/payables&returnLabel=Payables`} icon="open">Open</MenuActionLink>
-          {canJobCard ? <MenuActionLink href={`/api/jobs/${r.id}/job-card`} external icon="job">Download job card</MenuActionLink> : null}
+          {canJobCard ? <MenuActionLink href={`/api/jobs/${r.id}/job-card?download=1`} external icon="job">Download job card</MenuActionLink> : null}
         </>
       ) : (
         <MenuActionLink href="/finance/expenses?status=unpaid" icon="open">Open expenses</MenuActionLink>
@@ -523,7 +525,7 @@ export default async function PayablesPage({
     <RowActionsMenu label={`Actions for ${job.jobNumber}`}>
       {withPay ? techMarkPaid(job, false) : null}
       <MenuActionLink href={techJobHref(job.id)} icon="open">Open</MenuActionLink>
-      {canJobCard ? <MenuActionLink href={`/api/jobs/${job.id}/job-card`} external icon="job">Download job card</MenuActionLink> : null}
+      {canJobCard ? <MenuActionLink href={`/api/jobs/${job.id}/job-card?download=1`} external icon="job">Download job card</MenuActionLink> : null}
     </RowActionsMenu>
   );
 

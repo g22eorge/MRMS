@@ -35,6 +35,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { OPEN_LEAD_STATUSES, leadScore, leadTemperature } from "@/lib/leads/score";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -330,7 +331,7 @@ export default async function SalesPage({
   // Org users for the assign-to dropdown
   const orgUsers = can.viewAllSales(user)
     ? await prisma.user.findMany({
-        where: { orgId: user.orgId, isActive: true },
+        where: { orgId: user.orgId, ...CAN_BE_GIVEN_WORK },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }).catch(() => [])
@@ -501,7 +502,7 @@ export default async function SalesPage({
   const renderQuotationActions = (q: (typeof quotations)[number]) => (
     <RowActionsMenu label={`Quotation ${q.quoteNumber}`}>
       <MenuActionLink href={quotationHref(q)} icon="open">Open</MenuActionLink>
-      <MenuActionLink href={`/api/quotations/${q.id}`} icon="download">Download PDF</MenuActionLink>
+      <MenuActionLink href={`/api/quotations/${q.id}?download=1`} icon="download">Download PDF</MenuActionLink>
       {q.client ? (
         <MenuActionLink href={`/clients/${shortId(q.client.id)}`} icon="open">Open client</MenuActionLink>
       ) : q.lead ? (
@@ -570,6 +571,9 @@ export default async function SalesPage({
               <p className="mr-2 text-[0.75rem] text-[var(--ink-muted)]">
                 {formatMoneyCompact(quoteTotal, currency)} quoted, {formatMoneyCompact(acceptedTotal, currency)} accepted ({acceptanceRate}%)
               </p>
+            ) : null}
+            {activeTab === "leads" && can.viewAllSales(user) ? (
+              <a href="/api/reports/export?type=leads" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the leads as a spreadsheet file">Export</a>
             ) : null}
             {sectionSwitch}
           </>

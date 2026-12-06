@@ -1,5 +1,6 @@
 import { recordAudit } from "@/lib/audit/record";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
+import { setSupplierPaymentMissingRate } from "@/lib/commercial/supplier-payments";
 import { isSupportedCurrency, roundMoney, type SupportedCurrency } from "@/lib/currency";
 import type { Db, TxClient } from "@/lib/prisma";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -117,6 +118,7 @@ export const RATE_RECORD_KINDS = [
   "refund",
   "expense",
   "supplierBill",
+  "supplierPayment",
   "bankTransaction",
 ] as const;
 
@@ -136,6 +138,7 @@ const KIND_LABEL: Record<RateRecordKind, string> = {
   refund: "Refund",
   expense: "Expense",
   supplierBill: "Supplier bill",
+  supplierPayment: "Payment to supplier",
   bankTransaction: "Bank transaction",
 };
 
@@ -162,8 +165,9 @@ const LIST_LIMIT = 50;
  *
  * Void invoices, sales and quotations and voided receipts are left out: they
  * count in no total, so a rate on them changes nothing. A payment to a
- * supplier is left out too: with no rate of its own it uses its bill's, and
- * only lib/commercial/supplier-payments writes those rows.
+ * supplier with no rate of its own was converted with its bill's rate when it
+ * was recorded (lib/commercial/supplier-payments), so it is listed only when
+ * its bill has no rate either: then nothing converted it at all.
  */
 export async function listRecordsNeedingRate(
   db: AnyDb,
@@ -176,8 +180,9 @@ export async function listRecordsNeedingRate(
   const quotationWhere = { ...missing, status: { not: "VOID" as const } };
   const saleWhere = { ...missing, status: { not: "VOID" as const } };
   const receiptWhere = { ...missing, voidedAt: null };
+  const supplierPaymentWhere = { ...missing, bill: { exchangeRateToBase: null } };
 
-  const [invoices, quotations, sales, payments, receipts, creditNotes, refunds, expenses, bills, bankRows, counts] =
+  const [invoices, quotations, sales, payments, receipts, creditNotes, refunds, expenses, bills, supplierPayments, bankRows, counts] =
     await Promise.all([
       db.invoice.findMany({ where: invoiceWhere, take, orderBy: { issuedAt: "desc" }, select: { id: true, invoiceNumber: true, issuedAt: true, totalAmount: true, currency: true } }),
       db.quotation.findMany({ where: quotationWhere, take, orderBy: { createdAt: "desc" }, select: { id: true, quoteNumber: true, createdAt: true, totalAmount: true, currency: true } }),
@@ -197,6 +202,12 @@ export async function listRecordsNeedingRate(
       db.refund.findMany({ where: missing, take, orderBy: { refundedAt: "desc" }, select: { id: true, refundedAt: true, amount: true, currency: true } }),
       db.expense.findMany({ where: missing, take, orderBy: { createdAt: "desc" }, select: { id: true, expenseNumber: true, description: true, createdAt: true, amount: true, currency: true } }),
       db.supplierBill.findMany({ where: missing, take, orderBy: { issuedAt: "desc" }, select: { id: true, billNumber: true, issuedAt: true, totalAmount: true, currency: true } }),
+      db.supplierPayment.findMany({
+        where: supplierPaymentWhere,
+        take,
+        orderBy: { paidAt: "desc" },
+        select: { id: true, paidAt: true, amount: true, currency: true, bill: { select: { id: true, billNumber: true } } },
+      }),
       db.bankTransaction.findMany({ where: missing, take, orderBy: { date: "desc" }, select: { id: true, date: true, description: true, amount: true, currency: true } }),
       Promise.all([
         db.invoice.count({ where: invoiceWhere }),
@@ -208,6 +219,7 @@ export async function listRecordsNeedingRate(
         db.refund.count({ where: missing }),
         db.expense.count({ where: missing }),
         db.supplierBill.count({ where: missing }),
+        db.supplierPayment.count({ where: supplierPaymentWhere }),
         db.bankTransaction.count({ where: missing }),
       ]),
     ]);
@@ -234,6 +246,7 @@ export async function listRecordsNeedingRate(
     ...refunds.map((r) => ({ kind: "refund" as const, id: r.id, name: "Refund", date: r.refundedAt, amount: r.amount, currency: r.currency, href: null })),
     ...expenses.map((r) => ({ kind: "expense" as const, id: r.id, name: `${r.expenseNumber}, ${r.description}`, date: r.createdAt, amount: r.amount, currency: r.currency, href: null })),
     ...bills.map((r) => ({ kind: "supplierBill" as const, id: r.id, name: r.billNumber, date: r.issuedAt, amount: r.totalAmount, currency: r.currency, href: `/inventory/supplier-bills/${r.id}` })),
+    ...supplierPayments.map((r) => ({ kind: "supplierPayment" as const, id: r.id, name: `On ${r.bill.billNumber}`, date: r.paidAt, amount: r.amount, currency: r.currency, href: `/inventory/supplier-bills/${r.bill.id}` })),
     ...bankRows.map((r) => ({ kind: "bankTransaction" as const, id: r.id, name: r.description, date: r.date, amount: r.amount, currency: r.currency, href: null })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
@@ -317,6 +330,10 @@ export async function setMissingRate(
         break;
       case "supplierBill":
         updated = (await tx.supplierBill.updateMany({ where, data })).count;
+        break;
+      case "supplierPayment":
+        // Listed only while its bill has no rate either; see listRecordsNeedingRate.
+        updated = await setSupplierPaymentMissingRate(tx, { orgId, id: input.id, baseCurrency, rate });
         break;
       case "bankTransaction":
         updated = (await tx.bankTransaction.updateMany({ where, data })).count;

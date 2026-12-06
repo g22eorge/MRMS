@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
+import { paymentIdStartFromSearch } from "@/lib/commercial/legacy-references";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
@@ -359,9 +360,14 @@ export default async function ReceiptsPage({
 
   const periodFilter = dateFilterForDocumentPeriod(period, new Date(), org.timezone);
 
+  // A receipt printed for a payment that had no receipt number says "RCPT-" and
+  // the start of the payment's id; it is still found by that.
+  const legacyIdStart = q ? paymentIdStartFromSearch(q) : null;
   const searchWhere = q
     ? {
         OR: [
+          { receipts: { some: { receiptNumber: icontains(q) } } },
+          ...(legacyIdStart ? [{ id: { startsWith: legacyIdStart } }] : []),
           { reference: icontains(q) },
           { note: icontains(q) },
           { invoice: { invoiceNumber: icontains(q) } },
@@ -583,7 +589,7 @@ export default async function ReceiptsPage({
             </MenuActionLink>
           ) : null}
           <DocumentPreviewButton pdfUrl={`/api/payments/${p.id}/receipt`} title="Receipt" />
-          <MenuActionLink href={`/api/payments/${p.id}/receipt`} external icon="receipt" tone="success">
+          <MenuActionLink href={`/api/payments/${p.id}/receipt?download=1`} external icon="receipt" tone="success">
             Download PDF
           </MenuActionLink>
         </div>
@@ -636,7 +642,7 @@ export default async function ReceiptsPage({
         hidden={{ period: period !== "all" ? period : "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "" }}
         clearHref={periodHref(period, "")}
         label="Search receipts"
-        placeholder="Search reference, invoice # or sale #"
+        placeholder="Search receipt #, reference, invoice # or sale #"
         phonePlaceholder="Search receipts"
         navLabel="Filter by period"
         tabs={DOCUMENT_PERIOD_OPTIONS.map((o, i) => ({
@@ -646,6 +652,15 @@ export default async function ReceiptsPage({
           active: period === o.key,
           count: periodCounts[i],
         }))}
+        extra={
+          <a
+            href={`/api/lists/export?${new URLSearchParams({ type: "payments", ...(q ? { q } : {}), ...(period !== "all" ? { period } : {}) }).toString()}`}
+            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            title="Download the payments in this list as a spreadsheet file"
+          >
+            Export
+          </a>
+        }
         primary={primaryAction(false)}
         phonePrimary={primaryAction(true)}
       />

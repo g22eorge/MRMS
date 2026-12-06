@@ -586,7 +586,7 @@ export default async function ReportsPage({
 
   // Export items per tab — permission-gated
   const businessExports = [
-    ...(can.runFinancialReports(user) ? [{ title: "Expenses", caption: "All expenses paid this period", href: `/api/reports/export?type=expenses&month=${selectedMonthString}` }] : []),
+    ...(can.runFinancialReports(user) ? [{ title: "Expenses", caption: "Expenses paid this period, and unpaid ones recorded in it", href: `/api/reports/export?type=expenses&month=${selectedMonthString}` }] : []),
     ...(can.approveInvoices(user) ? [{ title: "Invoices", caption: "All invoices issued this period", href: `/api/reports/export?type=invoices&month=${selectedMonthString}` }] : []),
   ];
   const operationsExports = [
