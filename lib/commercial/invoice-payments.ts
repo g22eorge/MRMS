@@ -1,5 +1,6 @@
 import type { PaymentMethod } from "@prisma/client";
 
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { settlementBase, syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
@@ -62,7 +63,7 @@ export async function recordInvoicePayment(
   const invoice = await tx.invoice.findFirst({
     where: { id: invoiceId, orgId },
     select: {
-      id: true, totalAmount: true, paidAmount: true, status: true, currency: true, exchangeRateToBase: true, clientId: true,
+      id: true, totalAmount: true, paidAmount: true, status: true, currency: true, exchangeRateToBase: true, clientId: true, branchId: true,
       creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
     },
   });
@@ -88,9 +89,12 @@ export async function recordInvoicePayment(
     return { status: "DUPLICATE", paymentId: duplicate.id, paidAmount: invoice.paidAmount, isPaid: invoice.status === "PAID" };
   }
 
+  // The payment goes on its invoice's branch (ADR-012).
+  const branchId = await branchForNewRecord(tx, orgId, null, invoice.branchId);
   const payment = await tx.payment.create({
     data: {
       orgId,
+      branchId,
       invoiceId,
       saleId: null,
       amount,

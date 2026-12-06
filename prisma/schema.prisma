@@ -41,20 +41,20 @@ enum OrgBillingStatus {
 
 model Organization {
   subscriptionPayments SubscriptionPayment[]
-  id       String  @id @default(cuid())
-  name     String
-  slug     String  @unique
-  plan     OrgPlan @default(STARTER)
-  isActive Boolean @default(true)
+  id                   String                @id @default(cuid())
+  name                 String
+  slug                 String                @unique
+  plan                 OrgPlan               @default(STARTER)
+  isActive             Boolean               @default(true)
   /// Set when the organisation's own administrator asks for the workspace to
   /// be deleted. The workspace is deactivated at once; the data is removed by a
   /// platform admin, within the 30 days the privacy policy promises.
-  deletionRequestedAt DateTime?
+  deletionRequestedAt  DateTime?
   /// IANA time zone the business keeps its day by. "Today" on its dashboard
   /// starts at this place's midnight. See lib/zoned-time.ts.
-  timezone            String    @default("Africa/Kampala")
+  timezone             String                @default("Africa/Kampala")
   /// Language of the menus for everyone in the business. See lib/i18n.ts.
-  locale              String    @default("en")
+  locale               String                @default("en")
 
   // Flutterwave subscription tracking
   billingStatus     OrgBillingStatus @default(TRIALING)
@@ -83,7 +83,7 @@ model Organization {
   // WhatsApp for a status picks the template, and the built-in message is
   // used otherwise. Staff notification preferences used to decide this
   // instead (ADR-007).
-  clientStatusWhatsApp Boolean @default(true)
+  clientStatusWhatsApp             Boolean @default(true)
   /// Meta-approved marketing template campaigns use for people who have not
   /// written in the last 24 hours. Its body takes two values: name, message.
   campaignWhatsAppTemplate         String?
@@ -195,38 +195,38 @@ model UserInvite {
 }
 
 model User {
-  id              String         @id @default(cuid())
-  name            String
-  email           String         @unique
-  phone           String?
-  emailVerified   Boolean        @default(false)
-  image           String?
-  role            Role           @default(OPS)
-  isActive        Boolean        @default(true)
-  accessMode      UserAccessMode @default(FULL)
+  id                 String         @id @default(cuid())
+  name               String
+  email              String         @unique
+  phone              String?
+  emailVerified      Boolean        @default(false)
+  image              String?
+  role               Role           @default(OPS)
+  isActive           Boolean        @default(true)
+  accessMode         UserAccessMode @default(FULL)
   // Set when an admin resets this user's password; cleared when the user
   // chooses their own. While set, requireOrgSession sends them to
   // /change-password. Same rule PortalUser.mustChangePassword enforces.
-  mustChangePassword Boolean     @default(false)
+  mustChangePassword Boolean        @default(false)
   /// Two-step sign-in is on for this user. Set by the sign-in library once a
   /// code from their authenticator app has been verified, never directly.
-  twoFactorEnabled   Boolean?    @default(false)
+  twoFactorEnabled   Boolean?       @default(false)
   twoFactors         TwoFactor[]
   /// Set when an administrator deletes an account that has done work here.
   /// The row stays so old records still name the person; the sign-in, email,
   /// phone and access are gone and the account is left out of every user list.
   deletedAt          DateTime?
-  orgId           String?
-  org             Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
-  branchId        String?
-  branch          Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  departmentId    String?
-  department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  techType        TechType?
-  employeeId      String?
-  specializations String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  orgId              String?
+  org                Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  branchId           String?
+  branch             Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  departmentId       String?
+  department         Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  techType           TechType?
+  employeeId         String?
+  specializations    String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   sessions                  Session[]
   accounts                  Account[]
@@ -575,21 +575,21 @@ enum StockTransferStatus {
 }
 
 model Client {
-  id           String       @id @default(cuid())
-  fullName     String
-  phone        String
-  email        String?
-  organization String?
-  address      String?
-  accountNumber String?
-  taxId         String?
-  notes         String?
+  id               String       @id @default(cuid())
+  fullName         String
+  phone            String
+  email            String?
+  organization     String?
+  address          String?
+  accountNumber    String?
+  taxId            String?
+  notes            String?
   /// Set when the client replies STOP to a campaign. Blocks campaigns only.
   campaignOptOutAt DateTime?
-  orgId        String
-  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   jobs              Job[]
   devices           Device[]
@@ -697,10 +697,10 @@ model Job {
   lastClientContactAt    DateTime?
   partsNeeded            String?
 
-  externalTechBill   Decimal? @db.Decimal(18, 2)    @map("costEstimate")
-  clientBill         Decimal? @db.Decimal(18, 2)    @map("finalCost")
+  externalTechBill   Decimal?  @map("costEstimate") @db.Decimal(18, 2)
+  clientBill         Decimal?  @map("finalCost") @db.Decimal(18, 2)
   vatApplicable      Boolean   @default(true)
-  externalTechFee    Decimal? @db.Decimal(18, 2)
+  externalTechFee    Decimal?  @db.Decimal(18, 2)
   externalPaid       Boolean   @default(false)
   externalPaidAt     DateTime?
   externalPaidById   String?
@@ -742,7 +742,7 @@ model Job {
   closedAt          DateTime?
   updatedAt         DateTime        @updatedAt
 
-  poNumber          String?
+  poNumber String?
 
   photos                    Photo[]
   auditLogs                 AuditLog[]
@@ -780,18 +780,21 @@ model Job {
 }
 
 model Invoice {
-  id    String       @id @default(cuid())
-  orgId String
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  /// The branch this record belongs to (ADR-012).
+  branchId String?
+  branch   Branch?      @relation("BranchInvoices", fields: [branchId], references: [id], onDelete: SetNull)
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // Repair invoices link to a Job; standalone invoices link directly to a Client.
-  jobId    String? @unique
-  job      Job?    @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  clientId String?
+  jobId        String? @unique
+  job          Job?    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  clientId     String?
   /// Name printed as the customer on this document, set by an admin without
   /// changing the linked client, lines or totals. Null prints the client's name.
   customerName String?
-  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client       Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   invoiceType InvoiceType @default(REPAIR)
   subject     String?
@@ -803,20 +806,20 @@ model Invoice {
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?      @db.Decimal(12, 6)
   status             InvoiceStatus @default(ISSUED)
   issuedAt           DateTime      @default(now())
-  totalAmount        Decimal @db.Decimal(18, 2)
+  totalAmount        Decimal       @db.Decimal(18, 2)
 
-  paidAmount Decimal @db.Decimal(18, 2)     @default(0)
+  paidAmount Decimal   @default(0) @db.Decimal(18, 2)
   paidAt     DateTime?
 
   notes String?
 
-  poNumber      String?
+  poNumber         String?
   // Who raised it. Empty on invoices older than the column.
-  createdById   String?
-  createdBy     User?   @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById      String?
+  createdBy        User?             @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   lines            InvoiceLine[]
   payments         Payment[]
   refunds          Refund[]
@@ -824,8 +827,8 @@ model Invoice {
   outboundMessages OutboundMessage[]
   creditNotes      CreditNote[]
   receipts         Receipt[]
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
   @@index([orgId, issuedAt])
   @@index([orgId, status])
@@ -833,12 +836,16 @@ model Invoice {
   @@index([orgId, createdAt])
   @@index([orgId, createdById])
   @@index([clientId])
+  @@index([orgId, branchId])
 }
 
 model Payment {
-  id    String       @id @default(cuid())
-  orgId String
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  /// The branch this record belongs to (ADR-012).
+  branchId String?
+  branch   Branch?      @relation("BranchPayments", fields: [branchId], references: [id], onDelete: SetNull)
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   invoiceId String?
   invoice   Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
@@ -846,17 +853,17 @@ model Payment {
   saleId String?
   sale   Sale?   @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
-  currency           String @default("UGX")
+  currency           String   @default("UGX")
   exchangeRateToBase Decimal? @db.Decimal(12, 6) // when currency != org.baseCurrency
 
-  amount     Decimal @db.Decimal(18, 2)
+  amount     Decimal       @db.Decimal(18, 2)
   method     PaymentMethod @default(CASH)
   kind       PaymentKind   @default(PAYMENT)
   reference  String?
   receivedAt DateTime      @default(now())
 
   createdById String?
-  createdBy   User?               @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy   User?     @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   receipts    Receipt[]
 
   note      String?
@@ -866,6 +873,7 @@ model Payment {
   @@index([orgId, kind, receivedAt])
   @@index([invoiceId])
   @@index([saleId])
+  @@index([orgId, branchId])
 }
 
 /// How a payment was recorded. REFUND rows hold a positive amount and are
@@ -884,7 +892,7 @@ model TechnicianPayout {
   orgId        String
   jobId        String
   job          Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  amount       Decimal @db.Decimal(18, 2)
+  amount       Decimal       @db.Decimal(18, 2)
   method       PaymentMethod @default(CASH)
   reference    String?
   note         String?
@@ -898,9 +906,12 @@ model TechnicianPayout {
 }
 
 model Refund {
-  id    String       @id @default(cuid())
-  orgId String
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  /// The branch this record belongs to (ADR-012).
+  branchId String?
+  branch   Branch?      @relation("BranchRefunds", fields: [branchId], references: [id], onDelete: SetNull)
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // Refund can relate to either a Sale (merchandise) or an Invoice (repairs).
   saleId       String?
@@ -911,8 +922,8 @@ model Refund {
   creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: SetNull)
 
   currency           String        @default("UGX")
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
-  amount             Decimal @db.Decimal(18, 2)
+  exchangeRateToBase Decimal?      @db.Decimal(12, 6)
+  amount             Decimal       @db.Decimal(18, 2)
   method             PaymentMethod @default(CASH)
   reference          String?
   refundedAt         DateTime      @default(now())
@@ -925,12 +936,16 @@ model Refund {
   @@index([saleId])
   @@index([invoiceId])
   @@index([creditNoteId])
+  @@index([orgId, branchId])
 }
 
 model CreditNote {
-  id    String       @id @default(cuid())
-  orgId String
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  /// The branch this record belongs to (ADR-012).
+  branchId String?
+  branch   Branch?      @relation("BranchCreditNotes", fields: [branchId], references: [id], onDelete: SetNull)
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // A credit note hangs off EXACTLY ONE parent: a POS sale or an invoice.
   // Both are nullable because SQLite has no way to express "one or the other"
@@ -949,7 +964,7 @@ model CreditNote {
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
   exchangeRateToBase Decimal? @db.Decimal(12, 6)
-  totalAmount        Decimal @db.Decimal(18, 2)
+  totalAmount        Decimal  @db.Decimal(18, 2)
   issuedAt           DateTime @default(now())
   reason             String?
 
@@ -969,6 +984,7 @@ model CreditNote {
   @@index([orgId, issuedAt])
   @@index([saleId])
   @@index([invoiceId])
+  @@index([orgId, branchId])
 }
 
 model CreditNoteItem {
@@ -977,14 +993,14 @@ model CreditNoteItem {
   creditNote   CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
 
   partId        String?
-  part          Part?   @relation(fields: [partId], references: [id], onDelete: SetNull)
+  part          Part?    @relation(fields: [partId], references: [id], onDelete: SetNull)
   description   String
   // Float, like InvoiceLine.quantity: an invoice line can legitimately be
   // fractional (a UoM factor of 0.5), and an Int here would silently truncate
   // the returned amount when crediting one.
-  quantity      Decimal @db.Decimal(18, 2)
-  unitPrice     Decimal @db.Decimal(18, 2)
-  lineTotal     Decimal @db.Decimal(18, 2)
+  quantity      Decimal  @db.Decimal(18, 2)
+  unitPrice     Decimal  @db.Decimal(18, 2)
+  lineTotal     Decimal  @db.Decimal(18, 2)
   // Base stock units per 1 sale unit, snapshot at credit-note time so the
   // return-to-stock uses the same factor even if the product's changes later.
   saleUomFactor Decimal? @db.Decimal(18, 6)
@@ -1006,7 +1022,6 @@ model Sale {
   clientId String?
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
-
   status     SaleStatus @default(OPEN)
   saleNumber String     @unique
   name       String?
@@ -1023,12 +1038,12 @@ model Sale {
 
   exchangeRateToBase Decimal? @db.Decimal(12, 6)
 
-  subtotal       Decimal @db.Decimal(18, 2)     @default(0)
-  discountAmount Decimal @db.Decimal(18, 2)     @default(0)
-  vatAmount      Decimal @db.Decimal(18, 2)     @default(0)
+  subtotal       Decimal   @default(0) @db.Decimal(18, 2)
+  discountAmount Decimal   @default(0) @db.Decimal(18, 2)
+  vatAmount      Decimal   @default(0) @db.Decimal(18, 2)
   taxApplicable  Boolean   @default(false)
-  totalAmount    Decimal @db.Decimal(18, 2)     @default(0)
-  paidAmount     Decimal @db.Decimal(18, 2)     @default(0)
+  totalAmount    Decimal   @default(0) @db.Decimal(18, 2)
+  paidAmount     Decimal   @default(0) @db.Decimal(18, 2)
   paidAt         DateTime?
 
   notes String?
@@ -1054,9 +1069,12 @@ model Sale {
 }
 
 model DeliveryNote {
-  id    String       @id @default(cuid())
-  orgId String
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  /// The branch this record belongs to (ADR-012).
+  branchId String?
+  branch   Branch?      @relation("BranchDeliveryNotes", fields: [branchId], references: [id], onDelete: SetNull)
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   saleId String?
   sale   Sale?   @relation(fields: [saleId], references: [id], onDelete: Cascade)
@@ -1082,6 +1100,7 @@ model DeliveryNote {
   @@index([orgId, deliveredAt])
   @@index([saleId])
   @@index([invoiceId])
+  @@index([orgId, branchId])
 }
 
 model DeliveryNoteItem {
@@ -1112,9 +1131,9 @@ model SaleItem {
   part   Part?   @relation(fields: [partId], references: [id], onDelete: SetNull)
 
   description   String
-  quantity      Int    @default(1)
-  unitPrice     Decimal @db.Decimal(18, 2)
-  lineTotal     Decimal @db.Decimal(18, 2)
+  quantity      Int      @default(1)
+  unitPrice     Decimal  @db.Decimal(18, 2)
+  lineTotal     Decimal  @db.Decimal(18, 2)
   // Base stock units per 1 sale unit, snapshot at sale time so stock reverses
   // by the same factor even if the product's saleUomFactor later changes.
   saleUomFactor Decimal? @db.Decimal(18, 6)
@@ -1134,29 +1153,29 @@ model Part {
   sku               String
   name              String
   manufacturer      String?
-  unitCost          Decimal? @db.Decimal(18, 2)
-  sellingPrice      Decimal? @db.Decimal(18, 2)
+  unitCost          Decimal?     @db.Decimal(18, 2)
+  sellingPrice      Decimal?     @db.Decimal(18, 2)
   category          String?
   description       String?
   // User-picked one-liner for table views; falls back to the description's
   // first line when empty, so no backfill is ever needed.
   shortDescription  String?
   taxable           Boolean      @default(true)
-  taxRate           Decimal? @db.Decimal(12, 6)
+  taxRate           Decimal?     @db.Decimal(12, 6)
   baseUom           String?
   saleUom           String?
   purchaseUom       String?
   // Base stock units per 1 sale/purchase unit (null = 1:1). qtyOnHand is in
   // base units; sales multiply by saleUomFactor, receipts by purchaseUomFactor.
-  saleUomFactor     Decimal? @db.Decimal(18, 6)
-  purchaseUomFactor Decimal? @db.Decimal(18, 6)
+  saleUomFactor     Decimal?     @db.Decimal(18, 6)
+  purchaseUomFactor Decimal?     @db.Decimal(18, 6)
   // Float, not Int: qtyOnHand is in BASE units and every write derives it by
   // multiplying a sale/purchase quantity by a Float UoM factor, so a factor like
   // 0.5 (half-metre, half-litre) produces a fractional base quantity. Declaring
   // it Int did not stop SQLite storing the fraction — it only made Prisma hand
   // back a non-integer typed as Int, so stock totals, reorder comparisons and
   // the negative-stock guard all read a value the type said was impossible.
-  qtyOnHand         Decimal @db.Decimal(18, 3)        @default(0)
+  qtyOnHand         Decimal      @default(0) @db.Decimal(18, 3)
   qtyReserved       Int          @default(0)
   reorderLevel      Int          @default(0)
   isActive          Boolean      @default(true)
@@ -1193,7 +1212,7 @@ model PartReservation {
   /// only on reservations settled before locations were recorded.
   locationId       String?
   status           PartReservationStatus @default(RESERVED)
-  unitCostSnapshot Decimal? @db.Decimal(18, 2)
+  unitCostSnapshot Decimal?              @db.Decimal(18, 2)
   reservedById     String?
   reservedBy       User?                 @relation("PartReservedBy", fields: [reservedById], references: [id], onDelete: SetNull)
   reservedAt       DateTime              @default(now())
@@ -1211,13 +1230,13 @@ model PartStockTransaction {
   part        Part                 @relation(fields: [partId], references: [id], onDelete: Cascade)
   type        StockTransactionType
   // Base units, derived via a Float UoM factor — see Part.qtyOnHand.
-  quantity    Decimal @db.Decimal(18, 3)
+  quantity    Decimal              @db.Decimal(18, 3)
   reason      String?
   // M6: org scope, location, unit cost, and the source document that caused the
   // movement — so a stock ledger row can be reconciled and valued.
-  orgId       String 
+  orgId       String
   locationId  String?
-  unitCost    Decimal? @db.Decimal(18, 2) // cost per unit at the time of the movement
+  unitCost    Decimal?             @db.Decimal(18, 2) // cost per unit at the time of the movement
   sourceType  StockSourceType?
   sourceId    String? // id of the causing document
   jobId       String?
@@ -1270,20 +1289,20 @@ model OneTimeExternalTechAssignment {
 }
 
 model Photo {
-  id           String   @id @default(cuid())
+  id           String            @id @default(cuid())
   jobId        String
-  job          Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  job          Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
   url          String
   label        String?
   // Client portal: photos default to INTERNAL; staff mark ones the customer may
   // see as "CLIENT". orgId scopes the serving/ownership checks; storageKey lets
   // us delete the blob when the row is removed.
-  orgId        String 
+  orgId        String
   visibility   ContentVisibility @default(INTERNAL)
   storageKey   String?
   mimeType     String?
   uploadedById String?
-  uploadedAt   DateTime @default(now())
+  uploadedAt   DateTime          @default(now())
 
   @@index([jobId, uploadedAt])
   @@index([jobId, visibility])
@@ -1297,21 +1316,21 @@ enum ContentVisibility {
 }
 
 model AuditLog {
-  id        String        @id @default(cuid())
+  id        String       @id @default(cuid())
   /// Null once the job itself has been deleted: the history outlives the job.
   jobId     String?
-  job       Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  job       Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
   /// The job's number, kept on the row so history still says which job it was
   /// about after the job is gone. Filled by a database trigger on insert
   /// (migration 20261203200000), so writers do not set it.
   jobNumber String?
   userId    String
-  user      User          @relation(fields: [userId], references: [id])
+  user      User         @relation(fields: [userId], references: [id])
   action    String
   detail    String?
-  orgId     String 
-  org       Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  createdAt DateTime      @default(now())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
 
   @@index([orgId, createdAt])
   @@index([jobId, createdAt])
@@ -1407,7 +1426,7 @@ model Notification {
   channel   NotificationChannel @default(DASHBOARD)
   isRead    Boolean             @default(false)
   readAt    DateTime?
-  orgId     String 
+  orgId     String
   org       Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdAt DateTime            @default(now())
 
@@ -1473,7 +1492,7 @@ model OutboundMessage {
   // Which rung of the reminder ladder this message was: "T-7", "DUE", "+3".
   // Kept as text so the ladder can change shape without a migration.
   reminderStage   String?
-  orgId           String 
+  orgId           String
   org             Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
@@ -1512,7 +1531,7 @@ model NotificationPreferences {
   notifyFieldVisit        Boolean @default(true)
   notifyCreditNote        Boolean @default(true)
 
-  emailEnabled    Boolean @default(false)
+  emailEnabled Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1590,7 +1609,7 @@ model DocumentBrandingSettings {
   quoteValidityDays     Int           @default(30)
   sequencePadLength     Int           @default(4)
   vatDefaultApplicable  Boolean       @default(false)
-  vatRatePercent        Decimal @db.Decimal(12, 6)         @default(18)
+  vatRatePercent        Decimal       @default(18) @db.Decimal(12, 6)
   vatInclusive          Boolean       @default(false)
   vatLabel              String        @default("VAT")
   termsText             String        @default("We supply equipment and carry out repairs; only the terms relevant to this document apply.\nGoods are subject to stock availability and carry the manufacturer warranty only, where applicable.\nRepair work is carried out only after approval is recorded, and parts availability may affect the timeline.\nPre-existing or hidden faults may affect the outcome of a repair.\nUncollected devices may attract storage fees after notice.")
@@ -1626,14 +1645,14 @@ model InboundMessage {
   timestamp    DateTime
 
   clientId String?
-  client   Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
   jobId    String?
-  job      Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  job      Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
   // Required: a message on a business number that matches no organisation is
   // not stored (ADR-007's sibling decision on issue #16), since no org's staff
   // could ever see it and it holds a client's number and text.
   orgId    String
-  org      Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   isRead Boolean   @default(false)
   readAt DateTime?
@@ -1653,7 +1672,10 @@ model RepairRequest {
   requestNumber  String               @unique
   requestStatus  RepairRequestStatus  @default(PENDING_FRONT_DESK)
   handoverStatus RepairHandoverStatus @default(PENDING)
-  orgId          String 
+  orgId          String
+  /// The branch this record belongs to (ADR-012).
+  branchId       String?
+  branch         Branch?              @relation("BranchRepairRequests", fields: [branchId], references: [id], onDelete: SetNull)
   org            Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // Customer info
@@ -1713,16 +1735,17 @@ model RepairRequest {
   @@index([phone])
   @@index([clientId])
   @@index([orgId, createdAt])
+  @@index([orgId, branchId])
 }
 
 // Allocates human-friendly repair request numbers safely under concurrency.
 model RepairRequestSequence {
-  id        String        @id @default(cuid())
-  orgId     String 
-  org       Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   year      Int
-  value     Int           @default(0)
-  updatedAt DateTime      @updatedAt
+  value     Int          @default(0)
+  updatedAt DateTime     @updatedAt
 
   @@unique([orgId, year])
 }
@@ -1733,7 +1756,7 @@ model RepairRequestSequence {
 // collide with legacy shapes, so monthly counters start at zero.
 model DocumentSequence {
   id        String   @id @default(cuid())
-  orgId     String 
+  orgId     String
   type      String
   year      Int
   month     Int      @default(0)
@@ -1785,25 +1808,42 @@ model Branch {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  users        User[]
-  jobs         Job[]
-  sales        Sale[]
-  leads        Lead[]
-  salesTargets SalesTarget[] @relation("BranchSalesTargets")
-  fieldVisits  FieldVisit[]
-  expenses     Expense[]
-  receipts     Receipt[]
+  users            User[]
+  jobs             Job[]
+  sales            Sale[]
+  leads            Lead[]
+  salesTargets     SalesTarget[]     @relation("BranchSalesTargets")
+  fieldVisits      FieldVisit[]
+  expenses         Expense[]
+  receipts         Receipt[]
+  quotations       Quotation[]       @relation("BranchQuotations")
+  invoices         Invoice[]         @relation("BranchInvoices")
+  payments         Payment[]         @relation("BranchPayments")
+  refunds          Refund[]          @relation("BranchRefunds")
+  creditNotes      CreditNote[]      @relation("BranchCreditNotes")
+  deliveryNotes    DeliveryNote[]    @relation("BranchDeliveryNotes")
+  expensePayments  ExpensePayment[]  @relation("BranchExpensePayments")
+  stockCounts      StockCount[]      @relation("BranchStockCounts")
+  stockTransfers   StockTransfer[]   @relation("BranchStockTransfers")
+  goodsReceiveds   GoodsReceived[]   @relation("BranchGoodsReceiveds")
+  supplierBills    SupplierBill[]    @relation("BranchSupplierBills")
+  supplierPayments SupplierPayment[] @relation("BranchSupplierPayments")
+  purchaseRequests PurchaseRequest[] @relation("BranchPurchaseRequests")
+  purchaseOrders   PurchaseOrder[]   @relation("BranchPurchaseOrders")
+  complaints       Complaint[]       @relation("BranchComplaints")
+  repairRequests   RepairRequest[]   @relation("BranchRepairRequests")
+  warrantyClaims   WarrantyClaim[]   @relation("BranchWarrantyClaims")
 
   @@index([orgId])
 }
 
 model Department {
-  id        String        @id @default(cuid())
-  orgId     String 
-  org       Organization  @relation("OrgDepartments", fields: [orgId], references: [id], onDelete: Cascade)
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation("OrgDepartments", fields: [orgId], references: [id], onDelete: Cascade)
   name      String
   code      String
-  createdAt DateTime      @default(now())
+  createdAt DateTime     @default(now())
 
   users        User[]
   salesTargets SalesTarget[] @relation("DeptSalesTargets")
@@ -1886,6 +1926,9 @@ enum StockCountStatus {
 model PurchaseRequest {
   id            String                  @id @default(cuid())
   orgId         String
+  /// The branch this record belongs to (ADR-012).
+  branchId      String?
+  branch        Branch?                 @relation("BranchPurchaseRequests", fields: [branchId], references: [id], onDelete: SetNull)
   org           Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   requestNumber String                  @unique
   status        PurchaseRequestStatus   @default(SUBMITTED)
@@ -1912,6 +1955,7 @@ model PurchaseRequest {
   @@index([orgId, status, createdAt])
   @@index([supplierId])
   @@index([requestedById])
+  @@index([orgId, branchId])
 }
 
 model PurchaseRequestItem {
@@ -1922,7 +1966,7 @@ model PurchaseRequestItem {
   part              Part?           @relation(fields: [partId], references: [id], onDelete: SetNull)
   description       String
   quantity          Int
-  estimatedUnitCost Decimal? @db.Decimal(18, 2)
+  estimatedUnitCost Decimal?        @db.Decimal(18, 2)
   createdAt         DateTime        @default(now())
 
   @@index([requestId])
@@ -1932,6 +1976,9 @@ model PurchaseRequestItem {
 model PurchaseOrder {
   id                 String              @id @default(cuid())
   orgId              String
+  /// The branch this record belongs to (ADR-012).
+  branchId           String?
+  branch             Branch?             @relation("BranchPurchaseOrders", fields: [branchId], references: [id], onDelete: SetNull)
   org                Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   supplierId         String
   supplier           Supplier            @relation(fields: [supplierId], references: [id])
@@ -1941,7 +1988,7 @@ model PurchaseOrder {
   /// PO value as though the two numbers were the same kind of thing.
   currency           String              @default("UGX")
   /// Units of base per 1 unit of `currency`, snapshotted when the PO was raised.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?            @db.Decimal(12, 6)
   reference          String?
   orderedAt          DateTime?
   expectedAt         DateTime?
@@ -1957,6 +2004,7 @@ model PurchaseOrder {
 
   @@index([orgId])
   @@index([supplierId])
+  @@index([orgId, branchId])
 }
 
 model PurchaseOrderItem {
@@ -1968,7 +2016,7 @@ model PurchaseOrderItem {
   description String
   qtyOrdered  Int
   qtyReceived Int           @default(0)
-  unitCost    Decimal @db.Decimal(18, 2)
+  unitCost    Decimal       @db.Decimal(18, 2)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -1978,6 +2026,9 @@ model PurchaseOrderItem {
 model GoodsReceived {
   id          String              @id @default(cuid())
   orgId       String
+  /// The branch this record belongs to (ADR-012).
+  branchId    String?
+  branch      Branch?             @relation("BranchGoodsReceiveds", fields: [branchId], references: [id], onDelete: SetNull)
   org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   grnNumber   String              @unique
   status      GoodsReceivedStatus @default(POSTED)
@@ -2001,6 +2052,7 @@ model GoodsReceived {
   @@index([supplierId])
   @@index([poId])
   @@index([locationId])
+  @@index([orgId, branchId])
 }
 
 model GoodsReceivedItem {
@@ -2012,7 +2064,7 @@ model GoodsReceivedItem {
   part        Part?         @relation(fields: [partId], references: [id], onDelete: SetNull)
   description String
   quantity    Int
-  unitCost    Decimal @db.Decimal(18, 2)
+  unitCost    Decimal       @db.Decimal(18, 2)
   createdAt   DateTime      @default(now())
 
   @@index([grnId])
@@ -2023,6 +2075,9 @@ model GoodsReceivedItem {
 model SupplierBill {
   id                 String             @id @default(cuid())
   orgId              String
+  /// The branch this record belongs to (ADR-012).
+  branchId           String?
+  branch             Branch?            @relation("BranchSupplierBills", fields: [branchId], references: [id], onDelete: SetNull)
   org                Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   billNumber         String             @unique
   supplierRef        String?
@@ -2038,11 +2093,11 @@ model SupplierBill {
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
-  subtotal           Decimal @db.Decimal(18, 2)
-  taxAmount          Decimal @db.Decimal(18, 2)              @default(0)
-  totalAmount        Decimal @db.Decimal(18, 2)
-  paidAmount         Decimal @db.Decimal(18, 2)              @default(0)
+  exchangeRateToBase Decimal?           @db.Decimal(12, 6)
+  subtotal           Decimal            @db.Decimal(18, 2)
+  taxAmount          Decimal            @default(0) @db.Decimal(18, 2)
+  totalAmount        Decimal            @db.Decimal(18, 2)
+  paidAmount         Decimal            @default(0) @db.Decimal(18, 2)
   issuedAt           DateTime           @default(now())
   dueAt              DateTime?
   notes              String?
@@ -2059,6 +2114,7 @@ model SupplierBill {
   @@index([supplierId])
   @@index([poId])
   @@index([grnId])
+  @@index([orgId, branchId])
 }
 
 model SupplierBillItem {
@@ -2067,8 +2123,8 @@ model SupplierBillItem {
   bill        SupplierBill @relation(fields: [billId], references: [id], onDelete: Cascade)
   description String
   quantity    Int
-  unitCost    Decimal @db.Decimal(18, 2)
-  lineTotal   Decimal @db.Decimal(18, 2)
+  unitCost    Decimal      @db.Decimal(18, 2)
+  lineTotal   Decimal      @db.Decimal(18, 2)
   createdAt   DateTime     @default(now())
 
   @@index([billId])
@@ -2077,6 +2133,9 @@ model SupplierBillItem {
 model SupplierPayment {
   id                 String        @id @default(cuid())
   orgId              String
+  /// The branch this record belongs to (ADR-012).
+  branchId           String?
+  branch             Branch?       @relation("BranchSupplierPayments", fields: [branchId], references: [id], onDelete: SetNull)
   org                Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   billId             String
   bill               SupplierBill  @relation(fields: [billId], references: [id], onDelete: Cascade)
@@ -2085,18 +2144,18 @@ model SupplierPayment {
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
-  amount             Decimal @db.Decimal(18, 2)
+  exchangeRateToBase Decimal?      @db.Decimal(12, 6)
+  amount             Decimal       @db.Decimal(18, 2)
   /// The transfer charge, in BASE currency, paid on top of `amount`. Sending
   /// money abroad costs money and the fee is charged separately from the sum
   /// the supplier receives — recording only the latter understates what left
   /// the account, every single time.
-  feeAmount          Decimal? @db.Decimal(18, 2)
+  feeAmount          Decimal?      @db.Decimal(18, 2)
   /// What actually left the bank, in BASE currency, including the fee. This is
   /// the figure on the statement and the only one that can be reconciled. The
   /// effective rate is derived from it rather than typed, so the books match
   /// the bank instead of matching a rate someone looked up.
-  baseAmountSent     Decimal? @db.Decimal(18, 2)
+  baseAmountSent     Decimal?      @db.Decimal(18, 2)
   method             PaymentMethod @default(CASH)
   reference          String?
   paidAt             DateTime      @default(now())
@@ -2107,11 +2166,15 @@ model SupplierPayment {
 
   @@index([orgId, paidAt])
   @@index([billId])
+  @@index([orgId, branchId])
 }
 
 model StockCount {
   id           String           @id @default(cuid())
   orgId        String
+  /// The branch this record belongs to (ADR-012).
+  branchId     String?
+  branch       Branch?          @relation("BranchStockCounts", fields: [branchId], references: [id], onDelete: SetNull)
   org          Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   countNumber  String           @unique
   status       StockCountStatus @default(DRAFT)
@@ -2132,6 +2195,7 @@ model StockCount {
 
   @@index([orgId, status, countedAt])
   @@index([locationId])
+  @@index([orgId, branchId])
 }
 
 model StockCountItem {
@@ -2278,7 +2342,7 @@ model JobStatusHistory {
 }
 
 model DiagnosisReport {
-  id              String   @id @default(cuid())
+  id              String            @id @default(cuid())
   orgId           String
   jobId           String
   authorId        String?
@@ -2287,8 +2351,8 @@ model DiagnosisReport {
   findings        String?
   recommendedWork String?
   riskNotes       String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   @@index([orgId, jobId, createdAt])
 }
@@ -2302,22 +2366,26 @@ model DiagnosisReport {
 /// itself must survive with the link cleared — the obligation outlives the
 /// second visit.
 model WarrantyClaim {
-  id            String       @id @default(cuid())
+  id            String              @id @default(cuid())
   orgId         String
-  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// The branch this record belongs to (ADR-012).
+  branchId      String?
+  branch        Branch?             @relation("BranchWarrantyClaims", fields: [branchId], references: [id], onDelete: SetNull)
+  org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   originalJobId String
-  originalJob   Job          @relation("WarrantyClaimOriginalJob", fields: [originalJobId], references: [id], onDelete: Cascade)
+  originalJob   Job                 @relation("WarrantyClaimOriginalJob", fields: [originalJobId], references: [id], onDelete: Cascade)
   warrantyJobId String?
-  warrantyJob   Job?         @relation("WarrantyClaimWarrantyJob", fields: [warrantyJobId], references: [id], onDelete: SetNull)
+  warrantyJob   Job?                @relation("WarrantyClaimWarrantyJob", fields: [warrantyJobId], references: [id], onDelete: SetNull)
   status        WarrantyClaimStatus @default(OPEN)
   reason        String
   resolution    String?
-  openedAt      DateTime     @default(now())
+  openedAt      DateTime            @default(now())
   closedAt      DateTime?
 
   @@index([orgId, status, openedAt])
   @@index([originalJobId])
   @@index([warrantyJobId])
+  @@index([orgId, branchId])
 }
 
 enum WarrantyClaimStatus {
@@ -2368,6 +2436,9 @@ model PartLocationStock {
 model StockTransfer {
   id             String              @id @default(cuid())
   orgId          String
+  /// The branch this record belongs to (ADR-012).
+  branchId       String?
+  branch         Branch?             @relation("BranchStockTransfers", fields: [branchId], references: [id], onDelete: SetNull)
   org            Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   transferNumber String              @unique
   status         StockTransferStatus @default(REQUESTED)
@@ -2396,6 +2467,7 @@ model StockTransfer {
   @@index([orgId, status, createdAt])
   @@index([fromLocationId])
   @@index([toLocationId])
+  @@index([orgId, branchId])
 }
 
 model StockTransferItem {
@@ -2422,13 +2494,13 @@ model SupplierPrice {
   partId             String?
   sku                String?
   description        String
-  unitCost           Decimal @db.Decimal(18, 2)
+  unitCost           Decimal   @db.Decimal(18, 2)
   currency           String    @default("UGX")
   /// Units of base currency per 1 unit of `currency`, snapshotted when the row
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?  @db.Decimal(12, 6)
   minQuantity        Int?
   leadTimeDays       Int?
   validFrom          DateTime  @default(now())
@@ -2440,30 +2512,30 @@ model SupplierPrice {
 }
 
 model InvoiceLine {
-  id             String       @id @default(cuid())
+  id             String             @id @default(cuid())
   orgId          String
-  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   invoiceId      String
-  invoice        Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice        Invoice            @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   sourceType     InvoiceLineSource?
   sourceId       String?
   description    String
-  quantity       Decimal @db.Decimal(18, 3)    @default(1)
-  unitPrice      Decimal @db.Decimal(18, 2)
-  discountAmount Decimal @db.Decimal(18, 2)    @default(0)
-  taxAmount      Decimal @db.Decimal(18, 2)    @default(0)
-  lineTotal      Decimal @db.Decimal(18, 2)
+  quantity       Decimal            @default(1) @db.Decimal(18, 3)
+  unitPrice      Decimal            @db.Decimal(18, 2)
+  discountAmount Decimal            @default(0) @db.Decimal(18, 2)
+  taxAmount      Decimal            @default(0) @db.Decimal(18, 2)
+  lineTotal      Decimal            @db.Decimal(18, 2)
   // Base stock units per 1 sale unit, snapshot so voids restore the same base
   // amount even if the product's saleUomFactor later changes.
-  saleUomFactor  Decimal? @db.Decimal(18, 6)
+  saleUomFactor  Decimal?           @db.Decimal(18, 6)
   // Product cost per base unit at issue time, snapshot for stable historical COGS.
-  costAtSale     Decimal? @db.Decimal(18, 2)
+  costAtSale     Decimal?           @db.Decimal(18, 2)
   /// Base stock units this line took from stock, zero when it took none (a
   /// converted quotation or a repair job line names a part for costing only).
   /// Void and edit put back exactly this. Written only by
   /// lib/commercial/invoice-stock.ts (issue #24).
-  stockTakenQty  Decimal @db.Decimal(18, 3)    @default(0)
-  createdAt      DateTime @default(now())
+  stockTakenQty  Decimal            @default(0) @db.Decimal(18, 3)
+  createdAt      DateTime           @default(now())
 
   @@index([orgId, invoiceId])
   @@index([sourceType, sourceId])
@@ -2484,7 +2556,7 @@ model TaxRate {
   org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   name               String
   code               String
-  rate               Decimal @db.Decimal(12, 6)
+  rate               Decimal      @db.Decimal(12, 6)
   isDefault          Boolean      @default(false)
   isActive           Boolean      @default(true)
   appliesToSales     Boolean      @default(true)
@@ -2503,9 +2575,9 @@ model Expense {
   expenseNumber      String           @unique
   category           ExpenseCategory  @default(OTHER)
   description        String
-  amount             Decimal @db.Decimal(18, 2)
-  currency           String          @default("UGX")
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  amount             Decimal          @db.Decimal(18, 2)
+  currency           String           @default("UGX")
+  exchangeRateToBase Decimal?         @db.Decimal(12, 6)
   paidAt             DateTime?
   // When the money is (or was) due. Null = payable on record (ages from
   // creation). Populated for rent-type obligations so maturity, buckets and
@@ -2513,7 +2585,7 @@ model Expense {
   dueAt              DateTime?
   // Paid so far across ExpensePayment rows. paidAt is stamped when this
   // reaches the full amount; derived status: 0 owed, < amount part-paid.
-  paidAmount         Decimal @db.Decimal(18, 2) @default(0)
+  paidAmount         Decimal          @default(0) @db.Decimal(18, 2)
   method             PaymentMethod?
   supplierId         String?
   supplier           Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
@@ -2534,29 +2606,29 @@ model Expense {
 }
 
 model RecurringInvoice {
-  id                 String       @id @default(cuid())
+  id                 String             @id @default(cuid())
   orgId              String
-  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org                Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   clientId           String
-  client             Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client             Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
   subject            String
-  invoiceType        InvoiceType  @default(SERVICE)
+  invoiceType        InvoiceType        @default(SERVICE)
   frequency          RecurringFrequency
   nextDueAt          DateTime
   lastIssuedAt       DateTime?
-  currency           String       @default("UGX")
+  currency           String             @default("UGX")
   /// Units of base currency per 1 unit of `currency`, snapshotted when the row
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?           @db.Decimal(12, 6)
   notes              String?
-  isActive           Boolean      @default(true)
-  autoIssue          Boolean      @default(false)
+  isActive           Boolean            @default(true)
+  autoIssue          Boolean            @default(false)
   createdById        String
-  createdBy          User         @relation("RecurringInvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  createdBy          User               @relation("RecurringInvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
   items RecurringInvoiceItem[]
 
@@ -2569,10 +2641,10 @@ model RecurringInvoiceItem {
   recurringInvoiceId String
   recurringInvoice   RecurringInvoice @relation(fields: [recurringInvoiceId], references: [id], onDelete: Cascade)
   description        String
-  quantity           Decimal @db.Decimal(18, 3)            @default(1)
-  unitPrice          Decimal @db.Decimal(18, 2)
-  discountAmount     Decimal @db.Decimal(18, 2)            @default(0)
-  lineTotal          Decimal @db.Decimal(18, 2)
+  quantity           Decimal          @default(1) @db.Decimal(18, 3)
+  unitPrice          Decimal          @db.Decimal(18, 2)
+  discountAmount     Decimal          @default(0) @db.Decimal(18, 2)
+  lineTotal          Decimal          @db.Decimal(18, 2)
 
   @@index([recurringInvoiceId])
 }
@@ -2581,25 +2653,25 @@ model RecurringInvoiceItem {
 // template that issues UNPAID Expense rows on schedule, so recurring
 // obligations appear as owed (and age) instead of being retyped monthly.
 model RecurringExpense {
-  id          String          @id @default(cuid())
-  orgId       String
-  org         Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  description String
-  category    ExpenseCategory @default(OTHER)
-  amount      Decimal         @db.Decimal(18, 2)
-  currency    String          @default("UGX")
-  supplierId  String?
-  supplier    Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  frequency   RecurringFrequency
-  nextDueAt   DateTime
+  id           String             @id @default(cuid())
+  orgId        String
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  description  String
+  category     ExpenseCategory    @default(OTHER)
+  amount       Decimal            @db.Decimal(18, 2)
+  currency     String             @default("UGX")
+  supplierId   String?
+  supplier     Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  frequency    RecurringFrequency
+  nextDueAt    DateTime
   lastIssuedAt DateTime?
-  isActive     Boolean         @default(true)
-  autoIssue    Boolean         @default(true)
+  isActive     Boolean            @default(true)
+  autoIssue    Boolean            @default(true)
   notes        String?
   createdById  String
-  createdBy    User            @relation("RecurringExpenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  createdBy    User               @relation("RecurringExpenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 
   @@index([orgId, isActive, nextDueAt])
   @@index([supplierId])
@@ -2619,23 +2691,27 @@ enum RecurringFrequency {
 // is one till movement, so an obligation can be cleared over several visits
 // instead of all-or-nothing.
 model ExpensePayment {
-  id           String   @id @default(cuid())
-  orgId        String
-  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  expenseId    String
-  expense      Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
-  currency     String   @default("UGX")
-  amount       Decimal  @db.Decimal(18, 2)
-  method       PaymentMethod @default(CASH)
-  reference    String?
-  paidAt       DateTime @default(now())
-  note         String?
-  createdById  String
-  createdBy    User     @relation("ExpensePaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt    DateTime @default(now())
+  id          String        @id @default(cuid())
+  orgId       String
+  /// The branch this record belongs to (ADR-012).
+  branchId    String?
+  branch      Branch?       @relation("BranchExpensePayments", fields: [branchId], references: [id], onDelete: SetNull)
+  org         Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  expenseId   String
+  expense     Expense       @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  currency    String        @default("UGX")
+  amount      Decimal       @db.Decimal(18, 2)
+  method      PaymentMethod @default(CASH)
+  reference   String?
+  paidAt      DateTime      @default(now())
+  note        String?
+  createdById String
+  createdBy   User          @relation("ExpensePaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now())
 
   @@index([orgId, paidAt])
   @@index([expenseId])
+  @@index([orgId, branchId])
 }
 
 model Receipt {
@@ -2652,15 +2728,15 @@ model Receipt {
   branchId           String?
   branch             Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
   clientId           String?
-  client             Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  amount             Decimal @db.Decimal(18, 2)
-  currency           String    @default("UGX")
+  client             Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  amount             Decimal      @db.Decimal(18, 2)
+  currency           String       @default("UGX")
   /// Units of base currency per 1 unit of `currency`, snapshotted when the row
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
-  issuedAt           DateTime  @default(now())
+  exchangeRateToBase Decimal?     @db.Decimal(12, 6)
+  issuedAt           DateTime     @default(now())
   issuedById         String?
   issuedBy           User?        @relation("ReceiptIssuedBy", fields: [issuedById], references: [id], onDelete: SetNull)
   voidedAt           DateTime?
@@ -2682,8 +2758,8 @@ model CashierShift {
   cashierId    String
   status       String    @default("OPEN")
   shiftPin     String?
-  openingCash  Decimal @db.Decimal(18, 2)     @default(0)
-  closingCash  Decimal? @db.Decimal(18, 2)
+  openingCash  Decimal   @default(0) @db.Decimal(18, 2)
+  closingCash  Decimal?  @db.Decimal(18, 2)
   openedAt     DateTime  @default(now())
   closedAt     DateTime?
   notes        String?
@@ -2723,6 +2799,9 @@ enum ComplaintChannel {
 model Complaint {
   id              String            @id @default(cuid())
   orgId           String
+  /// The branch this record belongs to (ADR-012).
+  branchId        String?
+  branch          Branch?           @relation("BranchComplaints", fields: [branchId], references: [id], onDelete: SetNull)
   org             Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   complaintNumber String            @unique // CMP-YYYY-XXXX
   status          ComplaintStatus   @default(RECEIVED)
@@ -2771,6 +2850,7 @@ model Complaint {
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
   @@index([jobId])
+  @@index([orgId, branchId])
 }
 
 /// The client's rating of a finished job, 1 to 5, given from the link in the
@@ -2847,8 +2927,8 @@ model SalesTarget {
   periodLabel String?
 
   // Legacy commercial target fields remain for dashboard/report compatibility.
-  targetRevenue Decimal @db.Decimal(18, 2) @default(0)
-  targetJobs    Int   @default(0)
+  targetRevenue Decimal @default(0) @db.Decimal(18, 2)
+  targetJobs    Int     @default(0)
 
   targetValue Float   @default(0)
   actualValue Float   @default(0)
@@ -2887,23 +2967,23 @@ enum LeadSource {
 }
 
 model Lead {
-  id       String        @id @default(cuid())
-  orgId    String 
-  org      Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branchId String?
-  branch   Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branch   Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
-  fullName       String
-  phone          String
-  email          String?
-  organization   String?
-  interest       String?
-  source         LeadSource @default(WALK_IN)
-  status         LeadStatus @default(NEW)
-  estimatedValue Decimal? @db.Decimal(18, 2)
-  score          Int        @default(0) // 0-100 lead quality score
-  notes          String?
-  lostReason     String? // e.g. "Price", "Competitor", "No Budget", "Timing", "Other"
+  fullName         String
+  phone            String
+  email            String?
+  organization     String?
+  interest         String?
+  source           LeadSource @default(WALK_IN)
+  status           LeadStatus @default(NEW)
+  estimatedValue   Decimal?   @db.Decimal(18, 2)
+  score            Int        @default(0) // 0-100 lead quality score
+  notes            String?
+  lostReason       String? // e.g. "Price", "Competitor", "No Budget", "Timing", "Other"
   /// Set when the lead replies STOP to a campaign.
   campaignOptOutAt DateTime?
 
@@ -2932,14 +3012,14 @@ model Lead {
 }
 
 model LeadActivity {
-  id        String   @id @default(cuid())
+  id        String           @id @default(cuid())
   leadId    String
-  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  lead      Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
   userId    String
-  user      User     @relation("LeadActivityBy", fields: [userId], references: [id], onDelete: Cascade)
+  user      User             @relation("LeadActivityBy", fields: [userId], references: [id], onDelete: Cascade)
   type      LeadActivityType
   note      String
-  createdAt DateTime @default(now())
+  createdAt DateTime         @default(now())
 
   @@index([leadId, createdAt])
   @@index([userId, createdAt])
@@ -2967,7 +3047,10 @@ enum QuotationStatus {
 
 model Quotation {
   id                 String          @id @default(cuid())
-  orgId              String 
+  orgId              String
+  /// The branch this record belongs to (ADR-012).
+  branchId           String?
+  branch             Branch?         @relation("BranchQuotations", fields: [branchId], references: [id], onDelete: SetNull)
   org                Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   quoteNumber        String          @unique
   status             QuotationStatus @default(DRAFT)
@@ -2976,24 +3059,24 @@ model Quotation {
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?        @db.Decimal(12, 6)
 
-  leadId   String?
-  lead     Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  clientId String?
+  leadId       String?
+  lead         Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  clientId     String?
   /// Name printed as the customer on this document, set by an admin without
   /// changing the linked client, lines or totals. Null prints the client's name.
   customerName String?
-  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  jobId    String?
-  job      Job?    @relation("JobQuotation", fields: [jobId], references: [id], onDelete: SetNull)
+  client       Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  jobId        String?
+  job          Job?    @relation("JobQuotation", fields: [jobId], references: [id], onDelete: SetNull)
 
-  subtotal       Decimal @db.Decimal(18, 2)     @default(0)
-  discountAmount Decimal @db.Decimal(18, 2)     @default(0)
-  vatAmount      Decimal @db.Decimal(18, 2)     @default(0)
+  subtotal       Decimal   @default(0) @db.Decimal(18, 2)
+  discountAmount Decimal   @default(0) @db.Decimal(18, 2)
+  vatAmount      Decimal   @default(0) @db.Decimal(18, 2)
   taxLabel       String?
-  taxRate        Decimal? @db.Decimal(12, 6)
-  totalAmount    Decimal @db.Decimal(18, 2)     @default(0)
+  taxRate        Decimal?  @db.Decimal(12, 6)
+  totalAmount    Decimal   @default(0) @db.Decimal(18, 2)
   notes          String?
   issueDate      DateTime?
   validUntil     DateTime?
@@ -3001,7 +3084,7 @@ model Quotation {
   acceptedAt     DateTime?
   rejectedAt     DateTime?
 
-  poNumber       String?
+  poNumber String?
 
   createdById  String?
   createdBy    User?   @relation("QuotationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -3019,6 +3102,7 @@ model Quotation {
   @@index([orgId, createdAt])
   @@index([clientId])
   @@index([jobId])
+  @@index([orgId, branchId])
 }
 
 model QuotationItem {
@@ -3029,9 +3113,9 @@ model QuotationItem {
   part        Part?     @relation("PartQuotationItems", fields: [partId], references: [id], onDelete: SetNull)
   description String
   quantity    Int
-  unitPrice   Decimal @db.Decimal(18, 2)
-  discount    Decimal @db.Decimal(18, 2)     @default(0)
-  lineTotal   Decimal @db.Decimal(18, 2)
+  unitPrice   Decimal   @db.Decimal(18, 2)
+  discount    Decimal   @default(0) @db.Decimal(18, 2)
+  lineTotal   Decimal   @db.Decimal(18, 2)
   createdAt   DateTime  @default(now())
 
   @@index([quotationId])
@@ -3056,13 +3140,13 @@ enum FieldVisitStatus {
 }
 
 model FieldVisit {
-  id       String        @id @default(cuid())
-  orgId    String 
-  org      Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id       String       @id @default(cuid())
+  orgId    String
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branchId String?
-  branch   Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branch   Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
   jobId    String?
-  job      Job?          @relation("JobFieldVisits", fields: [jobId], references: [id], onDelete: SetNull)
+  job      Job?         @relation("JobFieldVisits", fields: [jobId], references: [id], onDelete: SetNull)
 
   assignedToId  String
   assignedTo    User   @relation("FieldVisitAssignedTo", fields: [assignedToId], references: [id], onDelete: Cascade)
@@ -3142,7 +3226,7 @@ model JournalEntry {
   description String
   reference   String? // invoice/expense/etc ref
   status      JournalEntryStatus @default(DRAFT)
-  totalAmount Decimal @db.Decimal(18, 2)              @default(0)
+  totalAmount Decimal            @default(0) @db.Decimal(18, 2)
   createdById String
   createdBy   User               @relation("JournalEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   postedAt    DateTime?
@@ -3166,8 +3250,8 @@ model JournalLine {
   journalEntry   JournalEntry   @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
   accountId      String
   account        ChartOfAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  debit          Decimal @db.Decimal(18, 2)          @default(0)
-  credit         Decimal @db.Decimal(18, 2)          @default(0)
+  debit          Decimal        @default(0) @db.Decimal(18, 2)
+  credit         Decimal        @default(0) @db.Decimal(18, 2)
   description    String?
 
   @@index([journalEntryId])
@@ -3182,8 +3266,8 @@ model BankAccount {
   accountNumber  String?
   bankName       String
   currency       String       @default("UGX")
-  openingBalance Decimal @db.Decimal(18, 2)        @default(0)
-  currentBalance Decimal @db.Decimal(18, 2)        @default(0)
+  openingBalance Decimal      @default(0) @db.Decimal(18, 2)
+  currentBalance Decimal      @default(0) @db.Decimal(18, 2)
   // Cash sub-ledger this account tracks (1010 Till, 1020 Mobile, 1030 Bank).
   // Set by postings: money moving on that channel accrues here automatically.
   // Null = manually kept, postings leave it alone.
@@ -3211,7 +3295,7 @@ model BankTransaction {
   org                Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   date               DateTime
   description        String
-  amount             Decimal @db.Decimal(18, 2) // positive always; type distinguishes direction
+  amount             Decimal             @db.Decimal(18, 2) // positive always; type distinguishes direction
   /// A transaction on a foreign-currency account. Was absent entirely,
   /// so every balance summed dollars and shillings as one number.
   currency           String              @default("UGX")
@@ -3219,7 +3303,7 @@ model BankTransaction {
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal? @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?            @db.Decimal(12, 6)
   type               BankTransactionType
   reference          String?
   reconciledAt       DateTime?
@@ -3360,16 +3444,16 @@ model AiOrgSettings {
 /// Platform-wide announcement published by a platform admin, shown as a banner
 /// to every organization's users. Not org-scoped (cross-tenant by design).
 model SystemAnnouncement {
-  id          String    @id @default(cuid())
+  id          String            @id @default(cuid())
   title       String
   body        String
   level       AnnouncementLevel @default(INFO)
-  isActive    Boolean   @default(true)
+  isActive    Boolean           @default(true)
   startsAt    DateTime?
   endsAt      DateTime?
   createdById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 
   @@index([isActive, startsAt, endsAt])
 }
@@ -3463,7 +3547,7 @@ model PortalSession {
 /// corporate client's portal users. Not org-scoped in ORG_SCOPED_MODELS —
 /// both sides query it with explicit orgId + jobId scoping.
 model RepairMessage {
-  id         String   @id @default(cuid())
+  id         String              @id @default(cuid())
   orgId      String
   jobId      String
   clientId   String?
@@ -3471,7 +3555,7 @@ model RepairMessage {
   authorId   String? // staff userId or portalUserId
   authorName String
   body       String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime            @default(now())
 
   @@index([jobId, createdAt])
   @@index([orgId, jobId])
@@ -3503,7 +3587,7 @@ model PaymentReminderSettings {
 
   /// Above this balance a reminder is not sent; a task is raised instead. A
   /// large debt is a conversation, and a template answering it reads as one.
-  manualReviewAbove Decimal @db.Decimal(18, 2) @default(2000000)
+  manualReviewAbove Decimal @default(2000000) @db.Decimal(18, 2)
 
   /// A client holding several unpaid invoices gets one statement rather than
   /// one message per invoice.
@@ -3532,7 +3616,7 @@ model FxReferenceRate {
   /// Currency it is priced in, e.g. UGX.
   quote     String
   /// Units of `quote` per 1 unit of `base`.
-  rate      Decimal @db.Decimal(12, 6)
+  rate      Decimal  @db.Decimal(12, 6)
   /// Where it came from, so a suspect number can be traced.
   source    String
   fetchedAt DateTime @default(now())
@@ -3600,18 +3684,17 @@ model OrgWhatsAppConfig {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
 }
 
 /// Subscription billing events from the payment provider (Pesapal; the
 /// `flwTxId` column name is a leftover from the Flutterwave era and is kept so
 /// the production rows import without transformation).
 model BillingEvent {
-  id       String @id
+  id       String  @id
   orgId    String
   event    String
-  amount   Decimal @db.Decimal(18, 2)  @default(0)
-  currency String @default("UGX")
+  amount   Decimal @default(0) @db.Decimal(18, 2)
+  currency String  @default("UGX")
   status   String
   flwTxId  String?
   txRef    String?
@@ -3649,7 +3732,7 @@ model SubscriptionPayment {
 /// why it appears in no database snapshot. Counts must be shared across app
 /// instances, so this cannot be a per-process Map.
 model RateLimit {
-  key     String @id
+  key     String   @id
   count   Int
   /// Epoch milliseconds. Kept as a bigint-free Int-compatible value by storing
   /// the window end as a DateTime instead of a raw ms number.

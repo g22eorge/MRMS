@@ -1,3 +1,4 @@
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { NextResponse } from "next/server";
 
 import { assertPlatformAdmin } from "@/lib/platform-admin";
@@ -113,7 +114,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const branchId = url.searchParams.get("branchId")?.trim() || null;
+  // A branch of this business if one is named, else its main branch.
+  const branchId = await branchForNewRecord(prisma, orgId, null, url.searchParams.get("branchId")?.trim() || null);
   const months = Math.min(12, Math.max(1, Number(url.searchParams.get("months") ?? 6) || 6));
 
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);
@@ -164,6 +166,7 @@ export async function POST(req: Request) {
     const posPayment = await tx.payment.create({
       data: {
         orgId,
+        branchId,
         saleId: sale.id,
         invoiceId: null,
         currency: baseCurrency,
@@ -216,6 +219,7 @@ export async function POST(req: Request) {
     const invoice = await tx.invoice.create({
       data: {
         orgId,
+        branchId,
         jobId: job.id,
         invoiceNumber: `INV-DEMO-${tag}`,
         status: "PAID",
@@ -233,6 +237,7 @@ export async function POST(req: Request) {
     const repairPayment = await tx.payment.create({
       data: {
         orgId,
+        branchId,
         invoiceId: invoice.id,
         saleId: null,
         currency: baseCurrency,
@@ -312,6 +317,7 @@ export async function POST(req: Request) {
       const trendInvoice = await tx.invoice.create({
         data: {
           orgId,
+          branchId,
           jobId: trendJob.id,
           invoiceNumber: `INV-TREND-${serial}`,
           status: "PAID",
@@ -329,6 +335,7 @@ export async function POST(req: Request) {
       await tx.payment.create({
         data: {
           orgId,
+          branchId,
           invoiceId: trendInvoice.id,
           saleId: null,
           currency: baseCurrency,
@@ -344,6 +351,7 @@ export async function POST(req: Request) {
 
       const deliveryNote = await tx.deliveryNote.create({
         data: {
+          branchId,
           orgId,
           invoiceId: trendInvoice.id,
           deliveryNoteNumber: `DN-TREND-${serial}`,
@@ -382,6 +390,7 @@ export async function POST(req: Request) {
       await tx.payment.create({
         data: {
           orgId,
+          branchId,
           saleId: trendSale.id,
           invoiceId: null,
           currency: baseCurrency,
@@ -401,6 +410,7 @@ export async function POST(req: Request) {
       await tx.complaint.create({
         data: {
           orgId,
+          branchId,
           complaintNumber: `CMP-DEMO-${tag}-${index + 1}`,
           status,
           category: index === 0 ? "SERVICE_QUALITY" : index === 1 ? "REPAIR_DELAY" : "BILLING",

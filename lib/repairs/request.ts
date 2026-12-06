@@ -2,6 +2,7 @@ import { checkPlanLimit } from "@/lib/plan-limits";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 interface CreateRepairRequestInput {
   orgId?: string;
@@ -120,6 +121,8 @@ export async function createRepairRequest(
         }
       | null = null;
 
+    // A public form has no staff member behind it: the main branch (ADR-012).
+    const branchId = await branchForNewRecord(prisma, resolvedOrgId, null);
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const requestNumber = await allocateRequestNumber(resolvedOrgId);
       try {
@@ -129,6 +132,7 @@ export async function createRepairRequest(
             requestStatus: "PENDING_FRONT_DESK",
             handoverStatus: "PENDING",
             orgId: resolvedOrgId,
+            branchId,
             customerName: input.customerName,
             phone: input.phone,
             email: input.email,

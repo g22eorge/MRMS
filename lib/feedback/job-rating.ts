@@ -11,6 +11,7 @@ import { complaintOpened } from "@/lib/complaint-loop";
 import { lowRatingDescription, ratingOpensComplaint } from "@/lib/feedback/rules";
 import { feedbackKey } from "@/lib/feedback/token";
 import { prisma } from "@/lib/prisma";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 export type JobRatingResult =
   | { ok: true; rating: number; complaintNumber: string | null }
@@ -26,7 +27,7 @@ export function jobRatingUrl(appUrl: string | undefined, job: { id: string; jobN
 export async function submitJobRating(input: { jobId: string; rating: number; comment: string | null }): Promise<JobRatingResult> {
   const job = await prisma.job.findUnique({
     where: { id: input.jobId },
-    select: { id: true, orgId: true, clientId: true, client: { select: { fullName: true, phone: true, email: true } } },
+    select: { id: true, orgId: true, branchId: true, clientId: true, client: { select: { fullName: true, phone: true, email: true } } },
   });
   if (!job?.orgId) return { ok: false, reason: "job-not-found" };
   const orgId = job.orgId;
@@ -42,9 +43,11 @@ export async function submitJobRating(input: { jobId: string; rating: number; co
   try {
     await prisma.$transaction(async (tx) => {
       if (complaintNumber) {
+        const branchId = await branchForNewRecord(tx, orgId, null, job.branchId);
         const complaint = await tx.complaint.create({
           data: {
             orgId,
+            branchId,
             complaintNumber,
             category: "SERVICE_QUALITY",
             channel: "WEB",

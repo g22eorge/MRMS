@@ -13,6 +13,7 @@ import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { flashError } from "@/lib/flash";
@@ -620,9 +621,13 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         kind: "PAYMENT",
       });
       if (dupPayment) return;
+      // The payment goes on its sale's branch (ADR-012).
+      const paidSale = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { branchId: true } });
+      const branchId = await branchForNewRecord(tx, orgId, null, paidSale?.branchId);
       const payment = await tx.payment.create({
         data: {
           orgId,
+          branchId,
           saleId,
           invoiceId: null,
           currency: saleCurrency,

@@ -1,3 +1,4 @@
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
@@ -40,6 +41,7 @@ export async function createDeliveryNoteFromInvoice(params: {
       id: true,
       invoiceNumber: true,
       subject: true,
+      branchId: true,
       lines: { select: { description: true, quantity: true } },
       job: { select: { jobNumber: true, brand: true, model: true } },
     },
@@ -72,9 +74,12 @@ export async function createDeliveryNoteFromInvoice(params: {
 
   const noteRecord = await prisma.$transaction(async (tx) => {
     const deliveryNoteNumber = await nextDocumentNumber(tx, "DN", "deliveryNote", orgId);
+    // The delivery note goes on its invoice's branch (ADR-012).
+    const branchId = await branchForNewRecord(tx, orgId, null, invoice.branchId);
     return tx.deliveryNote.create({
       data: {
         orgId,
+        branchId,
         invoiceId: invoice.id,
         deliveryNoteNumber,
         deliveryMethod: (params.deliveryMethod ?? null) as never,

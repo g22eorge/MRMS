@@ -10,6 +10,7 @@ import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyWarrantyClaim } from "@/lib/notifications";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 /**
  * Warranty claims against a completed repair.
@@ -66,7 +67,7 @@ export async function openWarrantyClaimAction(formData: FormData): Promise<Resul
 
   const job = await prisma.job.findFirst({
     where: { id: jobId, orgId },
-    select: { id: true, jobNumber: true },
+    select: { id: true, jobNumber: true, branchId: true },
   });
   if (!job) return { success: false, error: "Job not found." };
 
@@ -91,8 +92,10 @@ export async function openWarrantyClaimAction(formData: FormData): Promise<Resul
     return { success: false, error: "This job already has an open claim. Settle it before raising another." };
   }
 
+  // A claim belongs to the branch of the repair it is raised against (ADR-012).
+  const branchId = await branchForNewRecord(prisma, orgId, user, job.branchId);
   await prisma.warrantyClaim.create({
-    data: { orgId, originalJobId: jobId, reason, status: "OPEN" },
+    data: { orgId, branchId, originalJobId: jobId, reason, status: "OPEN" },
   });
 
   // Best-effort: the claim is already recorded, and a message that cannot be

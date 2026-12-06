@@ -1,3 +1,4 @@
+import { branchForNewRecord } from "@/lib/branches/scope";
 import type { Db, TxClient } from "@/lib/prisma";
 
 /**
@@ -43,7 +44,8 @@ export async function ensureDefaultStockLocation(tx: TxClient, orgId: string): P
     return oldest.id;
   }
   const created = await tx.stockLocation.create({
-    data: { orgId, name: "Main store", isActive: true, isDefault: true },
+    // Made by no one in particular, so it goes on the main branch (ADR-012).
+    data: { orgId, name: "Main store", branchId: await branchForNewRecord(tx, orgId, null), isActive: true, isDefault: true },
     select: { id: true },
   });
   return created.id;

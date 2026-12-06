@@ -155,7 +155,7 @@ export default async function RecurringExpensesPage({
 
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
-    const result = await issueRecurringExpense(orgId, id, user.id);
+    const result = await issueRecurringExpense(orgId, id, user.id, undefined, user);
     if (!result.issued && result.reason === "not-due") {
       redirect(`/finance/recurring-expenses?error=${encodeURIComponent("This schedule is not due yet.")}`);
     }

@@ -42,6 +42,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { moveStock } from "@/lib/inventory/stock";
+import { branchForNewRecord } from "@/lib/branches/scope";
 function saleStatusTone(status: string): BadgeTone {
   if (status === "PAID") return "success";
   if (status === "VOID") return "danger";
@@ -150,6 +151,8 @@ export default async function PosPage({
     // schema default would strand non-UGX orgs as unpayable.
     // Sale numbers allocate read-max-then-create: retry on collision instead
     // of 500ing on concurrent taps.
+    // A sale belongs to the branch of whoever opens it (ADR-012).
+    const branchId = await branchForNewRecord(db, _orgId2, _u2);
     let sale: { id: string } | null = null;
     for (let attempt = 0; attempt < 3 && !sale; attempt += 1) {
       const numbered = attempt === 0 ? saleNumber : await nextSaleNumber(db, _orgId2);
@@ -157,6 +160,7 @@ export default async function PosPage({
         sale = await db.sale.create({
           data: {
             orgId: _orgId2,
+            branchId,
             saleNumber: numbered,
             status: "OPEN",
             currency: org.baseCurrency,

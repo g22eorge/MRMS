@@ -750,3 +750,35 @@ on the test copy (no campaign was sent).
 - [ ] V9. Next batch, decided (ADR-012): a staff member's branch limits what
       they see everywhere. Nothing of it is built yet; Settings, Users has
       no Branch box yet.
+
+## W. Branches, groundwork (2026-12-07, ADR-012)
+
+Nothing here limits what anyone sees yet. It makes sure every record knows
+its branch, so the limit can be switched on area by area.
+
+- [x] W1. Settings, Users: each person has a Branch box. A change is written
+      to that person's history.
+- [x] W2. Every business has a main branch: existing ones get one from the
+      migration, new ones at sign-up.
+- [x] W3. Quotations, invoices, payments, refunds, credit notes, delivery
+      notes, expense payments, stock counts, transfers, goods received,
+      supplier bills and payments, purchase requests and orders, complaints,
+      repair requests and warranty claims can now carry a branch (jobs,
+      sales, receipts, expenses, leads and field visits already could).
+- [x] W4. Every existing record was put on a branch: the branch of the
+      record it came from where it has one (an invoice follows its job, a
+      payment its invoice or sale), otherwise the main branch. The migration
+      stops, changing nothing, if any record would be left without one.
+- [x] W5. Every new record is given a branch when it is made: its source's,
+      else the branch of the person making it, else the main branch. A test
+      fails if a new create forgets.
+- [x] W6. Two small changes you can see: a field visit or a stock location
+      saved with the branch box empty now takes the job's or the person's
+      branch instead of none.
+- [ ] W7. Not done yet (next batches, one area each): lists, totals,
+      reports, the dashboard and downloads limited to a person's branch; the
+      branch picker for administrators; making the branch column required.
+- [ ] W8. Decided for later batches: profit and loss, balance sheet and
+      trial balance stay whole-business (ledger entries carry no branch);
+      repair requests and complaints from the public go to the main branch;
+      plan limits, document numbers and the full export stay whole-business.

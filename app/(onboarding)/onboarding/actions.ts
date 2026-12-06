@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureMainBranch } from "@/lib/branches/scope";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { OrgModule } from "@prisma/client";
@@ -91,6 +92,9 @@ export async function createOrganization(
         timezone: zoneOrDefault(String(formData.get("timezone") ?? "")),
       },
     });
+
+    // Every business has a main branch from the start (ADR-012).
+    await ensureMainBranch(tx, org.id);
 
     await tx.user.update({
       where: { id: session.user.id },

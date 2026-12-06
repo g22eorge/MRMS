@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import type { TxClient } from "@/lib/prisma";
@@ -53,7 +54,7 @@ export async function createStockTransferAction(formData: FormData): Promise<voi
   const transferNumber = await nextTransferNumber(orgId);
   await prisma.$transaction(async (tx) => {
     const [from, to, part] = await Promise.all([
-      tx.stockLocation.findFirst({ where: { id: fromLocationId, orgId, isActive: true }, select: { id: true } }),
+      tx.stockLocation.findFirst({ where: { id: fromLocationId, orgId, isActive: true }, select: { id: true, branchId: true } }),
       tx.stockLocation.findFirst({ where: { id: toLocationId, orgId, isActive: true }, select: { id: true } }),
       tx.part.findFirst({ where: { id: partId, orgId, isActive: true }, select: { id: true } }),
     ]);
@@ -62,6 +63,7 @@ export async function createStockTransferAction(formData: FormData): Promise<voi
     await tx.stockTransfer.create({
       data: {
         orgId,
+        branchId: await branchForNewRecord(tx, orgId, user, from.branchId),
         transferNumber,
         fromLocationId,
         toLocationId,
@@ -80,11 +82,11 @@ export async function createStockTransferAction(formData: FormData): Promise<voi
 // locations, so when the org has fewer than two we let them add one here and
 // return to /inventory/transfers instead of bouncing off to /inventory/locations.
 export async function createLocationForTransferAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const name = String(formData.get("name") ?? "").trim();
   if (name.length < 2) redirect("/inventory/transfers?error=Enter+a+location+name");
   try {
-    await prisma.stockLocation.create({ data: { orgId, name, isActive: true } });
+    await prisma.stockLocation.create({ data: { orgId, name, branchId: await branchForNewRecord(prisma, orgId, user), isActive: true } });
   } catch {
     redirect("/inventory/transfers?error=Failed+to+create+location");
   }

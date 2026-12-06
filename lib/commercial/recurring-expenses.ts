@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { TxClient } from "@/lib/prisma";
 
 import { prisma } from "@/lib/prisma";
+import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextExpenseNumber } from "@/lib/commercial/org-number";
 import {
@@ -26,6 +27,8 @@ export async function issueRecurringExpense(
   templateId: string,
   actorUserId: string,
   now = new Date(),
+  /** Whoever issues it by hand; the scheduled run passes none (main branch). */
+  actor?: BranchActor,
 ): Promise<IssueRecurringResult> {
   const template = await prisma.recurringExpense.findFirst({
     where: { id: templateId, orgId },
@@ -67,9 +70,11 @@ export async function issueRecurringExpense(
     expenseNumber = await nextExpenseNumber(orgId, now);
     try {
       created = await prisma.$transaction(async (tx: TxClient) => {
+        const branchId = await branchForNewRecord(tx, orgId, actor ?? null);
         const expense = await tx.expense.create({
           data: {
             orgId,
+            branchId,
             expenseNumber,
             description: template.description,
             category: template.category,

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
@@ -36,7 +37,7 @@ function cleanCode(value: FormDataEntryValue | null) {
 }
 
 export async function createStockLocationAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const name = String(formData.get("name") ?? "").trim();
   const code = cleanCode(formData.get("code"));
   const branchId = String(formData.get("branchId") ?? "").trim() || null;
@@ -47,7 +48,10 @@ export async function createStockLocationAction(formData: FormData): Promise<voi
   try {
     // An organisation's first location becomes its default.
     await prisma.$transaction(async (tx) => {
-      await tx.stockLocation.create({ data: { orgId, name, code, branchId, isActive: true } });
+      // The form's branch when one was picked, else the maker's (ADR-012).
+      await tx.stockLocation.create({
+        data: { orgId, name, code, branchId: await branchForNewRecord(tx, orgId, user, branchId), isActive: true },
+      });
       await ensureDefaultStockLocation(tx, orgId);
     });
   } catch (err) {
@@ -67,13 +71,13 @@ export async function createStockLocationAction(formData: FormData): Promise<voi
 export async function quickCreateStockLocationAction(
   name: string,
 ): Promise<{ id?: string; name?: string; error?: string }> {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const clean = String(name ?? "").trim();
   if (clean.length < 2) return { error: "Enter a location name (at least 2 characters)" };
   try {
     const location = await prisma.$transaction(async (tx) => {
       const created = await tx.stockLocation.create({
-        data: { orgId, name: clean, isActive: true },
+        data: { orgId, name: clean, branchId: await branchForNewRecord(tx, orgId, user), isActive: true },
         select: { id: true, name: true, code: true },
       });
       await ensureDefaultStockLocation(tx, orgId);

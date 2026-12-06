@@ -51,6 +51,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
 
 import { plural } from "@/lib/plural";
@@ -304,9 +305,11 @@ export default async function InvoicesPage({
       });
       if (recentDup) return { id: recentDup.id, invoiceNumber: recentDup.invoiceNumber, deduped: true };
       const invoiceNumber = await nextAvailableInvoiceNumber(tx, orgId);
+      const branchId = await branchForNewRecord(tx, orgId, user);
       const created = await tx.invoice.create({
         data: {
           orgId,
+          branchId,
           clientId: resolvedClientId,
           createdById: user.id,
           invoiceType,

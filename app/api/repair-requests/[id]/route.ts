@@ -52,7 +52,7 @@ export async function PATCH(
       return NextResponse.json({ error: limit.reason }, { status: 402 });
     }
 
-    const result = await convertRepairRequest({ orgId, requestId: id, actorUserId: session!.user.id });
+    const result = await convertRepairRequest({ orgId, requestId: id, actorUserId: session!.user.id, actor: user });
     if (result.status === "NOT_FOUND") return NextResponse.json({ error: "Request not found" }, { status: 404 });
     if (result.status === "NO_JOB_NUMBER") {
       return NextResponse.json({ error: "Could not allocate job number. Please retry." }, { status: 500 });

@@ -17,6 +17,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyLeadStatus, notifyQuotationStatus } from "@/lib/notifications";
 import { createQuotationRecord, type CreateQuotationInput } from "@/lib/sales/quotation-service";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { quotationApprovalRefusal, renewedQuotation } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
 import { recordAudit } from "@/lib/audit/record";
@@ -98,10 +99,12 @@ export async function createLead(data: {
     return dup;
   }
 
+  const branchId = await branchForNewRecord(prisma, orgId, user);
   const lead = await prisma.lead.create({
     data: {
       fullName,
       orgId,
+      branchId,
       phone,
       email: sanitizeOptionalText(parsed.data.email),
       organization: sanitizeOptionalText(parsed.data.organization),
@@ -720,7 +723,8 @@ export async function importLeadsAction(_state: ImportResult, formData: FormData
   const existing = await prisma.lead.findMany({ where: { orgId }, select: { phone: true } });
   const { leads, skipped } = planLeadImport({ lines, col, existingPhones: existing.map((l) => l.phone) });
   if (leads.length > 0) {
-    await prisma.lead.createMany({ data: leads.map((lead) => ({ ...lead, orgId, createdById: user.id })) });
+    const branchId = await branchForNewRecord(prisma, orgId, user);
+    await prisma.lead.createMany({ data: leads.map((lead) => ({ ...lead, orgId, branchId, createdById: user.id })) });
   }
   await recordAudit({
     orgId,

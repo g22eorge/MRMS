@@ -1,3 +1,4 @@
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { creditValueForReturn } from "@/lib/commercial/credit-note-parent";
 import { creditedSoFar, loadCreditNoteSource } from "@/lib/commercial/credit-note-source";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
@@ -123,9 +124,15 @@ export async function issueCreditNote(
   }
 
   const creditNoteNumber = await nextDocumentNumber(tx, "CN", "creditNote", orgId);
+  // The credit note goes on its sale's or invoice's branch (ADR-012).
+  const parentBranch = source.kind === "sale"
+    ? await tx.sale.findFirst({ where: { id: source.id, orgId }, select: { branchId: true } })
+    : await tx.invoice.findFirst({ where: { id: source.id, orgId }, select: { branchId: true } });
+  const branchId = await branchForNewRecord(tx, orgId, null, parentBranch?.branchId);
   const created = await tx.creditNote.create({
     data: {
       orgId,
+      branchId,
       ...parentLink,
       creditNoteNumber,
       currency,

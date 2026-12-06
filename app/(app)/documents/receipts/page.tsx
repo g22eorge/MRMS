@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -151,12 +152,14 @@ export default async function ReceiptsPage({
         // it before this transaction, so two receipts sent together could
         // both pass it (issue #27).
         await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${sale.id} AND "orgId" = ${orgId} FOR UPDATE`;
-        const locked = await tx.sale.findFirst({ where: { id: sale.id, orgId, status: { not: "VOID" } }, select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
+        const locked = await tx.sale.findFirst({ where: { id: sale.id, orgId, status: { not: "VOID" } }, select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, branchId: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
         const lockedOwed = locked ? documentOwed(locked, baseCurrency).doc.owed : 0;
         if (roundMoney(amount, saleCurrency) > lockedOwed) { overBy = lockedOwed; return; }
         const dup = await findRecentDuplicate(tx.payment, { orgId, saleId: sale.id, amount, method });
         if (dup) { deduped = true; return; }
-        const payment = await tx.payment.create({ data: { orgId, saleId: sale.id, amount, method, reference: reference || null, currency: saleCurrency, createdById: user.id } });
+        // The payment goes on its sale's branch (ADR-012).
+        const branchId = await branchForNewRecord(tx, orgId, null, locked?.branchId);
+        const payment = await tx.payment.create({ data: { orgId, branchId, saleId: sale.id, amount, method, reference: reference || null, currency: saleCurrency, createdById: user.id } });
         await createReceiptForPayment(tx, { orgId, paymentId: payment.id, saleId: sale.id, clientId: sale.clientId, amount, currency: saleCurrency, issuedById: user.id });
         await syncSalePaymentState(tx, { orgId, saleId: sale.id });
       });

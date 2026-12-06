@@ -4,6 +4,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 
 /**
  * Turning a public repair request into a job, once.
@@ -26,8 +27,10 @@ export async function convertRepairRequest(input: {
   orgId: string;
   requestId: string;
   actorUserId: string;
+  /** Whoever converts it: the job takes the request's branch, else theirs (ADR-012). */
+  actor?: BranchActor;
 }): Promise<ConvertRepairRequestResult> {
-  const { orgId, requestId, actorUserId } = input;
+  const { orgId, requestId, actorUserId, actor } = input;
 
   // Looked at once before a job number is drawn, so a repeat press does not
   // use one up. The locked read below is the one that decides.
@@ -65,9 +68,11 @@ export async function convertRepairRequest(input: {
           }));
         const nameDiffers = Boolean(existing) && existing!.fullName.trim().toLowerCase() !== submittedName.trim().toLowerCase();
 
+        const branchId = await branchForNewRecord(tx, orgId, actor, req.branchId);
         const job = await tx.job.create({
           data: {
             orgId,
+            branchId,
             jobNumber,
             clientId: client.id,
             createdById: actorUserId,

@@ -1,6 +1,7 @@
 import type { TxClient } from "@/lib/prisma";
 
 import { postSalePayment } from "@/lib/accounting/post";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { getOrgNumberConfig, composeUniversalNumber } from "@/lib/commercial/org-number";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
 
@@ -183,9 +184,12 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
       })
     : [];
   const quotedPartById = new Map(quotedParts.map((p) => [p.id, p]));
+  // The invoice goes on the quotation's branch (ADR-012).
+  const branchId = await branchForNewRecord(tx, params.orgId, null, quotation.branchId);
   const invoice = await tx.invoice.create({
     data: {
       orgId: params.orgId,
+      branchId,
       clientId: quotation.clientId,
       // The invoice belongs to whoever raised the quotation, whoever converts it.
       createdById: quotation.createdById,
@@ -253,10 +257,17 @@ export async function createReceiptForPayment(tx: Tx, params: { orgId: string; p
     const existing = await tx.receipt.findFirst({ where: { orgId: params.orgId, paymentId: params.paymentId } });
     if (existing) return existing;
     const receiptNumber = await nextDocumentNumber(tx, "RCT", "receipt", params.orgId);
+    // The receipt goes on its payment's branch, else its invoice's or sale's (ADR-012).
+    const paid = await tx.payment.findFirst({
+      where: { id: params.paymentId, orgId: params.orgId },
+      select: { branchId: true, invoice: { select: { branchId: true } }, sale: { select: { branchId: true } } },
+    });
+    const branchId = await branchForNewRecord(tx, params.orgId, null, paid?.branchId ?? paid?.invoice?.branchId ?? paid?.sale?.branchId);
     try {
       return await tx.receipt.create({
         data: {
           orgId: params.orgId,
+          branchId,
           receiptNumber,
           paymentId: params.paymentId,
           invoiceId: params.invoiceId ?? null,

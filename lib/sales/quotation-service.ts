@@ -8,6 +8,7 @@ import { normalizeCurrency, readCurrencyAndRate, roundMoney } from "@/lib/curren
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 export type CreateQuotationInput = {
   leadId?: string;
@@ -149,6 +150,8 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
   const taxLabel = vatAmount > 0 ? sanitizeText(String(data.taxLabel || "Tax")).slice(0, 32) : null;
   const totalAmount = roundMoney(subtotal + vatAmount, currency);
 
+  // The quotation takes its job's branch, else its lead's, else its maker's (ADR-012).
+  let sourceBranchId: string | null = null;
   if (data.leadId) {
     const lead = await prisma.lead.findFirst({
       where: {
@@ -156,9 +159,10 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
         orgId,
         ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
       },
-      select: { id: true },
+      select: { id: true, branchId: true },
     });
     if (!lead) throw new Error("Lead not found");
+    sourceBranchId = lead.branchId;
   }
 
   let clientId = data.clientId || null;
@@ -191,9 +195,10 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
         orgId,
         ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
       },
-      select: { id: true, clientId: true },
+      select: { id: true, clientId: true, branchId: true },
     });
     if (!job) throw new Error("Job not found");
+    sourceBranchId = job.branchId ?? sourceBranchId;
     clientId = clientId || job.clientId;
   }
 
@@ -213,10 +218,12 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
       clientId = createdClient.id;
     }
     const quoteNumber = await nextDocumentNumber(tx, "EST", "quotation", orgId);
+    const branchId = await branchForNewRecord(tx, orgId, user, sourceBranchId);
     return tx.quotation.create({
       data: {
         quoteNumber,
         orgId,
+        branchId,
         leadId: data.leadId || null,
         clientId,
         jobId: data.jobId || null,

@@ -1,5 +1,6 @@
 import type { TxClient } from "@/lib/prisma";
 
+import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { postSupplierPayment, postSupplierTransferFee, reverseJournalEntry } from "@/lib/accounting/post";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { effectiveRateFromSettlement, toBaseAmount } from "@/lib/currency";
@@ -57,12 +58,14 @@ export async function recordSupplierPayment(
     baseAmountSent?: number | null;
     /** Added to the ledger description, e.g. "payables" or "bulk". */
     source?: string;
+    /** Who is paying; their branch is used only when the bill has none (ADR-012). */
+    actor?: BranchActor;
   },
 ): Promise<RecordSupplierPaymentResult> {
   const { orgId, userId, billId, amount, baseCurrency } = input;
   const bill = await tx.supplierBill.findFirst({
     where: { id: billId, orgId, status: { not: "CANCELLED" } },
-    select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
+    select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, branchId: true },
   });
   if (!bill) return { status: "NOT_FOUND" };
 
@@ -94,6 +97,7 @@ export async function recordSupplierPayment(
   const payment = await tx.supplierPayment.create({
     data: {
       orgId,
+      branchId: await branchForNewRecord(tx, orgId, input.actor, bill.branchId),
       billId,
       currency,
       exchangeRateToBase: settledRate,

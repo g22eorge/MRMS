@@ -19,6 +19,7 @@ import {
 } from "@/lib/notifications/whatsapp";
 import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 const listSchema = z.object({
   take: z.coerce.number().int().positive().max(500).optional(),
@@ -216,6 +217,8 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
             },
           });
 
+      // The job takes the request's branch, else that of whoever converts it (ADR-012).
+      const branchId = await branchForNewRecord(prisma, orgId, user, req.branchId);
       let job: { id: string; jobNumber: string } | null = null;
       for (let attempt = 0; attempt < 5; attempt++) {
         const jobNumber = await generateJobNumber(orgId);
@@ -223,6 +226,7 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
           job = await prisma.job.create({
             data: {
               orgId,
+              branchId,
               jobNumber,
               clientId: client.id,
               createdById: session.user.id,

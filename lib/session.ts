@@ -67,6 +67,7 @@ export async function loadSessionUser(userId: string) {
       email: true,
       phone: true,
       orgId: true,
+      branchId: true,
       mustChangePassword: true,
       permissionGrants: { select: { permission: true } },
       groupMemberships: {
@@ -96,6 +97,8 @@ export async function loadSessionUser(userId: string) {
     email: row.email,
     phone: row.phone ?? null,
     orgId: row.orgId ?? null,
+    // The branch this person works at, if one is set (ADR-012).
+    branchId: row.branchId ?? null,
     permissions,
     mustChangePassword: row.mustChangePassword === true,
   };
@@ -133,7 +136,7 @@ export async function getCurrentUserRole() {
   if (impersonating) {
     return {
       session,
-      user: { ...user, orgId: impersonating.orgId, accessMode: "READ_ONLY" as const },
+      user: { ...user, orgId: impersonating.orgId, branchId: null, accessMode: "READ_ONLY" as const },
     };
   }
 

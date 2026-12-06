@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { clientIpFrom } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import {
   generateComplaintNumber,
   COMPLAINT_CATEGORY_LABELS,
@@ -98,7 +99,7 @@ export default async function FeedbackPage({
 
     const job = await prisma.job.findFirst({
       where: { jobNumber },
-      select: { id: true, orgId: true },
+      select: { id: true, orgId: true, branchId: true },
     });
 
     if (!job || !job.orgId) {
@@ -113,9 +114,12 @@ export default async function FeedbackPage({
 
     const complaintNumber = await generateComplaintNumber(job.orgId);
 
+    // A complaint belongs to its job's branch (ADR-012).
+    const branchId = await branchForNewRecord(prisma, job.orgId, null, job.branchId);
     const created = await prisma.complaint.create({
       data: {
         orgId: job.orgId,
+        branchId,
         complaintNumber,
         category,
         channel: COMPLAINT_CHANNEL_WEB,

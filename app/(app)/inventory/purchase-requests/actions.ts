@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyPurchaseRequest } from "@/lib/notifications";
@@ -57,7 +58,7 @@ function parseLines(raw: FormDataEntryValue | null): RequestLine[] | null {
 }
 
 export async function createPurchaseRequestAction(formData: FormData): Promise<{ id?: string; error?: string }> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const supplierId = String(formData.get("supplierId") ?? "").trim() || null;
   const priority = String(formData.get("priority") ?? "NORMAL").trim().toUpperCase();
   const neededByRaw = String(formData.get("neededBy") ?? "").trim();
@@ -81,6 +82,7 @@ export async function createPurchaseRequestAction(formData: FormData): Promise<{
   const request = await prisma.purchaseRequest.create({
     data: {
       orgId,
+      branchId: await branchForNewRecord(prisma, orgId, user),
       requestNumber,
       status: "SUBMITTED",
       priority: priority as never,
@@ -173,7 +175,7 @@ export async function deletePurchaseRequestAction(formData: FormData): Promise<v
 }
 
 export async function convertPurchaseRequestToPoAction(formData: FormData): Promise<void> {
-  const { orgId, org } = await requireInventoryManager();
+  const { orgId, org, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   const reference = String(formData.get("reference") ?? "").trim() || null;
@@ -218,6 +220,7 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
       const created = await tx.purchaseOrder.create({
         data: {
           orgId,
+          branchId: await branchForNewRecord(tx, orgId, user, request.branchId),
           supplierId,
           status: poStatus,
           currency: org.baseCurrency,

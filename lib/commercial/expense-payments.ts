@@ -1,5 +1,6 @@
 import type { Db, TxClient } from "@/lib/prisma";
 
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { postExpensePayment } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
@@ -61,7 +62,7 @@ export async function recordExpensePayment(
     where: { id: expenseId, orgId },
     select: {
       id: true, expenseNumber: true, description: true, amount: true, currency: true,
-      exchangeRateToBase: true, paidAmount: true, paidAt: true,
+      exchangeRateToBase: true, paidAmount: true, paidAt: true, branchId: true,
     },
   });
   if (!expense) throw new Error("Expense not found.");
@@ -74,9 +75,12 @@ export async function recordExpensePayment(
   }
 
   const method = parsePaymentMethod(params.method ?? "CASH", "CASH");
+  // The payment goes on its expense's branch (ADR-012).
+  const branchId = await branchForNewRecord(tx, orgId, null, expense.branchId);
   const payment = await tx.expensePayment.create({
     data: {
       orgId,
+      branchId,
       expenseId,
       currency: expense.currency,
       amount: params.amount,

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { formatMoney } from "@/lib/currency";
@@ -121,7 +122,9 @@ export default async function PurchaseOrderDetailPage({
     if (!name) return;
     const code = String(formData.get("code") ?? "").trim().toUpperCase() || null;
     try {
-      await prisma.stockLocation.create({ data: { orgId: ctx.orgId, name, code, isActive: true } });
+      await prisma.stockLocation.create({
+        data: { orgId: ctx.orgId, name, code, branchId: await branchForNewRecord(prisma, ctx.orgId, ctx.user), isActive: true },
+      });
     } catch {
       /* ignore duplicate code — the existing location will simply appear */
     }

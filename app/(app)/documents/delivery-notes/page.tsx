@@ -20,6 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -106,6 +107,7 @@ export default async function DeliveryNotesPage({
         select: {
           id: true,
           saleNumber: true,
+          branchId: true,
           items: { select: { id: true, partId: true, description: true, quantity: true } },
         },
       });
@@ -126,9 +128,12 @@ export default async function DeliveryNotesPage({
 
       const noteRecord = await prisma.$transaction(async (tx) => {
         const deliveryNoteNumber = await nextDocumentNumber(tx, "DN", "deliveryNote", orgId);
+        // The delivery note goes on its sale's branch (ADR-012).
+        const branchId = await branchForNewRecord(tx, orgId, null, sale.branchId);
         return tx.deliveryNote.create({
           data: {
             orgId,
+            branchId,
             saleId: sale.id,
             deliveryNoteNumber,
             deliveryMethod,

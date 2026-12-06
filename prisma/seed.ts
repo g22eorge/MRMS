@@ -1874,7 +1874,31 @@ async function main() {
   console.log(`\n  Password for all: ${defaultPassword}`);
 }
 
+/**
+ * Seed rows are written without a branch. Put each on its business's main
+ * branch, as the migration did for the rows that existed before it (ADR-012).
+ */
+async function putSeedRowsOnMainBranch() {
+  const tables = [
+    "Job", "Sale", "Lead", "Expense", "StockLocation", "PurchaseRequest", "PurchaseOrder", "FieldVisit", "Quotation",
+    "Invoice", "Payment", "Receipt", "CreditNote", "Refund", "DeliveryNote", "ExpensePayment", "StockCount",
+    "StockTransfer", "GoodsReceived", "SupplierBill", "SupplierPayment", "Complaint", "RepairRequest", "WarrantyClaim",
+  ];
+  await prisma.$executeRawUnsafe(`
+    INSERT INTO "Branch" ("id", "orgId", "name", "isDefault", "isActive", "createdAt", "updatedAt")
+    SELECT 'main_' || o."id", o."id", 'Main branch', true, true, now(), now()
+    FROM "Organization" o
+    WHERE NOT EXISTS (SELECT 1 FROM "Branch" b WHERE b."orgId" = o."id" AND b."isDefault")
+    ON CONFLICT ("id") DO NOTHING`);
+  for (const table of tables) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE "${table}" t SET "branchId" = b."id" FROM "Branch" b WHERE b."orgId" = t."orgId" AND b."isDefault" AND t."branchId" IS NULL`,
+    );
+  }
+}
+
 main()
+  .then(putSeedRowsOnMainBranch)
   .catch((error) => {
     const known = error as { code?: string; meta?: unknown; message?: string; stack?: string };
     console.error("Seed failed:", known?.message ?? error);

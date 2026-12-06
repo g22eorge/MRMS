@@ -14,6 +14,8 @@ type UserDetailsFormProps = {
   name: string;
   email: string;
   phone: string | null;
+  branchId: string | null;
+  branches: { id: string; name: string; isDefault: boolean }[];
   action: (state: UserDetailsState, formData: FormData) => Promise<UserDetailsState>;
 };
 
@@ -21,7 +23,7 @@ const labelClass = "block text-[0.8125rem] font-medium text-[var(--ink)]";
 const fieldClass =
   "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
 
-export function UserDetailsForm({ id, name, email, phone, action }: UserDetailsFormProps) {
+export function UserDetailsForm({ id, name, email, phone, branchId, branches, action }: UserDetailsFormProps) {
   const [state, formAction] = useActionState(action, {});
 
   return (
@@ -39,6 +41,16 @@ export function UserDetailsForm({ id, name, email, phone, action }: UserDetailsF
         <div className="space-y-1">
           <label htmlFor="user-details-phone" className={labelClass}>Phone</label>
           <input id="user-details-phone" name="phone" defaultValue={phone ?? ""} autoComplete="off" className={fieldClass} />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="user-details-branch" className={labelClass}>Branch</label>
+          <select id="user-details-branch" name="branchId" defaultValue={branchId ?? ""} className={fieldClass}>
+            <option value="">No branch</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>{branch.name}{branch.isDefault ? " (main)" : ""}</option>
+            ))}
+          </select>
+          <p className="text-[0.75rem] text-[var(--ink-muted)]">Jobs, sales and other records this person makes go on this branch. With no branch they go on the main one.</p>
         </div>
       </div>
       {state.error ? <p className="text-[0.8125rem] text-red-600 dark:text-red-400">{state.error}</p> : null}

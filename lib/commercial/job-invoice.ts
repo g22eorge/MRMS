@@ -1,4 +1,5 @@
 import { prisma, type TxClient } from "@/lib/prisma";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { createReceiptForPayment, nextAvailableInvoiceNumber } from "@/lib/commercial/document-workflow";
 import { syncJobInvoiceLines } from "@/lib/commercial/job-invoice-lines";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
@@ -50,6 +51,7 @@ async function issueIn(
       clientBill: true,
       invoiceNumber: true,
       invoiceIssuedAt: true,
+      branchId: true,
       // Everything the invoice lines are composed from.
       brand: true,
       model: true,
@@ -100,6 +102,8 @@ async function issueIn(
     : await tx.invoice.create({
         data: {
           orgId,
+          // The job's branch (ADR-012).
+          branchId: await branchForNewRecord(tx, orgId, null, job.branchId),
           jobId,
           clientId: job.clientId,
           createdById: actorUserId ?? null,
@@ -203,9 +207,13 @@ export async function recordLegacyClientPayment(
   const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
   const currency = normalizeCurrency(org?.baseCurrency, "UGX");
   const paidOn = job.clientPaidAt ?? job.completedAt ?? new Date();
+  // The payment goes on its invoice's branch (ADR-012).
+  const paidInvoice = await tx.invoice.findFirst({ where: { id: issued.invoiceId, orgId }, select: { branchId: true } });
+  const branchId = await branchForNewRecord(tx, orgId, null, paidInvoice?.branchId);
   const payment = await tx.payment.create({
     data: {
       orgId,
+      branchId,
       invoiceId: issued.invoiceId,
       amount: bill,
       currency,

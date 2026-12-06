@@ -10,6 +10,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { deleteSupplierPayment, recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
@@ -46,7 +47,7 @@ function parseLines(raw: FormDataEntryValue | null): BillLine[] | null {
 }
 
 export async function createSupplierBillAction(formData: FormData): Promise<{ id?: string; error?: string }> {
-  const { orgId, session, org } = await requireInventoryManager();
+  const { orgId, session, org, user } = await requireInventoryManager();
 
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   const poId = String(formData.get("poId") ?? "").trim() || null;
@@ -76,13 +77,17 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } });
   if (!supplier) return { error: "Supplier not found" };
 
+  // The bill takes the branch of the goods received, else of the order (ADR-012).
+  let sourceBranchId: string | null = null;
   if (poId) {
-    const po = await prisma.purchaseOrder.findFirst({ where: { id: poId, orgId, supplierId }, select: { id: true } });
+    const po = await prisma.purchaseOrder.findFirst({ where: { id: poId, orgId, supplierId }, select: { id: true, branchId: true } });
     if (!po) return { error: "Purchase order not found for this supplier" };
+    sourceBranchId = po.branchId;
   }
   if (grnId) {
-    const grn = await prisma.goodsReceived.findFirst({ where: { id: grnId, orgId, supplierId }, select: { id: true, poId: true } });
+    const grn = await prisma.goodsReceived.findFirst({ where: { id: grnId, orgId, supplierId }, select: { id: true, poId: true, branchId: true } });
     if (!grn) return { error: "Goods received note not found for this supplier" };
+    sourceBranchId = grn.branchId ?? sourceBranchId;
     if (poId && grn.poId && grn.poId !== poId) return { error: "GRN does not belong to the selected purchase order" };
   }
 
@@ -142,6 +147,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
         return tx.supplierBill.create({
           data: {
             orgId,
+            branchId: await branchForNewRecord(tx, orgId, user, sourceBranchId),
             billNumber,
             supplierRef,
             supplierId,
@@ -210,7 +216,7 @@ export async function cancelSupplierBillAction(formData: FormData): Promise<void
 }
 
 export async function createSupplierPaymentAction(formData: FormData): Promise<void> {
-  const { orgId, session, org } = await requireInventoryManager();
+  const { orgId, session, org, user } = await requireInventoryManager();
   const billId = String(formData.get("billId") ?? "").trim();
   const amount = Number(String(formData.get("amount") ?? "0").trim());
   const method = String(formData.get("method") ?? "CASH").trim().toUpperCase();
@@ -245,6 +251,7 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
         note,
         feeAmount,
         baseAmountSent,
+        actor: user,
       }),
     )
     .catch((err) => {

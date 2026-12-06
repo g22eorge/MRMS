@@ -1,6 +1,7 @@
 import type { PaymentMethod } from "@prisma/client";
 
 import { postRefund } from "@/lib/accounting/post";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { refundableCeiling } from "@/lib/commercial/refundable";
 import { currencyDecimals, formatMoney, normalizeCurrency, toBaseAmount } from "@/lib/currency";
@@ -96,11 +97,11 @@ export async function issueRefund(
 
   let invoiceId: string | null = null;
   let saleId: string | null = null;
-  let creditNote: { id: string; totalAmount: number; currency: string; creditNoteNumber: string } | null = null;
+  let creditNote: { id: string; totalAmount: number; currency: string; creditNoteNumber: string; branchId: string | null } | null = null;
   if (source.type === "creditNote") {
     const found = await tx.creditNote.findFirst({
       where: { id: source.id, orgId },
-      select: { id: true, saleId: true, invoiceId: true, totalAmount: true, currency: true, creditNoteNumber: true },
+      select: { id: true, saleId: true, invoiceId: true, totalAmount: true, currency: true, creditNoteNumber: true, branchId: true },
     });
     if (!found) return { status: "NOT_FOUND" };
     creditNote = found;
@@ -120,9 +121,9 @@ export async function issueRefund(
   if (creditNote) await tx.$queryRaw`SELECT id FROM "CreditNote" WHERE id = ${creditNote.id} AND "orgId" = ${orgId} FOR UPDATE`;
 
   const parent = invoiceId
-    ? await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { paidAmount: true, currency: true, status: true } })
+    ? await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { paidAmount: true, currency: true, status: true, branchId: true } })
     : saleId
-      ? await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { paidAmount: true, currency: true, status: true } })
+      ? await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { paidAmount: true, currency: true, status: true, branchId: true } })
       : null;
   if (!creditNote && (!parent || parent.status === "VOID")) return { status: "NOT_FOUND" };
 
@@ -178,9 +179,12 @@ export async function issueRefund(
   });
   if (duplicate) return { status: "DUPLICATE", refundId: duplicate.id };
 
+  // The refund goes on its credit note's branch, else its invoice's or sale's (ADR-012).
+  const branchId = await branchForNewRecord(tx, orgId, null, creditNote?.branchId ?? parent?.branchId);
   const refund = await tx.refund.create({
     data: {
       orgId,
+      branchId,
       invoiceId,
       saleId,
       creditNoteId: creditNote?.id ?? null,

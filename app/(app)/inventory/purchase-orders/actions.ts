@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -49,6 +50,7 @@ async function performReceipt(
   po: { id: string; supplierId: string; reference: string | null; receivedAt: Date | null },
   locationId: string,
   updates: ReceiptUpdate[],
+  branchActor?: BranchActor,
 ): Promise<void> {
   // GRN numbers allocate read-max: retry the whole receipt on collision.
   // Replay-safe — everything mutating lives inside the transaction.
@@ -60,9 +62,12 @@ async function performReceipt(
       await prisma.$transaction(async (tx) => {
     // GRN shell first; item rows are written per applied delta below, so a
     // clamped concurrent receive records what moved, not the stale request.
+    // Goods are received at a location, so the note takes its branch (ADR-012).
+    const receivedAt = await tx.stockLocation.findFirst({ where: { id: locationId, orgId }, select: { branchId: true } });
     const grn = await tx.goodsReceived.create({
       data: {
         orgId,
+        branchId: await branchForNewRecord(tx, orgId, branchActor, receivedAt?.branchId),
         grnNumber,
         supplierId: po.supplierId,
         poId: po.id,
@@ -153,7 +158,7 @@ async function performReceipt(
 export async function createPurchaseOrderAction(
   formData: FormData,
 ): Promise<{ id?: string; error?: string }> {
-  const { orgId, session, org } = await requireAdmin();
+  const { orgId, session, org, user } = await requireAdmin();
 
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   if (!supplierId) return { error: "Supplier is required" };
@@ -216,6 +221,7 @@ export async function createPurchaseOrderAction(
     const po = await prisma.purchaseOrder.create({
       data: {
         orgId,
+        branchId: await branchForNewRecord(prisma, orgId, user),
         supplierId,
         status: issueNow ? "ORDERED" : "DRAFT",
         currency: org.baseCurrency,
@@ -278,7 +284,7 @@ export async function createAndReceivePurchaseOrderAction(
   if (created.error || !created.id) return created;
   const poId = created.id;
 
-  const { orgId, session } = await requireAdmin();
+  const { orgId, session, user } = await requireAdmin();
 
   // Ensure a stock location to receive into; create a default one if none exists.
   let location = await prisma.stockLocation.findFirst({
@@ -287,7 +293,10 @@ export async function createAndReceivePurchaseOrderAction(
     select: { id: true },
   });
   if (!location) {
-    location = await prisma.stockLocation.create({ data: { orgId, name: "Main Store", isActive: true }, select: { id: true } });
+    location = await prisma.stockLocation.create({
+      data: { orgId, name: "Main Store", branchId: await branchForNewRecord(prisma, orgId, user), isActive: true },
+      select: { id: true },
+    });
   }
 
   const po = await prisma.purchaseOrder.findUnique({
@@ -309,7 +318,7 @@ export async function createAndReceivePurchaseOrderAction(
     }));
 
   if (updates.length) {
-    await performReceipt(orgId, session.user.id, { id: po.id, supplierId: po.supplierId, reference: po.reference, receivedAt: po.receivedAt }, location.id, updates);
+    await performReceipt(orgId, session.user.id, { id: po.id, supplierId: po.supplierId, reference: po.reference, receivedAt: po.receivedAt }, location.id, updates, user);
   }
   return { id: poId };
 }
@@ -436,7 +445,7 @@ export async function deletePurchaseOrderAction(formData: FormData): Promise<voi
 export async function receiveStockAction(
   formData: FormData,
 ): Promise<{ error?: string }> {
-  const { orgId, session } = await requireAdmin();
+  const { orgId, session, user } = await requireAdmin();
 
   const poId = formData.get("poId") as string;
   const locationId = String(formData.get("locationId") ?? "").trim();
@@ -472,7 +481,7 @@ export async function receiveStockAction(
   }
 
   if (!updates.length) return { error: "No changes to save" };
-  await performReceipt(orgId, session.user.id, po, locationId, updates);
+  await performReceipt(orgId, session.user.id, po, locationId, updates, user);
   return {};
 }
 

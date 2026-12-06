@@ -4,6 +4,7 @@ import type { InvoiceStatus, InvoiceType } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -248,9 +249,11 @@ export default async function RecurringInvoicesPage({
       if (dup) return;
 
       const invoiceNumber = await nextDocumentNumber(tx, "INV", "invoice", orgId);
+      const branchId = await branchForNewRecord(tx, orgId, user);
       const invoice = await tx.invoice.create({
         data: {
           orgId,
+          branchId,
           clientId: rec.clientId,
           // Belongs to whoever set the recurring invoice up, whoever generates it.
           createdById: rec.createdById,

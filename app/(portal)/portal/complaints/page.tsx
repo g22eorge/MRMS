@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requirePortalSession } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
@@ -75,12 +76,14 @@ export default async function PortalComplaintsPage({
 
     // Never trust the submitted job id — re-verify it belongs to THIS client.
     let safeJobId: string | null = null;
+    let jobBranchId: string | null = null;
     if (jobId) {
       const job = await prisma.job.findFirst({
         where: { id: jobId, orgId: o.id, clientId: c.id },
-        select: { id: true },
+        select: { id: true, branchId: true },
       });
       safeJobId = job?.id ?? null;
+      jobBranchId = job?.branchId ?? null;
     }
 
     const category = CATEGORIES.includes(categoryRaw as ComplaintCategory)
@@ -88,9 +91,12 @@ export default async function PortalComplaintsPage({
       : ("OTHER" as ComplaintCategory);
     const complaintNumber = await generateComplaintNumber(o.id);
 
+    // The job's branch when one is named, else the main branch (ADR-012).
+    const branchId = await branchForNewRecord(prisma, o.id, null, jobBranchId);
     const created = await prisma.complaint.create({
       data: {
         orgId: o.id,
+        branchId,
         complaintNumber,
         category,
         channel: COMPLAINT_CHANNEL_WEB,

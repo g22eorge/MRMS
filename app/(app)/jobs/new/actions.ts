@@ -16,6 +16,7 @@ import { checkJobLimit } from "@/lib/plan-limits";
 import { rateLimit } from "@/lib/rate-limit";
 import { notifyJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 const deviceSchema = z
   .object({
@@ -195,6 +196,8 @@ export async function createJobAction(
     ] as JobStatus[];
 
     const createdJobs: Array<{ id: string; jobNumber: string }> = [];
+    // A job belongs to the branch of whoever books it in (ADR-012).
+    const branchId = await branchForNewRecord(prisma, orgId, user);
 
     // Validate every serial before creating anything: a dup-serial error
     // mid-loop used to leave the earlier devices committed.
@@ -300,6 +303,7 @@ export async function createJobAction(
         job = await prisma.job.create({
           data: {
             orgId,
+            branchId,
             jobNumber,
             clientId: clientId,
             createdById: session.user.id,

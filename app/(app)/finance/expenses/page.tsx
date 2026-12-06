@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { postExpensePayment, reverseJournalEntry } from "@/lib/accounting/post";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { formatMoneyCompact } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -299,8 +300,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
         // The expense and, when it is recorded as already paid, its ledger
         // entry are written together: one cannot exist without the other.
         expense = await prisma.$transaction(async (tx) => {
+          const branchId = await branchForNewRecord(tx, orgId, user);
           const created = await tx.expense.create({
             data: {
+              branchId,
               expenseNumber,
               description,
               amount: amountRaw,

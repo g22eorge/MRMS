@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchForNewRecord } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyStockCountApproved } from "@/lib/notifications";
@@ -45,7 +46,7 @@ function parseLines(raw: FormDataEntryValue | null): CountLine[] | null {
 }
 
 export async function createStockCountAction(formData: FormData): Promise<{ id?: string; error?: string }> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const locationId = String(formData.get("locationId") ?? "").trim();
   const countedAtRaw = String(formData.get("countedAt") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim() || null;
@@ -55,7 +56,7 @@ export async function createStockCountAction(formData: FormData): Promise<{ id?:
   if (!lines?.length) return { error: "Add at least one counted item" };
   if (lines.some((line) => !line.partId || line.systemQty < 0 || line.countedQty < 0)) return { error: "Invalid count line" };
 
-  const location = await prisma.stockLocation.findFirst({ where: { id: locationId, orgId, isActive: true }, select: { id: true } });
+  const location = await prisma.stockLocation.findFirst({ where: { id: locationId, orgId, isActive: true }, select: { id: true, branchId: true } });
   if (!location) return { error: "Location not found" };
 
   const partIds = Array.from(new Set(lines.map((line) => line.partId)));
@@ -69,6 +70,7 @@ export async function createStockCountAction(formData: FormData): Promise<{ id?:
   const stockCount = await prisma.stockCount.create({
     data: {
       orgId,
+      branchId: await branchForNewRecord(prisma, orgId, user, location.branchId),
       countNumber: await generateCountNumber(orgId),
       status: "SUBMITTED",
       locationId,

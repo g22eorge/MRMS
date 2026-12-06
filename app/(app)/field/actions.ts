@@ -11,6 +11,7 @@ import { notifyFieldVisitCompleted } from "@/lib/notifications";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { branchForNewRecord } from "@/lib/branches/scope";
 
 import { flash } from "@/lib/flash";
 import { applyVisitCompletion } from "./visit-completion";
@@ -49,20 +50,25 @@ export async function scheduleVisit(data: {
   }
   const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, isActive: true }, select: { id: true } });
   if (!assignee) throw new Error("Assigned user not found");
+  let jobBranchId: string | null = null;
   if (parsed.data.jobId) {
-    const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, orgId }, select: { id: true } });
+    const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, orgId }, select: { id: true, branchId: true } });
     if (!job) throw new Error("Job not found");
+    jobBranchId = job.branchId;
   }
   if (parsed.data.branchId) {
     const branch = await prisma.branch.findFirst({ where: { id: parsed.data.branchId, orgId }, select: { id: true } });
     if (!branch) throw new Error("Branch not found");
   }
+  // The branch picked on the form wins; left empty, the visit takes its job's
+  // branch, else that of whoever schedules it (ADR-012).
+  const branchId = parsed.data.branchId || (await branchForNewRecord(prisma, orgId, user, jobBranchId));
 
   await prisma.fieldVisit.create({
     data: {
       orgId,
       jobId: parsed.data.jobId ?? null,
-      branchId: parsed.data.branchId ?? null,
+      branchId,
       assignedToId: parsed.data.assignedToId,
       scheduledById: user.id,
       type: parsed.data.type,

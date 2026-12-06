@@ -525,9 +525,27 @@ export default async function UsersPage({
 
     const existing = await prisma.user.findFirst({
       where: { id: parsed.data.id, orgId: actorOrgId, deletedAt: null },
-      select: { id: true, name: true, email: true, phone: true },
+      select: { id: true, name: true, email: true, phone: true, branchId: true, branch: { select: { name: true } } },
     });
     if (!existing) return { error: "User not found" };
+
+    // "" means no branch. Anything else must be a branch of this business
+    // that is in use; a form that posts no branch field leaves it as it is.
+    const branchField = formData.get("branchId");
+    let nextBranchId = existing.branchId ?? null;
+    let nextBranchName = existing.branch?.name ?? null;
+    if (branchField !== null) {
+      const wanted = String(branchField).trim();
+      if (!wanted) {
+        nextBranchId = null;
+        nextBranchName = null;
+      } else if (wanted !== existing.branchId) {
+        const branch = await prisma.branch.findFirst({ where: { id: wanted, orgId: actorOrgId, isActive: true }, select: { id: true, name: true } });
+        if (!branch) return { error: "Choose a branch from the list" };
+        nextBranchId = branch.id;
+        nextBranchName = branch.name;
+      }
+    }
 
     const emailConflict = await prisma.user.findFirst({
       where: { email: parsed.data.email, NOT: { id: parsed.data.id } },
@@ -548,9 +566,10 @@ export default async function UsersPage({
       name: existing.name !== parsed.data.name,
       email: existing.email !== parsed.data.email,
       phone: (existing.phone ?? null) !== nextPhone,
+      branch: (existing.branchId ?? null) !== nextBranchId,
     };
 
-    if (!changed.name && !changed.email && !changed.phone) {
+    if (!changed.name && !changed.email && !changed.phone && !changed.branch) {
       return { success: "No changes to save" };
     }
 
@@ -560,6 +579,7 @@ export default async function UsersPage({
         name: parsed.data.name,
         email: parsed.data.email,
         phone: nextPhone,
+        branchId: nextBranchId,
       },
     });
 
@@ -570,8 +590,8 @@ export default async function UsersPage({
           targetUserId: parsed.data.id,
           action: "USER_DETAILS_UPDATED",
           detail: JSON.stringify({
-            from: { name: existing.name, email: existing.email, phone: existing.phone ?? null },
-            to: { name: parsed.data.name, email: parsed.data.email, phone: nextPhone },
+            from: { name: existing.name, email: existing.email, phone: existing.phone ?? null, branch: existing.branch?.name ?? null },
+            to: { name: parsed.data.name, email: parsed.data.email, phone: nextPhone, branch: nextBranchName },
           }),
         },
       });
@@ -1227,6 +1247,16 @@ export default async function UsersPage({
   );
 
   const addButtonClass = "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold";
+  // The branch box on a person's details (ADR-012).
+  const branches = await prisma.branch.findMany({
+    where: { orgId, isActive: true },
+    orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+    select: { id: true, name: true, isDefault: true },
+  });
+  const selectedBranchId = selectedUser
+    ? (await prisma.user.findFirst({ where: { id: selectedUser.id, orgId }, select: { branchId: true } }))?.branchId ?? null
+    : null;
+
   const addButtonPhoneClass = "btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold";
 
   // The stored record of each access change, in words.
@@ -1394,6 +1424,8 @@ export default async function UsersPage({
                       name={selectedUser.name}
                       email={selectedUser.email}
                       phone={selectedUser.phone}
+                      branchId={selectedBranchId}
+                      branches={branches}
                       action={updateUserDetails}
                     />
                   </div>
