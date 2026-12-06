@@ -37,13 +37,13 @@ const s = StyleSheet.create({
   header: {
     backgroundColor: NAVY,
     paddingHorizontal: 28,
-    paddingTop: 20,
-    paddingBottom: 16,
+    paddingTop: 14,
+    paddingBottom: 11,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  logo: { width: 56, height: 56 },
+  logo: { width: 96, height: 31, objectFit: "contain" },
   logoChip: {
     backgroundColor: WHITE,
     borderRadius: 4,
@@ -61,17 +61,17 @@ const s = StyleSheet.create({
   docNum: { fontSize: 9, color: GOLD2, fontWeight: 600 },
   goldBar: { backgroundColor: GOLD, height: 4 },
 
-  body: { paddingHorizontal: 28, paddingTop: 16, paddingBottom: 22 },
+  body: { paddingHorizontal: 28, paddingTop: 12, paddingBottom: 12 },
 
   investment: {
     backgroundColor: SLATE,
     borderRadius: 4,
-    paddingVertical: 12,
+    paddingVertical: 8,
     paddingHorizontal: 14,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 8,
   },
   investLabel: { fontSize: 7.6, color: LITE, textTransform: "uppercase", letterSpacing: 1, marginBottom: 3 },
   investValue: { fontSize: 20, fontWeight: 700, color: GOLD },
@@ -80,27 +80,27 @@ const s = StyleSheet.create({
 
   grid: { flexDirection: "row", gap: 14 },
   col: { width: "50%" },
-  block: { marginBottom: 10 },
+  block: { marginBottom: 6 },
   label: { fontSize: 7.4, color: LITE, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 3 },
   value: { fontSize: 9, color: NAVY, fontWeight: 600 },
   tiny: { fontSize: 7.6, color: MID, marginTop: 1 },
 
-  card: { border: `1 solid ${RULE}`, borderRadius: 4, padding: 10, backgroundColor: WHITE },
+  card: { border: `1 solid ${RULE}`, borderRadius: 4, padding: 7, backgroundColor: WHITE },
   sectionRule: { borderBottom: `2 solid ${GOLD}`, width: 34, marginBottom: 6 },
   hr: { borderBottom: `1 solid ${RULE}`, marginVertical: 10 },
   moneyRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
   totalValue: { fontSize: 13, fontWeight: 700, color: NAVY },
 
   accept: {
-    marginTop: 12,
+    marginTop: 7,
     border: `1 solid ${GOLD}`,
     borderRadius: 4,
-    padding: 12,
+    padding: 8,
     backgroundColor: WHITE,
   },
   sigRow: { flexDirection: "row", gap: 14, marginTop: 8 },
-  sigLine: { borderBottom: `1 solid ${MID}`, marginTop: 22 },
-  footer: { fontSize: 7.2, color: LITE, marginTop: 12 },
+  sigLine: { borderBottom: `1 solid ${MID}`, marginTop: 10 },
+  footer: { fontSize: 7.2, color: LITE, marginTop: 7 },
 });
 
 type Props = {
@@ -193,7 +193,7 @@ export function QuotationDocumentExecutive(props: Props) {
         <View style={s.body}>
           <View style={s.investment}>
             <View>
-              <Text style={s.investLabel}>Total investment</Text>
+              <Text style={s.investLabel}>Quotation total</Text>
               <Text style={s.investValue}>{props.totalAmountPayable}</Text>
             </View>
             <View style={s.investSide}>
@@ -240,7 +240,7 @@ export function QuotationDocumentExecutive(props: Props) {
             {hasValue(props.physicalCondition) ? <Text style={s.tiny}>Condition on receipt: {props.physicalCondition}</Text> : null}
           </View>
 
-          <View style={[s.card, { marginTop: 10 }]}>
+          <View style={[s.card, { marginTop: 6 }]}>
             <View style={s.sectionRule} />
             <Text style={s.label}>Assessment</Text>
             <Text style={s.value}>{hasValue(props.customerIssue) ? props.customerIssue : "-"}</Text>
@@ -249,7 +249,7 @@ export function QuotationDocumentExecutive(props: Props) {
             ) : null}
           </View>
 
-          <View style={[s.card, { marginTop: 10 }]}>
+          <View style={[s.card, { marginTop: 6 }]}>
             <View style={s.sectionRule} />
             <Text style={s.label}>Proposed scope</Text>
             <Text style={s.value}>{hasValue(props.scopeOfWork) ? props.scopeOfWork : "-"}</Text>
@@ -258,7 +258,7 @@ export function QuotationDocumentExecutive(props: Props) {
             {hasValue(props.notes) ? <Text style={s.tiny}>Notes: {props.notes}</Text> : null}
           </View>
 
-          <View style={[s.card, { marginTop: 10 }]}>
+          <View style={[s.card, { marginTop: 6 }]}>
             <View style={s.sectionRule} />
             <Text style={s.label}>Commercials</Text>
             <View style={s.moneyRow}>
@@ -271,23 +271,23 @@ export function QuotationDocumentExecutive(props: Props) {
                 <Text style={s.value}>{props.vatAmount}</Text>
               </View>
             ) : null}
-            <View style={[s.hr, { marginVertical: 7 }]} />
+            <View style={[s.hr, { marginVertical: 4 }]} />
             <View style={s.moneyRow}>
-              <Text style={s.value}>Total investment</Text>
+              <Text style={s.value}>Total</Text>
               <Text style={s.totalValue}>{props.totalAmountPayable}</Text>
             </View>
             <AmountInWordsLine value={props.amountWords} />
           </View>
 
           {props.termsText ? (
-            <View style={{ marginTop: 10 }}>
+            <View style={{ marginTop: 6 }}>
               <View style={s.sectionRule} />
               <Text style={s.label}>Terms</Text>
               <Text style={[s.tiny, { color: MID }]}>{props.termsText}</Text>
             </View>
           ) : null}
 
-          <View style={s.accept}>
+          <View style={s.accept} wrap={false}>
             <Text style={s.label}>Acceptance</Text>
             <Text style={s.tiny}>
               Signing below confirms acceptance of the scope and commercials set out above,

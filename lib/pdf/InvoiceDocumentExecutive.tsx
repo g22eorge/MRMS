@@ -27,7 +27,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 28, paddingTop: 20, paddingBottom: 16,
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
   },
-  logo:   { width: 56, height: 56 },
+  logo:   { width: 96, height: 31, objectFit: "contain" },
   // Same reason as the quotation twin: dark mark, near-black header.
   logoChip: { backgroundColor: WHITE, borderRadius: 4, padding: 4, marginRight: 12 },
   coRow:  { flexDirection: "row", alignItems: "center" },
@@ -46,7 +46,7 @@ const s = StyleSheet.create({
   metaStrip: {
     backgroundColor: SLATE,
     flexDirection: "row", justifyContent: "space-around",
-    paddingVertical: 9, paddingHorizontal: 28, marginBottom: 20,
+    paddingVertical: 9, paddingHorizontal: 28, marginBottom: 12,
   },
   metaItem:    { alignItems: "center" },
   metaLbl:     { fontSize: 6.8, color: LITE, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 2 },
@@ -56,7 +56,7 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 28 },
 
   // ── cards ─────────────────────────────────────────────────────────────────────
-  grid: { flexDirection: "row", gap: 12, marginBottom: 14 },
+  grid: { flexDirection: "row", gap: 12, marginBottom: 8 },
   card: { flex: 1, border: `1 solid ${LINE_L}`, borderRadius: 6, backgroundColor: WHITE, padding: 10, borderLeft: `3 solid ${GOLD}` },
   secLbl: { fontSize: 7.2, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8, color: NAVY, marginBottom: 6 },
 
@@ -64,9 +64,9 @@ const s = StyleSheet.create({
   rlbl: { fontSize: 8.2, color: MID },
   rval: { fontSize: 8.4, fontWeight: 600, color: NAVY, maxWidth: "60%", textAlign: "right" },
 
-  wideCard: { border: `1 solid ${LINE_L}`, borderRadius: 6, backgroundColor: WHITE, padding: 10, marginBottom: 14, borderLeft: `3 solid ${GOLD}` },
+  wideCard: { border: `1 solid ${LINE_L}`, borderRadius: 6, backgroundColor: WHITE, padding: 10, marginBottom: 8, borderLeft: `3 solid ${GOLD}` },
 
-  costCard: { border: `1 solid ${LINE_L}`, borderRadius: 6, backgroundColor: WHITE, padding: 10, marginBottom: 14, marginLeft: "30%", borderLeft: `3 solid ${GOLD}` },
+  costCard: { border: `1 solid ${LINE_L}`, borderRadius: 6, backgroundColor: WHITE, padding: 10, marginBottom: 8, marginLeft: "30%", borderLeft: `3 solid ${GOLD}` },
   costRow:  { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderBottom: `1 solid ${LINE_L}` },
   costLbl:  { fontSize: 8.4, color: MID },
   costVal:  { fontSize: 8.8, fontWeight: 600, color: NAVY },
@@ -79,20 +79,20 @@ const s = StyleSheet.create({
   unpaidBadge: { backgroundColor: "#b91c1c", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
   badgeText: { fontSize: 8.5, color: WHITE, fontWeight: 700 },
 
-  sigRow:  { flexDirection: "row", gap: 16, marginTop: 16 },
+  sigRow:  { flexDirection: "row", gap: 16, marginTop: 10 },
   sigCol:  { flex: 1, border: `1 solid ${LINE_L}`, borderRadius: 4, padding: 10, backgroundColor: WHITE, borderTop: `2 solid ${GOLD}` },
-  sigLine: { borderBottom: `1 solid ${LINE_L}`, marginTop: 22, marginBottom: 4 },
+  sigLine: { borderBottom: `1 solid ${LINE_L}`, marginTop: 13, marginBottom: 4 },
   sigName: { fontSize: 8.5, fontWeight: 700, color: NAVY, marginBottom: 2 },
   sigLbl:  { fontSize: 7.5, color: LITE },
 
-  footer: { marginTop: 12, borderTop: `1 solid ${LINE_L}`, paddingTop: 6, fontSize: 7.5, color: LITE, textAlign: "center", marginHorizontal: 28, marginBottom: 12 },
+  footer: { marginTop: 7, borderTop: `1 solid ${LINE_L}`, paddingTop: 6, fontSize: 7.5, color: LITE, textAlign: "center", marginHorizontal: 28, marginBottom: 7 },
 });
 
 type Props = {
   companyName: string; companyTagline?: string; companyAddressLine1: string; companyAddressLine2: string;
   companyContacts: string; companyEmail?: string; companyWebsite?: string;
   companyTaxId?: string | null; companyLogoUrl?: string;
-  documentTitle: string; quotationNumber: string; dateIssued: string; validUntil: string;
+  documentTitle: string; quotationNumber: string; invoiceNumber?: string; dateIssued: string; validUntil: string;
   repairId: string; preparedByName: string; preparedByRole: string;
   clientName: string;   clientPhone: string;
   clientEmail: string;
@@ -154,8 +154,8 @@ export function InvoiceDocumentExecutive(props: Props) {
           </View>
           <View style={s.docSide}>
             <Text style={s.docLbl}>Document</Text>
-            <Text style={s.docType}>{props.documentTitle}</Text>
-            <Text style={s.docNum}>{props.quotationNumber}</Text>
+            <Text style={s.docType}>{props.documentTitle || "INVOICE"}</Text>
+            <Text style={s.docNum}>{props.invoiceNumber || props.quotationNumber}</Text>
           </View>
         </View>
         <View style={s.goldBar} />
@@ -163,10 +163,9 @@ export function InvoiceDocumentExecutive(props: Props) {
         {/* ── Meta strip ── */}
         <View style={s.metaStrip}>
           <View style={s.metaItem}><Text style={s.metaLbl}>Date Issued</Text><Text style={s.metaVal}>{props.dateIssued}</Text></View>
-          <View style={s.metaItem}><Text style={s.metaLbl}>Valid Until</Text><Text style={s.metaVal}>{props.validUntil}</Text></View>
           <View style={s.metaItem}><Text style={s.metaLbl}>Repair ID</Text><Text style={s.metaVal}>{props.repairId}</Text></View>
           <View style={s.metaItem}><Text style={s.metaLbl}>Total Payable</Text><Text style={s.metaValGold}>{props.totalAmountPayable}</Text></View>
-          <View style={s.metaItem}><Text style={s.metaLbl}>Status</Text><Text style={s.metaVal}>{props.status}</Text>{props.isPaid ? <View style={s.paidBadge}><Text style={s.badgeText}>PAID</Text></View> : null}</View>
+          <View style={s.metaItem}><Text style={s.metaLbl}>Status</Text><Text style={s.metaVal}>{props.isPaid ? "Paid" : "Unpaid"}</Text></View>
           {props.paymentTerms ? (
             <View style={s.metaItem}><Text style={s.metaLbl}>Payment Terms</Text><Text style={s.metaVal}>{props.paymentTerms}</Text></View>
           ) : null}
@@ -247,7 +246,7 @@ export function InvoiceDocumentExecutive(props: Props) {
           <AmountInWordsLine value={props.amountWords} />
 
           {/* ── Terms ── */}
-          <View style={[s.wideCard, { marginBottom: 14 }]}>
+          <View style={[s.wideCard, { marginBottom: 8 }]}>
             <Text style={s.secLbl}>Terms &amp; Conditions</Text>
             {(props.termsText ?? "").split("\n").filter(Boolean).map((l, i) => (
               <Text key={i} style={s.termItem}>– {l}</Text>
@@ -255,7 +254,7 @@ export function InvoiceDocumentExecutive(props: Props) {
           </View>
 
           {props.paymentTo ? (
-            <View style={[s.wideCard, { marginBottom: 14 }]}>
+            <View style={[s.wideCard, { marginBottom: 8 }]}>
               <Text style={s.secLbl}>Payment To</Text>
               {props.paymentTo.split(/\n\s*\n/).map((block, bi) => (
                 <View key={bi} style={bi > 0 ? { marginTop: 6 } : {}}>

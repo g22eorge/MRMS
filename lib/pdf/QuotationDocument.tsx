@@ -13,7 +13,7 @@ const BG = "#f6f9ff";
 const WHITE = "#ffffff";
 
 const s = StyleSheet.create({
-  page: { padding: 20, fontSize: 8.6, color: DARK, backgroundColor: BG },
+  page: { padding: 16, fontSize: 8.6, color: DARK, backgroundColor: BG },
 
   // ── header ───────────────────────────────────────────────────────────────
   header: {
@@ -31,7 +31,7 @@ const s = StyleSheet.create({
     backgroundColor: WHITE,
   },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
-  logo: { width: 44, height: 44 },
+  logo: { width: 78, height: 25, objectFit: "contain" },
   companyName: { fontSize: 12, fontWeight: 700, color: NAVY },
   companyTagline: { fontSize: 7.8, color: NAVY_LIGHT, fontWeight: 600, marginBottom: 1 },
   companyLine: { fontSize: 7.6, color: MID, marginBottom: 0.5 },
@@ -44,7 +44,7 @@ const s = StyleSheet.create({
   },
   docTypeBar: {
     backgroundColor: NAVY,
-    paddingVertical: 10,
+    paddingVertical: 7,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -111,7 +111,7 @@ const s = StyleSheet.create({
     borderBottom: `1 solid #dbeafe`,
   },
   sectionTitle: { fontSize: 8, fontWeight: 700, color: NAVY, textTransform: "uppercase", letterSpacing: 0.7 },
-  sectionBody: { paddingHorizontal: 8, paddingVertical: 6 },
+  sectionBody: { paddingHorizontal: 8, paddingVertical: 4 },
 
   row: {
     flexDirection: "row",
@@ -131,7 +131,7 @@ const s = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: "#f8faff",
     padding: 6,
-    minHeight: 48,
+    minHeight: 24,
   },
   fieldLabel: { fontSize: 6.8, color: LIGHT, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 3 },
   bulletItem: { flexDirection: "row", alignItems: "flex-start", marginBottom: 2, gap: 4 },
@@ -149,7 +149,7 @@ const s = StyleSheet.create({
   },
   costHead: { backgroundColor: NAVY, paddingHorizontal: 10, paddingVertical: 4 },
   costHeadText: { fontSize: 8, fontWeight: 700, color: WHITE, textTransform: "uppercase", letterSpacing: 0.6 },
-  costBody: { backgroundColor: WHITE, padding: 8 },
+  costBody: { backgroundColor: WHITE, padding: 6 },
   costRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -166,8 +166,8 @@ const s = StyleSheet.create({
   totalValue: { fontSize: 13, fontWeight: 700, color: NAVY, textAlign: "right" },
 
   // ── terms ────────────────────────────────────────────────────────────────
-  termItem: { fontSize: 8.2, color: DARK, fontWeight: 600, marginBottom: 2 },
-  termHead: { fontSize: 9, fontFamily: "Helvetica-Bold", marginTop: 6, marginBottom: 2 },
+  termItem: { fontSize: 7.2, color: DARK, marginBottom: 1 },
+  termHead: { fontSize: 8, fontFamily: "Helvetica-Bold", marginTop: 3, marginBottom: 1.5 },
 
   // ── signatures ──────────────────────────────────────────────────────────
   sigWrap: {
@@ -180,7 +180,7 @@ const s = StyleSheet.create({
   },
   sigRow: { flexDirection: "row", gap: 10, marginTop: 4 },
   sigCol: { width: "50%" },
-  sigLine: { borderBottom: `1 solid #94a3b8`, marginTop: 16, marginBottom: 3 },
+  sigLine: { borderBottom: `1 solid #94a3b8`, marginTop: 10, marginBottom: 3 },
   sigLabel: { fontSize: 7.4, color: MID },
   sigName: { fontSize: 8.4, fontWeight: 700, color: DARK },
 
@@ -258,6 +258,29 @@ function BulletField({ value }: { value: string }) {
       ))}
     </View>
   );
+}
+
+/**
+ * Terms in two columns, so a quotation with a full set of terms still ends on
+ * the page it started on. A heading stays with the lines under it; a short
+ * list stays in one column.
+ */
+function termColumns(termsText: string | null | undefined): string[][] {
+  const lines = (termsText ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 8) return [lines];
+  const groups: string[][] = [];
+  for (const line of lines) {
+    if (isTermsHeading(line) || groups.length === 0) groups.push([line]);
+    else groups[groups.length - 1].push(line);
+  }
+  if (groups.length === 1) {
+    const half = Math.ceil(lines.length / 2);
+    return [lines.slice(0, half), lines.slice(half)];
+  }
+  const left: string[] = [];
+  let g = 0;
+  while (g < groups.length - 1 && left.length + groups[g].length / 2 < lines.length / 2) left.push(...groups[g++]);
+  return [left, groups.slice(g).flat()];
 }
 
 export function QuotationDocument(props: Props) {
@@ -397,41 +420,41 @@ export function QuotationDocument(props: Props) {
         </View>
 
         {/* Cost */}
-        <View style={s.section} wrap={false}>
-          <View style={s.sectionHead}><Text style={s.sectionTitle}>Cost Estimate</Text></View>
-          <View style={s.sectionBody}>
-            <View style={s.costWrap}>
-              <View style={s.costHead}><Text style={s.costHeadText}>Pricing Breakdown</Text></View>
-              <View style={s.costBody}>
-                <View style={s.costRow}>
-                  <Text style={s.costLabel}>Repair Cost</Text>
-                  <Text style={s.costValue}>{props.repairCost}</Text>
-                </View>
-                {props.vatApplicable ? (
-                  <View style={s.costRow}>
-                    <Text style={s.costLabel}>{props.vatLabel}</Text>
-                    <Text style={s.costValue}>{props.vatAmount}</Text>
-                  </View>
-                ) : null}
-                <View style={s.costDivider} />
-                <View style={s.totalRow}>
-                  <Text style={s.totalLabel}>Total Payable</Text>
-                  <Text style={s.totalValue}>{props.totalAmountPayable}</Text>
-                </View>
-                <AmountInWordsLine value={props.amountWords} />
-              </View>
+        {/* The totals box stands alone: a titled frame around it only repeated the title. */}
+        <View style={[s.costWrap, { marginBottom: 6 }]} wrap={false}>
+          <View style={s.costHead}><Text style={s.costHeadText}>Pricing Breakdown</Text></View>
+          <View style={s.costBody}>
+            <View style={s.costRow}>
+              <Text style={s.costLabel}>Repair Cost</Text>
+              <Text style={s.costValue}>{props.repairCost}</Text>
             </View>
+            {props.vatApplicable ? (
+              <View style={s.costRow}>
+                <Text style={s.costLabel}>{props.vatLabel}</Text>
+                <Text style={s.costValue}>{props.vatAmount}</Text>
+              </View>
+            ) : null}
+            <View style={s.costDivider} />
+            <View style={s.totalRow}>
+              <Text style={s.totalLabel}>Total Payable</Text>
+              <Text style={s.totalValue}>{props.totalAmountPayable}</Text>
+            </View>
+            <AmountInWordsLine value={props.amountWords} />
           </View>
         </View>
 
         {/* Terms */}
         <View style={s.section}>
           <View style={s.sectionHead}><Text style={s.sectionTitle}>Terms & Conditions</Text></View>
-          <View style={s.sectionBody}>
-            {(props.termsText ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((line, i) => (
-              isTermsHeading(line)
-                ? <Text key={i} style={s.termHead}>{line}</Text>
-                : <Text key={i} style={s.termItem}>• {line}</Text>
+          <View style={[s.sectionBody, { flexDirection: "row", gap: 12 }]}>
+            {termColumns(props.termsText).map((column, c) => (
+              <View key={c} style={{ flex: 1 }}>
+                {column.map((line, i) => (
+                  isTermsHeading(line)
+                    ? <Text key={i} style={s.termHead}>{line}</Text>
+                    : <Text key={i} style={s.termItem}>• {line}</Text>
+                ))}
+              </View>
             ))}
           </View>
         </View>

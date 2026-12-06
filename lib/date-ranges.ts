@@ -124,3 +124,23 @@ export function statementPeriod(year: number, month: number, mode: "month" | "yt
   }
   return { current: monthRange(year, month, zone), prior: monthRange(year, month - 1, zone) };
 }
+
+/**
+ * The period a report download covers, from its `month` parameter: "2026-11"
+ * is that month and "2026" is that whole year, both in the business's time
+ * zone. Anything else is the current month. A year used to fall through to
+ * the current month, so the Reports page's Year view downloaded the wrong
+ * period without saying so.
+ */
+export function periodFromParam(value: string | null | undefined, zone: string = DEFAULT_ZONE, now: Date = new Date()): DateRange & { label: string } {
+  const text = (value ?? "").trim();
+  if (/^\d{4}$/.test(text)) {
+    const year = Number(text);
+    return { ...yearRange(year, zone), label: String(year) };
+  }
+  const match = /^(\d{4})-(\d{1,2})$/.exec(text);
+  let year = match ? Number(match[1]) : NaN;
+  let month = match ? Number(match[2]) : NaN;
+  if (!match || month < 1 || month > 12) ({ year, month } = calendarDateIn(now, zone));
+  return { ...monthRange(year, month, zone), label: monthLabel(year, month) };
+}

@@ -19,8 +19,8 @@ const s = StyleSheet.create({
   page:       { padding: 40, fontSize: 9, color: DARK, backgroundColor: WHITE },
 
   // ── header ──────────────────────────────────────────────────────────────────
-  header:     { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28 },
-  logo:       { width: 56, height: 56, marginBottom: 6 },
+  header:     { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 17 },
+  logo:       { width: 96, height: 31, objectFit: "contain", marginBottom: 6 },
   coName:     { fontSize: 13, fontWeight: 700, color: DARK, marginBottom: 2 },
   coTag:      { fontSize: 8.4, color: ACCENT, fontWeight: 600, marginBottom: 2 },
   coLine:     { fontSize: 8.2, color: MID, marginBottom: 1.5 },
@@ -32,18 +32,18 @@ const s = StyleSheet.create({
   docMeta:    { fontSize: 8.4, color: MID, textAlign: "right", marginBottom: 1.5 },
 
   // ── dividers ─────────────────────────────────────────────────────────────────
-  divider:    { borderBottom: `1 solid ${LINE}`, marginBottom: 20, marginTop: 4 },
+  divider:    { borderBottom: `1 solid ${LINE}`, marginBottom: 12, marginTop: 4 },
 
   // ── bill-to / device / prepared columns ──────────────────────────────────────
-  grid:       { flexDirection: "row", gap: 20, marginBottom: 20 },
+  grid:       { flexDirection: "row", gap: 20, marginBottom: 12 },
   col:        { flex: 1 },
   colLabel:   { fontSize: 7.5, color: LIGHT, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 },
   colVal:     { fontSize: 9, color: DARK, marginBottom: 1.5 },
   colValBold: { fontSize: 10, fontWeight: 700, color: DARK, marginBottom: 1.5 },
-  colSep:     { borderBottom: `1 solid ${LINE}`, marginBottom: 10, marginTop: 4 },
+  colSep:     { borderBottom: `1 solid ${LINE}`, marginBottom: 6, marginTop: 4 },
 
   // ── sections ─────────────────────────────────────────────────────────────────
-  section:    { marginBottom: 18 },
+  section:    { marginBottom: 11 },
   secTitle:   { fontSize: 7.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8, color: LIGHT, marginBottom: 8 },
   row:        { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderBottom: `1 solid ${LINE}` },
   rowLabel:   { fontSize: 8.4, color: MID },
@@ -61,20 +61,20 @@ const s = StyleSheet.create({
   badgeText: { fontSize: 7.5, fontWeight: 700, color: WHITE },
 
   // ── signatures ───────────────────────────────────────────────────────────────
-  sigRow:     { flexDirection: "row", gap: 30, marginTop: 20 },
+  sigRow:     { flexDirection: "row", gap: 30, marginTop: 12 },
   sigCol:     { flex: 1 },
-  sigLine:    { borderBottom: `1 solid ${LINE}`, marginTop: 28, marginBottom: 4 },
+  sigLine:    { borderBottom: `1 solid ${LINE}`, marginTop: 17, marginBottom: 4 },
   sigLbl:     { fontSize: 7.5, color: LIGHT },
   sigName:    { fontSize: 8.5, fontWeight: 700, color: DARK, marginBottom: 1 },
 
-  footer:     { marginTop: 20, borderTop: `1 solid ${LINE}`, paddingTop: 6, fontSize: 7.5, color: LIGHT, textAlign: "center" },
+  footer:     { marginTop: 12, borderTop: `1 solid ${LINE}`, paddingTop: 6, fontSize: 7.5, color: LIGHT, textAlign: "center" },
 });
 
 type Props = {
   companyName: string; companyTagline?: string; companyAddressLine1: string; companyAddressLine2: string;
   companyContacts: string; companyEmail?: string; companyWebsite?: string;
   companyTaxId?: string | null; companyLogoUrl?: string;
-  documentTitle: string; quotationNumber: string; dateIssued: string; validUntil: string;
+  documentTitle: string; quotationNumber: string; invoiceNumber?: string; dateIssued: string; validUntil: string;
   repairId: string; preparedByName: string; preparedByRole: string;
   clientName: string;   clientPhone: string;
   clientEmail: string;
@@ -129,13 +129,12 @@ export function InvoiceDocumentMinimal(props: Props) {
             {props.companyTaxId ? <Text style={s.coLine}>TIN: {props.companyTaxId}</Text> : null}
           </View>
           <View style={s.docSide}>
-            <Text style={s.docTitle}>{props.documentTitle}</Text>
+            <Text style={s.docTitle}>{props.documentTitle || "INVOICE"}</Text>
             <View style={s.docNumRow}>
               <Text style={s.docNumLbl}>No.</Text>
-              <Text style={s.docNumVal}>{props.quotationNumber}</Text>
+              <Text style={s.docNumVal}>{props.invoiceNumber || props.quotationNumber}</Text>
             </View>
             <Text style={s.docMeta}>Issued: {props.dateIssued}</Text>
-            <Text style={s.docMeta}>Valid until: {props.validUntil}</Text>
             <Text style={s.docMeta}>Repair ID: {props.repairId}</Text>
             {props.paymentTerms ? <Text style={s.docMeta}>Terms: {props.paymentTerms}</Text> : null}
             {props.dueDate ? <Text style={s.docMeta}>Due: {props.dueDate}</Text> : null}
@@ -170,8 +169,7 @@ export function InvoiceDocumentMinimal(props: Props) {
             <Text style={s.colVal}>{props.preparedByRole}</Text>
             <View style={s.colSep} />
             <Text style={s.colLabel}>Status</Text>
-            <Text style={s.colValBold}>{props.status}</Text>
-            {props.isPaid ? <View style={s.paidBadge}><Text style={s.badgeText}>PAID</Text></View> : null}
+            <Text style={s.colValBold}>{props.isPaid ? "Paid" : "Unpaid"}</Text>
           </View>
         </View>
 
@@ -227,7 +225,7 @@ export function InvoiceDocumentMinimal(props: Props) {
         </View>
 
         {props.paymentTo ? (
-          <View style={[s.section, { marginTop: 14 }]}>
+          <View style={[s.section, { marginTop: 8 }]}>
             <Text style={s.secTitle}>Payment To</Text>
             {props.paymentTo.split(/\n\s*\n/).map((block, bi) => (
               <View key={bi} style={bi > 0 ? { marginTop: 6 } : {}}>

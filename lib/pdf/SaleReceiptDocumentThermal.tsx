@@ -50,7 +50,7 @@ const s = StyleSheet.create({
   totalRow:  { flexDirection: "row", justifyContent: "space-between", marginBottom: 2 },
   totalLbl:  { fontSize: 8.5, color: "#555" },
   totalVal:  { fontSize: 9, fontWeight: 600 },
-  grandRow:  { flexDirection: "row", justifyContent: "space-between", marginTop: 4, marginBottom: 2 },
+  grandRow:  { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4, marginBottom: 7 },
   grandLbl:  { fontSize: 12, fontWeight: 700 },
   grandVal:  { fontSize: 13, fontWeight: 700 },
   payLabel:  { fontSize: 8, color: "#666", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 },
@@ -65,10 +65,21 @@ const s = StyleSheet.create({
 export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {
   const currency = normalizeCurrency(sale.currency, getAppCurrency());
   const settle = receiptSettlement(sale, currency, baseCurrency);
+  // An estimate that errs long: react-pdf needs the height before it lays the
+  // page out, and a receipt cut short would run onto a second ticket.
+  const headerLines = [branding?.companyAddressLine1, branding?.companyAddressLine2, branding?.companyContacts, branding?.companyEmail, branding?.companyTaxId, branding?.companyWebsite].filter(Boolean).length;
+  const metaRows = 3 + [sale.client?.phone, sale.client?.address, sale.client?.accountNumber, sale.branch].filter(Boolean).length + (sale.client?.address ? 2 : 0);
+  const itemsHeight = sale.items.reduce((h, it) => h + 12 + Math.ceil(it.description.length / 20) * 11, 0);
+  const pageHeight = Math.max(
+    320,
+    250 + headerLines * 11 + metaRows * 13 + itemsHeight + (settle.rows.length + 1) * 13
+      + (sale.payments.length > 0 ? 30 + sale.payments.length * 24 : 0),
+  );
   return (
     <Document title={`Receipt ${sale.saleNumber}`}>
-      {/* 80mm width × generous height for variable-length receipts */}
-      <Page size={{ width: 226, height: 900 }} style={s.page}>
+      {/* 80mm wide, and as long as this receipt needs: a fixed 900pt page fed
+          half a metre of blank roll after a two-item sale. */}
+      <Page size={{ width: 226, height: pageHeight }} style={s.page}>
 
         {/* ── Company header ── */}
         <Text style={s.company}>{branding?.companyName || "Store"}</Text>
@@ -84,7 +95,7 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         <View style={s.dashedDiv} />
 
         {/* ── Receipt meta ── */}
-        <Text style={s.receiptLbl}>{branding?.documentTitle || "RECEIPT"}</Text>
+        <Text style={s.receiptLbl}>RECEIPT</Text>
         <View style={s.metaRow}><Text style={s.metaLbl}>No.</Text><Text style={s.metaVal}>{sale.saleNumber}</Text></View>
         <View style={s.metaRow}><Text style={s.metaLbl}>Date</Text><Text style={s.metaVal}>{formatEATDocDateTime(sale.createdAt)}</Text></View>
         <View style={s.metaRow}><Text style={s.metaLbl}>Customer</Text><Text style={s.metaVal}>{saleCustomerName(sale, "Walk-in")}</Text></View>

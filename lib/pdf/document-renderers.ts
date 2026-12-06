@@ -32,6 +32,36 @@ export type DocumentPdfResult =
   | { ok: true; buffer: Buffer; filename: string }
   | { ok: false; status: number; error: string };
 
+type PrintableInvoiceLine = { description: string; quantity: number; unitPrice: number; discountAmount: number; lineTotal: number; taxAmount: number | null };
+
+/**
+ * What an invoice prints as its lines, subtotal and tax.
+ *
+ * Normally that is its stored lines. An invoice whose lines are missing, or
+ * add up to nothing while the invoice itself has a total, used to print
+ * "UGX 0" and "Zero Only": the page was added up from the lines alone. Such an
+ * invoice now prints one line for its own total, named after its subject.
+ */
+export function invoicePrintFigures(invoice: {
+  totalAmount: number;
+  subject?: string | null;
+  invoiceType?: string | null;
+  lines: PrintableInvoiceLine[];
+}): { subtotal: number; taxAmount: number; lines: PrintableInvoiceLine[] } {
+  const subtotal = invoice.lines.reduce((s, l) => s + l.lineTotal, 0);
+  const taxAmount = invoice.lines.reduce((s, l) => s + (l.taxAmount ?? 0), 0);
+  if (subtotal + taxAmount > 0 || !(invoice.totalAmount > 0)) {
+    return { subtotal, taxAmount, lines: invoice.lines };
+  }
+  const total = invoice.totalAmount;
+  const description = invoice.subject?.trim() || invoice.lines[0]?.description?.trim() || "Invoice total";
+  return {
+    subtotal: total,
+    taxAmount: 0,
+    lines: [{ description, quantity: 1, unitPrice: total, discountAmount: 0, lineTotal: total, taxAmount: 0 }],
+  };
+}
+
 export async function renderInvoicePdf(orgId: string, id: string): Promise<DocumentPdfResult> {
   const invoice = await prisma.invoice.findFirst({
     where: { id, orgId },
@@ -90,8 +120,7 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
   const InvoiceDoc = InvoiceTemplateComponent(templateKey);
   const logoUrl = await resolveInvoiceLogo(orgId);
 
-  const subtotal = invoice.lines.reduce((s, l) => s + l.lineTotal, 0);
-  const taxAmount = invoice.lines.reduce((s, l) => s + (l.taxAmount ?? 0), 0);
+  const { subtotal, taxAmount, lines: printedLines } = invoicePrintFigures(invoice);
   const issuedAtDate = invoice.issuedAt ?? new Date();
   const dueDateVal = invoice.dueDate ?? new Date(issuedAtDate.getTime() + 14 * 86400000);
   const client = invoice.client;
@@ -165,9 +194,11 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
     // Documents carried no bank details while the same invoice generated from the
     // job did. Customers cannot pay what they cannot see.
     paymentInstructions: branding.paymentInstructions ?? "",
+    // The same block under the name the other invoice templates read.
+    paymentTo: branding.paymentInstructions || null,
     signatureCompanyLabel: "Authorized Signatory",
     signatureClientLabel: "Client Signature",
-    lineItems: invoice.lines.map((l) => ({
+    lineItems: printedLines.map((l) => ({
       description: l.description,
       quantity: l.quantity,
       unitPrice: formatMoney(l.unitPrice, currency),

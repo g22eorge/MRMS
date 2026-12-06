@@ -28,7 +28,10 @@ const s = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
   },
   heroLeft:  { flexDirection: "row", alignItems: "center", gap: 14 },
-  logo:      { width: 62, height: 62, borderRadius: 6 },
+  // A wide logo on a white plate: most logos are dark and wider than tall,
+  // and the header behind it is purple.
+  logoPlate: { backgroundColor: WHITE, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 6 },
+  logo:      { width: 92, height: 30, objectFit: "contain" },
   coName:    { fontSize: 15, fontWeight: 700, color: WHITE, marginBottom: 2 },
   coTag:     { fontSize: 8.4, color: PUR4, fontWeight: 600, marginBottom: 2 },
   coLine:    { fontSize: 8, color: PUR3, marginBottom: 1 },
@@ -44,7 +47,7 @@ const s = StyleSheet.create({
   band: {
     backgroundColor: PUR,
     flexDirection: "row", justifyContent: "space-around",
-    paddingVertical: 9, paddingHorizontal: 28, marginBottom: 18,
+    paddingVertical: 9, paddingHorizontal: 28, marginBottom: 11,
   },
   bandItem:  { alignItems: "center" },
   bandLbl:   { fontSize: 6.8, color: PUR3, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 2 },
@@ -54,16 +57,16 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 28 },
 
   // ── cards ──────────────────────────────────────────────────────────────────
-  grid:   { flexDirection: "row", gap: 12, marginBottom: 14 },
+  grid:   { flexDirection: "row", gap: 12, marginBottom: 8 },
   card:   { flex: 1, border: `1 solid ${LINE}`, borderRadius: 8, backgroundColor: WHITE, padding: 10, borderTop: `3 solid ${PUR}` },
   secLbl: { fontSize: 7.2, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.6, color: PUR2, marginBottom: 6 },
   row:    { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3, borderBottom: `1 solid ${LINE}` },
   rlbl:   { fontSize: 8.2, color: MID },
   rval:   { fontSize: 8.4, fontWeight: 600, color: DARK, maxWidth: "58%", textAlign: "right" },
 
-  diagCard: { border: `1 solid ${LINE}`, borderRadius: 8, backgroundColor: WHITE, padding: 10, marginBottom: 14, borderTop: `3 solid ${PUR}` },
+  diagCard: { border: `1 solid ${LINE}`, borderRadius: 8, backgroundColor: WHITE, padding: 10, marginBottom: 8, borderTop: `3 solid ${PUR}` },
 
-  costCard: { border: `1 solid ${LINE}`, borderRadius: 8, backgroundColor: WHITE, padding: 10, marginBottom: 14, marginLeft: "30%", borderTop: `3 solid ${PUR}` },
+  costCard: { border: `1 solid ${LINE}`, borderRadius: 8, backgroundColor: WHITE, padding: 10, marginBottom: 8, marginLeft: "30%", borderTop: `3 solid ${PUR}` },
   costRow:  { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderBottom: `1 solid ${LINE}` },
   costLbl:  { fontSize: 8.4, color: MID },
   costVal:  { fontSize: 8.8, fontWeight: 600, color: DARK },
@@ -73,20 +76,20 @@ const s = StyleSheet.create({
 
   termItem: { fontSize: 8.2, color: MID, marginBottom: 3 },
 
-  sigRow:  { flexDirection: "row", gap: 16, marginTop: 14 },
+  sigRow:  { flexDirection: "row", gap: 16, marginTop: 8 },
   sigCol:  { flex: 1, borderTop: `2 solid ${PUR}`, paddingTop: 8 },
-  sigLine: { borderBottom: `1 solid ${LINE}`, marginTop: 22, marginBottom: 4 },
+  sigLine: { borderBottom: `1 solid ${LINE}`, marginTop: 13, marginBottom: 4 },
   sigName: { fontSize: 8.5, fontWeight: 700, color: DARK, marginBottom: 2 },
   sigLbl:  { fontSize: 7.5, color: LITE },
 
-  footer: { marginTop: 10, marginHorizontal: 28, borderTop: `1 solid ${LINE}`, paddingTop: 6, fontSize: 7.5, color: LITE, textAlign: "center", marginBottom: 12 },
+  footer: { marginTop: 6, marginHorizontal: 28, borderTop: `1 solid ${LINE}`, paddingTop: 6, fontSize: 7.5, color: LITE, textAlign: "center", marginBottom: 7 },
 });
 
 type Props = {
   companyName: string; companyTagline?: string; companyAddressLine1: string; companyAddressLine2: string;
   companyContacts: string; companyEmail?: string; companyWebsite?: string;
   companyTaxId?: string | null; companyLogoUrl?: string;
-  documentTitle: string; quotationNumber: string; dateIssued: string; validUntil: string;
+  documentTitle: string; quotationNumber: string; invoiceNumber?: string; dateIssued: string; validUntil: string;
   repairId: string; preparedByName: string; preparedByRole: string;
   clientName: string;   clientPhone: string;
   clientEmail: string;
@@ -130,7 +133,7 @@ export function InvoiceDocumentPremium(props: Props) {
         <View style={s.hero}>
           <View style={s.heroLeft}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
-            {props.companyLogoUrl ? <Image style={s.logo} src={props.companyLogoUrl} /> : null}
+            {props.companyLogoUrl ? <View style={s.logoPlate}><Image style={s.logo} src={props.companyLogoUrl} /></View> : null}
             <View>
               <Text style={s.coName}>{props.companyName}</Text>
               {props.companyTagline ? <Text style={s.coTag}>{props.companyTagline}</Text> : null}
@@ -141,9 +144,9 @@ export function InvoiceDocumentPremium(props: Props) {
             </View>
           </View>
           <View style={s.heroRight}>
-            <Text style={s.docType}>{props.documentTitle}</Text>
+            <Text style={s.docType}>{props.documentTitle || "INVOICE"}</Text>
             <View style={s.docBadge}>
-              <Text style={s.docBadgeTxt}>{props.quotationNumber}</Text>
+              <Text style={s.docBadgeTxt}>{props.invoiceNumber || props.quotationNumber}</Text>
             </View>
           </View>
         </View>
@@ -151,10 +154,9 @@ export function InvoiceDocumentPremium(props: Props) {
         {/* ── Key numbers band ── */}
         <View style={s.band}>
           <View style={s.bandItem}><Text style={s.bandLbl}>Date Issued</Text><Text style={s.bandVal}>{props.dateIssued}</Text></View>
-          <View style={s.bandItem}><Text style={s.bandLbl}>Valid Until</Text><Text style={s.bandVal}>{props.validUntil}</Text></View>
           <View style={s.bandItem}><Text style={s.bandLbl}>Repair ID</Text><Text style={s.bandVal}>{props.repairId}</Text></View>
           <View style={s.bandItem}><Text style={s.bandLbl}>Total Payable</Text><Text style={s.bandValLg}>{props.totalAmountPayable}</Text></View>
-          <View style={s.bandItem}><Text style={s.bandLbl}>Status</Text><Text style={s.bandVal}>{props.status}</Text>{props.isPaid ? <View style={s.paidBadge}><Text style={s.badgeText}>PAID</Text></View> : null}</View>
+          <View style={s.bandItem}><Text style={s.bandLbl}>Status</Text><Text style={s.bandVal}>{props.isPaid ? "Paid" : "Unpaid"}</Text></View>
           {props.paymentTerms ? (
             <View style={s.bandItem}><Text style={s.bandLbl}>Payment Terms</Text><Text style={s.bandVal}>{props.paymentTerms}</Text></View>
           ) : null}
@@ -235,7 +237,7 @@ export function InvoiceDocumentPremium(props: Props) {
           <AmountInWordsLine value={props.amountWords} />
 
           {/* ── Terms ── */}
-          <View style={[s.diagCard, { marginBottom: 14 }]}>
+          <View style={[s.diagCard, { marginBottom: 8 }]}>
             <Text style={s.secLbl}>Terms &amp; Conditions</Text>
             {(props.termsText ?? "").split("\n").filter(Boolean).map((l, i) => (
               <Text key={i} style={s.termItem}>– {l}</Text>
@@ -243,7 +245,7 @@ export function InvoiceDocumentPremium(props: Props) {
           </View>
 
           {props.paymentTo ? (
-            <View style={[s.diagCard, { marginBottom: 14 }]}>
+            <View style={[s.diagCard, { marginBottom: 8 }]}>
               <Text style={s.secLbl}>Payment To</Text>
               {props.paymentTo.split(/\n\s*\n/).map((block, bi) => (
                 <View key={bi} style={bi > 0 ? { marginTop: 6 } : {}}>

@@ -782,3 +782,24 @@ its branch, so the limit can be switched on area by area.
       trial balance stay whole-business (ledger entries carry no branch);
       repair requests and complaints from the public go to the main branch;
       plan limits, document numbers and the full export stay whole-business.
+
+## X. Documents and downloads (2026-12-06)
+
+Reviewed all 22 PDF templates, the real documents, the purchasing print pages and every spreadsheet download.
+
+Fixed:
+
+- X1. An invoice with a total but no lines printed "UGX 0" from Documents; it now prints its own total as one line.
+- X2. Three receipt templates were titled with the stored "Document title" ("Job Card"); a receipt is now titled Receipt. The Settings preview no longer prints that title as the tagline.
+- X3. Premium, Executive and Minimal invoices printed the quotation's number and a "Valid until" date; they now print the invoice number, the due date when one is set, and Paid or Unpaid.
+- X4. Every template's sample document ends on one page (six spilled a page of signatures or nothing).
+- X5. Logos are no longer squashed into a square, and sit on a white plate on dark headers. Two receipts gained the logo.
+- X6. Technical quotation: the "Not included" box no longer shows the recommendation, and signatures come last. Detailed job card: no pre-ticked condition boxes. Till-roll receipt: as long as its content. Words are no longer split with a hyphen.
+- X7. Reports, Year view downloads the year (it gave the current month). Expenses Export follows the period on screen. The open-jobs file fills its expected-time columns.
+
+Not done (owner's call):
+
+- X8. Cut the 22 templates to the eight that are really different.
+- X9. Missing downloads: clients, jobs, payments, quotations, stock movements, aged receivables, CSV for the statements.
+- X10. One shared spreadsheet writer with plain-word headers; fuller accountant's files.
+- X11. Receipt and refund running numbers; due date, received-by and date-promised fields on templates; purchasing documents as PDFs.

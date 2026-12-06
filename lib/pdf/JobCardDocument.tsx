@@ -325,9 +325,9 @@ export function JobCardDocument(props: Props) {
                 <Text style={s.sectionTitle}>Physical Condition</Text>
               </View>
               <View style={s.sectionBody}>
-                <CheckItem checked label="Screen intact" />
+                <CheckItem checked={false} label="Screen intact" />
                 <CheckItem checked={false} label="Cracked / broken screen" />
-                <CheckItem checked label="Body undamaged" />
+                <CheckItem checked={false} label="Body undamaged" />
                 <CheckItem checked={false} label="Liquid damage suspected" />
                 <CheckItem checked={false} label="Missing parts" />
                 {props.physicalCondition ? (

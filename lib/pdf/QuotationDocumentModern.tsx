@@ -15,10 +15,11 @@
  * Prop shape is the shared quotation contract in generate-quotation.ts. Same
  * props as every other quotation template, so it is a drop-in.
  */
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { AmountInWordsLine } from "@/lib/pdf/house";
 
 import { hasValue } from "@/lib/pdf/pdf-utils";
+import { LogoPlate } from "@/lib/pdf/logo-plate";
 import { QuotationPromoStrip, type QuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
 
 const INK = "#0f172a";
@@ -42,7 +43,6 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  logo: { width: 50, height: 50, marginRight: 12 },
   coRow: { flexDirection: "row", alignItems: "center" },
   coName: { fontSize: 13, fontWeight: 700, color: WHITE, marginBottom: 2 },
   coTag: { fontSize: 8, color: BRAND_SOFT, marginBottom: 2 },
@@ -148,10 +148,7 @@ export function QuotationDocumentModern(props: Props) {
       <Page size="A4" style={s.page}>
         <View style={s.header}>
           <View style={s.coRow}>
-            {props.companyLogoUrl ? (
-              // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt prop.
-              <Image src={props.companyLogoUrl} style={s.logo} />
-            ) : null}
+            <LogoPlate src={props.companyLogoUrl} />
             <View>
               <Text style={s.coName}>{props.companyName}</Text>
               {props.companyTagline ? <Text style={s.coTag}>{props.companyTagline}</Text> : null}

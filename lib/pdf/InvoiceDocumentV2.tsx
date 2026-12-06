@@ -33,7 +33,7 @@ const s = StyleSheet.create({
     backgroundColor: WHITE,
   },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
-  logo: { width: 44, height: 44 },
+  logo: { width: 78, height: 25, objectFit: "contain" },
   companyName: { fontSize: 12, fontWeight: 700, color: GREEN_DARK },
   companyTagline: { fontSize: 7.8, color: GREEN, fontWeight: 600, marginBottom: 1 },
   companyLine: { fontSize: 7.6, color: MID, marginBottom: 0.5 },
@@ -46,7 +46,7 @@ const s = StyleSheet.create({
   },
   docTypeBar: {
     backgroundColor: GREEN,
-    paddingVertical: 10,
+    paddingVertical: 7,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -129,7 +129,7 @@ const s = StyleSheet.create({
     borderBottom: `1 solid #d1fae5`,
   },
   sectionTitle: { fontSize: 8, fontWeight: 700, color: GREEN_DARK, textTransform: "uppercase", letterSpacing: 0.7 },
-  sectionBody: { paddingHorizontal: 8, paddingVertical: 6 },
+  sectionBody: { paddingHorizontal: 8, paddingVertical: 4 },
 
   row: {
     flexDirection: "row",
@@ -142,13 +142,13 @@ const s = StyleSheet.create({
   value: { width: "64%", fontSize: 8.4, fontWeight: 600, color: DARK },
 
   detailGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  detailCol: { width: "49%" },
+  detailCol: { width: "32.5%" },
   detailCard: {
     border: `1 solid #d1fae5`,
     borderRadius: 5,
     backgroundColor: "#f0fdf4",
     padding: 6,
-    minHeight: 48,
+    minHeight: 30,
   },
   fieldLabel: { fontSize: 6.8, color: LIGHT, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 3 },
   bulletItem: { flexDirection: "row", alignItems: "flex-start", marginBottom: 2, gap: 4 },
@@ -166,7 +166,7 @@ const s = StyleSheet.create({
   },
   costHead: { backgroundColor: GREEN, paddingHorizontal: 10, paddingVertical: 4 },
   costHeadText: { fontSize: 8, fontWeight: 700, color: WHITE, textTransform: "uppercase", letterSpacing: 0.6 },
-  costBody: { backgroundColor: WHITE, padding: 8 },
+  costBody: { backgroundColor: WHITE, padding: 6 },
   costRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -194,7 +194,7 @@ const s = StyleSheet.create({
   },
   sigRow: { flexDirection: "row", gap: 10, marginTop: 4 },
   sigCol: { width: "50%" },
-  sigLine: { borderBottom: `1 solid #94a3b8`, marginTop: 16, marginBottom: 3 },
+  sigLine: { borderBottom: `1 solid #94a3b8`, marginTop: 10, marginBottom: 3 },
   sigLabel: { fontSize: 7.4, color: MID },
   sigName: { fontSize: 8.4, fontWeight: 700, color: DARK },
 
@@ -483,28 +483,23 @@ export function InvoiceDocumentV2(rawProps: Props) {
 
         {/* Cost — shown only when no line items (table has its own totals) */}
         {!showLineItems && (
-        <View style={s.section} wrap={false}>
-          <View style={s.sectionHead}><Text style={s.sectionTitle}>Amount Due</Text></View>
-          <View style={s.sectionBody}>
-            <View style={s.costWrap}>
-              <View style={s.costHead}><Text style={s.costHeadText}>Invoice Total</Text></View>
-              <View style={s.costBody}>
-                <View style={s.costRow}>
-                  <Text style={s.costLabel}>Repair Services</Text>
-                  <Text style={s.costValue}>{props.repairCost}</Text>
-                </View>
-                {props.vatApplicable ? (
-                  <View style={s.costRow}>
-                    <Text style={s.costLabel}>{props.vatLabel}</Text>
-                    <Text style={s.costValue}>{props.vatAmount}</Text>
-                  </View>
-                ) : null}
-                <View style={s.costDivider} />
-                <View style={s.totalRow}>
-                  <Text style={s.totalLabel}>Total Payable</Text>
-                  <Text style={s.totalValue}>{props.totalAmountPayable}</Text>
-                </View>
+        <View style={[s.costWrap, { marginBottom: 6 }]} wrap={false}>
+          <View style={s.costHead}><Text style={s.costHeadText}>Invoice Total</Text></View>
+          <View style={s.costBody}>
+            <View style={s.costRow}>
+              <Text style={s.costLabel}>Repair Services</Text>
+              <Text style={s.costValue}>{props.repairCost}</Text>
+            </View>
+            {props.vatApplicable ? (
+              <View style={s.costRow}>
+                <Text style={s.costLabel}>{props.vatLabel}</Text>
+                <Text style={s.costValue}>{props.vatAmount}</Text>
               </View>
+            ) : null}
+            <View style={s.costDivider} />
+            <View style={s.totalRow}>
+              <Text style={s.totalLabel}>Total Payable</Text>
+              <Text style={s.totalValue}>{props.totalAmountPayable}</Text>
             </View>
           </View>
         </View>

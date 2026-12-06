@@ -51,7 +51,7 @@ describe("each document's own labels", () => {
   });
 
   it("shows the real per-document terms in the Settings preview", () => {
-    const preview = readFileSync("app/api/templates/preview/route.ts", "utf8");
+    const preview = readFileSync("lib/pdf/template-preview.ts", "utf8");
     expect(preview).toContain("invoiceTerms(branding.termsText");
     expect(preview).toContain("quotationTerms(branding.termsText");
   });

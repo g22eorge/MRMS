@@ -18,7 +18,7 @@ import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { saleCustomerName } from "@/lib/client-name";
 import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { amountInWords } from "@/lib/amount-in-words";
-import { eatDateKey } from "@/lib/date-eat";
+import { formatEATDocDate } from "@/lib/date-eat";
 import { documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 
 type Branding = {
@@ -137,7 +137,7 @@ const s = StyleSheet.create({
 });
 
 function fmtDate(d: Date) {
-  return eatDateKey(new Date(d));
+  return formatEATDocDate(new Date(d));
 }
 
 export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { sale: Sale; branding: Branding; baseCurrency?: string | null }) {

@@ -3,7 +3,8 @@
  * Space-efficient layout, smaller fonts, more information per page.
  * Good for high-volume shops.
  */
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { LogoPlate } from "@/lib/pdf/logo-plate";
+import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 const SKY  = "#0284c7";
 const SKY2 = "#0369a1";
@@ -36,7 +37,6 @@ const s = StyleSheet.create({
   metaLbl: { fontSize: 6.5, color: SKYLT, textTransform: "uppercase", letterSpacing: 0.3, marginRight: 4 },
   metaVal: { fontSize: 8.5, fontWeight: 700, color: WHITE },
   metaValAccent: { fontSize: 10, fontWeight: 700, color: "#bae6fd" },
-  logo: { width: 36, height: 36, marginRight: 8 },
 
   // pills row
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginBottom: 8 },
@@ -97,8 +97,7 @@ export function JobCardDocumentCompact(props: Props) {
           <View style={s.topRight}>
             <View style={s.coBlock}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                {props.companyLogoUrl ? <Image style={s.logo} src={props.companyLogoUrl} /> : null}
+                <LogoPlate src={props.companyLogoUrl} width={66} height={21} marginRight={8} />
                 <View>
                   <Text style={s.coName}>{props.companyName}</Text>
                   {props.companyTagline ? <Text style={s.coLine}>{props.companyTagline}</Text> : null}

@@ -752,11 +752,18 @@ export default async function ExpensesPage({ searchParams }: Props) {
       </form>
     </FilterDisclosure>
   );
+  // The download covers the period the list is showing. It used to be this
+  // month whatever was on screen.
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const exportPeriod =
+    periodFilter === "this_month" ? { month: `${thisYear}-${pad(thisMonth + 1)}`, words: "this month's" }
+    : periodFilter === "last_month" ? { month: `${prevMonthStart.getFullYear()}-${pad(prevMonthStart.getMonth() + 1)}`, words: "last month's" }
+    : { month: String(thisYear), words: "this year's" };
   const otherLinks = (
     <>
       <Link href="/finance/recurring-expenses" className={quietLink}>Repeating expenses</Link>
       <Link href="/finance/reports/pl" className={quietLink}>Profit and loss</Link>
-      <a href={`/api/reports/export?type=expenses&month=${thisYear}-${String(thisMonth + 1).padStart(2, "0")}`} className={quietLink} title="Download this month's expenses as a spreadsheet file">Export</a>
+      <a href={`/api/reports/export?type=expenses&month=${exportPeriod.month}`} className={quietLink} title={`Download ${exportPeriod.words} expenses as a spreadsheet file`}>Export</a>
     </>
   );
   const dialogProps = {

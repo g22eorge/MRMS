@@ -1,6 +1,6 @@
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { expenseExportStatus, expenseExportWhere } from "@/lib/finance/expense-export";
-import { calendarDateIn, monthLabel, monthRange } from "@/lib/date-ranges";
+import { periodFromParam } from "@/lib/date-ranges";
 import { Role } from "@prisma/client";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { NextRequest, NextResponse } from "next/server";
@@ -55,15 +55,9 @@ function toCsv(rows: Array<Record<string, string | number>>, columns: string[]) 
   return lines.join("\n");
 }
 
-/** The month named by "YYYY-MM" in the organisation's time zone; the current one for anything else. */
+/** The period a download covers: see periodFromParam. The name is kept because every caller reads it as "the month". */
 function parseMonth(value: string | null, zone: string) {
-  const parts = (value ?? "").split("-");
-  let year = Number(parts[0]);
-  let month = Number(parts[1]);
-  if (parts.length !== 2 || !Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
-    ({ year, month } = calendarDateIn(new Date(), zone));
-  }
-  return { ...monthRange(year, month, zone), label: monthLabel(year, month) };
+  return periodFromParam(value, zone);
 }
 
 function allowedForType(user: { role: Role; permissions: string[] }, type: ExportType) {
@@ -115,16 +109,17 @@ export async function GET(req: NextRequest) {
             in: JOB_STATUSES.filter(isOpenJobStatus),
           },
         },
-      select: { jobNumber: true, status: true, repairPath: true, repairTimeline: true, receivedAt: true, assignedTo: { select: { name: true } } },
+      select: {
+        jobNumber: true, status: true, repairPath: true, repairTimeline: true, receivedAt: true,
+        // The three expected-time columns were always empty: the fields were never read.
+        timelineConfidence: true, timelineMinMinutes: true, timelineMaxMinutes: true,
+        assignedTo: { select: { name: true } },
+      },
       orderBy: { receivedAt: "asc" },
     });
 
     const rows = jobs.map((job) => {
-      const withTimeline = job as typeof job & {
-        timelineConfidence?: string | null;
-        timelineMinMinutes?: number | null;
-        timelineMaxMinutes?: number | null;
-      };
+      const withTimeline = job;
       const ageDays = Math.floor((now - job.receivedAt.getTime()) / (1000 * 60 * 60 * 24));
       const ageBucket = ageDays <= 2 ? "0-2d" : ageDays <= 7 ? "3-7d" : "8+d";
       return {

@@ -13,6 +13,7 @@
  * template composes them around its own body. What differs between documents is
  * their content, which is the only thing that should differ.
  */
+import "@/lib/pdf/no-hyphenation";
 import { Image, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 // ── Palette ────────────────────────────────────────────────────────────────

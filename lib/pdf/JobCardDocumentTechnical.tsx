@@ -41,7 +41,7 @@ const s = StyleSheet.create({
   metaLbl: { fontSize: 6.8, color: LITE, textTransform: "uppercase", letterSpacing: 0.4, marginRight: 5 },
   metaVal: { fontSize: 8.8, fontWeight: 700, color: DARK },
   metaAccent: { fontSize: 10, fontWeight: 700, color: ORG2 },
-  logo: { width: 42, height: 42, marginRight: 8 },
+  logo: { width: 74, height: 24, objectFit: "contain", marginRight: 8 },
 
   grid3: { flexDirection: "row", gap: 7, marginBottom: 8 },
   card: { flex: 1, border: `1 solid ${ORGBD}`, borderRadius: 6, overflow: "hidden", backgroundColor: WHITE, borderTop: `2 solid ${ORG}` },

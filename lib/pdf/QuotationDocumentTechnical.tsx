@@ -206,10 +206,15 @@ export function QuotationDocumentTechnical(props: Props) {
         <View style={s.excl}>
           <Text style={s.exclLbl}>Not included in this quotation</Text>
           <Text style={s.exclBody}>
-            {props.recommendation
-              || "Faults found after disassembly that were not visible at assessment, parts that fail while being removed, and any works not listed above. Anything further is quoted separately and starts only once you approve it."}
+            {"Faults found after disassembly that were not visible at assessment, parts that fail while being removed, and any works not listed above. Anything further is quoted separately and starts only once you approve it."}
           </Text>
         </View>
+
+        {props.termsText ? (
+          <View style={s.foot}>
+            <Text style={s.footText}>{props.termsText}</Text>
+          </View>
+        ) : null}
 
         <View style={s.sigRow}>
           <View style={s.sig}>
@@ -221,12 +226,6 @@ export function QuotationDocumentTechnical(props: Props) {
             <Text style={s.sigLbl}>{props.signatureClientLabel}</Text>
           </View>
         </View>
-
-        {props.termsText ? (
-          <View style={s.foot}>
-            <Text style={s.footText}>{props.termsText}</Text>
-          </View>
-        ) : null}
       </Page>
     </Document>
   );

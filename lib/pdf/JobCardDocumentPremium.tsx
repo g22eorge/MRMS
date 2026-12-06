@@ -2,7 +2,8 @@
  * Job Card – Premium template
  * Dark branded cover feel, gold accents, enterprise-grade styling.
  */
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { LogoPlate } from "@/lib/pdf/logo-plate";
+import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 const NAVY  = "#0f172a";
 const NAVY2 = "#1e293b";
@@ -21,7 +22,6 @@ const s = StyleSheet.create({
     backgroundColor: NAVY, paddingHorizontal: 28, paddingTop: 18, paddingBottom: 14,
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
   },
-  logo:    { width: 56, height: 56, marginRight: 12, borderRadius: 4 },
   coRow:   { flexDirection: "row", alignItems: "center" },
   coName:  { fontSize: 14, fontWeight: 700, color: WHITE, marginBottom: 2 },
   coTag:   { fontSize: 8, color: LITE, marginBottom: 1 },
@@ -111,8 +111,7 @@ export function JobCardDocumentPremium(props: Props) {
         {/* Dark header */}
         <View style={s.header}>
           <View style={s.coRow}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text */}
-            {props.companyLogoUrl ? <Image style={s.logo} src={props.companyLogoUrl} /> : null}
+            <LogoPlate src={props.companyLogoUrl} />
             <View>
               <Text style={s.coName}>{props.companyName}</Text>
               {props.companyTagline ? <Text style={s.coTag}>{props.companyTagline}</Text> : null}

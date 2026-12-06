@@ -10,10 +10,11 @@ import { formatMoney, getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { receiptSettlement } from "@/lib/pdf/receipt-settlement";
 import type { CreditedRow } from "@/lib/commercial/amount-owed";
 import { amountInWords } from "@/lib/amount-in-words";
+import { LogoPlate } from "@/lib/pdf/logo-plate";
 import { saleCustomerName } from "@/lib/client-name";
 
 type Branding = {
-  documentTitle?: string | null; companyName?: string | null; companyContacts?: string | null;
+  documentTitle?: string | null; companyLogoUrl?: string | null; companyName?: string | null; companyContacts?: string | null;
   companyEmail?: string | null; companyWebsite?: string | null; companyTaxId?: string | null;
   companyAddressLine1?: string | null; companyAddressLine2?: string | null;
   vatRatePercent?: number | null;
@@ -82,7 +83,7 @@ const s = StyleSheet.create({
   totalRow:  { flexDirection: "row", justifyContent: "space-between", marginBottom: 4, paddingBottom: 3, borderBottom: `1 solid ${LINE}` },
   totalLbl:  { fontSize: 9, color: MID },
   totalVal:  { fontSize: 9, fontWeight: 600, color: DARK },
-  grandRow:  { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
+  grandRow:  { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6, marginBottom: 6, paddingBottom: 5, borderBottom: `1 solid ${LINE}` },
   grandLbl:  { fontSize: 12, fontWeight: 700, color: DARK },
   words:     { fontSize: 7.2, color: MID, fontStyle: "italic", marginTop: 6, lineHeight: 1.35 },
   grandVal:  { fontSize: 14, fontWeight: 700, color: EMR2 },
@@ -106,6 +107,7 @@ export function SaleReceiptDocumentBranded({ sale, branding, baseCurrency }: { s
         {/* Header */}
         <View style={s.header}>
           <View>
+            <LogoPlate src={branding?.companyLogoUrl} marginRight={0} marginBottom={6} />
             <Text style={s.coName}>{branding?.companyName || "Store"}</Text>
             {branding?.companyAddressLine1 ? <Text style={s.coLine}>{branding.companyAddressLine1}</Text> : null}
             {branding?.companyAddressLine2 ? <Text style={s.coLine}>{branding.companyAddressLine2}</Text> : null}
@@ -115,7 +117,7 @@ export function SaleReceiptDocumentBranded({ sale, branding, baseCurrency }: { s
             {branding?.companyWebsite      ? <Text style={s.coLine}>{branding.companyWebsite}</Text>      : null}
           </View>
           <View style={s.docSide}>
-            <Text style={s.docTitle}>{branding?.documentTitle || "RECEIPT"}</Text>
+            <Text style={s.docTitle}>RECEIPT</Text>
             <Text style={s.docNum}>{sale.saleNumber}</Text>
             <Text style={s.docDate}>{formatEATDocDateTime(sale.createdAt)}</Text>
           </View>
