@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { planLabel } from "@/lib/plan-labels";
 import Image from "next/image";
+// Imported, not named by path: the address then changes with the picture, so a
+// retaken screenshot is never hidden behind a browser's or the server's saved copy.
+import dashboardShot from "@/public/landing/dashboard.png";
+import phoneShot from "@/public/landing/phone.png";
+import portalShot from "@/public/landing/portal.png";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -339,7 +344,7 @@ function DuukaSaasLanding() {
         </div>
         <div className="dl-shot">
           <Image
-            src="/landing/dashboard.png" width={2880} height={1800} priority
+            src={dashboardShot} priority
             sizes="(min-width: 64rem) 680px, 100vw"
             alt="The Duuka ProMax dashboard: today's revenue, the repair pipeline, jobs that need action and the money position"
           />
@@ -408,7 +413,7 @@ function DuukaSaasLanding() {
           <div className="dl-show dl-show--phone">
             <div className="dl-phone">
               <Image
-                src="/landing/phone.png" width={1170} height={2532}
+                src={phoneShot}
                 sizes="300px"
                 alt="The Duuka ProMax dashboard on a phone: revenue today, quick actions and jobs that need action"
               />
@@ -476,7 +481,7 @@ function DuukaSaasLanding() {
             </div>
             <div className="dl-shot dl-shot--column">
               <Image
-                src="/landing/portal.png" width={2560} height={1600}
+                src={portalShot}
                 sizes="(min-width: 64rem) 960px, 170vw"
                 alt="The client portal: a customer's repairs, the balance due and their recent jobs with a status on each"
               />
