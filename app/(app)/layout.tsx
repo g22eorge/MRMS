@@ -28,6 +28,7 @@ import Link from "next/link";
 import { ConnectionGuard } from "@/components/layout/ConnectionGuard";
 import { PageTranslator } from "@/components/layout/PageTranslator";
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { branchWhere } from "@/lib/branches/scope";
 
 export default async function AppLayout({
   children,
@@ -51,8 +52,12 @@ export default async function AppLayout({
   // Trial-expiry reminders (14/7/3/1 days) are sent reliably by the
   // /api/cron/subscription-lifecycle cron, not from this render path.
 
+  // The sidebar counts follow the person's branch, as the lists they open do.
+  const branch = branchWhere(user);
+
   const paymentWhere: Prisma.JobWhereInput = {
     orgId,
+    ...branch,
     repairPath: "EXTERNAL" as const,
     clientBill: { not: null },
     externalPaid: false,
@@ -61,16 +66,18 @@ export default async function AppLayout({
 
   const receivedWhere: Prisma.JobWhereInput =
     user.role === "TECHNICIAN_EXTERNAL" || user.role === "TECHNICIAN_INTERNAL"
-      ? { orgId, status: "RECEIVED" as JobStatus, assignedToId: session.user.id }
-      : { orgId, status: "RECEIVED" as JobStatus };
+      ? { orgId, ...branch, status: "RECEIVED" as JobStatus, assignedToId: session.user.id }
+      : { orgId, ...branch, status: "RECEIVED" as JobStatus };
 
   const canViewProcurement = ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS"].includes(user.role);
   const purchaseRequestAttentionWhere: Prisma.PurchaseRequestWhereInput = {
     orgId,
+    ...branch,
     status: PurchaseRequestStatus.SUBMITTED,
   };
   const purchaseOrderAttentionWhere: Prisma.PurchaseOrderWhereInput = {
     orgId,
+    ...branch,
     status: { in: [PurchaseOrderStatus.ORDERED, PurchaseOrderStatus.PARTIAL] },
     OR: [
       { status: PurchaseOrderStatus.PARTIAL },
@@ -99,7 +106,7 @@ export default async function AppLayout({
     (can.reviewExternalBills(user) || can.approveInvoices(user)) ? prisma.job.count({ where: paymentWhere }) : Promise.resolve(0),
     prisma.job.count({ where: receivedWhere }),
     canOpenPage("/intake", user)
-      ? prisma.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } } }).catch(() => 0)
+      ? prisma.repairRequest.count({ where: { orgId, ...branch, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } } }).catch(() => 0)
       : Promise.resolve(0),
     (async () => {
       if (!["ADMIN", "MANAGER", "TECH_MANAGER", "OPS"].includes(user.role)) return 0;
@@ -108,7 +115,7 @@ export default async function AppLayout({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = (prisma as any).complaint;
         if (!model?.count) return 0;
-        return await model.count({ where: { orgId, status: { in: ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] } } });
+        return await model.count({ where: { orgId, ...branch, status: { in: ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] } } });
       } catch { return 0; }
     })(),
     canViewProcurement

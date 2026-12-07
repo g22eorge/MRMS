@@ -16,7 +16,7 @@ import { loadPayables } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { PAYMENT_METHODS, formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -615,6 +615,8 @@ export default async function PayablesPage({
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
       <StatCards

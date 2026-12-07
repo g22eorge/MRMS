@@ -23,7 +23,7 @@ import { OVERDUE_FALLBACK_DAYS } from "@/lib/jobs/overdue";
 import { JOB_LIST_FILTER_KEYS, UI_TO_DB_STATUSES, jobListWhere } from "@/lib/jobs/list-where";
 import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
 import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 type SearchParams = {
   branch?: string;
@@ -481,6 +481,8 @@ export default async function JobsPage({
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
       {/* A dashboard "Needs action" row, named, at every width. */}

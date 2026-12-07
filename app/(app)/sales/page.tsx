@@ -36,7 +36,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { OPEN_LEAD_STATUSES, leadScore, leadTemperature } from "@/lib/leads/score";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { leadScopeWhere } from "@/lib/leads/access";
 import { withBranchParam } from "@/lib/branches/keep-branch";
@@ -535,6 +535,8 @@ export default async function SalesPage({
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
       <StatCards
         columns={4}

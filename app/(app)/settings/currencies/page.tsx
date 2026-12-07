@@ -157,7 +157,7 @@ export default async function CurrenciesPage() {
           <p className={cardHead}>Other currencies you use</p>
           <div className="space-y-3 px-4 py-3">
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-              These are offered when you make a quotation, an invoice or a supplier bill. Each one asks for the exchange rate on the day.
+              These are offered when you make a quotation, an invoice, a supplier bill or an expense. Each one asks for the exchange rate on the day.
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {SUPPORTED_CURRENCIES.filter((code) => !homeLocked || code !== home).map((code) => (

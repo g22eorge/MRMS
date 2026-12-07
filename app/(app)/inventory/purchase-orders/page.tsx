@@ -3,7 +3,7 @@ import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -230,6 +230,8 @@ export default async function PurchaseOrdersPage({
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
       <StatCards

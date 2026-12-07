@@ -38,7 +38,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { clientDisplayName } from "@/lib/client-name";
@@ -246,6 +246,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           <div className="flex justify-end max-sm:justify-stretch">
             <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
           </div>
+        ) : branchView.showLimitNote && branchView.branchName ? (
+          <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
         ) : null}
 
         <StatCards

@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireModule, OrgModule } from "@/lib/module-access";
@@ -228,6 +228,8 @@ export default async function ComplaintsPage({
             <div className="flex justify-end max-sm:justify-stretch">
               <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
             </div>
+          ) : branchView.showLimitNote && branchView.branchName ? (
+            <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
           ) : null}
           <StatCards
             columns={4}

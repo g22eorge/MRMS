@@ -187,18 +187,20 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ i
                 {
                   key: "account",
                   header: "Account",
+                  // The line's note sits under its account, so a narrow table
+                  // keeps room for it instead of breaking it letter by letter.
+                  className: "min-w-[12rem]",
                   cell: (line) => (
-                    <Link href={`/finance/accounts/${line.accountId}`} className="hover:text-[var(--accent)]">
-                      <span className="mono font-semibold text-[var(--ink)]">{line.accountCode}</span>
-                      <span className="ml-1.5 text-[var(--ink)]">{line.accountName}</span>
-                    </Link>
+                    <>
+                      <Link href={`/finance/accounts/${line.accountId}`} className="hover:text-[var(--accent)]">
+                        <span className="mono font-semibold text-[var(--ink)]">{line.accountCode}</span>
+                        <span className="ml-1.5 text-[var(--ink)]">{line.accountName}</span>
+                      </Link>
+                      {line.description ? (
+                        <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{line.description}</p>
+                      ) : null}
+                    </>
                   ),
-                },
-                {
-                  key: "memo",
-                  header: "Note",
-                  className: "text-[var(--ink-muted)] [overflow-wrap:anywhere]",
-                  cell: (line) => line.description ?? "—",
                 },
                 {
                   key: "debit",
@@ -217,9 +219,9 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ i
               ]}
               tableFooter={
                 <tr>
-                  <td colSpan={2} className="px-4 py-3 font-bold text-[var(--ink)]">Totals</td>
-                  <td className={`px-4 py-3 text-right font-bold tabular-nums ${totalsTone}`}>{formatMoney(entry.totalDebit, currency)}</td>
-                  <td className={`px-4 py-3 text-right font-bold tabular-nums ${totalsTone}`}>{formatMoney(entry.totalCredit, currency)}</td>
+                  <td className="px-4 py-3 font-bold text-[var(--ink)]">Totals</td>
+                  <td className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${totalsTone}`}>{formatMoney(entry.totalDebit, currency)}</td>
+                  <td className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${totalsTone}`}>{formatMoney(entry.totalCredit, currency)}</td>
                 </tr>
               }
               renderMobileCard={(line) => (

@@ -64,6 +64,15 @@ const inputCls =
 const inputErrCls =
   "w-full rounded-lg border border-red-400 bg-red-50/30 px-3 py-2 text-sm text-[var(--ink)] outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-300/20 placeholder:text-[var(--ink-muted)]";
 
+const DEVICE_TYPES = [
+  { value: "PHONE_ANDROID", label: "Android phone" },
+  { value: "PHONE_IPHONE", label: "iPhone" },
+  { value: "TABLET", label: "Tablet" },
+  { value: "WINDOWS_PC", label: "Windows PC" },
+  { value: "MAC", label: "Mac" },
+  { value: "OTHER", label: "Other" },
+];
+
 const labelCls = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
 
 function FieldError({ msg }: { msg?: string }) {
@@ -476,12 +485,9 @@ export function NewJobStepper({
                         className={errs.deviceType ? inputErrCls : inputCls}
                       >
                         <option value="">Choose</option>
-                        <option value="PHONE_ANDROID">Phone Android</option>
-                        <option value="PHONE_IPHONE">Phone iPhone</option>
-                        <option value="TABLET">Tablet</option>
-                        <option value="WINDOWS_PC">Windows PC</option>
-                        <option value="MAC">Mac</option>
-                        <option value="OTHER">Other</option>
+                        {DEVICE_TYPES.map((type) => (
+                          <option key={type.value} value={type.value}>{type.label}</option>
+                        ))}
                       </select>
                       <FieldError msg={errs.deviceType} />
                     </label>
@@ -666,7 +672,7 @@ export function NewJobStepper({
             {devices.map((d, idx) => (
               <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                 <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
-                <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {d.deviceType || "—"}</p>
+                <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
                 <p className="text-sm"><span className="font-medium">Model:</span> {[d.brand, d.model].filter(Boolean).join(" ") || "—"}</p>
                 {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial/IMEI:</span> {d.serialOrImei}</p> : null}
                 <p className="mt-2 text-sm"><span className="font-medium">Issue:</span> {d.issueDescription || "—"}</p>

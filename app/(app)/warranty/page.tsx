@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { icontains } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { requireOrgSession } from "@/lib/org-context";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { clientDisplayName } from "@/lib/client-name";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
@@ -178,6 +178,8 @@ export default async function WarrantyClaimsPage({
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
       <section aria-label="Cost of honouring claims" className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-[var(--line)] px-4">

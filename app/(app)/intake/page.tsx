@@ -4,7 +4,7 @@ import { IntakeClient } from "@/components/intake/IntakeClient";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { getOrgModules } from "@/lib/module-access";
 
@@ -45,6 +45,8 @@ export default async function IntakePage({
         <div className="mb-3 flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="mb-3 text-right max-sm:text-left" />
       ) : null}
       {/* Keyed by branch: the client keeps its rows in state, so a new branch
           must mount a fresh one rather than keep the old list. */}

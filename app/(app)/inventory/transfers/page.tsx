@@ -4,7 +4,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
@@ -224,6 +224,8 @@ export default async function StockTransfersPage({
             <div className="flex justify-end max-sm:justify-stretch">
               <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
             </div>
+          ) : branchView.showLimitNote && branchView.branchName ? (
+            <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
           ) : null}
 
           <StatCards

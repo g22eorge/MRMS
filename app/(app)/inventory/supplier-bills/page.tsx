@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
@@ -227,6 +227,8 @@ export default async function SupplierBillsPage({
             <div className="flex justify-end max-sm:justify-stretch">
               <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
             </div>
+          ) : branchView.showLimitNote && branchView.branchName ? (
+            <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
           ) : null}
           <StatCards
             cards={[

@@ -21,7 +21,7 @@ import {
 } from "@/lib/commercial/expense-payments";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
-import { BranchPicker } from "@/components/shared/BranchPicker";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { formatMoneyCompact } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
@@ -834,6 +834,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
         </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
       <StatCards

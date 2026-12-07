@@ -187,7 +187,7 @@ export default async function JournalPage({
   ] = await Promise.all([
     db.journalEntry.findMany({
       where: entriesWhere,
-      orderBy: { date: "desc" },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }, { entryNumber: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
@@ -519,22 +519,21 @@ export default async function JournalPage({
             key: "number",
             header: "Entry",
             className: "align-top whitespace-nowrap",
+            // The date sits under the number, as on the other lists, so the
+            // description keeps room to read on one or two lines.
             cell: (entry) => (
-              <Link href={entryHref(entry)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline">
-                {entry.entryNumber}
-              </Link>
+              <>
+                <Link href={entryHref(entry)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline">
+                  {entry.entryNumber}
+                </Link>
+                <p className="text-[0.75rem] text-[var(--ink-muted)]">{entryDate(entry)}</p>
+              </>
             ),
-          },
-          {
-            key: "date",
-            header: "Date",
-            className: "align-top whitespace-nowrap text-[var(--ink-muted)]",
-            cell: (entry) => entryDate(entry),
           },
           {
             key: "description",
             header: "What it is for",
-            className: "align-top",
+            className: "align-top min-w-[14rem]",
             cell: (entry) => (
               <>
                 <p className="font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{entry.description}</p>

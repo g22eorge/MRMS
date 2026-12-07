@@ -1420,6 +1420,9 @@ export default async function UsersPage({
                   <p className={cardHead}>Name and contact</p>
                   <div className="px-4 py-3">
                     <UserDetailsForm
+                      // React resets a form to its first values after a save; a new
+                      // key once the saved values arrive shows what was saved.
+                      key={[selectedUser.id, selectedUser.name, selectedUser.email, selectedUser.phone, selectedBranchId].join("|")}
                       id={selectedUser.id}
                       name={selectedUser.name}
                       email={selectedUser.email}
