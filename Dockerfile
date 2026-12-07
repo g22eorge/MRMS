@@ -59,7 +59,9 @@ ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN bun run build
+# The typecheck inside the build needs more than Node's default heap of about
+# 2 GB (the same build ran out of memory in CI on 2026-12-07).
+RUN NODE_OPTIONS=--max-old-space-size=6144 bun run build
 
 # ── migrator ────────────────────────────────────────────────────────────────
 # Runs migrations and seeds. Kept separate from the app image so the server does

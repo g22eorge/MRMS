@@ -7,6 +7,12 @@ on:
       - master
   pull_request:
 
+# A full typecheck of this codebase needs more than Node's default heap of
+# about 2 GB: qa-backend's build ran out of memory on 2026-12-07. The runners
+# have far more than this.
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+
 jobs:
   quality:
     runs-on: ubuntu-latest
