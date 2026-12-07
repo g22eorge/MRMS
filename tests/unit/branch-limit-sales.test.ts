@@ -115,6 +115,9 @@ const WHOLE_BUSINESS: Record<string, string> = {
   // The scheduled leads job reminds every owner and marks stale leads across
   // the business; cron jobs are outside the limit.
   "lib/leads/daily.ts": "cron: runs for the whole business, no signed-in person",
+  // Takes the branch as an argument: Reports passes the branch view it has
+  // already limited, Targets the target's own branch or none.
+  "lib/targets/person-revenue.ts": "library: the caller passes the branch it may see",
 };
 
 const CALL = /\.(sale|lead)\.(findMany|count|findFirst|aggregate)\(/;

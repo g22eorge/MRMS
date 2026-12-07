@@ -249,6 +249,7 @@ model User {
   creditNotesReceivedBack   CreditNote[]             @relation("CreditNoteReceivedBackBy")
   salesCreated              Sale[]                   @relation("SaleCreatedBy")
   invoicesCreated           Invoice[]                @relation("InvoiceCreatedBy")
+  invoicesSold              Invoice[]                @relation("InvoiceSalesPerson")
   accessAuditEntries        UserAccessAudit[]        @relation("AccessAuditTarget")
   accessAuditChanges        UserAccessAudit[]        @relation("AccessAuditActor")
   invitesSent               UserInvite[]             @relation("InvitedBy")
@@ -260,6 +261,7 @@ model User {
   leadsAssigned             Lead[]                   @relation("LeadAssignedTo")
   leadActivities            LeadActivity[]           @relation("LeadActivityBy")
   quotationsCreated         Quotation[]              @relation("QuotationCreatedBy")
+  quotationsSold            Quotation[]              @relation("QuotationSalesPerson")
   quotationsApproved        Quotation[]              @relation("QuotationApprovedBy")
   fieldVisitsAssigned       FieldVisit[]             @relation("FieldVisitAssignedTo")
   fieldVisitsScheduled      FieldVisit[]             @relation("FieldVisitScheduledBy")
@@ -820,6 +822,10 @@ model Invoice {
   // Who raised it. Empty on invoices older than the column.
   createdById      String?
   createdBy        User?             @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Who the sale is credited to on targets and Reports. Null on invoices
+  /// raised before this existed: they are credited to createdBy.
+  salesPersonId    String?
+  salesPerson      User?             @relation("InvoiceSalesPerson", fields: [salesPersonId], references: [id], onDelete: SetNull)
   lines            InvoiceLine[]
   payments         Payment[]
   refunds          Refund[]
@@ -835,6 +841,7 @@ model Invoice {
   @@index([orgId, invoiceType])
   @@index([orgId, createdAt])
   @@index([orgId, createdById])
+  @@index([orgId, salesPersonId])
   @@index([clientId])
   @@index([orgId, branchId])
 }
@@ -3097,6 +3104,9 @@ model Quotation {
 
   createdById  String?
   createdBy    User?   @relation("QuotationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Carried to the invoice the quotation becomes.
+  salesPersonId String?
+  salesPerson   User?   @relation("QuotationSalesPerson", fields: [salesPersonId], references: [id], onDelete: SetNull)
   approvedById String?
   approvedBy   User?   @relation("QuotationApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
 

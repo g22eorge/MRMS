@@ -60,7 +60,12 @@ type Props = {
   // dialog so the two cannot drift.
   leads?: LeadOption[];
   jobs?: JobOption[];
+  /** People the sale can be credited to; no list, no picker. */
+  salesPeople?: Array<{ id: string; name: string }>;
+  /** Who is picked on a new invoice: the person raising it. */
+  defaultSalesPersonId?: string;
   initialData?: {
+    salesPersonId?: string;
     clientId?: string;
     customerName?: string;
     invoiceType?: string;
@@ -102,6 +107,8 @@ export function CreateStandaloneInvoiceForm({
   submitLabel = "Create Invoice",
   canRenameCustomer,
   customerNamePlaceholder,
+  salesPeople,
+  defaultSalesPersonId,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
   const customer = useCustomerPicker(clients);
@@ -379,6 +386,21 @@ export function CreateStandaloneInvoiceForm({
           ))}
         </select>
         <input aria-label="Subject" name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+        {salesPeople && salesPeople.length > 0 ? (
+          <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+            Salesperson
+            <select
+              name="salesPersonId"
+              defaultValue={initialData?.salesPersonId ?? defaultSalesPersonId ?? ""}
+              className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+            >
+              {salesPeople.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+            <span>Counts toward this person&apos;s target as the invoice is paid.</span>
+          </label>
+        ) : null}
         {editInvoiceId && canRenameCustomer ? (
           <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
             Customer name on invoice

@@ -64,7 +64,10 @@ type Props = {
   canRenameCustomer?: boolean;
   /** What prints when no name is set: the client's own name. */
   customerNamePlaceholder?: string;
+  salesPeople?: Array<{ id: string; name: string }>;
+  defaultSalesPersonId?: string;
   editInitialData?: {
+    salesPersonId?: string;
     clientId?: string;
     customerName?: string;
     invoiceType?: string;
@@ -101,6 +104,8 @@ export function InvoiceCreateDialog({
   editInitialData,
   canRenameCustomer,
   customerNamePlaceholder,
+  salesPeople,
+  defaultSalesPersonId,
 }: Props) {
   const [open, setOpen] = useState(Boolean(editInvoiceId));
 
@@ -158,6 +163,8 @@ export function InvoiceCreateDialog({
         editInvoiceId={editInvoiceId}
         canRenameCustomer={canRenameCustomer}
         customerNamePlaceholder={customerNamePlaceholder}
+        salesPeople={salesPeople}
+        defaultSalesPersonId={defaultSalesPersonId}
         submitLabel={editInvoiceId ? "Save changes" : "Create Invoice"}
       />
           </div>

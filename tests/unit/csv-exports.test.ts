@@ -167,14 +167,14 @@ describe("the report downloads", () => {
     expect(f.about.Period).toBe("2026-11");
     expect(f.headings).toEqual([
       "Invoice number", "Invoice type", "Client", "Client phone", "Job number", "Subject", "Status", "Issued", "Due", "Paid on", "Currency",
-      "Subtotal", "VAT", "Total", "Paid", "Credited", "Balance", "Payment method", "Created by", "Branch",
+      "Subtotal", "VAT", "Total", "Paid", "Credited", "Balance", "Payment method", "Created by", "Salesperson", "Branch",
     ]);
     const row = f.rows.find((r) => r.startsWith(`INV-${stamp},`))!;
     // Issued 22:30 UTC on the 14th: the 15th in Kampala.
     expect(row).toContain(`,Repair,Kato John,'+2567${stamp.slice(-8)},CSV-${stamp}-A,Screen repair,Issued,2026-11-15,`);
     expect(row).toContain(",UGX,100000.00,18000.00,118000.00,50000.00,0.00,68000.00,");
-    expect(row).toMatch(/"(Mobile money, Cash|Cash, Mobile money)",Ada Admin,Kampala Road$/);
-    expect(f.total).toBe("Total,,,,,,,,,,,100000.00,18000.00,118000.00,50000.00,0.00,68000.00,,,");
+    expect(row).toMatch(/"(Mobile money, Cash|Cash, Mobile money)",Ada Admin,Ada Admin,Kampala Road$/);
+    expect(f.total).toBe("Total,,,,,,,,,,,100000.00,18000.00,118000.00,50000.00,0.00,68000.00,,,,");
     // Another business's invoice is not in the file.
     expect(f.text).not.toContain("OTHER-INV");
   });

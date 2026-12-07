@@ -1,4 +1,5 @@
 import { linkRef } from "@/lib/routing/short-ref";
+import { loadSalesPeople } from "@/lib/sales/sales-person";
 import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
@@ -449,6 +450,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         defaultTaxApplicable={branding.vatDefaultApplicable ?? false}
         defaultTaxRate={defaultTaxRateObj?.rate ?? branding.vatRatePercent ?? 0}
         defaultTaxLabel={defaultTaxRateObj?.code ?? branding.vatLabel ?? "Tax"}
+        salesPeople={user.orgId && can.createQuotations(user) ? await loadSalesPeople(prisma, user.orgId, user) : []}
+        defaultSalesPersonId={user.id}
       />
 
     </section>

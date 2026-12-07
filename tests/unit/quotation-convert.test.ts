@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 
-import { setupTestDb, teardownTestDb, createOrg, mainBranch } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -84,4 +84,16 @@ test("no screen keeps its own status rule for converting", () => {
     expect(source).not.toMatch(/status: "ACCEPTED",\s*convertedToInvoiceId/);
     expect(source).not.toMatch(/status !== "VOID" &&[^\n]*[cC]onvert/);
   }
+});
+
+test("the invoice keeps the quotation's salesperson, or its creator when it has none", async () => {
+  const raiser = (await createUser(db, orgId)).id;
+  const seller = (await createUser(db, orgId, { role: "SALES" })).id;
+  const withSeller = await quote("ACCEPTED");
+  await db.quotation.update({ where: { id: withSeller.id }, data: { createdById: raiser, salesPersonId: seller } });
+  expect((await convert(withSeller.id))!.salesPersonId).toBe(seller);
+
+  const withoutSeller = await quote("ACCEPTED");
+  await db.quotation.update({ where: { id: withoutSeller.id }, data: { createdById: raiser } });
+  expect((await convert(withoutSeller.id))!.salesPersonId).toBe(raiser);
 });

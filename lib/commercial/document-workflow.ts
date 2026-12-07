@@ -197,8 +197,10 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
       orgId: params.orgId,
       branchId,
       clientId: quotation.clientId,
-      // The invoice belongs to whoever raised the quotation, whoever converts it.
+      // The invoice belongs to whoever raised the quotation, whoever converts it,
+      // and is credited to the quotation's salesperson.
       createdById: quotation.createdById,
+      salesPersonId: quotation.salesPersonId ?? quotation.createdById,
       invoiceType: "SERVICE",
       subject: `Invoice from quotation ${quotation.quoteNumber}`,
       invoiceNumber,

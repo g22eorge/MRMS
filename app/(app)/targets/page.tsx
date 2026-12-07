@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { loadRevenueByPerson, targetPeriodRange } from "@/lib/targets/person-revenue";
 import { redirect } from "next/navigation";
 import { TargetMetric } from "@prisma/client";
 
@@ -139,6 +140,35 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       : Promise.resolve([] as { id: string; name: string }[]),
   ]);
 
+  // A revenue target's actual is worked out from the records: the person's
+  // jobs, shop sales and invoice payments in the period, or the branch's, or
+  // the department's people's (lib/targets/person-revenue.ts). Other measures
+  // show the figure stored on the target.
+  const revenueTargets = rawTargets.filter((t) => t.metric === "REVENUE");
+  const range = revenueTargets.length ? targetPeriodRange(label, org.timezone) : null;
+  const revenue = range ? await loadRevenueByPerson({ orgId, baseCurrency: currency, range }) : null;
+  const branchIds = [...new Set(revenueTargets.flatMap((t) => (t.entityType === "BRANCH" && t.branchId ? [t.branchId] : [])))];
+  const departmentIds = [...new Set(revenueTargets.flatMap((t) => (t.entityType === "DEPARTMENT" && t.departmentId ? [t.departmentId] : [])))];
+  const [branchRevenue, departmentPeople] = range
+    ? await Promise.all([
+        Promise.all(branchIds.map(async (id) => [id, (await loadRevenueByPerson({ orgId, baseCurrency: currency, range, branchId: id })).total] as const)).then((rows) => new Map(rows)),
+        departmentIds.length
+          ? prisma.user.findMany({ where: { orgId, departmentId: { in: departmentIds } }, select: { id: true, departmentId: true } })
+          : Promise.resolve([] as { id: string; departmentId: string | null }[]),
+      ])
+    : [new Map<string, number>(), [] as { id: string; departmentId: string | null }[]];
+  const actualOf = (t: (typeof rawTargets)[number]): number => {
+    if (t.metric !== "REVENUE" || !revenue) return t.actualValue;
+    if (t.entityType === "BRANCH") return t.branchId ? branchRevenue.get(t.branchId) ?? 0 : 0;
+    if (t.entityType === "DEPARTMENT") {
+      return departmentPeople
+        .filter((u) => u.departmentId === t.departmentId)
+        .reduce((sum, u) => sum + (revenue.people.get(u.id)?.total ?? 0), 0);
+    }
+    if (t.userId) return revenue.people.get(t.userId)?.total ?? 0;
+    return revenue.total;
+  };
+
   const userTargets: TargetRecord[] = rawTargets
     .filter((t) => t.entityType === "USER" && t.user)
     .map((t) => ({
@@ -146,7 +176,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       entityName: t.user!.name,
       metric: t.metric,
       targetValue: t.targetValue,
-      actualValue: t.actualValue,
+      actualValue: actualOf(t),
     }));
 
   const departmentTargets: TargetRecord[] = rawTargets
@@ -156,7 +186,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       entityName: t.department!.name,
       metric: t.metric,
       targetValue: t.targetValue,
-      actualValue: t.actualValue,
+      actualValue: actualOf(t),
     }));
 
   const branchTargets: TargetRecord[] = rawTargets
@@ -166,7 +196,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       entityName: t.branch!.name,
       metric: t.metric,
       targetValue: t.targetValue,
-      actualValue: t.actualValue,
+      actualValue: actualOf(t),
     }));
 
   // One list, in the order the page has always used: people, departments, branches.

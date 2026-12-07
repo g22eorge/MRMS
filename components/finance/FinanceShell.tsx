@@ -47,7 +47,9 @@ export function FinanceShell({ items, children }: { items: NavItem[]; children: 
   const pathname = usePathname();
   const active =
     items.find((item) => isActive(pathname, item.href)) ??
-    (pathname.startsWith(FINANCE_ROUTES.home) ? items[0] : null);
+    // Set up your books has no tab of its own; it is reached from the
+    // checklist and Books check, and lights neither.
+    (pathname.startsWith(FINANCE_ROUTES.home) && pathname !== FINANCE_ROUTES.setup ? items[0] : null);
 
   return (
     <section className="space-y-4">

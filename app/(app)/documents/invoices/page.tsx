@@ -1,4 +1,5 @@
 import { linkRef } from "@/lib/routing/short-ref";
+import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
 import { monthRange } from "@/lib/date-ranges";
 import { printedCustomerName } from "@/lib/documents/printed-customer";
 import Link from "next/link";
@@ -309,12 +310,14 @@ export default async function InvoicesPage({
       if (recentDup) return { id: recentDup.id, invoiceNumber: recentDup.invoiceNumber, deduped: true };
       const invoiceNumber = await nextAvailableInvoiceNumber(tx, orgId);
       const branchId = await branchForNewRecord(tx, orgId, user);
+      const salesPersonId = await resolveSalesPersonId(tx, orgId, formData.get("salesPersonId"), user.id);
       const created = await tx.invoice.create({
         data: {
           orgId,
           branchId,
           clientId: resolvedClientId,
           createdById: user.id,
+          salesPersonId,
           invoiceType,
           subject: invoiceSubject,
           invoiceNumber,
@@ -585,6 +588,7 @@ export default async function InvoicesPage({
     })),
   ]);
   const defaultInvoiceTaxRate = invoiceTaxRates.find((rate) => rate.isDefault) ?? null;
+  const salesPeople = canCreateInvoice ? await loadSalesPeople(prisma, user.orgId, user) : [];
 
   const leads = await db.lead
     .findMany({
@@ -1007,6 +1011,8 @@ export default async function InvoicesPage({
   defaultTaxRate={defaultInvoiceTaxRate?.rate ?? branding.vatRatePercent ?? 0}
   defaultTaxLabel={defaultInvoiceTaxRate?.code ?? branding.vatLabel ?? "Tax"}
   action={createStandaloneInvoiceAction}
+  salesPeople={salesPeople}
+  defaultSalesPersonId={user.id}
  />
 </InvoicePreviewProvider>
   );

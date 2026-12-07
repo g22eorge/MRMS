@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
+import { loadSalesPeople } from "@/lib/sales/sales-person";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { toClientSafe } from "@/lib/prisma";
@@ -108,6 +109,8 @@ export default async function NewQuotationPage({
         defaultTaxApplicable={branding.vatDefaultApplicable}
         defaultTaxRate={defaultTaxRate?.rate ?? branding.vatRatePercent}
         defaultTaxLabel={defaultTaxRate?.code ?? branding.vatLabel}
+        salesPeople={await loadSalesPeople(prisma, orgId, user)}
+        defaultSalesPersonId={user.id}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
+import { loadRevenueByPerson } from "@/lib/targets/person-revenue";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MoreDetail } from "@/components/shared/MoreDetail";
@@ -526,38 +527,15 @@ export default async function ReportsPage({
   const quotationsExpired = quotes.expired;
   const quotationConversionPct = quotes.ratePct ?? 0;
 
-  // Staff revenue
+  // Staff revenue: jobs, shop sales and invoice payments, each credited to its
+  // person (lib/targets/person-revenue.ts), the same figures as Targets.
+  const byPerson = await loadRevenueByPerson({ orgId, baseCurrency: currency, range: selectedRange, branchId: branch.branchId });
   const staffRevenueMap = new Map<
     string,
     { name: string; repairRev: number; posRev: number; invoiceRev: number; total: number; target: number }
   >();
-  for (const j of completedSelected) {
-    if (!j.createdById || !j.createdBy) continue;
-    const e = staffRevenueMap.get(j.createdById) ?? {
-      name: j.createdBy.name,
-      repairRev: 0,
-      posRev: 0,
-      invoiceRev: 0,
-      total: 0,
-      target: 0,
-    };
-    e.repairRev += getClientBill(j) ?? 0;
-    e.total = e.repairRev + e.posRev + e.invoiceRev;
-    staffRevenueMap.set(j.createdById, e);
-  }
-  for (const s of salesByPeriod) {
-    if (!s.createdById || !s.createdBy) continue;
-    const e = staffRevenueMap.get(s.createdById) ?? {
-      name: s.createdBy.name,
-      repairRev: 0,
-      posRev: 0,
-      invoiceRev: 0,
-      total: 0,
-      target: 0,
-    };
-    e.posRev += s.totalAmount;
-    e.total = e.repairRev + e.posRev + e.invoiceRev;
-    staffRevenueMap.set(s.createdById, e);
+  for (const [userId, r] of byPerson.people) {
+    staffRevenueMap.set(userId, { name: r.name, repairRev: r.repair, posRev: r.pos, invoiceRev: r.invoice, total: r.total, target: 0 });
   }
   const periodTargets = revenueTargetsForPeriod(salesTargetsForPeriod, selectedMonthString);
   for (const [userId, target] of periodTargets.byUser) {
@@ -1110,7 +1088,7 @@ export default async function ReportsPage({
                         <p className="shrink-0 whitespace-nowrap text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(row.total, currency)}</p>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
-                        <p className="min-w-0 tabular-nums">Repairs {formatMoneyCompact(row.repairRev, currency)}, shop sales {formatMoneyCompact(row.posRev, currency)}</p>
+                        <p className="min-w-0 tabular-nums">Repairs {formatMoneyCompact(row.repairRev, currency)}, shop sales {formatMoneyCompact(row.posRev, currency)}, invoices {formatMoneyCompact(row.invoiceRev, currency)}</p>
                         {row.target > 0 ? <span className="shrink-0">{ofTarget(row)}</span> : null}
                       </div>
                     </div>
@@ -1119,6 +1097,7 @@ export default async function ReportsPage({
                     { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (row) => row.name },
                     { key: "repairs", header: "Repairs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.repairRev, currency) },
                     { key: "pos", header: "Shop sales", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.posRev, currency) },
+                    { key: "invoices", header: "Invoices", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.invoiceRev, currency) },
                     { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (row) => formatMoneyCompact(row.total, currency) },
                     { key: "target", header: "Target", align: "right", className: `${hideBelowXl} whitespace-nowrap tabular-nums text-[var(--ink-muted)]`, headerClassName: hideBelowXl, cell: (row) => (row.target > 0 ? formatMoneyCompact(row.target, currency) : "—") },
                     { key: "pct", header: "Of target", align: "right", cell: (row) => ofTarget(row) },

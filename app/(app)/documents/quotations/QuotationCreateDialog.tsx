@@ -81,6 +81,8 @@ type Props = {
   defaultTaxApplicable: boolean;
   defaultTaxRate: number;
   defaultTaxLabel: string;
+  salesPeople?: Array<{ id: string; name: string }>;
+  defaultSalesPersonId?: string;
 };
 
 export function QuotationCreateDialog({
@@ -95,6 +97,8 @@ export function QuotationCreateDialog({
   defaultTaxApplicable,
   defaultTaxRate,
   defaultTaxLabel,
+  salesPeople,
+  defaultSalesPersonId,
 }: Props) {
   const { isOpen, close } = useQuotationCreate();
 
@@ -150,6 +154,8 @@ export function QuotationCreateDialog({
               defaultTaxApplicable={defaultTaxApplicable}
               defaultTaxRate={defaultTaxRate}
               defaultTaxLabel={defaultTaxLabel}
+              salesPeople={salesPeople}
+              defaultSalesPersonId={defaultSalesPersonId}
             />
           </div>
         </div>

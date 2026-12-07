@@ -1,4 +1,5 @@
 import { linkRef, shortId } from "@/lib/routing/short-ref";
+import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
 import { flash, flashError } from "@/lib/flash";
 import { enumLabel } from "@/lib/labels";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -103,6 +104,10 @@ export default async function InvoiceDetailPage({
       subject: true,
       notes: true,
       customerName: true,
+      salesPersonId: true,
+      createdById: true,
+      salesPerson: { select: { name: true } },
+      createdBy: { select: { name: true } },
       client: {
         select: {
           id: true,
@@ -288,7 +293,9 @@ export default async function InvoiceDetailPage({
     where: { orgId: orgId },
     select: { id: true, name: true, code: true, rate: true, isDefault: true },
   }) : [];
+  const salesPeople = isEdit ? await loadSalesPeople(db, orgId, user) : [];
   const editInitialData = isEdit ? {
+    salesPersonId: invoice.salesPersonId ?? invoice.createdById ?? "",
     clientId: invoice.client?.id ?? "",
     customerName: invoice.customerName ?? "",
     invoiceType: invoice.invoiceType ?? "SERVICE",
@@ -386,6 +393,7 @@ export default async function InvoiceDetailPage({
     { label: "Issued", value: formatEATDate(invoice.issuedAt) },
     { label: "Due", value: invoice.dueDate ? formatEATDate(invoice.dueDate) : "—" },
     { label: "Type", value: enumLabel(invoice.invoiceType) },
+    ...((invoice.salesPerson ?? invoice.createdBy) ? [{ label: "Salesperson", value: (invoice.salesPerson ?? invoice.createdBy)!.name }] : []),
     { label: "Total", value: formatMoney(total, invoiceCurrency) },
     ...(credited > 0 ? [{ label: "Credited", value: `−${formatMoney(credited, invoiceCurrency)}` }] : []),
     ...(paidAmount > 0 ? [{ label: "Paid", value: formatMoney(owed.netPaid, invoiceCurrency) }] : []),
@@ -694,7 +702,7 @@ export default async function InvoiceDetailPage({
             }
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
-              select: { id: true, status: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true },
+              select: { id: true, status: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true, salesPersonId: true, createdById: true },
             });
             if (!target) redirect(flashError("/documents/invoices", "Invoice not found."));
             if (target.status === "VOID") redirect(flashError(`/documents/invoices/${fdId}`, "A void invoice cannot be edited."));
@@ -704,6 +712,22 @@ export default async function InvoiceDetailPage({
             const nameField = user.role === "ADMIN" && fd.has("customerName")
               ? (String(fd.get("customerName") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null)
               : undefined;
+
+            // Who the sale is credited to. Left as it is when the form sends none.
+            const currentSeller = target.salesPersonId ?? target.createdById ?? null;
+            const sellerField = fd.has("salesPersonId")
+              ? await resolveSalesPersonId(prisma, orgId, fd.get("salesPersonId"), currentSeller).catch(() => undefined)
+              : currentSeller;
+            if (sellerField === undefined) redirect(flashError(`/documents/invoices/${fdId}`, "That salesperson is not an active member of this business."));
+            const sellerChanged = sellerField !== currentSeller;
+            const auditSeller = async () => {
+              if (!sellerChanged) return;
+              await writeSystemAuditEvent({
+                orgId, actorUserId: user.id, entityType: "Invoice", entityId: fdId,
+                action: "DOCUMENT_SALESPERSON_CHANGED",
+                summary: `${target.invoiceNumber}: salesperson changed`,
+              });
+            };
 
             const taxApplicable = String(fd.get("taxApplicable") ?? "") === "1";
             const requestedTaxRate = Number(String(fd.get("taxRate") ?? "0").trim());
@@ -798,8 +822,10 @@ export default async function InvoiceDetailPage({
                   })(),
                   ...(clientChanged ? { clientId: headerClientId } : {}),
                   ...(nameField !== undefined ? { customerName: nameField } : {}),
+                  ...(sellerChanged ? { salesPersonId: sellerField } : {}),
                 },
               });
+              await auditSeller();
               if (nameField !== undefined && (target.customerName ?? null) !== nameField) {
                 await writeSystemAuditEvent({
                   orgId, actorUserId: user.id, entityType: "Invoice", entityId: fdId,
@@ -887,6 +913,7 @@ export default async function InvoiceDetailPage({
                   })(),
                   ...(clientId ? { clientId } : {}),
                   ...(nameField !== undefined ? { customerName: nameField } : {}),
+                  ...(sellerChanged ? { salesPersonId: sellerField } : {}),
                   totalAmount,
                 },
               });
@@ -913,12 +940,14 @@ export default async function InvoiceDetailPage({
               });
               await syncInvoicePaymentState(tx, { orgId: orgId, invoiceId: fdId, baseCurrency: currency, actorUserId: user.id });
             });
+            await auditSeller();
 
             revalidatePath("/documents/invoices/" + fdId);
             revalidatePath("/documents/invoices");
           }}
           editInvoiceId={invoice.id}
           editInitialData={editInitialData}
+          salesPeople={salesPeople}
           canRenameCustomer={user.role === "ADMIN"}
           customerNamePlaceholder={clientDisplayName(invoice.client, "Client's name")}
         />

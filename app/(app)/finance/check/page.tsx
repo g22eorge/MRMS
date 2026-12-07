@@ -77,7 +77,7 @@ export default async function BooksCheckPage() {
 
       {info.length > 0 ? (
         <section aria-label="Not in the books yet" className={cardClass}>
-          <p className={cardHead}>Not in the books until paid</p>
+          <p className={cardHead}>For your information</p>
           <ul className="divide-y divide-[var(--line)]">
             {info.map((f) => <FindingRow key={f.id} finding={f} />)}
           </ul>

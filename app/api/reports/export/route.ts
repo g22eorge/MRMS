@@ -546,6 +546,7 @@ export async function GET(req: NextRequest) {
         lines: { select: { taxAmount: true } },
         payments: { where: INCOMING_PAYMENT, select: { method: true } },
         createdBy: { select: { name: true } },
+        salesPerson: { select: { name: true } },
         branch: { select: { name: true } },
       },
       orderBy: { issuedAt: "asc" },
@@ -581,6 +582,7 @@ export async function GET(req: NextRequest) {
         balance: csvMoney(f.balance),
         methods: methodsOf(inv.payments),
         createdBy: inv.createdBy?.name ?? "",
+        salesPerson: inv.salesPerson?.name ?? inv.createdBy?.name ?? "",
         branch: inv.branch?.name ?? "",
       };
     });
@@ -606,6 +608,7 @@ export async function GET(req: NextRequest) {
         { key: "balance", label: "Balance" },
         { key: "methods", label: "Payment method" },
         { key: "createdBy", label: "Created by" },
+        { key: "salesPerson", label: "Salesperson" },
         { key: "branch", label: "Branch" },
       ], {
         about: [...about("Invoices", { period: month.label }), ...mixedNote(single, rows.length)],

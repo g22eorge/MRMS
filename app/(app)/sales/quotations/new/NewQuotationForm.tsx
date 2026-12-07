@@ -66,6 +66,10 @@ type Props = {
   defaultTaxApplicable: boolean;
   defaultTaxRate: number;
   defaultTaxLabel: string;
+  /** People the sale can be credited to; no list, no picker. */
+  salesPeople?: Array<{ id: string; name: string }>;
+  /** Picked to begin with: the person raising the quotation. */
+  defaultSalesPersonId?: string;
   initialData?: {
     issueDate?: string;
     validUntil?: string;
@@ -100,7 +104,10 @@ export function NewQuotationForm({
   defaultTaxLabel,
   initialData,
     submitLabel = "Create Quotation",
+  salesPeople,
+  defaultSalesPersonId,
 }: Props) {
+  const [salesPersonId, setSalesPersonId] = useState(defaultSalesPersonId ?? "");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -268,6 +275,7 @@ export function NewQuotationForm({
             issueDate: issueDate || undefined,
             validUntil: validUntil || undefined,
             notes: notes || undefined,
+            salesPersonId: salesPersonId || undefined,
             currency: docCurrency,
             exchangeRate: isForeign ? exchangeRate : undefined,
             taxApplicable: taxEnabled,
@@ -438,6 +446,16 @@ export function NewQuotationForm({
             <label htmlFor="quote-valid-until" className={label}>Good until</label>
             <input id="quote-valid-until" name="validUntil" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className={field} />
           </div>
+          {salesPeople && salesPeople.length > 0 ? (
+            <div className="min-w-0">
+              <label htmlFor="quote-sales-person" className={label}>Salesperson</label>
+              <select id="quote-sales-person" value={salesPersonId} onChange={(event) => setSalesPersonId(event.target.value)} className={field}>
+                {salesPeople.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="min-w-0">
             <label htmlFor="quote-currency" className={label}>Currency</label>
             <select

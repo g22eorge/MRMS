@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { resolveSalesPersonId } from "@/lib/sales/sales-person";
 
 import { computeLinesVat } from "@/lib/commercial/vat";
 import { branchWhere } from "@/lib/branches/scope";
@@ -15,6 +16,8 @@ export type CreateQuotationInput = {
   leadId?: string;
   clientId?: string;
   jobId?: string;
+  /** Who the sale is credited to; the person raising it when absent. */
+  salesPersonId?: string;
   newClient?: {
     fullName?: string;
     phone?: string;
@@ -231,6 +234,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
         clientId,
         jobId: data.jobId || null,
         createdById: user.id,
+        salesPersonId: await resolveSalesPersonId(tx, orgId, data.salesPersonId, user.id),
         status: "DRAFT",
         subtotal,
         vatAmount,
