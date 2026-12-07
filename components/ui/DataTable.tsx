@@ -88,6 +88,12 @@ export type DataTableProps<T> = {
    * doesn't fit (e.g. a wide numeric matrix meant to be scanned as a grid).
    */
   noAutoCard?: boolean;
+  /**
+   * The window width from which the table replaces the cards. `lg` by default;
+   * `2xl` for a table in a side column, which is narrow on a laptop although
+   * the window is wide.
+   */
+  cardsUntil?: "lg" | "2xl";
   /** Extra classes on the outer frame. */
   className?: string;
   /** Drop the bordered frame — for embedding inside an existing card. */
@@ -173,6 +179,7 @@ export function DataTable<T>({
   empty = "No records found.",
   renderMobileCard,
   noAutoCard,
+  cardsUntil = "lg",
   className,
   frameless,
   pagination,
@@ -189,6 +196,9 @@ export function DataTable<T>({
   // out — no more horizontal-scrolling (or, worse, clipped) tables on mobile.
   const autoCard = !renderMobileCard && !noAutoCard;
   const hasMobileView = Boolean(renderMobileCard) || autoCard;
+  // Literal class names, so Tailwind sees both breakpoints.
+  const cardsClass = cardsUntil === "2xl" ? "2xl:hidden" : "lg:hidden";
+  const tableShowClass = cardsUntil === "2xl" ? "hidden 2xl:block" : "hidden lg:block";
   const cell = dense ? "px-3 py-2" : "px-4 py-3";
   const headCell = dense ? "px-3 py-2" : "px-4 py-2.5";
   const footer = pagination ? (
@@ -233,7 +243,7 @@ export function DataTable<T>({
     <div className={frame}>
       {/* Mobile cards — explicit renderer, else auto-generated from columns. */}
       {renderMobileCard ? (
-        <div className="lg:hidden">
+        <div className={cardsClass}>
           {rows.map((row, i) => (
             <div key={getRowKey(row, i)} className={i > 0 ? "border-t border-[var(--line)]/40" : ""}>
               {renderMobileCard(row, i)}
@@ -241,7 +251,7 @@ export function DataTable<T>({
           ))}
         </div>
       ) : autoCard ? (
-        <div className="lg:hidden">
+        <div className={cardsClass}>
           {rows.map((row, i) => (
             <div
               key={getRowKey(row, i)}
@@ -279,7 +289,7 @@ export function DataTable<T>({
       {/* Table */}
       <div
         data-dt-scroller={stickyHeader ? "" : undefined}
-        className={`${stickyHeader ? "group/dts overflow-x-auto xl:overflow-visible xl:data-[wide=true]:overflow-x-auto" : "overflow-x-auto"} ${hasMobileView ? "hidden lg:block" : "block"}`}
+        className={`${stickyHeader ? "group/dts overflow-x-auto xl:overflow-visible xl:data-[wide=true]:overflow-x-auto" : "overflow-x-auto"} ${hasMobileView ? tableShowClass : "block"}`}
       >
         {stickyHeader ? <TableFitGuard /> : null}
         <table className="w-full text-left text-[0.8125rem]">

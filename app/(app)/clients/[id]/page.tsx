@@ -493,8 +493,11 @@ export default async function ClientDetailPage({
               ) : null}
             </div>
           </div>
+          {/* A side column on a laptop: cards until the window is wide enough
+              for the whole table beside the summary. */}
           <DataTable
             frameless
+            cardsUntil="2xl"
             rows={statement.lines}
             getRowKey={(l) => `${l.type}-${l.number}`}
             empty="Nothing has been billed to this client yet."
@@ -577,6 +580,9 @@ export default async function ClientDetailPage({
                     Still owed {formatMoney(l.balance, statement.currency)}
                   </p>
                 </div>
+                <p className="mt-0.5 text-right text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                  Running balance <span className="font-semibold text-[var(--ink)]">{formatMoney(l.running, statement.currency)}</span>
+                </p>
               </div>
             )}
           />
@@ -584,7 +590,7 @@ export default async function ClientDetailPage({
           {statement.ageing.total > 0 ? (
             <div className="border-t border-[var(--line)] px-4 py-3">
               <p className="text-[0.75rem] text-[var(--ink-muted)]">Still owed, by how long overdue</p>
-              <dl className={`mt-1.5 grid grid-cols-2 gap-x-4 gap-y-2 ${statement.ageing.credit > 0 ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
+              <dl className={`mt-1.5 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 ${statement.ageing.credit > 0 ? "" : "2xl:grid-cols-5"}`}>
                 {statement.ageing.bands.map((band) => (
                   <div key={band.key} className="min-w-0">
                     <dt className="text-[0.6875rem] text-[var(--ink-muted)]">{band.label}</dt>
