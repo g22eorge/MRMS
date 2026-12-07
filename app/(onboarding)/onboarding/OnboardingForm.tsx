@@ -17,7 +17,7 @@ import { TRIAL_DAYS } from "@/lib/billing-access";
 
 // ── Plan display metadata ─────────────────────────────────────────────────────
 
-// Branded ValuDuka ladder, harmonised to the accent (gold) — no per-tier rainbow.
+// Branded Duukar ladder, harmonised to the accent (gold) — no per-tier rainbow.
 // Neither names nor prices live here. Names come from the one label table;
 // prices are handed in by the page, which reads the price checkout charges.
 // This block used to carry its own copy of both, so the figure a prospect was

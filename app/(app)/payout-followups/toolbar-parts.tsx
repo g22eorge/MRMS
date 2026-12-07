@@ -84,7 +84,7 @@ export function UnderlineTabs({
 /** Quiet "Filters" button that opens a small panel; marks itself when a filter is on. */
 export function FilterDisclosure({ active, children }: { active: boolean; children: ReactNode }) {
   return (
-    <details className="group relative max-sm:static">
+    <details data-popup-menu className="group relative max-sm:static">
       <summary
         className={`flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-[10px] border px-3 text-[0.8125rem] font-medium transition [&::-webkit-details-marker]:hidden ${
           active

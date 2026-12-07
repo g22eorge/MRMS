@@ -9,6 +9,7 @@ import { commercialHost, commercialOrigin } from "@/lib/commercial-domain";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { SiteCredit } from "@/components/layout/SiteBrand";
 
 export default async function LoginPage() {
   const session = await getSession();
@@ -41,7 +42,7 @@ export default async function LoginPage() {
           <div className="pointer-events-none absolute -right-10 bottom-20 h-60 w-60 rounded-full bg-[#C9A227]/6 blur-[60px]" />
 
           <div className="relative">
-            <AppLogoDark height={52} priority />
+            <AppLogoDark variant="lockup" height={40} priority />
           </div>
 
           <div className="relative space-y-7">
@@ -118,7 +119,7 @@ export default async function LoginPage() {
           </div>
 
           <div className="relative flex items-center justify-between">
-            <p className="text-[0.8125rem] text-white/60">© {new Date().getFullYear()} ValuDuka</p>
+            <p className="text-[0.8125rem] text-white/60"><SiteCredit withYear /></p>
             <a
               href={commercialOrigin()}
               target="_blank"
@@ -136,7 +137,7 @@ export default async function LoginPage() {
 
             {/* Logo — only on mobile; desktop shows it in the left brand panel. */}
             <div className="mb-8 flex justify-center lg:hidden">
-              <AppLogoDark height={64} priority />
+              <AppLogoDark variant="lockup" height={36} priority />
             </div>
 
             <h2 className="text-2xl font-semibold text-white">Sign in</h2>

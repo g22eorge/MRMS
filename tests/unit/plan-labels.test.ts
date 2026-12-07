@@ -6,22 +6,22 @@ describe("PLAN_LABEL", () => {
     expect(Object.keys(PLAN_LABEL)).toHaveLength(5);
   });
 
-  it("maps each OrgPlan tier to its branded ValuDuka name", () => {
-    expect(PLAN_LABEL.STARTER).toBe("ValuDuka");
-    expect(PLAN_LABEL.STANDARD).toBe("ValuDuka Plus");
-    expect(PLAN_LABEL.GROWTH).toBe("ValuDuka Pro");
-    expect(PLAN_LABEL.PREMIUM).toBe("ValuDuka Max");
-    expect(PLAN_LABEL.ENTERPRISE).toBe("ValuDuka ProMax");
+  it("maps each OrgPlan tier to its branded Duukar name", () => {
+    expect(PLAN_LABEL.STARTER).toBe("Duukar");
+    expect(PLAN_LABEL.STANDARD).toBe("Duukar Plus");
+    expect(PLAN_LABEL.GROWTH).toBe("Duukar Pro");
+    expect(PLAN_LABEL.PREMIUM).toBe("Duukar Max");
+    expect(PLAN_LABEL.ENTERPRISE).toBe("Duukar ProMax");
   });
 });
 
 describe("planLabel()", () => {
-  it("returns the ValuDuka label for every known tier", () => {
-    expect(planLabel("STARTER")).toBe("ValuDuka");
-    expect(planLabel("STANDARD")).toBe("ValuDuka Plus");
-    expect(planLabel("GROWTH")).toBe("ValuDuka Pro");
-    expect(planLabel("PREMIUM")).toBe("ValuDuka Max");
-    expect(planLabel("ENTERPRISE")).toBe("ValuDuka ProMax");
+  it("returns the Duukar label for every known tier", () => {
+    expect(planLabel("STARTER")).toBe("Duukar");
+    expect(planLabel("STANDARD")).toBe("Duukar Plus");
+    expect(planLabel("GROWTH")).toBe("Duukar Pro");
+    expect(planLabel("PREMIUM")).toBe("Duukar Max");
+    expect(planLabel("ENTERPRISE")).toBe("Duukar ProMax");
   });
 
   it("falls back to the raw key for an unknown tier", () => {

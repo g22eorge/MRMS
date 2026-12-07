@@ -2,27 +2,24 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import { useTheme, type Theme } from "@/components/layout/ThemeProvider";
 import { AppLogo } from "@/components/ui/AppLogo";
-import { SettingsPanel } from "@/components/settings/SettingsPanel";
+import { businessSettingsHome } from "@/lib/nav/settings-home";
 import { can } from "@/lib/permissions";
 import { getPrimaryHrefs } from "@/components/layout/BottomNav";
 
 type HeaderProps = {
   userName: string;
   userEmail: string;
-  userPhone?: string | null;
   role: string;
   permissions?: string[];
   isPlatformAdmin?: boolean;
   orgName?: string | null;
-  /** Passed through to SettingsPanel for admin password-reset; not shown in the dropdown. */
-  orgUsers?: Array<{ id: string; name: string; email: string; role: string; isActive: boolean }>;
 };
 
 function roleDisplay(role: string) {
@@ -76,26 +73,22 @@ function isPrimaryMobileTab(pathname: string, role: string, permissions: string[
 export function Header({
   userName,
   userEmail,
-  userPhone = null,
   role,
   permissions = [],
   isPlatformAdmin = false,
-  orgUsers = [],
 }: HeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
   const showMobileBack = !isPrimaryMobileTab(pathname, role, permissions);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] = useState<"profile" | "password">("profile");
+  // The gear is the business; the profile menu is you. Someone with no
+  // business settings to change gets no gear.
+  const settingsHome = businessSettingsHome({ role, permissions });
+  const showNotifications = can.viewNotifications({ role: role as never, permissions });
 
   const closeMenu = () => setMenuOpen(false);
-  const openSettings = (section: "profile" | "password" = "profile") => {
-    setSettingsInitialSection(section);
-    setMenuOpen(false);
-    setSettingsOpen(true);
-  };
+  const go = (href: string) => { closeMenu(); router.push(href); };
 
   return (
     <>
@@ -109,7 +102,7 @@ export function Header({
               type="button"
               onClick={() => router.back()}
               aria-label="Go back"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink)] transition active:bg-[var(--dc-panel-2)] lg:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink)] transition active:bg-[var(--dc-panel-2)] lg:hidden"
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -119,9 +112,9 @@ export function Header({
           ) : (
             <Link
               href="/dashboard"
-              className="flex items-center lg:hidden transition-opacity hover:opacity-75"
+              className="flex shrink-0 items-center lg:hidden transition-opacity hover:opacity-75"
             >
-              <AppLogo height={36} priority />
+              <AppLogo variant="lockup" height={24} priority />
             </Link>
           )}
 
@@ -161,9 +154,6 @@ export function Header({
               <NotificationBell />
             ) : null}
 
-            {/* Theme picker */}
-            <ThemePicker />
-
             {/* Help: one tap from every page, phone and laptop. */}
             <Link
               href="/help"
@@ -178,19 +168,20 @@ export function Header({
               </svg>
             </Link>
 
-            {/* Settings gear — desktop only */}
-            <button
-              type="button"
-              onClick={() => openSettings("profile")}
-              title="Settings"
-              aria-label="Open settings"
-              className="hidden h-9 w-9 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)] sm:flex"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-            </button>
+            {/* Settings gear: the business's settings — desktop only */}
+            {settingsHome ? (
+              <Link
+                href={settingsHome}
+                title="Settings"
+                aria-label="Settings"
+                className="hidden h-10 w-10 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)] sm:flex"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </Link>
+            ) : null}
           </div>
 
           {/* Hairline divider between icons and identity */}
@@ -203,13 +194,13 @@ export function Header({
               onClick={() => setMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex h-9 items-center gap-2 rounded-[10px] py-0 pl-1 pr-1 transition hover:bg-[var(--dc-panel-2)] sm:pr-1.5"
+              className="flex h-10 items-center gap-2 rounded-[10px] py-0 pl-1.5 pr-1.5 transition hover:bg-[var(--dc-panel-2)] sm:pr-1.5"
               title="Account menu"
             >
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--dc-accent)] text-[0.75rem] font-black text-[#1c1600] select-none">
                 {initials(userName)}
               </div>
-              <span className="hidden truncate text-[0.78125rem] font-semibold leading-none text-[var(--dc-ink)] sm:block max-w-[110px]">
+              <span className="hidden max-w-[110px] truncate py-0.5 text-[0.78125rem] font-semibold leading-tight text-[var(--dc-ink)] sm:block">
                 {userName.split(" ")[0]}
               </span>
               <svg className="hidden sm:block h-3.5 w-3.5 text-[var(--dc-ink-3)] transition-transform duration-150" style={{ transform: menuOpen ? "rotate(180deg)" : "none" }} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -246,18 +237,22 @@ export function Header({
                   <div className="py-1">
                     <MenuItem icon={
                       <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M10 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5ZM4.5 16.25A5.5 5.5 0 0 1 10 11.5h0a5.5 5.5 0 0 1 5.5 4.75.75.75 0 0 1-.743.875H5.243a.75.75 0 0 1-.743-.875Z" clipRule="evenodd" /></svg>
-                    } label="Profile" onClick={() => { closeMenu(); router.push("/settings/profile"); }} />
-                    <MenuItem icon={
-                      <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M8 7a5 5 0 1 1 3.61 4.804L9.999 13H8.5a.5.5 0 0 0-.5.5v1H6.5a.5.5 0 0 0-.5.5v1.379l-.743.743a2 2 0 1 1-2.836-2.836l4.83-4.83A5.02 5.02 0 0 1 8 7Zm5-3a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z" clipRule="evenodd" /></svg>
-                    } label="Change password" onClick={() => openSettings("password")} />
+                    } label="Your profile" onClick={() => go("/settings/profile")} />
+                    {showNotifications ? (
+                      <MenuItem icon={
+                        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M10 2a6 6 0 0 0-6 6c0 1.887-.454 3.665-1.257 5.234a.75.75 0 0 0 .515 1.076 32.91 32.91 0 0 0 3.256.508 3.5 3.5 0 0 0 6.972 0 32.903 32.903 0 0 0 3.256-.508.75.75 0 0 0 .515-1.076A11.448 11.448 0 0 1 16 8a6 6 0 0 0-6-6ZM8.05 14.943a33.54 33.54 0 0 0 3.9 0 2 2 0 0 1-3.9 0Z" clipRule="evenodd" /></svg>
+                      } label="Notifications" onClick={() => go("/settings/notifications")} />
+                    ) : null}
                   </div>
+
+                  <ThemeChoice />
 
                   {/* Admin section */}
                   {role === "ADMIN" && (
                     <div className="border-t border-[var(--dc-line)] py-1">
                       <MenuItem icon={
                         <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path d="M2.046 15.253c-.18.01-.34-.092-.382-.266a6.5 6.5 0 0 1 11.672 0c-.042.174-.202.276-.382.266a34.816 34.816 0 0 0-10.908 0Z"/><path d="M16.75 9.5a.75.75 0 0 0-1.5 0v1.25H14a.75.75 0 0 0 0 1.5h1.25V13.5a.75.75 0 0 0 1.5 0v-1.25H18a.75.75 0 0 0 0-1.5h-1.25V9.5Z"/></svg>
-                      } label="Manage users" onClick={() => { closeMenu(); router.push("/settings/users"); }} />
+                      } label="Manage users" onClick={() => go("/settings/users")} />
                     </div>
                   )}
 
@@ -312,17 +307,6 @@ export function Header({
         </div>
       </header>
 
-      <SettingsPanel
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        userName={userName}
-        userEmail={userEmail}
-        userPhone={userPhone}
-        userRole={roleDisplay(role)}
-        role={role}
-        initialSection={settingsInitialSection}
-        orgUsers={orgUsers}
-      />
     </>
   );
 }
@@ -350,7 +334,7 @@ function MenuItem({
   );
 }
 
-/* ── Theme picker ─────────────────────────────────────────────────────────── */
+/* ── Theme choice ─────────────────────────────────────────────────────────── */
 const THEME_OPTIONS: { key: Theme; label: string; swatch: string }[] = [
   { key: "system", label: "System", swatch: "linear-gradient(135deg,#F5F3EF 0 50%,#0B1220 50% 100%)" },
   { key: "light", label: "Light", swatch: "#F5F3EF" },
@@ -358,76 +342,44 @@ const THEME_OPTIONS: { key: Theme; label: string; swatch: string }[] = [
   { key: "navy", label: "Navy + Gold", swatch: "linear-gradient(135deg,#0B1220 0 58%,#C9A227 58% 100%)" },
 ];
 
-function ThemePicker() {
+/**
+ * The theme choice inside the profile menu: how the app looks is the
+ * person's own setting, so it sits with them rather than in the top bar.
+ * The menu stays open after a pick so the change can be seen at once.
+ */
+function ThemeChoice() {
   const { theme, setTheme } = useTheme();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   const active = THEME_OPTIONS.find((o) => o.key === theme) ?? THEME_OPTIONS[0];
 
   return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        title="Theme"
-        aria-label="Choose theme"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="flex h-10 w-10 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)]"
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /><circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /><circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /><circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-          <path d="M12 2C6.5 2 2 6 2 11a6 6 0 0 0 6 6h1.8a2 2 0 0 1 2 2 2.2 2.2 0 0 0 2.2 2.2C19.6 21.2 22 16.5 22 12 22 6.5 17.5 2 12 2Z" />
-        </svg>
-        <span className="sr-only">Current theme: {active.label}</span>
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-50 mt-2 w-52 rounded-xl border border-[var(--dc-line)] bg-[var(--dc-panel)] p-1.5 shadow-xl"
-        >
-          <p className="px-2.5 py-1.5 text-[0.6875rem] font-bold text-[var(--dc-ink-3)]">Theme</p>
-          {THEME_OPTIONS.map((o) => {
-            const isActive = o.key === theme;
-            return (
-              <button
-                key={o.key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={isActive}
-                onClick={() => { setTheme(o.key); setOpen(false); }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[0.8125rem] font-medium text-[var(--dc-ink)] transition hover:bg-[var(--dc-panel-2)]"
-              >
-                <span className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/15" style={{ background: o.swatch }} aria-hidden="true" />
-                <span className="flex-1 text-left">{o.label}</span>
-                {isActive && (
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dc-accent)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
+    <div className="border-t border-[var(--dc-line)] px-3.5 py-2.5" role="group" aria-label="Appearance">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[0.75rem] font-medium text-[var(--dc-ink)]">Appearance</p>
+        <p className="truncate text-[0.6875rem] text-[var(--dc-ink-3)]">{active.label}</p>
+      </div>
+      <div className="mt-2 flex items-center gap-1.5">
+        {THEME_OPTIONS.map((o) => {
+          const isActive = o.key === theme;
+          return (
+            <button
+              key={o.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={isActive}
+              aria-label={o.label}
+              title={o.label}
+              onClick={() => setTheme(o.key)}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] p-0 transition hover:bg-[var(--dc-panel-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dc-accent)] ${isActive ? "bg-[var(--dc-panel-2)]" : ""}`}
+            >
+              <span
+                className={`h-6 w-6 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/15 ${isActive ? "outline outline-2 outline-offset-2 outline-[var(--dc-accent)]" : ""}`}
+                style={{ background: o.swatch }}
+                aria-hidden="true"
+              />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

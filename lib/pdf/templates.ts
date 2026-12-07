@@ -85,11 +85,11 @@ export function splitTemplatesByPlan(kind: DocKind, plan: OrgPlan) {
 
 export function planLabel(plan: OrgPlan) {
   const labels: Record<OrgPlan, string> = {
-    STARTER:    "ValuDuka",
-    STANDARD:   "ValuDuka Plus",
-    GROWTH:     "ValuDuka Pro",
-    PREMIUM:    "ValuDuka Max",
-    ENTERPRISE: "ValuDuka ProMax",
+    STARTER:    "Duukar",
+    STANDARD:   "Duukar Plus",
+    GROWTH:     "Duukar Pro",
+    PREMIUM:    "Duukar Max",
+    ENTERPRISE: "Duukar ProMax",
   };
   return labels[plan] ?? plan;
 }

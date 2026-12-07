@@ -2,9 +2,9 @@ import { ImageResponse } from "next/og";
 
 import { BRAND_MARK_SIZE, brandMark } from "@/lib/brand/mark";
 
-// The picture a chat app or a social site shows beside a link to the ValuDuka
+// The picture a chat app or a social site shows beside a link to the Duukar
 // site. The repair shop's own site keeps its own card (app/opengraph-image.tsx).
-export function valuDukaShareCard(size: { width: number; height: number }) {
+export function duukarShareCard(size: { width: number; height: number }) {
   const markHeight = 150;
   const markWidth = Math.round((markHeight * BRAND_MARK_SIZE.width) / BRAND_MARK_SIZE.height);
   return new ImageResponse(
@@ -32,8 +32,7 @@ export function valuDukaShareCard(size: { width: number; height: number }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- drawn into a picture by next/og, which takes a plain img */}
           <img src={brandMark} width={markWidth} height={markHeight} alt="" />
           <div style={{ display: "flex", fontSize: 112, fontWeight: 800, letterSpacing: -2 }}>
-            <span style={{ color: "#ECEFF5" }}>Valu</span>
-            <span style={{ color: "#A4803F" }}>Duka</span>
+            <span style={{ color: "#ECEFF5" }}>Duukar</span>
           </div>
         </div>
         <div style={{ display: "flex", marginTop: 56, color: "#ECEFF5", fontSize: 56, fontWeight: 700, lineHeight: 1.1 }}>

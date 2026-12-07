@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 
 import { BRAND_MARK_SIZE, brandMark } from "@/lib/brand/mark";
 
-// Home-screen icons for the web app manifest: the ValuDuka mark on the dark tile,
+// Home-screen icons for the web app manifest: the Duukar mark on the dark tile,
 // kept inside the middle of the square so a round or squircle mask never cuts it.
 const SIZES = new Set([192, 512]);
 

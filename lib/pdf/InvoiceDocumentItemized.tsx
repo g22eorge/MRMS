@@ -11,7 +11,7 @@ import { hasValue } from "./pdf-utils";
  * The catalogue advertises five designs per document at five plan tiers, and
  * job cards and receipts add one at every step. Invoices and quotations did not:
  * both put two designs at GROWTH and nothing at PREMIUM, so a customer paying to
- * move from ValuDuka Pro to ValuDuka Max gained a job card and a receipt design and no
+ * move from Duukar Pro to Duukar Max gained a job card and a receipt design and no
  * invoice at all. This closes that gap rather than moving an existing design up a
  * tier, which would have taken a design away from customers who already have it.
  *

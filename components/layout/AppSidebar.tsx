@@ -17,6 +17,7 @@ import {
 } from "@/lib/nav/sidebar-model";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { translate } from "@/lib/i18n";
+import { SiteCredit } from "@/components/layout/SiteBrand";
 
 const STORAGE_KEY = "sidebar:open-groups";
 
@@ -251,9 +252,9 @@ export function AppSidebar({
       {/* ── Brand — exactly h-14 so its border-b lines up with the top header ── */}
       <Link
         href="/"
-        className="flex h-14 shrink-0 items-center border-b border-[var(--dc-line-soft)] px-5 hover:opacity-80 transition-opacity"
+        className="flex h-14 shrink-0 items-center border-b border-[var(--dc-line-soft)] px-3 hover:opacity-80 transition-opacity"
       >
-        <AppLogo variant="lockup" height={38} priority />
+        <AppLogo variant="lockup" height={29} priority />
       </Link>
 
       {/* ── Navigation ── */}
@@ -327,7 +328,7 @@ export function AppSidebar({
         {orgName && (
           <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]" title={orgName}>{orgName}</p>
         )}
-        <p className="mt-0.5 text-[0.75rem] font-medium tracking-[0.08em] text-[var(--dc-accent-2)]" aria-hidden="true">ValuDuka</p>
+        <p className="mt-0.5 text-[0.75rem] font-medium tracking-[0.08em] text-[var(--dc-accent-2)]" aria-hidden="true"><SiteCredit /></p>
       </div>
     </aside>
   );

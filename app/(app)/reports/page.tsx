@@ -175,7 +175,7 @@ function Figures({ items }: { items: Fact[] }) {
 function DownloadMenu({ items }: { items: { title: string; caption: string; href: string }[] }) {
   if (items.length === 0) return null;
   return (
-    <details className="group relative">
+    <details data-popup-menu className="group relative">
       <summary className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--panel-strong)] max-sm:h-10 [&::-webkit-details-marker]:hidden">
         Download
       </summary>

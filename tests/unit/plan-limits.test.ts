@@ -86,11 +86,11 @@ describe("PLAN_LIMITS — ENTERPRISE", () => {
 // ── PLAN_LABELS ───────────────────────────────────────────────────────────────
 
 describe("PLAN_LABELS", () => {
-  it("STARTER → 'ValuDuka'", () => expect(PLAN_LABELS.STARTER).toBe("ValuDuka"));
-  it("STANDARD → 'ValuDuka Plus'", () => expect(PLAN_LABELS.STANDARD).toBe("ValuDuka Plus"));
-  it("GROWTH → 'ValuDuka Pro'", () => expect(PLAN_LABELS.GROWTH).toBe("ValuDuka Pro"));
-  it("PREMIUM → 'ValuDuka Max'", () => expect(PLAN_LABELS.PREMIUM).toBe("ValuDuka Max"));
-  it("ENTERPRISE → 'ValuDuka ProMax'", () => expect(PLAN_LABELS.ENTERPRISE).toBe("ValuDuka ProMax"));
+  it("STARTER → 'Duukar'", () => expect(PLAN_LABELS.STARTER).toBe("Duukar"));
+  it("STANDARD → 'Duukar Plus'", () => expect(PLAN_LABELS.STANDARD).toBe("Duukar Plus"));
+  it("GROWTH → 'Duukar Pro'", () => expect(PLAN_LABELS.GROWTH).toBe("Duukar Pro"));
+  it("PREMIUM → 'Duukar Max'", () => expect(PLAN_LABELS.PREMIUM).toBe("Duukar Max"));
+  it("ENTERPRISE → 'Duukar ProMax'", () => expect(PLAN_LABELS.ENTERPRISE).toBe("Duukar ProMax"));
 });
 
 // ── UPGRADE_PLAN ──────────────────────────────────────────────────────────────
@@ -186,7 +186,7 @@ describe("checkPartLimit()", () => {
     mockPartCount.mockImplementation(async () => 25);
     const result = await checkPartLimit("org-starter");
     expect(result.allowed).toBe(false);
-    expect(result.reason).toContain("ValuDuka");   // PLAN_LABELS.STARTER
+    expect(result.reason).toContain("Duukar");   // PLAN_LABELS.STARTER
     expect(result.reason).toContain("20");      // the limit
     expect(result.upgradeTo).toBe("STANDARD");
   });

@@ -231,10 +231,15 @@ export function NotificationBell() {
     return () => document.removeEventListener("keydown", handle);
   }, [isOpen]);
 
-  // Close on scroll
+  // Close when the page scrolls, since the panel is fixed under the bell.
+  // Scrolling the list inside the panel must not close it.
   useEffect(() => {
     if (!isOpen) return;
-    const handle = () => setIsOpen(false);
+    const handle = (e: Event) => {
+      const panel = document.getElementById("notif-panel");
+      if (panel && e.target instanceof Node && panel.contains(e.target)) return;
+      setIsOpen(false);
+    };
     window.addEventListener("scroll", handle, true);
     return () => window.removeEventListener("scroll", handle, true);
   }, [isOpen]);
@@ -338,7 +343,7 @@ export function NotificationBell() {
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        className="relative flex h-9 w-9 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)]"
+        className="relative flex h-10 w-10 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)]"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
@@ -358,7 +363,7 @@ export function NotificationBell() {
           role="dialog"
           aria-label="Notifications"
           style={{ ...panelStyle, animation: "notifPanelIn 120ms ease-out both" }}
-          className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] shadow-xl"
+          className="flex flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] shadow-xl"
         >
           <style>{`
             @keyframes notifPanelIn {
@@ -388,7 +393,9 @@ export function NotificationBell() {
           </div>
 
           {/* List */}
-          <div className="divide-y divide-[var(--line)]/60 overflow-y-auto overscroll-contain" style={{ maxHeight: "calc(100% - 74px)" }}>
+          {/* The list takes the room between header and footer and scrolls,
+              so the footer stays reachable however many there are. */}
+          <div className="min-h-0 flex-1 divide-y divide-[var(--line)]/60 overflow-y-auto overscroll-contain">
             {isLoading ? (
               <div>
                 {[1, 2, 3].map((i) => (

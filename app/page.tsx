@@ -25,25 +25,25 @@ const COMMERCIAL_DESCRIPTION =
 export async function generateMetadata(): Promise<Metadata> {
   if (isCommercialHost((await headers()).get("host"))) {
     return {
-      title: "ValuDuka — Business Management Software",
+      title: "Duukar — Business Management Software",
       description: COMMERCIAL_DESCRIPTION,
       // The app-wide base is the repair shop's address, which made a shared
-      // ValuDuka link point at the shop's site and show the shop's picture.
+      // Duukar link point at the shop's site and show the shop's picture.
       metadataBase: new URL(commercialOrigin()),
       alternates: { canonical: "/" },
       // Without these a shared link shows the app-wide wording, which talks
       // about repairs first.
       openGraph: {
-        title: "ValuDuka",
+        title: "Duukar",
         description: COMMERCIAL_DESCRIPTION,
         url: "/",
-        siteName: "ValuDuka",
+        siteName: "Duukar",
         type: "website",
-        images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "ValuDuka" }],
+        images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Duukar" }],
       },
       twitter: {
         card: "summary_large_image",
-        title: "ValuDuka",
+        title: "Duukar",
         description: COMMERCIAL_DESCRIPTION,
         images: ["/twitter-image"],
       },
@@ -53,7 +53,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "Eagle Info Solutions — Device Repair & Business Management",
     description:
-      "Submit a device repair request online. Eagle Info Solutions repairs phones, laptops and tablets in Kampala — written quote, no-fix-no-fee, 30-day warranty. Powered by ValuDuka.",
+      "Submit a device repair request online. Eagle Info Solutions repairs phones, laptops and tablets in Kampala — written quote, no-fix-no-fee, 30-day warranty. Powered by Duukar.",
     alternates: { canonical: "/" },
   };
 }
@@ -164,7 +164,7 @@ const MODULES = [
 ];
 
 // ── Pricing — mirrors the in-app billing plans (lib/pesapal, lib/plan-limits) ──
-// Display names use the branded ValuDuka ladder; internal billing keys stay
+// Display names use the branded Duukar ladder; internal billing keys stay
 // STARTER/STANDARD/GROWTH/PREMIUM/ENTERPRISE. Names come from the one label
 // table and prices from the reader checkout uses, so neither can drift.
 const pricingFor = (prices: Record<string, number>): Array<{
@@ -224,7 +224,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
     tagline: "Unlimited scale",
     inherits: planLabel("PREMIUM"),
     cta: "Talk to sales",
-    href: "https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20the%20ValuDuka%20ProMax%20plan.",
+    href: "https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20the%20Duukar%20ProMax%20plan.",
     external: true,
     features: ["Unlimited team & jobs", "Unlimited inventory", "Unlimited branches", "Priority support"],
   },
@@ -244,14 +244,14 @@ function Check() {
 
 function TalkToSales({ onNight = false }: { onNight?: boolean }) {
   return (
-    <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20ValuDuka.%20Please%20send%20pricing%20and%20setup%20details." target="_blank" rel="noreferrer" className={`dl-btn ${onNight ? "dl-btn--onnight" : "dl-btn--quiet"}`}>
+    <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20Duukar.%20Please%20send%20pricing%20and%20setup%20details." target="_blank" rel="noreferrer" className={`dl-btn ${onNight ? "dl-btn--onnight" : "dl-btn--quiet"}`}>
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={WA_PATH}/></svg>
       Talk to Sales
     </a>
   );
 }
 
-// ── Pricing block for the ValuDuka landing ──
+// ── Pricing block for the Duukar landing ──
 async function PricingPlans() {
   const PRICING = pricingFor(await getEffectivePlanPrices());
   return (
@@ -259,7 +259,7 @@ async function PricingPlans() {
       <div>
         <h2>One system. A plan for every size.</h2>
         <p className="dl-section__intro">
-          Start on <b>ValuDuka</b> free — no card needed. Move up only when you
+          Start on <b>Duukar</b> free — no card needed. Move up only when you
           outgrow it. Amounts in UGX per month.
         </p>
 
@@ -324,7 +324,7 @@ async function PricingPlans() {
 }
 
 /**
- * ValuDuka, the commercial product's landing page.
+ * Duukar, the commercial product's landing page.
  *
  * Light, like the app a visitor meets after signing up, and it shows that app:
  * the pictures are screenshots of the real screens on the demo data
@@ -333,12 +333,12 @@ async function PricingPlans() {
  * nobody had measured. Styles are app/landing.css, scoped to this
  * page so the app's own system is untouched.
  */
-function ValuDukaSaasLanding() {
+function DuukarSaasLanding() {
   return (
     <main className="duuka-landing">
       <nav className="dl-nav">
         <div className="dl-container dl-nav__row">
-          <Image src="/brand/valuduka-lockup-light.png" alt="ValuDuka" width={165} height={40} priority style={{ width: 165, height: 40 }} />
+          <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={237} height={29} priority style={{ width: 237, height: 29 }} />
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">
               Start Free
@@ -367,7 +367,7 @@ function ValuDukaSaasLanding() {
           <Image
             src={dashboardShot} priority
             sizes="(min-width: 64rem) 680px, 100vw"
-            alt="The ValuDuka dashboard: today's revenue, the repair pipeline, jobs that need action and the money position"
+            alt="The Duukar dashboard: today's revenue, the repair pipeline, jobs that need action and the money position"
           />
         </div>
       </section>
@@ -436,7 +436,7 @@ function ValuDukaSaasLanding() {
               <Image
                 src={phoneShot}
                 sizes="300px"
-                alt="The ValuDuka dashboard on a phone: revenue today, quick actions and jobs that need action"
+                alt="The Duukar dashboard on a phone: revenue today, quick actions and jobs that need action"
               />
             </div>
             <div>
@@ -540,11 +540,11 @@ function ValuDukaSaasLanding() {
  * Eagle Info Solutions — the repair shop's own page.
  *
  * This page does one job: get a device booked in. It used to carry a full
- * ValuDuka pitch as well — nine module cards and a five-tier price table —
+ * Duukar pitch as well — nine module cards and a five-tier price table —
  * which meant a customer with a cracked screen scrolled through enterprise
  * software pricing, and a business owner scrolled past a repair form. The
  * software has its own landing on the commercial domain
- * (`ValuDukaSaasLanding` below); here it gets one line in the footer.
+ * (`DuukarSaasLanding` below); here it gets one line in the footer.
  *
  * Visual language is the shopfront rather than a SaaS template: Barlow
  * Condensed at signage weight, brass instead of yellow-gold, and the booking
@@ -555,7 +555,7 @@ export default async function Page() {
   if (session?.user) redirect("/dashboard");
   const isSaasLanding = isCommercialHost((await headers()).get("host"));
 
-  if (isSaasLanding) return <ValuDukaSaasLanding />;
+  if (isSaasLanding) return <DuukarSaasLanding />;
 
   const WA_LINK =
     "https://wa.me/256772006344?text=Hi%20Eagle%20Info%2C%20I%20have%20a%20device%20I%20need%20repaired.";
@@ -702,7 +702,7 @@ export default async function Page() {
           <p>
             Repairs here are tracked in{" "}
             <a href={commercialOrigin()} className="text-[var(--sf-bone-2)] underline underline-offset-4">
-              ValuDuka
+              Duukar
             </a>
             , our own system. Runs a shop like this? Ask us.
           </p>

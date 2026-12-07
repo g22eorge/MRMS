@@ -127,7 +127,7 @@ describe("one table of plan names", () => {
     for (const file of ["app/(onboarding)/onboarding/OnboardingForm.tsx", "app/page.tsx"]) {
       const src = readFileSync(file, "utf8");
       expect(src).toContain("planLabel(");
-      expect(src).not.toMatch(/(label|name): "ValuDuka( Plus| Pro| Max| ProMax)?"/);
+      expect(src).not.toMatch(/(label|name): "Duukar( Plus| Pro| Max| ProMax)?"/);
     }
   });
 });

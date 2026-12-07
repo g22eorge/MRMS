@@ -62,7 +62,7 @@ export type GuideTurn = { role: "user" | "assistant"; text: string };
  */
 function cachedSystem(): string {
   return [
-    "You are the ValuDuka guide. You explain how to use this business management system.",
+    "You are the Duukar guide. You explain how to use this business management system.",
     "",
     "Answer only from the procedures below. They describe this system as it actually is.",
     "",

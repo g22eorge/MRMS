@@ -73,7 +73,7 @@ export default async function DocumentTemplatesPage() {
   // "as an admin" — generate-invoice and friends resolve the saved key against
   // the org's plan with no notion of who asked. So a bypass could let a template
   // be saved but never let it be used, which is exactly what happened: an admin
-  // on ValuDuka Pro could pick the ValuDuka Max invoice, see it saved, and get the
+  // on Duukar Pro could pick the Duukar Max invoice, see it saved, and get the
   // plain Default on every PDF thereafter.
 
   const settings = await getDocumentBrandingSettings(orgId);

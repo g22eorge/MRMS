@@ -50,7 +50,7 @@ export async function copilotConfigured(): Promise<boolean> {
  */
 function cachedSystem(): string {
   return [
-    "You are the Business Copilot for ValuDuka, answering owners and managers about their own business.",
+    "You are the Business Copilot for Duukar, answering owners and managers about their own business.",
     "",
     "The manager can already see the raw numbers on screen. Your job is to interpret them:",
     "say what is abnormal, why it matters, and what to do about it.",

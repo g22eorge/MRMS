@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { ClientOnlySidebar } from "@/components/layout/ClientOnlySidebar";
 import { FlashToast } from "@/components/ui/FlashToast";
 import { CommandPalette } from "@/components/command-palette/CommandPalette";
+import { PopupMenuDismiss } from "@/components/shared/PopupMenuDismiss";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Header } from "@/components/layout/Header";
 import { PageThemeHeader } from "@/components/layout/PageThemeHeader";
@@ -17,6 +18,10 @@ import { canOpenPage } from "@/lib/nav/page-access";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { cache } from "react";
+import type { Metadata } from "next";
+import { SiteBrandProvider } from "@/components/layout/SiteBrand";
+import { EIS_ORG_ID, EIS_ORG_NAME } from "@/lib/org";
 import { checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { readImpersonation, IMPERSONATION_MAX_AGE_MS } from "@/lib/platform/impersonation";
 import { ImpersonationBanner } from "@/components/layout/ImpersonationBanner";
@@ -25,6 +30,18 @@ import { getActiveAnnouncements } from "@/lib/announcements";
 import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
 import { IdleLogout } from "@/components/shared/IdleLogout";
 import Link from "next/link";
+
+// Once signed in, the brand follows the account, not the address: Eagle Info's
+// own staff see Eagle Info Solutions on app.* too, and every other business
+// sees Duukar on care.* too. Signed-out pages still go by the host (root
+// layout). Cached so the metadata and the layout share one session lookup.
+const orgSession = cache(requireOrgSession);
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { orgId } = await orgSession();
+  const name = orgId === EIS_ORG_ID ? EIS_ORG_NAME : "Duukar";
+  return { title: { absolute: name, template: `%s | ${name}` }, appleWebApp: { capable: true, title: name, statusBarStyle: "black" } };
+}
 import { ConnectionGuard } from "@/components/layout/ConnectionGuard";
 import { PageTranslator } from "@/components/layout/PageTranslator";
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
@@ -37,7 +54,7 @@ export default async function AppLayout({
 }) {
   // requireOrgSession already fetched the org (name + billing fields) — reuse it
   // instead of a second organization.findUnique on every page load.
-  const { session, user, orgId, org } = await requireOrgSession();
+  const { session, user, orgId, org } = await orgSession();
 
   const isPlatformAdmin = checkIsPlatformAdmin(user.email);
 
@@ -94,7 +111,6 @@ export default async function AppLayout({
     purchaseRequestAttentionCount,
     purchaseOrderAttentionCount,
     enabledModules,
-    orgUsers,
     announcements,
   ] = await Promise.all([
     // Low-stock badge count: qtyOnHand <= reorderLevel (a column-to-column compare
@@ -125,14 +141,6 @@ export default async function AppLayout({
       ? prisma.purchaseOrder.count({ where: purchaseOrderAttentionWhere }).catch(() => 0)
       : Promise.resolve(0),
     getOrgModules(orgId),
-    user.role === "ADMIN"
-      ? prisma.user.findMany({
-          where: { orgId, deletedAt: null },
-          select: { id: true, name: true, email: true, role: true, isActive: true },
-          orderBy: [{ isActive: "desc" }, { name: "asc" }],
-          take: 300,
-        })
-      : Promise.resolve([]),
     getActiveAnnouncements(now),
   ]);
 
@@ -144,7 +152,7 @@ export default async function AppLayout({
   return (
     // The banner sits ABOVE the flex row, not inside it. Inside, it became a
     // flex item beside the sidebar and painted a full-height column.
-    <>
+    <SiteBrandProvider site={orgId === EIS_ORG_ID ? "care" : "app"}>
       {impersonating ? (
         <ImpersonationBanner
           orgName={org.name}
@@ -174,7 +182,7 @@ export default async function AppLayout({
       />
       <div className="relative flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip md:h-full md:min-h-0">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,rgba(201, 162, 39,0.06),transparent_50%),radial-gradient(ellipse_at_bottom_left,rgba(201, 162, 39,0.04),transparent_40%)]" />
-        <Header userName={user.name} userEmail={user.email} userPhone={user.phone} role={user.role} permissions={user.permissions} isPlatformAdmin={isPlatformAdmin} orgName={org?.name ?? null} orgUsers={orgUsers} />
+        <Header userName={user.name} userEmail={user.email} role={user.role} permissions={user.permissions} isPlatformAdmin={isPlatformAdmin} orgName={org?.name ?? null} />
         <main className="fade-in flex-1 overflow-x-hidden px-4 pb-[var(--mobile-shell-bottom)] pt-[var(--mobile-shell-top)] md:min-h-0 md:overflow-y-auto md:px-6 md:pb-8">
           <div className="calm-scope mobile-page-shell mx-auto w-full max-w-lg md:max-w-[1240px] md:space-y-5 xl:max-w-[1360px]">
             {/* PageThemeHeader:
@@ -233,8 +241,9 @@ export default async function AppLayout({
         <QuickActionFAB actions={isSuspended ? [] : buildFabActions(user)} />
       </div>
       <CommandPalette role={user.role} />
+      <PopupMenuDismiss />
     </div>
-    </>
+    </SiteBrandProvider>
   );
 }
 

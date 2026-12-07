@@ -1,6 +1,6 @@
 "use client";
 /**
- * AppLogo — the ValuDuka logo, in the right colours for the current theme.
+ * AppLogo — the Duukar logo, in the right colours for the current theme.
  *
  * The files in public/brand/ are cut tight to the artwork on a transparent
  * background, so a logo is exactly as tall as `height` and sits on whatever is
@@ -9,9 +9,9 @@
  * box.)
  *
  * variant
- *   "lockup"  mark beside the name on two lines: bars (the sidebar)
+ *   "lockup"  mark beside the name on one line: bars (the sidebar)
  *   "stack"   mark above the name: sign-in pages, the phone header
- *   "mark"    the tag alone: where there is only room for a square
+ *   "mark"    the D alone: where there is only room for a square
  *
  * AppLogo      follows the theme
  * AppLogoDark  always the version for dark surfaces (sign-in pages)
@@ -19,14 +19,15 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useTheme } from "@/components/layout/ThemeProvider";
+import { useSite } from "@/components/layout/SiteBrand";
 
 export type LogoVariant = "lockup" | "stack" | "mark";
 
 /** Pixel size of each file; the ratio sets the width for a given height. */
 const SIZE: Record<LogoVariant, { width: number; height: number }> = {
-  lockup: { width: 1850, height: 448 },
-  stack: { width: 2340, height: 692 },
-  mark: { width: 368, height: 300 },
+  lockup: { width: 2288, height: 280 },
+  stack: { width: 1804, height: 692 },
+  mark: { width: 528, height: 360 },
 };
 
 type Props = {
@@ -36,13 +37,34 @@ type Props = {
   priority?: boolean;
 };
 
+/** Eagle Info Solutions' wordmark, for the care site (scripts/brand/make-eagle-logo.mjs). */
+const EAGLE_SIZE = { width: 866, height: 152 };
+
 function LogoImage({ tone, height = 40, variant = "stack", className = "", priority = false }: Props & { tone: "light" | "dark" }) {
+  const site = useSite();
+  if (site === "care") {
+    // One wordmark for every arrangement, set a little taller than the Duukar
+    // lockup would be so its two lines stay readable.
+    const h = Math.round(height * 1.5);
+    const w = Math.round((h * EAGLE_SIZE.width) / EAGLE_SIZE.height);
+    return (
+      <Image
+        src={`/brand/eagle-lockup-${tone}.png`}
+        alt="Eagle Info Solutions"
+        width={w}
+        height={h}
+        className={className}
+        style={{ width: w, height: h, maxWidth: "100%", objectFit: "contain", objectPosition: "left center" }}
+        priority={priority}
+      />
+    );
+  }
   const size = SIZE[variant];
   const width = Math.round((height * size.width) / size.height);
   return (
     <Image
-      src={`/brand/valuduka-${variant}-${tone}.png`}
-      alt="ValuDuka"
+      src={`/brand/duukar-${variant}-${tone}.png`}
+      alt="Duukar"
       width={width}
       height={height}
       className={className}

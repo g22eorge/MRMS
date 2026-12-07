@@ -830,3 +830,27 @@ Were open (owner's call), now done:
   Done 2026-12-07: every spreadsheet file goes through one writer (lib/csv.ts): plain headings, business time zone, a few lines at the top saying what the file is, totals only when the rows share a currency. The accountant's files carry client phone, VAT, method, branch and balance columns.
 - [x] X11. Receipt and refund running numbers; due date, received-by and date-promised fields on templates; purchasing documents as PDFs.
   Done 2026-12-07: every receipt and refund has a running number (old ones numbered by a checked migration; old RCPT- and REF- references still find the record); printed documents no longer show "N/A" lines or "Due date: Paid", receipts say who received the money, the job card carries the expected date, cost and collection terms, the delivery note is addressed to the client, and a sale with no payment prints no receipt. A PDF opens in the tab unless the link says Download. Also: a person can hold more than one target (U8). Closed 2026-12-07: purchase requests, purchase orders, goods received notes and supplier bills are PDFs in the house look, with their signature lines; the client statement shows what is still owed by how long overdue (the aged receivables bands), less any credit held, in the PDF, on the client page and in the portal. Not done: an opening balance, since the statement covers the whole account.
+
+## Y. The product is called Duukar (2026-12-07)
+
+Replaces section Q's name: the owner found "ValuDuka" did not make sense.
+
+- [x] Y1. The name is Duukar everywhere ValuDuka was (the places listed in
+      Q1), and the plans are Duukar, Duukar Plus, Duukar Pro, Duukar Max and
+      Duukar ProMax.
+- [x] Y2. The logo keeps the D sign from the Duuka ProMax logo, at the
+      owner's request: the ink bowl with its top and bottom ends cut on
+      opposite slants, and the stem split off as a gold bar. It is redrawn
+      from the original's measurements in `scripts/brand/make-logo.mjs`, so
+      it stays sharp at any size. DUUKAR is set in the same wide letters (a
+      new R matches them), all in ink with the gold triangle inside the A, as
+      Duuka ProMax had it. Same three arrangements, light and dark. The
+      browser tab and home-screen icons show the D on the dark tile; the icon
+      version is raised so installed apps fetch it.
+- [x] Y3. The default document footer says Duukar (migration
+      `20261207210000_rename_product_to_duukar`): footers still on the
+      ValuDuka default change; edited footers are left as they are. PDFs
+      already sent are not changed.
+- [ ] Y4. Q5 still applies, under the new name: the web address, the address
+      emails are sent from, and the SMS and WhatsApp sender names wait on the
+      Duukar domain.

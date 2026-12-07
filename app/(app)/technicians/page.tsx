@@ -427,7 +427,7 @@ export default async function TechniciansPage({
                   {action.label} {bubble(action.count, action.active)}
                 </Link>
               ))}
-              <details className="group relative">
+              <details data-popup-menu className="group relative">
                 <summary className={`${tab(Boolean(restActive))} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
                   {restActive ? statusOptionLabel[restActive] : "More"}
                   <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="transition group-open:rotate-180"><path d="M5 7 1.5 3h7z" fill="currentColor" /></svg>

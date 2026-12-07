@@ -27,7 +27,7 @@ export default async function AcceptInvitePage({ params }: Props) {
 
           {/* Logo */}
           <div className="flex justify-center">
-            <AppLogoDark height={60} priority />
+            <AppLogoDark variant="lockup" height={36} priority />
           </div>
 
           {isInvalid ? (

@@ -87,7 +87,7 @@ test("admin sees admin navigation and can open user settings", async ({ page }) 
   // Settings is reached from the header control, not a sidebar link — the nav
   // was reorganised and this waited on a link that no longer exists. The
   // substantive checks below (Users, Branding, Create) are what this test is for.
-  await expect(page.getByRole("button", { name: "Open settings" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Clients" }).first()).toBeVisible();
 
   await page.goto("/settings");

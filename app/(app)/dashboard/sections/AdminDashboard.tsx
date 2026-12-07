@@ -166,7 +166,7 @@ export async function AdminDashboard({
       {/* ── Mobile home screen (unchanged, hidden on desktop) ── */}
       <MobileHomeDashboard
         userName={userName}
-        orgName={orgName ?? "ValuDuka"}
+        orgName={orgName ?? "Duukar"}
         receivedToday={receivedToday}
         completedToday={completedToday}
         activeJobsCount={activeJobsCount}

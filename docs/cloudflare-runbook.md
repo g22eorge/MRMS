@@ -96,7 +96,7 @@ Then:
   but a very large export could.
 - Uploads are limited to 100 MB by Cloudflare; the app's own limits are far
   lower.
-- The ValuDuka domain (design review Q5): add it to Cloudflare from the start,
+- The Duukar domain (design review Q5): add it to Cloudflare from the start,
   with the same settings, and no nameserver move will be needed later.
 - Cloudflare's address ranges change rarely. If they do, update both files in
   `deploy/edge/` and the list in `tests/unit/edge-cloudflare.test.ts` from

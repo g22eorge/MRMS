@@ -9,6 +9,7 @@ import { AppLogoDark } from "@/components/ui/AppLogo";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { SiteCredit } from "@/components/layout/SiteBrand";
 
 export default async function RegisterPage() {
   // Care is single-tenant — self-serve signup would only create an orphan org
@@ -44,7 +45,7 @@ export default async function RegisterPage() {
           <div className="pointer-events-none absolute -right-10 bottom-20 h-60 w-60 rounded-full bg-[#C9A227]/6 blur-[60px]" />
 
           <div className="relative">
-            <AppLogoDark height={52} priority />
+            <AppLogoDark variant="lockup" height={40} priority />
           </div>
 
           <div className="relative space-y-8">
@@ -72,7 +73,7 @@ export default async function RegisterPage() {
             </div>
           </div>
 
-          <p className="relative text-[0.8125rem] text-white/60">© {new Date().getFullYear()} ValuDuka</p>
+          <p className="relative text-[0.8125rem] text-white/60"><SiteCredit withYear /></p>
         </section>
 
         {/* ── Right: register form ── */}
@@ -81,12 +82,12 @@ export default async function RegisterPage() {
 
             {/* Mobile logo */}
             <div className="mb-8 flex justify-center lg:hidden">
-              <AppLogoDark height={64} priority />
+              <AppLogoDark variant="lockup" height={36} priority />
             </div>
 
             {/* Desktop logo row */}
             <div className="mb-8 hidden lg:flex">
-              <AppLogoDark height={48} priority />
+              <AppLogoDark variant="lockup" height={32} priority />
             </div>
 
             <h2 className="text-2xl font-semibold text-white">Create your account</h2>

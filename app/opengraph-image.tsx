@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { headers } from "next/headers";
 
-import { valuDukaShareCard } from "@/lib/brand/share-card";
+import { duukarShareCard } from "@/lib/brand/share-card";
 import { isCommercialHost } from "@/lib/commercial-domain";
 import { eagleLogo } from "@/lib/eagle-logo";
 
@@ -12,10 +12,10 @@ export const size = {
 
 export const contentType = "image/png";
 
-// One picture per site: the ValuDuka site shows ValuDuka, the repair shop's
+// One picture per site: the Duukar site shows Duukar, the repair shop's
 // site shows the shop.
 export default async function OpenGraphImage() {
-  if (isCommercialHost((await headers()).get("host"))) return valuDukaShareCard(size);
+  if (isCommercialHost((await headers()).get("host"))) return duukarShareCard(size);
   return new ImageResponse(
     (
       <div
@@ -118,7 +118,7 @@ export default async function OpenGraphImage() {
                 background: "rgba(0,0,0,0.35)",
               }}
             >
-              ValuDuka
+              Duukar
             </div>
           </div>
         </div>

@@ -8,8 +8,8 @@ import { ICON_VERSION } from "@/lib/brand/icon-version";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ValuDuka",
-    short_name: "ValuDuka",
+    name: "Duukar",
+    short_name: "Duukar",
     description: "Sales, stock, repairs and accounts for your business.",
     start_url: "/dashboard",
     scope: "/",

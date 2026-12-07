@@ -244,7 +244,7 @@ differs. Timestamps differ in format between the two and are not a finding.
 ## Moving the commercial product to its own domain
 
 Care (care.eagleinfosolutions.com) is Eagle Info's own shop and does not move.
-The commercial product, ValuDuka, can be served on any domain that does not
+The commercial product, Duukar, can be served on any domain that does not
 start with `care.`. Everything that used to hard-code
 `app.eagleinfosolutions.com` reads `lib/commercial-domain.ts` instead: the
 landing page choice, `/repair`, the login page link, the auth trusted origins,

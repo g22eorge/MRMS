@@ -136,8 +136,8 @@ describe("what can be chosen is what will be rendered", () => {
 
   it("resolves every selectable template to itself, on every plan", () => {
     // The invariant the picker broke. ADMIN and MANAGER used to bypass the tier
-    // when choosing, while the renderer never did — so a ValuDuka Max invoice
-    // picked on a ValuDuka Pro org saved, reported success, and then came out as
+    // when choosing, while the renderer never did — so a Duukar Max invoice
+    // picked on a Duukar Pro org saved, reported success, and then came out as
     // the plain Default on every PDF. Selectable and renderable are now the
     // same set by construction; this fails if they ever diverge again.
     for (const plan of PLANS) {

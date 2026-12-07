@@ -1,12 +1,14 @@
 import { ICON_VERSION } from "@/lib/brand/icon-version";
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Toaster } from "sonner";
 
 import { PdfLinkHandler } from "@/components/shared/PdfLinkHandler";
 import { Barlow, Barlow_Condensed, DM_Serif_Display, Manrope } from "next/font/google";
 
 import { ThemeProvider, type Theme } from "@/components/layout/ThemeProvider";
+import { SiteBrandProvider } from "@/components/layout/SiteBrand";
+import { isCareDomain } from "@/lib/org";
 import "./globals.css";
 
 // Manrope and DM Serif Display — the pair eagleinfosolutions.com is set in, so
@@ -56,32 +58,32 @@ const barlowCondensed = Barlow_Condensed({
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000";
 const ogImage = `${siteUrl}/eagle-info-logo.png`;
 
-export const metadata: Metadata = {
+const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "ValuDuka",
-    template: "%s | ValuDuka",
+    default: "Duukar",
+    template: "%s | Duukar",
   },
   description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "ValuDuka",
+    title: "Duukar",
     description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
     url: "/",
-    siteName: "ValuDuka",
+    siteName: "Duukar",
     type: "website",
-    images: [{ url: ogImage, width: 512, height: 512, alt: "ValuDuka" }],
+    images: [{ url: ogImage, width: 512, height: 512, alt: "Duukar" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "ValuDuka",
+    title: "Duukar",
     description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
     images: [ogImage],
   },
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "ValuDuka", statusBarStyle: "black" },
+  appleWebApp: { capable: true, title: "Duukar", statusBarStyle: "black" },
   icons: {
-    icon: [{ url: `/brand/valuduka-icon-64.png?v=${ICON_VERSION}`, type: "image/png", sizes: "64x64" }],
+    icon: [{ url: `/brand/duukar-icon-64.png?v=${ICON_VERSION}`, type: "image/png", sizes: "64x64" }],
     apple: [{ url: `/apple-icon?v=${ICON_VERSION}`, type: "image/png" }],
   },
   robots: {
@@ -90,6 +92,20 @@ export const metadata: Metadata = {
     googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large" },
   },
 };
+
+// Care is Eagle Info's own shop: its tab says Eagle Info Solutions, not the
+// product name (components/layout/SiteBrand.tsx).
+export async function generateMetadata(): Promise<Metadata> {
+  if (!isCareDomain((await headers()).get("host"))) return metadata;
+  const name = "Eagle Info Solutions";
+  return {
+    ...metadata,
+    title: { default: name, template: `%s | ${name}` },
+    openGraph: { ...metadata.openGraph, title: name, siteName: name, images: [{ url: ogImage, width: 512, height: 512, alt: name }] },
+    twitter: { ...metadata.twitter, title: name },
+    appleWebApp: { capable: true, title: name, statusBarStyle: "black" },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -104,6 +120,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const cookieStore = await cookies();
+  const site = isCareDomain((await headers()).get("host")) ? "care" : "app";
   const stored = cookieStore.get("theme")?.value as string | undefined;
   // Normalise legacy "dark" → "blackgold"; anything unknown → "system".
   const initialTheme: Theme =
@@ -123,11 +140,13 @@ export default async function RootLayout({
     // hydration. Scoped to this element only — it never masks child mismatches.
     <html lang="en" suppressHydrationWarning className={`${manrope.variable} ${dmSerif.variable} ${barlow.variable} ${barlowCondensed.variable} h-full antialiased${themeClass ? " " + themeClass : ""}`}>
       <body className="min-h-full bg-[var(--page-bg)] text-[var(--ink)]">
-        <ThemeProvider initialTheme={initialTheme}>
-          {children}
-          <Toaster richColors />
-          <PdfLinkHandler />
-        </ThemeProvider>
+        <SiteBrandProvider site={site}>
+          <ThemeProvider initialTheme={initialTheme}>
+            {children}
+            <Toaster richColors />
+            <PdfLinkHandler />
+          </ThemeProvider>
+        </SiteBrandProvider>
       </body>
     </html>
   );
