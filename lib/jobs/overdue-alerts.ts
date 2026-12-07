@@ -1,0 +1,115 @@
+/**
+ * The daily overdue check (owner decision 2026-12-07): it replaces the
+ * background worker's alerts, which nothing ever queued.
+ *
+ * - Repairs past their promised time (lib/jobs/overdue.ts): each manager gets
+ *   one note listing the overdue repairs they can see, and each technician one
+ *   listing their own.
+ * - Purchase orders ordered and still not fully received after their expected
+ *   date: each manager gets one note listing them.
+ *
+ * One note of each kind per person per day, however often it runs. Someone
+ * limited to a branch hears about their branch only (ADR-012). Notes carry the
+ * job number and device, never the client's name or a price, so an outside
+ * technician learns nothing they could not already see.
+ */
+import type { NotificationType, Prisma } from "@prisma/client";
+
+import { branchLimit } from "@/lib/branches/scope";
+import { startOfDayIn } from "@/lib/date-ranges";
+import { overdueJobWhere } from "@/lib/jobs/overdue";
+import { alertUsers } from "@/lib/notifications/staff-alerts";
+import { loadOrgZone } from "@/lib/org-zone";
+import { prisma } from "@/lib/prisma";
+
+/** Who hears about every overdue repair and late order in their reach. */
+const MANAGER_ROLES = ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"] as const;
+/** How many items a note names before it says "and N more". */
+const LISTED = 8;
+
+export type OverdueOutcome = { overdueJobs: number; latePurchaseOrders: number; alerted: number };
+
+type Recipient = { id: string; role: string; branchId: string | null };
+
+/** "2 repairs past their promised time: J-1 (HP 840); J-2 (iPhone 12)." */
+function digest(lines: string[], one: string, many: string): string {
+  const head = `${lines.length} ${lines.length === 1 ? one : many}`;
+  const listed = lines.slice(0, LISTED).join("; ");
+  const more = lines.length > LISTED ? `; and ${lines.length - LISTED} more` : "";
+  return `${head}: ${listed}${more}.`;
+}
+
+export async function runOverdueChecksForOrg(orgId: string, now = new Date()): Promise<OverdueOutcome> {
+  const zone = await loadOrgZone(orgId);
+  const startOfDay = startOfDayIn(now, zone);
+
+  const scope: Prisma.JobWhereInput = { orgId };
+  const [jobs, orders, managers] = await Promise.all([
+    overdueJobWhere(prisma, scope, now).then((where) =>
+      prisma.job.findMany({
+        where: { AND: [scope, where] },
+        select: { jobNumber: true, brand: true, model: true, branchId: true, assignedToId: true },
+        orderBy: { receivedAt: "asc" },
+        take: 500,
+      }),
+    ),
+    prisma.purchaseOrder.findMany({
+      where: { orgId, status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: startOfDay } },
+      select: { reference: true, branchId: true, expectedAt: true, supplier: { select: { name: true } } },
+      orderBy: { expectedAt: "asc" },
+      take: 500,
+    }),
+    prisma.user.findMany({
+      where: { orgId, isActive: true, role: { in: [...MANAGER_ROLES] } },
+      select: { id: true, role: true, branchId: true },
+    }),
+  ]);
+
+  const inReach = <T extends { branchId: string }>(user: Recipient, rows: T[]) => {
+    const limit = branchLimit(user);
+    return limit ? rows.filter((r) => r.branchId === limit) : rows;
+  };
+  const jobLine = (j: (typeof jobs)[number]) => `${j.jobNumber} (${[j.brand, j.model].filter(Boolean).join(" ")})`;
+  const orderLine = (o: (typeof orders)[number]) =>
+    `${o.reference ?? "an order"} from ${o.supplier?.name ?? "a supplier"}`;
+
+  // Everyone's notes, gathered first so each person gets one of each kind.
+  const notes = new Map<string, { type: NotificationType; title: string; message: string }[]>();
+  const add = (userId: string, type: NotificationType, title: string, message: string) =>
+    notes.set(userId, [...(notes.get(userId) ?? []), { type, title, message }]);
+
+  for (const manager of managers) {
+    const mine = inReach(manager, jobs);
+    if (mine.length) add(manager.id, "JOB_OVERDUE", "Repairs overdue", digest(mine.map(jobLine), "repair past its promised time", "repairs past their promised time"));
+    const late = inReach(manager, orders);
+    if (late.length) add(manager.id, "PO_OVERDUE", "Orders not delivered", digest(late.map(orderLine), "order past its expected date", "orders past their expected date"));
+  }
+  const managerIds = new Set(managers.map((m) => m.id));
+  const byTechnician = new Map<string, typeof jobs>();
+  for (const job of jobs) {
+    if (!job.assignedToId || managerIds.has(job.assignedToId)) continue;
+    byTechnician.set(job.assignedToId, [...(byTechnician.get(job.assignedToId) ?? []), job]);
+  }
+  if (byTechnician.size) {
+    const active = await prisma.user.findMany({
+      where: { orgId, isActive: true, id: { in: [...byTechnician.keys()] } },
+      select: { id: true },
+    });
+    for (const { id } of active) {
+      add(id, "JOB_OVERDUE", "Your repairs are overdue", digest((byTechnician.get(id) ?? []).map(jobLine), "of your repairs is past its promised time", "of your repairs are past their promised time"));
+    }
+  }
+
+  let alerted = 0;
+  for (const [userId, list] of notes) {
+    for (const note of list) {
+      const already = await prisma.notification.findFirst({
+        where: { orgId, userId, type: note.type, createdAt: { gte: startOfDay } },
+        select: { id: true },
+      });
+      if (already) continue;
+      alerted += await alertUsers(orgId, [userId], note).catch(() => 0);
+    }
+  }
+  return { overdueJobs: jobs.length, latePurchaseOrders: orders.length, alerted };
+}

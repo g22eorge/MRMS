@@ -1,20 +1,17 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { TargetEntityType, TargetMetric } from "@prisma/client";
 
 import { Modal, ModalHeader } from "@/components/ui/Modal";
-import { plainTargetPeriod, type ShownTargetPeriod } from "@/lib/targets/target-math";
+import { OFFERED_TARGET_METRICS, plainTargetPeriod, type OfferedTargetMetric, type OfferedTargetOwner, type ShownTargetPeriod } from "@/lib/targets/target-math";
 
 import { setTarget } from "./actions";
 
 type User = { id: string; name: string };
-type Department = { id: string; name: string };
 type Branch = { id: string; name: string };
 
 type Props = {
   users: User[];
-  departments: Department[];
   branches: Branch[];
   /** The tab and the month, quarter or year the page is showing: the form starts there. */
   period: ShownTargetPeriod;
@@ -31,15 +28,13 @@ const label = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
 const hint = "mt-1 text-[0.75rem] text-[var(--ink-muted)]";
 const star = <span className="text-red-500">*</span>;
 
-const METRIC_LABELS: Record<TargetMetric, string> = {
+const METRIC_LABELS: Record<OfferedTargetMetric, string> = {
   REVENUE: "Revenue",
   JOBS_COMPLETED: "Jobs finished",
   LEADS_CONVERTED: "Leads won",
   QUOTATIONS_SENT: "Quotations sent",
   POS_SALES: "POS sales",
   SALES_COUNT: "Number of sales",
-  CUSTOMER_SATISFACTION: "Customer rating",
-  RESPONSE_TIME_HOURS: "Hours to reply",
 };
 
 // Only the periods the page has a tab for. A target saved as anything else
@@ -50,11 +45,11 @@ const PERIOD_LABELS: Record<ShownTargetPeriod, string> = {
   ANNUAL: "Annual",
 };
 
-export function SetTargetDialog({ users, departments, branches, period: shownPeriod, periodLabel: shownLabel, currentPeriodLabels, triggerClassName }: Props) {
+export function SetTargetDialog({ users, branches, period: shownPeriod, periodLabel: shownLabel, currentPeriodLabels, triggerClassName }: Props) {
   const [open, setOpen] = useState(false);
-  const [entityType, setEntityType] = useState<TargetEntityType>("USER");
+  const [entityType, setEntityType] = useState<OfferedTargetOwner>("USER");
   const [entityId, setEntityId] = useState("");
-  const [metric, setMetric] = useState<TargetMetric>("REVENUE");
+  const [metric, setMetric] = useState<OfferedTargetMetric>("REVENUE");
   const [period, setPeriod] = useState<ShownTargetPeriod>(shownPeriod);
   const [periodLabel, setPeriodLabel] = useState(shownLabel);
   const [targetValue, setTargetValue] = useState("");
@@ -108,7 +103,6 @@ export function SetTargetDialog({ users, departments, branches, period: shownPer
         await setTarget({
           entityType,
           userId: entityType === "USER" ? entityId : undefined,
-          departmentId: entityType === "DEPARTMENT" ? entityId : undefined,
           branchId: entityType === "BRANCH" ? entityId : undefined,
           metric,
           period,
@@ -123,14 +117,9 @@ export function SetTargetDialog({ users, departments, branches, period: shownPer
     });
   }
 
-  const entityOptions =
-    entityType === "USER"
-      ? users
-      : entityType === "DEPARTMENT"
-        ? departments
-        : branches;
+  const entityOptions = entityType === "USER" ? users : branches;
 
-  const whoLabel = entityType === "USER" ? "Person" : entityType === "DEPARTMENT" ? "Department" : "Branch";
+  const whoLabel = entityType === "USER" ? "Person" : "Branch";
 
   return (
     <>
@@ -158,11 +147,10 @@ export function SetTargetDialog({ users, departments, branches, period: shownPer
               <select
                 id="t-entityType"
                 value={entityType}
-                onChange={(e) => { setEntityType(e.target.value as TargetEntityType); setEntityId(""); }}
+                onChange={(e) => { setEntityType(e.target.value as OfferedTargetOwner); setEntityId(""); }}
                 className={field}
               >
                 <option value="USER">A person</option>
-                <option value="DEPARTMENT">A department</option>
                 <option value="BRANCH">A branch</option>
               </select>
             </div>
@@ -188,10 +176,10 @@ export function SetTargetDialog({ users, departments, branches, period: shownPer
             <select
               id="t-metric"
               value={metric}
-              onChange={(e) => setMetric(e.target.value as TargetMetric)}
+              onChange={(e) => setMetric(e.target.value as OfferedTargetMetric)}
               className={field}
             >
-              {(Object.keys(METRIC_LABELS) as TargetMetric[]).map((m) => (
+              {OFFERED_TARGET_METRICS.map((m) => (
                 <option key={m} value={m}>{METRIC_LABELS[m]}</option>
               ))}
             </select>

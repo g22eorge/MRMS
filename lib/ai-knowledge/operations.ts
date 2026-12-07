@@ -95,8 +95,9 @@ export const OPERATIONS_PROCEDURES: Procedure[] = [
     route: "/targets",
     steps: [
       "Open Targets at /targets.",
-      "Set a target by user, department or branch.",
-      "Progress is tracked against actual sales and shown on the insights pages.",
+      "Choose Set target, then a person or a branch, the period, and what is measured: revenue, jobs finished, leads won, quotations sent, POS sales or number of sales.",
+      "Progress is worked out from the records: revenue is money received, less refunds; jobs finished count for the person the job is assigned to; sales and quotations for their salesperson.",
+      "Everyone's progress for a month is on Team progress at /targets/team, and each person sees their own on the dashboard.",
     ],
     next: ["ai-insights-read"],
   },

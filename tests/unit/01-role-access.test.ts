@@ -56,10 +56,10 @@ test("7: OPS can create jobs by role; TECHNICIAN_INTERNAL with can_intake permis
 });
 
 // ── Test 8 ───────────────────────────────────────────────────────────────────
-// TECHNICIAN_EXTERNAL cannot search jobs by default, but can with can_search_jobs
-test("8: TECHNICIAN_EXTERNAL cannot search jobs, even with can_search_jobs", () => {
+// TECHNICIAN_EXTERNAL cannot search jobs, whatever extra permissions they hold
+test("8: TECHNICIAN_EXTERNAL cannot search jobs, even with extra permissions", () => {
   expect(can.searchJobs(user("TECHNICIAN_EXTERNAL"))).toBe(false);
-  expect(can.searchJobs(user("TECHNICIAN_EXTERNAL", ["can_search_jobs"]))).toBe(false);
+  expect(can.searchJobs(user("TECHNICIAN_EXTERNAL", ["can_approve_invoices"]))).toBe(false);
 });
 
 // ── Test 9 ───────────────────────────────────────────────────────────────────

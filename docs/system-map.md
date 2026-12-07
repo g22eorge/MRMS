@@ -133,3 +133,17 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
   planned separately.
 - WhatsApp: Eagle's number is **linked in code**; the owner checks the Meta
   webhook URL and app secret.
+
+## Progress
+
+- **Batch 1** (commit 4f0774f6): findings 1, 3, 4, 5 (in code; the Meta
+  webhook settings are the owner's to check), 12, 17, 18, 19, 23, 25, 31, 32,
+  38, 40, 41, 42, 44.
+- **Batch 2**: finding 2 (jobs finished, quotations sent, POS sales and number
+  of sales are counted from the records, in `lib/targets/counts.ts`; customer
+  rating and hours to reply are no longer offered), 6 (worker and Redis
+  removed; overdue repairs and late purchase orders are a daily scheduled
+  check, `/api/cron/overdue`; there was no approval model to escalate), 9 (the
+  six unchecked permissions removed, with a test that every offered permission
+  is checked somewhere) and 10 (colour pickers, both AI model fields and the
+  department target option removed; the columns stay, marked unused).

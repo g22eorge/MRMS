@@ -169,7 +169,7 @@ Desired behavior:
 Troubleshooting:
 
 - No outbox row: trigger did not enqueue, the outbox table is missing/stale, or the code fell back because Prisma client is stale.
-- Row pending forever: retry cron/worker not running, `nextAttemptAt` is future, or row is locked.
+- Row pending forever: the `scheduler` service not running the retry cron, `nextAttemptAt` is future, or row is locked.
 - Failed row: inspect `lastError`, `lastErrorCode`, provider credentials, phone format, Meta template approval, media upload, and org WhatsApp config.
 - Messages tab empty: ensure row has the correct `jobId`; repair-request-only rows appear only when the request is linked to the job.
 
@@ -232,8 +232,8 @@ bun run build            # production build
 ```
 
 **Development runs in Docker.** Editing a file on the host reloads the running
-container — the app through Next's dev server, the worker and scheduler through
-file watchers. The exception is `prisma/schema.prisma`: the client is generated
+container — the app through Next's dev server, the scheduler through a file
+watcher. The exception is `prisma/schema.prisma`: the client is generated
 inside the container, so run `bun run dev:migrate` after a schema change. Full
 detail in `docs/development.md`.
 
@@ -568,7 +568,9 @@ Be extra careful around:
 - Dashboard metrics and cross-org aggregation.
 - The Decimal boundary in `lib/prisma.ts` and the generated `lib/prisma-decimal.ts`.
 - The importer's duplicate-resolution policies (`docs/pg-migration/import-map.json`).
-- The `scheduler` service: if it stops, every scheduled job in `scripts/scheduler.mjs` stops silently, including scheduled campaigns and lead reminders.
+- The `scheduler` service: if it stops, every scheduled job in `scripts/scheduler.mjs` stops silently, including scheduled campaigns, lead reminders and the daily overdue check.
+  There is no background worker or Redis: anything that must happen later is a
+  route under `app/api/cron/` on that schedule.
 
 ## Production Readiness Standard
 

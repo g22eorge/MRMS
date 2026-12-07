@@ -76,11 +76,10 @@ async function saveSettingsAction(formData: FormData) {
     insightsEnabled: formData.get("insightsEnabled") === "on",
     allowOrgKnowledge: formData.get("allowOrgKnowledge") === "on",
     allowPromptLogging: formData.get("allowPromptLogging") === "on",
-    model: String(formData.get("model") ?? "").trim() || null,
   };
   const before = await prisma.aiOrgSettings.findUnique({
     where: { orgId },
-    select: { aiEnabled: true, guideEnabled: true, insightsEnabled: true, allowOrgKnowledge: true, allowPromptLogging: true, model: true },
+    select: { aiEnabled: true, guideEnabled: true, insightsEnabled: true, allowOrgKnowledge: true, allowPromptLogging: true },
   });
   await prisma.aiOrgSettings.upsert({ where: { orgId }, update: settings, create: { orgId, ...settings } });
   // Whether AI runs, and whether prompts are kept, are decisions about the
@@ -181,11 +180,6 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 {label}
               </label>
             ))}
-          </div>
-          <div className="max-w-md">
-            <label htmlFor="ai-model" className={labelClass}>AI model</label>
-            <input id="ai-model" name="model" defaultValue={settings?.model ?? ""} className={field} />
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Leave empty to use the standard one.</p>
           </div>
           <SubmitButton pendingLabel="Saving">Save AI settings</SubmitButton>
         </div>

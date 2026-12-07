@@ -236,9 +236,8 @@ describe("targets", () => {
   test("a limited person cannot change or delete another branch's person's target; an administrator can", async () => {
     const actions = await import("../../app/(app)/targets/actions");
     limitedNorth();
-    await expect(actions.updateTargetActual(targetIds.south, 500)).rejects.toThrow("Target not found");
     await expect(actions.deleteTarget(targetIds.south)).rejects.toThrow("Target not found");
-    expect((await db.salesTarget.findUnique({ where: { id: targetIds.south }, select: { actualValue: true } }))?.actualValue).toBe(0);
+    expect(await db.salesTarget.count({ where: { id: targetIds.south } })).toBe(1);
 
     // Setting a target for another branch's person is refused too.
     await expect(actions.setTarget({
@@ -247,7 +246,7 @@ describe("targets", () => {
     expect((await db.salesTarget.findUnique({ where: { id: targetIds.south }, select: { targetValue: true } }))?.targetValue).toBe(1000);
 
     // Another branch's branch target: hidden, so not theirs to change, and not theirs to set.
-    await expect(actions.updateTargetActual(targetIds.southBranch, 5)).rejects.toThrow("Target not found");
+    await expect(actions.deleteTarget(targetIds.southBranch)).rejects.toThrow("Target not found");
     await expect(actions.setTarget({
       entityType: "BRANCH", branchId: southId, metric: "REVENUE", period: "MONTHLY", periodLabel: "2026-11", targetValue: 5,
     })).rejects.toThrow("Branch not found");
@@ -259,15 +258,13 @@ describe("targets", () => {
     await actions.setTarget({ entityType: "BRANCH", metric: "REVENUE", period: "MONTHLY", periodLabel: "2026-11", targetValue: 2500 });
     expect((await db.salesTarget.findUnique({ where: { id: targetIds.northBranch }, select: { targetValue: true } }))?.targetValue).toBe(2500);
 
-    // Their own branch's person, and a target with no person, are theirs to change.
-    await actions.updateTargetActual(targetIds.north, 250);
-    await actions.updateTargetActual(targetIds.company, 300);
-    expect((await db.salesTarget.findUnique({ where: { id: targetIds.north }, select: { actualValue: true } }))?.actualValue).toBe(250);
+    // Their own branch's person's target is theirs to change.
+    await actions.setTarget({ entityType: "USER", userId: northSellerId, metric: "REVENUE", period: "MONTHLY", periodLabel: "2026-11", targetValue: 250 });
 
     admin();
     await actions.setTarget({ entityType: "BRANCH", branchId: southId, metric: "REVENUE", period: "MONTHLY", periodLabel: "2026-11", targetValue: 3000 });
     expect((await db.salesTarget.findUnique({ where: { id: targetIds.southBranch }, select: { targetValue: true } }))?.targetValue).toBe(3000);
-    await actions.updateTargetActual(targetIds.south, 400);
-    expect((await db.salesTarget.findUnique({ where: { id: targetIds.south }, select: { actualValue: true } }))?.actualValue).toBe(400);
+    await actions.deleteTarget(targetIds.south);
+    expect(await db.salesTarget.count({ where: { id: targetIds.south } })).toBe(0);
   });
 });

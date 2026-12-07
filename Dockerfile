@@ -31,10 +31,9 @@ RUN v="$(bun -e 'console.log(require("/app/node_modules/next/package.json").vers
  && bun add --no-save "@next/swc-${swc}@${v}"
 
 # ── prisma ──────────────────────────────────────────────────────────────────
-# The generated client, on its own. `migrator` and `worker` need it and nothing
-# else from a build, but they used to copy it out of `builder`, so each of
-# their images ran a full `next build` first — three of them per deploy, on
-# three separate runners. This stage depends only on the lockfile and the
+# The generated client, on its own. `migrator` needs it and nothing else from
+# a build, but it used to copy it out of `builder`, so its image ran a full
+# `next build` first, on a separate runner. This stage depends only on the lockfile and the
 # schema, so it is rebuilt when one of those changes and cached otherwise.
 FROM oven/bun:1-debian AS prisma
 WORKDIR /app
@@ -118,22 +117,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
 
 CMD ["node", "server.js"]
-
-# ── worker ──────────────────────────────────────────────────────────────────
-# BullMQ worker. Needs the application source (it imports lib/*) and the
-# generated client, but not the Next build output.
-FROM oven/bun:1-debian AS worker
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=prisma /app/node_modules/.prisma ./node_modules/.prisma
-COPY package.json bun.lock tsconfig.json prisma.config.ts ./
-COPY prisma ./prisma
-COPY lib ./lib
-COPY app ./app
-COPY components ./components
-USER bun
-CMD ["bun", "lib/queue/worker.ts"]
 
 # ── scheduler ───────────────────────────────────────────────────────────────
 # Replaces Vercel Cron. Only needs node and one script: it makes authenticated

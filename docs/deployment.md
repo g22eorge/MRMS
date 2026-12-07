@@ -10,8 +10,6 @@ Everything runs in a container, database included. There is one compose file,
 | `postgres` | `postgres:18-alpine` | The database. Not published to the host — an exposed Postgres port on a VPS is scanned within hours |
 | `migrate` | `migrator` | One-shot `prisma migrate deploy`, then exits. `app` waits for it to **succeed** |
 | `app` | `runner` | The Next.js server, non-root, with a healthcheck against `/api/health` |
-| `redis` | `redis:7-alpine` | Queue backend, append-only so a restart does not lose jobs |
-| `worker` | `worker` | BullMQ worker |
 | `scheduler` | `scheduler` | Replaces Vercel Cron — see below |
 | `backup` | `backup` | `pg_dump` on a schedule into the `backups` volume |
 
@@ -39,7 +37,6 @@ Four things compose sets itself, because `.env` must not decide them:
 | --- | --- |
 | `DATABASE_URL` | The containers reach Postgres at the hostname `postgres` on the compose network, never at `localhost`. Assembled from the `POSTGRES_*` values so the password lives in one place |
 | `UPLOADS_DIR` | A path inside the container, backed by the `uploads` volume |
-| `REDIS_URL` | Defaults to the bundled service; `.env` can override it to point elsewhere |
 | `NODE_ENV` | Always `production` in an image built for production |
 
 Compose fails fast on a missing `NEXT_PUBLIC_APP_URL`, `BETTER_AUTH_SECRET`,
@@ -275,10 +272,10 @@ does the rest, and nothing is built on the server:
 
 1. Quality gate on GitHub's runner: typecheck, lint, and unit tests against a
    throwaway Postgres. It does not run `next build`; step 2 does, once.
-2. At the same time as step 1, one image per service (`app`, `worker`,
+2. At the same time as step 1, one image per service (`app`,
    `scheduler`, `migrate`, `backup`) built on GitHub's runners and pushed to
    GHCR as `ghcr.io/<owner>/mrms-<service>:<commit sha>`. Only `app` builds
-   Next. `migrate` and `worker` take the generated Prisma client from the
+   Next. `migrate` takes the generated Prisma client from the
    Dockerfile's shared `prisma` stage instead of from a full build.
 3. Only when 1 and 2 have both passed: copy `docker-compose.yml`, a `.env`
    written from the `ENV_CI` secret, and the backup and proxy scripts to `DEPLOY_PATH` (default `/var/www/mrms`). The
@@ -381,7 +378,7 @@ Compare against the live database. This exact drill was run during the migration
 ### Full restore
 
 ```bash
-docker compose stop app worker scheduler
+docker compose stop app scheduler
 docker compose exec backup dropdb --if-exists mrms
 docker compose exec backup createdb mrms
 docker compose exec backup pg_restore -d mrms --no-owner /backups/<file>.dump

@@ -36,6 +36,9 @@ const JOBS = [
   { name: "campaigns",              path: "/api/cron/campaigns",              schedule: "*/15 * * * *" },
   // 05:00 UTC, 08:00 Kampala: follow-up reminders, and quiet leads go stale.
   { name: "leads",                  path: "/api/cron/leads",                  schedule: "0 5 * * *" },
+  // 05:30 UTC, 08:30 Kampala: repairs past their promised time and purchase
+  // orders past their expected date, one note a day to whoever handles them.
+  { name: "overdue",                path: "/api/cron/overdue",                schedule: "30 5 * * *" },
   // 06:15 UTC, 09:15 Kampala: recurring invoices ticked to raise by themselves.
   { name: "recurring-invoices",     path: "/api/cron/recurring-invoices",     schedule: "15 6 * * *" },
 ];

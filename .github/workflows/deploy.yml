@@ -128,7 +128,6 @@ jobs:
         include:
           - { service: migrate,   target: migrator }
           - { service: app,       target: runner }
-          - { service: worker,    target: worker }
           - { service: scheduler, target: scheduler }
           - { service: backup,    target: backup }
     steps:

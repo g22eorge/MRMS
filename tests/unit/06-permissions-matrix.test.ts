@@ -102,13 +102,6 @@ test("60: approveWork — mirrors assignJobs for base roles", () => {
 
 // ── Finance functions ────────────────────────────────────────────────────────
 
-test("61: approvePayouts — only ADMIN, MANAGER, FINANCE return true", () => {
-  expect(can.approvePayouts(u("ADMIN"))).toBe(true);
-  expect(can.approvePayouts(u("FINANCE"))).toBe(true);
-  expect(can.approvePayouts(u("OPS"))).toBe(false);
-  expect(can.approvePayouts(u("SALES"))).toBe(false);
-});
-
 test("62: runFinancialReports — ADMIN, MANAGER, FINANCE, SALES_MANAGER return true", () => {
   for (const role of ["ADMIN", "MANAGER", "FINANCE", "SALES_MANAGER"] as Role[]) {
     expect(can.runFinancialReports(u(role)), `role=${role}`).toBe(true);
@@ -143,17 +136,6 @@ test("66: applyPosDiscount — only ADMIN, MANAGER, SALES_MANAGER return true by
 });
 
 // ── Inventory ────────────────────────────────────────────────────────────────
-
-test("67: adjustStock — only ADMIN and FINANCE return true by role", () => {
-  expect(can.adjustStock(u("ADMIN"))).toBe(true);
-  expect(can.adjustStock(u("FINANCE"))).toBe(true);
-  expect(can.adjustStock(u("OPS"))).toBe(false);
-  expect(can.adjustStock(u("MANAGER"))).toBe(false);
-});
-
-test("68: adjustStock — OPS with can_adjust_stock extra permission returns true", () => {
-  expect(can.adjustStock(u("OPS", ["can_adjust_stock"]))).toBe(true);
-});
 
 test("69: manageInventory — ADMIN, MANAGER, OPS, TECH_MANAGER return true", () => {
   for (const role of ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"] as Role[]) {
@@ -235,4 +217,30 @@ test("80: processRefunds — only ADMIN, MANAGER, SALES_MANAGER, FINANCE return 
   expect(can.processRefunds(u("SALES_MANAGER"))).toBe(true);
   expect(can.processRefunds(u("SALES"))).toBe(false);
   expect(can.processRefunds(u("OPS"))).toBe(false);
+});
+
+// Every extra permission offered in Settings → Users and Groups must be
+// checked somewhere; one that grants nothing misleads whoever ticks it.
+test("every extra permission is checked by some rule", async () => {
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { EXTRA_PERMISSIONS } = await import("@/lib/permissions");
+  const root = join(import.meta.dir, "../..");
+  const sources: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.tsx?$/.test(name) && !path.endsWith("settings/users/page.tsx")) sources.push(readFileSync(path, "utf8"));
+    }
+  };
+  for (const dir of ["lib", "app", "components"]) walk(join(root, dir));
+  const permissionsSource = readFileSync(join(root, "lib/permissions.ts"), "utf8");
+  const listed = permissionsSource.slice(permissionsSource.indexOf("EXTRA_PERMISSIONS = ["), permissionsSource.indexOf("] as const"));
+  const all = sources.join("\n");
+  const unchecked = EXTRA_PERMISSIONS.filter((perm) => {
+    const uses = all.split(`"${perm}"`).length - 1 - (listed.split(`"${perm}"`).length - 1);
+    return uses < 1;
+  });
+  expect(unchecked).toEqual([]);
 });

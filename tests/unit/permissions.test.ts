@@ -103,7 +103,7 @@ describe("can.searchJobs()", () => {
     expect(can.searchJobs(user("TECHNICIAN_EXTERNAL"))).toBe(false);
   });
 
-  it("keeps TECHNICIAN_EXTERNAL denied despite can_search_jobs", () => {
+  it("keeps TECHNICIAN_EXTERNAL denied despite extra permissions", () => {
     expect(can.searchJobs(user("TECHNICIAN_EXTERNAL", ["can_approve_invoices"]))).toBe(false);
   });
 });

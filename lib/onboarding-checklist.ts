@@ -71,7 +71,7 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
     {
       id: "branding",
       title: "Set up your branding",
-      description: "Add your business name, contact details, and invoice colours.",
+      description: "Add your business name, logo and contact details for your documents.",
       href: "/settings/branding",
       cta: "Set up branding",
       done: brandingConfigured,

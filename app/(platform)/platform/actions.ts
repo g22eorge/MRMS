@@ -217,28 +217,6 @@ export async function setOrgSmsSenderAction(formData: FormData) {
   revalidatePlatformOrg(orgId);
 }
 
-export async function setOrgAiModelAction(formData: FormData) {
-  const admin = await requirePlatformAdmin();
-  const orgId = formData.get("orgId") as string;
-  const model = ((formData.get("aiModel") as string | null) ?? "").trim() || null;
-  if (!orgId) return;
-  const before = await prisma.organization
-    .findUnique({ where: { id: orgId }, select: { name: true, aiModel: true } })
-    .catch(() => null);
-  await prisma.organization.update({ where: { id: orgId }, data: { aiModel: model } });
-  await writeSystemAuditEvent({
-    orgId,
-    actorUserId: admin.id,
-    entityType: "Organization",
-    entityId: orgId,
-    action: "ORG_AI_MODEL_CHANGED",
-    summary: `AI model for ${before?.name ?? orgId} set to ${model ?? "(default)"}`,
-    before: { aiModel: before?.aiModel ?? null },
-    after: { aiModel: model },
-  });
-  revalidatePlatformOrg(orgId);
-}
-
 export async function toggleOrgModuleAction(formData: FormData) {
   const admin = await requirePlatformAdmin();
   const orgId = formData.get("orgId") as string;

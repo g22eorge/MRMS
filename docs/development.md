@@ -13,8 +13,8 @@ bun install           # for editor tooling; the containers install their own
 bun run dev:up        # build and start; app on http://localhost:3000
 ```
 
-That is the whole setup. `dev:up` starts Postgres, Redis, the app, the worker
-and the scheduler, applies the migrations, and gives you a database with data in
+That is the whole setup. `dev:up` starts Postgres, the app and the
+scheduler, applies the migrations, and gives you a database with data in
 it. Watch it happen with `bun run dev:logs`.
 
 Where that data comes from depends on what the repo carries — see
@@ -156,7 +156,7 @@ code executes there, not that you type everything from a shell inside it.
 | --- | --- | --- |
 | `dev:up`, `dev:down`, `dev:logs`, `dev:reset` | host, drives compose | docker |
 | `dev:check`, `dev:test`, `dev:migrate`, `dev:seed`, `dev:psql`, `dev:import`, `dev:verify` | host, executes **in** the container | docker |
-| migrations, the bootstrap seed, the app, worker, scheduler | inside the containers | nothing of yours |
+| migrations, the bootstrap seed, the app, scheduler | inside the containers | nothing of yours |
 | `pg:export`, `pg:anonymise` | host only | docker **and** bun on the host |
 
 The last row is the one that bites. `pg_dump` exists in the Postgres image and
@@ -176,7 +176,6 @@ containers:
 | Service | How it reloads |
 | --- | --- |
 | `app` | Next's dev server. Measured: an edit on the host is served by the container **2 seconds later**, in both directions |
-| `worker` | `bun --watch lib/queue/worker.ts` — restarts on any file it imports |
 | `scheduler` | `node --watch scripts/scheduler.mjs` |
 
 The one exception is `prisma/schema.prisma`. The client is generated inside the
@@ -195,9 +194,7 @@ or `bun run dev:up` again, which regenerates on start.
 | `app` | 3000 | `next dev`, bound to 0.0.0.0 so the host can reach it |
 | `postgres` | 5433 | The database you develop against |
 | `postgres-scratch` | 5434 | Tests, QA scripts and import rehearsals — never your dev data |
-| `redis` | internal | Queue backend |
-| `worker` | — | BullMQ worker |
-| `scheduler` | — | The four cron jobs, on their real schedules |
+| `scheduler` | — | Every job in `scripts/scheduler.mjs`, on its real schedule |
 
 Both databases publish a port, so host tools still work:
 

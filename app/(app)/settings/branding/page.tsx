@@ -80,12 +80,6 @@ const brandingSchema = z.object({
   paymentAccounts: z.string().max(4000).optional().default(""),
   signatureCompanyLabel: z.string().min(2).max(120),
   signatureClientLabel: z.string().min(2).max(120),
-  primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#000000"),
-  secondaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#666666"),
-  accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#333333"),
-  backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#FFFFFF"),
-  surfaceColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#F5F5F5"),
-  borderColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#E5E5E5"),
 
   invoiceTemplateKey: z.preprocess((v) => {
     const text = String(v ?? "").trim();
@@ -277,12 +271,6 @@ export default async function BrandingPage({
       paymentAccounts: String(formData.get("paymentAccounts") ?? ""),
       signatureCompanyLabel: String(formData.get("signatureCompanyLabel") ?? ""),
       signatureClientLabel: String(formData.get("signatureClientLabel") ?? ""),
-      primaryColor: String(formData.get("primaryColor") ?? "#000000"),
-      secondaryColor: String(formData.get("secondaryColor") ?? "#666666"),
-      accentColor: String(formData.get("accentColor") ?? "#333333"),
-      backgroundColor: String(formData.get("backgroundColor") ?? "#FFFFFF"),
-      surfaceColor: String(formData.get("surfaceColor") ?? "#F5F5F5"),
-      borderColor: String(formData.get("borderColor") ?? "#E5E5E5"),
 
       invoiceTemplateKey: String(formData.get("invoiceTemplateKey") ?? ""),
       quotationTemplateKey: String(formData.get("quotationTemplateKey") ?? ""),
@@ -352,12 +340,6 @@ export default async function BrandingPage({
       paymentInstructions: formatPaymentAccounts(bankAccounts),
       signatureCompanyLabel: sanitizeText(parsed.data.signatureCompanyLabel),
       signatureClientLabel: sanitizeText(parsed.data.signatureClientLabel),
-      primaryColor: parsed.data.primaryColor,
-      secondaryColor: parsed.data.secondaryColor,
-      accentColor: parsed.data.accentColor,
-      backgroundColor: parsed.data.backgroundColor,
-      surfaceColor: parsed.data.surfaceColor,
-      borderColor: parsed.data.borderColor,
 
       invoiceTemplateKey: resolveTemplateKey({ kind: "INVOICE", requestedKey: parsed.data.invoiceTemplateKey, plan }),
       quotationTemplateKey: resolveTemplateKey({ kind: "QUOTATION", requestedKey: parsed.data.quotationTemplateKey, plan }),
@@ -378,15 +360,6 @@ export default async function BrandingPage({
     { label: "Quotation", name: "quotationTemplateKey", value: selectedQuoteKey, allowed: quotationTemplates.allowed, locked: quotationTemplates.locked },
     { label: "Job card", name: "jobCardTemplateKey", value: selectedJobCardKey, allowed: jobCardTemplates.allowed, locked: jobCardTemplates.locked },
     { label: "Receipt", name: "receiptTemplateKey", value: selectedReceiptKey, allowed: receiptTemplates.allowed, locked: receiptTemplates.locked },
-  ];
-
-  const colourChoices = [
-    { name: "primaryColor", label: "Main colour", value: settings.primaryColor },
-    { name: "secondaryColor", label: "Second colour", value: settings.secondaryColor },
-    { name: "accentColor", label: "Highlight colour", value: settings.accentColor },
-    { name: "backgroundColor", label: "Page background", value: settings.backgroundColor },
-    { name: "surfaceColor", label: "Box background", value: settings.surfaceColor },
-    { name: "borderColor", label: "Lines", value: settings.borderColor },
   ];
 
   return (
@@ -526,18 +499,6 @@ export default async function BrandingPage({
               <label htmlFor="brand-signatureClientLabel" className={labelClass}>Words under the client&rsquo;s signature <Star /></label>
               <input id="brand-signatureClientLabel" name="signatureClientLabel" defaultValue={settings.signatureClientLabel} className={field} />
             </div>
-          </div>
-        </details>
-
-        <details className={cardClass}>
-          <summary className={summaryClass}>More: colours</summary>
-          <div className="grid gap-3 border-t border-[var(--line)] px-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
-            {colourChoices.map(({ name, label, value }) => (
-              <div key={name} className="flex items-center gap-2">
-                <input type="color" id={`brand-${name}`} name={name} defaultValue={value} className="h-8 w-10 shrink-0 cursor-pointer rounded border border-[var(--line)]" />
-                <label htmlFor={`brand-${name}`} className="text-[0.8125rem] font-medium text-[var(--ink)]">{label}</label>
-              </div>
-            ))}
           </div>
         </details>
 

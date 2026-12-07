@@ -5,9 +5,7 @@ export const EXTRA_PERMISSIONS = [
   "can_run_internal_repairs",
   "can_intake",
   "can_manage_intake",
-  "can_search_jobs",
   "can_generate_job_cards",
-  "can_view_job_progress",
   "can_view_approved_cost",
   "can_assign_jobs",
   "can_view_external_updates",
@@ -16,7 +14,6 @@ export const EXTRA_PERMISSIONS = [
   // Finance
   "can_view_accounts_summary",
   "can_approve_invoices",
-  "can_approve_payouts",
   "can_run_financial_reports",
   // Sales
   "can_create_leads",
@@ -26,7 +23,6 @@ export const EXTRA_PERMISSIONS = [
   "can_override_discount",
   "can_create_invoices",
   "can_void_invoices",
-  "can_manage_commissions",
   "can_set_targets",
   // POS
   "can_open_pos_session",
@@ -34,10 +30,8 @@ export const EXTRA_PERMISSIONS = [
   "can_process_refunds",
   // Inventory
   "can_manage_inventory",
-  "can_adjust_stock",
   // Targets
   "can_view_team_targets",
-  "can_manage_targets",
   // Field
   "can_manage_field_visits",
   "can_record_field_signoffs",
@@ -128,10 +122,6 @@ export const can = {
     && (["ADMIN", "MANAGER", "FINANCE", "SALES_MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK"].includes(user.role)
     || hasExtraPermission(user, "can_approve_invoices")),
 
-  approvePayouts: (user: PermissionUser) =>
-    FINANCE_ROLES.includes(user.role)
-    || hasExtraPermission(user, "can_approve_payouts"),
-
   runFinancialReports: (user: PermissionUser) =>
     ["ADMIN", "MANAGER", "SALES_MANAGER", "FINANCE"].includes(user.role)
     || hasExtraPermission(user, "can_run_financial_reports"),
@@ -177,10 +167,6 @@ export const can = {
     ["ADMIN", "FINANCE"].includes(user.role)
     || hasExtraPermission(user, "can_void_invoices"),
 
-  manageCommissions: (user: PermissionUser) =>
-    ["ADMIN", "MANAGER", "SALES_MANAGER", "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_manage_commissions"),
-
   // POS
   openPosSession: (user: PermissionUser) =>
     ["ADMIN", "MANAGER", "OPS", "FRONT_DESK", "SALES", "SALES_MANAGER", "SALES_RETAIL", "SALES_POS"].includes(user.role)
@@ -199,10 +185,6 @@ export const can = {
     ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_manage_inventory"),
 
-  adjustStock: (user: PermissionUser) =>
-    ["ADMIN", "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_adjust_stock"),
-
   // Targets
   setTargets: (user: PermissionUser) =>
     MANAGER_ROLES.includes(user.role)
@@ -217,10 +199,6 @@ export const can = {
   viewSalesLeaderboard: (user: PermissionUser) =>
     [...SALES_ROLES, "SALES_POS", ...MANAGER_ROLES, "FINANCE"].includes(user.role)
     || hasExtraPermission(user, "can_view_team_targets"),
-
-  manageSalesTargets: (user: PermissionUser) =>
-    ["ADMIN", "MANAGER", "SALES", "SALES_MANAGER"].includes(user.role)
-    || hasExtraPermission(user, "can_manage_targets"),
 
   // Field work
   manageFieldVisits: (user: PermissionUser) =>

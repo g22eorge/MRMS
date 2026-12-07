@@ -19,7 +19,6 @@ import {
   purgeOrganisationAction,
   setOrgTimezoneAction,
   setOrgSmsSenderAction,
-  setOrgAiModelAction,
   toggleOrgModuleAction,
   resetOrgAdminPasswordAction,
   changeOrgHomeCurrencyAction,
@@ -72,7 +71,7 @@ export default async function OrgDetailPage({
     select: {
       id: true, name: true, slug: true, plan: true, billingStatus: true,
       isActive: true, deletionRequestedAt: true, timezone: true, trialEndsAt: true, planRenewsAt: true, planCancelledAt: true,
-      flwSubscriptionId: true, flwCustomerId: true, aiModel: true,
+      flwSubscriptionId: true, flwCustomerId: true,
       createdAt: true, updatedAt: true,
       _count: { select: { users: true, jobs: true } },
     },
@@ -80,7 +79,7 @@ export default async function OrgDetailPage({
     prisma.organization.findUnique({
       where: { id },
       select: { id: true, name: true, slug: true, isActive: true, createdAt: true, updatedAt: true, _count: { select: { users: true, jobs: true } } },
-    }).then((r) => r ? { ...r, plan: "STARTER" as const, billingStatus: "TRIALING" as const, isActive: r.isActive, trialEndsAt: null, planRenewsAt: null, planCancelledAt: null, flwSubscriptionId: null, flwCustomerId: null, aiModel: null } : null)
+    }).then((r) => r ? { ...r, plan: "STARTER" as const, billingStatus: "TRIALING" as const, isActive: r.isActive, trialEndsAt: null, planRenewsAt: null, planCancelledAt: null, flwSubscriptionId: null, flwCustomerId: null } : null)
   );
 
   if (!org) notFound();
@@ -285,32 +284,6 @@ export default async function OrgDetailPage({
               <span className="text-xs text-[var(--ink-muted)]">Current: <span className="mono font-semibold text-[var(--ink)]">{orgWaCfg.atSenderId}</span></span>
             )}
           </form>
-        </div>
-
-        {/* AI Model */}
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
-          <div>
-            <SectionTitle>AI model</SectionTitle>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Choose a model for this business, or leave it on the default.</p>
-          </div>
-          <form action={setOrgAiModelAction} className="flex flex-wrap items-center gap-2">
-            <input type="hidden" name="orgId" value={org.id} />
-            <select
-              name="aiModel" defaultValue={org.aiModel ?? ""}
-              className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 mono text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            >
-              <option value="">Platform default</option>
-              <option value="claude-haiku-4-5-20251001">Haiku 4.5 — fast / cheap</option>
-              <option value="claude-sonnet-4-6">Sonnet 4.6 — balanced</option>
-              <option value="claude-opus-4-7">Opus 4.7 — most capable</option>
-            </select>
-            <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
-              Save
-            </SubmitButton>
-          </form>
-          {org.aiModel && (
-            <p className="text-xs text-[var(--ink-muted)]">Active: <span className="mono font-semibold text-[var(--ink)]">{org.aiModel}</span></p>
-          )}
         </div>
       </div>
 

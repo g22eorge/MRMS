@@ -103,7 +103,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
   const currency = org.baseCurrency;
   const ownBranch = branchLimit(user);
 
-  const [rawTargets, allUsers, departments, branches] = await Promise.all([
+  const [rawTargets, allUsers, branches] = await Promise.all([
     prisma.salesTarget.findMany({
       // Targets stored as Yearly are the same period as Annual, so they show on that tab.
       // Someone limited to a branch sees their branch's people's targets and
@@ -124,13 +124,6 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
         })
       : Promise.resolve([] as { id: string; name: string }[]),
     canSet
-      ? prisma.department.findMany({
-          where: { orgId },
-          select: { id: true, name: true },
-          orderBy: { name: "asc" },
-        }).catch(() => [] as { id: string; name: string }[])
-      : Promise.resolve([] as { id: string; name: string }[]),
-    canSet
       ? prisma.branch.findMany({
           // Someone limited to a branch can set a branch target for theirs only.
           where: { orgId, ...(ownBranch ? { id: ownBranch } : {}), isActive: true },
@@ -140,8 +133,8 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       : Promise.resolve([] as { id: string; name: string }[]),
   ]);
 
-  // Revenue and leads-won targets are worked out from the records
-  // (lib/targets/actuals.ts); other measures show the figure stored.
+  // Every measure offered is worked out from the records
+  // (lib/targets/actuals.ts); an older one no longer offered shows the figure stored.
   const actualOf = await loadTargetActuals({ orgId, baseCurrency: currency, zone: org.timezone, label, targets: rawTargets });
 
   const userTargets: TargetRecord[] = rawTargets
@@ -273,7 +266,6 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
         primary={canSet ? (
           <SetTargetDialog
             users={allUsers}
-            departments={departments}
             branches={branches}
             period={period}
             periodLabel={label}
@@ -284,7 +276,6 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
         phonePrimary={canSet ? (
           <SetTargetDialog
             users={allUsers}
-            departments={departments}
             branches={branches}
             period={period}
             periodLabel={label}

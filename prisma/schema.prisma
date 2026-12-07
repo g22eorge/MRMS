@@ -65,7 +65,8 @@ model Organization {
   planRenewsAt      DateTime? // next renewal date
   planCancelledAt   DateTime? // set when cancelled
 
-  // AI model override (e.g. "claude-haiku-4-5-20251001"). Null = platform default.
+  /// Unused: nothing reads it, and the platform console no longer sets it
+  /// (2026-12-08). The model comes from platform settings (lib/platform-settings.ts).
   aiModel String?
 
   // Multi-currency
@@ -1378,6 +1379,8 @@ enum NotificationType {
   PORTAL_MESSAGE
   COMPLAINT_RECEIVED
   LEAD_FOLLOW_UP
+  JOB_OVERDUE
+  PO_OVERDUE
 }
 
 enum NotificationChannel {
@@ -3456,6 +3459,7 @@ model AiOrgSettings {
   insightsEnabled    Boolean  @default(true)
   allowOrgKnowledge  Boolean  @default(true)
   allowPromptLogging Boolean  @default(true)
+  /// Unused: nothing reads it, and Settings > AI no longer sets it (2026-12-08).
   model              String?
   updatedAt          DateTime @updatedAt
 }

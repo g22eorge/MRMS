@@ -152,3 +152,25 @@ export function plainTargetPeriod(label: string): string {
   if (quarter) return `Quarter ${quarter[2]}, ${quarter[1]}`;
   return label;
 }
+
+// ── What a target can measure ───────────────────────────────────────────────
+
+/**
+ * The measures a new target can be set on: each is worked out from the
+ * records (lib/targets/actuals.ts). Customer rating and hours to reply are no
+ * longer offered (owner 2026-12-07): nothing records them, so they read 0%
+ * for ever.
+ */
+export const OFFERED_TARGET_METRICS = [
+  "REVENUE",
+  "JOBS_COMPLETED",
+  "LEADS_CONVERTED",
+  "QUOTATIONS_SENT",
+  "POS_SALES",
+  "SALES_COUNT",
+] as const;
+export type OfferedTargetMetric = (typeof OFFERED_TARGET_METRICS)[number];
+
+/** Who a new target can be for. Departments cannot be created, so are not offered. */
+export const OFFERED_TARGET_OWNERS = ["USER", "BRANCH"] as const;
+export type OfferedTargetOwner = (typeof OFFERED_TARGET_OWNERS)[number];

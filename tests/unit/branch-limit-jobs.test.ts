@@ -137,6 +137,8 @@ const AREA = [
 const ALLOWED: Record<string, string> = {
   "lib/jobs/transition.ts":
     "Re-reads and updates a job the calling action has already loaded through its branch-checked lookup.",
+  "lib/jobs/overdue-alerts.ts":
+    "Scheduled check with no signed-in person: reads the whole business, then gives each recipient only their branch's jobs through branchLimit.",
   "lib/jobs/overdue.ts":
     "Reads only inside the scope its caller passes, which carries orgId, the role limit and the branch limit.",
   "app/(app)/field/visit-completion.ts":
