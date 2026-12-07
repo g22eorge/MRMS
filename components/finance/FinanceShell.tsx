@@ -9,6 +9,29 @@ import { FINANCE_ROUTES, type FinanceNavKey } from "@/lib/finance/routes";
 
 type NavItem = { key: FinanceNavKey; href: string; label: string };
 
+// One sentence per page saying what question it answers, for owners who are
+// not accountants. Exact paths only: a record's own page needs no caption.
+const PAGE_PURPOSE: Record<string, string> = {
+  "/finance": "Money in, profit, and what you are owed and owe this month.",
+  "/finance/reports": "Pick the question you want answered.",
+  "/finance/reports/pl": "Profit and loss: did the business make money over this period?",
+  "/finance/reports/balance-sheet":
+    "Balance sheet: what the business owns and owes on this date. Unpaid invoices and bills are not in it until they are paid.",
+  "/finance/reports/trial-balance":
+    "Trial balance: checks that every entry in the books adds up. Balanced means the sums are right, not that every payment was entered.",
+  "/finance/reports/cash-flow": "Cash flow: where money actually came from and went. Profit and cash are not the same thing.",
+  "/finance/reports/vat": "VAT: tax collected on sales and paid on purchases in the period.",
+  "/finance/reports/aged-receivables": "Aged receivables: who owes you money, and for how long.",
+  "/finance/expenses": "Expenses: what the business spends. An expense reaches the books when it is paid.",
+  "/finance/bank": "Till, mobile money and bank balances. Tick each line once it matches your real statement or till count.",
+  "/finance/recurring": "Invoices that repeat on a schedule.",
+  "/finance/recurring-expenses": "Bills that repeat on a schedule, such as rent.",
+  "/finance/tax-rates": "The taxes you charge on sales or pay on purchases.",
+  "/finance/accounts": "The headings the books sort money under. Locked ones are used automatically by payments and expenses.",
+  "/finance/journal":
+    "Every entry in the books. Most are written for you; add one only to record something the app cannot see.",
+};
+
 function isActive(pathname: string, href: string) {
   // The overview tab must not stay lit on every /finance/* sub-page.
   if (href === FINANCE_ROUTES.home) return pathname === href;
@@ -47,6 +70,9 @@ export function FinanceShell({ items, children }: { items: NavItem[]; children: 
           );
         })}
       </ScrollStrip>
+      {PAGE_PURPOSE[pathname] ? (
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">{PAGE_PURPOSE[pathname]}</p>
+      ) : null}
       {children}
     </section>
   );

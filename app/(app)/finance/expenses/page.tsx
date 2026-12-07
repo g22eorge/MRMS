@@ -364,6 +364,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
               userId: user.id,
               amount: expenseLedgerAmount(amountRaw, currency, exchangeRateToBase, org.baseCurrency),
               method,
+              category,
               date: paidAt,
               reference: expensePaidOnRecordReference(created.id),
               description: expenseLedgerDescription({ expenseNumber, description }),

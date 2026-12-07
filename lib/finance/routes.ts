@@ -10,6 +10,8 @@ export const FINANCE_ROUTES = {
   taxRates: "/finance/tax-rates",
   accounts: "/finance/accounts",
   journal: "/finance/journal",
+  setup: "/finance/setup",
+  check: "/finance/check",
 } as const;
 
 export type FinanceNavKey =
@@ -20,7 +22,8 @@ export type FinanceNavKey =
   | "recurring"
   | "tax_rates"
   | "accounts"
-  | "journal";
+  | "journal"
+  | "check";
 
 // Per-tab role gating, mirroring lib/documents/routes.ts. The everyday finance
 // tabs are open to all finance-capable roles; the accountant-only surfaces
@@ -38,6 +41,7 @@ export const FINANCE_NAV: Array<{ key: FinanceNavKey; href: string; label: strin
   { key: "tax_rates", href: FINANCE_ROUTES.taxRates, label: "Tax Rates", roles: EVERYDAY_FINANCE_ROLES },
   { key: "accounts", href: FINANCE_ROUTES.accounts, label: "Accounts", roles: ACCOUNTANT_ROLES },
   { key: "journal", href: FINANCE_ROUTES.journal, label: "Journal", roles: ACCOUNTANT_ROLES },
+  { key: "check", href: FINANCE_ROUTES.check, label: "Books check", roles: ACCOUNTANT_ROLES },
 ];
 
 /** Tabs visible in the finance hub for a role (each page still enforces its own perms). */

@@ -76,4 +76,26 @@ export const DEFAULT_COA: DefaultAccount[] = [
   { code: "5990", name: "Miscellaneous Expenses",       type: "EXPENSE", description: "Other expenses not classified elsewhere" },
   { code: "6000", name: "Operating Expenses",           type: "EXPENSE", description: "Paid expenses and technician payouts land here" },
   { code: "6100", name: "Bank & Transfer Charges",      type: "EXPENSE", description: "Bank, mobile money and transfer fees" },
+  { code: "6200", name: "Travel & Transport",           type: "EXPENSE", description: "Fares, fuel, deliveries and trips" },
+  { code: "6300", name: "Equipment",                    type: "EXPENSE", description: "Tools and equipment bought and paid as an expense" },
+  { code: "6400", name: "Repairs & Maintenance",        type: "EXPENSE", description: "Upkeep of the premises and equipment" },
+  { code: "6500", name: "Taxes & Licences",             type: "EXPENSE", description: "Trading licences, local taxes and fees" },
 ];
+
+/**
+ * The account each expense category posts to when it is paid. OTHER, and an
+ * expense paid before categories had their own accounts, stay on Operating
+ * Expenses 6000.
+ */
+export const EXPENSE_CATEGORY_ACCOUNT: Record<string, string> = {
+  RENT: "5300",
+  UTILITIES: "5400",
+  SALARIES: "5200",
+  SUPPLIES: "5700",
+  MARKETING: "5800",
+  TRAVEL: "6200",
+  EQUIPMENT: "6300",
+  MAINTENANCE: "6400",
+  TAXES: "6500",
+  OTHER: "6000",
+};

@@ -17,6 +17,8 @@ import {
   loadOverdueInvoiceTotals,
 } from "@/lib/finance/reconciliation";
 import { StatCards } from "@/components/ui/StatCards";
+import { canAccessAccountantFinance } from "@/lib/finance/routes";
+import { loadBooksCheck } from "@/lib/finance/books-check";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 
@@ -51,6 +53,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     payables,
     overdueInvoicesAgg,
     monthFigures,
+    booksCheck,
   ] = await Promise.all([
     loadCashCollectionRows({ orgId, start: wideStart, branchId }).catch(() => ({ payments: [], legacyJobs: [] })),
     loadExpenseRows({ orgId, start: wideStart, branchId }).catch(() => []),
@@ -62,6 +65,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now, branchId }).catch(() => ({ total: 0, count: 0 })),
     // This month's profit: the same figure as Reports and the P&L headline.
     loadPeriodFigures({ orgId, baseCurrency: currency, range: { start: monthStart }, branchId }),
+    // Whole-org: the books are not split by branch. A failure hides the note
+    // rather than the page.
+    canAccessAccountantFinance(user.role)
+      ? loadBooksCheck({ orgId, baseCurrency: currency, zone: tz, now, formatMoney: (n) => formatMoney(n, currency) }).catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   /* ── derived values ───────────────────────────────────────────────────── */
@@ -182,6 +190,23 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           },
         ]}
       />
+
+      {booksCheck ? (
+        <Link
+          href="/finance/check"
+          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[0.8125rem] hover:bg-[var(--panel-strong)]"
+        >
+          <span className="text-[var(--ink)]">
+            {booksCheck.actionCount === 0
+              ? "Books check: nothing missing."
+              : `Books check: ${booksCheck.actionCount} thing${booksCheck.actionCount === 1 ? "" : "s"} to do before the books are complete.`}
+            <span className="block text-[0.75rem] text-[var(--ink-muted)]">
+              Balanced is not the same as complete. This lists what has not reached the books.
+            </span>
+          </span>
+          <span className="shrink-0 font-semibold text-[var(--ink)]">Open</span>
+        </Link>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">

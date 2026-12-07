@@ -71,7 +71,7 @@ export async function recordExpensePayment(
     where: { id: expenseId, orgId },
     select: {
       id: true, expenseNumber: true, description: true, amount: true, currency: true,
-      exchangeRateToBase: true, paidAmount: true, paidAt: true, branchId: true,
+      exchangeRateToBase: true, paidAmount: true, paidAt: true, branchId: true, category: true,
     },
   });
   if (!expense) throw new Error("Expense not found.");
@@ -114,6 +114,7 @@ export async function recordExpensePayment(
     userId,
     amount: ledgerAmount(params.amount, expense.currency, expense.exchangeRateToBase, org?.baseCurrency ?? "UGX"),
     method,
+    category: expense.category,
     date: params.paidAt,
     reference: ledgerReference(payment.id),
     description: expenseLedgerDescription(expense),
@@ -157,7 +158,7 @@ export async function postMissingExpensePaymentEntries(
       where: { id },
       select: {
         id: true, orgId: true, amount: true, method: true, paidAt: true, createdById: true,
-        expense: { select: { expenseNumber: true, description: true, currency: true, exchangeRateToBase: true, createdById: true } },
+        expense: { select: { expenseNumber: true, description: true, currency: true, exchangeRateToBase: true, createdById: true, category: true } },
       },
     });
     if (!payment?.orgId) continue;
@@ -174,6 +175,7 @@ export async function postMissingExpensePaymentEntries(
         userId,
         amount,
         method: payment.method,
+        category: payment.expense.category,
         date: payment.paidAt,
         reference: ledgerReference(payment.id),
         description: expenseLedgerDescription(payment.expense),

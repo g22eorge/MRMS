@@ -1,6 +1,6 @@
 # Plan: set up your books, and a books check
 
-Status: agreed, 2026-12-07. Nothing here is built yet.
+Status: built, 2026-12-07.
 
 ## Why
 
@@ -24,8 +24,9 @@ the starting position and show the gaps.
 
    Saving writes one balanced journal entry on that date: each amount to its
    account (Till 1010, Mobile Money 1020, Bank 1030, Stock 1200, Loan 2400) and
-   the difference to Owner's Equity 3000. Running it again replaces that entry
-   (one reference, `opening:<orgId>`) rather than adding a second.
+   the difference to Owner's Equity 3000. Each figure is its own entry,
+   `opening:<code>`; saving again reverses a changed figure and posts it as
+   `opening:<code>:amend:N`, so there is never a second live figure.
 
 2. **A "Books check" page** at `/finance/check`, linked from the finance home.
    It lists plain findings, each with the button that fixes it:

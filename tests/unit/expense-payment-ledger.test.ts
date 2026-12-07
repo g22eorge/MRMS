@@ -107,3 +107,45 @@ test("only the expense-payments module creates ExpensePayment rows", () => {
   for (const root of ["app", "lib", "components"]) walk(root);
   expect(offenders).toEqual([]);
 });
+
+const debitCode = async (paymentId: string) => {
+  const entry = await db.journalEntry.findFirst({
+    where: { orgId, reference: `expensepay:${paymentId}` },
+    select: { lines: { where: { debit: { gt: 0 } }, select: { account: { select: { code: true, name: true, type: true } } } } },
+  });
+  return entry?.lines[0]?.account;
+};
+
+test("each category posts to its own expense account, created on first use", async () => {
+  expect(await db.chartOfAccount.findFirst({ where: { orgId, code: "6200" } })).toBeNull();
+  const travel = await newExpense(250, { category: "TRAVEL", description: "Boda to supplier" });
+  const paid = await pay(travel.id, 250);
+  expect(await debitCode(paid.paymentId)).toEqual({ code: "6200", name: "Travel & Transport", type: "EXPENSE" });
+
+  const again = await newExpense(100, { category: "TRAVEL" });
+  await pay(again.id, 100);
+  expect(await db.chartOfAccount.count({ where: { orgId, code: "6200" } })).toBe(1);
+
+  const rent = await newExpense(900);
+  expect((await debitCode((await pay(rent.id, 900)).paymentId))?.code).toBe("5300");
+});
+
+test("OTHER stays on Operating Expenses", async () => {
+  const other = await newExpense(120, { category: "OTHER" });
+  expect((await debitCode((await pay(other.id, 120)).paymentId))?.code).toBe("6000");
+});
+
+test("a category whose code the org uses for something else falls back to 6000", async () => {
+  const other = (await createOrg(db, "exp-ledger-clash")).id;
+  const otherUser = (await createUser(db, other, { role: "ADMIN" })).id;
+  await db.chartOfAccount.create({ data: { orgId: other, code: "6400", name: "Vehicle", type: "ASSET", isActive: true } as never });
+  const expense = await db.expense.create({
+    data: { orgId: other, branchId: await mainBranch(db, other), expenseNumber: `EXP-C-${Date.now()}`, description: "Fix door", amount: 50, currency: "UGX", category: "MAINTENANCE", createdById: otherUser } as never,
+  });
+  const paid = await db.$transaction((tx) => recordExpensePayment(tx, { orgId: other, userId: otherUser, expenseId: expense.id, amount: 50, method: "CASH", paidAt: new Date("2026-06-05T09:00:00Z") }));
+  const entry = await db.journalEntry.findFirst({
+    where: { orgId: other, reference: `expensepay:${paid.paymentId}` },
+    select: { lines: { where: { debit: { gt: 0 } }, select: { account: { select: { code: true } } } } },
+  });
+  expect(entry?.lines[0]?.account.code).toBe("6000");
+});

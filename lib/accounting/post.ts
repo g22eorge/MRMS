@@ -2,6 +2,7 @@ import type { TxClient } from "@/lib/prisma";
 
 import { currencyDecimals, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { composeUniversalNumber, getOrgNumberConfig } from "@/lib/commercial/org-number";
+import { DEFAULT_COA, EXPENSE_CATEGORY_ACCOUNT } from "@/lib/default-coa";
 
 /**
  * Cash-basis double-entry posting service (C5).
@@ -352,7 +353,7 @@ export async function amendPosting(
  * correcting the record, never by hand, and a manual entry may not borrow one
  * (the posting's duplicate check would then skip the real event).
  */
-const SYSTEM_REFERENCE = /^(pay|refund|expense|expensepay|supplier-pay|supplier-fee|techpay|journal-void|bank):/i;
+const SYSTEM_REFERENCE = /^(pay|refund|expense|expensepay|supplier-pay|supplier-fee|techpay|journal-void|bank|opening):/i;
 
 export function isSystemEntryReference(reference: string | null | undefined): boolean {
   return Boolean(reference && SYSTEM_REFERENCE.test(reference.trim()));
@@ -641,10 +642,38 @@ export async function postRefund(tx: Tx, p: MoneyEvent): Promise<void> {
   }
 }
 
-/** Operating expense paid: Dr Operating Expenses, Cr cash channel. */
-export async function postExpensePayment(tx: Tx, p: MoneyEvent): Promise<void> {
+/**
+ * The expense account a category posts to, created from the standard chart
+ * the first time it is used. Falls back to Operating Expenses 6000 when the
+ * category has no account of its own, or when the org already uses that code
+ * for something that is not an expense.
+ */
+export async function expenseAccountFor(tx: Tx, orgId: string, category?: string | null): Promise<string> {
+  const code = (category && EXPENSE_CATEGORY_ACCOUNT[category]) || "6000";
+  if (code === "6000") return code;
+  const existing = await tx.chartOfAccount.findFirst({ where: { orgId, code }, select: { type: true, isActive: true } });
+  if (existing) return existing.type === "EXPENSE" && existing.isActive ? code : "6000";
+  const def = DEFAULT_COA.find((a) => a.code === code);
+  if (!def) return "6000";
+  // Upsert: two expenses paid at once in a new category both get here.
+  await tx.chartOfAccount.upsert({
+    where: { orgId_code: { orgId, code } },
+    create: { orgId, code: def.code, name: def.name, type: "EXPENSE", description: def.description ?? null, isSystem: true, isActive: true },
+    update: {},
+  });
+  return code;
+}
+
+/** Operating expense paid: Dr the category's expense account, Cr cash channel. */
+export async function postExpensePayment(tx: Tx, p: MoneyEvent & { category?: string | null }): Promise<void> {
   if (!(p.amount > 0)) return;
+  // An entry already written is left alone, so a repeat post creates no account.
+  if (p.reference) {
+    const dup = await tx.journalEntry.findFirst({ where: { orgId: p.orgId, reference: p.reference }, select: { id: true } });
+    if (dup) return;
+  }
   const cash = cashAccountFor(p.method);
+  const expenseCode = await expenseAccountFor(tx, p.orgId, p.category);
   const posted = await postJournalEntry(tx, {
     orgId: p.orgId,
     userId: p.userId,
@@ -652,7 +681,7 @@ export async function postExpensePayment(tx: Tx, p: MoneyEvent): Promise<void> {
     description: p.description ?? "Expense paid",
     reference: p.reference,
     lines: [
-      { code: "6000", debit: p.amount, memo: "Operating expense" },
+      { code: expenseCode, debit: p.amount, memo: "Operating expense" },
       { code: cash, credit: p.amount, memo: "Cash paid" },
     ],
   });

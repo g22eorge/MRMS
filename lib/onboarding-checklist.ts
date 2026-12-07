@@ -25,7 +25,7 @@ export type OnboardingStatus = {
 };
 
 export async function getOnboardingStatus(orgId: string): Promise<OnboardingStatus> {
-  const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules] = await Promise.all([
+  const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules, openingEntry] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: orgId },
       select: { createdAt: true },
@@ -39,6 +39,12 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
       select: { companyName: true, companyContacts: true },
     }),
     getOrgModules(orgId),
+    // The starting position (lib/finance/opening-balances.ts) is the one thing
+    // the books cannot learn from day-to-day work.
+    prisma.journalEntry.findFirst({
+      where: { orgId, status: "POSTED", reference: { startsWith: "opening:" } },
+      select: { id: true },
+    }),
   ]);
 
   if (!org) return { show: false, steps: [], doneCount: 0, totalCount: 0 };
@@ -77,6 +83,14 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
       href: "/settings/users",
       cta: "Invite team",
       done: teamMemberAdded,
+    },
+    {
+      id: "books",
+      title: "Set up your books",
+      description: "Enter the cash, bank, mobile money and stock you start with, so the books show the whole business.",
+      href: "/finance/setup",
+      cta: "Set up books",
+      done: openingEntry !== null,
     },
     ...firstWorkStep(modules, { jobCount, saleCount, invoiceCount }),
   ];

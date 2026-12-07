@@ -150,7 +150,7 @@ async function postExpenseEntries(tx: TxClient, input: { orgId: string; baseCurr
     where: { id: input.id, orgId },
     select: {
       id: true, expenseNumber: true, description: true, amount: true, currency: true, exchangeRateToBase: true,
-      paidAt: true, method: true, createdById: true,
+      paidAt: true, method: true, createdById: true, category: true,
       payments: { select: { id: true, amount: true, method: true, paidAt: true, createdById: true } },
     },
   });
@@ -164,6 +164,7 @@ async function postExpenseEntries(tx: TxClient, input: { orgId: string; baseCurr
       userId: payment.createdById,
       amount: toHome(payment.amount),
       method: payment.method,
+      category: expense.category,
       date: payment.paidAt,
       reference: expensePaymentReference(payment.id),
       description,
@@ -175,6 +176,7 @@ async function postExpenseEntries(tx: TxClient, input: { orgId: string; baseCurr
       userId: expense.createdById,
       amount: toHome(expense.amount),
       method: expense.method,
+      category: expense.category,
       date: expense.paidAt,
       reference: expensePaidOnRecordReference(expense.id),
       description,
