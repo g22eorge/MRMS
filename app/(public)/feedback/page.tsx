@@ -2,6 +2,7 @@ import { complaintOpened } from "@/lib/complaint-loop";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { clientIpFrom } from "@/lib/client-ip";
+import { samePhoneNumber } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { branchForNewRecord } from "@/lib/branches/scope";
@@ -99,7 +100,7 @@ export default async function FeedbackPage({
 
     const job = await prisma.job.findFirst({
       where: { jobNumber },
-      select: { id: true, orgId: true, branchId: true },
+      select: { id: true, orgId: true, branchId: true, client: { select: { phone: true } } },
     });
 
     if (!job || !job.orgId) {
@@ -132,7 +133,10 @@ export default async function FeedbackPage({
       },
       select: { id: true },
     });
-    await complaintOpened(job.orgId, created.id);
+    // The acknowledgement goes out only to the job client's own number. Any
+    // other number is kept for staff to call back, but gets no message in the
+    // shop's name: otherwise a guessed job number would let anyone message anyone.
+    await complaintOpened(job.orgId, created.id, { messageClient: samePhoneNumber(clientPhone, job.client?.phone) });
 
     redirect(`/feedback?submitted=${encodeURIComponent(complaintNumber)}`);
   }

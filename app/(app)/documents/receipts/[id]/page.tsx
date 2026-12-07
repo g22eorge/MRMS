@@ -7,6 +7,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
@@ -44,7 +45,8 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   // here, so the booked money stays exactly as posted.
   async function updateReceiptDetailsAction(formData: FormData) {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const reference = sanitizeOptionalText(String(formData.get("reference") ?? ""));
     const note = sanitizeOptionalText(String(formData.get("note") ?? ""));

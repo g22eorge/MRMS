@@ -77,7 +77,7 @@ The same codebase supports two deployment intents:
 - `care.eagleinfosolutions.com`: Eagle Info's own repair business. Treat as effectively single tenant, but still keep server-side `orgId` filters where the data model requires them. Do not remove tenant safety just because care is single tenant.
 - `app.eagleinfosolutions.com`: Commercial subscription product. Must enforce `orgId` everywhere commercial/customer data is accessed.
 
-Auth trusted origins currently include the care domain, app domain, and Vercel deployments in `lib/auth.ts`.
+Auth trusted origins are the care and app domains (plus localhost outside production) in `lib/auth.ts`; the old Vercel hosts were removed on 2026-12-07.
 
 Critical tenant rule:
 

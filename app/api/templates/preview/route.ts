@@ -78,11 +78,9 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err) {
-    const msg   = err instanceof Error ? err.message : String(err);
-    const stack = err instanceof Error ? err.stack   : undefined;
-    console.error("[template-preview]", msg, stack);
+    console.error("[template-preview]", err);
     return NextResponse.json(
-      { error: "Failed to render preview", detail: msg },
+      { error: "Failed to render preview" },
       { status: 500 },
     );
   }

@@ -92,3 +92,9 @@ export function isPlausiblePhone(input: string | null | undefined): boolean {
   const digits = digitsOnly(input ?? "");
   return digits.length >= 9 && digits.length <= 15;
 }
+
+/** Whether two inputs are the same dialable number, whatever their spelling. */
+export function samePhoneNumber(a: string | null | undefined, b: string | null | undefined): boolean {
+  const left = normalizeUgPhone(a, { format: "digits" });
+  return left !== null && left === normalizeUgPhone(b, { format: "digits" });
+}

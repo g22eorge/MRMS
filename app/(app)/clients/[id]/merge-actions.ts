@@ -195,6 +195,8 @@ export async function mergeClientIntoAction(input: {
           phone: source.phone || null,
           role: "IT_OFFICER",
           passwordHash: await hashPortalPassword(contactPassword),
+          // Set by staff, so temporary: the contact chooses their own at first sign-in.
+          mustChangePassword: true,
           createdById: user.id,
         },
         select: { id: true },

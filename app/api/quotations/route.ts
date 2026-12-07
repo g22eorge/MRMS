@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 
 import { createQuotationRecord } from "@/lib/sales/quotation-service";
 import { requireOrgSession } from "@/lib/org-context";
@@ -29,7 +30,16 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to create quotation";
-    return NextResponse.json({ error: message }, { status: errorStatus(message) });
+    // The service throws plain Errors with messages meant for the user. A
+    // database error names tables and columns, so it is logged, not returned.
+    const fromDatabase =
+      error instanceof Prisma.PrismaClientKnownRequestError ||
+      error instanceof Prisma.PrismaClientUnknownRequestError ||
+      error instanceof Prisma.PrismaClientValidationError;
+    if (!(error instanceof Error) || fromDatabase) {
+      console.error("[quotations] create failed", error);
+      return NextResponse.json({ error: "Failed to create quotation" }, { status: 500 });
+    }
+    return NextResponse.json({ error: error.message }, { status: errorStatus(error.message) });
   }
 }

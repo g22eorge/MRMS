@@ -47,7 +47,7 @@ export default async function JobDetailPage({
   const { session, user, orgId, org } = await requireOrgSession();
   const id = await recordId("job", ref, orgId);
   const safeReturnTo =
-    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
+    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.startsWith("/\\")
       ? returnTo
       : "/jobs";
 

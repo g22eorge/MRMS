@@ -77,8 +77,12 @@ async function messageClient(orgId: string, complaint: { clientPhone: string; jo
   });
 }
 
-/** Call once, right after a complaint is saved. */
-export async function complaintOpened(orgId: string, complaintId: string): Promise<void> {
+/**
+ * Call once, right after a complaint is saved. `messageClient: false` alerts
+ * staff only: the public form passes it when the number typed is not the
+ * job client's own, so the form cannot be used to message any number.
+ */
+export async function complaintOpened(orgId: string, complaintId: string, options: { messageClient?: boolean } = {}): Promise<void> {
   try {
     const complaint = await loadComplaint(orgId, complaintId);
     if (!complaint) return;
@@ -89,6 +93,7 @@ export async function complaintOpened(orgId: string, complaintId: string): Promi
       message: `${complaint.clientName} raised a complaint${about} (${COMPLAINT_CATEGORY_LABELS[complaint.category] ?? "Other"}).`,
       jobId: complaint.jobId ?? undefined,
     }).catch(() => 0);
+    if (options.messageClient === false) return;
     await messageClient(
       orgId,
       complaint,

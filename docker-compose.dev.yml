@@ -60,7 +60,9 @@ services:
     ports:
       # 5433, not 5432: a host Postgres commonly holds 5432 and the collision is
       # silent — you connect to the wrong server and believe the results.
-      - "5433:5432"
+      # Loopback only: this database holds production data, and the password is
+      # in the repo, so it must not be reachable from the rest of the network.
+      - "127.0.0.1:5433:5432"
     volumes:
       # Postgres 18+ wants a single mount at /var/lib/postgresql, not at
       # .../data — the image places the cluster in a version-named subdirectory
@@ -92,7 +94,7 @@ services:
       POSTGRES_DB: mrms_scratch
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - pgdata-scratch:/var/lib/postgresql
     healthcheck:
@@ -160,7 +162,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "${DEV_PORT:-3000}:3000"
+      - "127.0.0.1:${DEV_PORT:-3000}:3000"
     volumes:
       # The working tree, so an edit on the host reaches the dev server.
       - .:/app

@@ -674,6 +674,12 @@ export default async function InvoiceDetailPage({
           defaultTaxLabel="VAT"
           action={async (fd: FormData) => {
             "use server";
+            // A server action is its own request: the session, the write gate
+            // and the role are checked here, not taken from the page render.
+            // These shadow the page's own `user` and `orgId` on purpose.
+            const { user, orgId, org } = await requireOrgSession();
+            assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+            if (!(can.createInvoices(user) || can.approveInvoices(user))) redirect(flashError("/documents/invoices", "You cannot edit invoices."));
             const fdId = String(fd.get("invoiceId") ?? "").trim();
             if (!fdId) return;
 
@@ -682,6 +688,10 @@ export default async function InvoiceDetailPage({
             // not its lines (see below). This used to return silently.
             // Staff limited to a branch edit that branch's invoices only (ADR-012).
             if (!(await recordOnUserBranch(user, orgId, "invoice", fdId))) redirect(flashError("/documents/invoices", "Invoice not found."));
+            // Someone limited to their own documents edits only those (as the page shows).
+            if (ownDocumentsOnly(user) && !(await prisma.invoice.findFirst({ where: { id: fdId, orgId, createdById: user.id }, select: { id: true } }))) {
+              redirect(flashError("/documents/invoices", "Invoice not found."));
+            }
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
               select: { id: true, status: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true },
@@ -886,7 +896,7 @@ export default async function InvoiceDetailPage({
               await replaceInvoiceLines(tx, {
                 orgId,
                 invoiceId: fdId,
-                invoiceNumber: invoice.invoiceNumber,
+                invoiceNumber: target.invoiceNumber,
                 userId: user.id,
                 lines: items.map((item, index) => ({
                   partId: item.partId,

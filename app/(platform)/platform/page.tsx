@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { getTotalRevenue, getMonthlyRevenue } from "@/lib/billing-events";
 import { formatMoney } from "@/lib/currency";
 import type { OrgModule } from "@prisma/client";
@@ -14,6 +15,9 @@ import type { AttentionItem } from "./PlatformOverview";
 export const dynamic = "force-dynamic";
 
 export default async function PlatformPage() {
+  // The layout checks too, but a layout is not re-run on every request that
+  // renders this page, so the page guards itself like its siblings.
+  await requirePlatformAdmin();
   const [rawOrgs, totalRevenue, monthRevenue, planPrices, recentOrgIds, grants, errorsToday] = await Promise.all([
     prisma.organization.findMany({
       orderBy: { createdAt: "desc" },

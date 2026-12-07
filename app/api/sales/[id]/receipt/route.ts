@@ -87,7 +87,7 @@ export async function GET(
     const pdf = await renderToBuffer(element as never);
     return pdfAttachmentResponse(pdf, `receipt-${sale.saleNumber}.pdf`, inline);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown PDF generation error";
-    return NextResponse.json({ error: `Receipt PDF generation failed: ${message}` }, { status: 500 });
+    console.error("[sales-receipt pdf]", error);
+    return NextResponse.json({ error: "Receipt PDF generation failed" }, { status: 500 });
   }
 }

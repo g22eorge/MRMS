@@ -4,6 +4,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { formatMoney } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { reminderState } from "@/lib/notifications/reminder-state";
 
 /**
@@ -46,8 +47,9 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
 
   async function saveAction(formData: FormData) {
     "use server";
-    const { user, orgId: actorOrg } = await requireOrgSession();
+    const { user, orgId: actorOrg, org } = await requireOrgSession();
     if (user.role !== "ADMIN" || actorOrg !== orgId) return;
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const num = (key: string, fallback: number, min: number, max: number) => {
       const v = Number(String(formData.get(key) ?? "").replace(/,/g, "").trim());

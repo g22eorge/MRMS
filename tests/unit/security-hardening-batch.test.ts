@@ -119,3 +119,23 @@ describe("small gates", () => {
     expect(src("app/(app)/settings/branches/page.tsx")).toContain("branches={toClientSafe(branches)}");
   });
 });
+
+describe("inline server actions check access themselves (2026-12-07 audit)", () => {
+  it("the invoice edit action reads a fresh session, the write gate, the role and own-documents scope", () => {
+    const s = src("app/(app)/documents/invoices/[id]/page.tsx");
+    const action = s.slice(s.indexOf("action={async (fd: FormData) => {"));
+    const head = action.slice(0, action.indexOf("prisma.invoice.findFirst({\n              where: { id: fdId, orgId: orgId }"));
+    expect(head).toContain("await requireOrgSession()");
+    expect(head).toContain("assertOrgCanMutate(");
+    expect(head).toContain("can.createInvoices(user) || can.approveInvoices(user)");
+    expect(head).toContain("createdById: user.id");
+  });
+
+  it("the platform overview page guards itself, not only through its layout", () => {
+    expect(src("app/(platform)/platform/page.tsx")).toContain("await requirePlatformAdmin();");
+  });
+
+  it("a portal login made during a client merge must change its password", () => {
+    expect(src("app/(app)/clients/[id]/merge-actions.ts")).toContain("mustChangePassword: true");
+  });
+});

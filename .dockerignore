@@ -31,3 +31,11 @@ docs
 .agents/
 package-lock.json
 prisma/dev.db.bak-before-date-fix
+
+# Local state that must not reach a builder layer either.
+*.env
+*.dump
+backups/
+vercel-env/
+.hallmark/
+output/

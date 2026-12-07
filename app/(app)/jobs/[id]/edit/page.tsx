@@ -41,7 +41,7 @@ export default async function EditJobPage({
   }
 
   const safeReturnTo =
-    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
+    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.startsWith("/\\")
       ? returnTo
       : `/jobs/${id}`;
 

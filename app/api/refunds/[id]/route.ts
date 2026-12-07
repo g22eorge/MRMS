@@ -151,7 +151,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const pdf = await renderToBuffer(docElement as never);
     return pdfAttachmentResponse(pdf, `refund-${refundNumber}.pdf`, inline);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown PDF generation error";
-    return NextResponse.json({ error: `Refund PDF generation failed: ${message}` }, { status: 500 });
+    console.error("[refunds pdf]", error);
+    return NextResponse.json({ error: "Refund PDF generation failed" }, { status: 500 });
   }
 }

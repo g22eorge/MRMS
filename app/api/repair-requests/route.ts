@@ -3,6 +3,7 @@ import { isPlausiblePhone } from "@/lib/phone";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
+import { repairRequestConfirmationText, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -202,6 +203,10 @@ export async function POST(request: NextRequest) {
       ? body.devices.flatMap((d: DeviceEntry, i: number) => validateDeviceEntry(d, i))
       : validateSingleDevice(body);
 
+    const sizeErrors = repairRequestSizeErrors(body);
+    if (sizeErrors.length > 0) {
+      return NextResponse.json({ success: false, errors: sizeErrors }, { status: 400, headers: corsHeaders });
+    }
     const errors = [...customerErrors, ...deviceErrors];
     if (errors.length > 0) {
       return NextResponse.json({ success: false, errors }, { status: 400, headers: corsHeaders });
@@ -309,11 +314,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ── WhatsApp confirmation (one message for all devices) ──────────────────
-    const customerName = String(body.customer_name ?? "Customer");
-    const deviceLines = results.map((r) => `• ${r.requestNumber} — ${r.brand} (${r.deviceType.replace(/_/g, " ")})`).join("\n");
-    const whatsappMessage = isBatch
-      ? `Hello ${customerName},\n\nThank you for submitting your repair requests.\n\nYour requests have been received and logged successfully:\n\n${deviceLines}\n\nOur team will contact you shortly with next steps, including device drop-off/pick-up guidance and the diagnosis timeline.\n\nBest regards,\n${resolvedOrgName}`
-      : `Hello ${customerName},\n\nThank you for submitting your repair request (${results[0]!.requestNumber}).\n\nYour request has been received and logged successfully. Our team will contact you shortly with next steps, including device drop-off/pick-up guidance and the diagnosis timeline.\n\nBest regards,\n${resolvedOrgName}`;
+    const whatsappMessage = repairRequestConfirmationText({ orgName: resolvedOrgName, requests: results });
 
     let confirmation: "queued" | "sent" | "skipped" = "skipped";
     let outboxId: string | undefined;

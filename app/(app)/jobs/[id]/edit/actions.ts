@@ -80,7 +80,8 @@ export async function updateJobEditAction(formData: FormData) {
   const safeReturnTo =
     parsed.data.returnTo &&
     parsed.data.returnTo.startsWith("/") &&
-    !parsed.data.returnTo.startsWith("//")
+    !parsed.data.returnTo.startsWith("//") &&
+    !parsed.data.returnTo.startsWith("/\\")
       ? parsed.data.returnTo
       : `/jobs/${parsed.data.id}`;
 

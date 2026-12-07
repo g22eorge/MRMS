@@ -163,4 +163,4 @@ part of the palette — fold them into the five above or neutral.
 - [ ] Detail: `RecordSummaryRail` in a right column
 - [ ] Module hub: tab-pill Shell via a layout
 - [ ] Tokens: `--line`/`--panel`/`--ink`/`--accent` only; no `bg-white`/`font-mono`
-- [ ] Verified: tsc + lint + `vercel-build` green; page renders 200 in the browser
+- [ ] Verified: tsc + lint + `bun run build` green; page renders 200 in the browser

@@ -15,7 +15,6 @@ import {
 } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
-export const preferredRegion = "sfo1";
 
 const { GET: _GET, POST: _POST } = toNextJsHandler(auth);
 

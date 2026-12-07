@@ -38,7 +38,14 @@ function daysAgo(n) {
 }
 
 async function main() {
-  const password = process.env.SEED_PASSWORD || "Password123!";
+  // No built-in fallback: this repo is public, so a default password here is
+  // known to everyone, and nothing stops this script being pointed at a real
+  // database.
+  const password = process.env.SEED_PASSWORD;
+  if (!password) {
+    console.error("Set SEED_PASSWORD to the password the local accounts should get.");
+    process.exit(1);
+  }
   const slug = process.env.SEED_ORG_SLUG || "local";
   const orgName = process.env.SEED_ORG_NAME || "Local Org";
 

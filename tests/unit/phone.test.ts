@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   formatPhoneDisplay,
+  samePhoneNumber,
   normalizePhoneForStorage,
   normalizeUgPhone,
   phoneLookupVariants,
@@ -47,5 +48,20 @@ describe("normalizePhoneForStorage()", () => {
 describe("phoneWhatsAppHref()", () => {
   it("builds wa.me link from mixed input", () => {
     expect(phoneWhatsAppHref("0772123456")).toBe("https://wa.me/256772123456");
+  });
+});
+
+describe("samePhoneNumber()", () => {
+  it("matches one number written two ways", () => {
+    expect(samePhoneNumber("0772 123 456", "+256772123456")).toBe(true);
+  });
+
+  it("does not match two different numbers", () => {
+    expect(samePhoneNumber("0772123456", "0772123457")).toBe(false);
+  });
+
+  it("never matches a missing number", () => {
+    expect(samePhoneNumber("", "")).toBe(false);
+    expect(samePhoneNumber("0772123456", null)).toBe(false);
   });
 });
