@@ -20,6 +20,8 @@ import { prisma } from "@/lib/prisma";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -86,6 +88,10 @@ export default async function DeliveryNotesPage({
     const deliveryMethod = DELIVERY_METHODS.includes(methodRaw as DeliveryMethod) ? (methodRaw as DeliveryMethod) : null;
 
     if (sourceType === "invoice") {
+      // Staff limited to a branch deliver that branch's invoices only (ADR-012).
+      if (!(await recordOnUserBranch(user, orgId, "invoice", sourceId))) {
+        redirect(`/documents/delivery-notes?error=${encodeURIComponent("Invoice not found, or it has been voided.")}`);
+      }
       const result = await createDeliveryNoteFromInvoice({
         orgId,
         invoiceId: sourceId,
@@ -103,7 +109,7 @@ export default async function DeliveryNotesPage({
         // OPEN is the credit sale: goods out, payment due later. Only a sale
         // whose goods came back (RETURNED) or never happened (VOID) has
         // nothing to deliver.
-        where: { id: sourceId, orgId, status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
+        where: { id: sourceId, orgId, ...branchWhere(user), status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
         select: {
           id: true,
           saleNumber: true,
@@ -170,7 +176,7 @@ export default async function DeliveryNotesPage({
 
     const deliveryMethod = DELIVERY_METHODS.includes(methodRaw as DeliveryMethod) ? (methodRaw as DeliveryMethod) : null;
     await prisma.deliveryNote.updateMany({
-      where: { id: deliveryNoteId, orgId },
+      where: { id: deliveryNoteId, orgId, ...branchWhere(user) },
       data: {
         deliveredByName,
         receivedByName,
@@ -196,7 +202,8 @@ export default async function DeliveryNotesPage({
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
     if (!deliveryNoteId) return;
 
-    await prisma.deliveryNote.deleteMany({ where: { id: deliveryNoteId, orgId } });
+    const deleted = await prisma.deliveryNote.deleteMany({ where: { id: deliveryNoteId, orgId, ...branchWhere(user) } });
+    if (deleted.count === 0) return;
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "DeliveryNote", entityId: deliveryNoteId, action: "DELIVERY_NOTE_DELETED", summary: "Delivery note deleted" });
     revalidatePath("/documents/delivery-notes");
     redirect(flash("/documents/delivery-notes", "Delivery note deleted"));
@@ -209,6 +216,7 @@ export default async function DeliveryNotesPage({
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
     if (!deliveryNoteId) return;
+    if (!(await recordOnUserBranch(user, orgId, "deliveryNote", deliveryNoteId))) return;
     await shareDeliveryNoteDocument({ orgId, deliveryNoteId, channel: "whatsapp" });
     revalidatePath("/documents/delivery-notes");
     redirect(flash("/documents/delivery-notes", "Saved"));
@@ -221,6 +229,7 @@ export default async function DeliveryNotesPage({
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
     if (!deliveryNoteId) return;
+    if (!(await recordOnUserBranch(user, orgId, "deliveryNote", deliveryNoteId))) return;
     await shareDeliveryNoteDocument({ orgId, deliveryNoteId, channel: "email" });
     revalidatePath("/documents/delivery-notes");
     redirect(flash("/documents/delivery-notes", "Saved"));
@@ -246,7 +255,7 @@ export default async function DeliveryNotesPage({
 
   // Method + period + search run in SQL so the list isn't capped at the first 100
   // rows (which silently hid older notes and made pagination lie past 100).
-  const commonWhere: Prisma.DeliveryNoteWhereInput = { orgId };
+  const commonWhere: Prisma.DeliveryNoteWhereInput = { orgId, ...branchWhere(user) };
   if (methodFilter !== "all") commonWhere.deliveryMethod = methodFilter as DeliveryMethod;
   if (periodRange) commonWhere.deliveredAt = periodRange;
 
@@ -344,10 +353,10 @@ export default async function DeliveryNotesPage({
 
   // KPIs are whole-dataset aggregates, independent of the current page/filters.
   const [totalNotes, thisMonth, distinctInvoiceSources, distinctSaleSources] = await Promise.all([
-    prisma.deliveryNote.count({ where: { orgId } }).catch(() => 0),
-    prisma.deliveryNote.count({ where: { orgId, deliveredAt: { gte: monthStartDate } } }).catch(() => 0),
-    prisma.deliveryNote.findMany({ where: { orgId, invoiceId: { not: null } }, distinct: ["invoiceId"], select: { invoiceId: true } }).catch(() => [] as { invoiceId: string | null }[]),
-    prisma.deliveryNote.findMany({ where: { orgId, saleId: { not: null } }, distinct: ["saleId"], select: { saleId: true } }).catch(() => [] as { saleId: string | null }[]),
+    prisma.deliveryNote.count({ where: { orgId, ...branchWhere(user) } }).catch(() => 0),
+    prisma.deliveryNote.count({ where: { orgId, ...branchWhere(user), deliveredAt: { gte: monthStartDate } } }).catch(() => 0),
+    prisma.deliveryNote.findMany({ where: { orgId, ...branchWhere(user), invoiceId: { not: null } }, distinct: ["invoiceId"], select: { invoiceId: true } }).catch(() => [] as { invoiceId: string | null }[]),
+    prisma.deliveryNote.findMany({ where: { orgId, ...branchWhere(user), saleId: { not: null } }, distinct: ["saleId"], select: { saleId: true } }).catch(() => [] as { saleId: string | null }[]),
   ]);
   const uniqueSources = distinctInvoiceSources.length + distinctSaleSources.length;
   const pageRows = notes;
@@ -361,13 +370,13 @@ export default async function DeliveryNotesPage({
   const deliveryNotesHrefSize = sizeHrefBuilder("/documents/delivery-notes", deliveryNotesHrefFilters);
   const [invoiceOptions, saleOptions] = await Promise.all([
     prisma.invoice.findMany({
-      where: { orgId, status: { not: "VOID" } },
+      where: { orgId, ...branchWhere(user), status: { not: "VOID" } },
       orderBy: { issuedAt: "desc" },
       take: 80,
       select: { id: true, invoiceNumber: true, totalAmount: true, currency: true, paidAmount: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } }, client: { select: { fullName: true, phone: true, organization: true } } },
     }),
     prisma.sale.findMany({
-      where: { orgId, status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
+      where: { orgId, ...branchWhere(user), status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
       orderBy: { createdAt: "desc" },
       take: 80,
       select: { id: true, saleNumber: true, name: true, totalAmount: true, currency: true, client: { select: { fullName: true, phone: true, organization: true } } },

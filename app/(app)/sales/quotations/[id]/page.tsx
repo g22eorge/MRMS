@@ -42,6 +42,7 @@ import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { branchWhere } from "@/lib/branches/scope";
  const QUOTATION_STATUS_TONES: Record<QuotationStatus, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "info",
@@ -70,6 +71,8 @@ export default async function QuotationDetailPage({
   const quotationWhere: Prisma.QuotationWhereInput = {
     id,
     orgId,
+    // A quotation of another branch is "not found" (ADR-012).
+    ...branchWhere(user),
     ...(!can.viewAllSales(user) ? { createdById: user.id } : {}),
   };
 
@@ -267,6 +270,7 @@ export default async function QuotationDetailPage({
         id,
         orgId,
         convertedToInvoiceId: null,
+        ...branchWhere(user),
         ...(!can.viewAllSales(user) && !can.approveInvoices(user) ? { createdById: user.id } : {}),
       },
       select: { id: true },
@@ -312,6 +316,7 @@ export default async function QuotationDetailPage({
         id,
         orgId,
         convertedToInvoiceId: null,
+        ...branchWhere(user),
         ...(!can.viewAllSales(user) && !can.approveInvoices(user) ? { createdById: user.id } : {}),
       },
       select: { id: true },

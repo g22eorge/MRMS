@@ -4,6 +4,7 @@ import { IntakeClient } from "@/components/intake/IntakeClient";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { getOrgModules } from "@/lib/module-access";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +21,9 @@ export default async function IntakePage() {
 
   // A database error is an error, not an empty queue: it reaches the error
   // page instead of telling the front desk there is nothing waiting.
+  // Someone limited to a branch sees that branch's requests only (ADR-012).
   const requests = await prisma.repairRequest.findMany({
-    where: { orgId },
+    where: { orgId, ...branchWhere(user) },
     orderBy: { createdAt: "desc" },
     take: 200,
   });

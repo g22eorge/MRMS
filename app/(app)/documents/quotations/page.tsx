@@ -37,6 +37,8 @@ import { formatEATDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../branch-access";
 import { clientDisplayName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
@@ -68,7 +70,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   // Sales staff and technicians see the quotations they raised; see lib/nav/page-access.
   const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
-  const where: Prisma.QuotationWhereInput = { orgId: user.orgId, ...mine };
+  const where: Prisma.QuotationWhereInput = { orgId: user.orgId, ...branchWhere(user), ...mine };
   if (statusFilter !== "ALL") where.status = statusFilter as QuotationStatus;
   if (q) {
     where.OR = [
@@ -84,7 +86,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   // KPI band reflects the whole org (all statuses), respecting only the search —
   // so the summary numbers stay stable as you flip the status filter.
-  const kpiWhere: Prisma.QuotationWhereInput = { orgId: user.orgId, ...mine };
+  const kpiWhere: Prisma.QuotationWhereInput = { orgId: user.orgId, ...branchWhere(user), ...mine };
   if (q) kpiWhere.OR = [{ quoteNumber: icontains(q) }, { job: { jobNumber: icontains(q) } }, { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } }];
 
   const [quotations, totalItems, statusGroups] = await Promise.all([
@@ -121,7 +123,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   // button needs stale drafts, which is one indexed count.
   const staleDraftCutoff = new Date(Date.now() - DEFAULT_DRAFT_STALE_DAYS * 86400000);
   const staleDraftCount = await db.quotation
-    .count({ where: { ...mine, status: "DRAFT", createdAt: { lt: staleDraftCutoff } } })
+    .count({ where: { ...branchWhere(user), ...mine, status: "DRAFT", createdAt: { lt: staleDraftCutoff } } })
     .catch(() => 0);
   const followUpContext = { returnTo: "/documents/quotations" };
 
@@ -156,7 +158,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const id = String(formData.get("id") ?? "").trim();
-    await db.quotation.delete({ where: { id } });
+    await db.quotation.delete({ where: { id, ...branchWhere(user) } });
     revalidatePath("/documents/quotations");
     redirect(flash("/documents/quotations", "Quotation deleted"));
   }
@@ -176,6 +178,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     if (!orgId) redirect("/dashboard");
     const id = String(formData.get("id") ?? "").trim();
     if (!id) redirect("/documents/quotations");
+    if (!(await recordOnUserBranch(user, orgId, "quotation", id))) redirect("/documents/quotations");
     // Use the canonical converter: correct tax proportioning, one-invoice-per-job
     // dedup, and it links convertedToInvoiceId to the invoice ID (the old inline
     // version referenced an undefined `orgId` and stored the invoice number).
@@ -205,6 +208,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       const own = await prisma.quotation.findFirst({ where: { id: quotationId, orgId, createdById: user.id }, select: { id: true } });
       if (!own) return;
     }
+    if (!(await recordOnUserBranch(user, orgId, "quotation", quotationId))) return;
     await shareQuotationDocument({ orgId, quotationId, channel });
     revalidatePath("/documents/quotations");
   }
@@ -218,8 +222,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     db.client.findMany({ where: { orgId: user.orgId }, orderBy: { fullName: "asc" }, take: 300, select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true } }),
     db.part.findMany({ where: { orgId: user.orgId, isActive: true }, orderBy: { name: "asc" }, take: 500, select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true } }),
     db.taxRate.findMany({ where: { orgId: user.orgId, isActive: true, appliesToSales: true }, orderBy: [{ isDefault: "desc" }, { code: "asc" }], select: { id: true, name: true, code: true, rate: true, isDefault: true } }),
-    db.lead.findMany({ where: { orgId: user.orgId, status: { notIn: ["LOST", "STALE"] } }, orderBy: { updatedAt: "desc" }, take: 150, select: { id: true, fullName: true, phone: true, organization: true, interest: true } }),
-    db.job.findMany({ where: { orgId: user.orgId, status: { notIn: ["CLOSED"] } }, orderBy: { updatedAt: "desc" }, take: 150, select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { fullName: true, phone: true, address: true, organization: true } } } }),
+    db.lead.findMany({ where: { orgId: user.orgId, ...branchWhere(user), status: { notIn: ["LOST", "STALE"] } }, orderBy: { updatedAt: "desc" }, take: 150, select: { id: true, fullName: true, phone: true, organization: true, interest: true } }),
+    db.job.findMany({ where: { orgId: user.orgId, ...branchWhere(user), status: { notIn: ["CLOSED"] } }, orderBy: { updatedAt: "desc" }, take: 150, select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { fullName: true, phone: true, address: true, organization: true } } } }),
     getDocumentBrandingSettings(user.orgId),
   ]);
 

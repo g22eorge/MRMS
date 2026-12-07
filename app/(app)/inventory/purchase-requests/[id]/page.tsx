@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@/components/ui/DataTable";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type RelatedDoc, type SummaryRow } from "@/components/record/RecordSummaryRail";
@@ -54,7 +55,8 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
       items: { include: { part: { select: { sku: true, name: true } } }, orderBy: { createdAt: "asc" } },
     },
   }).catch(() => null);
-  if (!request || request.orgId !== orgId) notFound();
+  // A request of another branch is treated as not there (ADR-012).
+  if (!request || request.orgId !== orgId || !canSeeBranch(user, request.branchId)) notFound();
 
   const suppliers = await prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";

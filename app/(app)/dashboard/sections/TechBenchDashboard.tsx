@@ -4,6 +4,7 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { STUCK_AFTER_DAYS } from "@/lib/dashboard/needs-action-filters";
 
+import type { BranchScope } from "./data";
 import { DashboardHero, statusLabel, type PermissionUser } from "./shared";
 import { HomeTiles, WorkList, daysSince, deviceName, type WorkRow } from "./WorkList";
 
@@ -37,11 +38,13 @@ export async function TechBenchDashboard({
   orgId,
   userName,
   permissionUser,
+  branch = {},
 }: {
   userId: string;
   orgId: string;
   userName: string;
   permissionUser: PermissionUser;
+  branch?: BranchScope;
 }) {
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
@@ -49,7 +52,7 @@ export async function TechBenchDashboard({
 
   const [jobs, finishedThisWeek, needsPricing, modules] = await Promise.all([
     prisma.job.findMany({
-      where: { orgId, assignedToId: userId, status: { in: [...OPEN] } },
+      where: { orgId, ...branch, assignedToId: userId, status: { in: [...OPEN] } },
       orderBy: { receivedAt: "asc" },
       take: 200,
       select: {
@@ -64,7 +67,7 @@ export async function TechBenchDashboard({
       select: { jobId: true },
     }).then((rows) => rows.length).catch(() => 0),
     canPrice
-      ? prisma.job.count({ where: { orgId, status: { in: ["AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP"] }, clientBill: null } })
+      ? prisma.job.count({ where: { orgId, ...branch, status: { in: ["AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP"] }, clientBill: null } })
       : Promise.resolve(0),
     getOrgModules(orgId).catch(() => new Set<string>()),
   ]);

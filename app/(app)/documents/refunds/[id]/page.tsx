@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
@@ -38,7 +40,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
   const sent = typeof sp.sent === "string" ? sp.sent : undefined;
 
   const refund = await prisma.refund.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     select: {
       id: true,
       refundNumber: true,
@@ -74,6 +76,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "refund", id))) return;
     const ok = await shareRefundDocument({ orgId: actorOrg, refundId: id, channel: "whatsapp" });
     redirect(`/documents/refunds/${shortId(id)}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -81,6 +84,7 @@ export default async function RefundDetailPage({ params, searchParams }: { param
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "refund", id))) return;
     const ok = await shareRefundDocument({ orgId: actorOrg, refundId: id, channel: "email" });
     redirect(`/documents/refunds/${shortId(id)}?sent=${ok ? "email" : "failed"}`);
   }

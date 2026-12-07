@@ -11,10 +11,11 @@ import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
+import type { BranchScope } from "./data";
 import { DashboardHero } from "./shared";
 
 import { clientDisplayName } from "@/lib/client-name";
-export async function FinanceDashboard({ orgId }: { orgId: string }) {
+export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; branch?: BranchScope }) {
   // The org's own currency, not the process-wide default — every figure here
   // is converted into it below.
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);
@@ -34,7 +35,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
   // revenue, collected or outstanding.
   const [invoices, mtdPayments] = await Promise.all([
     prisma.invoice.findMany({
-      where: { orgId, status: { not: "VOID" } },
+      where: { orgId, ...branch, status: { not: "VOID" } },
       select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, dueDate: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
       orderBy: { issuedAt: "desc" },
     }),
@@ -42,7 +43,7 @@ export async function FinanceDashboard({ orgId }: { orgId: string }) {
     // negated at read time) and must not inflate collections.
     prisma.payment.findMany({
       // receivedAt is when the money came in; createdAt is when it was typed.
-      where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
       select: { amount: true, method: true, currency: true, exchangeRateToBase: true, invoiceId: true, saleId: true },
     }),
   ]);

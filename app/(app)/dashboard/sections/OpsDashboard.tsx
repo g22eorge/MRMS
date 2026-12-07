@@ -8,17 +8,21 @@ import { routeLabel } from "@/lib/nav/registry";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 
-import { loadRepairRevenueTrend, monthOptions, parseMonth, trendMonthsForYear, yearOptions, type PeriodFilters, loadOrgBaseCurrency } from "./data";
+import { loadRepairRevenueTrend, monthOptions, parseMonth, trendMonthsForYear, yearOptions, type BranchScope, type PeriodFilters, loadOrgBaseCurrency } from "./data";
 import { DashboardHero, DashboardPeriodBar, RevenueMarginTrendSection } from "./shared";
 
 export async function OpsDashboard({
   orgId,
   period,
   filters,
+  branch = {},
+  pickedBranch = null,
 }: {
   orgId: string;
   period: "month" | "year";
   filters: PeriodFilters;
+  branch?: BranchScope;
+  pickedBranch?: string | null;
 }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const tz = await loadOrgZone(orgId);
@@ -29,27 +33,30 @@ export async function OpsDashboard({
   const selectedPeriodLabel = period === "year" ? String(selectedYear) : monthLabel(selectedMonth.year, selectedMonth.month);
   const selectablePeriods = period === "year" ? yearOptions(6, tz) : monthOptions(18, tz);
   const reportHref =
-    period === "year"
+    (period === "year"
       ? `/reports?period=year&year=${selectedYear}`
-      : `/reports?period=month&month=${selectedPeriodLabel}`;
+      : `/reports?period=month&month=${selectedPeriodLabel}`)
+    + (pickedBranch ? `&branch=${encodeURIComponent(pickedBranch)}` : "");
 
   const trendMonths = trendMonthsForYear(period === "year" ? selectedYear : selectedMonth.year, period === "year" ? 12 : selectedMonth.month, tz);
 
   const [completedThisMonth, pendingBilling, externalCompleted, revenueTrend] = await Promise.all([
     prisma.job.aggregate({
-      where: { orgId, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
+      where: { orgId, ...branch, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       _sum: { clientBill: true },
       _count: true,
     }),
     prisma.job.count({
       where: {
         orgId,
+        ...branch,
         status: { in: ["IN_REPAIR", "READY_FOR_PICKUP", "AWAITING_APPROVAL"] },
       },
     }),
     prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         repairPath: "EXTERNAL",
         externalPaid: false,
         status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] },
@@ -57,7 +64,7 @@ export async function OpsDashboard({
       select: { id: true, externalTechFee: true, externalTechBill: true },
       take: 200,
     }),
-    loadRepairRevenueTrend(trendMonths, orgId),
+    loadRepairRevenueTrend(trendMonths, orgId, branch),
   ]);
 
   const monthRevenue = completedThisMonth._sum.clientBill ?? 0;
@@ -81,6 +88,7 @@ export async function OpsDashboard({
         selectorName={period === "year" ? "year" : "month"}
         selectorValue={selectedPeriodLabel}
         selectorOptions={selectablePeriods}
+        branch={pickedBranch}
       />
 
       <DashboardHero

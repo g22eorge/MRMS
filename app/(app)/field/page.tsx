@@ -5,6 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FieldVisitStatus } from "@prisma/client";
 import { getCurrentUserRole } from "@/lib/session";
+import { branchWhere } from "@/lib/branches/scope";
 
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
@@ -80,7 +81,9 @@ export default async function FieldPage({
   const todayStart    = startOfDayIn(now, tz);
   const todayEnd      = endOfDayIn(now, tz);
 
-  const kpiBaseWhere = !isManager ? { assignedToId: user.id } : {};
+  // Someone limited to a branch sees that branch's visits only (ADR-012).
+  const branchScope = branchWhere(user);
+  const kpiBaseWhere = !isManager ? { ...branchScope, assignedToId: user.id } : { ...branchScope };
 
   // ── KPI counts + staff-breakdown source data in parallel ─────────────────
   const [
@@ -98,7 +101,7 @@ export default async function FieldPage({
     db.fieldVisit.count({ where: { ...kpiBaseWhere, scheduledAt: { gte: todayStart, lte: todayEnd } } }).catch(() => 0),
     isManager
       ? db.fieldVisit.findMany({
-          where: { scheduledAt: { gte: monthStart } },
+          where: { ...branchScope, scheduledAt: { gte: monthStart } },
           select: {
             status: true,
             type:   true,
@@ -162,6 +165,7 @@ export default async function FieldPage({
   else    statusFilter = ["SCHEDULED", "EN_ROUTE", "ARRIVED"];
 
   const visitsWhere = {
+    ...branchScope,
     ...(statusFilter ? { status: { in: statusFilter } } : {}),
     ...(!isManager ? { assignedToId: user.id } : {}),
     ...(q ? {

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import type { ComplaintStatus } from "@prisma/client";
@@ -76,13 +77,13 @@ export default async function ComplaintsPage({
     if (!id || !STATUSES.includes(status)) return;
 
     const now = new Date();
-    const before = await prisma.complaint.findFirst({ where: { id, orgId }, select: { status: true } });
+    const before = await prisma.complaint.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { status: true } });
     if (!before) return;
     // Resolved now, and was not a moment ago: the client is told, once, and
     // may answer whether it is settled (again, if an earlier answer reopened it).
     const becameResolved = status === "RESOLVED" && before.status !== "RESOLVED";
     await prisma.complaint.updateMany({
-      where: { id, orgId },
+      where: { id, orgId, ...branchWhere(user) },
       data: {
         status,
         ...(becameResolved ? { satisfactionRating: null, satisfactionComment: null, ratedAt: null } : {}),
@@ -101,8 +102,10 @@ export default async function ComplaintsPage({
   }
 
   const qSearch = params.q?.trim() ?? "";
+  // Someone limited to a branch sees that branch's complaints only (ADR-012).
   const complaintsWhere = {
     orgId,
+    ...branchWhere(user),
     ...(filterStatus ? { status: filterStatus } : {}),
     ...(qSearch ? {
       OR: [
@@ -142,7 +145,7 @@ export default async function ComplaintsPage({
     prisma.complaint.groupBy({
       by: ["status"],
       _count: { status: true },
-      where: { orgId },
+      where: { orgId, ...branchWhere(user) },
     }).catch(() => [] as Array<{ status: ComplaintStatus; _count: { status: number } }>),
   ]);
 
@@ -160,7 +163,7 @@ export default async function ComplaintsPage({
   // Update-dialog target: loaded only when ?edit= is set.
   const editComplaint = editId
     ? await prisma.complaint.findFirst({
-        where: { id: editId, orgId },
+        where: { id: editId, orgId, ...branchWhere(user) },
         select: { id: true, complaintNumber: true, status: true, resolution: true, internalNotes: true },
       }).catch(() => null)
     : null;

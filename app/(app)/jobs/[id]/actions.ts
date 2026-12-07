@@ -18,6 +18,8 @@ import { jobBillBelowCost } from "@/lib/commercial/margin-guard";
 import { can } from "@/lib/permissions";
 import { sanitizeOptionalText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import {
   notifyJobAssigned,
@@ -294,7 +296,7 @@ export async function updateJobAction(formData: FormData) {
   } as const;
 
   const existing = await prisma.job.findUnique({
-    where: { id: payload.jobId, orgId },
+    where: { id: payload.jobId, orgId, ...branchWhere(user) },
     select: selectExisting,
   });
   if (!existing) {
@@ -679,7 +681,7 @@ export async function recordClientPaymentAction(formData: FormData) {
   }
 
   const job = await prisma.job.findUnique({
-    where: { id: payload.jobId, orgId },
+    where: { id: payload.jobId, orgId, ...branchWhere(user) },
     select: {
       id: true,
       jobNumber: true,
@@ -838,7 +840,7 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
     const payload = parsed.data;
 
     const job = await prisma.job.findUnique({
-      where: { id: payload.jobId, orgId },
+      where: { id: payload.jobId, orgId, ...branchWhere(user) },
       select: { id: true, jobNumber: true, externalTechBill: true, externalTechFee: true, assignedToId: true },
     });
     if (!job) return { error: "Job not found" };
@@ -951,7 +953,7 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
   ]);
 
   const existing = await prisma.job.findUnique({
-    where: { id: payload.jobId, orgId },
+    where: { id: payload.jobId, orgId, ...branchWhere(user) },
     select: { id: true, updatedAt: true, status: true, serviceType: true },
   });
 
@@ -1081,7 +1083,7 @@ export async function markMessagesReadAction(jobId: string): Promise<void> {
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) return;
 
-  const job = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { id: true } });
+  const job = await prisma.job.findFirst({ where: { id: jobId, orgId, ...branchWhere(user) }, select: { id: true } });
   if (!job) return;
 
   await prisma.inboundMessage.updateMany({
@@ -1108,7 +1110,7 @@ export async function sendManualReplyAction(
   }
 
   const job = await prisma.job.findUnique({
-    where: { id: jobId, orgId },
+    where: { id: jobId, orgId, ...branchWhere(user) },
     select: { client: { select: { phone: true } } },
   });
 
@@ -1229,6 +1231,7 @@ export async function sendQuotationViaWhatsAppAction(
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   const issued = await issueJobQuotation({ orgId, jobId, actorUserId: user.id });
   if (!issued.ok) return { success: false, error: issued.error };
   const result = await generateQuotationBuffer(jobId, user.name, user.role, orgId);
@@ -1255,6 +1258,7 @@ export async function issueJobInvoiceAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
 
   const result = await issueJobInvoiceForDocument({ orgId, jobId, actorUserId: user.id });
   if (!result.ok) return { success: false, error: result.error };
@@ -1287,7 +1291,7 @@ export async function generateJobDeliveryNoteAction(
   }
 
   const job = await prisma.job.findFirst({
-    where: { id: jobId, orgId },
+    where: { id: jobId, orgId, ...branchWhere(user) },
     // Only what this function still decides. The line items, the existing-note
     // check and the fallback description all moved into the shared helper,
     // which reads them from the invoice itself.
@@ -1336,6 +1340,7 @@ export async function sendInvoiceViaWhatsAppAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   // A sent invoice is an issued one: it must reach receivables and the
   // client's statement (ADR-006).
   const issued = await issueJobInvoiceForDocument({ orgId, jobId, actorUserId: user.id });
@@ -1363,6 +1368,7 @@ export async function sendJobCardViaWhatsAppAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.generateJobCards({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   const result = await generateJobCardBuffer(jobId, user.name, user.role, user.id, orgId);
   if (!result.ok) return { success: false, error: result.error };
   return sendPdfViaWhatsApp({
@@ -1386,6 +1392,7 @@ export async function sendAssessmentViaWhatsAppAction(
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   // Only a published (client-visible) report may be sent to the customer.
   const result = await generateAssessmentBuffer({ orgId, jobId, requireClientVisible: true });
   if (!result.ok) return { success: false, error: result.error };
@@ -1420,6 +1427,7 @@ export async function sendQuotationViaEmailAction(
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   const issued = await issueJobQuotation({ orgId, jobId, actorUserId: user.id });
   if (!issued.ok) return { success: false, error: issued.error };
   const result = await generateQuotationBuffer(jobId, user.name, user.role, orgId);
@@ -1448,6 +1456,7 @@ export async function sendInvoiceViaEmailAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   // A sent invoice is an issued one: it must reach receivables and the
   // client's statement (ADR-006).
   const issued = await issueJobInvoiceForDocument({ orgId, jobId, actorUserId: user.id });
@@ -1477,6 +1486,7 @@ export async function sendJobCardViaEmailAction(
   if (!["ADMIN", "OPS"].includes(user.role) && !can.generateJobCards({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   const result = await generateJobCardBuffer(jobId, user.name, user.role, user.id, orgId);
   if (!result.ok) return { success: false, error: result.error };
   const clientEmail = await jobClientEmail(jobId, orgId);
@@ -1502,6 +1512,7 @@ export async function sendAssessmentViaEmailAction(
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
   }
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found" };
   const result = await generateAssessmentBuffer({ orgId, jobId, requireClientVisible: true });
   if (!result.ok) return { success: false, error: result.error };
   const job = await prisma.job.findFirst({

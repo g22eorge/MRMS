@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
@@ -39,7 +41,7 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
   const sent = typeof sp.sent === "string" ? sp.sent : undefined;
 
   const creditNote = await prisma.creditNote.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     select: {
       id: true,
       creditNoteNumber: true,
@@ -79,6 +81,7 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "creditNote", id))) return;
     const ok = await shareCreditNoteDocument({ orgId: actorOrg, creditNoteId: id, channel: "whatsapp" });
     redirect(`/documents/credit-notes/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -86,6 +89,7 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "creditNote", id))) return;
     const ok = await shareCreditNoteDocument({ orgId: actorOrg, creditNoteId: id, channel: "email" });
     redirect(`/documents/credit-notes/${id}?sent=${ok ? "email" : "failed"}`);
   }

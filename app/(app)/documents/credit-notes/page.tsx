@@ -8,6 +8,8 @@ import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../branch-access";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -82,6 +84,7 @@ export default async function CreditNotesPage({
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
     const note = String(formData.get("note") ?? "").trim();
     if (!creditNoteId) return;
+    if (!(await recordOnUserBranch(user, orgId, "creditNote", creditNoteId))) return;
 
     // Claimed before any stock moves, so a double submit restocks once:
     // lib/commercial/credit-notes.ts.
@@ -112,6 +115,7 @@ export default async function CreditNotesPage({
     const reference = String(formData.get("reference") ?? "").trim();
     const note = String(formData.get("note") ?? "").trim();
     if (!creditNoteId) return;
+    if (!(await recordOnUserBranch(user, orgId, "creditNote", creditNoteId))) return;
     if (!Number.isFinite(amountRaw) || amountRaw <= 0) {
       redirect(`/documents/credit-notes?error=${encodeURIComponent("Enter a refund amount greater than zero.")}`);
     }
@@ -175,6 +179,7 @@ export default async function CreditNotesPage({
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
     if (!creditNoteId) return;
+    if (!(await recordOnUserBranch(user, orgId, "creditNote", creditNoteId))) return;
     await shareCreditNoteDocument({ orgId, creditNoteId, channel: "whatsapp" });
     revalidatePath("/documents/credit-notes");
     redirect(flash("/documents/credit-notes", "Saved"));
@@ -187,6 +192,7 @@ export default async function CreditNotesPage({
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
     if (!creditNoteId) return;
+    if (!(await recordOnUserBranch(user, orgId, "creditNote", creditNoteId))) return;
     await shareCreditNoteDocument({ orgId, creditNoteId, channel: "email" });
     revalidatePath("/documents/credit-notes");
     redirect(flash("/documents/credit-notes", "Saved"));
@@ -205,6 +211,7 @@ export default async function CreditNotesPage({
     const reason = String(formData.get("reason") ?? "").trim();
     const itemIds = formData.getAll("itemId").map((value) => String(value)).filter(Boolean);
     if (!source) return;
+    if (!(await recordOnUserBranch(user, orgId, source.kind, source.id))) return;
     if (!reason) {
       redirect(`/documents/credit-notes?error=${encodeURIComponent("Give a reason for the return — it appears on the credit note.")}`);
     }
@@ -272,6 +279,7 @@ export default async function CreditNotesPage({
     const methodRaw = String(formData.get("method") ?? "CASH").trim();
     const reference = String(formData.get("reference") ?? "").trim();
     if (!source) return;
+    if (!(await recordOnUserBranch(user, orgId, source.kind, source.id))) return;
     if (!reason) {
       redirect(`/documents/credit-notes?error=${encodeURIComponent("Give a reason for the return — it appears on the credit note.")}`);
     }
@@ -372,7 +380,7 @@ export default async function CreditNotesPage({
     const id = String(formData.get("creditNoteId") ?? "").trim();
     const issueDateRaw = String(formData.get("issueDate") ?? "").trim();
     if (!id || !issueDateRaw) return;
-    await prisma.creditNote.updateMany({ where: { id, orgId }, data: { issuedAt: new Date(issueDateRaw) } });
+    await prisma.creditNote.updateMany({ where: { id, orgId, ...branchWhere(user) }, data: { issuedAt: new Date(issueDateRaw) } });
     revalidatePath("/documents/credit-notes");
     redirect(flash("/documents/credit-notes", "Credit note date updated"));
   }
@@ -387,7 +395,7 @@ export default async function CreditNotesPage({
     if (!id) return;
 
     const cn = await prisma.creditNote.findFirst({
-      where: { id, orgId },
+      where: { id, orgId, ...branchWhere(user) },
       select: { id: true, creditNoteNumber: true, totalAmount: true, currency: true, saleId: true, invoiceId: true, refunds: { select: { id: true } } },
     });
     if (!cn || cn.refunds.length > 0) return;
@@ -417,6 +425,7 @@ export default async function CreditNotesPage({
 
   const creditNotesWhere = {
     orgId,
+    ...branchWhere(user),
     ...(filter === "pending" ? { itemsReceivedBackAt: null } : {}),
     ...(filter === "received" ? { itemsReceivedBackAt: { not: null } } : {}),
     ...(periodFilter === "this_month" ? { issuedAt: { gte: cnThisMonthStart } } : {}),
@@ -474,7 +483,7 @@ export default async function CreditNotesPage({
       // note is what reduces the balance still owed. Refunds are separately
       // capped by cash actually received, so nothing is paid out that was
       // never taken in.
-      where: { orgId, status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
+      where: { orgId, ...branchWhere(user), status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
       select: {
         id: true,
         saleNumber: true,
@@ -492,7 +501,7 @@ export default async function CreditNotesPage({
     // goods needs the balance credited before the due date, which is exactly
     // when the invoice is unpaid.
     prisma.invoice.findMany({
-      where: { orgId, status: { not: "VOID" } },
+      where: { orgId, ...branchWhere(user), status: { not: "VOID" } },
       select: {
         id: true,
         invoiceNumber: true,

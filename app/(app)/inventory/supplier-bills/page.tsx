@@ -2,8 +2,10 @@ import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
@@ -53,8 +55,11 @@ export default async function SupplierBillsPage({
   const sort = params.sort === "due" ? "due" : "newest";
 
   const now = new Date();
+  // A staff member with a branch sees that branch's bills only (ADR-012).
+  const branch = branchWhere(user);
   const where = {
     orgId,
+    ...branch,
     ...(statusFilter === "overdue"
       ? { dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] as never } }
       : statusFilter !== "all" && ["draft", "posted", "part_paid", "paid", "cancelled"].includes(statusFilter)
@@ -76,6 +81,7 @@ export default async function SupplierBillsPage({
   const totalOutstandingQuery = prisma.$queryRaw<{ totalOutstanding: number }[]>`
     SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS "totalOutstanding"
     FROM "SupplierBill" WHERE "orgId" = ${orgId} AND "status" <> 'CANCELLED'
+    ${branch.branchId ? Prisma.sql`AND "branchId" = ${branch.branchId}` : Prisma.empty}
   `;
 
   const [total, bills, overdueCount, statusGroups] = await Promise.all([
@@ -91,8 +97,8 @@ export default async function SupplierBillsPage({
       skip: (page - 1) * pageSize,
       take: pageSize,
     }).catch(() => []),
-    prisma.supplierBill.count({ where: { orgId, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
-    prisma.supplierBill.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
+    prisma.supplierBill.count({ where: { orgId, ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
+    prisma.supplierBill.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
   const statusCount = (code: string) => statusGroups.find((g) => g.status === code)?._count._all ?? 0;
   const allCount = statusGroups.reduce((sum, g) => sum + g._count._all, 0);

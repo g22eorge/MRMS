@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@/components/ui/DataTable";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
@@ -45,7 +46,8 @@ export default async function StockCountDetailPage({ params }: { params: Promise
     },
   }).catch(() => null);
 
-  if (!count || count.orgId !== orgId) notFound();
+  // A count of another branch is treated as not there (ADR-012).
+  if (!count || count.orgId !== orgId || !canSeeBranch(user, count.branchId)) notFound();
 
   const fmt = (d: Date | null) =>
     d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";

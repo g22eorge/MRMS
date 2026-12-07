@@ -11,7 +11,7 @@ import { notifyFieldVisitCompleted } from "@/lib/notifications";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchChoiceFor, branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 
 import { flash } from "@/lib/flash";
 import { applyVisitCompletion } from "./visit-completion";
@@ -53,10 +53,12 @@ export async function scheduleVisit(data: {
   if (!assignee) throw new Error("Assigned user not found");
   let jobBranchId: string | null = null;
   if (parsed.data.jobId) {
-    const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, orgId }, select: { id: true, branchId: true } });
+    const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, orgId, ...branchWhere(user) }, select: { id: true, branchId: true } });
     if (!job) throw new Error("Job not found");
     jobBranchId = job.branchId;
   }
+  // Someone limited to a branch books visits for their own (ADR-012).
+  parsed.data.branchId = branchChoiceFor(user, parsed.data.branchId) ?? undefined;
   if (parsed.data.branchId) {
     const branch = await prisma.branch.findFirst({ where: { id: parsed.data.branchId, orgId }, select: { id: true } });
     if (!branch) throw new Error("Branch not found");
@@ -117,7 +119,7 @@ export async function updateVisitStatus(
     throw new Error("Unauthorized");
   }
 
-  const visit = await prisma.fieldVisit.findFirst({ where: { id: visitId, orgId } });
+  const visit = await prisma.fieldVisit.findFirst({ where: { id: visitId, orgId, ...branchWhere(user) } });
   if (!visit) {
     throw new Error("Visit not found");
   }
@@ -187,7 +189,7 @@ export async function recordSignoff(
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
   }
 
-  const visit = await prisma.fieldVisit.findFirst({ where: { id: visitId, orgId } });
+  const visit = await prisma.fieldVisit.findFirst({ where: { id: visitId, orgId, ...branchWhere(user) } });
   if (!visit) {
     throw new Error("Visit not found");
   }

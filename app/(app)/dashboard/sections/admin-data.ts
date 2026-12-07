@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getOrgModules } from "@/lib/module-access";
 import { needFilterWhere } from "@/lib/dashboard/needs-action-filters";
 
-import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear } from "./data";
+import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
 import { statusLabel } from "./shared";
 import { DEFAULT_ZONE, zonedStartOfDay, zonedStartOfMonth } from "@/lib/zoned-time";
 
@@ -34,6 +34,7 @@ export async function loadAdminDashboardData(
   orgId: string | null,
   zone: string = DEFAULT_ZONE,
   baseCurrency: string | null = null,
+  branch: BranchScope = {},
 ) {
   // The org's own base currency: every conversion below is into it.
   const currency = normalizeCurrency(baseCurrency, getAppCurrency());
@@ -48,6 +49,9 @@ export async function loadAdminDashboardData(
   // across all tenants (and list cross-org jobs). An impossible filter yields
   // zeros instead of someone else's figures.
   const orgFilter = orgId ? { orgId } : { orgId: "__no_org__" };
+  // Records that belong to a branch (ADR-012). Bank accounts and stock items
+  // are the whole business's and keep orgFilter alone.
+  const scoped = { ...orgFilter, ...branch };
   // Compute trend months upfront so we can include trend query in the main batch
   const trendMonths = trendMonthsSinceStartOfYear(today);
 
@@ -96,10 +100,10 @@ export async function loadAdminDashboardData(
     // Org name for mobile header — merged from former inline JSX query
     orgName,
   ] = await Promise.all([
-    prisma.job.groupBy({ by: ["status"], where: orgFilter, _count: { status: true } }),
+    prisma.job.groupBy({ by: ["status"], where: scoped, _count: { status: true } }),
 
     prisma.job.count({
-      where: { ...orgFilter, status: "COMPLETED", completedAt: { gte: mtdStart, lte: today } },
+      where: { ...scoped, status: "COMPLETED", completedAt: { gte: mtdStart, lte: today } },
     }),
 
     prisma.bankAccount.findMany({
@@ -110,29 +114,29 @@ export async function loadAdminDashboardData(
     }).catch(() => [] as { name: string; currentBalance: number }[]),
 
     prisma.expense.aggregate({
-      where: { orgId: orgFilter.orgId ?? undefined, paidAt: { gte: mtdStart, lte: today } },
+      where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: mtdStart, lte: today } },
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
 
     prisma.supplierBill.aggregate({
-      where: { ...orgFilter, status: { in: ["POSTED", "PART_PAID"] } },
+      where: { ...scoped, status: { in: ["POSTED", "PART_PAID"] } },
       _sum: { totalAmount: true, paidAmount: true },
     }).catch(() => ({ _sum: { totalAmount: null, paidAmount: null } })),
 
-    prisma.job.count({ where: { ...orgFilter, status: "AWAITING_APPROVAL" } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, status: "AWAITING_APPROVAL" } }).catch(() => 0),
 
-    prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: todayStart } } }),
-    prisma.job.count({ where: { ...orgFilter, completedAt: { gte: todayStart } } }),
-    prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: mtdStart, lte: today } } }),
+    prisma.job.count({ where: { ...scoped, receivedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { ...scoped, completedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { ...scoped, receivedAt: { gte: mtdStart, lte: today } } }),
 
-    prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
+    prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
     // Same definition as the Needs action "Stuck" row and the job list's overdue chip.
-    prisma.job.count({ where: { ...orgFilter, ...needFilterWhere("stuck", today) } }).catch(() => 0),
-    prisma.job.count({ where: { ...orgFilter, status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, ...needFilterWhere("stuck", today) } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
 
-    prisma.job.findMany({ where: { ...orgFilter, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] }, externalPaid: false }, select: { id: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; externalTechFee: number | null; externalTechBill: number | null }[]),
+    prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] }, externalPaid: false }, select: { id: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; externalTechFee: number | null; externalTechBill: number | null }[]),
 
-    prisma.lead.groupBy({ by: ["status"], where: orgFilter, _count: { status: true } }).catch(() => [] as { status: string; _count: { status: number } }[]),
+    prisma.lead.groupBy({ by: ["status"], where: scoped, _count: { status: true } }).catch(() => [] as { status: string; _count: { status: number } }[]),
 
     prisma.part.findMany({
       where: { ...orgFilter, isActive: true, reorderLevel: { gt: 0 } },
@@ -141,7 +145,7 @@ export async function loadAdminDashboardData(
     }).catch(() => [] as { id: string; name: string; sku: string; qtyOnHand: number; reorderLevel: number }[]),
 
     prisma.job.findMany({
-      where: { ...orgFilter, status: "COMPLETED", completedAt: { gte: mtdStart }, assignedToId: { not: null } },
+      where: { ...scoped, status: "COMPLETED", completedAt: { gte: mtdStart }, assignedToId: { not: null } },
       select: { assignedToId: true, assignedTo: { select: { name: true } }, clientBill: true, receivedAt: true, completedAt: true },
       take: 500,
     }).catch(() => [] as { assignedToId: string | null; assignedTo: { name: string } | null; clientBill: number | null; receivedAt: Date; completedAt: Date | null }[]),
@@ -149,28 +153,28 @@ export async function loadAdminDashboardData(
     // Tech pending jobs — groupBy to get counts without loading every job row
     prisma.job.groupBy({
       by: ["assignedToId"],
-      where: { ...orgFilter, status: { in: [...ACTIVE_JOB_STATUSES] }, assignedToId: { not: null } },
+      where: { ...scoped, status: { in: [...ACTIVE_JOB_STATUSES] }, assignedToId: { not: null } },
       _count: { assignedToId: true },
     }).catch(() => [] as { assignedToId: string | null; _count: { assignedToId: number } }[]),
 
-    prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
-    prisma.job.count({ where: { ...orgFilter, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
-    prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
-    prisma.job.findMany({ where: { ...orgFilter, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
+    prisma.job.count({ where: { ...scoped, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
+    prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
+    prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
-    prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
+    prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
     // Out-of-stock active parts
     prisma.part.count({ where: { ...orgFilter, isActive: true, qtyOnHand: { lte: 0 } } }).catch(() => 0),
     // Cash collections — single wide MTD fetch, sliced into today/yesterday/MTD in memory (2 queries not 6)
     orgId
-      ? loadCashCollectionsByChannelWide({ orgId, baseCurrency: currency, mtdStart, todayStart, yesterdayStart, yesterdayEnd })
+      ? loadCashCollectionsByChannelWide({ orgId, baseCurrency: currency, mtdStart, todayStart, yesterdayStart, yesterdayEnd, branchId: branch.branchId })
       : Promise.resolve({ mtd: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 }, today: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 }, yesterday: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 } }),
     orgId
-      ? loadReceivablesTotal(orgId, currency)
+      ? loadReceivablesTotal(orgId, currency, branch.branchId)
       : Promise.resolve({ invoiceBalance: 0, saleBalance: 0, total: 0, invoiceCount: 0, saleCount: 0 }),
     // YTD revenue trend — now parallel
     orgId
-      ? loadTotalRevenueTrend(trendMonths, orgId, currency).catch(() => trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 })))
+      ? loadTotalRevenueTrend(trendMonths, orgId, currency, branch).catch(() => trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 })))
       : Promise.resolve(trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 }))),
     // Org modules — now parallel
     orgId
@@ -272,7 +276,7 @@ export async function loadAdminDashboardData(
   // (no client PII / pricing) so the feed is safe on any dashboard.
   const recentJobsRaw = await prisma.job
     .findMany({
-      where: orgFilter,
+      where: scoped,
       orderBy: { updatedAt: "desc" },
       take: 4,
       select: { id: true, brand: true, model: true, status: true, updatedAt: true },

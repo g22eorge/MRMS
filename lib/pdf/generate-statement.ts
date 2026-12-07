@@ -28,6 +28,7 @@ export async function generateStatementBuffer(
   orgId: string,
   clientId: string,
   baseCurrency: string,
+  branchId?: string | null,
 ): Promise<GenerateStatementResult> {
   const client = await prisma.client.findFirst({
     where: { id: clientId, orgId },
@@ -38,7 +39,7 @@ export async function generateStatementBuffer(
   // NB: never call this inside a $transaction — the query escapes it.
   const branding = await getDocumentBrandingSettings(orgId);
   const logoUrl = await resolvePdfLogo();
-  const statement = await getClientStatement(orgId, clientId, normalizeCurrency(baseCurrency, "UGX"));
+  const statement = await getClientStatement(orgId, clientId, normalizeCurrency(baseCurrency, "UGX"), branchId);
   const currency = statement.currency;
   const money = (n: number) => formatMoney(n, currency);
 
@@ -64,8 +65,8 @@ export async function generateStatementBuffer(
       // Money in. A refund is a payment row of its own kind and is not one.
       ...INCOMING_PAYMENT,
       OR: [
-        { invoice: { orgId, clientId, status: { not: "VOID" } } },
-        { sale: { orgId, clientId, status: { not: "VOID" } } },
+        { invoice: { orgId, clientId, status: { not: "VOID" }, ...(branchId ? { branchId } : {}) } },
+        { sale: { orgId, clientId, status: { not: "VOID" }, ...(branchId ? { branchId } : {}) } },
       ],
     },
     select: {

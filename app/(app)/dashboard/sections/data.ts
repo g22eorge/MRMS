@@ -6,6 +6,9 @@ import { calendarDateIn, monthLabel, monthSequence, recentMonths } from "@/lib/d
 import { loadCostOfGoodsEvents } from "@/lib/finance/period-figures";
 import { prisma } from "@/lib/prisma";
 
+/** The branch condition (ADR-012): `{ branchId }` or `{}`, spread beside orgId. */
+export type BranchScope = { branchId?: string };
+
 /** Shared dashboard period/trend helpers — extracted from page.tsx unchanged. */
 
 /**
@@ -22,6 +25,8 @@ export type PeriodFilters = {
   month?: string;
   year?: string;
   period?: string;
+  /** The branch someone who sees every branch picked (checked on the server). */
+  branch?: string;
 };
 
 export type TrendMonth = { key: string; start: Date; end: Date };
@@ -60,7 +65,7 @@ export function trendMonthsForYear(year: number, endMonth: number, zone?: string
 }
 
 /** Repair revenue only — job clientBill on COMPLETED jobs (used by TECH_MANAGER) */
-export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null) {
+export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, branch: BranchScope = {}) {
   // Fail closed like the sales path below: without an org this would sum
   // every tenant's completed jobs.
   if (!orgId) return trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 }));
@@ -69,6 +74,7 @@ export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: 
   const completed = await prisma.job.findMany({
     where: {
       orgId,
+      ...branch,
       status: "COMPLETED",
       completedAt: { gte: trendMonths[0].start, lte: trendMonths[trendMonths.length - 1].end },
     },
@@ -84,19 +90,19 @@ export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: 
 }
 
 /** Sales revenue only — single wide-range fetch, bucketed in memory (2 queries total, not N×2) */
-export async function loadSalesRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency()) {
+export async function loadSalesRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency(), branch: BranchScope = {}) {
   if (!orgId || trendMonths.length === 0) return trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 }));
   const rangeStart = trendMonths[0].start;
   const rangeEnd   = trendMonths[trendMonths.length - 1].end;
 
   const [payments, costEvents] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } },
       select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
     }),
     // Cost of goods by the same rule as the profit figure (ADR-009), for the
-    // sales channel, bucketed by month below.
-    loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true }),
+    // sales channel, bucketed by month below, for the same branch.
+    loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true, branchId: branch.branchId }),
   ]);
 
   return trendMonths.map((m) => {
@@ -116,10 +122,10 @@ export async function loadSalesRevenueTrend(trendMonths: TrendMonth[], orgId?: s
 }
 
 /** Total revenue — repairs + POS + invoices combined (used by ADMIN) */
-export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency()) {
+export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency(), branch: BranchScope = {}) {
   const [repairTrend, salesTrend] = await Promise.all([
-    loadRepairRevenueTrend(trendMonths, orgId),
-    loadSalesRevenueTrend(trendMonths, orgId, currency),
+    loadRepairRevenueTrend(trendMonths, orgId, branch),
+    loadSalesRevenueTrend(trendMonths, orgId, currency, branch),
   ]);
 
   return trendMonths.map((m, i) => ({

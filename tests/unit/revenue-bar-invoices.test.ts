@@ -17,7 +17,8 @@ describe("the invoices behind a revenue bar", () => {
   });
 
   it("lists other invoices by the month money was received, refunds aside, as the bar counts them", () => {
-    expect(trend).toContain("where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } }");
+    // `...branch` is the ADR-012 branch condition ({} for every branch).
+    expect(trend).toContain("where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } }");
     expect(page).toContain('{ invoiceType: { not: "REPAIR" }, payments: { some: { ...INCOMING_PAYMENT, receivedAt: inMonth } } }');
   });
 

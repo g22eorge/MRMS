@@ -32,11 +32,13 @@ export async function approveStockCount(input: {
   orgId: string;
   countId: string;
   userId: string;
+  /** The approver's branch condition (ADR-012): a count of another branch is not there. */
+  branch?: { branchId?: string };
 }): Promise<{ countNumber: string; variances: number } | null> {
   const { orgId, countId, userId } = input;
   return prisma.$transaction(async (tx) => {
     const count = await tx.stockCount.findFirst({
-      where: { id: countId, orgId, status: "SUBMITTED" },
+      where: { id: countId, orgId, ...(input.branch ?? {}), status: "SUBMITTED" },
       include: { items: true },
     });
     if (!count) return null;

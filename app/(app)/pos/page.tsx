@@ -42,7 +42,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { moveStock } from "@/lib/inventory/stock";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
 function saleStatusTone(status: string): BadgeTone {
   if (status === "PAID") return "success";
   if (status === "VOID") return "danger";
@@ -51,6 +51,7 @@ function saleStatusTone(status: string): BadgeTone {
 
 async function nextSaleNumber(db: ReturnType<typeof orgDb>, orgId: string) {
   return nextUniversalNumber(orgId, "SAL", {
+    // Whole business on purpose: sale numbers are unique across branches.
     taken: async (candidate) =>
       Boolean(await db.sale.findFirst({ where: { saleNumber: candidate }, select: { id: true } })),
   });
@@ -83,6 +84,9 @@ export default async function PosPage({
   const todayStart = startOfDayIn(now, tz);
   const monthStart = startOfMonthIn(now, tz);
 
+  // A staff member with a branch sees that branch's sales only (ADR-012).
+  const branchScope: Prisma.SaleWhereInput = branchWhere(user);
+
   function segmentFilter(seg: Segment): Prisma.SaleWhereInput {
     if (seg === "today") return { createdAt: { gte: todayStart } };
     if (seg === "month") return { createdAt: { gte: monthStart } };
@@ -110,14 +114,14 @@ export default async function PosPage({
     segCountMonth,
     segCountOpen,
   ] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency: currency, range: { start: todayStart } }).catch(() => ({ products: 0 })),
+    loadCashCollectionsByChannel({ orgId, baseCurrency: currency, range: { start: todayStart }, branchId: branchLimit(user) }).catch(() => ({ products: 0 })),
     db.sale
-      .findMany({ where: { createdAt: { gte: monthStart }, status: { not: "VOID" } }, select: { createdAt: true, status: true, totalAmount: true, currency: true, exchangeRateToBase: true } })
+      .findMany({ where: { ...branchScope, createdAt: { gte: monthStart }, status: { not: "VOID" } }, select: { createdAt: true, status: true, totalAmount: true, currency: true, exchangeRateToBase: true } })
       .catch(() => []),
-    db.sale.count().catch(() => 0),
-    db.sale.count({ where: { createdAt: { gte: todayStart } } }).catch(() => 0),
-    db.sale.count({ where: { createdAt: { gte: monthStart } } }).catch(() => 0),
-    db.sale.count({ where: { status: "OPEN" } }).catch(() => 0),
+    db.sale.count({ where: branchScope }).catch(() => 0),
+    db.sale.count({ where: { ...branchScope, createdAt: { gte: todayStart } } }).catch(() => 0),
+    db.sale.count({ where: { ...branchScope, createdAt: { gte: monthStart } } }).catch(() => 0),
+    db.sale.count({ where: { ...branchScope, status: "OPEN" } }).catch(() => 0),
   ]);
   // Cards count sales by sale date, as the list's filters do (lib/pos/sales-totals).
   const { today: kpiTodayTotal, month: kpiMonthTotal, monthCount: kpiMonthCount, average: kpiAvgSale } = posSalesTotals(monthSales, { todayStart, monthStart }, currency);
@@ -191,7 +195,7 @@ export default async function PosPage({
     if (!saleId) return;
 
     const sale = await db.sale.findFirst({
-      where: { id: saleId },
+      where: { id: saleId, ...branchWhere(_u3) },
       select: {
         id: true,
         status: true,
@@ -241,7 +245,7 @@ export default async function PosPage({
     client: { fullName: string; organization: string | null } | null;
     _count: { payments: number; creditNotes: number; refunds: number };
   }> = [];
-  const salesWhere = { ...segmentFilter(segment), ...searchFilter };
+  const salesWhere = { ...branchScope, ...segmentFilter(segment), ...searchFilter };
   let salesTotal = 0;
   salesTotal = await db.sale.count({ where: salesWhere });
   sales = await db.sale.findMany({

@@ -14,6 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -79,7 +81,7 @@ export default async function ReceiptsPage({
   // Edit-dialog target: loaded only when ?edit= is set, void-gated like the menu form was.
   const editPayment = editId && canVoid
     ? await prisma.payment.findFirst({
-        where: { id: editId, orgId },
+        where: { id: editId, orgId, ...branchWhere(user) },
         select: {
           id: true, amount: true, method: true, reference: true, note: true,
           receivedAt: true, receipts: { select: { issuedAt: true }, orderBy: { issuedAt: "desc" }, take: 1 },
@@ -110,6 +112,8 @@ export default async function ReceiptsPage({
 
     const method = parsePaymentMethod(methodRaw, "OTHER");
     if (sourceType === "invoice") {
+      // Staff limited to a branch take payments on that branch's invoices only (ADR-012).
+      if (!(await recordOnUserBranch(user, orgId, "invoice", sourceId))) return { error: "That invoice could not be found." };
       // Lock, balance check, duplicate check, receipt and paid state:
       // lib/commercial/invoice-payments.ts. The payment is in the invoice's
       // own currency; the form's rate is used when the invoice has none.
@@ -135,7 +139,7 @@ export default async function ReceiptsPage({
       }
       if (result.status === "RECORDED") await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Invoice", entityId: sourceId, action: "RECEIPT_CREATED", summary: "Receipt generated from invoice" });
     } else {
-      const sale = await prisma.sale.findFirst({ where: { id: sourceId, orgId, status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, currency: true, clientId: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
+      const sale = await prisma.sale.findFirst({ where: { id: sourceId, orgId, ...branchWhere(user), status: { not: "VOID" } }, select: { id: true, totalAmount: true, paidAmount: true, currency: true, clientId: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } });
       if (!sale) return { error: "That sale could not be found." };
       const saleOwed = documentOwed(sale, baseCurrency).doc.owed;
       if (roundMoney(amount, normalizeCurrency(sale.currency, baseCurrency)) > saleOwed) {
@@ -195,7 +199,7 @@ export default async function ReceiptsPage({
     const method = parsePaymentMethod(methodRaw, "OTHER");
 
     const source = await prisma.payment.findFirst({
-      where: { id: paymentId, orgId },
+      where: { id: paymentId, orgId, ...branchWhere(user) },
       select: { amount: true, kind: true, method: true, invoiceId: true, saleId: true, currency: true, exchangeRateToBase: true },
     });
     if (!source) return;
@@ -230,7 +234,7 @@ export default async function ReceiptsPage({
 
     await prisma.$transaction(async (tx) => {
       await tx.payment.updateMany({
-        where: { id: paymentId, orgId },
+        where: { id: paymentId, orgId, ...branchWhere(user) },
         data: { amount, method, reference: reference || null, note: note || null },
       });
 
@@ -287,7 +291,7 @@ export default async function ReceiptsPage({
     if (!paymentId) return;
 
     const source = await prisma.payment.findFirst({
-      where: { id: paymentId, orgId },
+      where: { id: paymentId, orgId, ...branchWhere(user) },
       select: { invoiceId: true, saleId: true },
     });
     if (!source) return;
@@ -341,6 +345,7 @@ export default async function ReceiptsPage({
     const paymentId = String(formData.get("paymentId") ?? "").trim();
     if (!paymentId) return;
     if (ownDocumentsOnly(user) && !(await prisma.payment.findFirst({ where: { id: paymentId, orgId, createdById: user.id }, select: { id: true } }))) return;
+    if (!(await recordOnUserBranch(user, orgId, "payment", paymentId))) return;
     await shareReceiptDocument({ orgId, paymentId, channel: "whatsapp" });
     revalidatePath("/documents/receipts");
   }
@@ -354,6 +359,7 @@ export default async function ReceiptsPage({
     const paymentId = String(formData.get("paymentId") ?? "").trim();
     if (!paymentId) return;
     if (ownDocumentsOnly(user) && !(await prisma.payment.findFirst({ where: { id: paymentId, orgId, createdById: user.id }, select: { id: true } }))) return;
+    if (!(await recordOnUserBranch(user, orgId, "payment", paymentId))) return;
     await shareReceiptDocument({ orgId, paymentId, channel: "email" });
     revalidatePath("/documents/receipts");
   }
@@ -380,6 +386,7 @@ export default async function ReceiptsPage({
   const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
   const paymentsWhere = {
     orgId,
+    ...branchWhere(user),
     ...mine,
     ...(periodFilter ? { receivedAt: periodFilter } : {}),
     ...(q ? searchWhere : {}),
@@ -418,7 +425,7 @@ export default async function ReceiptsPage({
   const periodCounts = await Promise.all(
     DOCUMENT_PERIOD_OPTIONS.map((o) => {
       const range = dateFilterForDocumentPeriod(o.key, new Date(), org.timezone);
-      return prisma.payment.count({ where: { orgId, ...mine, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
+      return prisma.payment.count({ where: { orgId, ...branchWhere(user), ...mine, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
     }),
   );
   const pageView = paginationView(page, receiptsTotal, pageSize);
@@ -481,13 +488,13 @@ export default async function ReceiptsPage({
 
   const [invoiceOptions, saleOptions]: [InvoiceOption[], SaleOption[]] = await Promise.all([
     db.invoice.findMany({
-      where: { status: { not: "VOID" } },
+      where: { ...branchWhere(user), status: { not: "VOID" } },
       orderBy: { issuedAt: "desc" },
       take: 80,
       select: { id: true, invoiceNumber: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } }, client: { select: { fullName: true, phone: true, organization: true } } },
     }).then((rows: InvoiceOption[]) => rows.filter((invoice) => documentOwed(invoice, baseCurrency).doc.owed > 0)),
     prisma.sale.findMany({
-      where: { orgId, status: { not: "VOID" } },
+      where: { orgId, ...branchWhere(user), status: { not: "VOID" } },
       orderBy: { createdAt: "desc" },
       take: 80,
       select: { id: true, saleNumber: true, name: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, client: { select: { fullName: true, phone: true, organization: true } } },

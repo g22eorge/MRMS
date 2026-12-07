@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { RowActionsMenu, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
@@ -42,8 +43,11 @@ export default async function StockLocationsPage({
   const statusFilter = String(params.status ?? "all").trim().toLowerCase();
   const sort = params.sort === "newest" ? "newest" : "name";
 
+  // A staff member with a branch sees that branch's locations only (ADR-012).
+  const branch = branchWhere(user);
   const where = {
     orgId,
+    ...branch,
     ...(statusFilter === "active" ? { isActive: true } : statusFilter === "inactive" ? { isActive: false } : {}),
     ...(q
       ? {
@@ -64,7 +68,8 @@ export default async function StockLocationsPage({
     }).catch(() => []),
     prisma.stockLocation.count({ where }).catch(() => 0),
     prisma.branch.findMany({
-      where: { orgId, isActive: true },
+      // Someone limited to a branch is offered only their own (ADR-012).
+      where: { orgId, isActive: true, ...(branchLimit(user) ? { id: branchLimit(user)! } : {}) },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }).catch(() => []),
@@ -75,9 +80,9 @@ export default async function StockLocationsPage({
       _count: { partId: true },
     }).catch(() => []),
   ]);
-  const activeLocations = await prisma.stockLocation.count({ where: { orgId, isActive: true } }).catch(() => 0);
+  const activeLocations = await prisma.stockLocation.count({ where: { orgId, ...branch, isActive: true } }).catch(() => 0);
   // The figure on the "All" tab and the first card.
-  const allLocations = await prisma.stockLocation.count({ where: { orgId } }).catch(() => 0);
+  const allLocations = await prisma.stockLocation.count({ where: { orgId, ...branch } }).catch(() => 0);
 
   const stats = new Map(stockRows.map((row) => [row.locationId, row]));
   const totalOnHand = stockRows.reduce((sum, row) => sum + (row._sum.qtyOnHand ?? 0), 0);
@@ -86,7 +91,7 @@ export default async function StockLocationsPage({
   // Edit-dialog target: loaded only when ?edit= is set.
   const editLocation = editId
     ? await prisma.stockLocation.findFirst({
-        where: { id: editId, orgId },
+        where: { id: editId, orgId, ...branch },
         select: { id: true, name: true, code: true, branchId: true, isActive: true },
       }).catch(() => null)
     : null;

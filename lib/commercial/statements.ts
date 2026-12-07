@@ -78,17 +78,23 @@ async function documentRates(
 }
 
 /** Client receivables statement: their invoices + POS sales (excluding voided). */
-export async function getClientStatement(orgId: string, clientId: string, currency: string): Promise<Statement> {
+/**
+ * `branchId` limits the statement to one branch's invoices and sales (ADR-012):
+ * set it for staff limited to a branch. The customer's own statement (portal,
+ * messages) is always the whole account.
+ */
+export async function getClientStatement(orgId: string, clientId: string, currency: string, branchId?: string | null): Promise<Statement> {
+  const branch = branchId ? { branchId } : {};
   const [invoices, sales] = await Promise.all([
     prisma.invoice.findMany({
-      where: { orgId, clientId, status: { not: "VOID" } },
+      where: { orgId, clientId, ...branch, status: { not: "VOID" } },
       select: {
         id: true, invoiceNumber: true, issuedAt: true, status: true, totalAmount: true, paidAmount: true,
         currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       },
     }),
     prisma.sale.findMany({
-      where: { orgId, clientId, status: { not: "VOID" } },
+      where: { orgId, clientId, ...branch, status: { not: "VOID" } },
       select: {
         id: true, saleNumber: true, createdAt: true, status: true, totalAmount: true, paidAmount: true,
         currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },

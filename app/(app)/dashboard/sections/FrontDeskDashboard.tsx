@@ -8,7 +8,7 @@ import { getOrgModules } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
-import { loadOrgBaseCurrency } from "./data";
+import { loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero, type PermissionUser } from "./shared";
 import { HomeTiles, WorkList, daysSince, deviceName, type WorkRow } from "./WorkList";
 
@@ -38,10 +38,12 @@ export async function FrontDeskDashboard({
   orgId,
   userName,
   permissionUser,
+  branch = {},
 }: {
   orgId: string;
   userName: string;
   permissionUser: PermissionUser;
+  branch?: BranchScope;
 }) {
   // FRONT_DESK takes payments and sees what a collecting client owes; the
   // INTAKE role shares this home without the money.
@@ -67,9 +69,9 @@ export async function FrontDeskDashboard({
     requestCount, requests,
     visits,
   ] = await Promise.all([
-    prisma.job.count({ where: { orgId, status: "READY_FOR_PICKUP" } }),
+    prisma.job.count({ where: { orgId, ...branch, status: "READY_FOR_PICKUP" } }),
     prisma.job.findMany({
-      where: { orgId, status: "READY_FOR_PICKUP" },
+      where: { orgId, ...branch, status: "READY_FOR_PICKUP" },
       orderBy: { updatedAt: "asc" },
       take: 8,
       select: {
@@ -84,22 +86,22 @@ export async function FrontDeskDashboard({
         },
       },
     }),
-    prisma.job.count({ where: { orgId, status: "AWAITING_APPROVAL" } }),
+    prisma.job.count({ where: { orgId, ...branch, status: "AWAITING_APPROVAL" } }),
     prisma.job.findMany({
-      where: { orgId, status: "AWAITING_APPROVAL" },
+      where: { orgId, ...branch, status: "AWAITING_APPROVAL" },
       orderBy: { updatedAt: "asc" },
       take: 6,
       select: { id: true, jobNumber: true, brand: true, model: true, quotedAt: true, updatedAt: true, lastClientContactAt: true, client: clientSelect },
     }),
-    prisma.job.count({ where: { orgId, receivedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { orgId, ...branch, receivedAt: { gte: todayStart } } }),
     prisma.job.findMany({
-      where: { orgId, receivedAt: { gte: todayStart } },
+      where: { orgId, ...branch, receivedAt: { gte: todayStart } },
       orderBy: { receivedAt: "desc" },
       take: 6,
       select: { id: true, jobNumber: true, brand: true, model: true, receivedAt: true, client: clientSelect, createdBy: { select: { name: true } } },
     }),
     !showMoney ? Promise.resolve([]) : prisma.payment.findMany({
-      where: { orgId, receivedAt: { gte: todayStart } },
+      where: { orgId, ...branch, receivedAt: { gte: todayStart } },
       orderBy: { receivedAt: "desc" },
       take: 300,
       select: {
@@ -108,9 +110,9 @@ export async function FrontDeskDashboard({
         sale: { select: { id: true, saleNumber: true, client: { select: { fullName: true } } } },
       },
     }),
-    prisma.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } } }),
+    prisma.repairRequest.count({ where: { orgId, ...branch, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } } }),
     prisma.repairRequest.findMany({
-      where: { orgId, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } },
+      where: { orgId, ...branch, requestStatus: { in: ["PENDING_FRONT_DESK", "PENDING_INTAKE"] } },
       orderBy: { createdAt: "asc" },
       take: 4,
       select: { id: true, requestNumber: true, customerName: true, brand: true, model: true, handoverMethod: true, createdAt: true },
@@ -119,6 +121,7 @@ export async function FrontDeskDashboard({
       ? prisma.fieldVisit.findMany({
           where: {
             orgId,
+            ...branch,
             scheduledAt: { gte: todayStart, lt: new Date(todayStart.getTime() + 86_400_000) },
             status: { not: "CANCELLED" },
           },

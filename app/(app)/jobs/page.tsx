@@ -147,7 +147,7 @@ export default async function JobsPage({
   const { where, roleScopeFilter, overdueWhere, pricingFilter } = await jobListWhere(prisma, {
     orgId,
     zone: org.timezone,
-    user: { id: session.user.id, role: user.role, permissions: user.permissions },
+    user: { id: session.user.id, role: user.role, permissions: user.permissions, branchId: user.branchId },
     filters,
   });
 

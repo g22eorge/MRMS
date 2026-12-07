@@ -17,7 +17,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyLeadStatus, notifyQuotationStatus } from "@/lib/notifications";
 import { createQuotationRecord, type CreateQuotationInput } from "@/lib/sales/quotation-service";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { quotationApprovalRefusal, renewedQuotation } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
 import { recordAudit } from "@/lib/audit/record";
@@ -28,6 +28,7 @@ import { LEAD_COLUMNS, planLeadImport } from "@/lib/import/leads";
 import { readCsvUpload } from "@/lib/import/upload";
 import type { ImportResult } from "@/app/(app)/settings/data/actions";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { leadScopeWhere } from "@/lib/leads/access";
 const createLeadSchema = z.object({
   fullName: z.string().min(2),
   phone: z.string().min(3),
@@ -143,7 +144,7 @@ export async function updateLeadStatus(leadId: string, status: LeadStatus, note?
   const leadAccessWhere = {
     id: leadId,
     orgId,
-    ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
+    ...leadScopeWhere(user, !can.viewAllSales(user)),
   };
 
   const existing = await prisma.lead.findFirst({ where: leadAccessWhere, select: { status: true, fullName: true } });
@@ -213,7 +214,7 @@ export async function updateLeadDetails(
   const leadAccessWhere = {
     id: leadId,
     orgId,
-    ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
+    ...leadScopeWhere(user, !can.viewAllSales(user)),
   };
 
   const existing = await prisma.lead.findFirst({ where: leadAccessWhere, select: { id: true, assignedToId: true } });
@@ -294,7 +295,7 @@ export async function addLeadActivity(
     where: {
       id: leadId,
       orgId,
-      ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
+      ...leadScopeWhere(user, !can.viewAllSales(user)),
     },
     select: { id: true },
   });
@@ -331,7 +332,7 @@ export async function convertLeadToClient(leadId: string): Promise<{ clientId: s
     where: {
       id: leadId,
       orgId,
-      ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
+      ...leadScopeWhere(user, !can.viewAllSales(user)),
     },
     select: { id: true, status: true, fullName: true, phone: true, email: true, organization: true, clientId: true },
   });
@@ -425,6 +426,7 @@ async function assertEditableQuotation(quotationId: string, orgId: string, user:
       orgId,
       status: "DRAFT",
       convertedToInvoiceId: null,
+      ...branchWhere(user),
       ...(!can.viewAllSales(user) ? { createdById: user.id } : {}),
     },
     select: { id: true },
@@ -453,6 +455,7 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
   const accessWhere = {
     id: quotationId,
     orgId,
+    ...branchWhere(user),
     ...(status === "ACCEPTED" || can.viewAllSales(user) ? {} : { createdById: user.id }),
   };
   const quotation = await prisma.quotation.findFirst({
@@ -541,7 +544,7 @@ export async function renewQuotation(quotationId: string, validUntil: string, op
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
-  const where = { id: quotationId, orgId, convertedToInvoiceId: null, ...(can.viewAllSales(user) ? {} : { createdById: user.id }) };
+  const where = { id: quotationId, orgId, convertedToInvoiceId: null, ...branchWhere(user), ...(can.viewAllSales(user) ? {} : { createdById: user.id }) };
   const quotation = await prisma.quotation.findFirst({
     where,
     select: { id: true, status: true, sentAt: true, validUntil: true, quoteNumber: true, leadId: true },
@@ -678,7 +681,7 @@ export async function removeQuotationItem(itemId: string) {
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
   const item = await prisma.quotationItem.findFirst({
-    where: { id: itemId, quotation: { orgId, ...(!can.viewAllSales(user) ? { createdById: user.id } : {}) } },
+    where: { id: itemId, quotation: { orgId, ...branchWhere(user), ...(!can.viewAllSales(user) ? { createdById: user.id } : {}) } },
     select: { quotationId: true },
   });
   if (!item) return;
@@ -724,6 +727,8 @@ export async function importLeadsAction(_state: ImportResult, formData: FormData
     return { error: `Couldn't find a name and a phone column. Found: ${headers.map((h) => h.trim()).join(", ")}.` };
   }
 
+  // Whole business on purpose: a phone already on a lead of any branch is a
+  // duplicate, not a new lead (ADR-012 limits reading, not this check).
   const existing = await prisma.lead.findMany({ where: { orgId }, select: { phone: true } });
   const { leads, skipped } = planLeadImport({ lines, col, existingPhones: existing.map((l) => l.phone) });
   if (leads.length > 0) {

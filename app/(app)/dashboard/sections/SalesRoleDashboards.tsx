@@ -3,14 +3,14 @@ import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
 import { formatMoney } from "@/lib/currency";
-import { loadOrgBaseCurrency } from "./data";
+import { loadOrgBaseCurrency, type BranchScope } from "./data";
 import { monthRangeFromDate } from "@/lib/date-ranges";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
 import { DashboardHero } from "./shared";
 
-export async function SalesManagerDashboard({ orgId }: { orgId: string | null }) {
+export async function SalesManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const now = new Date();
   const { start: monthStart, end: monthEnd } = monthRangeFromDate(now, await loadOrgZone(orgId));
@@ -18,16 +18,17 @@ export async function SalesManagerDashboard({ orgId }: { orgId: string | null })
 
   const [leadsOpen, leadsWon, quotationsPending, salesThisMonthAgg] = await Promise.all([
     prisma.lead.count({
-      where: { ...orgFilter, status: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT"] } },
+      where: { ...orgFilter, ...branch, status: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT"] } },
     }).catch(() => 0),
-    prisma.lead.count({ where: { ...orgFilter, status: "WON" } }).catch(() => 0),
+    prisma.lead.count({ where: { ...orgFilter, ...branch, status: "WON" } }).catch(() => 0),
     prisma.quotation.count({
-      where: { ...orgFilter, status: { in: ["DRAFT", "SENT"] } },
+      where: { ...orgFilter, ...branch, status: { in: ["DRAFT", "SENT"] } },
     }).catch(() => 0),
     prisma.sale.aggregate({
       _sum: { totalAmount: true },
       where: {
         ...orgFilter,
+        ...branch,
         status: "PAID",
         createdAt: { gte: monthStart, lte: monthEnd },
       },
@@ -82,25 +83,26 @@ export async function SalesManagerDashboard({ orgId }: { orgId: string | null })
   );
 }
 
-export async function SalesCorporateDashboard({ userId, orgId }: { userId: string; orgId: string | null }) {
+export async function SalesCorporateDashboard({ userId, orgId, branch = {} }: { userId: string; orgId: string | null; branch?: BranchScope }) {
   const orgFilter = orgId ? { orgId } : {};
   const myLeadAccess = { OR: [{ assignedToId: userId }, { createdById: userId }] };
   const [myQuotationsDraft, myQuotationsSent, myLeads, openInvoices] = await Promise.all([
     prisma.quotation.count({
-      where: { ...orgFilter, createdById: userId, status: "DRAFT" },
+      where: { ...orgFilter, ...branch, createdById: userId, status: "DRAFT" },
     }).catch(() => 0),
     prisma.quotation.count({
-      where: { ...orgFilter, createdById: userId, status: "SENT" },
+      where: { ...orgFilter, ...branch, createdById: userId, status: "SENT" },
     }).catch(() => 0),
     prisma.lead.count({
       where: {
         ...orgFilter,
+        ...branch,
         ...myLeadAccess,
         status: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT"] },
       },
     }).catch(() => 0),
     prisma.invoice.count({
-      where: { ...orgFilter, status: { in: ["DRAFT", "ISSUED"] } },
+      where: { ...orgFilter, ...branch, status: { in: ["DRAFT", "ISSUED"] } },
     }).catch(() => 0),
   ]);
 
@@ -150,13 +152,14 @@ export async function SalesCorporateDashboard({ userId, orgId }: { userId: strin
   );
 }
 
-export async function SalesRetailDashboard({ userId, orgId }: { userId: string; orgId: string | null }) {
+export async function SalesRetailDashboard({ userId, orgId, branch = {} }: { userId: string; orgId: string | null; branch?: BranchScope }) {
   const orgFilter = orgId ? { orgId } : {};
   const myLeadAccess = { OR: [{ assignedToId: userId }, { createdById: userId }] };
   const [myLeads, myQuotations, posOpen] = await Promise.all([
     prisma.lead.count({
       where: {
         ...orgFilter,
+        ...branch,
         ...myLeadAccess,
         status: { notIn: ["WON", "LOST", "STALE"] },
       },
@@ -164,12 +167,13 @@ export async function SalesRetailDashboard({ userId, orgId }: { userId: string; 
     prisma.quotation.count({
       where: {
         ...orgFilter,
+        ...branch,
         createdById: userId,
         status: { in: ["DRAFT", "SENT"] },
       },
     }).catch(() => 0),
     prisma.sale.count({
-      where: { ...orgFilter, createdById: userId, status: "OPEN" },
+      where: { ...orgFilter, ...branch, createdById: userId, status: "OPEN" },
     }).catch(() => 0),
   ]);
 

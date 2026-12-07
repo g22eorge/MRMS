@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere, canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { formatMoney } from "@/lib/currency";
@@ -97,7 +97,8 @@ export default async function PurchaseOrderDetailPage({
     },
   });
 
-  if (!po || po.orgId !== orgId) notFound();
+  // An order of another branch is treated as not there (ADR-012).
+  if (!po || po.orgId !== orgId || !canSeeBranch(user, po.branchId)) notFound();
 
   const totalOrdered = po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0);
   const receivedQty = po.items.reduce((sum, item) => sum + item.qtyReceived, 0);
@@ -106,8 +107,9 @@ export default async function PurchaseOrderDetailPage({
   const canCancel = !["RECEIVED", "CANCELLED"].includes(po.status) && receivedQty === 0;
   const isOverdue = canReceive && po.expectedAt && po.expectedAt < new Date();
 
+  // Goods are received at a location of the person's own branch (ADR-012).
   const locations = await prisma.stockLocation.findMany({
-    where: { orgId, isActive: true },
+    where: { orgId, ...branchWhere(user), isActive: true },
     select: { id: true, name: true, code: true },
     orderBy: [{ name: "asc" }],
   });

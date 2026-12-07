@@ -16,6 +16,7 @@ import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { PAYMENT_METHODS, formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { DataTable } from "@/components/ui/DataTable";
@@ -96,6 +97,9 @@ export default async function PayoutFollowupsPage({
   const jobSearch = buildJobSearch(filters.q);
   const invSearch = buildInvoiceSearch(filters.q);
   const techFilter = filters.tech ? { assignedToId: filters.tech } : {};
+  // A staff member with a branch sees that branch's money to collect only
+  // (ADR-012): repairs by the job's branch, invoices by the invoice's.
+  const branch = branchWhere(user);
   const sort = filters.sort === "newest" ? "newest" : filters.sort === "highest" ? "highest" : "due";
   const repairOrderBy =
     sort === "newest"
@@ -113,6 +117,7 @@ export default async function PayoutFollowupsPage({
   // ── Repair collections ────────────────────────────────────────────────────
   const clientWhere: Prisma.JobWhereInput = {
     orgId,
+    ...branch,
     clientBill: { gt: 0 },
     clientPaid: false,
     status: { in: TERMINAL },
@@ -126,6 +131,7 @@ export default async function PayoutFollowupsPage({
   // ── Invoice receivables ───────────────────────────────────────────────────
   const invoiceWhere: Prisma.InvoiceWhereInput = {
     orgId,
+    ...branch,
     status: { in: UNPAID_INV_STATUSES },
     ...invSearch,
   };
@@ -182,18 +188,18 @@ export default async function PayoutFollowupsPage({
     // Summary aggregates (unfiltered)
     canSeeRepairs ? prisma.job.aggregate({
       // Mirror clientWhere's dedup so the header total doesn't double-count invoiced jobs.
-      where: { orgId, clientBill: { gt: 0 }, clientPaid: false, status: { in: TERMINAL }, invoice: { is: null } },
+      where: { orgId, ...branch, clientBill: { gt: 0 }, clientPaid: false, status: { in: TERMINAL }, invoice: { is: null } },
       _sum: { clientBill: true },
       _count: { id: true },
     }) : Promise.resolve({ _sum: { clientBill: null }, _count: { id: 0 } }),
     canSeeInvoices ? prisma.invoice.aggregate({
-      where: { orgId, status: { in: UNPAID_INV_STATUSES } },
+      where: { orgId, ...branch, status: { in: UNPAID_INV_STATUSES } },
       _sum: { totalAmount: true, paidAmount: true },
       _count: { id: true },
     }) : Promise.resolve({ _sum: { totalAmount: null, paidAmount: null }, _count: { id: 0 } }),
     // Credit notes reduce what is receivable without being payments.
     canSeeInvoices ? prisma.creditNote.aggregate({
-      where: { orgId, invoice: { status: { in: UNPAID_INV_STATUSES } } },
+      where: { orgId, invoice: { ...branch, status: { in: UNPAID_INV_STATUSES } } },
       _sum: { totalAmount: true },
     }) : Promise.resolve({ _sum: { totalAmount: null } }),
   ]);

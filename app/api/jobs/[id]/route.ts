@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { apiModuleDenied } from "@/lib/module-access";
 
 export async function GET(
@@ -13,12 +14,13 @@ export async function GET(
   const moduleDenied = await apiModuleDenied(orgId, "JOBS");
   if (moduleDenied) return moduleDenied;
   try {
+    // A job of another branch is "Not found" for a branch-limited person (ADR-012).
     const where =
       user.role === "TECHNICIAN_EXTERNAL"
-        ? { id, orgId, assignedToId: session.user.id }
+        ? { id, orgId, ...branchWhere(user), assignedToId: session.user.id }
         : user.role === "TECHNICIAN_INTERNAL"
-          ? { id, orgId, assignedToId: session.user.id }
-          : { id, orgId };
+          ? { id, orgId, ...branchWhere(user), assignedToId: session.user.id }
+          : { id, orgId, ...branchWhere(user) };
 
     const job =
       user.role === "TECHNICIAN_EXTERNAL"

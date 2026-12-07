@@ -8,6 +8,7 @@ import { notFound, redirect } from "next/navigation";
 import { EditJobForm } from "@/components/jobs/EditJobForm";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 
@@ -26,8 +27,8 @@ export default async function EditJobPage({
   // Always tenant-scoped by orgId; technicians are further limited to their own jobs.
   const where =
     user.role === "TECHNICIAN_EXTERNAL" || user.role === "TECHNICIAN_INTERNAL"
-      ? { id, orgId, assignedToId: session.user.id }
-      : { id, orgId };
+      ? { id, orgId, ...branchWhere(user), assignedToId: session.user.id }
+      : { id, orgId, ...branchWhere(user) };
 
   const job = await prisma.job.findFirst({ where });
 

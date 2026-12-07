@@ -14,6 +14,7 @@ import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const { id } = await ctx.params;
 
   const payment = await prisma.payment.findFirst({
-    where: { id, orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
+    where: { id, orgId, ...branchWhere(user), ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       amount: true,

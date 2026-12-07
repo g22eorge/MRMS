@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { apiModuleDenied } from "@/lib/module-access";
 
 export async function GET(req: NextRequest) {
@@ -15,12 +16,13 @@ export async function GET(req: NextRequest) {
   const limit = Math.min(Math.max(Number(params.get("limit") ?? 200) || 200, 1), 500);
   const page = Math.max(Number(params.get("page") ?? 1) || 1, 1);
 
+  // A staff member limited to a branch gets that branch's jobs only (ADR-012).
   const where =
     user.role === "TECHNICIAN_EXTERNAL"
-      ? { orgId, assignedToId: session.user.id }
+      ? { orgId, ...branchWhere(user), assignedToId: session.user.id }
       : user.role === "TECHNICIAN_INTERNAL"
-        ? { orgId, assignedToId: session.user.id }
-        : { orgId };
+        ? { orgId, ...branchWhere(user), assignedToId: session.user.id }
+        : { orgId, ...branchWhere(user) };
 
   const jobs = await (async () => {
     if (user.role === "TECHNICIAN_EXTERNAL") {

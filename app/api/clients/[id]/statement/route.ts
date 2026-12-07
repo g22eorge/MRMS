@@ -4,6 +4,7 @@ import { can } from "@/lib/permissions";
 import { generateStatementBuffer } from "@/lib/pdf/generate-statement";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchLimit } from "@/lib/branches/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
 
   // generateStatementBuffer scopes the client lookup by orgId, so a client id
   // from another tenant resolves to "not found" rather than leaking a statement.
-  const result = await generateStatementBuffer(orgId, id, org.baseCurrency);
+  const result = await generateStatementBuffer(orgId, id, org.baseCurrency, branchLimit(user));
   if (!result.ok) return pdfGenerationErrorResponse(result.error, 404);
   return pdfAttachmentResponse(result.buffer, result.filename, inline);
 }

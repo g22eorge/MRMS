@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { systemQuantitiesAt } from "@/lib/inventory/stock-count";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -15,7 +16,7 @@ export default async function NewStockCountPage() {
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const [locations, parts] = await Promise.all([
-    prisma.stockLocation.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, code: true } }).catch(() => []),
+    prisma.stockLocation.findMany({ where: { orgId, ...branchWhere(user), isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, code: true } }).catch(() => []),
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true, qtyOnHand: true } }),
   ]);
   // What the system expects at each location, so the form shows the figure

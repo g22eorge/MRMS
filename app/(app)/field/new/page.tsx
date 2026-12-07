@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ScheduleVisitForm } from "./ScheduleVisitForm";
@@ -53,6 +54,7 @@ export default async function ScheduleVisitPage({
           notIn: [...FINISHED_JOB_STATUSES],
         },
         orgId,
+        ...branchWhere(user),
       },
       select: { id: true, jobNumber: true, brand: true, model: true },
       orderBy: { receivedAt: "desc" },
@@ -64,7 +66,7 @@ export default async function ScheduleVisitPage({
   // the address and contact are not typed again.
   const linkedJob = params.jobId
     ? await prisma.job.findFirst({
-        where: { id: params.jobId, orgId },
+        where: { id: params.jobId, orgId, ...branchWhere(user) },
         select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { fullName: true, phone: true, address: true } } },
       })
     : null;

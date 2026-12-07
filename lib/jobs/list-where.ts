@@ -7,6 +7,7 @@ import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
 import { needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
 import { overdueJobWhere } from "@/lib/jobs/overdue";
 import type { Db } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
 
 /**
  * Which jobs the Jobs list shows, from its filters and the person looking.
@@ -51,13 +52,30 @@ export const UI_TO_DB_STATUSES: Record<UiStatus, JobStatus[]> = {
   CLOSED: ["CLOSED"],
 };
 
+/**
+ * The branch a person is limited to on the Jobs list (ADR-012). The session
+ * user carries `branchId`; a caller that leaves it out gets it read from this
+ * business's user row, so no caller can skip the limit by omission. A person
+ * who is not a user of this business (a platform admin looking in) has no
+ * branch here and sees every branch, as before.
+ */
+async function listBranchWhere(
+  db: Pick<Db, "user">,
+  orgId: string,
+  user: { id: string; role: string; branchId?: string | null },
+) {
+  if (user.branchId !== undefined) return branchWhere(user);
+  const row = await db.user.findFirst({ where: { id: user.id, orgId }, select: { branchId: true } });
+  return branchWhere({ role: user.role, branchId: row?.branchId ?? null });
+}
+
 export async function jobListWhere(
-  db: Pick<Db, "job">,
+  db: Pick<Db, "job" | "user">,
   input: {
     orgId: string;
     /** The org's time zone, for whole-day date ranges. */
     zone?: string | null;
-    user: { id: string; role: string; permissions: string[] };
+    user: { id: string; role: string; permissions: string[]; branchId?: string | null };
     filters: JobListFilters;
   },
 ) {
@@ -101,10 +119,15 @@ export async function jobListWhere(
         }
       : {};
 
-  const roleScopeFilter: Prisma.JobWhereInput =
-    user.role === "TECHNICIAN_EXTERNAL" || (user.role === "TECHNICIAN_INTERNAL" && !internalCanSearchAll)
+  // The branch limit rides with the role limit, so every count the page makes
+  // from roleScopeFilter (status chips, overdue, unpaid) covers the same jobs
+  // as the list. It only ever narrows: a branch never widens what a role sees.
+  const roleScopeFilter: Prisma.JobWhereInput = {
+    ...(await listBranchWhere(db, orgId, user)),
+    ...(user.role === "TECHNICIAN_EXTERNAL" || (user.role === "TECHNICIAN_INTERNAL" && !internalCanSearchAll)
       ? { assignedToId: user.id }
-      : salesOwnedServiceScopeFilter;
+      : salesOwnedServiceScopeFilter),
+  };
 
   // "Mine" chip: jobs assigned to the current user.
   const mineFilter = filters.mine === "1" ? { assignedToId: user.id } : {};

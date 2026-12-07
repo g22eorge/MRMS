@@ -58,7 +58,7 @@ describe("receivables and overdue SQL", () => {
   });
 
   it("takes the org's base currency", () => {
-    expect(src).toContain("export async function loadReceivablesTotal(orgId: string, baseCurrency: string)");
+    expect(src).toContain("export async function loadReceivablesTotal(orgId: string, baseCurrency: string, branchId?: string | null)");
   });
 });
 

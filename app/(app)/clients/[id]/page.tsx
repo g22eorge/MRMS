@@ -27,6 +27,7 @@ import { ClientProfileCard } from "@/components/clients/ClientProfileCard";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { formatEATDocDate, formatEATDateTime } from "@/lib/date-eat";
@@ -99,6 +100,8 @@ export default async function ClientDetailPage({
       include: {
         jobs: {
           where: {
+            // The client is shared; their jobs are not (ADR-012).
+            ...branchWhere(user),
             ...(filters.status ? { status: filters.status as JobStatus } : {}),
             ...(filters.q
               ? {
@@ -126,6 +129,8 @@ export default async function ClientDetailPage({
       include: {
         jobs: {
           where: {
+            // The client is shared; their jobs are not (ADR-012).
+            ...branchWhere(user),
             ...(filters.status ? { status: filters.status as JobStatus } : {}),
             ...(filters.q
               ? {
@@ -163,7 +168,7 @@ export default async function ClientDetailPage({
   } as ClientDetail;
 
   // M20: statement of account (receivables) — only for finance-capable roles.
-  const statement = canSeeFinancials ? await getClientStatement(orgId, id, org.baseCurrency) : null;
+  const statement = canSeeFinancials ? await getClientStatement(orgId, id, org.baseCurrency, branchLimit(user)) : null;
 
   // Portal access (Phase 4): corporate-client logins this shop has provisioned.
   const portalUsers = canEdit
@@ -285,8 +290,8 @@ export default async function ClientDetailPage({
   // is capped at 25 and honours the page's status/search filters, so deriving
   // the summary from it understated a busy client and moved as you filtered.
   const [totalJobs, completedJobs] = await Promise.all([
-    prisma.job.count({ where: { orgId, clientId: id } }),
-    prisma.job.count({ where: { orgId, clientId: id, status: { in: DONE_STATUSES as JobStatus[] } } }),
+    prisma.job.count({ where: { orgId, ...branchWhere(user), clientId: id } }),
+    prisma.job.count({ where: { orgId, ...branchWhere(user), clientId: id, status: { in: DONE_STATUSES as JobStatus[] } } }),
   ]);
   const openJobs = totalJobs - completedJobs;
   const completionRate = totalJobs > 0 ? (completedJobs / totalJobs) * 100 : 0;
@@ -305,6 +310,7 @@ export default async function ClientDetailPage({
         await prisma.job.aggregate({
           where: {
             orgId,
+            ...branchWhere(user),
             clientId: id,
             status: { in: DONE_STATUSES as JobStatus[] },
             invoice: { is: null },
@@ -317,7 +323,7 @@ export default async function ClientDetailPage({
   // Likewise filter-independent: the most recent job touch for this client,
   // falling back to the client record itself when they have no jobs.
   const lastTouchedJob = await prisma.job.findFirst({
-    where: { orgId, clientId: id },
+    where: { orgId, ...branchWhere(user), clientId: id },
     orderBy: { updatedAt: "desc" },
     select: { updatedAt: true },
   });

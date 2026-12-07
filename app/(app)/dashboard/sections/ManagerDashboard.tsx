@@ -8,10 +8,10 @@ import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
-import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency } from "./data";
+import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero, RevenueMarginTrendSection, statusLabel } from "./shared";
 
-export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
+export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const today = new Date();
   const tz = await loadOrgZone(orgId);
@@ -24,15 +24,16 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
   const org = orgId ?? "";
 
   const [statusGroup, completedMtd, overdueJobs, techWorkloadJobs, unassignedCount, receivedToday, completedToday, awaitingApprovalCount, revenueTrend] = await Promise.all([
-    prisma.job.groupBy({ by: ["status"], where: { orgId: org }, _count: { status: true } }),
+    prisma.job.groupBy({ by: ["status"], where: { ...branch, orgId: org }, _count: { status: true } }),
     prisma.job.aggregate({
-      where: { orgId: org, status: "COMPLETED", completedAt: { gte: mtdStart } },
+      where: { orgId: org, ...branch, status: "COMPLETED", completedAt: { gte: mtdStart } },
       _sum: { clientBill: true },
       _count: true,
     }),
     prisma.job.findMany({
       where: {
         orgId: org,
+        ...branch,
         status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] },
         receivedAt: { lt: threeDaysAgo },
       },
@@ -41,7 +42,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
       take: 8,
     }).catch(async () => {
       const fb = await prisma.job.findMany({
-        where: { orgId: org, status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] }, receivedAt: { lt: threeDaysAgo } },
+        where: { orgId: org, ...branch, status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] }, receivedAt: { lt: threeDaysAgo } },
         select: { id: true, jobNumber: true, status: true, receivedAt: true },
         orderBy: { receivedAt: "asc" }, take: 8,
       });
@@ -50,6 +51,7 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
     prisma.job.findMany({
       where: {
         orgId: org,
+        ...branch,
         status: { in: ["DIAGNOSING", "IN_REPAIR", "REFERRED", "AWAITING_APPROVAL", "READY_FOR_PICKUP"] as JobStatus[] },
         assignedToId: { not: null },
       },
@@ -58,14 +60,15 @@ export async function ManagerDashboard({ orgId }: { orgId: string | null }) {
     prisma.job.count({
       where: {
         orgId: org,
+        ...branch,
         status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "IN_REPAIR"] as JobStatus[] },
         assignedToId: null,
       },
     }),
-    prisma.job.count({ where: { orgId: org, receivedAt: { gte: todayStart } } }),
-    prisma.job.count({ where: { orgId: org, completedAt: { gte: todayStart } } }),
-    prisma.job.count({ where: { orgId: org, status: "AWAITING_APPROVAL" } }),
-    loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency),
+    prisma.job.count({ where: { orgId: org, ...branch, receivedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { orgId: org, ...branch, completedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { orgId: org, ...branch, status: "AWAITING_APPROVAL" } }),
+    loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency, branch),
   ]);
 
   const revenueMtd = completedMtd._sum.clientBill ?? 0;

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { normalizePhoneForStorage } from "@/lib/phone";
@@ -33,7 +34,7 @@ export async function listRepairRequestsAction(input?: { take?: number }) {
   const take = parsed.success ? parsed.data.take ?? 200 : 200;
 
   const requests = await prisma.repairRequest.findMany({
-    where: { orgId },
+    where: { orgId, ...branchWhere(user) },
     orderBy: { createdAt: "desc" },
     take,
   });
@@ -45,7 +46,7 @@ export async function readRepairRequestAction(id: string) {
   const { user, orgId } = await requireOrgSession();
   if (!canOpenPage("/intake", user)) return { error: "Forbidden" } as const;
 
-  const req = await prisma.repairRequest.findFirst({ where: { id, orgId } });
+  const req = await prisma.repairRequest.findFirst({ where: { id, orgId, ...branchWhere(user) } });
   if (!req) return { error: "Not found" } as const;
   return { success: true as const, request: req };
 }
@@ -100,7 +101,7 @@ export async function updateRepairRequestDetailsAction(formData: FormData) {
   if (payload.data.problemDescription !== undefined) data.problemDescription = sanitizeText(payload.data.problemDescription);
 
   const existing = await prisma.repairRequest.findFirst({
-    where: { id: payload.data.id, orgId },
+    where: { id: payload.data.id, orgId, ...branchWhere(user) },
     select: { id: true, requestStatus: true, linkedJobId: true },
   });
 
@@ -171,7 +172,7 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
   if (!parsed.success) return { error: "Invalid status" } as const;
 
   try {
-    const req = await prisma.repairRequest.findFirst({ where: { id: parsed.data.id, orgId } });
+    const req = await prisma.repairRequest.findFirst({ where: { id: parsed.data.id, orgId, ...branchWhere(user) } });
     if (!req) return { error: "Request not found" } as const;
 
     // Convert to Job

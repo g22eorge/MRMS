@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere, canSeeBranch, type BranchActor } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -287,8 +287,9 @@ export async function createAndReceivePurchaseOrderAction(
   const { orgId, session, user } = await requireAdmin();
 
   // Ensure a stock location to receive into; create a default one if none exists.
+  // At a location of the person's own branch (ADR-012).
   let location = await prisma.stockLocation.findFirst({
-    where: { orgId, isActive: true },
+    where: { orgId, ...branchWhere(user), isActive: true },
     orderBy: { createdAt: "asc" },
     select: { id: true },
   });
@@ -328,14 +329,15 @@ export async function createAndReceivePurchaseOrderAction(
 export async function updatePurchaseOrderAction(
   formData: FormData,
 ): Promise<{ error?: string }> {
-  const { orgId } = await requireAdmin();
+  const { orgId, user } = await requireAdmin();
 
   const id = formData.get("id") as string;
   const po = await prisma.purchaseOrder.findUnique({
     where: { id },
-    select: { orgId: true, status: true, items: { select: { qtyReceived: true } } },
+    select: { orgId: true, branchId: true, status: true, items: { select: { qtyReceived: true } } },
   });
-  if (!po || po.orgId !== orgId) return { error: "Not found" };
+  // An order of another branch is treated as not there (ADR-012).
+  if (!po || po.orgId !== orgId || !canSeeBranch(user, po.branchId)) return { error: "Not found" };
 
   const requestedStatus = String(formData.get("status") ?? po.status).trim();
   const status = ["DRAFT", "ORDERED", "PARTIAL", "CANCELLED"].includes(requestedStatus) ? requestedStatus : po.status;
@@ -368,13 +370,13 @@ export async function updatePurchaseOrderAction(
 }
 
 export async function setPurchaseOrderStatusAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireAdmin();
+  const { orgId, session, user } = await requireAdmin();
   const id = String(formData.get("id") ?? "").trim();
   const status = String(formData.get("status") ?? "").trim();
   if (!id || !["DRAFT", "ORDERED", "CANCELLED"].includes(status)) return;
 
   const po = await prisma.purchaseOrder.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     include: { items: { select: { qtyReceived: true, unitCost: true } } },
   });
   // These were bare returns, so "Issue" on a draft with an unpriced line — the
@@ -406,12 +408,12 @@ export async function setPurchaseOrderStatusAction(formData: FormData): Promise<
 }
 
 export async function deletePurchaseOrderAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireAdmin();
+  const { orgId, session, user } = await requireAdmin();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
   const po = await prisma.purchaseOrder.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     select: {
       id: true,
       reference: true,
@@ -453,15 +455,16 @@ export async function receiveStockAction(
 
   const location = await prisma.stockLocation.findUnique({
     where: { id: locationId },
-    select: { orgId: true, isActive: true },
+    select: { orgId: true, isActive: true, branchId: true },
   });
-  if (!location || location.orgId !== orgId || !location.isActive) return { error: "Stock location not found" };
+  // A location or order of another branch is treated as not there (ADR-012).
+  if (!location || location.orgId !== orgId || !location.isActive || !canSeeBranch(user, location.branchId)) return { error: "Stock location not found" };
 
   const po = await prisma.purchaseOrder.findUnique({
     where: { id: poId },
     include: { items: { include: { part: true } } },
   });
-  if (!po || po.orgId !== orgId) return { error: "Not found" };
+  if (!po || po.orgId !== orgId || !canSeeBranch(user, po.branchId)) return { error: "Not found" };
   if (!["ORDERED", "PARTIAL"].includes(po.status)) return { error: "This purchase order cannot receive stock" };
 
   // qtyReceived_<itemId> fields in formData
@@ -495,12 +498,12 @@ class GrnReversalError extends Error {}
  * would drive stock negative (the goods have since moved out).
  */
 export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ error?: string }> {
-  const { orgId, session } = await requireAdmin();
+  const { orgId, session, user } = await requireAdmin();
   const grnId = String(formData.get("grnId") ?? "").trim();
   if (!grnId) return { error: "Missing goods-received note" };
 
   const grn = await prisma.goodsReceived.findFirst({
-    where: { id: grnId, orgId, status: "POSTED" },
+    where: { id: grnId, orgId, ...branchWhere(user), status: "POSTED" },
     select: {
       id: true, grnNumber: true, poId: true, locationId: true,
       items: { select: { partId: true, poItemId: true, quantity: true } },

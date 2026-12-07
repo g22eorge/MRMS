@@ -4,19 +4,21 @@ import { ACTIVE_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
+import type { BranchScope } from "./data";
 import { DashboardHero } from "./shared";
 
 /** Fallback dashboard for roles without a dedicated view. */
-export async function SystemOverviewDashboard({ orgId }: { orgId: string }) {
+export async function SystemOverviewDashboard({ orgId, branch = {} }: { orgId: string; branch?: BranchScope }) {
   const [totalJobs, openJobs, completedJobs] = await Promise.all([
-    prisma.job.count({ where: { orgId } }),
+    prisma.job.count({ where: { ...branch, orgId } }),
     prisma.job.count({
       where: {
         orgId,
+        ...branch,
         status: { in: [...ACTIVE_JOB_STATUSES] },
       },
     }),
-    prisma.job.count({ where: { orgId, status: "COMPLETED" } }),
+    prisma.job.count({ where: { orgId, ...branch, status: "COMPLETED" } }),
   ]);
 
   return (

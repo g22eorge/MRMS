@@ -10,6 +10,8 @@ import { toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { NewQuotationForm } from "./NewQuotationForm";
+import { branchWhere } from "@/lib/branches/scope";
+import { leadScopeWhere } from "@/lib/leads/access";
 
 export default async function NewQuotationPage({
   searchParams,
@@ -32,7 +34,7 @@ export default async function NewQuotationPage({
           where: {
             id: params.leadId,
             orgId,
-            ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
+            ...leadScopeWhere(user, !can.viewAllSales(user)),
           },
           select: { fullName: true },
         }).then((l) => l?.fullName ?? null).catch(() => null)
@@ -50,7 +52,7 @@ export default async function NewQuotationPage({
       where: {
         orgId,
         status: { notIn: ["LOST", "STALE"] },
-        ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
+        ...leadScopeWhere(user, !can.viewAllSales(user)),
       },
       orderBy: { updatedAt: "desc" },
       take: 150,
@@ -59,6 +61,7 @@ export default async function NewQuotationPage({
     prisma.job.findMany({
       where: {
         orgId,
+        ...branchWhere(user),
         status: { notIn: ["CLOSED"] },
         ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
       },

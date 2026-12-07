@@ -12,6 +12,7 @@ import { routeLabel } from "@/lib/nav/registry";
 import { can } from "@/lib/permissions";
 
 import { loadAdminDashboardData } from "./admin-data";
+import type { BranchScope } from "./data";
 import { NeedsActionCard } from "./NeedsActionCard";
 import { ALERT_DISMISS_COOKIE, loadNeedsActionData } from "./needs-action-data";
 import { Card, CardHead, SectionHead, type PermissionUser } from "./shared";
@@ -32,10 +33,12 @@ export async function AdminDashboard({
   userName,
   orgId,
   permissionUser,
+  branch = {},
 }: {
   userName: string;
   orgId: string | null;
   permissionUser: PermissionUser;
+  branch?: BranchScope;
 }) {
   // The business's own time zone decides when "today" starts and which
   // greeting it gets. Kampala unless the organisation says otherwise.
@@ -48,9 +51,9 @@ export async function AdminDashboard({
   const closedRaw = Number((await cookies()).get(ALERT_DISMISS_COOKIE)?.value);
   const alertDismissedAt = Number.isFinite(closedRaw) && closedRaw > 0 ? closedRaw : null;
   const [data, needsAction] = await Promise.all([
-    loadAdminDashboardData(orgId, zone, orgRow?.baseCurrency ?? null),
+    loadAdminDashboardData(orgId, zone, orgRow?.baseCurrency ?? null, branch),
     (orgId ? getOrgModules(orgId).catch(() => new Set(["JOBS", "INVOICING", "POS"]) as Set<string>) : Promise.resolve(new Set<string>()))
-      .then((modules) => loadNeedsActionData({ orgId, baseCurrency: needsCurrency, modules, alertDismissedAt })),
+      .then((modules) => loadNeedsActionData({ orgId, baseCurrency: needsCurrency, modules, alertDismissedAt, branch })),
   ]);
   const {
     currency, orgName, enabledModules, today, recentJobs,

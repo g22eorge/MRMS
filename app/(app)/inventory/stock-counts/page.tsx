@@ -8,6 +8,7 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
@@ -61,7 +62,10 @@ export default async function StockCountsPage({
   const tz = await loadOrgZone(user.orgId);
   const monthStart = startOfMonthIn(now, tz);
 
+  // A staff member with a branch sees that branch's counts only (ADR-012).
+  const branch = branchWhere(user);
   const where: Prisma.StockCountWhereInput = {
+    ...branch,
     ...(statusFilter === "open"
       ? { status: { in: ["DRAFT", "SUBMITTED"] } }
       : statusFilter !== "all" && ["draft", "submitted", "approved", "rejected", "cancelled"].includes(statusFilter)
@@ -87,14 +91,14 @@ export default async function StockCountsPage({
       take: pageSize,
     }).catch(() => []),
     db.stockCount.count({ where }).catch(() => 0),
-    db.stockCount.count({ where: { status: { in: ["DRAFT", "SUBMITTED"] } } }).catch(() => 0),
-    db.stockCount.count({ where: { status: "APPROVED", countedAt: { gte: monthStart } } }).catch(() => 0),
+    db.stockCount.count({ where: { ...branch, status: { in: ["DRAFT", "SUBMITTED"] } } }).catch(() => 0),
+    db.stockCount.count({ where: { ...branch, status: "APPROVED", countedAt: { gte: monthStart } } }).catch(() => 0),
     // StockCountItem has no orgId of its own — scope through its parent count.
-    prisma.stockCountItem.count({ where: { varianceQty: { not: 0 }, stockCount: { orgId: user.orgId } } }).catch(() => 0),
+    prisma.stockCountItem.count({ where: { varianceQty: { not: 0 }, stockCount: { orgId: user.orgId, ...branch } } }).catch(() => 0),
     // The figures on the status tabs.
-    db.stockCount.count({ where: {} }).catch(() => 0),
-    db.stockCount.count({ where: { status: "APPROVED" } }).catch(() => 0),
-    db.stockCount.count({ where: { status: "CANCELLED" } }).catch(() => 0),
+    db.stockCount.count({ where: { ...branch } }).catch(() => 0),
+    db.stockCount.count({ where: { ...branch, status: "APPROVED" } }).catch(() => 0),
+    db.stockCount.count({ where: { ...branch, status: "CANCELLED" } }).catch(() => 0),
   ]);
 
   const varianceCount = varianceItems;

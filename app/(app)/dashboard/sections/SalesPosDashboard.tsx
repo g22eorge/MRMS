@@ -7,7 +7,7 @@ import { formatMoney, toBaseAmount } from "@/lib/currency";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 
-import { loadOrgBaseCurrency } from "./data";
+import { loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero } from "./shared";
 
 /**
@@ -15,18 +15,18 @@ import { DashboardHero } from "./shared";
  * payments on their own sales. (It used to read PosSession, which nothing
  * creates, so it always showed zero.)
  */
-export async function SalesPosDashboard({ userId, orgId }: { userId: string; orgId: string | null }) {
+export async function SalesPosDashboard({ userId, orgId, branch = {} }: { userId: string; orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const todayStart = startOfDayIn(new Date(), await loadOrgZone(orgId));
   const mine = { ...(orgId ? { orgId } : {}), createdById: userId };
 
   const [payments, salesToday, openSales] = await Promise.all([
     prisma.payment.findMany({
-      where: { ...(orgId ? { orgId } : {}), ...INCOMING_PAYMENT, receivedAt: { gte: todayStart }, sale: mine },
+      where: { ...(orgId ? { orgId } : {}), ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: todayStart }, sale: mine },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     }).catch(() => []),
-    prisma.sale.count({ where: { ...mine, createdAt: { gte: todayStart } } }).catch(() => 0),
-    prisma.sale.count({ where: { ...mine, status: "OPEN" } }).catch(() => 0),
+    prisma.sale.count({ where: { ...mine, ...branch, createdAt: { gte: todayStart } } }).catch(() => 0),
+    prisma.sale.count({ where: { ...mine, ...branch, status: "OPEN" } }).catch(() => 0),
   ]);
   const takenToday = payments.reduce(
     (sum, payment) => sum + toBaseAmount({ amount: payment.amount, currency: payment.currency, baseCurrency: currency, exchangeRateToBase: payment.exchangeRateToBase }),

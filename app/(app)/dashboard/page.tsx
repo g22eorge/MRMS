@@ -22,8 +22,10 @@ import { TechFieldDashboard } from "./sections/TechFieldDashboard";
 import { TechManagerDashboard } from "./sections/TechManagerDashboard";
 import { WorkspaceDashboard } from "./sections/WorkspaceDashboard";
 import type { PeriodFilters } from "./sections/data";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { resolveBranchView } from "@/lib/reports/branch-view";
 
 type SearchParams = PeriodFilters;
 
@@ -36,6 +38,11 @@ export default async function DashboardPage({
   const permissionUser = { role: user.role, permissions: user.permissions };
   const filters = await searchParams;
   const period: "month" | "year" = filters.period === "year" ? "year" : "month";
+  // ADR-012: a person limited to a branch sees that branch's figures; anyone
+  // else sees every branch, or the one picked with ?branch=<id> (checked here).
+  const branchView = await resolveBranchView(orgId, user, filters.branch);
+  const branch = branchView.where;
+  const pickedBranch = branchView.picked;
   // requireOrgSession guarantees a real orgId (a user without one is sent to
   // onboarding, a platform admin to the platform console). The old
   // `user.orgId ?? ""` fallbacks below scoped every query to the empty string,
@@ -67,55 +74,56 @@ export default async function DashboardPage({
           role={user.role}
           permissions={user.permissions ?? []}
           enabledModules={enabledModules as Set<string>}
+          branch={branch}
         />
       );
     }
     switch (user.role) {
       case "TECHNICIAN_EXTERNAL":
-        return <ExternalTechDashboard userId={session.user.id} orgId={orgId} period={period} filters={filters} />;
+        return <ExternalTechDashboard userId={session.user.id} orgId={orgId} period={period} filters={filters} branch={branch} pickedBranch={pickedBranch} />;
 
       case "TECHNICIAN_INTERNAL":
-        return <TechBenchDashboard userId={session.user.id} orgId={orgId} userName={user.name} permissionUser={permissionUser} />;
+        return <TechBenchDashboard userId={session.user.id} orgId={orgId} userName={user.name} permissionUser={permissionUser} branch={branch} />;
 
       case "TECH_MANAGER":
-        return <TechManagerDashboard orgId={orgId} />;
+        return <TechManagerDashboard orgId={orgId} branch={branch} />;
 
       case "ADMIN":
-        return <AdminDashboard userName={user.name} orgId={orgId} permissionUser={permissionUser} />;
+        return <AdminDashboard userName={user.name} orgId={orgId} permissionUser={permissionUser} branch={branch} />;
 
       case "OPS":
-        return <OpsDashboard orgId={orgId} period={period} filters={filters} />;
+        return <OpsDashboard orgId={orgId} period={period} filters={filters} branch={branch} pickedBranch={pickedBranch} />;
 
       case "FRONT_DESK":
       case "INTAKE":
-        return <FrontDeskDashboard orgId={orgId} userName={user.name} permissionUser={permissionUser} />;
+        return <FrontDeskDashboard orgId={orgId} userName={user.name} permissionUser={permissionUser} branch={branch} />;
 
       case "MANAGER":
-        return <ManagerDashboard orgId={orgId} />;
+        return <ManagerDashboard orgId={orgId} branch={branch} />;
 
       case "FINANCE":
-        return <FinanceDashboard orgId={orgId} />;
+        return <FinanceDashboard orgId={orgId} branch={branch} />;
 
       case "SALES":
-        return <SalesDashboard userId={user.id} orgId={orgId} />;
+        return <SalesDashboard userId={user.id} orgId={orgId} branch={branch} />;
 
       case "SALES_MANAGER":
-        return <SalesManagerDashboard orgId={orgId} />;
+        return <SalesManagerDashboard orgId={orgId} branch={branch} />;
 
       case "SALES_CORPORATE":
-        return <SalesCorporateDashboard userId={session.user.id} orgId={orgId} />;
+        return <SalesCorporateDashboard userId={session.user.id} orgId={orgId} branch={branch} />;
 
       case "SALES_RETAIL":
-        return <SalesRetailDashboard userId={session.user.id} orgId={orgId} />;
+        return <SalesRetailDashboard userId={session.user.id} orgId={orgId} branch={branch} />;
 
       case "SALES_POS":
-        return <SalesPosDashboard userId={session.user.id} orgId={orgId} />;
+        return <SalesPosDashboard userId={session.user.id} orgId={orgId} branch={branch} />;
 
       case "TECH_FIELD":
-        return <TechFieldDashboard userId={session.user.id} orgId={orgId} />;
+        return <TechFieldDashboard userId={session.user.id} orgId={orgId} branch={branch} />;
 
       default:
-        return <SystemOverviewDashboard orgId={orgId} />;
+        return <SystemOverviewDashboard orgId={orgId} branch={branch} />;
     }
   })();
 
@@ -127,6 +135,13 @@ export default async function DashboardPage({
   return (
     <div className="calm-scope">
       {onboarding ? <OnboardingChecklist status={onboarding} /> : null}
+      {branchView.showPicker ? (
+        <div className="mb-3 flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={pickedBranch} className="max-sm:flex-1" />
+        </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="mb-3 text-right max-sm:text-left" />
+      ) : null}
       {content}
     </div>
   );

@@ -7,6 +7,7 @@ import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/currency";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
 import { EditDialog } from "@/components/ui/EditDialog";
@@ -75,18 +76,23 @@ export default async function SupplierDetailPage({
   const id = await recordId("supplier", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
+  // The supplier is one for the whole business; its orders, requests, bills
+  // and receipts are branch records, so a staff member with a branch sees
+  // only that branch's (ADR-012).
+  const branch = branchWhere(user);
   const supplier = await prisma.supplier.findFirst({
     where: { id, orgId },
     include: {
       _count: {
         select: {
-          purchaseOrders: true,
-          purchaseRequests: true,
-          supplierBills: true,
-          goodsReceivedNotes: true,
+          purchaseOrders: { where: branch },
+          purchaseRequests: { where: branch },
+          supplierBills: { where: branch },
+          goodsReceivedNotes: { where: branch },
         },
       },
       purchaseOrders: {
+        where: branch,
         orderBy: { createdAt: "desc" },
         take: 12,
         select: {
@@ -101,6 +107,7 @@ export default async function SupplierDetailPage({
         },
       },
       purchaseRequests: {
+        where: branch,
         orderBy: { createdAt: "desc" },
         take: 6,
         select: {
@@ -114,6 +121,7 @@ export default async function SupplierDetailPage({
         },
       },
       supplierBills: {
+        where: branch,
         orderBy: { issuedAt: "desc" },
         take: 8,
         select: {
@@ -128,6 +136,7 @@ export default async function SupplierDetailPage({
         },
       },
       goodsReceivedNotes: {
+        where: branch,
         orderBy: { receivedAt: "desc" },
         take: 6,
         select: {
@@ -148,14 +157,14 @@ export default async function SupplierDetailPage({
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true } }),
     prisma.supplierBill.groupBy({
       by: ["currency"],
-      where: { orgId, supplierId: supplier.id, status: { not: "CANCELLED" } },
+      where: { orgId, ...branch, supplierId: supplier.id, status: { not: "CANCELLED" } },
       _sum: { totalAmount: true, paidAmount: true },
     }),
     prisma.supplierBill.count({
-      where: { orgId, supplierId: supplier.id, dueAt: { lt: new Date() }, status: { notIn: ["PAID", "CANCELLED"] } },
+      where: { orgId, ...branch, supplierId: supplier.id, dueAt: { lt: new Date() }, status: { notIn: ["PAID", "CANCELLED"] } },
     }),
     prisma.purchaseOrder.count({
-      where: { orgId, supplierId: supplier.id, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } },
+      where: { orgId, ...branch, supplierId: supplier.id, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } },
     }),
   ]);
 

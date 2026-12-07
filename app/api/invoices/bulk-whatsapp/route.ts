@@ -7,6 +7,7 @@ import { orgDb } from "@/lib/db";
 import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchWhere } from "@/lib/branches/scope";
 
 export async function POST(req: NextRequest) {
   const { user, org: orgSession } = await requireOrgSession();
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
   const actorUserId = user.id;
 
   const invoices = await db.invoice.findMany({
-    where: { id: { in: batch }, orgId: orgId },
+    where: { id: { in: batch }, orgId: orgId, ...branchWhere(user) },
     select: { id: true, invoiceNumber: true },
   });
 

@@ -44,14 +44,16 @@ export type MoneyReceived = {
 
 type Person = { id: string; name: string } | null | undefined;
 
-export async function loadMoneyReceivedByStaff(params: { orgId: string; baseCurrency: string; range: DateRange }): Promise<MoneyReceived> {
+/** `branchId` limits the money to one branch (ADR-012); leave it out for the whole business. */
+export async function loadMoneyReceivedByStaff(params: { orgId: string; baseCurrency: string; range: DateRange; branchId?: string | null }): Promise<MoneyReceived> {
   const { orgId, baseCurrency, range } = params;
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const within = range.end ? { gte: range.start, lte: range.end } : { gte: range.start };
   const person = { select: { id: true, name: true } } as const;
 
   const [payments, paidJobsWithoutInvoice] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, receivedAt: within },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: within },
       select: {
         amount: true,
         currency: true,
@@ -64,7 +66,7 @@ export async function loadMoneyReceivedByStaff(params: { orgId: string; baseCurr
     }),
     // Jobs marked paid before invoices were issued for every repair.
     prisma.job.findMany({
-      where: { orgId, clientPaid: true, clientPaidAt: within, invoice: null },
+      where: { orgId, ...branch, clientPaid: true, clientPaidAt: within, invoice: null },
       select: { id: true, clientBill: true, createdBy: person },
     }),
   ]);

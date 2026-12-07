@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { linkRef } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
 import { redirect } from "next/navigation";
@@ -46,10 +48,10 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const reference = sanitizeOptionalText(String(formData.get("reference") ?? ""));
     const note = sanitizeOptionalText(String(formData.get("note") ?? ""));
-    const target = await prisma.payment.findFirst({ where: { id, orgId: actorOrg }, select: { id: true } });
+    const target = await prisma.payment.findFirst({ where: { id, orgId: actorOrg, ...branchWhere(actor) }, select: { id: true } });
     if (!target) return;
     await prisma.payment.updateMany({
-      where: { id, orgId: actorOrg },
+      where: { id, orgId: actorOrg, ...branchWhere(actor) },
       data: { reference: reference || null, note: note || null },
     });
     await writeSystemAuditEvent({
@@ -67,7 +69,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   // `[id]` is a Payment id — the receipt PDF and share actions are keyed by payment.
   const payment = await prisma.payment.findFirst({
     // Sales staff open only the receipts they recorded.
-    where: { id, orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
+    where: { id, orgId, ...branchWhere(user), ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       amount: true,
@@ -106,6 +108,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/receipts", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "payment", id))) return;
     const ok = await shareReceiptDocument({ orgId: actorOrg, paymentId: id, channel: "whatsapp" });
     redirect(`/documents/receipts/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -114,6 +117,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/receipts", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "payment", id))) return;
     const ok = await shareReceiptDocument({ orgId: actorOrg, paymentId: id, channel: "email" });
     redirect(`/documents/receipts/${id}?sent=${ok ? "email" : "failed"}`);
   }

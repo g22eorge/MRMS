@@ -12,6 +12,7 @@ import { formatEATDate } from "@/lib/date-eat";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -68,6 +69,7 @@ export default async function TechnicianPayoutsPage({
   const jobs = await prisma.job.findMany({
     where: {
       orgId,
+      ...branchWhere(user),
       assignedToId: session.user.id,
       repairPath: "EXTERNAL",
       ...(q

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { jobHistoryWrite } from "@/lib/audit/record";
@@ -41,7 +42,7 @@ export async function updateJobEditAction(formData: FormData) {
   }
 
   // Tenant scope: only ever load/write a job in the caller's own org.
-  const existing = await prisma.job.findFirst({ where: { id: parsed.data.id, orgId } });
+  const existing = await prisma.job.findFirst({ where: { id: parsed.data.id, orgId, ...branchWhere(currentUser) } });
   if (!existing) {
     return { error: "Job not found" };
   }

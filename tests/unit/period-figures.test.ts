@@ -88,7 +88,7 @@ describe("loadPeriodFigures()", () => {
 describe("cost of goods, one rule", () => {
   it("the dashboard buckets the shared events instead of computing its own", () => {
     const src = read("app/(app)/dashboard/sections/data.ts");
-    expect(src).toContain("loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true })");
+    expect(src).toContain("loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true, branchId: branch.branchId })");
     expect(src).not.toContain("costAtSale");
   });
 

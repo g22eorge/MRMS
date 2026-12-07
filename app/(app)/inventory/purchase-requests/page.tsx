@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
@@ -54,8 +55,11 @@ export default async function PurchaseRequestsPage({
   const statusFilter = (params.status ?? "all").trim().toLowerCase();
   const sort = params.sort === "needed" ? "needed" : "newest";
 
+  // A staff member with a branch sees that branch's requests only (ADR-012).
+  const branch = branchWhere(user);
   const where = {
     orgId,
+    ...branch,
     ...(statusFilter !== "all" && ["draft", "submitted", "approved", "rejected", "converted", "cancelled"].includes(statusFilter)
       ? { status: statusFilter.toUpperCase() as never }
       : {}),
@@ -86,12 +90,12 @@ export default async function PurchaseRequestsPage({
       skip: (page - 1) * pageSize,
       take: pageSize,
     }).catch(() => []),
-    prisma.purchaseRequest.count({ where: { orgId, status: "SUBMITTED" } }).catch(() => 0),
-    prisma.purchaseRequest.count({ where: { orgId, status: "APPROVED" } }).catch(() => 0),
-    prisma.purchaseRequest.count({ where: { orgId, status: "CONVERTED" } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "SUBMITTED" } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "APPROVED" } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "CONVERTED" } }).catch(() => 0),
     // For the counts on the status tabs.
-    prisma.purchaseRequest.count({ where: { orgId } }).catch(() => 0),
-    prisma.purchaseRequest.count({ where: { orgId, status: "REJECTED" } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "REJECTED" } }).catch(() => 0),
   ]);
 
   const pageView = paginationView(page, total, pageSize);

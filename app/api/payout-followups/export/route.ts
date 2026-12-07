@@ -13,6 +13,7 @@ import { csvDate, csvDateTime, csvMoney, csvResponse, csvWords, toCsv } from "@/
 import { normalizeCurrency } from "@/lib/currency";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 
 export const dynamic = "force-dynamic";
 
@@ -60,9 +61,14 @@ export async function GET(request: NextRequest) {
   const zone = zoneOrDefault(org.timezone);
   const today = csvDate(now, zone);
   const date = (value: Date | null | undefined) => csvDate(value, zone);
+  // ADR-012: the person's branch if they are limited to one, else the branch
+  // picked with ?branch=<id> (checked against this business's branches).
+  const branchView = await resolveBranchView(orgId, user, params.get("branch"));
+  const branch = branchView.where;
   // What is true of the whole file, said once at its top.
   const about = (report: string, facts: { currency?: string | null; cut?: boolean; mixed?: boolean } = {}): Array<[string, string]> => [
     ["Business", org.name ?? ""],
+    ...branchAbout(branchView),
     ["Report", report],
     ...(q ? [["Search", q] as [string, string]] : []),
     ...(facts.currency ? [["Currency", facts.currency] as [string, string]] : []),
@@ -75,6 +81,7 @@ export async function GET(request: NextRequest) {
     const found = capped(await prisma.invoice.findMany({
       where: {
         orgId,
+        ...branch,
         status: { in: ["ISSUED"] as InvoiceStatus[] },
         ...(q ? { OR: [{ invoiceNumber: icontains(q) }, { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } }, { subject: icontains(q) }] } : {}),
       },
@@ -132,7 +139,7 @@ export async function GET(request: NextRequest) {
   if (section === "repairs" && canSeeRepairs) {
     const found = capped(await prisma.job.findMany({
       where: {
-        orgId, clientBill: { gt: 0 }, clientPaid: false, status: { in: TERMINAL }, invoice: { is: null },
+        orgId, ...branch, clientBill: { gt: 0 }, clientPaid: false, status: { in: TERMINAL }, invoice: { is: null },
         ...(q ? { OR: [{ jobNumber: icontains(q) }, { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } }] } : {}),
         ...(tech ? { assignedToId: tech } : {}),
       },
@@ -174,7 +181,7 @@ export async function GET(request: NextRequest) {
   if (section === "bills" && canSeeBills) {
     const found = capped(await prisma.supplierBill.findMany({
       where: {
-        orgId, status: { in: UNPAID_BILL_STATUSES },
+        orgId, ...branch, status: { in: UNPAID_BILL_STATUSES },
         ...(q ? { OR: [{ billNumber: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
       },
       orderBy: [{ dueAt: "asc" }, { issuedAt: "desc" }],
@@ -227,7 +234,7 @@ export async function GET(request: NextRequest) {
   if (section === "tech" && canSeeRepairs) {
     const found = capped(await prisma.job.findMany({
       where: {
-        orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL },
+        orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL },
         ...(q ? { OR: [{ jobNumber: icontains(q) }, { assignedTo: { is: { name: icontains(q) } } }] } : {}),
         ...(tech ? { assignedToId: tech } : {}),
       },
@@ -275,7 +282,7 @@ export async function GET(request: NextRequest) {
     const [allBills, allExpenses, allJobs] = await Promise.all([
       canSeeBills ? prisma.supplierBill.findMany({
         where: {
-          orgId, status: { in: UNPAID_BILL_STATUSES },
+          orgId, ...branch, status: { in: UNPAID_BILL_STATUSES },
           ...(q ? { OR: [{ billNumber: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
         },
         orderBy: [{ dueAt: "asc" }],
@@ -284,7 +291,7 @@ export async function GET(request: NextRequest) {
       }) : Promise.resolve([]),
       canSeeExpenses ? prisma.expense.findMany({
         where: {
-          orgId, paidAt: null,
+          orgId, ...branch, paidAt: null,
           ...(q ? { OR: [{ description: icontains(q) }, { expenseNumber: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
         },
         orderBy: { createdAt: "asc" },
@@ -293,7 +300,7 @@ export async function GET(request: NextRequest) {
       }) : Promise.resolve([]),
       canSeeRepairs ? prisma.job.findMany({
         where: {
-          orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL },
+          orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL },
           ...(q ? { OR: [{ jobNumber: icontains(q) }, { assignedTo: { is: { name: icontains(q) } } }] } : {}),
         },
         orderBy: [{ deliveredAt: "asc" }],

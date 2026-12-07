@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
@@ -31,7 +32,7 @@ export async function moveJobToClientAction(input: {
   if (!jobId || !targetClientId) return { success: false, error: "A job and a target account are required." };
 
   const [job, target] = await Promise.all([
-    prisma.job.findFirst({ where: { id: jobId, orgId }, select: { id: true, jobNumber: true, clientId: true } }),
+    prisma.job.findFirst({ where: { id: jobId, orgId, ...branchWhere(user) }, select: { id: true, jobNumber: true, clientId: true } }),
     prisma.client.findFirst({ where: { id: targetClientId, orgId }, select: { id: true, fullName: true } }),
   ]);
   if (!job) return { success: false, error: "Job not found in this organisation." };

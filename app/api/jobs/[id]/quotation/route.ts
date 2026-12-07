@@ -6,6 +6,7 @@ import { issueJobQuotation } from "@/lib/commercial/job-quotation";
 import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { apiModuleDenied } from "@/lib/module-access";
 
 export const runtime = "nodejs";
@@ -39,6 +40,11 @@ export async function GET(
   // An internal technician may download this for any job in the organisation,
   // not only their own (owner decision, 2026-12-03). The assessment PDF keeps
   // its own-jobs rule. External technicians never pass the role check above.
+
+  // A job of another branch is not found for a branch-limited person (ADR-012).
+  if (!(await jobIsVisibleTo(prisma, user, orgId, id))) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
 
   const isReadOnly = orgCtx.access.isSuspended || user.accessMode === "READ_ONLY";
   if (isReadOnly) {

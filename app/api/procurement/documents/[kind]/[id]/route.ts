@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { apiModuleDenied } from "@/lib/module-access";
@@ -21,6 +22,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const { kind, id } = await params;
   const documentKind = kind as Kind;
+  // A document of another branch is treated as not there (ADR-012).
+  const branch = branchWhere(user);
 
   // Resolve org branding so each tenant's procurement PDFs carry their own name,
   // not a hardcoded "Eagle Info" header.
@@ -39,7 +42,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   if (documentKind === "purchase-request") {
     const request = await prisma.purchaseRequest.findFirst({
-      where: { id, orgId },
+      where: { id, orgId, ...branch },
       include: {
         supplier: { select: { name: true } },
         requestedBy: { select: { name: true, email: true } },
@@ -102,7 +105,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   if (documentKind === "purchase-order") {
     const order = await prisma.purchaseOrder.findFirst({
-      where: { id, orgId },
+      where: { id, orgId, ...branch },
       include: {
         supplier: { select: { name: true, contactName: true, email: true, phone: true, address: true } },
         items: { orderBy: { createdAt: "asc" } },
@@ -126,7 +129,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   if (documentKind === "goods-received") {
     const grn = await prisma.goodsReceived.findFirst({
-      where: { id, orgId },
+      where: { id, orgId, ...branch },
       include: {
         supplier: { select: { name: true, contactName: true, email: true, phone: true } },
         po: { select: { id: true, reference: true, currency: true } },
@@ -181,7 +184,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   if (documentKind === "supplier-bill") {
     const bill = await prisma.supplierBill.findFirst({
-      where: { id, orgId },
+      where: { id, orgId, ...branch },
       include: {
         supplier: { select: { name: true, contactName: true, email: true, phone: true } },
         po: { select: { id: true, reference: true } },

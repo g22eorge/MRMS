@@ -9,6 +9,7 @@ import { sanitizeText } from "@/lib/sanitize";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
 import { voidInvoice } from "@/lib/commercial/invoice-stock";
+import { branchWhere } from "@/lib/branches/scope";
 
 export async function POST(req: NextRequest) {
   const { user, org: orgSession } = await requireOrgSession();
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
   // voiding would orphan received cash + its ledger entries against a cancelled
   // document. Those must be refunded first. Report how many were skipped.
   const candidates = await db.invoice.findMany({
-    where: { id: { in: ids }, orgId, status: { not: "VOID" } },
+    where: { id: { in: ids }, orgId, ...branchWhere(user), status: { not: "VOID" } },
     select: { id: true },
   });
   let voidedCount = 0;

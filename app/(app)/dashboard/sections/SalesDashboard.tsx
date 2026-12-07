@@ -7,11 +7,11 @@ import { loadMoneyReceivedByStaff, type MoneyReceived } from "@/lib/finance/staf
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
-import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency } from "./data";
+import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 import { SalesPerformanceGrid, type SalesStaffRow } from "./SalesPerformanceGrid";
 
-export async function SalesDashboard({ userId, orgId }: { userId: string | undefined; orgId: string | null }) {
+export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: string | undefined; orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const today    = new Date();
   const tz = await loadOrgZone(orgId);
@@ -33,28 +33,28 @@ export async function SalesDashboard({ userId, orgId }: { userId: string | undef
     myTarget,
     revenueTrend,
   ] = await Promise.all([
-    prisma.job.count({ where: { ...orgFilter, status: "COMPLETED", completedAt: { gte: mtdStart } } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, status: "COMPLETED", completedAt: { gte: mtdStart } } }),
     // All jobs received MTD for funnel stats
-    prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: mtdStart } } }),
-    prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: prevMonthStart, lte: prevMonthEnd } } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, receivedAt: { gte: mtdStart } } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, receivedAt: { gte: prevMonthStart, lte: prevMonthEnd } } }),
     // Revenue is money received this month (lib/finance/staff-revenue.ts).
     orgId
-      ? loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: mtdStart } })
+      ? loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: mtdStart }, branchId: branch.branchId })
       : Promise.resolve<MoneyReceived>({ repairs: 0, pos: 0, otherInvoices: 0, total: 0, salesPaidOn: 0, invoicesPaidOn: 0, staff: [] }),
-    prisma.job.count({ where: { ...orgFilter, status: "AWAITING_APPROVAL" } }),
-    prisma.job.count({ where: { ...orgFilter, status: "READY_FOR_PICKUP" } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, status: "AWAITING_APPROVAL" } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, status: "READY_FOR_PICKUP" } }),
     prisma.job.findMany({
-      where: { ...orgFilter, status: "AWAITING_APPROVAL" },
+      where: { ...orgFilter, ...branch, status: "AWAITING_APPROVAL" },
       select: { id: true, jobNumber: true, clientBill: true, client: { select: { fullName: true, organization: true } }, receivedAt: true },
       orderBy: { receivedAt: "asc" },
       take: 8,
     }),
     // Team target for current month
-    prisma.salesTarget.findFirst({ where: { ...orgFilter, userId: null, period } }).catch(() => null),
+    prisma.salesTarget.findFirst({ where: { ...orgFilter, ...branch, userId: null, period } }).catch(() => null),
     // My own target
-    userId ? prisma.salesTarget.findFirst({ where: { ...orgFilter, userId, period } }).catch(() => null) : Promise.resolve(null),
+    userId ? prisma.salesTarget.findFirst({ where: { ...orgFilter, ...branch, userId, period } }).catch(() => null) : Promise.resolve(null),
     // Revenue trend — run in parallel with other queries
-    loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency),
+    loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency, branch),
   ]);
 
   const repairRevenueMtd = received.repairs;

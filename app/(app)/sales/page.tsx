@@ -36,6 +36,8 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { OPEN_LEAD_STATUSES, leadScore, leadTemperature } from "@/lib/leads/score";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { branchWhere } from "@/lib/branches/scope";
+import { leadScopeWhere } from "@/lib/leads/access";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -126,13 +128,18 @@ export default async function SalesPage({
   const thisMonthStart = startOfMonthIn(now, tz);
 
   const onlyOwn = ownSalesWorkOnly(user);
-  const ownLeadAccess: Prisma.LeadWhereInput = onlyOwn
-    ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] }
-    : {};
+  // Both limits apply: a person's branch (ADR-012) and, without viewAllSales,
+  // their own leads and quotes.
+  const branchScope = branchWhere(user);
+  const ownLeadAccess: Prisma.LeadWhereInput = leadScopeWhere(user, onlyOwn);
+  const ownQuoteAccess: Prisma.QuotationWhereInput = {
+    ...branchScope,
+    ...(!can.viewAllSales(user) ? { createdById: user.id } : {}),
+  };
 
   const quotationWhere: Prisma.QuotationWhereInput = {
     orgId: user.orgId,
-    ...(!can.viewAllSales(user) ? { createdById: user.id } : {}),
+    ...ownQuoteAccess,
     ...(searchQ
       ? {
           OR: [
@@ -154,13 +161,16 @@ export default async function SalesPage({
     ...ownLeadAccess,
     ...(overdueOnly ? overdueLeadFilter : {}),
     ...(statusFilter ? { status: statusFilter } : {}),
+    // AND, not a top-level OR: ownLeadAccess may already carry an OR.
     ...(searchQ
       ? {
-          OR: [
-            { fullName: icontains(searchQ) },
-            { phone:    icontains(searchQ) },
-            { organization: icontains(searchQ) },
-          ],
+          AND: [{
+            OR: [
+              { fullName: icontains(searchQ) },
+              { phone:    icontains(searchQ) },
+              { organization: icontains(searchQ) },
+            ],
+          }],
         }
       : {}),
   };
@@ -245,7 +255,7 @@ export default async function SalesPage({
     }).catch(() => 0),
 
     prisma.quotation.aggregate({
-      where: { orgId: user.orgId, ...(!can.viewAllSales(user) ? { createdById: user.id } : {}) },
+      where: { orgId: user.orgId, ...ownQuoteAccess },
       _sum:   { totalAmount: true },
       _count: true,
     }).catch(() => ({ _sum: { totalAmount: 0 }, _count: 0 })),
@@ -253,7 +263,7 @@ export default async function SalesPage({
     prisma.quotation.aggregate({
       where: {
         orgId: user.orgId,
-        ...(!can.viewAllSales(user) ? { createdById: user.id } : {}),
+        ...ownQuoteAccess,
         status: "ACCEPTED",
       },
       _sum:   { totalAmount: true },

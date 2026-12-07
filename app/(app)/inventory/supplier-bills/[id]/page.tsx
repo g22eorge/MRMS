@@ -8,6 +8,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@/components/ui/DataTable";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -48,7 +49,8 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
       },
     },
   }).catch(() => null);
-  if (!bill || bill.orgId !== orgId) notFound();
+  // A bill of another branch is treated as not there (ADR-012).
+  if (!bill || bill.orgId !== orgId || !canSeeBranch(user, bill.branchId)) notFound();
 
   const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
   const balance = bill.totalAmount - bill.paidAmount;

@@ -34,6 +34,7 @@ import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { branchWhere } from "@/lib/branches/scope";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -52,10 +53,12 @@ export default async function JobDetailPage({
 
   const canOverseeExternal = user.permissions.includes("can_view_external_updates") || user.permissions.includes("can_view_external_quotes");
   const canAccessAllForPricing = can.approveInvoices(user);
+  // A job of another branch is not found for someone limited to a branch
+  // (ADR-012), exactly like a job of another business.
   const where =
     user.role === "TECHNICIAN_EXTERNAL" || (user.role === "TECHNICIAN_INTERNAL" && !canOverseeExternal && !canAccessAllForPricing)
-      ? { id, orgId, assignedToId: session.user.id }
-      : { id, orgId };
+      ? { id, orgId, ...branchWhere(user), assignedToId: session.user.id }
+      : { id, orgId, ...branchWhere(user) };
 
   if (user.role === "TECHNICIAN_EXTERNAL") {
     const job = await prisma.job.findFirst({
@@ -257,14 +260,14 @@ export default async function JobDetailPage({
 
     if (deviceId) {
       deviceHistory = await prisma.job.findMany({
-        where: { orgId, deviceId, id: { not: job.id } },
+        where: { orgId, ...branchWhere(user), deviceId, id: { not: job.id } },
         orderBy: { receivedAt: "desc" },
         take: 10,
         select: { id: true, jobNumber: true, status: true, receivedAt: true, completedAt: true, updatedAt: true },
       });
     } else if (serialOrImei) {
       deviceHistory = await prisma.job.findMany({
-        where: { orgId, clientId: job.clientId, serialOrImei, id: { not: job.id } },
+        where: { orgId, ...branchWhere(user), clientId: job.clientId, serialOrImei, id: { not: job.id } },
         orderBy: { receivedAt: "desc" },
         take: 10,
         select: { id: true, jobNumber: true, status: true, receivedAt: true, completedAt: true, updatedAt: true },
@@ -396,7 +399,7 @@ export default async function JobDetailPage({
 
   const [warrantyClaims, sameClientJobs] = await Promise.all([
     prisma.warrantyClaim.findMany({
-      where: { orgId, originalJobId: id },
+      where: { orgId, ...branchWhere(user), originalJobId: id },
       orderBy: { openedAt: "desc" },
       select: {
         id: true, status: true, reason: true, resolution: true,
@@ -407,7 +410,7 @@ export default async function JobDetailPage({
     // Candidates for "the repair we did under warranty": this client's other
     // jobs, newest first. Anything else would be someone else's device.
     prisma.job.findMany({
-      where: { orgId, clientId: job.clientId, id: { not: id } },
+      where: { orgId, ...branchWhere(user), clientId: job.clientId, id: { not: id } },
       orderBy: { receivedAt: "desc" },
       take: 20,
       select: { id: true, jobNumber: true },

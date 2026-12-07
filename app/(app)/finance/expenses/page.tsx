@@ -15,7 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { postExpensePayment, reverseJournalEntry } from "@/lib/accounting/post";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { formatMoneyCompact } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -108,7 +108,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
   // Everything but the paid/unpaid split, which the tabs count against.
   // Period and search are ANDed: both used to set OR, so a search
   // silently dropped the period.
+  // A staff member with a branch sees that branch's expenses only (ADR-012).
   const baseWhere: Prisma.ExpenseWhereInput = {
+    ...branchWhere(user),
     ...(catFilter ? { category: catFilter } : {}),
     AND: [
       // paidAt where it exists, falling back to createdAt — the same pairing the
@@ -159,7 +161,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
       // One wide slim fetch for the trend chart + MoM/YTD comparisons below,
       // bucketed in JS — replaces four overlapping full scans.
       db.expense.findMany({
-        where: { paidAt: { gte: prevYtdStart } },
+        where: { ...branchWhere(user), paidAt: { gte: prevYtdStart } },
         select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true },
       }),
       // Tab counts under the same category, period and search.
@@ -385,6 +387,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
     // The recorder locks the expense, so of two taps the second sees the
     // balance the first left and gets the balance message, not a double pay.
     await prisma.$transaction(async (tx) => {
+      // An expense of another branch is treated as not there (ADR-012).
+      const own = await tx.expense.findFirst({ where: { id: expenseId, orgId, ...branchWhere(user) }, select: { id: true } });
+      if (!own) throw new Error("Expense not found.");
       await recordExpensePayment(tx, {
         orgId,
         userId: user.id,
@@ -436,7 +441,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     }
 
     const existing = await db.expense.findFirst({
-      where: { id: expenseId },
+      where: { id: expenseId, ...branchWhere(user) },
       select: { id: true, expenseNumber: true, paidAt: true },
     });
     if (!existing) return;
@@ -456,7 +461,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     }
 
     await prisma.$transaction(async (tx) => {
-      const updated = await tx.expense.updateMany({ where: { id: expenseId, orgId }, data });
+      const updated = await tx.expense.updateMany({ where: { id: expenseId, orgId, ...branchWhere(user) }, data });
       if (!updated.count) throw new Error("Expense not found.");
     }).catch((error: unknown) => {
       if (error instanceof Error && "digest" in error) throw error;
@@ -488,7 +493,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     if (!expenseId) return;
 
     const expense = await db.expense.findFirst({
-      where: { id: expenseId },
+      where: { id: expenseId, ...branchWhere(user) },
       select: { expenseNumber: true, description: true },
     });
     if (!expense) return;
@@ -656,7 +661,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   // Edit-dialog target: loaded only when ?edit= is set, org-scoped.
   const editExpense = editId && canWrite
     ? await db.expense.findFirst({
-        where: { id: editId, orgId: user.orgId ?? "" },
+        where: { id: editId, orgId: user.orgId ?? "", ...branchWhere(user) },
         select: {
           id: true, expenseNumber: true, description: true, category: true,
           amount: true, paidAt: true, dueAt: true, reference: true,

@@ -10,7 +10,7 @@ import { routeLabel } from "@/lib/nav/registry";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 
-import { loadOrgBaseCurrency, monthOptions, parseMonth, yearOptions, type PeriodFilters } from "./data";
+import { loadOrgBaseCurrency, monthOptions, parseMonth, yearOptions, type BranchScope, type PeriodFilters } from "./data";
 import { DashboardHero, DashboardPeriodBar, statusLabel } from "./shared";
 
 export async function ExternalTechDashboard({
@@ -18,11 +18,15 @@ export async function ExternalTechDashboard({
   orgId,
   period,
   filters,
+  branch = {},
+  pickedBranch = null,
 }: {
   userId: string;
   orgId: string | null;
   period: "month" | "year";
   filters: PeriodFilters;
+  branch?: BranchScope;
+  pickedBranch?: string | null;
 }) {
   const tz = await loadOrgZone(orgId);
   const today = calendarDateIn(new Date(), tz);
@@ -38,6 +42,7 @@ export async function ExternalTechDashboard({
   const jobs = await prisma.job.findMany({
     where: {
       ...(orgId ? { orgId } : {}),
+      ...branch,
       assignedToId: userId,
       OR: [
         { receivedAt: { gte: selectedRange.start, lte: selectedRange.end } },
@@ -88,6 +93,7 @@ export async function ExternalTechDashboard({
         selectorName={period === "year" ? "year" : "month"}
         selectorValue={selectedPeriodLabel}
         selectorOptions={selectablePeriods}
+        branch={pickedBranch}
       />
 
       <DashboardHero

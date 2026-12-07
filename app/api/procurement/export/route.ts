@@ -7,6 +7,7 @@ import { csvDate, csvDateTime, csvMoney, csvResponse, csvWords, toCsv } from "@/
 import { normalizeCurrency } from "@/lib/currency";
 import { icontains } from "@/lib/db/search";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 import { zoneOrDefault } from "@/lib/zoned-time";
 
 export const dynamic = "force-dynamic";
@@ -45,11 +46,16 @@ export async function GET(request: NextRequest) {
   const baseCurrency = org.baseCurrency;
   const today = csvDate(now, zone);
   const date = (value: Date | null | undefined) => csvDate(value, zone);
+  // ADR-012: the person's branch if they are limited to one, else the branch
+  // picked with ?branch=<id> (checked against this business's branches).
+  const branchView = await resolveBranchView(orgId, user, params.get("branch"));
+  const branch = branchView.where;
   // What is true of the whole file, said once at its top.
   // `shown` is the statuses this list can be narrowed to; anything else in
   // `status` was not applied, so it is not claimed.
   const about = (report: string, single: string | null | undefined, count: number, shown: string[]): Array<[string, string]> => [
     ["Business", org.name ?? ""],
+    ...branchAbout(branchView),
     ["Report", report],
     ...(shown.includes(status) ? [["Status shown", csvWords(status)] as [string, string]] : []),
     ...(q ? [["Search", q] as [string, string]] : []),
@@ -62,6 +68,7 @@ export async function GET(request: NextRequest) {
     const found = await prisma.purchaseRequest.findMany({
       where: {
         orgId,
+        ...branch,
         ...(status !== "all" && ["draft", "submitted", "approved", "rejected", "converted", "cancelled"].includes(status)
           ? { status: status.toUpperCase() as never }
           : {}),
@@ -116,6 +123,7 @@ export async function GET(request: NextRequest) {
     const found = await prisma.purchaseOrder.findMany({
       where: {
         orgId,
+        ...branch,
         ...(status === "overdue"
           ? { status: { in: ["ORDERED", "PARTIAL"] as never }, expectedAt: { lt: now } }
           : status !== "all" && ["draft", "ordered", "partial", "received", "cancelled"].includes(status)
@@ -166,6 +174,7 @@ export async function GET(request: NextRequest) {
     const found = await prisma.goodsReceived.findMany({
       where: {
         orgId,
+        ...branch,
         ...(status !== "all" && ["posted", "cancelled"].includes(status) ? { status: status.toUpperCase() as never } : {}),
         ...(q ? { OR: [{ grnNumber: icontains(q) }, { supplier: { name: icontains(q) } }, { po: { reference: icontains(q) } }] } : {}),
       },
@@ -217,6 +226,7 @@ export async function GET(request: NextRequest) {
     const found = await prisma.supplierBill.findMany({
       where: {
         orgId,
+        ...branch,
         ...(status === "overdue"
           ? { dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] as never } }
           : status !== "all" && ["draft", "posted", "part_paid", "paid", "cancelled"].includes(status)

@@ -27,6 +27,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { branchWhere } from "@/lib/branches/scope";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -85,8 +86,9 @@ export default async function LeadDetailPage({
     redirect("/dashboard");
   }
 
+  // A lead of another branch is "not found", like one of another business.
   const lead = await prisma.lead.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     include: {
       assignedTo: { select: { id: true, name: true } },
       createdBy: { select: { id: true, name: true } },
@@ -96,6 +98,7 @@ export default async function LeadDetailPage({
         orderBy: { createdAt: "desc" },
       },
       quotations: {
+        where: branchWhere(user),
         select: { id: true, quoteNumber: true, status: true, totalAmount: true, currency: true, createdAt: true },
         orderBy: { createdAt: "desc" },
       },

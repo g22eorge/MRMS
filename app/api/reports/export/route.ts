@@ -18,6 +18,7 @@ import { csvDate, csvDateTime, csvMoney, csvResponse, csvWords, toCsv } from "@/
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { leadScore, leadTemperature } from "@/lib/leads/score";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 import { percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 
 type ExportType =
@@ -103,9 +104,17 @@ export async function GET(req: NextRequest) {
   const zone = zoneOrDefault(orgRow?.timezone);
   const currency = normalizeCurrency(orgRow?.baseCurrency, getAppCurrency());
   const today = csvDate(now, zone);
-  // What is true of the whole file, said once at its top.
-  const about = (report: string, facts: { period?: string; currency?: string } = {}): Array<[string, string]> => [
+  // ADR-012: a person limited to a branch gets that branch's rows; anyone else
+  // every branch, or the one picked with ?branch=<id> (checked against this
+  // business's branches). Spread beside orgId on every model with a branchId.
+  const branchView = await resolveBranchView(orgId, user, req.nextUrl.searchParams.get("branch"));
+  const branch = branchView.where;
+  // What is true of the whole file, said once at its top. A file built from
+  // shared records (stock) or from a helper that takes no branch is the whole
+  // business's and says no branch.
+  const about = (report: string, facts: { period?: string; currency?: string; wholeBusiness?: boolean } = {}): Array<[string, string]> => [
     ["Business", orgRow?.name ?? ""],
+    ...(facts.wholeBusiness ? [] : branchAbout(branchView)),
     ["Report", report],
     ...(facts.period ? [["Period", facts.period] as [string, string]] : []),
     ...(facts.currency ? [["Currency", facts.currency] as [string, string]] : []),
@@ -116,6 +125,7 @@ export async function GET(req: NextRequest) {
     const jobs = await prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         status: {
           in: JOB_STATUSES.filter(isOpenJobStatus),
         },
@@ -170,6 +180,7 @@ export async function GET(req: NextRequest) {
     const jobs = await prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         status: "COMPLETED",
         completedAt: { gte: month.start, lte: month.end },
       },
@@ -223,6 +234,7 @@ export async function GET(req: NextRequest) {
     const jobs = await prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         repairPath: "EXTERNAL",
         assignedTo: { is: { role: "TECHNICIAN_EXTERNAL" } },
       },
@@ -304,6 +316,7 @@ export async function GET(req: NextRequest) {
     const jobs = await prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         receivedAt: { gte: month.start, lte: month.end },
       },
       select: {
@@ -319,6 +332,7 @@ export async function GET(req: NextRequest) {
     const completedFinancial = await prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         status: "COMPLETED",
         completedAt: { gte: month.start, lte: month.end },
       },
@@ -464,7 +478,7 @@ export async function GET(req: NextRequest) {
   if (type === "pos-sales") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const sales = await prisma.sale.findMany({
-      where: { orgId, status: "PAID", paidAt: { gte: month.start, lte: month.end } },
+      where: { orgId, ...branch, status: "PAID", paidAt: { gte: month.start, lte: month.end } },
       select: {
         saleNumber: true, name: true, paidAt: true, subtotal: true, vatAmount: true, totalAmount: true, discountAmount: true, currency: true,
         client: { select: { fullName: true, organization: true } },
@@ -524,7 +538,7 @@ export async function GET(req: NextRequest) {
   if (type === "invoices") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const invoices = await prisma.invoice.findMany({
-      where: { orgId, issuedAt: { gte: month.start, lte: month.end } },
+      where: { orgId, ...branch, issuedAt: { gte: month.start, lte: month.end } },
       include: {
         client: true,
         creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
@@ -614,7 +628,7 @@ export async function GET(req: NextRequest) {
   if (type === "expenses") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const expenses = await prisma.expense.findMany({
-      where: expenseExportWhere(orgId, month),
+      where: { ...expenseExportWhere(orgId, month), ...branch },
       include: { createdBy: true, supplier: true, branch: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
     });
@@ -717,7 +731,7 @@ export async function GET(req: NextRequest) {
         { key: "purchaseUom", label: "Buying unit" },
         { key: "purchaseUomFactor", label: "Units in a buying unit" },
       ], {
-        about: about("Stock levels", { currency }),
+        about: about("Stock levels", { currency, wholeBusiness: true }),
         totals: { totalValue: csvMoney(sum(parts.map((p) => (p.unitCost != null ? p.qtyOnHand * p.unitCost : 0)))) },
       }),
       `inventory-stock-${today}.csv`,
@@ -728,7 +742,7 @@ export async function GET(req: NextRequest) {
   if (type === "leads") {
     const leads = await prisma.lead.findMany({
       // Someone who sees only their own leads on the page gets only those here.
-      where: { orgId, ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}) },
+      where: { orgId, ...branch, ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}) },
       include: {
         assignedTo: true,
         // The last thing anyone recorded: what Interest is worked out from.
@@ -781,7 +795,7 @@ export async function GET(req: NextRequest) {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     // Revenue is money received in the month (lib/finance/staff-revenue.ts).
     const [received, targets] = await Promise.all([
-      loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: month.start, end: month.end } }),
+      loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: month.start, end: month.end }, branchId: branch.branchId }),
       // A year is matched with its own target or its twelve monthly ones, as
       // on the Reports page (lib/targets/target-math.ts).
       prisma.salesTarget.findMany({
@@ -822,6 +836,9 @@ export async function GET(req: NextRequest) {
         { key: "target", label: "Target" },
         { key: "targetPct", label: "Of target (%)" },
       ], {
+        // Money received comes from lib/finance/staff-revenue, which takes no
+        // branch yet, so this file stays the whole business's (targets too,
+        // to match it).
         about: about("Sales by person", { period: month.label, currency }),
         totals: {
           repairRevenue: csvMoney(sum(received.staff.map((s) => s.repairs))),
@@ -843,6 +860,7 @@ export async function GET(req: NextRequest) {
   const jobs = await prisma.job.findMany({
     where: {
       orgId,
+      ...branch,
       assignedToId: { not: null },
       ...(techPeriod ? { receivedAt: { gte: techPeriod.start, lte: techPeriod.end } } : {}),
     },

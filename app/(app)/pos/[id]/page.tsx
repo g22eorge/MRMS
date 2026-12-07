@@ -13,7 +13,7 @@ import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { flashError } from "@/lib/flash";
@@ -56,6 +56,14 @@ const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD
  */
 function posReject(saleId: string, message: string): never {
   redirect(flashError(`/pos/${saleId}`, message));
+}
+
+/**
+ * Is this sale one the person may act on? A sale of another branch is treated
+ * like one of another business: not found (ADR-012).
+ */
+async function saleInReach(user: { role: string; branchId?: string | null }, orgId: string, saleId: string): Promise<boolean> {
+  return Boolean(await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true } }));
 }
 
 /** Move stock for a sale; a refusal (not enough stock) goes back to the till as a message. */
@@ -200,7 +208,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   }> = [];
 
   sale = await prisma.sale.findFirst({
-    where: { id, orgId },
+    // A sale of another branch is "not found" (ADR-012).
+    where: { id, orgId, ...branchWhere(user) },
     select: {
       id: true,
       saleNumber: true,
@@ -236,8 +245,10 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   }
 
   const saleCurrency = normalizeCurrency(sale.currency, org.baseCurrency);
+  // Someone limited to a branch keeps their sales on it: the box offers only it.
+  const ownBranch = branchLimit(user);
   const branches = await prisma.branch.findMany({
-    where: { orgId, isActive: true },
+    where: { orgId, isActive: true, ...(ownBranch ? { id: ownBranch } : {}) },
     orderBy: [{ isDefault: "desc" }, { name: "asc" }],
     select: { id: true, name: true },
     }).catch(() => []);
@@ -304,18 +315,21 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!saleId) return;
 
     // A voided sale is a historical record: its details and its receipt are frozen.
-    const target = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+    const target = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
     if (!target) return;
     if (target.status === "VOID") posReject(saleId, "This sale is void, so its details can no longer be edited.");
 
-    if (branchId) {
+    // A person limited to a branch cannot move a sale off it (ADR-012): the
+    // branch box is ignored for them and the sale keeps its branch.
+    const mayMoveBranch = branchLimit(user) === null;
+    if (mayMoveBranch && branchId) {
       const branch = await prisma.branch.findFirst({ where: { id: branchId, orgId, isActive: true }, select: { id: true } });
       if (!branch) posReject(saleId, "That branch is not available in this workspace.");
     }
 
     await prisma.sale.updateMany({
       where: { id: saleId, orgId },
-      data: { name, branchId, notes },
+      data: { name, notes, ...(mayMoveBranch ? { branchId } : {}) },
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Sale", entityId: saleId, action: "POS_SALE_UPDATED", summary: `POS sale details updated${name ? ` (name: ${name})` : ""}` });
 
@@ -333,7 +347,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!saleId) return;
 
     const sale = await prisma.sale.findFirst({
-      where: { id: saleId, orgId },
+      where: { id: saleId, orgId, ...branchWhere(user) },
       select: {
         id: true,
         status: true,
@@ -387,7 +401,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!Number.isFinite(unitPrice) || unitPrice < 0) posReject(saleId, "Enter a price of zero or more.");
 
     await prisma.$transaction(async (tx) => {
-      const sale = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+      const sale = await tx.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
       if (!sale || sale.status !== "OPEN") return;
 
       const item = await tx.saleItem.findFirst({ where: { id: itemId, saleId }, select: { id: true, partId: true, quantity: true, saleUomFactor: true } });
@@ -435,7 +449,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!saleId || !itemId) return;
 
     await prisma.$transaction(async (tx) => {
-      const sale = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+      const sale = await tx.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
       if (!sale || sale.status !== "OPEN") return;
 
       const item = await tx.saleItem.findFirst({ where: { id: itemId, saleId }, select: { id: true, partId: true, quantity: true, description: true, saleUomFactor: true } });
@@ -482,7 +496,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (priceProvided && (!Number.isFinite(unitPrice) || unitPrice < 0)) posReject(saleId, "Enter a valid unit price.");
     if (!priceProvided && !partId) posReject(saleId, "Enter a unit price for a custom item.");
 
-    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true, currency: true } });
+    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true, currency: true } });
     if (!existingSale || existingSale.status !== "OPEN") posReject(saleId, "This sale is no longer open, so items can't be added.");
     const lineCurrency = normalizeCurrency(existingSale.currency, org.baseCurrency);
 
@@ -543,7 +557,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const next = String(formData.get("next") ?? "") === "true";
     if (!saleId) return;
 
-    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
     if (!existingSale || existingSale.status !== "OPEN") return;
 
     await prisma.$transaction(async (tx) => {
@@ -568,7 +582,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const amount = Number(rawAmount);
     if (!Number.isFinite(amount) || amount <= 0) posReject(saleId, "Enter a valid payment amount.");
 
-    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, totalAmount: true, status: true, currency: true } });
+    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, totalAmount: true, status: true, currency: true } });
     if (!existingSale || existingSale.status === "VOID") posReject(saleId, "This sale is void — no payment can be recorded.");
 
     const saleCurrency = normalizeCurrency(existingSale.currency, org.baseCurrency);
@@ -681,6 +695,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       if (Number.isFinite(qty) && qty > 0) returns.push({ lineId: key.slice("returnQty:".length), quantity: qty });
     }
     if (returns.length === 0) posReject(saleId, "Select at least one item to return.");
+    if (!(await saleInReach(user, orgId, saleId))) return;
 
     // A return is worth its share of what was actually charged, discount and
     // tax included, the same as on the credit notes page. Valuation, the
@@ -717,6 +732,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
     const note = String(formData.get("note") ?? "").trim() || null;
     if (!saleId || !creditNoteId) return;
+    if (!(await saleInReach(user, orgId, saleId))) return;
 
     // Claimed before any stock moves, so a double submit restocks once:
     // lib/commercial/credit-notes.ts.
@@ -758,7 +774,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const amount = Number(rawAmount);
     if (!Number.isFinite(amount) || amount <= 0) posReject(saleId, "Enter a valid refund amount.");
 
-    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
     // A credit note can be refunded whether the sale is PAID or already flipped
     // to a returned state by an earlier credit note (M10).
     if (!existingSale || !["PAID", "PARTIALLY_RETURNED", "RETURNED"].includes(existingSale.status)) posReject(saleId, "This sale isn't in a state that can be refunded.");
@@ -1030,7 +1046,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                     const discountAmount = Math.max(0, Number(raw || "0"));
                     if (!Number.isFinite(discountAmount)) posReject(saleId, "Enter a valid discount amount.");
 
-                    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId }, select: { id: true, status: true } });
+                    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
                     if (!existingSale || existingSale.status !== "OPEN") posReject(saleId, "This sale is no longer open.");
 
                     await prisma.$transaction(async (tx) => {

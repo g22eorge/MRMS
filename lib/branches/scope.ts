@@ -72,3 +72,41 @@ export function branchLimit(user: { role: string; branchId?: string | null }): s
   if (user.role === "ADMIN") return null;
   return user.branchId ?? null;
 }
+
+/**
+ * The branch condition for a list, total or record lookup (ADR-012). Spread it
+ * into the `where` of any model that has a `branchId` column, beside `orgId`:
+ *
+ *   where: { orgId, ...branchWhere(user), status: "OPEN" }
+ *
+ * Someone limited to a branch gets `{ branchId }`. Everyone else gets `{}`,
+ * unless `picked` is given: the branch an administrator (or anyone who sees
+ * every branch) chose to look at. A picked branch never widens a limit, and a
+ * branch of another business matches nothing because `orgId` is still there.
+ */
+export function branchWhere(
+  user: { role: string; branchId?: string | null },
+  picked?: string | null,
+): { branchId?: string } {
+  const limit = branchLimit(user) ?? (picked?.trim() || null);
+  return limit ? { branchId: limit } : {};
+}
+
+/**
+ * May this person open or change a record on this branch? A record with no
+ * branch (none should exist after the backfill) is treated as the main
+ * branch's and stays visible only to people who see every branch.
+ */
+export function canSeeBranch(user: { role: string; branchId?: string | null }, recordBranchId: string | null | undefined): boolean {
+  const limit = branchLimit(user);
+  return limit === null || recordBranchId === limit;
+}
+
+/**
+ * The branch a form may put a record on. Someone limited to a branch gets
+ * their own whatever the form sent; anyone else gets what they chose (the
+ * caller still checks it belongs to the business).
+ */
+export function branchChoiceFor(user: { role: string; branchId?: string | null }, chosen: string | null | undefined): string | null {
+  return branchLimit(user) ?? (chosen?.trim() || null);
+}

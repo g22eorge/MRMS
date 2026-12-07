@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 import { ensureDefaultAiKnowledge, formatKnowledgeContext, retrieveAiKnowledge } from "@/lib/ai-knowledge";
 import { buildBusinessDataPack } from "@/lib/ai/business-metrics";
+import { branchWhere } from "@/lib/branches/scope";
 import { assistantDownNote, fallbackAnswer } from "@/lib/ai/copilot-fallback";
 import { askCopilot, copilotConfigured, copilotModel, copilotTrouble } from "@/lib/ai/copilot-model";
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
@@ -36,7 +37,8 @@ export async function POST(request: NextRequest) {
   if (!question) return new Response("Type a question first.", { status: 400 });
   if (question.length > 1200) return new Response("That question is too long. Keep it under 1,200 characters.", { status: 400 });
 
-  const dataPack = await buildBusinessDataPack(user.orgId);
+  // ADR-012: the figures the assistant is given cover a limited person's branch only.
+  const dataPack = await buildBusinessDataPack(user.orgId, new Date(), branchWhere(user));
   await ensureDefaultAiKnowledge();
   const knowledgeContext = formatKnowledgeContext(await retrieveAiKnowledge(question, user.orgId, 4));
 

@@ -76,8 +76,11 @@ export async function loadNeedsActionData(params: {
   now?: Date;
   /** `latestAt` of a warning the reader closed; hidden unless something failed since. */
   alertDismissedAt?: number | null;
+  /** The branch condition (ADR-012), spread beside orgId on branch records. */
+  branch?: { branchId?: string };
 }): Promise<NeedsActionData> {
   const { orgId, baseCurrency, modules } = params;
+  const branch = params.branch ?? {};
   const now = params.now ?? new Date();
   if (!orgId) return { alert: null, groups: [], jobsNeedingAction: 0 };
 
@@ -116,40 +119,41 @@ export async function loadNeedsActionData(params: {
     leadsNew,
     recentFailures,
   ] = await Promise.all([
-    jobs ? prisma.job.count({ where: { orgId, ...stuck } }) : none(0),
+    jobs ? prisma.job.count({ where: { orgId, ...branch, ...stuck } }) : none(0),
     jobs
-      ? prisma.job.findFirst({ where: { orgId, ...stuck }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } })
+      ? prisma.job.findFirst({ where: { orgId, ...branch, ...stuck }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } })
       : none(null),
-    jobs ? prisma.job.count({ where: { orgId, ...stuck, receivedAt: { lt: longStuckBefore(now) } } }) : none(0),
-    jobs ? prisma.job.count({ where: { orgId, ...unassigned } }) : none(0),
-    jobs ? prisma.job.count({ where: { orgId, ...uncontacted } }) : none(0),
-    jobs ? prisma.job.count({ where: { orgId, status: "AWAITING_APPROVAL" } }) : none(0),
+    jobs ? prisma.job.count({ where: { orgId, ...branch, ...stuck, receivedAt: { lt: longStuckBefore(now) } } }) : none(0),
+    jobs ? prisma.job.count({ where: { orgId, ...branch, ...unassigned } }) : none(0),
+    jobs ? prisma.job.count({ where: { orgId, ...branch, ...uncontacted } }) : none(0),
+    jobs ? prisma.job.count({ where: { orgId, ...branch, status: "AWAITING_APPROVAL" } }) : none(0),
     jobs
       ? prisma.job.findMany({
-          where: { orgId, status: "READY_FOR_PICKUP" },
+          where: { orgId, ...branch, status: "READY_FOR_PICKUP" },
           select: { id: true, clientBill: true, clientPaid: true, updatedAt: true },
           take: 500,
         })
       : none([] as { id: string; clientBill: number | null; clientPaid: boolean; updatedAt: Date }[]),
     jobs
-      ? prisma.job.findMany({ where: { orgId, ...unpaid }, select: { id: true, clientBill: true }, take: 1000 })
+      ? prisma.job.findMany({ where: { orgId, ...branch, ...unpaid }, select: { id: true, clientBill: true }, take: 1000 })
       : none([] as { id: string; clientBill: number | null }[]),
-    jobs ? prisma.warrantyClaim.count({ where: { orgId, status: "OPEN" } }) : none(0),
-    complaints ? prisma.complaint.count({ where: { orgId, status: { in: [...OPEN_COMPLAINT] } } }) : none(0),
+    jobs ? prisma.warrantyClaim.count({ where: { orgId, ...branch, status: "OPEN" } }) : none(0),
+    complaints ? prisma.complaint.count({ where: { orgId, ...branch, status: { in: [...OPEN_COMPLAINT] } } }) : none(0),
     jobs
-      ? prisma.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } })
+      ? prisma.repairRequest.count({ where: { orgId, ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } })
       : none(0),
     jobs
       ? prisma.job.count({
           where: {
             orgId,
+            ...branch,
             OR: [stuck, unassigned, uncontacted, unpaid, { status: "AWAITING_APPROVAL" }, { status: "READY_FOR_PICKUP" }],
           },
         })
       : none(0),
     invoicing
       ? prisma.invoice.findMany({
-          where: { orgId, status: "ISSUED" },
+          where: { orgId, ...branch, status: "ISSUED" },
           select: {
             dueDate: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
             creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
@@ -159,14 +163,14 @@ export async function loadNeedsActionData(params: {
       : none([]),
     invoicing
       ? prisma.quotation.findMany({
-          where: { orgId, status: "ACCEPTED", convertedToInvoiceId: null },
+          where: { orgId, ...branch, status: "ACCEPTED", convertedToInvoiceId: null },
           select: { totalAmount: true, currency: true, exchangeRateToBase: true },
           take: 1000,
         })
       : none([] as { totalAmount: number; currency: string; exchangeRateToBase: number | null }[]),
     purchasing
       ? prisma.supplierBill.findMany({
-          where: { orgId, status: { in: ["POSTED", "PART_PAID"] } },
+          where: { orgId, ...branch, status: { in: ["POSTED", "PART_PAID"] } },
           select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, dueAt: true },
           take: 2000,
         })
@@ -178,9 +182,9 @@ export async function loadNeedsActionData(params: {
           WHERE "orgId" = ${orgId} AND "isActive" AND "reorderLevel" > 0 AND "qtyOnHand" <= "reorderLevel"`
       : none([{ n: 0 }]),
     sales
-      ? prisma.lead.count({ where: { orgId, status: { notIn: [...LEAD_TERMINAL] }, followUpAt: { lte: now } } })
+      ? prisma.lead.count({ where: { orgId, ...branch, status: { notIn: [...LEAD_TERMINAL] }, followUpAt: { lte: now } } })
       : none(0),
-    sales ? prisma.lead.count({ where: { orgId, status: "NEW" } }) : none(0),
+    sales ? prisma.lead.count({ where: { orgId, ...branch, status: "NEW" } }) : none(0),
     prisma.outboundMessage.findMany({
       where: {
         orgId,

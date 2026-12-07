@@ -3,6 +3,7 @@ import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { getAppCurrency } from "@/lib/currency";
 import { dayRange, daysBetween, monthRangeFromDate, previousDayRange, previousMonthRange } from "@/lib/date-ranges";
 import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { eatDateKey } from "@/lib/date-eat";
@@ -44,9 +45,15 @@ export type BusinessDataPack = Awaited<ReturnType<typeof buildBusinessDataPack>>
  * Revenue semantics (explicit — do not merge):
  * - `finance.cashReceived*` — payments received in period (matches Dashboard + Reports collections)
  * - `finance.completedRepairValue*` — client bill on jobs completed in period (operations metric)
+ *
+ * `branch` is the branch condition for the person asking (ADR-012): `{ branchId }`
+ * for someone limited to a branch, `{}` otherwise. Shared records (stock
+ * items) stay the whole business's.
  */
-export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date()) {
+export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date(), branch: { branchId?: string } = {}) {
   const db = orgDb(orgId);
+  const branchSql = (alias: string) =>
+    branch.branchId ? Prisma.sql`AND ${Prisma.raw(`${alias}"branchId"`)} = ${branch.branchId}` : Prisma.empty;
   const current = monthRangeFromDate(asOf);
   const previous = previousMonthRange(asOf);
   // "How much have I collected today?" is the shortest question an owner asks
@@ -86,27 +93,27 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     leadsByStatus,
     salesTargets,
   ] = await Promise.all([
-    db.job.count({ where: { receivedAt: { gte: current.start, lte: current.end } } }),
-    db.job.count({ where: { receivedAt: { gte: previous.start, lte: previous.end } } }),
+    db.job.count({ where: { ...branch, receivedAt: { gte: current.start, lte: current.end } } }),
+    db.job.count({ where: { ...branch, receivedAt: { gte: previous.start, lte: previous.end } } }),
     db.job.findMany({
-      where: { status: "COMPLETED", completedAt: { gte: current.start, lte: current.end } },
+      where: { ...branch, status: "COMPLETED", completedAt: { gte: current.start, lte: current.end } },
       select: { clientBill: true, externalTechBill: true, externalTechFee: true, completedAt: true, receivedAt: true, repairPath: true },
     }),
     db.job.findMany({
-      where: { status: "COMPLETED", completedAt: { gte: previous.start, lte: previous.end } },
+      where: { ...branch, status: "COMPLETED", completedAt: { gte: previous.start, lte: previous.end } },
       select: { clientBill: true, externalTechBill: true, externalTechFee: true },
     }),
     db.job.findMany({
-      where: { status: { in: [...OPEN_JOB_STATUSES] } },
+      where: { ...branch, status: { in: [...OPEN_JOB_STATUSES] } },
       select: { jobNumber: true, status: true, receivedAt: true, updatedAt: true, repairPath: true },
       orderBy: { receivedAt: "asc" },
       take: 500,
     }),
-    db.job.groupBy({ by: ["status"], _count: { status: true } }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: current }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: previous }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: today }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: yesterday }),
+    db.job.groupBy({ by: ["status"], where: { ...branch }, _count: { status: true } }),
+    loadCashCollectionsByChannel({ orgId, baseCurrency, range: current, branchId: branch.branchId }),
+    loadCashCollectionsByChannel({ orgId, baseCurrency, range: previous, branchId: branch.branchId }),
+    loadCashCollectionsByChannel({ orgId, baseCurrency, range: today, branchId: branch.branchId }),
+    loadCashCollectionsByChannel({ orgId, baseCurrency, range: yesterday, branchId: branch.branchId }),
     // Receivables total (DB SUM) + overdue count — not a truncated take:500 slice.
     Promise.all([
       prisma.$queryRaw<{ balance: number | null }[]>`
@@ -115,28 +122,28 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
           -- total - credited - net paid (lib/commercial/amount-owed)
           SELECT i."totalAmount" - i."paidAmount"
             - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
-          FROM "Invoice" i WHERE i."orgId" = ${orgId} AND i."status" IN ('DRAFT','ISSUED')
+          FROM "Invoice" i WHERE i."orgId" = ${orgId} ${branchSql("i.")} AND i."status" IN ('DRAFT','ISSUED')
         ) t`,
-      db.invoice.count({ where: { status: { in: ["DRAFT", "ISSUED"] }, dueDate: { lt: asOf } } }),
+      db.invoice.count({ where: { ...branch, status: { in: ["DRAFT", "ISSUED"] }, dueDate: { lt: asOf } } }),
     ]),
-    db.expense.aggregate({ where: { paidAt: { gte: current.start, lte: current.end } }, _sum: { amount: true } }),
-    db.expense.aggregate({ where: { paidAt: { gte: previous.start, lte: previous.end } }, _sum: { amount: true } }),
-    db.expense.aggregate({ where: { paidAt: { gte: today.start, lte: today.end } }, _sum: { amount: true } }),
+    db.expense.aggregate({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { amount: true } }),
+    db.expense.aggregate({ where: { ...branch, paidAt: { gte: previous.start, lte: previous.end } }, _sum: { amount: true } }),
+    db.expense.aggregate({ where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { amount: true } }),
     // Cash actually paid to suppliers. baseAmountSent is what left the bank
     // including the transfer fee; amount is the sum the supplier received.
-    db.supplierPayment.aggregate({ where: { paidAt: { gte: current.start, lte: current.end } }, _sum: { baseAmountSent: true, amount: true } }),
-    db.supplierPayment.aggregate({ where: { paidAt: { gte: today.start, lte: today.end } }, _sum: { baseAmountSent: true, amount: true } }),
+    db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { baseAmountSent: true, amount: true } }),
+    db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { baseAmountSent: true, amount: true } }),
     db.part.findMany({ where: { isActive: true }, select: { sku: true, name: true, qtyOnHand: true, reorderLevel: true, unitCost: true } }),
-    db.purchaseOrder.count({ where: { status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
+    db.purchaseOrder.count({ where: { ...branch, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
     // Payables total (DB SUM) + overdue count — not a truncated take:500 slice.
     Promise.all([
       prisma.$queryRaw<{ balance: number | null }[]>`
         SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS balance
-        FROM "SupplierBill" WHERE "orgId" = ${orgId} AND "status" IN ('POSTED','PART_PAID')`,
-      db.supplierBill.count({ where: { status: { in: ["POSTED", "PART_PAID"] }, dueAt: { lt: asOf } } }),
+        FROM "SupplierBill" WHERE "orgId" = ${orgId} ${branchSql("")} AND "status" IN ('POSTED','PART_PAID')`,
+      db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] }, dueAt: { lt: asOf } } }),
     ]),
-    db.lead.groupBy({ by: ["status"], _count: { status: true }, _sum: { estimatedValue: true } }),
-    db.salesTarget.aggregate({ where: { period: monthKey }, _sum: { targetRevenue: true, targetValue: true, actualValue: true } }),
+    db.lead.groupBy({ by: ["status"], where: { ...branch }, _count: { status: true }, _sum: { estimatedValue: true } }),
+    db.salesTarget.aggregate({ where: { ...branch, period: monthKey }, _sum: { targetRevenue: true, targetValue: true, actualValue: true } }),
   ]);
 
   const completedRepairValue = sum(completedThisMonth.map((job) => getClientBill(job) ?? 0));

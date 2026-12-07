@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { generateAssessmentDraft } from "@/lib/ai/assessment";
@@ -15,7 +16,7 @@ async function requireStaff(jobId: string, need: AssessmentNeed = "assess") {
   const ctx = await requireOrgSession();
   if (ctx.user.role === "TECHNICIAN_EXTERNAL") redirect("/jobs?error=External+technicians+cannot+manage+assessment+reports");
   const job = jobId
-    ? await prisma.job.findFirst({ where: { id: jobId, orgId: ctx.orgId }, select: { id: true, assignedToId: true } })
+    ? await prisma.job.findFirst({ where: { id: jobId, orgId: ctx.orgId, ...branchWhere(ctx.user) }, select: { id: true, assignedToId: true } })
     : null;
   if (!job) redirect(flashError("/jobs", "Job not found."));
   const allowed = canManageJobAssessment(

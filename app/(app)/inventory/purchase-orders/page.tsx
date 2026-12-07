@@ -3,6 +3,7 @@ import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
+import { branchWhere } from "@/lib/branches/scope";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
@@ -67,8 +68,11 @@ export default async function PurchaseOrdersPage({
   const tz = await loadOrgZone(orgId);
   const monthStart = startOfMonthIn(now, tz);
 
+  // A staff member with a branch sees that branch's orders only (ADR-012).
+  const branch = branchWhere(user);
   const where = {
     orgId,
+    ...branch,
     ...(statusFilter === "overdue"
       ? { status: { in: ["ORDERED", "PARTIAL"] as never }, expectedAt: { lt: now } }
       : statusFilter !== "all" && ["draft", "ordered", "partial", "received", "cancelled"].includes(statusFilter)
@@ -99,15 +103,15 @@ export default async function PurchaseOrdersPage({
       },
     }),
     prisma.purchaseOrderItem.findMany({
-      where: { po: { orgId, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } },
+      where: { po: { orgId, ...branch, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } },
       select: { qtyOrdered: true, unitCost: true, po: { select: { currency: true, exchangeRateToBase: true } } },
     }).catch(() => [] as { qtyOrdered: number; unitCost: number; po: { currency: string; exchangeRateToBase: number | null } }[]),
-    prisma.purchaseOrder.count({ where: { orgId, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
-    prisma.purchaseOrder.count({ where: { orgId, status: { in: ["ORDERED", "PARTIAL"] } } }),
-    prisma.purchaseOrder.count({ where: { orgId, status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: now } } }),
-    prisma.purchaseOrder.count({ where: { orgId, createdAt: { gte: monthStart } } }),
+    prisma.purchaseOrder.count({ where: { orgId, ...branch, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
+    prisma.purchaseOrder.count({ where: { orgId, ...branch, status: { in: ["ORDERED", "PARTIAL"] } } }),
+    prisma.purchaseOrder.count({ where: { orgId, ...branch, status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: now } } }),
+    prisma.purchaseOrder.count({ where: { orgId, ...branch, createdAt: { gte: monthStart } } }),
     // For the counts on the status tabs.
-    prisma.purchaseOrder.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
+    prisma.purchaseOrder.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }),
   ]);
 
   // KPIs stay whole-dataset: counts come from count({ where }); pendingValue is

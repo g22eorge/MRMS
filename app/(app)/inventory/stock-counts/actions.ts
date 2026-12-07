@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyStockCountApproved } from "@/lib/notifications";
@@ -56,7 +56,8 @@ export async function createStockCountAction(formData: FormData): Promise<{ id?:
   if (!lines?.length) return { error: "Add at least one counted item" };
   if (lines.some((line) => !line.partId || line.systemQty < 0 || line.countedQty < 0)) return { error: "Invalid count line" };
 
-  const location = await prisma.stockLocation.findFirst({ where: { id: locationId, orgId, isActive: true }, select: { id: true, branchId: true } });
+  // A location of another branch is treated as not there (ADR-012).
+  const location = await prisma.stockLocation.findFirst({ where: { id: locationId, orgId, ...branchWhere(user), isActive: true }, select: { id: true, branchId: true } });
   if (!location) return { error: "Location not found" };
 
   const partIds = Array.from(new Set(lines.map((line) => line.partId)));
@@ -99,22 +100,22 @@ export async function createStockCountAction(formData: FormData): Promise<{ id?:
 }
 
 export async function cancelStockCountAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
-  await prisma.stockCount.updateMany({ where: { id, orgId, status: { in: ["DRAFT", "SUBMITTED"] } }, data: { status: "CANCELLED" } });
+  await prisma.stockCount.updateMany({ where: { id, orgId, ...branchWhere(user), status: { in: ["DRAFT", "SUBMITTED"] } }, data: { status: "CANCELLED" } });
   revalidatePath("/inventory/stock-counts");
   revalidatePath(`/inventory/stock-counts/${id}`);
 }
 
 export async function approveStockCountAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
   let approved: { countNumber: string; variances: number } | null;
   try {
-    approved = await approveStockCount({ orgId, countId: id, userId: session.user.id });
+    approved = await approveStockCount({ orgId, countId: id, userId: session.user.id, branch: branchWhere(user) });
   } catch (err) {
     if (err instanceof StockCountRefused) redirect(flashError(`/inventory/stock-counts/${id}`, err.message));
     throw err;

@@ -8,7 +8,9 @@ import {
   sendOverdueInvoiceRemindersForBucket,
   type OverdueAgingBucket,
 } from "@/lib/commercial/invoice-reminders";
+import { branchLimit } from "@/lib/branches/scope";
 import { requireOrgSession } from "@/lib/org-context";
+import { recordOnUserBranch } from "../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
 import type { Role } from "@prisma/client";
@@ -55,6 +57,11 @@ export async function sendOverdueInvoiceReminderAction(formData: FormData) {
     redirect(appendQuery(returnTo, { reminderError: "missing-invoice", aging }));
   }
 
+  // Staff limited to a branch remind that branch's invoices only (ADR-012).
+  if (!(await recordOnUserBranch(user, orgId, "invoice", invoiceId))) {
+    redirect(appendQuery(returnTo, { reminderError: "Invoice not found", aging }));
+  }
+
   const result = await sendOverdueInvoiceReminder({
     orgId,
     invoiceId,
@@ -99,6 +106,7 @@ export async function sendOverdueInvoiceRemindersBulkAction(formData: FormData) 
     orgId,
     bucket: aging as OverdueAgingBucket,
     actorUserId: user.id,
+    branchId: branchLimit(user),
   });
 
   revalidatePath("/documents/invoices");

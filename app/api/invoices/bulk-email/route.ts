@@ -7,6 +7,7 @@ import { orgDb } from "@/lib/db";
 import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchWhere } from "@/lib/branches/scope";
 
 export async function POST(req: NextRequest) {
   const { user, org: orgSession } = await requireOrgSession();
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
   const db = orgDb(orgId);
 
   const invoices = await db.invoice.findMany({
-    where: { id: { in: ids.slice(0, 100) }, orgId: orgId },
+    where: { id: { in: ids.slice(0, 100) }, orgId: orgId, ...branchWhere(user) },
     select: { id: true, invoiceNumber: true },
   });
 

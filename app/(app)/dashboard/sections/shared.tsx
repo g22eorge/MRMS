@@ -106,6 +106,7 @@ export function DashboardPeriodBar({
   selectorOptions,
   actionHref,
   actionLabel,
+  branch,
 }: {
   period: "month" | "year";
   monthHref: string;
@@ -115,13 +116,16 @@ export function DashboardPeriodBar({
   selectorOptions: Array<{ value: string; label: string }>;
   actionHref?: string;
   actionLabel?: string;
+  /** The picked branch, kept when the period changes. */
+  branch?: string | null;
 }) {
+  const keepBranch = (href: string) => (branch ? `${href}${href.includes("?") ? "&" : "?"}branch=${encodeURIComponent(branch)}` : href);
   return (
     <div className="dc-card flex flex-wrap items-center gap-2 px-3 py-2.5">
       {/* Period toggle */}
       <div className="flex items-center gap-0.5 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-1">
         <Link
-          href={monthHref}
+          href={keepBranch(monthHref)}
           className={`rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors ${
             period === "month"
               ? "bg-[var(--accent)] text-black shadow-sm"
@@ -131,7 +135,7 @@ export function DashboardPeriodBar({
           Monthly
         </Link>
         <Link
-          href={yearHref}
+          href={keepBranch(yearHref)}
           className={`rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors ${
             period === "year"
               ? "bg-[var(--accent)] text-black shadow-sm"
@@ -145,7 +149,7 @@ export function DashboardPeriodBar({
         name={selectorName}
         value={selectorValue}
         options={selectorOptions}
-        hiddenFields={{ period }}
+        hiddenFields={branch ? { period, branch } : { period }}
         className="flex items-center"
         selectClassName="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-[0.75rem] outline-none focus:border-[var(--accent)]/50"
       />

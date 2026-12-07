@@ -11,6 +11,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import type { DeliveryMethod } from "@prisma/client";
 import { apiModuleDenied } from "@/lib/module-access";
 import { voidInvoice } from "@/lib/commercial/invoice-stock";
+import { branchWhere } from "@/lib/branches/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
   }
   const { id } = await ctx.params;
 
-  const invoice = await prisma.invoice.findFirst({ where: { id, orgId }, select: { id: true, orgId: true, invoiceNumber: true, status: true, jobId: true, totalAmount: true, paidAmount: true, clientId: true } });
+  const invoice = await prisma.invoice.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true, orgId: true, invoiceNumber: true, status: true, jobId: true, totalAmount: true, paidAmount: true, clientId: true } });
   if (!invoice) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await _req.json().catch(() => ({}));

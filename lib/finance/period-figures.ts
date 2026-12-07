@@ -52,14 +52,15 @@ function dateWhere(range: DateRange) {
   return range.end ? { gte: range.start, lte: range.end } : { gte: range.start };
 }
 
-export async function loadPeriodFigures(params: { orgId: string; baseCurrency: string; range: DateRange }): Promise<PeriodFigures> {
-  const { orgId, baseCurrency, range } = params;
+/** `branchId` limits every figure to one branch (ADR-012); leave it out for the whole business. */
+export async function loadPeriodFigures(params: { orgId: string; baseCurrency: string; range: DateRange; branchId?: string | null }): Promise<PeriodFigures> {
+  const { orgId, baseCurrency, range, branchId } = params;
   const [collections, refunds, technicianCost, costOfGoods, expenses] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range }),
-    loadRefundsPaid(orgId, baseCurrency, range),
-    loadTechnicianCost(orgId, range),
-    loadCostOfGoodsSold(orgId, range),
-    loadExpensesPaid(orgId, baseCurrency, range),
+    loadCashCollectionsByChannel({ orgId, baseCurrency, range, branchId }),
+    loadRefundsPaid(orgId, baseCurrency, range, branchId),
+    loadTechnicianCost(orgId, range, branchId),
+    loadCostOfGoodsSold(orgId, range, branchId),
+    loadExpensesPaid(orgId, baseCurrency, range, branchId),
   ]);
   const moneyIn = collections.total;
   return {
@@ -76,16 +77,17 @@ export async function loadPeriodFigures(params: { orgId: string; baseCurrency: s
 const MONEY = { amount: true, currency: true, exchangeRateToBase: true } as const;
 
 /** Refund documents, and payments recorded with the refund kind. */
-async function loadRefundsPaid(orgId: string, baseCurrency: string, range: DateRange): Promise<number> {
+async function loadRefundsPaid(orgId: string, baseCurrency: string, range: DateRange, branchId?: string | null): Promise<number> {
+  const branch = branchId ? { branchId } : {};
   const [refunds, refundPayments] = await Promise.all([
-    prisma.refund.findMany({ where: { orgId, refundedAt: dateWhere(range) }, select: MONEY }),
-    prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: dateWhere(range) }, select: MONEY }),
+    prisma.refund.findMany({ where: { orgId, ...branch, refundedAt: dateWhere(range) }, select: MONEY }),
+    prisma.payment.findMany({ where: { orgId, ...branch, ...OUTGOING_PAYMENT, receivedAt: dateWhere(range) }, select: MONEY }),
   ]);
   return [...refunds, ...refundPayments].reduce((sum, row) => sum + rowToBase(row, baseCurrency), 0);
 }
 
-async function loadExpensesPaid(orgId: string, baseCurrency: string, range: DateRange): Promise<number> {
-  const expenses = await prisma.expense.findMany({ where: { orgId, paidAt: dateWhere(range) }, select: MONEY });
+async function loadExpensesPaid(orgId: string, baseCurrency: string, range: DateRange, branchId?: string | null): Promise<number> {
+  const expenses = await prisma.expense.findMany({ where: { orgId, ...(branchId ? { branchId } : {}), paidAt: dateWhere(range) }, select: MONEY });
   return expenses.reduce((sum, row) => sum + rowToBase(row, baseCurrency), 0);
 }
 
@@ -95,11 +97,13 @@ async function loadExpensesPaid(orgId: string, baseCurrency: string, range: Date
  * have none, and count their full cost on the date they were marked. Job
  * costs and payouts are kept in base currency.
  */
-export async function loadTechnicianCost(orgId: string, range: DateRange): Promise<number> {
+export async function loadTechnicianCost(orgId: string, range: DateRange, branchId?: string | null): Promise<number> {
+  const branch = branchId ? { branchId } : {};
   const [payouts, markedWithoutPayouts] = await Promise.all([
-    prisma.technicianPayout.aggregate({ where: { orgId, paidAt: dateWhere(range) }, _sum: { amount: true } }),
+    // A payout has no branch of its own: it is its job's.
+    prisma.technicianPayout.aggregate({ where: { orgId, ...(branchId ? { job: { branchId } } : {}), paidAt: dateWhere(range) }, _sum: { amount: true } }),
     prisma.job.findMany({
-      where: { orgId, externalPaid: true, externalPaidAt: dateWhere(range), technicianPayouts: { none: {} } },
+      where: { orgId, ...branch, externalPaid: true, externalPaidAt: dateWhere(range), technicianPayouts: { none: {} } },
       select: { externalTechFee: true, externalTechBill: true },
     }),
   ]);
@@ -115,8 +119,8 @@ export async function loadTechnicianCost(orgId: string, range: DateRange): Promi
  * Computed from documents; it never posts to the ledger, which recognises
  * stock cost when a supplier is paid.
  */
-export async function loadCostOfGoodsSold(orgId: string, range: DateRange): Promise<number> {
-  const events = await loadCostOfGoodsEvents(orgId, range);
+export async function loadCostOfGoodsSold(orgId: string, range: DateRange, branchId?: string | null): Promise<number> {
+  const events = await loadCostOfGoodsEvents(orgId, range, { branchId });
   return Math.max(0, events.reduce((sum, event) => sum + event.cost, 0));
 }
 
@@ -133,19 +137,21 @@ export type CostOfGoodsEvent = { at: Date; cost: number };
  * `salesOnly` leaves out repair invoices and the credit notes on them: the
  * sales channel of the dashboard.
  */
-export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, options: { salesOnly?: boolean } = {}): Promise<CostOfGoodsEvent[]> {
+export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, options: { salesOnly?: boolean; branchId?: string | null } = {}): Promise<CostOfGoodsEvent[]> {
   const window = dateWhere(range);
+  // Only this branch's sales, invoices and returns (ADR-012).
+  const branch = options.branchId ? { branchId: options.branchId } : {};
   const notRepair = options.salesOnly ? { invoiceType: { not: "REPAIR" as const } } : {};
   const [saleItems, invoiceLines, returnedItems] = await Promise.all([
     // Returned sales still count: a credit note flips the sale to RETURNED or
     // PARTIALLY_RETURNED, and dropping it would lose its cost while its
     // revenue (summed from payments) stayed. What came back is taken off below.
     prisma.saleItem.findMany({
-      where: { partId: { not: null }, sale: { orgId, status: { in: ["PAID", "PARTIALLY_RETURNED", "RETURNED"] }, paidAt: window } },
+      where: { partId: { not: null }, sale: { orgId, ...branch, status: { in: ["PAID", "PARTIALLY_RETURNED", "RETURNED"] }, paidAt: window } },
       select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } }, sale: { select: { paidAt: true } } },
     }),
     prisma.invoiceLine.findMany({
-      where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: "PAID", paidAt: window, ...notRepair } },
+      where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: "PAID", paidAt: window, ...notRepair, ...branch } },
       select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true, invoice: { select: { paidAt: true } } },
     }),
     // Returned goods went back into stock, so their cost is no longer a cost
@@ -153,7 +159,7 @@ export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, opt
     prisma.creditNoteItem.findMany({
       where: {
         partId: { not: null },
-        creditNote: { orgId, issuedAt: window, ...(options.salesOnly ? { OR: [{ saleId: { not: null } }, { invoice: notRepair }] } : {}) },
+        creditNote: { orgId, ...branch, issuedAt: window, ...(options.salesOnly ? { OR: [{ saleId: { not: null } }, { invoice: notRepair }] } : {}) },
       },
       select: { quantity: true, saleUomFactor: true, part: { select: { unitCost: true, saleUomFactor: true } }, creditNote: { select: { issuedAt: true } } },
     }),

@@ -8,6 +8,8 @@ import { clientDisplayName } from "@/lib/client-name";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -70,7 +72,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
 
   const quotation = await prisma.quotation.findFirst({
     // Sales staff and technicians open only the quotations they raised.
-    where: { id, orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
+    where: { id, orgId, ...branchWhere(user), ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       quoteNumber: true,
@@ -104,7 +106,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   // rows, an invoice number — resolve either so the related link is reliable.
   const convertedInvoice = quotation.convertedToInvoiceId
     ? await prisma.invoice.findFirst({
-        where: { orgId, OR: [{ id: quotation.convertedToInvoiceId }, { invoiceNumber: quotation.convertedToInvoiceId }] },
+        where: { orgId, ...branchWhere(user), OR: [{ id: quotation.convertedToInvoiceId }, { invoiceNumber: quotation.convertedToInvoiceId }] },
         select: { id: true, invoiceNumber: true },
       })
     : null;
@@ -137,6 +139,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
     redirect(`/documents/quotations/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -145,6 +148,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
     redirect(`/documents/quotations/${id}?sent=${ok ? "email" : "failed"}`);
   }
@@ -156,6 +160,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     // Creating an invoice must stop for a read-only user and for a suspended
     // workspace. can.createInvoices covers neither.
     assertOrgCanMutate({ access: actorOrgRec.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
+    if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
     const orgRec = await prisma.organization.findUnique({ where: { id: actorOrg }, select: { baseCurrency: true } });
     const cur = normalizeCurrency(orgRec?.baseCurrency, "UGX");
     const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur }));
@@ -172,7 +177,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!["ADMIN", "OPS"].includes(actor.role)) redirect("/dashboard");
-    await prisma.quotation.deleteMany({ where: { id, orgId: actorOrg } });
+    await prisma.quotation.deleteMany({ where: { id, orgId: actorOrg, ...branchWhere(actor) } });
     revalidatePath("/documents/quotations");
     redirect(flash("/documents/quotations", "Quotation deleted"));
   }
@@ -307,6 +312,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                         <form
                           action={async (fd: FormData) => {
                             "use server";
+                            const { user: actor, orgId: actorOrg } = await requireOrgSession();
+                            if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
                             await removeQuotationItem(String(fd.get("itemId") ?? ""));
                             revalidatePath(`/documents/quotations/${id}`);
                             redirect(flash(`/documents/quotations/${id}?edit=1`, "Line item removed"));
@@ -320,6 +327,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                     <form
                       action={async (fd: FormData) => {
                         "use server";
+                        const { user: actor, orgId: actorOrg } = await requireOrgSession();
+                        if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
                         await addQuotationItem(id, {
                           description: String(fd.get("description") ?? ""),
                           partId: String(fd.get("partId") ?? "") || null,
@@ -406,6 +415,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                   const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
                   assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
                   if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
+                  if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
                   // Customer name printed on the quotation: admins only, this one
                   // field, and never a move to another client.
                   if (actor.role === "ADMIN" && fd.has("customerName")) {

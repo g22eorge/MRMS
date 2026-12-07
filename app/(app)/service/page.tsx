@@ -5,6 +5,7 @@ import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { orgDb } from "@/lib/db";
 import { StatCards } from "@/components/ui/StatCards";
 import { enumLabel } from "@/lib/labels";
@@ -38,17 +39,22 @@ export default async function ServiceHubPage() {
   const dayStart = startOfDayIn(now, tz);
   const dayEnd = startOfDayIn(now, tz, 1);
 
+  // Someone limited to a branch gets that branch's figures only (ADR-012).
+  const branchScope = branchWhere(user);
   const visitsTodayWhere = {
     orgId,
+    ...branchScope,
     status: { in: [...ACTIVE_VISIT_STATUSES] },
     scheduledAt: { gte: dayStart, lt: dayEnd },
   };
   const openComplaintsWhere = {
     orgId,
+    ...branchScope,
     status: { in: [...OPEN_COMPLAINT_STATUSES] },
   };
   const unpaidPayoutWhere = {
     orgId,
+    ...branchScope,
     repairPath: "EXTERNAL" as const,
     externalPaid: false,
     status: { in: [...PAID_PATH_STATUSES] },
@@ -63,8 +69,8 @@ export default async function ServiceHubPage() {
     todaysVisits,
     openComplaints,
   ] = await Promise.all([
-    db.job.count({ where: { orgId, status: { notIn: [...FINISHED_JOB_STATUSES] } } }).catch(() => null),
-    db.repairRequest.count({ where: { orgId, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } }).catch(() => null),
+    db.job.count({ where: { orgId, ...branchScope, status: { notIn: [...FINISHED_JOB_STATUSES] } } }).catch(() => null),
+    db.repairRequest.count({ where: { orgId, ...branchScope, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } }).catch(() => null),
     db.fieldVisit.count({ where: visitsTodayWhere }).catch(() => null),
     db.complaint.count({ where: openComplaintsWhere }).catch(() => null),
     db.job.findMany({

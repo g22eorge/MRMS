@@ -3,6 +3,7 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { NewSupplierBillForm } from "./NewSupplierBillForm";
 
@@ -20,7 +21,8 @@ export default async function NewSupplierBillPage({
   const [suppliers, purchaseOrders, goodsReceived] = await Promise.all([
     prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.purchaseOrder.findMany({
-      where: { orgId, status: { in: ["ORDERED", "PARTIAL", "RECEIVED"] } },
+      // Orders and receipts of the person's own branch only (ADR-012).
+      where: { orgId, ...branchWhere(user), status: { in: ["ORDERED", "PARTIAL", "RECEIVED"] } },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -33,7 +35,7 @@ export default async function NewSupplierBillPage({
       },
     }).catch(() => []),
     prisma.goodsReceived.findMany({
-      where: { orgId, status: "POSTED" },
+      where: { orgId, ...branchWhere(user), status: "POSTED" },
       orderBy: { receivedAt: "desc" },
       select: {
         id: true,

@@ -16,6 +16,7 @@ import { loadPayables } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
 import { PAYMENT_METHODS, formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -150,10 +151,14 @@ export default async function PayablesPage({
   const jobSearch = buildJobSearch(filters.q);
   const billSearch = buildBillSearch(filters.q);
   const techFilter = filters.tech ? { assignedToId: filters.tech } : {};
+  // A staff member with a branch sees that branch's debts only (ADR-012):
+  // each list by its own record's branch (job, supplier bill, expense).
+  const branch = branchWhere(user);
 
   // ── External tech payouts ─────────────────────────────────────────────────
   const techWhere: Prisma.JobWhereInput = {
     orgId,
+    ...branch,
     repairPath: "EXTERNAL",
     externalPaid: false,
     status: { in: TERMINAL },
@@ -164,6 +169,7 @@ export default async function PayablesPage({
   // ── Supplier bills payable ────────────────────────────────────────────────
   const billWhere: Prisma.SupplierBillWhereInput = {
     orgId,
+    ...branch,
     status: { in: UNPAID_BILL_STATUSES },
     ...billSearch,
   };
@@ -214,7 +220,7 @@ export default async function PayablesPage({
       select: { id: true, name: true, deletedAt: true },
     }).then((people) => peopleForFilter(people, filters.tech)),
 
-    loadPayables(orgId, org.baseCurrency),
+    loadPayables(orgId, org.baseCurrency, undefined, branchLimit(user)),
   ]);
 
   // Header figures, each shown only to those allowed to see that kind of debt.
@@ -238,7 +244,7 @@ export default async function PayablesPage({
   const toBase = (amount: number, curr: string | null | undefined, rate: number | null | undefined) =>
     rowToBase({ amount, currency: curr ?? baseCurrency, exchangeRateToBase: rate ?? null }, baseCurrency);
 
-  const expenseWhereBase = { orgId, paidAt: null };
+  const expenseWhereBase = { orgId, ...branch, paidAt: null };
   const expenseSearch = filters.q
     ? { OR: [{ description: icontains(filters.q) }, { supplier: { name: icontains(filters.q) } }] }
     : {};
@@ -253,7 +259,7 @@ export default async function PayablesPage({
     expenseSuppliers,
   ] = await Promise.all([
     canSeeBills ? prisma.supplierBill.findMany({
-      where: { orgId, status: { in: UNPAID_BILL_STATUSES }, ...billSearch },
+      where: { orgId, ...branch, status: { in: UNPAID_BILL_STATUSES }, ...billSearch },
       orderBy: [{ dueAt: "asc" }, { issuedAt: "asc" }],
       take: 200,
       select: { id: true, billNumber: true, status: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, dueAt: true, issuedAt: true, supplier: { select: { name: true } } },
@@ -272,7 +278,7 @@ export default async function PayablesPage({
     }) : Promise.resolve([]),
     canSeeBills ? prisma.supplierBill.groupBy({
       by: ["supplierId", "currency", "exchangeRateToBase"],
-      where: { orgId, status: { in: UNPAID_BILL_STATUSES } },
+      where: { orgId, ...branch, status: { in: UNPAID_BILL_STATUSES } },
       _sum: { totalAmount: true, paidAmount: true },
       _count: { id: true },
     }) : Promise.resolve([]),

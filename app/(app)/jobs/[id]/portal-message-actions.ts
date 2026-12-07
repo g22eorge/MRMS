@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { flashError } from "@/lib/flash";
 import { notifyClientOfPortalReply } from "@/lib/notifications/portal-reply";
@@ -25,7 +26,7 @@ export async function staffReplyRepairMessageAction(formData: FormData): Promise
   const body = String(formData.get("body") ?? "").trim();
   if (!jobId || body.length === 0) return;
 
-  const job = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { id: true, clientId: true } });
+  const job = await prisma.job.findFirst({ where: { id: jobId, orgId, ...branchWhere(user) }, select: { id: true, clientId: true } });
   if (!job) return;
 
   await prisma.repairMessage.create({

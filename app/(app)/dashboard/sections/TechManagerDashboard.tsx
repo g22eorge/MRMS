@@ -9,10 +9,10 @@ import { JobStatus } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
-import { loadOrgBaseCurrency, loadRepairRevenueTrend, trendMonthsSinceStartOfYear } from "./data";
+import { loadOrgBaseCurrency, loadRepairRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
 import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 
-export async function TechManagerDashboard({ orgId }: { orgId: string | null }) {
+export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
   const today = new Date();
   const tz = await loadOrgZone(orgId);
   const mtdStart = startOfMonthIn(today, tz);
@@ -33,15 +33,16 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
     partsActivity,
   ] = await Promise.all([
     prisma.job.findMany({
-      where: { ...orgFilter, completedAt: { gte: mtdStart }, status: "COMPLETED" },
+      where: { ...orgFilter, ...branch, completedAt: { gte: mtdStart }, status: "COMPLETED" },
       select: { completedAt: true, receivedAt: true, assignedTo: { select: { id: true, name: true } } },
     }),
     prisma.job.count({
-      where: { ...orgFilter, status: { in: ["RECEIVED","DIAGNOSING","REFERRED","AWAITING_APPROVAL","IN_REPAIR","READY_FOR_PICKUP"] as JobStatus[] } },
+      where: { ...orgFilter, ...branch, status: { in: ["RECEIVED","DIAGNOSING","REFERRED","AWAITING_APPROVAL","IN_REPAIR","READY_FOR_PICKUP"] as JobStatus[] } },
     }),
     prisma.job.findMany({
       where: {
         ...orgFilter,
+        ...branch,
         status: { in: ["DIAGNOSING","IN_REPAIR","REFERRED","AWAITING_APPROVAL","READY_FOR_PICKUP"] as JobStatus[] },
         assignedToId: { not: null },
       },
@@ -50,6 +51,7 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
     prisma.job.findMany({
       where: {
         ...orgFilter,
+        ...branch,
         status: { in: ["RECEIVED","DIAGNOSING","REFERRED","AWAITING_APPROVAL","IN_REPAIR"] as JobStatus[] },
         receivedAt: { lt: threeDaysAgo },
       },
@@ -58,11 +60,11 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
       take: 8,
     }),
     prisma.job.count({
-      where: { ...orgFilter, status: { in: ["RECEIVED","DIAGNOSING","REFERRED","IN_REPAIR"] as JobStatus[] }, assignedToId: null },
+      where: { ...orgFilter, ...branch, status: { in: ["RECEIVED","DIAGNOSING","REFERRED","IN_REPAIR"] as JobStatus[] }, assignedToId: null },
     }),
-    prisma.job.count({ where: { ...orgFilter, receivedAt: { gte: todayStart } } }),
-    prisma.job.count({ where: { ...orgFilter, completedAt: { gte: todayStart } } }),
-    prisma.job.count({ where: { ...orgFilter, status: "DIAGNOSING" } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, receivedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, completedAt: { gte: todayStart } } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, status: "DIAGNOSING" } }),
     prisma.partStockTransaction.findMany({
       where: { ...orgFilter, createdAt: { gte: mtdStart } },
       select: { type: true, quantity: true },
@@ -105,7 +107,7 @@ export async function TechManagerDashboard({ orgId }: { orgId: string | null }) 
 
   const trendMonths = trendMonthsSinceStartOfYear(today);
   const currency = await loadOrgBaseCurrency(orgId);
-  const repairTrend = await loadRepairRevenueTrend(trendMonths, orgId);
+  const repairTrend = await loadRepairRevenueTrend(trendMonths, orgId, branch);
 
   return (
     <div className="space-y-4">

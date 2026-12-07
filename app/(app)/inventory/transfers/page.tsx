@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
@@ -70,8 +71,14 @@ export default async function StockTransfersPage({
   const statusFilter = String(params.status ?? "all").trim().toLowerCase();
   const sort = params.sort === "oldest" ? "oldest" : "newest";
 
+  // A staff member with a branch sees transfers sent from their branch or to
+  // one of its locations (ADR-012, lib/inventory/transfer-access). The location
+  // list below stays whole-business: it names both ends of a transfer and
+  // offers destinations at other branches.
+  const branch = await transferVisibleWhere(prisma, orgId, user);
   const where = {
     orgId,
+    AND: [branch],
     ...(statusFilter === "open"
       ? { status: { in: ["REQUESTED", "APPROVED", "DISPATCHED"] as never } }
       : statusFilter !== "all" && ["requested", "approved", "dispatched", "received", "cancelled"].includes(statusFilter)
@@ -101,12 +108,12 @@ export default async function StockTransfersPage({
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true } }),
   ]);
   const [pendingTransfers, inTransitTransfers, allTransfers, receivedTransfers, cancelledTransfers] = await Promise.all([
-    prisma.stockTransfer.count({ where: { orgId, status: { in: ["REQUESTED", "APPROVED"] } } }).catch(() => 0),
-    prisma.stockTransfer.count({ where: { orgId, status: "DISPATCHED" } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: { in: ["REQUESTED", "APPROVED"] } } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "DISPATCHED" } }).catch(() => 0),
     // The figures on the status tabs.
-    prisma.stockTransfer.count({ where: { orgId } }).catch(() => 0),
-    prisma.stockTransfer.count({ where: { orgId, status: "RECEIVED" } }).catch(() => 0),
-    prisma.stockTransfer.count({ where: { orgId, status: "CANCELLED" } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "RECEIVED" } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "CANCELLED" } }).catch(() => 0),
   ]);
   const locationName = new Map(locations.map((location) => [location.id, location.name]));
   const pageView = paginationView(page, transfersTotal, pageSize);

@@ -7,7 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import type { TxClient } from "@/lib/prisma";
@@ -30,9 +31,17 @@ async function nextTransferNumber(orgId: string) {
   });
 }
 
-async function loadTransfer(tx: TxClient, id: string, orgId: string) {
+type Viewer = { role: string; branchId?: string | null };
+
+/**
+ * A transfer of another branch is treated as not there (ADR-012). `end`
+ * "sender" is for approving and dispatching; "either" lets the branch the
+ * stock is going to receive it.
+ */
+async function loadTransfer(tx: TxClient, id: string, orgId: string, user: Viewer, end: "sender" | "either" = "sender") {
+  const reach = end === "either" ? await transferVisibleWhere(tx, orgId, user) : branchWhere(user);
   return tx.stockTransfer.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, AND: [reach] },
     include: { items: true },
   });
 }
@@ -54,7 +63,9 @@ export async function createStockTransferAction(formData: FormData): Promise<voi
   const transferNumber = await nextTransferNumber(orgId);
   await prisma.$transaction(async (tx) => {
     const [from, to, part] = await Promise.all([
-      tx.stockLocation.findFirst({ where: { id: fromLocationId, orgId, isActive: true }, select: { id: true, branchId: true } }),
+      // Stock leaves a location of the person's own branch (ADR-012); the
+      // destination may be any of the business's locations.
+      tx.stockLocation.findFirst({ where: { id: fromLocationId, orgId, ...branchWhere(user), isActive: true }, select: { id: true, branchId: true } }),
       tx.stockLocation.findFirst({ where: { id: toLocationId, orgId, isActive: true }, select: { id: true } }),
       tx.part.findFirst({ where: { id: partId, orgId, isActive: true }, select: { id: true } }),
     ]);
@@ -98,9 +109,10 @@ export async function approveStockTransferAction(formData: FormData) {
   const { orgId, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
-  const transfer = await prisma.stockTransfer.findFirst({ where: { id, orgId }, select: { transferNumber: true } });
+  const transfer = await prisma.stockTransfer.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { transferNumber: true } });
+  if (!transfer) return;
   const approved = await prisma.stockTransfer.updateMany({
-    where: { id, orgId, status: "REQUESTED" },
+    where: { id, orgId, ...branchWhere(user), status: "REQUESTED" },
     data: { status: "APPROVED", approvedAt: new Date(), approvedById: user.id },
   });
   if (transfer && approved.count) {
@@ -110,11 +122,11 @@ export async function approveStockTransferAction(formData: FormData) {
 }
 
 export async function cancelStockTransferAction(formData: FormData) {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
   await prisma.stockTransfer.updateMany({
-    where: { id, orgId, status: { in: ["REQUESTED", "APPROVED"] } },
+    where: { id, orgId, ...branchWhere(user), status: { in: ["REQUESTED", "APPROVED"] } },
     data: { status: "CANCELLED", cancelledAt: new Date() },
   });
   revalidatePath("/inventory/transfers");
@@ -126,7 +138,7 @@ export async function dispatchStockTransferAction(formData: FormData) {
   if (!id) return;
 
   const dispatchedTransition = await prisma.$transaction(async (tx) => {
-    const transfer = await loadTransfer(tx, id, orgId);
+    const transfer = await loadTransfer(tx, id, orgId, user);
     if (!transfer || transfer.status !== "APPROVED") return false;
 
     // Stock in transit is at neither location, so it leaves the part's total
@@ -171,7 +183,7 @@ export async function returnStockTransferAction(formData: FormData) {
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
-  const transferNumber = await returnDispatchedTransfer({ orgId, transferId: id, userId: user.id })
+  const transferNumber = await returnDispatchedTransfer({ orgId, transferId: id, userId: user.id, branch: branchWhere(user) })
     .catch(() => redirect("/inventory/transfers?error=Return+failed.+Nothing+was+changed.") as never);
   if (transferNumber) {
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "StockTransfer", entityId: id, action: "STOCK_TRANSFER_RETURNED", summary: `${transferNumber} returned to source` });
@@ -185,7 +197,7 @@ export async function receiveStockTransferAction(formData: FormData) {
   if (!id) return;
 
   const receivedTransition = await prisma.$transaction(async (tx) => {
-    const transfer = await loadTransfer(tx, id, orgId);
+    const transfer = await loadTransfer(tx, id, orgId, user, "either");
     if (!transfer || transfer.status !== "DISPATCHED") return false;
 
     for (const item of transfer.items) {

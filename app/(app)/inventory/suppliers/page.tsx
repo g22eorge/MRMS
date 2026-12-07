@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { orgDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { getCurrentUserRole } from "@/lib/session";
+import { branchWhere } from "@/lib/branches/scope";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
@@ -52,18 +53,21 @@ export default async function SuppliersPage({
     ? { OR: [{ name: icontains(q) }, { contactName: icontains(q) }, { phone: icontains(q) }] }
     : {};
 
+  // Suppliers are one list for the business; the order and bill figures
+  // beside them are branch records (ADR-012).
+  const branch = branchWhere(user);
   const [suppliers, suppliersTotal, totalActive, outstandingBills, overdueBills, matchingAll, matchingActive] = await Promise.all([
     db.supplier.findMany({
       where,
       orderBy: sort === "newest" ? { createdAt: "desc" as const } : { name: "asc" as const },
-      include: { _count: { select: { purchaseOrders: true } } },
+      include: { _count: { select: { purchaseOrders: { where: branch } } } },
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
     db.supplier.count({ where }).catch(() => 0),
     db.supplier.count({ where: { isActive: true } }).catch(() => 0),
-    db.supplierBill.count({ where: { status: { in: ["POSTED", "PART_PAID"] } } }).catch(() => 0),
-    db.supplierBill.count({ where: { dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
+    db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] } } }).catch(() => 0),
+    db.supplierBill.count({ where: { ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
     db.supplier.count({ where: searchWhere }).catch(() => 0),
     db.supplier.count({ where: { ...searchWhere, isActive: true } }).catch(() => 0),
   ]);

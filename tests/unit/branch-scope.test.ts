@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { branchForNewRecord, branchLimit, ensureMainBranch, mainBranchIdFor } from "@/lib/branches/scope";
+import { branchChoiceFor, branchForNewRecord, branchLimit, branchWhere, canSeeBranch, ensureMainBranch, mainBranchIdFor } from "@/lib/branches/scope";
+import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
 import { prisma } from "@/lib/prisma";
 
 const stamp = Date.now();
@@ -22,6 +23,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const orgs = [orgId, otherOrgId, emptyOrgId];
+  await prisma.stockLocation.deleteMany({ where: { orgId: { in: orgs } } });
   await prisma.branch.deleteMany({ where: { orgId: { in: orgs } } });
   await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
   await prisma.$disconnect();
@@ -74,5 +76,52 @@ describe("who is limited to a branch", () => {
     expect(branchLimit({ role: "ADMIN", branchId: cityId })).toBeNull();
     expect(branchLimit({ role: "OPS", branchId: null })).toBeNull();
     expect(branchLimit({ role: "OPS" })).toBeNull();
+  });
+
+  test("the condition for a list is the person's branch, or nothing", () => {
+    expect(branchWhere({ role: "OPS", branchId: cityId })).toEqual({ branchId: cityId });
+    expect(branchWhere({ role: "OPS", branchId: null })).toEqual({});
+    expect(branchWhere({ role: "ADMIN", branchId: cityId })).toEqual({});
+  });
+
+  test("a picked branch narrows someone who sees everything and never widens a limit", () => {
+    expect(branchWhere({ role: "ADMIN", branchId: null }, mainId)).toEqual({ branchId: mainId });
+    expect(branchWhere({ role: "OPS", branchId: null }, mainId)).toEqual({ branchId: mainId });
+    expect(branchWhere({ role: "OPS", branchId: cityId }, mainId)).toEqual({ branchId: cityId });
+    expect(branchWhere({ role: "ADMIN" }, "  ")).toEqual({});
+  });
+
+  test("a record on another branch cannot be opened by someone limited", () => {
+    expect(canSeeBranch({ role: "OPS", branchId: cityId }, cityId)).toBe(true);
+    expect(canSeeBranch({ role: "OPS", branchId: cityId }, mainId)).toBe(false);
+    expect(canSeeBranch({ role: "OPS", branchId: cityId }, null)).toBe(false);
+    expect(canSeeBranch({ role: "ADMIN", branchId: cityId }, mainId)).toBe(true);
+    expect(canSeeBranch({ role: "OPS", branchId: null }, mainId)).toBe(true);
+  });
+});
+
+describe("the branch a form may choose", () => {
+  test("someone limited to a branch always gets their own", () => {
+    expect(branchChoiceFor({ role: "OPS", branchId: cityId }, mainId)).toBe(cityId);
+    expect(branchChoiceFor({ role: "OPS", branchId: cityId }, "")).toBe(cityId);
+  });
+
+  test("anyone else gets what they chose, or none", () => {
+    expect(branchChoiceFor({ role: "ADMIN", branchId: cityId }, mainId)).toBe(mainId);
+    expect(branchChoiceFor({ role: "OPS", branchId: null }, " ")).toBeNull();
+  });
+});
+
+describe("stock transfers between branches", () => {
+  test("the branch the stock goes to sees the transfer as well as the one that sends it", async () => {
+    const cityShelf = `loc_city_${stamp}`;
+    await prisma.stockLocation.create({ data: { id: cityShelf, orgId, name: "City shelf", branchId: cityId } });
+    await prisma.stockLocation.create({ data: { id: `loc_main_${stamp}`, orgId, name: "Main shelf", branchId: mainId } });
+
+    expect(await transferVisibleWhere(prisma, orgId, { role: "ADMIN", branchId: cityId })).toEqual({});
+    expect(await transferVisibleWhere(prisma, orgId, { role: "OPS", branchId: null })).toEqual({});
+    expect(await transferVisibleWhere(prisma, orgId, { role: "OPS", branchId: cityId })).toEqual({
+      OR: [{ branchId: cityId }, { toLocationId: { in: [cityShelf] } }],
+    });
   });
 });

@@ -10,6 +10,7 @@ import { FieldVisitStatus } from "@prisma/client";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type ActivityItem } from "@/components/record/RecordSummaryRail";
@@ -64,8 +65,9 @@ export default async function FieldVisitDetailPage({
     redirect("/");
   }
 
+  // A visit of another branch is not found for a branch-limited person (ADR-012).
   const visit = await prisma.fieldVisit.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     include: {
       assignedTo: { select: { id: true, name: true, email: true } },
       scheduledBy: { select: { id: true, name: true } },

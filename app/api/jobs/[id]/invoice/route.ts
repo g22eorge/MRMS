@@ -6,6 +6,7 @@ import { issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
 import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { apiModuleDenied } from "@/lib/module-access";
 
@@ -23,6 +24,11 @@ export async function GET(
   if (moduleDenied) return moduleDenied;
   if (!(["ADMIN", "OPS"].includes(user.role) || can.approveInvoices(user))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  // A job of another branch is not found for a branch-limited person (ADR-012).
+  if (!(await jobIsVisibleTo(prisma, user, orgId, id))) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   const isReadOnly = orgCtx.access.isSuspended || user.accessMode === "READ_ONLY";

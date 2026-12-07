@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
@@ -44,8 +45,11 @@ export default async function GoodsReceivedPage({
   const statusFilter = String(params.status ?? "all").trim().toLowerCase();
   const sort = params.sort === "oldest" ? "oldest" : "newest";
 
+  // A staff member with a branch sees that branch's receipts only (ADR-012).
+  const branch = branchWhere(user);
   const where = {
     orgId,
+    ...branch,
     ...(statusFilter !== "all" && ["posted", "cancelled"].includes(statusFilter)
       ? { status: statusFilter.toUpperCase() as never }
       : {}),
@@ -76,9 +80,9 @@ export default async function GoodsReceivedPage({
       take: pageSize,
     }).catch(() => []),
     prisma.goodsReceived.count({ where }).catch(() => 0),
-    prisma.goodsReceived.count({ where: { orgId, receivedAt: { gte: monthStart } } }).catch(() => 0),
+    prisma.goodsReceived.count({ where: { orgId, ...branch, receivedAt: { gte: monthStart } } }).catch(() => 0),
     // Counts for the tabs, across the whole org rather than the current search.
-    prisma.goodsReceived.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
+    prisma.goodsReceived.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
   const statusCount = (code: string) => statusGroups.find((g) => g.status === code)?._count._all ?? 0;
   const allCount = statusGroups.reduce((sum, g) => sum + g._count._all, 0);

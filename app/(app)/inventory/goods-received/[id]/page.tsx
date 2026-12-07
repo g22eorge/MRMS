@@ -9,6 +9,7 @@ import { enumLabel } from "@/lib/labels";
 import { formatMoney } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
@@ -46,8 +47,9 @@ export default async function GoodsReceivedDetailPage({
   const id = await recordId("goodsReceived", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
+  // A receipt of another branch is treated as not there (ADR-012).
   const grn = await prisma.goodsReceived.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     include: {
       supplier: { select: { id: true, name: true, contactName: true, phone: true, email: true } },
       po: {

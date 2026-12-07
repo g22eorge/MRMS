@@ -10,6 +10,8 @@ import { formatMoney, formatMoneyCompact, normalizeCurrency } from "@/lib/curren
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../branch-access";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -77,6 +79,8 @@ export default async function RefundsPage({
 
     const [sourceType, sourceId] = sourceKey.split(":", 2);
     if (!sourceId || !["invoice", "sale", "creditNote"].includes(sourceType)) return;
+    // Staff limited to a branch refund that branch's documents only (ADR-012).
+    if (!(await recordOnUserBranch(user, orgId, sourceType as "invoice" | "sale" | "creditNote", sourceId))) return;
     if (!Number.isFinite(amountRaw) || amountRaw <= 0) {
       redirect(`/documents/refunds?error=${encodeURIComponent("Enter a refund amount greater than zero.")}`);
     }
@@ -134,7 +138,7 @@ export default async function RefundsPage({
     const refundId = String(formData.get("refundId") ?? "").trim();
     if (!refundId) return;
 
-    const refund = await prisma.refund.findFirst({ where: { id: refundId, orgId }, select: { id: true, amount: true, currency: true, invoiceId: true, saleId: true } });
+    const refund = await prisma.refund.findFirst({ where: { id: refundId, orgId, ...branchWhere(user) }, select: { id: true, amount: true, currency: true, invoiceId: true, saleId: true } });
     if (!refund) return;
 
     await prisma.$transaction(async (tx) => {
@@ -169,6 +173,7 @@ export default async function RefundsPage({
 
     const refundId = String(formData.get("refundId") ?? "").trim();
     if (!refundId) return;
+    if (!(await recordOnUserBranch(user, orgId, "refund", refundId))) return;
     await shareRefundDocument({ orgId, refundId, channel: "whatsapp" });
     revalidatePath("/documents/refunds");
   }
@@ -180,13 +185,14 @@ export default async function RefundsPage({
 
     const refundId = String(formData.get("refundId") ?? "").trim();
     if (!refundId) return;
+    if (!(await recordOnUserBranch(user, orgId, "refund", refundId))) return;
     await shareRefundDocument({ orgId, refundId, channel: "email" });
     revalidatePath("/documents/refunds");
   }
 
   // ── Data fetching ────────────────────────────────────────────────────────────
 
-  const baseWhere: Prisma.RefundWhereInput = { orgId };
+  const baseWhere: Prisma.RefundWhereInput = { orgId, ...branchWhere(user) };
   if (methodFilter !== "all") baseWhere.method = methodFilter as PaymentMethod;
   if (typeFilter === "invoice") baseWhere.invoiceId = { not: null };
   if (typeFilter === "sale") baseWhere.saleId = { not: null };
@@ -244,20 +250,20 @@ export default async function RefundsPage({
   const [refundCount, kpiData, invoiceRefundTotal, saleRefundTotal, invoiceRefundSources, saleRefundSources, creditNoteRefundSources] = await Promise.all([
     prisma.refund.count({ where: baseWhere }).catch(() => 0),
     prisma.refund.aggregate({
-      where: { orgId },
+      where: { orgId, ...branchWhere(user) },
       _count: { id: true },
       _sum: { amount: true },
     }).catch(() => ({ _count: { id: 0 }, _sum: { amount: null } })),
     prisma.refund.aggregate({
-      where: { orgId, invoiceId: { not: null } },
+      where: { orgId, ...branchWhere(user), invoiceId: { not: null } },
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
     prisma.refund.aggregate({
-      where: { orgId, saleId: { not: null } },
+      where: { orgId, ...branchWhere(user), saleId: { not: null } },
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
     prisma.invoice.findMany({
-      where: { orgId, status: { not: "VOID" }, paidAmount: { gt: 0 } },
+      where: { orgId, ...branchWhere(user), status: { not: "VOID" }, paidAmount: { gt: 0 } },
       orderBy: { issuedAt: "desc" },
       take: 80,
       select: {
@@ -271,7 +277,7 @@ export default async function RefundsPage({
       },
     }).catch(() => []),
     prisma.sale.findMany({
-      where: { orgId, status: { not: "VOID" }, paidAmount: { gt: 0 } },
+      where: { orgId, ...branchWhere(user), status: { not: "VOID" }, paidAmount: { gt: 0 } },
       orderBy: { createdAt: "desc" },
       take: 80,
       select: {
@@ -285,7 +291,7 @@ export default async function RefundsPage({
       },
     }).catch(() => []),
     prisma.creditNote.findMany({
-      where: { orgId },
+      where: { orgId, ...branchWhere(user) },
       orderBy: { issuedAt: "desc" },
       take: 80,
       select: {

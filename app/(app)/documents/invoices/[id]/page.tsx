@@ -22,6 +22,8 @@ import type { BadgeTone } from "@/components/ui/StatusBadge";
 import Link from "next/link";
 import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
@@ -86,7 +88,7 @@ export default async function InvoiceDetailPage({
 
   const invoice = await db.invoice.findFirst({
     // Sales staff open only the invoices they raised.
-    where: { id, orgId: orgId, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
+    where: { id, orgId: orgId, ...branchWhere(user), ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) },
     select: {
       id: true,
       invoiceNumber: true,
@@ -220,6 +222,7 @@ export default async function InvoiceDetailPage({
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
     const ok = await shareInvoiceDocument({ orgId: actorOrg, invoiceId: id, channel: "whatsapp" });
     redirect(`/documents/invoices/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -228,6 +231,7 @@ export default async function InvoiceDetailPage({
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
     const ok = await shareInvoiceDocument({ orgId: actorOrg, invoiceId: id, channel: "email" });
     redirect(`/documents/invoices/${id}?sent=${ok ? "email" : "failed"}`);
   }
@@ -242,6 +246,7 @@ export default async function InvoiceDetailPage({
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
     const result = await createDeliveryNoteFromInvoice({
       orgId: actorOrg,
       invoiceId: id,
@@ -265,12 +270,12 @@ export default async function InvoiceDetailPage({
     orderBy: { fullName: "asc" },
   }) : [];
   const leads = isEdit ? await db.lead.findMany({
-    where: { orgId: orgId },
+    where: { orgId: orgId, ...branchWhere(user) },
     select: { id: true, fullName: true, phone: true, email: true, organization: true, interest: true },
     orderBy: { fullName: "asc" },
   }) : [];
   const jobs = isEdit ? await db.job.findMany({
-    where: { orgId: orgId },
+    where: { orgId: orgId, ...branchWhere(user) },
     select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { fullName: true, phone: true, address: true, organization: true } } },
     orderBy: { receivedAt: "desc" },
   }) : [];
@@ -675,6 +680,8 @@ export default async function InvoiceDetailPage({
             // Tenant + status guard. A void invoice is never edited; a paid one
             // may still change its header (name, subject, notes, dates), but
             // not its lines (see below). This used to return silently.
+            // Staff limited to a branch edit that branch's invoices only (ADR-012).
+            if (!(await recordOnUserBranch(user, orgId, "invoice", fdId))) redirect(flashError("/documents/invoices", "Invoice not found."));
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
               select: { id: true, status: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true },

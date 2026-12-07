@@ -10,6 +10,7 @@ import { can } from "@/lib/permissions";
 const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 import { revalidatePath } from "next/cache";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +40,13 @@ export async function POST(request: Request) {
 
   if (!invoiceId || !amount || amount <= 0) {
     return new Response("Invalid input", { status: 400 });
+  }
+
+  // Staff limited to a branch take payments on that branch's invoices only
+  // (ADR-012); one of another branch is "not found", like one of another business.
+  if (branchLimit(user)) {
+    const seen = await prisma.invoice.findFirst({ where: { id: String(invoiceId), orgId, ...branchWhere(user) }, select: { id: true } });
+    if (!seen) return new Response("Invoice not found", { status: 404 });
   }
 
   const db = orgDb(orgId);

@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyPurchaseRequest } from "@/lib/notifications";
@@ -116,19 +116,20 @@ export async function createPurchaseRequestAction(formData: FormData): Promise<{
 }
 
 export async function reviewPurchaseRequestAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   const action = String(formData.get("action") ?? "").trim();
   const reviewNote = String(formData.get("reviewNote") ?? "").trim() || null;
   if (!id || !["APPROVED", "REJECTED", "CANCELLED"].includes(action)) return;
 
+  // A request of another branch is treated as not there (ADR-012).
   const req = await prisma.purchaseRequest.findFirst({
-    where: { id, orgId, status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } },
+    where: { id, orgId, ...branchWhere(user), status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } },
     select: { requestNumber: true },
   });
 
   await prisma.purchaseRequest.updateMany({
-    where: { id, orgId, status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } },
+    where: { id, orgId, ...branchWhere(user), status: { in: ["DRAFT", "SUBMITTED", "APPROVED"] } },
     data: {
       status: action as never,
       reviewedById: session.user.id,
@@ -156,12 +157,12 @@ export async function reviewPurchaseRequestAction(formData: FormData): Promise<v
 }
 
 export async function deletePurchaseRequestAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
   const request = await prisma.purchaseRequest.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     select: { convertedPoId: true, requestNumber: true },
   });
   if (!request) return;
@@ -185,7 +186,7 @@ export async function convertPurchaseRequestToPoAction(formData: FormData): Prom
   if (!supplierId) redirect(flashError(requestPath, "Choose a supplier before converting"));
 
   const request = await prisma.purchaseRequest.findFirst({
-    where: { id, orgId, status: "APPROVED" },
+    where: { id, orgId, ...branchWhere(user), status: "APPROVED" },
     include: { items: true },
   });
   if (!request) redirect(flashError(requestPath, "Only an approved request can be converted to a purchase order"));

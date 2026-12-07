@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 
 import { computeLinesVat } from "@/lib/commercial/vat";
+import { branchWhere } from "@/lib/branches/scope";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { can } from "@/lib/permissions";
@@ -157,6 +158,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
       where: {
         id: data.leadId,
         orgId,
+        ...branchWhere(user),
         ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
       },
       select: { id: true, branchId: true },
@@ -193,6 +195,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
       where: {
         id: data.jobId,
         orgId,
+        ...branchWhere(user),
         ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
       },
       select: { id: true, clientId: true, branchId: true },

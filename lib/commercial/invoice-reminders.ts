@@ -245,10 +245,13 @@ export async function sendOverdueInvoiceRemindersForBucket(params: {
   orgId: string;
   bucket: OverdueAgingBucket;
   actorUserId?: string;
+  /** Only this branch (ADR-012): set for a person limited to one. */
+  branchId?: string | null;
 }): Promise<BulkReminderSummary> {
   const invoices = await prisma.invoice.findMany({
     where: {
       orgId: params.orgId,
+      ...(params.branchId ? { branchId: params.branchId } : {}),
       status: { in: [...REMINDABLE_INVOICE_STATUSES] },
     },
     select: invoiceReminderSelect,

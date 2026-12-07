@@ -10,7 +10,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { deleteSupplierPayment, recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
@@ -77,15 +77,16 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } });
   if (!supplier) return { error: "Supplier not found" };
 
-  // The bill takes the branch of the goods received, else of the order (ADR-012).
+  // The bill takes the branch of the goods received, else of the order
+  // (ADR-012). An order or receipt of another branch is treated as not there.
   let sourceBranchId: string | null = null;
   if (poId) {
-    const po = await prisma.purchaseOrder.findFirst({ where: { id: poId, orgId, supplierId }, select: { id: true, branchId: true } });
+    const po = await prisma.purchaseOrder.findFirst({ where: { id: poId, orgId, ...branchWhere(user), supplierId }, select: { id: true, branchId: true } });
     if (!po) return { error: "Purchase order not found for this supplier" };
     sourceBranchId = po.branchId;
   }
   if (grnId) {
-    const grn = await prisma.goodsReceived.findFirst({ where: { id: grnId, orgId, supplierId }, select: { id: true, poId: true, branchId: true } });
+    const grn = await prisma.goodsReceived.findFirst({ where: { id: grnId, orgId, ...branchWhere(user), supplierId }, select: { id: true, poId: true, branchId: true } });
     if (!grn) return { error: "Goods received note not found for this supplier" };
     sourceBranchId = grn.branchId ?? sourceBranchId;
     if (poId && grn.poId && grn.poId !== poId) return { error: "GRN does not belong to the selected purchase order" };
@@ -199,12 +200,13 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
 }
 
 export async function cancelSupplierBillAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
+  // A bill of another branch is treated as not there (ADR-012).
   const result = await prisma.supplierBill.updateMany({
-    where: { id, orgId, paidAmount: 0 },
+    where: { id, orgId, ...branchWhere(user), paidAmount: 0 },
     data: { status: "CANCELLED" },
   });
   if (result.count > 0) {
@@ -236,6 +238,10 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
   }
 
   const billPath = `/inventory/supplier-bills/${billId}`;
+  const NOT_THERE = "This bill is cancelled or no longer exists, so the payment was not recorded.";
+  // A bill of another branch is treated as not there (ADR-012).
+  const ownBill = await prisma.supplierBill.findFirst({ where: { id: billId, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!ownBill) redirect(flashError(billPath, NOT_THERE));
   const OVER = "That payment is more than the balance still owed on this bill.";
   const result = await prisma
     .$transaction((tx) =>
@@ -258,7 +264,7 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
       if (err instanceof SupplierPaymentOverBalance) return { status: "OVER_BALANCE" as const, balance: 0, currency: "" };
       throw err;
     });
-  if (result.status === "NOT_FOUND") redirect(flashError(billPath, "This bill is cancelled or no longer exists, so the payment was not recorded."));
+  if (result.status === "NOT_FOUND") redirect(flashError(billPath, NOT_THERE));
   if (result.status === "OVER_BALANCE") redirect(flashError(billPath, OVER));
   if (result.status === "DUPLICATE") redirect(flashError(billPath, "This payment was already recorded a moment ago."));
   const paid = result.status === "RECORDED" ? result : null;
@@ -279,10 +285,13 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
 }
 
 export async function deleteSupplierPaymentAction(formData: FormData): Promise<void> {
-  const { orgId, session } = await requireInventoryManager();
+  const { orgId, session, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   const billId = String(formData.get("billId") ?? "").trim();
   if (!id || !billId) return;
+  // A bill of another branch is treated as not there (ADR-012).
+  const ownBill = await prisma.supplierBill.findFirst({ where: { id: billId, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!ownBill) return;
 
   const deleted = await prisma.$transaction((tx) => deleteSupplierPayment(tx, { orgId, userId: session.user.id, billId, paymentId: id }));
   // Only audit a deletion that actually happened.

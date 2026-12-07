@@ -9,7 +9,9 @@ import {
   sendQuoteFollowUpForQuotation,
   sendQuoteFollowUpsBulk,
 } from "@/lib/commercial/quote-followups";
+import { branchLimit } from "@/lib/branches/scope";
 import { requireOrgSession } from "@/lib/org-context";
+import { recordOnUserBranch } from "../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
 import type { Role } from "@prisma/client";
@@ -54,6 +56,15 @@ export async function sendQuoteFollowUpAction(formData: FormData) {
     redirect(appendQuery(returnTo, { followupError: "forbidden" }));
   }
 
+  // Staff limited to a branch follow up that branch's jobs and quotations only
+  // (ADR-012); one of another branch is "not found".
+  if (jobId && !(await recordOnUserBranch(user, orgId, "job", jobId))) {
+    redirect(appendQuery(returnTo, { followupError: "Job not found" }));
+  }
+  if (!jobId && quotationId && !(await recordOnUserBranch(user, orgId, "quotation", quotationId))) {
+    redirect(appendQuery(returnTo, { followupError: "Sent quotation not found" }));
+  }
+
   const result = jobId
     ? await sendQuoteFollowUpForJob({ orgId, jobId, actorUserId: user.id })
     : quotationId
@@ -84,7 +95,7 @@ export async function sendQuoteFollowUpsBulkAction(formData: FormData) {
     redirect(appendQuery(returnTo, { followupError: "forbidden" }));
   }
 
-  const summary = await sendQuoteFollowUpsBulk({ orgId, actorUserId: user.id });
+  const summary = await sendQuoteFollowUpsBulk({ orgId, actorUserId: user.id, branchId: branchLimit(user) });
   revalidatePath("/documents/quotations");
 
   redirect(
@@ -111,7 +122,7 @@ export async function expireStaleQuotationDraftsAction(formData: FormData) {
     redirect(appendQuery(returnTo, { followupError: "forbidden" }));
   }
 
-  const summary = await expireStaleQuotationDrafts({ orgId, actorUserId: user.id });
+  const summary = await expireStaleQuotationDrafts({ orgId, actorUserId: user.id, branchId: branchLimit(user) });
   revalidatePath("/documents/quotations");
 
   redirect(appendQuery(returnTo, { expiredDrafts: summary.expired }));

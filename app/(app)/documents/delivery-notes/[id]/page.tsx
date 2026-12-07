@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -41,7 +43,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   const sent = typeof sp.sent === "string" ? sp.sent : undefined;
 
   const note = await prisma.deliveryNote.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     select: {
       id: true,
       deliveryNoteNumber: true,
@@ -66,7 +68,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
-    const target = await prisma.deliveryNote.findFirst({ where: { id, orgId: actorOrg }, select: { id: true } });
+    const target = await prisma.deliveryNote.findFirst({ where: { id, orgId: actorOrg, ...branchWhere(actor) }, select: { id: true } });
     if (!target) return;
     const description = sanitizeText(String(fd.get("description") ?? "").trim());
     const quantity = Math.max(1, Math.round(Number(fd.get("quantity")) || 1));
@@ -82,7 +84,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const itemId = String(fd.get("itemId") ?? "").trim();
-    const owned = await prisma.deliveryNoteItem.findFirst({ where: { id: itemId, deliveryNote: { id, orgId: actorOrg } }, select: { id: true } });
+    const owned = await prisma.deliveryNoteItem.findFirst({ where: { id: itemId, deliveryNote: { id, orgId: actorOrg, ...branchWhere(actor) } }, select: { id: true } });
     if (!owned) return;
     const description = sanitizeText(String(fd.get("description") ?? "").trim());
     const quantity = Math.max(1, Math.round(Number(fd.get("quantity")) || 1));
@@ -97,7 +99,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const itemId = String(fd.get("itemId") ?? "").trim();
-    const owned = await prisma.deliveryNoteItem.findFirst({ where: { id: itemId, deliveryNote: { id, orgId: actorOrg } }, select: { id: true } });
+    const owned = await prisma.deliveryNoteItem.findFirst({ where: { id: itemId, deliveryNote: { id, orgId: actorOrg, ...branchWhere(actor) } }, select: { id: true } });
     if (!owned) return;
     await prisma.deliveryNoteItem.delete({ where: { id: itemId } });
     revalidatePath(`/documents/delivery-notes/${id}`);
@@ -118,6 +120,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/delivery-notes", actor)) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "deliveryNote", id))) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "whatsapp" });
     redirect(`/documents/delivery-notes/${id}?sent=${ok ? "whatsapp" : "failed"}`);
   }
@@ -125,6 +128,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
     if (!canOpenPage("/documents/delivery-notes", actor)) return;
+    if (!(await recordOnUserBranch(actor, actorOrg, "deliveryNote", id))) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "email" });
     redirect(`/documents/delivery-notes/${id}?sent=${ok ? "email" : "failed"}`);
   }

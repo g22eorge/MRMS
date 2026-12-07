@@ -16,6 +16,7 @@ import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 import { clientContactName } from "@/lib/client-name";
 import { creditNoteTerms } from "@/lib/quote-terms";
 import { apiModuleDenied } from "@/lib/module-access";
+import { branchWhere } from "@/lib/branches/scope";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const { id } = await ctx.params;
   const creditNote = await prisma.creditNote.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
     select: {
       id: true,
       creditNoteNumber: true,

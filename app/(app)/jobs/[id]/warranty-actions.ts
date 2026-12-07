@@ -10,7 +10,7 @@ import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyWarrantyClaim } from "@/lib/notifications";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 
 /**
  * Warranty claims against a completed repair.
@@ -66,7 +66,7 @@ export async function openWarrantyClaimAction(formData: FormData): Promise<Resul
   const reason = sanitizeText(parsed.data.reason);
 
   const job = await prisma.job.findFirst({
-    where: { id: jobId, orgId },
+    where: { id: jobId, orgId, ...branchWhere(user) },
     select: { id: true, jobNumber: true, branchId: true },
   });
   if (!job) return { success: false, error: "Job not found." };
@@ -121,7 +121,7 @@ export async function resolveWarrantyClaimAction(formData: FormData): Promise<Re
 
   // Scope through orgId, which the claim carries in its own right.
   const claim = await prisma.warrantyClaim.findFirst({
-    where: { id: claimId, orgId },
+    where: { id: claimId, orgId, ...branchWhere(user) },
     select: { id: true, status: true, originalJob: { select: { jobNumber: true } } },
   });
   if (!claim) return { success: false, error: "Claim not found." };
@@ -163,8 +163,8 @@ export async function linkWarrantyRepairAction(formData: FormData): Promise<Resu
   }
 
   const [claim, repair] = await Promise.all([
-    prisma.warrantyClaim.findFirst({ where: { id: claimId, orgId }, select: { id: true } }),
-    prisma.job.findFirst({ where: { id: warrantyJobId, orgId }, select: { id: true, jobNumber: true } }),
+    prisma.warrantyClaim.findFirst({ where: { id: claimId, orgId, ...branchWhere(user) }, select: { id: true } }),
+    prisma.job.findFirst({ where: { id: warrantyJobId, orgId, ...branchWhere(user) }, select: { id: true, jobNumber: true } }),
   ]);
   if (!claim) return { success: false, error: "Claim not found." };
   if (!repair) return { success: false, error: "That repair is not in your workspace." };

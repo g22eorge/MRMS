@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { consumeJobPart, JobPartRefused, releaseJobPart, reservePartForJob } from "@/lib/inventory/job-parts";
 import { StockRefused } from "@/lib/inventory/stock";
@@ -84,6 +86,15 @@ async function partName(orgId: string, where: { partId: string } | { reservation
   return reservation?.part?.name ?? "Part";
 }
 
+/** The reservation's job is one this person may reach (ADR-012 branch limit). */
+async function reservationIsVisibleTo(user: { role: string; branchId?: string | null }, orgId: string, reservationId: string): Promise<boolean> {
+  const row = await prisma.partReservation.findFirst({
+    where: { id: reservationId, job: { orgId, ...branchWhere(user) } },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
 export async function reserveJobPartAction(formData: FormData): Promise<ActionResult> {
   const { user, org, orgId } = await requireOrgSession();
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
@@ -92,6 +103,7 @@ export async function reserveJobPartAction(formData: FormData): Promise<ActionRe
   const parsed = reserveSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid parts entry." };
   const { jobId, partId, locationId, quantity } = parsed.data;
+  if (!(await jobIsVisibleTo(prisma, user, orgId, jobId))) return { success: false, error: "Job not found." };
   const name = await partName(orgId, { partId });
 
   // The same part added twice in seconds is a double submission, not a
@@ -123,6 +135,7 @@ export async function consumeJobPartAction(formData: FormData): Promise<ActionRe
   const parsed = reservationSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) return { success: false, error: "Invalid parts entry." };
   const { jobId, reservationId } = parsed.data;
+  if (!(await reservationIsVisibleTo(user, orgId, reservationId))) return { success: false, error: "Job not found." };
   const name = await partName(orgId, { reservationId });
 
   try {
@@ -144,6 +157,7 @@ export async function releaseJobPartAction(formData: FormData): Promise<ActionRe
   const parsed = reservationSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) return { success: false, error: "Invalid parts entry." };
   const { jobId, reservationId } = parsed.data;
+  if (!(await reservationIsVisibleTo(user, orgId, reservationId))) return { success: false, error: "Job not found." };
   const name = await partName(orgId, { reservationId });
 
   try {

@@ -13,6 +13,7 @@ import { InsightsWorkspace } from "@/components/ai-insights/InsightsWorkspace";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { buildBusinessDataPack, pctChange } from "@/lib/ai/business-metrics";
+import { branchWhere } from "@/lib/branches/scope";
 import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { can } from "@/lib/permissions";
@@ -182,7 +183,8 @@ export default async function AiInsightsPage() {
   if (!can.viewAccountsSummary(user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
 
-  const data = await buildBusinessDataPack(user.orgId);
+  // ADR-012: a person limited to a branch gets that branch's figures.
+  const data = await buildBusinessDataPack(user.orgId, new Date(), branchWhere(user));
   const { currency, repairs, sales, finance, inventory } = data;
   const targetProgress = sales.targetProgressPct !== null ? Math.min(999, sales.targetProgressPct) : null;
 

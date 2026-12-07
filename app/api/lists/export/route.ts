@@ -29,6 +29,7 @@ import { apiModuleDenied, getOrgModules } from "@/lib/module-access";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 import { zoneOrDefault } from "@/lib/zoned-time";
 
@@ -47,6 +48,12 @@ type Context = {
   zone: string;
   /** The business's home currency. */
   currency: string;
+  /**
+   * The branch condition (ADR-012): `{ branchId }` or `{}`. Lists of records
+   * that belong to a branch spread it beside orgId; shared lists (clients,
+   * suppliers, stock, journal, bank) ignore it.
+   */
+  branch: { branchId?: string };
 };
 
 type Built = {
@@ -66,6 +73,12 @@ type ListExport = {
   module?: OrgModule;
   /** Who may download it: the same rule as the list's page. */
   allowed: (user: SessionUser) => boolean;
+  /**
+   * How the list follows the branch (ADR-012): "records" spreads ctx.branch
+   * (limit or picked branch); "jobs" is limited by lib/jobs/list-where, which
+   * applies a person's own branch only. Unset: a shared list, whole business.
+   */
+  byBranch?: "records" | "jobs";
   build: (ctx: Context) => Promise<Built>;
 };
 
@@ -169,6 +182,7 @@ const EXPORTS: Record<string, ListExport> = {
     // External technicians never receive client details or prices
     // (AGENTS.md). Their job list shows neither, and they get no file.
     allowed: (user) => user.role !== "TECHNICIAN_EXTERNAL",
+    byBranch: "jobs",
     async build({ orgId, user, params, zone, currency }) {
       const filters: JobListFilters = {};
       for (const key of JOB_LIST_FILTER_KEYS) {
@@ -248,7 +262,8 @@ const EXPORTS: Record<string, ListExport> = {
   // ── Payments: money received (Documents, Receipts) ─────────────────────────
   payments: {
     allowed: seesDocumentsPage("/documents/receipts"),
-    async build({ orgId, user, params, zone }) {
+    byBranch: "records",
+    async build({ orgId, user, params, zone, branch }) {
       const q = text(params, "q");
       const period = text(params, "period") || "all";
       const range = dateFilterForDocumentPeriod(period, new Date(), zone);
@@ -257,6 +272,7 @@ const EXPORTS: Record<string, ListExport> = {
       const payments = await prisma.payment.findMany({
         where: {
           orgId,
+          ...branch,
           ...mine,
           ...(range ? { receivedAt: range } : {}),
           ...(q
@@ -318,13 +334,14 @@ const EXPORTS: Record<string, ListExport> = {
   // ── Quotations ─────────────────────────────────────────────────────────────
   quotations: {
     allowed: seesDocumentsPage("/documents/quotations"),
-    async build({ orgId, user, params, zone }) {
+    byBranch: "records",
+    async build({ orgId, user, params, zone, branch }) {
       const q = text(params, "q");
       const statusRaw = text(params, "status").toUpperCase();
       const status = isOneOf(QuotationStatus, statusRaw) ? statusRaw : "ALL";
       // Sales staff and technicians get the quotations they raised, as on the page.
       const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
-      const where: Prisma.QuotationWhereInput = { orgId, ...mine };
+      const where: Prisma.QuotationWhereInput = { orgId, ...branch, ...mine };
       if (status !== "ALL") where.status = status;
       if (q) {
         where.OR = [
@@ -383,7 +400,8 @@ const EXPORTS: Record<string, ListExport> = {
     module: OrgModule.INVOICING,
     allowed: (user) =>
       canAccessDocumentsHub(user.role) && (can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER"].includes(user.role)),
-    async build({ orgId, params, zone }) {
+    byBranch: "records",
+    async build({ orgId, params, zone, branch }) {
       const q = text(params, "q");
       const filter = text(params, "filter") || "all";
       const period = text(params, "period") || "all";
@@ -392,6 +410,7 @@ const EXPORTS: Record<string, ListExport> = {
       const notes = await prisma.creditNote.findMany({
         where: {
           orgId,
+          ...branch,
           ...(filter === "pending" ? { itemsReceivedBackAt: null } : {}),
           ...(filter === "received" ? { itemsReceivedBackAt: { not: null } } : {}),
           ...(range ? { issuedAt: range } : {}),
@@ -454,7 +473,8 @@ const EXPORTS: Record<string, ListExport> = {
     module: OrgModule.INVOICING,
     allowed: (user) =>
       canAccessDocumentsHub(user.role) && (can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role)),
-    async build({ orgId, params, zone }) {
+    byBranch: "records",
+    async build({ orgId, params, zone, branch }) {
       const q = text(params, "q");
       const methodRaw = text(params, "method");
       const method = isOneOf(PaymentMethod, methodRaw) ? methodRaw : "all";
@@ -462,7 +482,7 @@ const EXPORTS: Record<string, ListExport> = {
       const type = text(params, "refundType") || "all";
       const period = text(params, "period") || "all";
       const range = period === "this_month" || period === "last_month" ? dateFilterForDocumentPeriod(period, new Date(), zone) : undefined;
-      const where: Prisma.RefundWhereInput = { orgId };
+      const where: Prisma.RefundWhereInput = { orgId, ...branch };
       if (method !== "all") where.method = method;
       if (type === "invoice") where.invoiceId = { not: null };
       if (type === "sale") where.saleId = { not: null };
@@ -539,13 +559,14 @@ const EXPORTS: Record<string, ListExport> = {
   // ── Delivery notes ─────────────────────────────────────────────────────────
   "delivery-notes": {
     allowed: seesDocumentsPage("/documents/delivery-notes"),
-    async build({ orgId, params, zone }) {
+    byBranch: "records",
+    async build({ orgId, params, zone, branch }) {
       const q = text(params, "q");
       const period = text(params, "period") || "all";
       const methodRaw = text(params, "method");
       const method = isOneOf(DeliveryMethod, methodRaw) ? methodRaw : "all";
       const range = dateFilterForDocumentPeriod(period, new Date(), zone);
-      const where: Prisma.DeliveryNoteWhereInput = { orgId };
+      const where: Prisma.DeliveryNoteWhereInput = { orgId, ...branch };
       if (method !== "all") where.deliveryMethod = method;
       if (range) where.deliveredAt = range;
       if (q) {
@@ -909,8 +930,15 @@ export async function GET(request: NextRequest) {
   });
   if (!org) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const zone = zoneOrDefault(org.timezone);
+  // ADR-012: the person's branch if they are limited to one, else the branch
+  // picked with ?branch=<id> (checked against this business's branches).
+  const branchView = await resolveBranchView(orgId, user, request.nextUrl.searchParams.get("branch"));
+  const branch = list.byBranch === "records" ? branchView.where : {};
+  // The jobs list follows the person's own branch only (lib/jobs/list-where).
+  const branchLine =
+    list.byBranch === "records" || (list.byBranch === "jobs" && branchView.limited) ? branchAbout(branchView) : [];
 
-  const built = await list.build({ orgId, user, params: request.nextUrl.searchParams, zone, currency: org.baseCurrency });
+  const built = await list.build({ orgId, user, params: request.nextUrl.searchParams, zone, currency: org.baseCurrency, branch });
 
   // Each query asks for one row more than the cap, to know whether it stopped short.
   const capped = built.rows.length > MAX_ROWS;
@@ -919,6 +947,7 @@ export async function GET(request: NextRequest) {
   const csv = toCsv(rows, built.columns, {
     about: [
       ["Business", org.name],
+      ...branchLine,
       ["List", built.name],
       ["Showing", built.filter],
       ...(built.about ?? []),

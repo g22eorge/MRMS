@@ -292,6 +292,8 @@ export async function sendQuoteFollowUpForQuotation(params: {
 export async function sendQuoteFollowUpsBulk(params: {
   orgId: string;
   actorUserId?: string;
+  /** Only this branch (ADR-012): set for a person limited to one. */
+  branchId?: string | null;
 }): Promise<QuoteFollowUpBulkSummary> {
   const summary: QuoteFollowUpBulkSummary = { sent: 0, skipped: 0, failed: 0, errors: [] };
 
@@ -299,6 +301,7 @@ export async function sendQuoteFollowUpsBulk(params: {
     prisma.job.findMany({
       where: {
         orgId: params.orgId,
+        ...(params.branchId ? { branchId: params.branchId } : {}),
         status: "AWAITING_APPROVAL",
         clientApproved: null,
       },
@@ -306,7 +309,7 @@ export async function sendQuoteFollowUpsBulk(params: {
       take: 50,
     }),
     prisma.quotation.findMany({
-      where: { orgId: params.orgId, status: "SENT" },
+      where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), status: "SENT" },
       select: { id: true },
       take: 50,
     }),
@@ -345,6 +348,8 @@ export async function sendQuoteFollowUpsBulk(params: {
 export async function expireStaleQuotationDrafts(params: {
   orgId: string;
   actorUserId?: string;
+  /** Only this branch (ADR-012): set for a person limited to one. */
+  branchId?: string | null;
   staleDays?: number;
   now?: Date;
 }): Promise<DraftExpirySummary> {
@@ -352,7 +357,7 @@ export async function expireStaleQuotationDrafts(params: {
   const staleDays = params.staleDays ?? DEFAULT_DRAFT_STALE_DAYS;
 
   const drafts = await prisma.quotation.findMany({
-    where: { orgId: params.orgId, status: "DRAFT" },
+    where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), status: "DRAFT" },
     select: { id: true, quoteNumber: true, status: true, createdAt: true, validUntil: true },
     take: 200,
   });

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { branchChoiceFor, branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
@@ -31,6 +31,13 @@ async function isDefaultLocation(orgId: string, id: string): Promise<boolean> {
   return Boolean(await prisma.stockLocation.findFirst({ where: { id, orgId, isDefault: true }, select: { id: true } }));
 }
 
+type Viewer = { role: string; branchId?: string | null };
+
+/** A location of another branch is treated as not there (ADR-012). */
+async function canSeeLocation(orgId: string, user: Viewer, id: string): Promise<boolean> {
+  return Boolean(await prisma.stockLocation.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true } }));
+}
+
 function cleanCode(value: FormDataEntryValue | null) {
   const code = String(value ?? "").trim().toUpperCase();
   return code || null;
@@ -40,7 +47,7 @@ export async function createStockLocationAction(formData: FormData): Promise<voi
   const { orgId, user } = await requireInventoryManager();
   const name = String(formData.get("name") ?? "").trim();
   const code = cleanCode(formData.get("code"));
-  const branchId = String(formData.get("branchId") ?? "").trim() || null;
+  const branchId = branchChoiceFor(user, String(formData.get("branchId") ?? ""));
 
   if (!name) redirect("/inventory/locations?error=Location+name+is+required");
   if (!(await branchBelongsToOrg(orgId, branchId))) redirect("/inventory/locations?error=Branch+not+found");
@@ -91,22 +98,23 @@ export async function quickCreateStockLocationAction(
 }
 
 export async function updateStockLocationAction(formData: FormData): Promise<void> {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const code = cleanCode(formData.get("code"));
-  const branchId = String(formData.get("branchId") ?? "").trim() || null;
+  const branchId = branchChoiceFor(user, String(formData.get("branchId") ?? ""));
   const isActive = formData.get("isActive") === "1";
 
   if (!id) redirect("/inventory/locations?error=Location+is+required");
   if (!name) redirect("/inventory/locations?error=Location+name+is+required");
   if (!(await branchBelongsToOrg(orgId, branchId))) redirect("/inventory/locations?error=Branch+not+found");
 
+  if (!(await canSeeLocation(orgId, user, id))) redirect("/inventory/locations?error=Location+not+found");
   if (!isActive && (await isDefaultLocation(orgId, id))) redirect(`/inventory/locations?error=${encodeURIComponent(DEFAULT_STAYS_ACTIVE)}`);
 
   try {
     await prisma.stockLocation.updateMany({
-      where: { id, orgId },
+      where: { id, orgId, ...branchWhere(user) },
       data: { name, code, branchId, isActive },
     });
   } catch (err) {
@@ -122,21 +130,23 @@ export async function updateStockLocationAction(formData: FormData): Promise<voi
 }
 
 export async function toggleStockLocationAction(formData: FormData) {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   const isActive = formData.get("isActive") === "1";
   if (!id) return;
+  if (!(await canSeeLocation(orgId, user, id))) return;
 
   if (!isActive && (await isDefaultLocation(orgId, id))) redirect(`/inventory/locations?error=${encodeURIComponent(DEFAULT_STAYS_ACTIVE)}`);
-  await prisma.stockLocation.updateMany({ where: { id, orgId }, data: { isActive } });
+  await prisma.stockLocation.updateMany({ where: { id, orgId, ...branchWhere(user) }, data: { isActive } });
   revalidatePath("/inventory/locations");
 }
 
 /** Make a location the default: where sales and adjustments that name no location happen. */
 export async function setDefaultStockLocationAction(formData: FormData) {
-  const { orgId } = await requireInventoryManager();
+  const { orgId, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
+  if (!(await canSeeLocation(orgId, user, id))) redirect("/inventory/locations?error=Location+not+found");
   const done = await prisma.$transaction((tx) => setDefaultStockLocation(tx, orgId, id));
   revalidatePath("/inventory/locations");
   redirect(done ? flash("/inventory/locations", "Default location changed") : "/inventory/locations?error=Only+an+active+location+can+be+the+default");

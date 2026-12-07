@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
@@ -33,6 +34,9 @@ export async function markExternalTechPaid(formData: FormData) {
 
   const jobId = String(formData.get("jobId") ?? "").trim();
   if (!jobId) return;
+  // A repair of another branch is treated as not there (ADR-012).
+  const ownJob = await prisma.job.findFirst({ where: { id: jobId, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!ownJob) redirect(flashError("/payout-followups", "Job not found"));
 
   // Pays what is left of the technician cost and marks the technician paid
   // (lib/commercial/technician-payouts.ts, ADR-006). With no cost set there is
@@ -90,6 +94,10 @@ export async function receiveInvoicePaymentAction(formData: FormData) {
   }
   const method = parsePaymentMethod(methodRaw, "OTHER");
 
+  // An invoice of another branch is treated as not there (ADR-012).
+  const ownInvoice = await prisma.invoice.findFirst({ where: { id: invoiceId, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!ownInvoice) redirect(flashError("/payout-followups", "That invoice could not be found, or it is void."));
+
   // The payment is in the invoice's own currency, at the invoice's rate.
   // Lock, balance check, duplicate check, receipt and paid state:
   // lib/commercial/invoice-payments.ts.
@@ -141,6 +149,11 @@ export async function paySupplierBillAction(formData: FormData) {
   if (!billId) return;
   if (!Number.isFinite(amountRaw) || amountRaw <= 0) fail("Enter a payment amount greater than zero.");
   const method = parsePaymentMethod(methodRaw, "OTHER");
+
+  // A bill of another branch is treated as not there (ADR-012), as the
+  // recorder treats a missing bill: nothing is paid.
+  const ownBill = await prisma.supplierBill.findFirst({ where: { id: billId, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!ownBill) return;
 
   const paid = await prisma
     .$transaction((tx) =>
@@ -195,6 +208,9 @@ export async function payExpenseAction(formData: FormData) {
   if (Number.isNaN(paidAt.getTime())) fail("Enter a valid payment date.");
 
   await prisma.$transaction(async (tx) => {
+    // An expense of another branch is treated as not there (ADR-012).
+    const own = await tx.expense.findFirst({ where: { id: expenseId, orgId, ...branchWhere(user) }, select: { id: true } });
+    if (!own) throw new Error("Expense not found.");
     await recordExpensePayment(tx, {
       orgId,
       userId: user.id,
@@ -246,22 +262,24 @@ export async function payBucketAction(formData: FormData) {
     return diff > 0 ? diff : null;
   };
   const bucketOf = (age: number) => (age <= 0 ? "current" : age <= 30 ? "d30" : age <= 60 ? "d60" : "d61");
+  // The same branch limit as the Payables tab this mirrors (ADR-012).
+  const branch = branchWhere(user);
 
   const [bills, expenses, techJobs] = await Promise.all([
     prisma.supplierBill.findMany({
-      where: { orgId, status: { in: ["POSTED", "PART_PAID"] } },
+      where: { orgId, ...branch, status: { in: ["POSTED", "PART_PAID"] } },
       orderBy: { dueAt: "asc" },
       take: BULK_MAX_ROWS,
       select: { id: true, totalAmount: true, paidAmount: true, currency: true, dueAt: true },
     }),
     prisma.expense.findMany({
-      where: { orgId, paidAt: null },
+      where: { orgId, ...branch, paidAt: null },
       orderBy: { createdAt: "asc" },
       take: BULK_MAX_ROWS,
       select: { id: true, amount: true, paidAmount: true, dueAt: true, createdAt: true },
     }),
     prisma.job.findMany({
-      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] } },
+      where: { orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] } },
       orderBy: { updatedAt: "asc" },
       take: BULK_MAX_ROWS,
       select: { id: true, jobNumber: true, externalTechFee: true, externalTechBill: true, completedAt: true, deliveredAt: true, updatedAt: true },
@@ -311,7 +329,7 @@ export async function payBucketAction(formData: FormData) {
       if (t.kind === "BILL") {
         // Pays what is still owed now, which may be less than when the page loaded.
         const bill = await prisma.supplierBill.findFirst({
-          where: { id: t.id, orgId, status: { not: "CANCELLED" } },
+          where: { id: t.id, orgId, ...branch, status: { not: "CANCELLED" } },
           select: { totalAmount: true, paidAmount: true },
         });
         if (!bill) throw new Error("Bill gone.");
@@ -332,7 +350,7 @@ export async function payBucketAction(formData: FormData) {
         });
       } else {
         const job = await prisma.job.findFirst({
-          where: { id: t.id, orgId },
+          where: { id: t.id, orgId, ...branch },
           select: { id: true, jobNumber: true, externalTechFee: true, externalTechBill: true },
         });
         if (!job) throw new Error("Job gone.");

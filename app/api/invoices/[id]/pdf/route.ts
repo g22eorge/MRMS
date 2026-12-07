@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { renderInvoicePdf } from "@/lib/pdf/document-renderers";
 import { can } from "@/lib/permissions";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,11 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   if (ownDocumentsOnly(user)) {
     const own = await prisma.invoice.findFirst({ where: { id, orgId, createdById: user.id }, select: { id: true } });
     if (!own) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+  }
+  // Staff limited to a branch get that branch's invoices only (ADR-012).
+  if (branchLimit(user)) {
+    const seen = await prisma.invoice.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true } });
+    if (!seen) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
   const result = await renderInvoicePdf(orgId, id);

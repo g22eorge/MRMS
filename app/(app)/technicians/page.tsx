@@ -14,6 +14,7 @@ import { JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, ACTIVE_JO
 import { formatEATDate } from "@/lib/date-eat";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { Role } from "@prisma/client";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { ServiceHubNav } from "@/components/service/ServiceHubNav";
@@ -132,10 +133,13 @@ export default async function TechniciansPage({
     return query ? `/technicians?${query}` : "/technicians";
   }
 
+  // Someone limited to a branch sees that branch's jobs only (ADR-012); the
+  // list of technicians itself stays the whole business.
   const where =
     user.role === "TECHNICIAN_EXTERNAL" || user.role === "TECHNICIAN_INTERNAL"
-      ? { assignedToId: user.id }
+      ? { ...branchWhere(user), assignedToId: user.id }
       : {
+          ...branchWhere(user),
           // Operations users need a board view across *all* technicians,
           // not just externally-referred jobs.
           assignedTo: {
@@ -253,7 +257,8 @@ export default async function TechniciansPage({
   const overdueCount = openJobs.filter((job) => isJobOverdue(job, now)).length;
   const awaitingApprovalCount = openJobs.filter((job) => job.status === "AWAITING_APPROVAL").length;
 
-  // Per-tech workload (admin/ops visibility), across the whole business.
+  // Per-tech workload (admin/ops visibility), across the whole business, or
+  // across their branch for someone limited to one.
   const isAdmin = user.role === "ADMIN" || user.role === "OPS";
   const techWorkloadMap = new Map<string, { key: string; name: string; active: number; inRepair: number; awaiting: number; overdue: number; ready: number }>();
   if (isAdmin) {

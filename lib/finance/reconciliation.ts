@@ -1,4 +1,4 @@
-import { InvoiceType } from "@prisma/client";
+import { InvoiceType, Prisma } from "@prisma/client";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type OwedDocument } from "@/lib/commercial/amount-owed";
@@ -31,10 +31,14 @@ export async function loadCashCollectionsByChannel(params: {
   orgId: string;
   baseCurrency: string;
   range: DateRange;
+  /** Only this branch (ADR-012): set for a person limited to one. */
+  branchId?: string | null;
 }) {
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const payments = await prisma.payment.findMany({
     where: {
       orgId: params.orgId,
+      ...branch,
       ...INCOMING_PAYMENT,
       receivedAt: dateWhere(params.range),
     },
@@ -50,6 +54,7 @@ export async function loadCashCollectionsByChannel(params: {
   const legacyRepairPayments = await prisma.job.findMany({
     where: {
       orgId: params.orgId,
+      ...branch,
       clientPaid: true,
       clientPaidAt: dateWhere(params.range),
     },
@@ -206,8 +211,11 @@ export async function loadBillBalances(params: {
   baseCurrency: string;
   now: Date;
   weekOut: Date;
+  /** Only this branch (ADR-012): set for a person limited to one. */
+  branchId?: string | null;
 }): Promise<{ total: number; overdue: number; overdueCount: number; dueWeekCount: number; count: number }> {
   const { orgId, baseCurrency, now, weekOut } = params;
+  const branch = params.branchId ? Prisma.sql` AND "branchId" = ${params.branchId}` : Prisma.empty;
   type BillRow = MoneyGroupRow & { overdue: number | null; overdueN: number | bigint | null; dueWeekN: number | bigint | null };
   const rows = await prisma.$queryRaw<BillRow[]>`
     SELECT currency, "exchangeRateToBase" AS rate,
@@ -217,7 +225,7 @@ export async function loadBillBalances(params: {
       COUNT(CASE WHEN "dueAt" < ${now} THEN 1 END) AS "overdueN",
       COUNT(CASE WHEN "dueAt" >= ${now} AND "dueAt" <= ${weekOut} THEN 1 END) AS "dueWeekN"
     FROM "SupplierBill"
-    WHERE "orgId" = ${orgId} AND "status" IN ('POSTED', 'PART_PAID')
+    WHERE "orgId" = ${orgId} AND "status" IN ('POSTED', 'PART_PAID')${branch}
     GROUP BY currency, "exchangeRateToBase"`;
   return {
     total: toBaseGroups(rows, baseCurrency),
@@ -232,12 +240,15 @@ export async function loadBillBalances(params: {
 export async function loadOpenExpenseTotals(params: {
   orgId: string;
   baseCurrency: string;
+  /** Only this branch (ADR-012): set for a person limited to one. */
+  branchId?: string | null;
 }): Promise<{ total: number; count: number }> {
+  const branch = params.branchId ? Prisma.sql` AND "branchId" = ${params.branchId}` : Prisma.empty;
   const rows = await prisma.$queryRaw<MoneyGroupRow[]>`
     SELECT currency, "exchangeRateToBase" AS rate,
       SUM(GREATEST(amount - "paidAmount", 0)) AS balance, COUNT(*) AS n
     FROM "Expense"
-    WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL
+    WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL${branch}
     GROUP BY currency, "exchangeRateToBase"`;
   return {
     total: toBaseGroups(rows, params.baseCurrency),
@@ -315,16 +326,16 @@ async function candidateSaleIds(params: { orgId: string; baseCurrency: string })
   return rows.map((r) => r.id);
 }
 
-async function loadOwedInvoices(params: { orgId: string; baseCurrency: string; overdueAt?: Date }): Promise<OwedRow[]> {
+async function loadOwedInvoices(params: { orgId: string; baseCurrency: string; overdueAt?: Date; branchId?: string | null }): Promise<OwedRow[]> {
   const ids = await candidateInvoiceIds(params);
   if (!ids.length) return [];
-  return prisma.invoice.findMany({ where: { orgId: params.orgId, id: { in: ids } }, select: OWED_ROW_SELECT });
+  return prisma.invoice.findMany({ where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), id: { in: ids } }, select: OWED_ROW_SELECT });
 }
 
-async function loadOwedSales(params: { orgId: string; baseCurrency: string }): Promise<OwedRow[]> {
+async function loadOwedSales(params: { orgId: string; baseCurrency: string; branchId?: string | null }): Promise<OwedRow[]> {
   const ids = await candidateSaleIds(params);
   if (!ids.length) return [];
-  return prisma.sale.findMany({ where: { orgId: params.orgId, id: { in: ids } }, select: OWED_ROW_SELECT });
+  return prisma.sale.findMany({ where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), id: { in: ids } }, select: OWED_ROW_SELECT });
 }
 
 /** Overdue invoices: ISSUED, past due, with something still owed. Base currency. */
@@ -343,17 +354,20 @@ export async function loadCashCollectionsByChannelWide(params: {
   todayStart: Date;
   yesterdayStart: Date;
   yesterdayEnd: Date;
+  /** Only this branch (ADR-012); leave out for the whole business. */
+  branchId?: string | null;
 }): Promise<{ mtd: ChannelTotals; today: ChannelTotals; yesterday: ChannelTotals }> {
   const { orgId, baseCurrency, mtdStart, todayStart, yesterdayStart, yesterdayEnd } = params;
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const todayEnd = new Date(8640000000000000);
 
   const [payments, legacyJobs] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
       select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
     }),
     prisma.job.findMany({
-      where: { orgId, clientPaid: true, clientPaidAt: { gte: mtdStart } },
+      where: { orgId, ...branch, clientPaid: true, clientPaidAt: { gte: mtdStart } },
       select: { clientBill: true, clientPaidAt: true, invoice: { select: { id: true } } },
     }),
   ]);
@@ -373,10 +387,10 @@ export async function loadCashCollectionsByChannelWide(params: {
  * What customers owe, in base currency. Invoices count once issued (not DRAFT
  * or VOID); sales unless VOID.
  */
-export async function loadReceivablesTotal(orgId: string, baseCurrency: string) {
+export async function loadReceivablesTotal(orgId: string, baseCurrency: string, branchId?: string | null) {
   const [invoices, sales] = await Promise.all([
-    loadOwedInvoices({ orgId, baseCurrency }),
-    loadOwedSales({ orgId, baseCurrency }),
+    loadOwedInvoices({ orgId, baseCurrency, branchId }),
+    loadOwedSales({ orgId, baseCurrency, branchId }),
   ]);
   const inv = sumOwedBase(invoices, baseCurrency);
   const sale = sumOwedBase(sales, baseCurrency);
@@ -393,11 +407,15 @@ export async function loadReceivablesTotal(orgId: string, baseCurrency: string) 
 export async function loadBilledTotals(params: {
   orgId: string;
   range: DateRange;
+  /** Only this branch (ADR-012); leave out for the whole business. */
+  branchId?: string | null;
 }) {
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const [invoices, sales] = await Promise.all([
     prisma.invoice.findMany({
       where: {
         orgId: params.orgId,
+        ...branch,
         status: { not: "VOID" },
         issuedAt: dateWhere(params.range),
       },
@@ -406,6 +424,7 @@ export async function loadBilledTotals(params: {
     prisma.sale.findMany({
       where: {
         orgId: params.orgId,
+        ...branch,
         status: { not: "VOID" },
         createdAt: dateWhere(params.range),
       },

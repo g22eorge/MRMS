@@ -6,6 +6,7 @@ import { buildSidebarModel } from "@/lib/nav/sidebar-model";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
+import type { BranchScope } from "./data";
 import { SalesPosDashboard } from "./SalesPosDashboard";
 
 /**
@@ -31,6 +32,7 @@ export async function WorkspaceDashboard({
   role,
   permissions,
   enabledModules,
+  branch = {},
 }: {
   userId: string;
   orgId: string;
@@ -38,6 +40,7 @@ export async function WorkspaceDashboard({
   role: Role;
   permissions: string[];
   enabledModules: Set<string>;
+  branch?: BranchScope;
 }) {
   const model = buildSidebarModel(role, permissions, enabledModules);
   const places = [...model.pinned, ...model.sections.flatMap((section) => section.items)].filter(
@@ -57,7 +60,7 @@ export async function WorkspaceDashboard({
         `.then((rows) => ({ low: Number(rows[0]?.low ?? 0), out: Number(rows[0]?.out ?? 0) })).catch(() => null)
       : Promise.resolve(null),
     reaches("/documents") && can.viewFinancials({ role, permissions })
-      ? prisma.invoice.count({ where: { orgId, status: "ISSUED" } }).catch(() => null)
+      ? prisma.invoice.count({ where: { orgId, ...branch, status: "ISSUED" } }).catch(() => null)
       : Promise.resolve(null),
     reaches("/clients")
       ? prisma.client.count({ where: { orgId, createdAt: { gte: weekAgo } } }).catch(() => null)
@@ -95,7 +98,7 @@ export async function WorkspaceDashboard({
         </div>
       ) : null}
 
-      {showPos ? <SalesPosDashboard userId={userId} orgId={orgId} /> : null}
+      {showPos ? <SalesPosDashboard userId={userId} orgId={orgId} branch={branch} /> : null}
 
       {places.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

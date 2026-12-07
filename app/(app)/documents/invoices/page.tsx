@@ -52,6 +52,8 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
+import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
 
@@ -372,6 +374,7 @@ export default async function InvoicesPage({
     const invoiceId = String(formData.get("invoiceId") ?? "").trim();
     const channel = String(formData.get("channel") ?? "") === "email" ? "email" : "whatsapp";
     if (!invoiceId) return;
+    if (!(await recordOnUserBranch(user, orgId, "invoice", invoiceId))) return;
     await shareInvoiceDocument({ orgId, invoiceId, channel });
     revalidatePath("/documents/invoices");
   }
@@ -379,7 +382,8 @@ export default async function InvoicesPage({
   // ── Data fetching ────────────────────────────────────────────────────────────
 
   // Sales staff see the invoices they raised; see lib/nav/page-guards.
-  const where: Prisma.InvoiceWhereInput = ownDocumentsOnly(user) ? { createdById: user.id } : {};
+  // Staff limited to a branch see that branch's invoices (ADR-012).
+  const where: Prisma.InvoiceWhereInput = { ...branchWhere(user), ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) };
   if (typeFilter !== "all") where.invoiceType = typeFilter as InvoiceType;
   // "OVERDUE" is a chip, not a stored status (invoices are DRAFT, ISSUED,
   // PAID or VOID): it narrows to issued ones here and to past-due below.
@@ -576,7 +580,7 @@ export default async function InvoicesPage({
 
   const leads = await db.lead
     .findMany({
-      where: { orgId: user.orgId, status: { notIn: ["LOST", "STALE"] } },
+      where: { orgId: user.orgId, ...branchWhere(user), status: { notIn: ["LOST", "STALE"] } },
       orderBy: { updatedAt: "desc" },
       take: 150,
       select: { id: true, fullName: true, phone: true, email: true, organization: true, interest: true },
@@ -585,7 +589,7 @@ export default async function InvoicesPage({
 
   const jobs = await db.job
     .findMany({
-      where: { orgId: user.orgId, status: { notIn: ["CLOSED"] } },
+      where: { orgId: user.orgId, ...branchWhere(user), status: { notIn: ["CLOSED"] } },
       orderBy: { updatedAt: "desc" },
       take: 150,
       select: {

@@ -21,20 +21,21 @@ export type Payables = {
   total: number;
 };
 
-export async function loadPayables(orgId: string, baseCurrency: string, now: Date = new Date()): Promise<Payables> {
+/** `branchId` limits every figure to one branch (ADR-012); leave it out for the whole business. */
+export async function loadPayables(orgId: string, baseCurrency: string, now: Date = new Date(), branchId?: string | null): Promise<Payables> {
   const weekOut = new Date(now.getTime() + 7 * 86_400_000);
   const [bills, expenses, technicians] = await Promise.all([
-    loadBillBalances({ orgId, baseCurrency, now, weekOut }),
-    loadOpenExpenseTotals({ orgId, baseCurrency }),
-    loadTechnicianCostsDue(orgId),
+    loadBillBalances({ orgId, baseCurrency, now, weekOut, branchId }),
+    loadOpenExpenseTotals({ orgId, baseCurrency, branchId }),
+    loadTechnicianCostsDue(orgId, branchId),
   ]);
   return { bills, expenses, technicians, total: bills.total + expenses.total + technicians.total };
 }
 
 /** External technician costs not yet paid out. Job costs are kept in base currency. */
-async function loadTechnicianCostsDue(orgId: string): Promise<{ total: number; count: number }> {
+async function loadTechnicianCostsDue(orgId: string, branchId?: string | null): Promise<{ total: number; count: number }> {
   const jobs = await prisma.job.findMany({
-    where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] } },
+    where: { orgId, ...(branchId ? { branchId } : {}), repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] } },
     select: { id: true, externalTechFee: true, externalTechBill: true },
   });
   const paid = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId);

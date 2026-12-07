@@ -19,6 +19,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { formatEATDate } from "@/lib/date-eat";
 import { normalizeJobStatus } from "@/lib/job-status";
@@ -87,6 +88,7 @@ export default async function JobCardsPage({
 
   const where = {
     orgId,
+    ...branchWhere(user),
     ...(statusFilter ? { status: statusFilter as never } : {}),
     ...(periodFilter === "this_month" ? { receivedAt: { gte: thisMonthStart } } : {}),
     ...(periodFilter === "last_month" ? { receivedAt: { gte: lastMonthStart, lte: lastMonthEnd } } : {}),

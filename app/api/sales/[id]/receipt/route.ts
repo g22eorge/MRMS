@@ -12,6 +12,7 @@ import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { NO_RECEIPT_MESSAGE, saleHasReceipt } from "@/lib/pdf/receipt-settlement";
 import { apiModuleDenied } from "@/lib/module-access";
 import { CREDIT_NOTE_AMOUNT_SELECT } from "@/lib/commercial/amount-owed";
+import { branchWhere } from "@/lib/branches/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,8 +30,9 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  // A sale of another branch is "not found" (ADR-012).
   const sale = await prisma.sale.findFirst({
-    where: { id, orgId },
+    where: { id, orgId, ...branchWhere(user) },
       select: {
         id: true,
         saleNumber: true,

@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { icontains } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { requireOrgSession } from "@/lib/org-context";
+import { branchWhere } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 // This list used to hard-code 25 rows. It now starts at the app-wide 20 like
@@ -73,8 +74,10 @@ export default async function WarrantyClaimsPage({
   const pageSize = parsePageSize(filters.size);
 
   const q = (filters.q ?? "").trim();
+  // Someone limited to a branch sees that branch's claims only (ADR-012).
   const where: Prisma.WarrantyClaimWhereInput = {
     orgId,
+    ...branchWhere(user),
     ...(tab.status ? { status: tab.status } : {}),
     ...(q
       ? {
@@ -118,7 +121,7 @@ export default async function WarrantyClaimsPage({
       },
     }),
     prisma.warrantyClaim.count({ where }),
-    prisma.warrantyClaim.groupBy({ by: ["status"], where: { orgId }, _count: true }),
+    prisma.warrantyClaim.groupBy({ by: ["status"], where: { orgId, ...branchWhere(user) }, _count: true }),
   ]);
 
   const countFor = (status: string | null) =>

@@ -5,6 +5,8 @@ import { shareQuotationDocument } from "@/lib/notifications/share-document";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { apiModuleDenied } from "@/lib/module-access";
+import { prisma } from "@/lib/prisma";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
 
 /**
  * Bulk email for selected quotations.
@@ -43,6 +45,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Malformed selection" }, { status: 400 });
   }
   if (ids.length === 0) return NextResponse.json({ error: "Nothing selected" }, { status: 400 });
+  // Staff limited to a branch act on that branch's quotations only (ADR-012);
+  // one of another branch counts as failed, like an id that does not exist.
+  const total = ids.length;
+  if (branchLimit(user)) {
+    const seen = await prisma.quotation.findMany({ where: { id: { in: ids }, orgId, ...branchWhere(user) }, select: { id: true } });
+    const seenIds = new Set(seen.map((q) => q.id));
+    ids = ids.filter((id) => seenIds.has(id));
+  }
 
   let sent = 0;
   const failed: string[] = [];
@@ -53,5 +63,5 @@ export async function POST(req: NextRequest) {
     else failed.push(quotationId);
   }
 
-  return NextResponse.json({ ok: failed.length === 0, sent, failed: failed.length, total: ids.length });
+  return NextResponse.json({ ok: failed.length === 0, sent, failed: failed.length + (total - ids.length), total });
 }

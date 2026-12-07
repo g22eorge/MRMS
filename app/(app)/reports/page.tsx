@@ -7,7 +7,9 @@ import { MoreDetail } from "@/components/shared/MoreDetail";
 import { ToneNote, rateTone } from "@/components/insights/severity";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatCards, type StatCardTone } from "@/components/ui/StatCards";
@@ -25,10 +27,11 @@ import { requireOrgSession } from "@/lib/org-context";
 import { loadPayables } from "@/lib/finance/payables";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
 import { requireModule, OrgModule } from "@/lib/module-access";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { quoteAcceptance } from "@/lib/reports/quote-acceptance";
 import { barWidthPct, percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 
-type SearchParams = { month?: string; year?: string; period?: string; tab?: string };
+type SearchParams = { month?: string; year?: string; period?: string; tab?: string; branch?: string };
 
 function parseMonth(monthParam: string | undefined, zone: string) {
   const [y, m] = (monthParam ?? "").split("-").map(Number);
@@ -197,6 +200,14 @@ export default async function ReportsPage({
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
   if (!can.viewAccountsSummary(user)) redirect("/dashboard");
+  // ADR-012: a person limited to a branch gets that branch's figures; anyone
+  // else every branch, or the one picked with ?branch=<id> (checked here).
+  // Spread beside orgId on every model that has a branchId.
+  const branchView = await resolveBranchView(orgId, user, filters.branch);
+  const branch = branchView.where;
+  const branchSql = branch.branchId ? Prisma.sql`AND "branchId" = ${branch.branchId}` : Prisma.empty;
+  // Kept on every link that reloads this page or downloads its files.
+  const keepBranch = branchQuery(branchView);
 
   const period: "month" | "year" = filters.period === "year" ? "year" : "month";
   const tab = ["business", "operations", "commercial", "team"].includes(filters.tab ?? "")
@@ -245,46 +256,48 @@ export default async function ReportsPage({
     leadFunnel,
     payables,
   ] = await Promise.all([
-    prisma.job.groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
+    prisma.job.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { status: true } }),
     // Turnaround average is a DB-side AVG over the rolling window (exact at
     // any volume — the old take:5000 silently dropped jobs past the cap).
     (async () => {
       if (isPostgresEngine()) {
         const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
           SELECT AVG(EXTRACT(EPOCH FROM ("completedAt" - "receivedAt")) / 3600) AS "avgH"
-          FROM "Job" WHERE "orgId" = ${orgId} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
+          FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
         return Number(rows[0]?.avgH ?? 0) || 0;
       }
       const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
         SELECT AVG((julianday("completedAt") - julianday("receivedAt")) * 24) AS "avgH"
-        FROM "Job" WHERE "orgId" = ${orgId} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
+        FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
       return Number(rows[0]?.avgH ?? 0) || 0;
     })(),
     prisma.job.findMany({
-      where: { orgId, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
+      where: { orgId, ...branch, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       // One scan serves revenue, margin AND staff-revenue below (same filter
       // as the old staffJobRevenue query, which this replaces).
       select: { clientBill: true, externalTechBill: true, createdById: true, createdBy: { select: { id: true, name: true } } },
     }),
     prisma.job.findMany({
-      where: { orgId, status: "COMPLETED", completedAt: { gte: prevRange.start, lte: prevRange.end } },
+      where: { orgId, ...branch, status: "COMPLETED", completedAt: { gte: prevRange.start, lte: prevRange.end } },
       select: { clientBill: true },
     }),
     prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         status: { in: [...OPEN_JOB_STATUSES] as JobStatus[] },
       },
       select: { id: true, jobNumber: true, status: true, receivedAt: true, updatedAt: true },
     }),
-    prisma.job.findFirst({ where: { orgId }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } }),
-    prisma.job.findFirst({ where: { orgId }, orderBy: { receivedAt: "desc" }, select: { receivedAt: true } }),
+    prisma.job.findFirst({ where: { orgId, ...branch }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } }),
+    prisma.job.findFirst({ where: { orgId, ...branch }, orderBy: { receivedAt: "desc" }, select: { receivedAt: true } }),
     // One scan of the received-in-window set serves tech performance, device
     // insights AND the repeat-client rate below (replaces techPerfJobsRaw,
     // jobsInSelectedPeriod and periodJobClientRows).
     prisma.job.findMany({
       where: {
         orgId,
+        ...branch,
         receivedAt: { gte: selectedRange.start, lte: selectedRange.end },
       },
       select: {
@@ -298,7 +311,7 @@ export default async function ReportsPage({
       },
     }),
     prisma.job.findMany({
-      where: { orgId, status: "AWAITING_APPROVAL" },
+      where: { orgId, ...branch, status: "AWAITING_APPROVAL" },
       select: {
         id: true,
         jobNumber: true,
@@ -313,37 +326,38 @@ export default async function ReportsPage({
     }),
     prisma.sale
       .findMany({
-        where: { orgId, status: "PAID", paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
+        where: { orgId, ...branch, status: "PAID", paidAt: { gte: selectedRange.start, lte: selectedRange.end } },
         select: { totalAmount: true, createdById: true, createdBy: { select: { id: true, name: true } } },
       }),
     // A month matches its own targets; a year matches its own and those of its
     // twelve months (lib/targets/target-math.ts). Both ways a target is stored
     // are read: the period in `period`, or in `periodLabel`.
     prisma.salesTarget.findMany({
-      where: { orgId, OR: [{ period: { in: targetPeriodKeys(selectedMonthString) } }, { periodLabel: { in: targetPeriodKeys(selectedMonthString) } }] },
+      where: { orgId, ...branch, OR: [{ period: { in: targetPeriodKeys(selectedMonthString) } }, { periodLabel: { in: targetPeriodKeys(selectedMonthString) } }] },
       select: { userId: true, departmentId: true, branchId: true, metric: true, period: true, periodLabel: true, targetRevenue: true, targetValue: true },
     }),
     prisma.lead
-      .groupBy({ by: ["status"], where: { orgId }, _count: { status: true } }),
-    loadPayables(orgId, currency),
+      .groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { status: true } }),
+    loadPayables(orgId, currency, undefined, branch.branchId),
   ]);
 
   // The period's profit: one definition for every screen (lib/finance/period-figures.ts).
+  // For the branch shown, like every other figure on the page (ADR-012).
   // The period before, by the same definition, so "up/down" under Money in
   // compares money in with money in. It used to compare completed-job revenue,
   // which read "Down 100%" under a month that had taken money.
   const [figures, prevFigures, billedByChannel] = await Promise.all([
-    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: selectedRange }),
-    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: prevRange }),
-    loadBilledTotals({ orgId, range: selectedRange }),
+    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: selectedRange, branchId: branch.branchId }),
+    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: prevRange, branchId: branch.branchId }),
+    loadBilledTotals({ orgId, range: selectedRange, branchId: branch.branchId }),
   ]);
   const collectionsByChannel = figures.collections;
 
   const [receivables, newClientsCount, quotationsByStatus] = await Promise.all([
-    loadReceivablesTotal(orgId, org.baseCurrency),
+    loadReceivablesTotal(orgId, org.baseCurrency, branch.branchId),
     prisma.client.count({ where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } } }),
     prisma.quotation
-      .groupBy({ by: ["status"], where: { orgId, createdAt: { gte: selectedRange.start, lte: selectedRange.end } }, _count: { status: true } }),
+      .groupBy({ by: ["status"], where: { orgId, ...branch, createdAt: { gte: selectedRange.start, lte: selectedRange.end } }, _count: { status: true } }),
   ]);
 
   // YTD range = Jan 1 current year to today
@@ -352,8 +366,8 @@ export default async function ReportsPage({
   const sparklineStart = startOfMonthIn(trendNow, tz, -5);
 
   const [ytdFigures, sparklinePaymentsRaw] = await Promise.all([
-    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart } }),
-    prisma.payment.findMany({ where: { orgId, ...INCOMING_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
+    loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart }, branchId: branch.branchId }),
+    prisma.payment.findMany({ where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
   ]);
 
   // Repeat client rate — needs unique client IDs from period first (sequential)
@@ -361,7 +375,7 @@ export default async function ReportsPage({
   const returningClientRows = uniquePeriodClientIds.length > 0
     ? await prisma.job.groupBy({
         by: ["clientId"],
-        where: { orgId, clientId: { in: uniquePeriodClientIds }, receivedAt: { lt: selectedRange.start } },
+        where: { orgId, ...branch, clientId: { in: uniquePeriodClientIds }, receivedAt: { lt: selectedRange.start } },
         _count: { clientId: true },
       })
     : [];
@@ -586,23 +600,23 @@ export default async function ReportsPage({
 
   // Export items per tab — permission-gated
   const businessExports = [
-    ...(can.runFinancialReports(user) ? [{ title: "Expenses", caption: "Expenses paid this period, and unpaid ones recorded in it", href: `/api/reports/export?type=expenses&month=${selectedMonthString}` }] : []),
-    ...(can.approveInvoices(user) ? [{ title: "Invoices", caption: "All invoices issued this period", href: `/api/reports/export?type=invoices&month=${selectedMonthString}` }] : []),
+    ...(can.runFinancialReports(user) ? [{ title: "Expenses", caption: "Expenses paid this period, and unpaid ones recorded in it", href: `/api/reports/export?type=expenses&month=${selectedMonthString}${keepBranch}` }] : []),
+    ...(can.approveInvoices(user) ? [{ title: "Invoices", caption: "All invoices issued this period", href: `/api/reports/export?type=invoices&month=${selectedMonthString}${keepBranch}` }] : []),
   ];
   const operationsExports = [
-    { title: "Open jobs by age", caption: "Open jobs by stage and how long they have been open", href: "/api/reports/export?type=pipeline-aging" },
-    { title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}` },
-    ...(can.runFinancialReports(user) ? [{ title: "Money left on repairs", caption: "What each job was billed and what the technician cost", href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}` }] : []),
-    ...(can.reviewExternalBills(user) ? [{ title: "Outside technician pay", caption: "What outside technicians are owed and have been paid", href: "/api/reports/export?type=external-payouts" }] : []),
-    ...(can.manageInventory(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: "/api/reports/export?type=inventory-stock" }] : []),
+    { title: "Open jobs by age", caption: "Open jobs by stage and how long they have been open", href: `/api/reports/export?type=pipeline-aging${keepBranch}` },
+    { title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}${keepBranch}` },
+    ...(can.runFinancialReports(user) ? [{ title: "Money left on repairs", caption: "What each job was billed and what the technician cost", href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}${keepBranch}` }] : []),
+    ...(can.reviewExternalBills(user) ? [{ title: "Outside technician pay", caption: "What outside technicians are owed and have been paid", href: `/api/reports/export?type=external-payouts${keepBranch}` }] : []),
+    ...(can.manageInventory(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: `/api/reports/export?type=inventory-stock` }] : []),
   ];
   const commercialExports = [
-    ...(can.viewAllSales(user) ? [{ title: "Shop sales", caption: "Paid shop sales this period", href: `/api/reports/export?type=pos-sales&month=${selectedMonthString}` }] : []),
-    ...(can.viewAllSales(user) ? [{ title: "Sales by person", caption: "Money brought in by each person, with targets", href: `/api/reports/export?type=staff-sales&month=${selectedMonthString}` }] : []),
-    ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with their stage and expected value", href: "/api/reports/export?type=leads" }] : []),
+    ...(can.viewAllSales(user) ? [{ title: "Shop sales", caption: "Paid shop sales this period", href: `/api/reports/export?type=pos-sales&month=${selectedMonthString}${keepBranch}` }] : []),
+    ...(can.viewAllSales(user) ? [{ title: "Sales by person", caption: "Money brought in by each person, with targets", href: `/api/reports/export?type=staff-sales&month=${selectedMonthString}${keepBranch}` }] : []),
+    ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with their stage and expected value", href: `/api/reports/export?type=leads${keepBranch}` }] : []),
   ];
   const teamExports = [
-    { title: "Work by each technician", caption: "Jobs given in this period and how many were finished", href: `/api/reports/export?type=technician-performance&month=${selectedMonthString}` },
+    { title: "Work by each technician", caption: "Jobs given in this period and how many were finished", href: `/api/reports/export?type=technician-performance&month=${selectedMonthString}${keepBranch}` },
   ];
 
   // The finished-jobs list, limited to the days this page counted: the first
@@ -615,7 +629,7 @@ export default async function ReportsPage({
 
   // Tab nav helper
   const tabHref = (t: string) =>
-    `/reports?period=${period}&${period === "year" ? `year=${selectedYear}` : `month=${selectedMonthString}`}&tab=${t}`;
+    `/reports?period=${period}&${period === "year" ? `year=${selectedYear}` : `month=${selectedMonthString}`}&tab=${t}${keepBranch}`;
 
   const TABS = [
     { key: "business",    label: "Money" },
@@ -651,14 +665,14 @@ export default async function ReportsPage({
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <div className="flex h-9 items-stretch rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5 max-sm:h-10">
             <Link
-              href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}`}
+              href={`/reports?period=month&month=${selectedMonthString}&tab=${tab}${keepBranch}`}
               aria-current={period === "month" ? "page" : undefined}
               className={`flex items-center rounded-md px-3 text-[0.75rem] font-semibold transition max-sm:!min-h-0 ${period === "month" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
             >
               Month
             </Link>
             <Link
-              href={`/reports?period=year&year=${selectedYear}&tab=${tab}`}
+              href={`/reports?period=year&year=${selectedYear}&tab=${tab}${keepBranch}`}
               aria-current={period === "year" ? "page" : undefined}
               className={`flex items-center rounded-md px-3 text-[0.75rem] font-semibold transition max-sm:!min-h-0 ${period === "year" ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
             >
@@ -669,9 +683,14 @@ export default async function ReportsPage({
             options={selectableMonths}
             name={period === "year" ? "year" : "month"}
             value={period === "year" ? String(selectedYear) : selectedMonthString}
-            hiddenFields={{ period, tab }}
+            hiddenFields={branchView.picked ? { period, tab, branch: branchView.picked } : { period, tab }}
             className="max-sm:order-last max-sm:basis-full"
           />
+          {branchView.showPicker ? (
+            <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:order-last max-sm:basis-full" />
+          ) : branchView.showLimitNote && branchView.branchName ? (
+            <BranchNote name={branchView.branchName} />
+          ) : null}
           <div className="ml-auto">
             <DownloadMenu items={tabExports} />
           </div>

@@ -12,13 +12,19 @@ import { moveStock } from "@/lib/inventory/stock";
  * is not this organisation's or is not in transit (already received, returned
  * or never dispatched).
  */
-export async function returnDispatchedTransfer(input: { orgId: string; transferId: string; userId: string }): Promise<string | null> {
+export async function returnDispatchedTransfer(input: {
+  orgId: string;
+  transferId: string;
+  userId: string;
+  /** The person's branch condition (ADR-012): a transfer of another branch is not there. */
+  branch?: { branchId?: string };
+}): Promise<string | null> {
   const { orgId, transferId, userId } = input;
   return prisma.$transaction(async (tx) => {
     // The claim comes first: of two clicks, or a return racing a receipt, only
     // one finds the transfer still in transit and goes on to move stock.
     const claimed = await tx.stockTransfer.updateMany({
-      where: { id: transferId, orgId, status: "DISPATCHED" },
+      where: { id: transferId, orgId, ...(input.branch ?? {}), status: "DISPATCHED" },
       data: { status: "CANCELLED", cancelledAt: new Date() },
     });
     if (!claimed.count) return null;

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { apiModuleDenied } from "@/lib/module-access";
@@ -21,6 +22,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const owns = await prisma.job.findFirst({ where: { id, orgId, assignedToId: user.id }, select: { id: true } });
     if (!owns) return new Response("Forbidden", { status: 403 });
   }
+
+  // A job of another branch is not found for a branch-limited person (ADR-012).
+  if (!(await jobIsVisibleTo(prisma, user, orgId, id))) return new Response("Not found", { status: 404 });
 
   const result = await generateAssessmentBuffer({ orgId, jobId: id });
   if (!result.ok) return pdfGenerationErrorResponse(result.error, 404);

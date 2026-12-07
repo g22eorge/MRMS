@@ -7,14 +7,16 @@ import { JobStatus } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
+import type { BranchScope } from "./data";
 import { DashboardHero } from "./shared";
 
-export async function TechFieldDashboard({ userId, orgId }: { userId: string; orgId?: string | null }) {
+export async function TechFieldDashboard({ userId, orgId, branch = {} }: { userId: string; orgId?: string | null; branch?: BranchScope }) {
   const todayStart = startOfDayIn(new Date(), await loadOrgZone(orgId));
 
   const [assignedJobs, completedToday] = await Promise.all([
     prisma.job.count({
       where: {
+        ...branch,
         assignedToId: userId,
         status: {
           in: ["RECEIVED", "DIAGNOSING", "IN_REPAIR"] as JobStatus[],
@@ -23,6 +25,7 @@ export async function TechFieldDashboard({ userId, orgId }: { userId: string; or
     }),
     prisma.job.count({
       where: {
+        ...branch,
         assignedToId: userId,
         status: "COMPLETED",
         completedAt: { gte: todayStart },
