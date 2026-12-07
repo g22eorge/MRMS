@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const EFFECTIVE_DATE = "1 May 2025";
 const COMPANY = "Duukar";
-const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "support@example.com";
+const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "info@eagleinfosolutions.com";
 
 export default function PrivacyPage() {
   return (
