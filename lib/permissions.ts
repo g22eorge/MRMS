@@ -212,6 +212,12 @@ export const can = {
     [...MANAGER_ROLES, "FINANCE"].includes(user.role)
     || hasExtraPermission(user, "can_view_team_targets"),
 
+  // Team progress and its chart: every seller sees how the team is doing,
+  // on purpose, so the team can compete (owner, 2026-12-07).
+  viewSalesLeaderboard: (user: PermissionUser) =>
+    [...SALES_ROLES, "SALES_POS", ...MANAGER_ROLES, "FINANCE"].includes(user.role)
+    || hasExtraPermission(user, "can_view_team_targets"),
+
   manageSalesTargets: (user: PermissionUser) =>
     ["ADMIN", "MANAGER", "SALES", "SALES_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_manage_targets"),

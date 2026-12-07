@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 
+import { MyProgress } from "@/components/dashboard/MyProgress";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getOnboardingStatus } from "@/lib/onboarding-checklist";
 import { AdminDashboard } from "./sections/AdminDashboard";
@@ -34,7 +35,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { session, user, orgId } = await requireOrgSession();
+  const { session, user, orgId, org } = await requireOrgSession();
   const permissionUser = { role: user.role, permissions: user.permissions };
   const filters = await searchParams;
   const period: "month" | "year" = filters.period === "year" ? "year" : "month";
@@ -141,6 +142,10 @@ export default async function DashboardPage({
         </div>
       ) : branchView.showLimitNote && branchView.branchName ? (
         <BranchNote name={branchView.branchName} className="mb-3 text-right max-sm:text-left" />
+      ) : null}
+      {/* Everyone but an outside technician sees their own leads and targets. */}
+      {user.role !== "TECHNICIAN_EXTERNAL" ? (
+        <MyProgress orgId={orgId} userId={user.id} baseCurrency={org.baseCurrency} zone={org.timezone} />
       ) : null}
       {content}
     </div>
