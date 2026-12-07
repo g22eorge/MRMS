@@ -241,39 +241,53 @@ export async function sendOverdueInvoiceReminder(params: {
   return dispatchOverdueInvoiceReminder(params.orgId, invoice, params.actorUserId);
 }
 
-export async function sendOverdueInvoiceRemindersForBucket(params: {
+export type BucketReminderScope = {
   orgId: string;
   bucket: OverdueAgingBucket;
-  actorUserId?: string;
-  /** Only this branch (ADR-012): set for a person limited to one. */
+  /** Only this branch (ADR-012): the person's own, or the one picked on the list. */
   branchId?: string | null;
-}): Promise<BulkReminderSummary> {
+  /** Only invoices this person raised: set when they see only their own documents. */
+  createdById?: string | null;
+};
+
+/** The invoices a bucket send looks at, capped as the send is. */
+async function bucketCandidates(scope: BucketReminderScope) {
   const invoices = await prisma.invoice.findMany({
     where: {
-      orgId: params.orgId,
-      ...(params.branchId ? { branchId: params.branchId } : {}),
+      orgId: scope.orgId,
+      ...(scope.branchId ? { branchId: scope.branchId } : {}),
+      ...(scope.createdById ? { createdById: scope.createdById } : {}),
       status: { in: [...REMINDABLE_INVOICE_STATUSES] },
     },
     select: invoiceReminderSelect,
     orderBy: { issuedAt: "asc" },
     take: 200,
   });
+  const baseCurrency = await orgBaseCurrency(scope.orgId);
+  const reached = (invoice: (typeof invoices)[number]) =>
+    outstandingBalance(invoice, baseCurrency) > 0 &&
+    matchesOverdueAgingBucket(computeInvoiceDaysOverdue({ dueDate: invoice.dueDate, issuedAt: invoice.issuedAt }), scope.bucket);
+  return { invoices, baseCurrency, reached };
+}
+
+/**
+ * How many invoices a bucket send would try to remind: the number for its
+ * button, from the same query, branch, own-documents rule and cap as the send.
+ */
+export async function countOverdueInvoiceRemindersForBucket(scope: BucketReminderScope): Promise<number> {
+  const { invoices, reached } = await bucketCandidates(scope);
+  return invoices.filter(reached).length;
+}
+
+export async function sendOverdueInvoiceRemindersForBucket(params: BucketReminderScope & {
+  actorUserId?: string;
+}): Promise<BulkReminderSummary> {
+  const { invoices, baseCurrency, reached } = await bucketCandidates(params);
 
   const summary: BulkReminderSummary = { sent: 0, skipped: 0, failed: 0, errors: [] };
-  const baseCurrency = await orgBaseCurrency(params.orgId);
 
   for (const invoice of invoices) {
-    const balance = outstandingBalance(invoice, baseCurrency);
-    if (balance <= 0) {
-      summary.skipped += 1;
-      continue;
-    }
-
-    const daysOverdue = computeInvoiceDaysOverdue({
-      dueDate: invoice.dueDate,
-      issuedAt: invoice.issuedAt,
-    });
-    if (!matchesOverdueAgingBucket(daysOverdue, params.bucket)) {
+    if (!reached(invoice)) {
       summary.skipped += 1;
       continue;
     }

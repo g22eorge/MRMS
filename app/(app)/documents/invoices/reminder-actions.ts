@@ -8,8 +8,9 @@ import {
   sendOverdueInvoiceRemindersForBucket,
   type OverdueAgingBucket,
 } from "@/lib/commercial/invoice-reminders";
-import { branchLimit } from "@/lib/branches/scope";
 import { requireOrgSession } from "@/lib/org-context";
+import { ownDocumentsOnly } from "@/lib/nav/page-access";
+import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
@@ -47,19 +48,21 @@ export async function sendOverdueInvoiceReminderAction(formData: FormData) {
 
   const returnTo = safeReturnPath(String(formData.get("returnTo") ?? "/documents/invoices"));
   const aging = String(formData.get("aging") ?? "").trim() || undefined;
+  // Only to come back to the same list: one invoice is checked by recordOnUserBranch.
+  const branch = (await resolveBranchView(orgId, user, String(formData.get("branch") ?? ""))).picked ?? undefined;
 
   if (!canSendInvoiceReminders(user)) {
-    redirect(appendQuery(returnTo, { reminderError: "forbidden", aging }));
+    redirect(appendQuery(returnTo, { reminderError: "forbidden", aging, branch }));
   }
 
   const invoiceId = String(formData.get("invoiceId") ?? "").trim();
   if (!invoiceId) {
-    redirect(appendQuery(returnTo, { reminderError: "missing-invoice", aging }));
+    redirect(appendQuery(returnTo, { reminderError: "missing-invoice", aging, branch }));
   }
 
   // Staff limited to a branch remind that branch's invoices only (ADR-012).
   if (!(await recordOnUserBranch(user, orgId, "invoice", invoiceId))) {
-    redirect(appendQuery(returnTo, { reminderError: "Invoice not found", aging }));
+    redirect(appendQuery(returnTo, { reminderError: "Invoice not found", aging, branch }));
   }
 
   const result = await sendOverdueInvoiceReminder({
@@ -75,11 +78,12 @@ export async function sendOverdueInvoiceReminderAction(formData: FormData) {
       appendQuery(returnTo, {
         reminderError: result.error,
         aging,
+        branch,
       }),
     );
   }
 
-  redirect(appendQuery(returnTo, { reminded: "1", aging }));
+  redirect(appendQuery(returnTo, { reminded: "1", aging, branch }));
 }
 
 export async function sendOverdueInvoiceRemindersBulkAction(formData: FormData) {
@@ -93,20 +97,27 @@ export async function sendOverdueInvoiceRemindersBulkAction(formData: FormData) 
 
   const returnTo = safeReturnPath(String(formData.get("returnTo") ?? "/documents/invoices"));
   const aging = String(formData.get("aging") ?? "").trim();
+  // ADR-012: the branch the list shows, so the button acts on what it counts.
+  // A person limited to a branch always gets their own; an id that is not one
+  // of this business's branches means none picked.
+  const view = await resolveBranchView(orgId, user, String(formData.get("branch") ?? ""));
+  const branch = view.picked ?? undefined;
 
   if (!canSendInvoiceReminders(user)) {
-    redirect(appendQuery(returnTo, { reminderError: "forbidden", aging }));
+    redirect(appendQuery(returnTo, { reminderError: "forbidden", aging, branch }));
   }
 
   if (!VALID_BUCKETS.has(aging)) {
-    redirect(appendQuery(returnTo, { reminderError: "invalid-bucket", aging }));
+    redirect(appendQuery(returnTo, { reminderError: "invalid-bucket", aging, branch }));
   }
 
   const summary = await sendOverdueInvoiceRemindersForBucket({
     orgId,
     bucket: aging as OverdueAgingBucket,
     actorUserId: user.id,
-    branchId: branchLimit(user),
+    branchId: view.where.branchId ?? null,
+    // Someone who sees only the invoices they raised reminds only those.
+    createdById: ownDocumentsOnly(user) ? user.id : null,
   });
 
   revalidatePath("/documents/invoices");
@@ -117,6 +128,7 @@ export async function sendOverdueInvoiceRemindersBulkAction(formData: FormData) 
       reminderSkipped: summary.skipped,
       reminderFailed: summary.failed,
       aging,
+      branch,
     }),
   );
 }

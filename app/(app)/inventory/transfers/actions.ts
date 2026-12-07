@@ -8,6 +8,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { withBranchParam } from "@/lib/branches/keep-branch";
 import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -163,7 +164,7 @@ export async function dispatchStockTransferAction(formData: FormData) {
       if (!r.count) throw new Error("Transfer was already processed.");
     });
     return true;
-  }).catch(() => redirect("/inventory/transfers?error=Insufficient+stock+or+dispatch+failed") as never);
+  }).catch(() => redirect(withBranchParam("/inventory/transfers?error=Insufficient+stock+or+dispatch+failed", formData)) as never);
 
   if (!dispatchedTransition) {
     revalidatePath("/inventory/transfers");
@@ -184,7 +185,7 @@ export async function returnStockTransferAction(formData: FormData) {
   if (!id) return;
 
   const transferNumber = await returnDispatchedTransfer({ orgId, transferId: id, userId: user.id, branch: branchWhere(user) })
-    .catch(() => redirect("/inventory/transfers?error=Return+failed.+Nothing+was+changed.") as never);
+    .catch(() => redirect(withBranchParam("/inventory/transfers?error=Return+failed.+Nothing+was+changed.", formData)) as never);
   if (transferNumber) {
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "StockTransfer", entityId: id, action: "STOCK_TRANSFER_RETURNED", summary: `${transferNumber} returned to source` });
   }
@@ -221,7 +222,7 @@ export async function receiveStockTransferAction(formData: FormData) {
       if (!r.count) throw new Error("Transfer was already processed.");
     });
     return true;
-  }).catch(() => redirect("/inventory/transfers?error=Receive+failed+or+already+processed") as never);
+  }).catch(() => redirect(withBranchParam("/inventory/transfers?error=Receive+failed+or+already+processed", formData)) as never);
 
   if (!receivedTransition) {
     revalidatePath("/inventory/transfers");

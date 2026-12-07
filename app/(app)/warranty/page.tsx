@@ -10,7 +10,8 @@ import { prisma } from "@/lib/prisma";
 import { icontains } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { clientDisplayName } from "@/lib/client-name";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 // This list used to hard-code 25 rows. It now starts at the app-wide 20 like
@@ -59,7 +60,7 @@ function ageDays(from: Date) {
 export default async function WarrantyClaimsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; page?: string; size?: string; cost?: string; q?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string; size?: string; cost?: string; q?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
   // The business's own currency, not a fixed one.
@@ -74,10 +75,12 @@ export default async function WarrantyClaimsPage({
   const pageSize = parsePageSize(filters.size);
 
   const q = (filters.q ?? "").trim();
-  // Someone limited to a branch sees that branch's claims only (ADR-012).
+  // Someone limited to a branch sees that branch's claims only (ADR-012);
+  // anyone else may narrow the list to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(orgId, user, filters.branch);
   const where: Prisma.WarrantyClaimWhereInput = {
     orgId,
-    ...branchWhere(user),
+    ...branchView.where,
     ...(tab.status ? { status: tab.status } : {}),
     ...(q
       ? {
@@ -99,7 +102,7 @@ export default async function WarrantyClaimsPage({
       : "90d";
 
   const [cost, claims, total, counts] = await Promise.all([
-    warrantyCostSummary(orgId, costPeriod),
+    warrantyCostSummary(orgId, costPeriod, undefined, branchView.where.branchId),
     prisma.warrantyClaim.findMany({
       where,
       // Oldest first while open — the one waiting longest needs attention
@@ -121,7 +124,7 @@ export default async function WarrantyClaimsPage({
       },
     }),
     prisma.warrantyClaim.count({ where }),
-    prisma.warrantyClaim.groupBy({ by: ["status"], where: { orgId, ...branchWhere(user) }, _count: true }),
+    prisma.warrantyClaim.groupBy({ by: ["status"], where: { orgId, ...branchView.where }, _count: true }),
   ]);
 
   const countFor = (status: string | null) =>
@@ -134,6 +137,7 @@ export default async function WarrantyClaimsPage({
     q,
     cost: filters.cost ?? "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   // Tab and period links keep whatever else the reader has chosen.
   const linkWith = (next: { tab?: string; cost?: string }) => {
@@ -143,6 +147,7 @@ export default async function WarrantyClaimsPage({
     if (c) params.set("cost", c);
     if (q) params.set("q", q);
     if (pageSize !== PAGE_SIZE) params.set("size", String(pageSize));
+    if (branchView.picked) params.set("branch", branchView.picked);
     return `/warranty?${params.toString()}`;
   };
   const hrefFor = pageHrefBuilder("/warranty", hrefForFilters);
@@ -169,6 +174,11 @@ export default async function WarrantyClaimsPage({
 
   return (
     <ListPageLayout>
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
       <section aria-label="Cost of honouring claims" className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-[var(--line)] px-4">
           <p className="py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Cost of honouring claims</p>
@@ -235,8 +245,9 @@ export default async function WarrantyClaimsPage({
           tab: tab.key,
           cost: filters.cost ?? "",
           size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+          branch: branchView.picked ?? "",
         }}
-        clearHref={`/warranty?tab=${tab.key}${filters.cost ? `&cost=${filters.cost}` : ""}`}
+        clearHref={`/warranty?tab=${tab.key}${filters.cost ? `&cost=${filters.cost}` : ""}${branchQuery(branchView)}`}
         label="Search claims"
         placeholder="Search client, device or job number"
         phonePlaceholder="Search claims"

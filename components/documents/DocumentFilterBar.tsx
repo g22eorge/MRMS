@@ -80,6 +80,11 @@ type DocumentFilterBarProps = {
   mode?: "form" | "link";
   periodOptions?: PeriodOption[];
   extraQuery?: Record<string, string>;
+  /**
+   * Parameters every link, search and Reset keeps, that are not themselves a
+   * filter to reset: the picked branch (ADR-012). Empty values are dropped.
+   */
+  keepQuery?: Record<string, string>;
   showReset?: boolean;
   children?: ReactNode;
 };
@@ -99,15 +104,20 @@ export function DocumentFilterBar({
   mode = "link",
   periodOptions = DOCUMENT_PERIOD_OPTIONS,
   extraQuery = {},
+  keepQuery = {},
   showReset = true,
   children,
 }: DocumentFilterBarProps) {
   const hasFilters = Boolean(q) || period !== "all" || Object.values(extraQuery).some((v) => v && v !== "all");
-  const resetHref = basePath;
+  const resetHref = `${basePath}${buildQueryString(keepQuery)}`;
+  const keepInputs = Object.entries(keepQuery).map(([key, value]) =>
+    value && value !== "all" ? <input key={`keep-${key}`} type="hidden" name={key} value={value} /> : null,
+  );
 
   if (mode === "form") {
     return (
       <form method="GET" className="dc-card flex flex-wrap items-center gap-2 px-3 py-2.5">
+        {keepInputs}
         <input
           name="q" aria-label="Search"
           defaultValue={q}
@@ -129,13 +139,14 @@ export function DocumentFilterBar({
   }
 
   const buildHref = (nextPeriod: DocumentPeriodKey) =>
-    `${basePath}${buildQueryString({ ...extraQuery, period: nextPeriod, q: q || undefined })}`;
+    `${basePath}${buildQueryString({ ...extraQuery, ...keepQuery, period: nextPeriod, q: q || undefined })}`;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <PeriodFilterChips active={period} options={periodOptions} buildHref={buildHref} />
       {children}
       <form method="GET" className="flex min-w-[140px] flex-1 gap-2">
+        {keepInputs}
         {Object.entries(extraQuery).map(([key, value]) =>
           value && value !== "all" ? <input key={key} type="hidden" name={key} value={value} /> : null,
         )}

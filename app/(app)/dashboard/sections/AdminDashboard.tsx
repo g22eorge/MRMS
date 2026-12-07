@@ -81,7 +81,7 @@ export async function AdminDashboard({
       icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
     },
     can.viewFinancials(permissionUser) && enabledModules.has("INVOICING") && {
-      href: "/documents/receipts",
+      href: keep("/documents/receipts"),
       label: routeLabel("/documents/receipts"),
       bg: "bg-[var(--panel-strong)]",
       icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>,
@@ -93,7 +93,7 @@ export async function AdminDashboard({
       icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>,
     },
     can.viewFinancials(permissionUser) && enabledModules.has("INVOICING") && {
-      href: "/documents/invoices",
+      href: keep("/documents/invoices"),
       label: routeLabel("/documents/invoices"),
       bg: "bg-[var(--panel-strong)]",
       icon: <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
@@ -122,14 +122,14 @@ export async function AdminDashboard({
   const channels = [
     { label: "Repairs", value: repairsMtd, href: keep("/jobs?status=COMPLETED"), show: hasJobs },
     { label: "Products", value: productsMtd, href: "/pos", show: true },
-    { label: "Corporate", value: corporateMtd, href: "/documents/invoices", show: true },
+    { label: "Corporate", value: corporateMtd, href: keep("/documents/invoices"), show: true },
   ].filter((c) => c.show);
 
   // Financial position rows
   const position = [
-    { label: "Receivables", sub: `${outstandingCount} open`, value: outstandingValue, tone: outstandingValue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: "/documents/invoices?status=ISSUED", show: true },
-    { label: "Expenses this month", sub: null as string | null, value: expensesValue, tone: "text-[var(--dc-ink)]", href: "/finance/expenses", show: true },
-    { label: "Payables", sub: "to suppliers", value: payablesValue, tone: payablesValue > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]", href: "/inventory/supplier-bills?status=POSTED", show: enabledModules.has("PURCHASE_ORDERS") },
+    { label: "Receivables", sub: `${outstandingCount} open`, value: outstandingValue, tone: outstandingValue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: keep("/documents/invoices?status=ISSUED"), show: true },
+    { label: "Expenses this month", sub: null as string | null, value: expensesValue, tone: "text-[var(--dc-ink)]", href: keep("/finance/expenses"), show: true },
+    { label: "Payables", sub: "to suppliers", value: payablesValue, tone: payablesValue > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]", href: keep("/inventory/supplier-bills?status=POSTED"), show: enabledModules.has("PURCHASE_ORDERS") },
     { label: "Tech payouts due", sub: technicianPayoutsDue > 0 ? "pending" : "all clear", value: technicianPayoutsDue, tone: technicianPayoutsDue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: keep("/jobs?repairPath=EXTERNAL"), show: hasJobs },
     { label: "Bank + cash balance", sub: "across accounts", value: totalBankBalance, tone: "text-[var(--dc-good)]", href: "/finance/bank", show: true },
   ].filter((p) => p.show);
@@ -210,7 +210,7 @@ export async function AdminDashboard({
         <section>
           <SectionHead title="Today" />
           <div className={`grid gap-4 ${hasJobs ? "grid-cols-[1.6fr_1fr_1fr_1fr]" : "grid-cols-[1.6fr_1fr]"}`}>
-            <Link href="/documents/receipts" className="dc-card dc-lift block px-4 py-2.5">
+            <Link href={keep("/documents/receipts")} className="dc-card dc-lift block px-4 py-2.5">
               <p className="text-[0.75rem] font-semibold text-[var(--dc-ink-3)]">Revenue today</p>
               <p className="mt-2 text-[2.5rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--dc-accent-2)]">
                 {formatMoneyCompact(revenueTodayValue, currency)}
@@ -246,7 +246,7 @@ export async function AdminDashboard({
               value={formatMoneyCompact(outstandingValue, currency)}
               caption={hasJobs ? `${completedUnpaidCount} completed & unpaid` : "unpaid invoices"}
               tone={outstandingValue > 0 ? "serious" : "good"}
-              href="/documents/invoices?status=ISSUED"
+              href={keep("/documents/invoices?status=ISSUED")}
             />
             {hasJobs ? (
               <KpiCard
@@ -300,7 +300,7 @@ export async function AdminDashboard({
 
           {/* Row 1 — cash in and the overall position */}
           <Card className="flex flex-col p-5">
-            <CardHead title="Cash this month" href="/finance" hrefLabel="Finance →" />
+            <CardHead title="Cash this month" href={keep("/finance")} hrefLabel="Finance →" />
             <p className="text-[0.75rem] font-semibold text-[var(--dc-ink-3)]">Collected</p>
             <p className="mt-1 text-[1.6875rem] font-bold leading-none tracking-[-0.025em] tabular-nums text-[var(--dc-accent-2)]">{formatMoneyCompact(totalMtd, currency)}</p>
             <p className="mt-1.5 text-[0.75rem] text-[var(--dc-ink-3)]">
@@ -376,7 +376,7 @@ export async function AdminDashboard({
                   return (
                     <Link
                       key={m.key}
-                      href={`/documents/invoices?revenue=${m.key.slice(0, 7)}`}
+                      href={keep(`/documents/invoices?revenue=${m.key.slice(0, 7)}`)}
                       aria-label={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices behind this month`}
                       className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--dc-accent)]"
                       title={`${monthName(m.key)}: ${formatMoneyCompact(m.revenue, currency)}. Open the invoices behind this month`}

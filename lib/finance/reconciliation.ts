@@ -136,14 +136,17 @@ export type CashCollectionRows = {
 export async function loadCashCollectionRows(params: {
   orgId: string;
   start: Date;
+  /** Only this branch (ADR-012); leave out for the whole business. */
+  branchId?: string | null;
 }): Promise<CashCollectionRows> {
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const [payments, legacyJobs] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId: params.orgId, ...INCOMING_PAYMENT, receivedAt: { gte: params.start } },
+      where: { orgId: params.orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: params.start } },
       select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
     }),
     prisma.job.findMany({
-      where: { orgId: params.orgId, clientPaid: true, clientPaidAt: { gte: params.start } },
+      where: { orgId: params.orgId, ...branch, clientPaid: true, clientPaidAt: { gte: params.start } },
       select: { clientBill: true, clientPaidAt: true, invoice: { select: { id: true } } },
     }),
   ]);
@@ -167,9 +170,11 @@ export type ExpenseRow = { amount: number; currency: string | null; exchangeRate
 export async function loadExpenseRows(params: {
   orgId: string;
   start: Date;
+  /** Only this branch (ADR-012); leave out for the whole business. */
+  branchId?: string | null;
 }): Promise<ExpenseRow[]> {
   return prisma.expense.findMany({
-    where: { orgId: params.orgId, paidAt: { gte: params.start } },
+    where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), paidAt: { gte: params.start } },
     select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true },
   });
 }
@@ -343,8 +348,10 @@ export async function loadOverdueInvoiceTotals(params: {
   orgId: string;
   baseCurrency: string;
   now: Date;
+  /** Only this branch (ADR-012); leave out for the whole business. */
+  branchId?: string | null;
 }): Promise<{ total: number; count: number }> {
-  const rows = await loadOwedInvoices({ orgId: params.orgId, baseCurrency: params.baseCurrency, overdueAt: params.now });
+  const rows = await loadOwedInvoices({ orgId: params.orgId, baseCurrency: params.baseCurrency, overdueAt: params.now, branchId: params.branchId });
   return sumOwedBase(rows, params.baseCurrency);
 }
 export async function loadCashCollectionsByChannelWide(params: {

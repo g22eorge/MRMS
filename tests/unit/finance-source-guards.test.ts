@@ -98,7 +98,7 @@ describe("org base currency, not APP_CURRENCY", () => {
 describe("money in excludes refunds", () => {
   it("cash-flow payment queries filter to incoming kinds and subtract refunds", () => {
     // The page's figures are loadCashFlow, shared with its spreadsheet download.
-    expect(read("app/(app)/finance/reports/cash-flow/page.tsx")).toContain("await loadCashFlow({ orgId, baseCurrency: currency, period })");
+    expect(read("app/(app)/finance/reports/cash-flow/page.tsx")).toContain("await loadCashFlow({ orgId, baseCurrency: currency, period, branchId: branchView.where.branchId })");
     const src = read("lib/finance/statement-figures.ts");
     expect(src.match(/\.\.\.INCOMING_PAYMENT, (invoiceId|saleId): \{ not: null \}/g)?.length).toBe(4);
     expect(src).toContain("refundsTotal");

@@ -9,6 +9,8 @@ import { can } from "@/lib/permissions";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -50,7 +52,7 @@ function returnQuantity(formData: FormData, lineId: string): number | null {
 export default async function CreditNotesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; filter?: string; period?: string; page?: string; size?: string; error?: string; source?: string }>;
+  searchParams: Promise<{ q?: string; filter?: string; period?: string; page?: string; size?: string; error?: string; source?: string; branch?: string }>;
 }) {
   await requireModule(OrgModule.INVOICING);
   const { user, orgId, org } = await requireOrgSession();
@@ -64,6 +66,10 @@ export default async function CreditNotesPage({
   const periodFilter = params.period ?? "all";
   const page = parsePage(params.page);
   const pageSize = parsePageSize(params.size);
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Jobs list. Only a view filter: actions and the new-credit-note sources
+  // keep the person's own limit.
+  const branchView = await resolveBranchView(orgId, user, params.branch);
   const errorMessage = (params.error ?? "").trim();
   const nowCN = new Date();
   const tz = org.timezone;
@@ -425,7 +431,7 @@ export default async function CreditNotesPage({
 
   const creditNotesWhere = {
     orgId,
-    ...branchWhere(user),
+    ...branchView.where,
     ...(filter === "pending" ? { itemsReceivedBackAt: null } : {}),
     ...(filter === "received" ? { itemsReceivedBackAt: { not: null } } : {}),
     ...(periodFilter === "this_month" ? { issuedAt: { gte: cnThisMonthStart } } : {}),
@@ -525,6 +531,7 @@ export default async function CreditNotesPage({
     filter: filter !== "all" ? filter : "",
     period: periodFilter !== "all" ? periodFilter : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const creditNotesHref = pageHrefBuilder("/documents/credit-notes", creditNotesHrefFilters);
   const creditNotesHrefSize = sizeHrefBuilder("/documents/credit-notes", creditNotesHrefFilters);
@@ -694,6 +701,12 @@ export default async function CreditNotesPage({
         ]}
       />
 
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
+
       {/* Filters: period chips + return-state chips + search */}
       <DocumentFilterBar
         basePath="/documents/credit-notes"
@@ -701,6 +714,7 @@ export default async function CreditNotesPage({
         period={periodFilter}
         periodOptions={DOCUMENT_PERIOD_OPTIONS_SHORT}
         extraQuery={{ filter }}
+        keepQuery={{ branch: branchView.picked ?? "" }}
         searchPlaceholder="Search customer, credit note, sale or invoice…"
       >
         <div className="flex gap-1">
@@ -715,6 +729,7 @@ export default async function CreditNotesPage({
                 filter: f,
                 ...(q ? { q } : {}),
                 ...(periodFilter !== "all" ? { period: periodFilter } : {}),
+                ...(branchView.picked ? { branch: branchView.picked } : {}),
               }).toString()}`}
               className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${filter === f ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
             >
@@ -723,7 +738,7 @@ export default async function CreditNotesPage({
           ))}
         </div>
         <a
-          href={`/api/lists/export?${new URLSearchParams({ type: "credit-notes", filter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}) }).toString()}`}
+          href={`/api/lists/export?${new URLSearchParams({ type: "credit-notes", filter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
           className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           title="Download the credit notes in this list as a spreadsheet file"
         >

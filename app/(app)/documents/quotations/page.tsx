@@ -31,13 +31,15 @@ import { StatCards } from "@/components/ui/StatCards";
 import { enumLabel } from "@/lib/labels";
 import { DocListToolbar } from "../invoices/DocListToolbar";
 import { QuoteFollowUpButton, QuoteFollowUpBulkButton, ExpireStaleDraftsButton } from "@/components/documents/QuotationFollowUpForms";
-import { DEFAULT_DRAFT_STALE_DAYS } from "@/lib/commercial/quote-followups";
+import { countQuoteFollowUpTargets, countStaleQuotationDrafts } from "@/lib/commercial/quote-followups";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatEATDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { clientDisplayName } from "@/lib/client-name";
 
@@ -63,6 +65,9 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Jobs list. Only a view filter: actions keep the person's own limit.
+  const branchView = await resolveBranchView(user.orgId, user, typeof sp.branch === "string" ? sp.branch : null);
 
   const db = orgDb(user.orgId);
   const org = await db.organization.findFirst({ where: { id: user.orgId }, select: { baseCurrency: true, supportedCurrencies: true } });
@@ -70,7 +75,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   // Sales staff and technicians see the quotations they raised; see lib/nav/page-access.
   const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
-  const where: Prisma.QuotationWhereInput = { orgId: user.orgId, ...branchWhere(user), ...mine };
+  const where: Prisma.QuotationWhereInput = { orgId: user.orgId, ...branchView.where, ...mine };
   if (statusFilter !== "ALL") where.status = statusFilter as QuotationStatus;
   if (q) {
     where.OR = [
@@ -86,7 +91,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   // KPI band reflects the whole org (all statuses), respecting only the search —
   // so the summary numbers stay stable as you flip the status filter.
-  const kpiWhere: Prisma.QuotationWhereInput = { orgId: user.orgId, ...branchWhere(user), ...mine };
+  const kpiWhere: Prisma.QuotationWhereInput = { orgId: user.orgId, ...branchView.where, ...mine };
   if (q) kpiWhere.OR = [{ quoteNumber: icontains(q) }, { job: { jobNumber: icontains(q) } }, { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } }];
 
   const [quotations, totalItems, statusGroups] = await Promise.all([
@@ -121,11 +126,15 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   // Restored with the follow-up controls below. The bulk button needs the count
   // of quotes awaiting a reply, which statusCount already has; the expiry
   // button needs stale drafts, which is one indexed count.
-  const staleDraftCutoff = new Date(Date.now() - DEFAULT_DRAFT_STALE_DAYS * 86400000);
-  const staleDraftCount = await db.quotation
-    .count({ where: { ...branchWhere(user), ...mine, status: "DRAFT", createdAt: { lt: staleDraftCutoff } } })
-    .catch(() => 0);
-  const followUpContext = { returnTo: "/documents/quotations" };
+  // Each button's number is what its action reaches: the same query, branch,
+  // own-documents rule and cap (lib/commercial/quote-followups).
+  const bulkScope = { orgId: user.orgId, branchId: branchView.where.branchId ?? null, createdById: ownDocumentsOnly(user) ? user.id : null };
+  const [followUpTargets, staleDraftCount] = await Promise.all([
+    countQuoteFollowUpTargets(bulkScope),
+    countStaleQuotationDrafts(bulkScope),
+  ]);
+  const followUpTotal = followUpTargets.quotations + followUpTargets.jobs;
+  const followUpContext = { returnTo: "/documents/quotations", branch: branchView.picked ?? undefined };
 
   const rows = quotations.map((q) => {
     // The quotation's own currency: a quote priced in dollars reads in dollars.
@@ -214,7 +223,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   }
 
   const pageView = paginationView(page, totalItems, pageSize);
-  const quotationFilters = { status: statusFilter, q, size: pageSize !== PAGE_SIZE ? pageSize : "" };
+  const quotationFilters = { status: statusFilter, q, size: pageSize !== PAGE_SIZE ? pageSize : "", branch: branchView.picked ?? "" };
   const hrefForPage = pageHrefBuilder(`/documents/quotations`, quotationFilters);
   const hrefForSize = sizeHrefBuilder(`/documents/quotations`, quotationFilters);
 
@@ -233,6 +242,12 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     <QuotationPreviewProvider>
       <QuotationCreateProvider>
       <section className="space-y-4">
+        {branchView.showPicker ? (
+          <div className="flex justify-end max-sm:justify-stretch">
+            <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+          </div>
+        ) : null}
+
         <StatCards
           cards={[
             // Summed over every status (search only), as the label says.
@@ -250,6 +265,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
             if (status !== "ALL") p.set("status", status);
             if (query) p.set("q", query);
             if (size) p.set("size", size);
+            if (branchView.picked) p.set("branch", branchView.picked);
             const qs = p.toString();
             return qs ? `/documents/quotations?${qs}` : "/documents/quotations";
           };
@@ -265,7 +281,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
             <DocListToolbar
               action="/documents/quotations"
               q={q}
-              hidden={{ status: statusFilter !== "ALL" ? statusFilter : "", size }}
+              hidden={{ status: statusFilter !== "ALL" ? statusFilter : "", size, branch: branchView.picked ?? "" }}
               clearHref={href(statusFilter, "")}
               label="Search quotations"
               placeholder="Search quote #, customer or job #"
@@ -273,7 +289,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
               tabs={TABS.map((t) => ({ ...t, href: href(t.key, q), active: statusFilter === t.key }))}
               extra={
                 <a
-                  href={`/api/lists/export?${new URLSearchParams({ type: "quotations", ...(q ? { q } : {}), ...(statusFilter !== "ALL" ? { status: statusFilter } : {}) }).toString()}`}
+                  href={`/api/lists/export?${new URLSearchParams({ type: "quotations", ...(q ? { q } : {}), ...(statusFilter !== "ALL" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
                   className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   title="Download the quotations in this list as a spreadsheet file"
                 >
@@ -293,10 +309,10 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           cleanup cemented the loss rather than causing it. The engine and the
           three actions were left behind, still tested, still passing, with no
           way for anyone to reach them. */}
-      {(statusCount("SENT") > 0 || staleDraftCount > 0) && (
+      {(followUpTotal > 0 || staleDraftCount > 0) && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-          {statusCount("SENT") > 0 ? (
-            <QuoteFollowUpBulkButton count={statusCount("SENT")} context={followUpContext} />
+          {followUpTotal > 0 ? (
+            <QuoteFollowUpBulkButton quotations={followUpTargets.quotations} jobs={followUpTargets.jobs} context={followUpContext} />
           ) : null}
           {staleDraftCount > 0 ? (
             <ExpireStaleDraftsButton count={staleDraftCount} context={followUpContext} />

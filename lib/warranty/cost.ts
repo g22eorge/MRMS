@@ -18,6 +18,9 @@ import { prisma } from "@/lib/prisma";
  * customer is either a part-charge you meant to make or a claim someone honoured
  * on paper and billed in practice. Either way it belongs in the total's footnote
  * rather than silently inside it.
+ *
+ * With `branchId` (ADR-012) only that branch's claims are counted, by the
+ * claim's own branch.
  */
 
 export type WarrantyCostSummary = {
@@ -46,6 +49,7 @@ export async function warrantyCostSummary(
   orgId: string,
   period: WarrantyCostPeriod = "90d",
   now: Date = new Date(),
+  branchId?: string | null,
 ): Promise<WarrantyCostSummary> {
   const days = WARRANTY_COST_PERIODS[period]?.days ?? null;
   const since = days === null ? null : new Date(now.getTime() - days * 86_400_000);
@@ -55,6 +59,7 @@ export async function warrantyCostSummary(
   const claims = await prisma.warrantyClaim.findMany({
     where: {
       orgId,
+      ...(branchId ? { branchId } : {}),
       status: "RESOLVED",
       warrantyJobId: { not: null },
       ...(since ? { closedAt: { gte: since } } : {}),

@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
@@ -45,8 +46,10 @@ export default async function GoodsReceivedPage({
   const statusFilter = String(params.status ?? "all").trim().toLowerCase();
   const sort = params.sort === "oldest" ? "oldest" : "newest";
 
-  // A staff member with a branch sees that branch's receipts only (ADR-012).
-  const branch = branchWhere(user);
+  // A staff member with a branch sees that branch's receipts only (ADR-012);
+  // anyone else may narrow the list to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(orgId, user, typeof params.branch === "string" ? params.branch : null);
+  const branch = branchView.where;
   const where = {
     orgId,
     ...branch,
@@ -88,14 +91,14 @@ export default async function GoodsReceivedPage({
   const allCount = statusGroups.reduce((sum, g) => sum + g._count._all, 0);
 
   const pageView = paginationView(page, notesTotal, pageSize);
-  const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };
+  const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "", branch: branchView.picked ?? "" };
   const hrefForPage = pageHrefBuilder("/inventory/goods-received", hrefForPageFilters);
   const hrefForPageSize = sizeHrefBuilder("/inventory/goods-received", hrefForPageFilters);
 
   const fmt = (d: Date) => d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
   const valueOf = (grn: (typeof notes)[number]) => grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
   const tabHref = (key: string, query: string) =>
-    `/inventory/goods-received?status=${key}${query ? `&q=${encodeURIComponent(query)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`;
+    `/inventory/goods-received?status=${key}${query ? `&q=${encodeURIComponent(query)}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}${branchQuery(branchView)}`;
   const quietButton = "inline-flex h-9 items-center rounded-[10px] border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
 
   const rowMenu = (grn: (typeof notes)[number]) => (
@@ -109,18 +112,25 @@ export default async function GoodsReceivedPage({
     <ListPageLayout
       topBar={<HubTabs items={INVENTORY_TABS} />}
       headerNode={
-        <StatCards
-          cards={[
-            { label: "Deliveries", value: allCount, sub: "received so far" },
-            { label: "This month", value: receivedThisMonth, sub: "received", tone: receivedThisMonth > 0 ? "good" : "neutral", muted: receivedThisMonth === 0 },
-          ]}
-        />
+        <>
+          {branchView.showPicker ? (
+            <div className="flex justify-end max-sm:justify-stretch">
+              <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+            </div>
+          ) : null}
+          <StatCards
+            cards={[
+              { label: "Deliveries", value: allCount, sub: "received so far" },
+              { label: "This month", value: receivedThisMonth, sub: "received", tone: receivedThisMonth > 0 ? "good" : "neutral", muted: receivedThisMonth === 0 },
+            ]}
+          />
+        </>
       }
       filters={
         <DocListToolbar
           action="/inventory/goods-received"
           q={q}
-          hidden={{ status: statusFilter, sort: sort !== "newest" ? sort : "" }}
+          hidden={{ status: statusFilter, sort: sort !== "newest" ? sort : "", branch: branchView.picked ?? "" }}
           clearHref={tabHref(statusFilter, "")}
           label="Search goods received"
           placeholder="Search number, supplier or order"
@@ -135,13 +145,14 @@ export default async function GoodsReceivedPage({
               <form method="GET" action="/inventory/goods-received" className="flex items-center gap-1.5">
                 <input type="hidden" name="status" value={statusFilter} />
                 {q ? <input type="hidden" name="q" value={q} /> : null}
+                {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
                 <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
                   <option value="newest">Newest first</option>
                   <option value="oldest">Oldest first</option>
                 </select>
                 <button type="submit" className={quietButton}>Apply</button>
               </form>
-              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "goods-received", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
+              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "goods-received", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
             </>
           }
           primary={<Link href="/inventory/purchase-orders" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">Receive stock</Link>}
@@ -155,7 +166,7 @@ export default async function GoodsReceivedPage({
         pagination={{ page: pageView.page, pageSize, total: notesTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "deliveries" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>Nothing matches. <Link href="/inventory/goods-received" className="text-[var(--accent)] hover:underline">Show everything</Link></>
+            <>Nothing matches. <Link href={`/inventory/goods-received${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show everything</Link></>
           ) : (
             "Nothing received yet. Open an order to receive its stock."
           )

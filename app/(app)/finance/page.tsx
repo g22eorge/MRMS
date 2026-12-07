@@ -17,10 +17,20 @@ import {
   loadOverdueInvoiceTotals,
 } from "@/lib/finance/reconciliation";
 import { StatCards } from "@/components/ui/StatCards";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 
-export default async function FinancePage() {
+export default async function FinancePage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
   if (!can.viewFinancials(user)) redirect("/dashboard");
+
+  // ADR-012: someone limited to a branch sees that branch's figures; anyone
+  // else every branch, or the one picked with ?branch=<id> (checked). Every
+  // figure here comes from records that carry a branch.
+  const branchView = await resolveBranchView(orgId, user, (await searchParams).branch);
+  const branchId = branchView.where.branchId;
+  // A link to a list keeps the picked branch, so the list shows what was counted here.
+  const withBranch = (href: string) => `${href}${branchQuery(branchView, href.includes("?") ? "&" : "?")}`;
 
   const now = new Date();
   const currency = org.baseCurrency;
@@ -42,16 +52,16 @@ export default async function FinancePage() {
     overdueInvoicesAgg,
     monthFigures,
   ] = await Promise.all([
-    loadCashCollectionRows({ orgId, start: wideStart }).catch(() => ({ payments: [], legacyJobs: [] })),
-    loadExpenseRows({ orgId, start: wideStart }).catch(() => []),
-    loadReceivablesTotal(orgId, currency).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
+    loadCashCollectionRows({ orgId, start: wideStart, branchId }).catch(() => ({ payments: [], legacyJobs: [] })),
+    loadExpenseRows({ orgId, start: wideStart, branchId }).catch(() => []),
+    loadReceivablesTotal(orgId, currency, branchId).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
 
 
     // What is owed, in base currency: the same figures as the payables page.
-    loadPayables(orgId, currency, now),
-    loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now }).catch(() => ({ total: 0, count: 0 })),
+    loadPayables(orgId, currency, now, branchId),
+    loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now, branchId }).catch(() => ({ total: 0, count: 0 })),
     // This month's profit: the same figure as Reports and the P&L headline.
-    loadPeriodFigures({ orgId, baseCurrency: currency, range: { start: monthStart } }),
+    loadPeriodFigures({ orgId, baseCurrency: currency, range: { start: monthStart }, branchId }),
   ]);
 
   /* ── derived values ───────────────────────────────────────────────────── */
@@ -85,31 +95,31 @@ export default async function FinancePage() {
     overdueBillsCount > 0 ? {
       label: `${overdueBillsCount} overdue bill${overdueBillsCount !== 1 ? "s" : ""}`,
       detail: `${formatMoneyCompact(overdueBillsBase, currency)} past due`,
-      href: "/payables?section=bills",
+      href: withBranch("/payables?section=bills"),
       tone: "red",
     } : null,
     dueWeekBills > 0 ? {
       label: `${dueWeekBills} bill${dueWeekBills !== 1 ? "s" : ""} due within 7 days`,
       detail: "Coming due this week",
-      href: "/payables?section=bills",
+      href: withBranch("/payables?section=bills"),
       tone: "amber",
     } : null,
     openExpensesCount > 0 ? {
       label: `${openExpensesCount} unpaid expense${openExpensesCount !== 1 ? "s" : ""}`,
       detail: `${formatMoneyCompact(expensesBase, currency)} owed`,
-      href: "/finance/expenses?status=unpaid",
+      href: withBranch("/finance/expenses?status=unpaid"),
       tone: "amber",
     } : null,
     overdueInvoicesCount > 0 ? {
       label: `${overdueInvoicesCount} overdue invoice${overdueInvoicesCount !== 1 ? "s" : ""}`,
       detail: `${formatMoneyCompact(overdueInvoicesBase, currency)} to chase`,
-      href: "/documents/invoices",
+      href: withBranch("/documents/invoices"),
       tone: "red",
     } : null,
     techDueCount > 0 ? {
       label: `${techDueCount} technician payout${techDueCount !== 1 ? "s" : ""} waiting`,
       detail: `${formatMoneyCompact(techDueBase, currency)} to pay`,
-      href: "/payables?section=tech",
+      href: withBranch("/payables?section=tech"),
       tone: "amber",
     } : null,
   ].filter((x): x is AttentionItem => x !== null);
@@ -128,6 +138,14 @@ export default async function FinancePage() {
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : branchView.showLimitNote && branchView.branchName ? (
+        <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
+      ) : null}
+
       {/* The section tabs already name the page, so it starts with the figures. */}
       <StatCards
         columns={4}
@@ -152,7 +170,7 @@ export default async function FinancePage() {
             value: formatMoney(receivables.total, currency),
             sub: `${owedCount} unpaid invoice${owedCount !== 1 ? "s" : ""} and sales`,
             muted: receivables.total === 0,
-            href: "/documents/invoices",
+            href: withBranch("/documents/invoices"),
           },
           {
             key: "payables",
@@ -160,7 +178,7 @@ export default async function FinancePage() {
             value: formatMoney(payablesBase, currency),
             sub: "bills, unpaid expenses and technicians",
             muted: payablesBase === 0,
-            href: "/payables",
+            href: withBranch("/payables"),
           },
         ]}
       />
@@ -202,14 +220,14 @@ export default async function FinancePage() {
           <section aria-label="Money owed" className={`${cardClass} lg:hidden`}>
             <div className={cardHeadClass}>Money owed</div>
             <div className="divide-y divide-[var(--line)]">
-              <Link href="/documents/invoices" className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
+              <Link href={withBranch("/documents/invoices")} className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
                 <span className="min-w-0">
                   <span className={rowLabelClass}>Owed to you</span>
                   <span className={rowSubClass}>{owedCount} unpaid invoice{owedCount !== 1 ? "s" : ""} and sales</span>
                 </span>
                 <span className={rowValueClass}>{formatMoney(receivables.total, currency)}</span>
               </Link>
-              <Link href="/payables" className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
+              <Link href={withBranch("/payables")} className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
                 <span className="min-w-0">
                   <span className={rowLabelClass}>You owe</span>
                   <span className={rowSubClass}>bills, unpaid expenses and technicians</span>
@@ -243,11 +261,11 @@ export default async function FinancePage() {
       {/* Related pages outside the Finance tabs, as one quiet line. */}
       <nav aria-label="Finance pages" className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
         {([
-          { label: "Collections", href: "/payout-followups" },
-          { label: "Payables", href: "/payables" },
-          { label: "Invoices", href: "/documents/invoices" },
-          { label: "Cash flow", href: "/finance/reports/cash-flow" },
-        ] as const).map(({ label, href }) => (
+          { label: "Collections", href: withBranch("/payout-followups") },
+          { label: "Payables", href: withBranch("/payables") },
+          { label: "Invoices", href: withBranch("/documents/invoices") },
+          { label: "Cash flow", href: withBranch("/finance/reports/cash-flow") },
+        ]).map(({ label, href }) => (
           <Link key={href} href={href} className="inline-flex min-h-10 items-center whitespace-nowrap font-medium underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline sm:min-h-0">
             {label}
           </Link>

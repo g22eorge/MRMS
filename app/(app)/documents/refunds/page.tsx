@@ -11,6 +11,8 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -43,7 +45,7 @@ export const dynamic = "force-dynamic";
 export default async function RefundsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; method?: string; type?: string; period?: string; page?: string; size?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; method?: string; type?: string; period?: string; page?: string; size?: string; error?: string; branch?: string }>;
 }) {
   await requireModule(OrgModule.INVOICING);
   const { user, orgId, org } = await requireOrgSession();
@@ -58,6 +60,10 @@ export default async function RefundsPage({
   const periodFilter = params.period ?? "all";
   const page = parsePage(params.page);
   const pageSize = parsePageSize(params.size);
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Jobs list. Only a view filter: actions and the refund form's sources
+  // keep the person's own limit.
+  const branchView = await resolveBranchView(orgId, user, params.branch);
   const now2 = new Date();
   const thisMonthStart = new Date(now2.getFullYear(), now2.getMonth(), 1);
   const lastMonthStart = new Date(now2.getFullYear(), now2.getMonth() - 1, 1);
@@ -192,7 +198,7 @@ export default async function RefundsPage({
 
   // ── Data fetching ────────────────────────────────────────────────────────────
 
-  const baseWhere: Prisma.RefundWhereInput = { orgId, ...branchWhere(user) };
+  const baseWhere: Prisma.RefundWhereInput = { orgId, ...branchView.where };
   if (methodFilter !== "all") baseWhere.method = methodFilter as PaymentMethod;
   if (typeFilter === "invoice") baseWhere.invoiceId = { not: null };
   if (typeFilter === "sale") baseWhere.saleId = { not: null };
@@ -250,16 +256,16 @@ export default async function RefundsPage({
   const [refundCount, kpiData, invoiceRefundTotal, saleRefundTotal, invoiceRefundSources, saleRefundSources, creditNoteRefundSources] = await Promise.all([
     prisma.refund.count({ where: baseWhere }).catch(() => 0),
     prisma.refund.aggregate({
-      where: { orgId, ...branchWhere(user) },
+      where: { orgId, ...branchView.where },
       _count: { id: true },
       _sum: { amount: true },
     }).catch(() => ({ _count: { id: 0 }, _sum: { amount: null } })),
     prisma.refund.aggregate({
-      where: { orgId, ...branchWhere(user), invoiceId: { not: null } },
+      where: { orgId, ...branchView.where, invoiceId: { not: null } },
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
     prisma.refund.aggregate({
-      where: { orgId, ...branchWhere(user), saleId: { not: null } },
+      where: { orgId, ...branchView.where, saleId: { not: null } },
       _sum: { amount: true },
     }).catch(() => ({ _sum: { amount: null } })),
     prisma.invoice.findMany({
@@ -328,6 +334,7 @@ export default async function RefundsPage({
     type: typeFilter !== "all" ? typeFilter : "",
     period: periodFilter !== "all" ? periodFilter : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const refundsHref = pageHrefBuilder("/documents/refunds", refundsHrefFilters);
   const refundsHrefSize = sizeHrefBuilder("/documents/refunds", refundsHrefFilters);
@@ -526,6 +533,12 @@ export default async function RefundsPage({
         ]}
       />
 
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
+
       {["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role) && (
         <DisclosurePanel>
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 shadow-sm">
@@ -645,11 +658,13 @@ export default async function RefundsPage({
         period={periodFilter}
         periodOptions={DOCUMENT_PERIOD_OPTIONS_SHORT}
         extraQuery={{ method: methodFilter, type: typeFilter }}
+        keepQuery={{ branch: branchView.picked ?? "" }}
         searchPlaceholder="Search refund #, invoice, sale, client, reference…"
       >
         <form method="GET" className="flex flex-wrap gap-2">
           <input type="hidden" name="period" value={periodFilter} />
           {q ? <input type="hidden" name="q" value={q} /> : null}
+          {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
           <select
             name="type"
             aria-label="Refund type"
@@ -676,7 +691,7 @@ export default async function RefundsPage({
           </SubmitButton>
         </form>
         <a
-          href={`/api/lists/export?${new URLSearchParams({ type: "refunds", method: methodFilter, ...(typeFilter !== "all" ? { refundType: typeFilter } : {}), ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}) }).toString()}`}
+          href={`/api/lists/export?${new URLSearchParams({ type: "refunds", method: methodFilter, ...(typeFilter !== "all" ? { refundType: typeFilter } : {}), ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
           className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           title="Download the refunds in this list as a spreadsheet file"
         >

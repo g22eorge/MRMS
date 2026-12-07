@@ -4,8 +4,9 @@ import { endOfDayIn, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FieldVisitStatus } from "@prisma/client";
-import { getCurrentUserRole } from "@/lib/session";
-import { branchWhere } from "@/lib/branches/scope";
+import { requireOrgSession } from "@/lib/org-context";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
@@ -59,17 +60,17 @@ const TAB_OPTIONS = [
 export default async function FieldPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; page?: string; size?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string; size?: string; branch?: string }>;
 }) {
-  const { user } = await getCurrentUserRole();
-  const db = orgDb(user.orgId);
+  const { user, orgId } = await requireOrgSession();
+  const db = orgDb(orgId);
 
   const isManager    = can.manageFieldVisits(user);
   const isFieldTech  = can.recordFieldSignoffs(user);
 
   if (!isManager && !isFieldTech) redirect("/");
 
-  const { status: statusParam, q: qParam, page: pageParam, size: sizeParam } = await searchParams;
+  const { status: statusParam, q: qParam, page: pageParam, size: sizeParam, branch: branchParam } = await searchParams;
   const activeTab = statusParam ?? "upcoming";
   const q = qParam?.trim() ?? "";
   const page = parsePage(pageParam);
@@ -81,8 +82,10 @@ export default async function FieldPage({
   const todayStart    = startOfDayIn(now, tz);
   const todayEnd      = endOfDayIn(now, tz);
 
-  // Someone limited to a branch sees that branch's visits only (ADR-012).
-  const branchScope = branchWhere(user);
+  // Someone limited to a branch sees that branch's visits only (ADR-012);
+  // anyone else may narrow the page to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(orgId, user, branchParam);
+  const branchScope = branchView.where;
   const kpiBaseWhere = !isManager ? { ...branchScope, assignedToId: user.id } : { ...branchScope };
 
   // ── KPI counts + staff-breakdown source data in parallel ─────────────────
@@ -197,11 +200,11 @@ export default async function FieldPage({
   ]);
 
   const pageView = paginationView(page, visitsTotal, pageSize);
-  const visitsHrefFilters = { ...{ status: statusParam ?? "", q }, size: pageSize !== PAGE_SIZE ? pageSize : "" };
+  const visitsHrefFilters = { ...{ status: statusParam ?? "", q }, size: pageSize !== PAGE_SIZE ? pageSize : "", branch: branchView.picked ?? "" };
   const visitsHref = pageHrefBuilder("/field", visitsHrefFilters);
   const visitsHrefSize = sizeHrefBuilder("/field", visitsHrefFilters);
 
-  const tabHref = (key: string) => `/field?status=${key}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const tabHref = (key: string) => `/field?status=${key}${q ? `&q=${encodeURIComponent(q)}` : ""}${branchQuery(branchView)}`;
   // Only these two tabs have a count that is true for the whole tab; the
   // completed and failed figures above cover this month only.
   const tabCounts: Record<string, number> = { upcoming: kpiPending, ALL: kpiTotal };
@@ -230,10 +233,15 @@ export default async function FieldPage({
 
   return (
     <ListPageLayout topBar={<ServiceHubNav />}>
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
       <StatCards
         cards={[
           { label: "Visits today", value: kpiToday, muted: kpiToday === 0 },
-          { label: "Still to do", value: kpiPending, sub: "planned, on the way or arrived", muted: kpiPending === 0, href: "/field?status=upcoming" },
+          { label: "Still to do", value: kpiPending, sub: "planned, on the way or arrived", muted: kpiPending === 0, href: `/field?status=upcoming${branchQuery(branchView)}` },
           { label: "Completed this month", value: kpiCompletedMonth, sub: completionRate !== null ? `${completionRate}% of visits that ended` : undefined, tone: "good", muted: kpiCompletedMonth === 0 },
           { label: "Failed this month", value: kpiFailedMonth, sub: terminalMonth > 0 ? `${100 - (completionRate ?? 100)}% of visits that ended` : undefined, tone: kpiFailedMonth > 0 ? "crit" : "neutral", muted: kpiFailedMonth === 0 },
         ]}
@@ -242,8 +250,8 @@ export default async function FieldPage({
       <DocListToolbar
         action="/field"
         q={q}
-        hidden={{ status: statusParam ?? "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "" }}
-        clearHref={`/field${statusParam ? `?status=${statusParam}` : ""}`}
+        hidden={{ status: statusParam ?? "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "", branch: branchView.picked ?? "" }}
+        clearHref={statusParam ? `/field?status=${statusParam}${branchQuery(branchView)}` : `/field${branchQuery(branchView, "?")}`}
         label="Search visits"
         placeholder={isManager ? "Search job, client, address or technician" : "Search job, client or address"}
         phonePlaceholder="Search visits"
@@ -264,7 +272,7 @@ export default async function FieldPage({
         getRowKey={(visit) => visit.id}
         empty={
           q || activeTab !== "upcoming" ? (
-            <>No visits match. <Link href="/field" className="text-[var(--accent)] hover:underline">Show upcoming visits</Link></>
+            <>No visits match. <Link href={`/field${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show upcoming visits</Link></>
           ) : isManager ? (
             <>No visits waiting. <Link href="/field/new" className="text-[var(--accent)] hover:underline">Schedule visit</Link></>
           ) : (

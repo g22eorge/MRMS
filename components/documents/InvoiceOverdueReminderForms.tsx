@@ -7,6 +7,8 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 type ReminderContext = {
   returnTo: string;
   aging?: string;
+  /** The branch the list shows (ADR-012): the action acts on it and returns to it. */
+  branch?: string;
 };
 
 export function InvoiceOverdueReminderButton({
@@ -22,6 +24,7 @@ export function InvoiceOverdueReminderButton({
     <form action={sendOverdueInvoiceReminderAction}>
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <input type="hidden" name="returnTo" value={context.returnTo} />
+      {context.branch ? <input type="hidden" name="branch" value={context.branch} /> : null}
       {context.aging ? <input type="hidden" name="aging" value={context.aging} /> : null}
       <SubmitButton bare className={
  compact
@@ -47,6 +50,7 @@ export function InvoiceOverdueReminderBulkButton({
     <form action={sendOverdueInvoiceRemindersBulkAction} className="inline-flex">
       <input type="hidden" name="aging" value={aging} />
       <input type="hidden" name="returnTo" value={context.returnTo} />
+      {context.branch ? <input type="hidden" name="branch" value={context.branch} /> : null}
       <SubmitButton bare className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[0.75rem] font-bold text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-300">
         Remind all in bucket ({count})
       </SubmitButton>

@@ -8,7 +8,8 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
-import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
@@ -62,8 +63,10 @@ export default async function StockCountsPage({
   const tz = await loadOrgZone(user.orgId);
   const monthStart = startOfMonthIn(now, tz);
 
-  // A staff member with a branch sees that branch's counts only (ADR-012).
-  const branch = branchWhere(user);
+  // A staff member with a branch sees that branch's counts only (ADR-012);
+  // anyone else may narrow the list to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(user.orgId, user, typeof params.branch === "string" ? params.branch : null);
+  const branch = branchView.where;
   const where: Prisma.StockCountWhereInput = {
     ...branch,
     ...(statusFilter === "open"
@@ -103,7 +106,7 @@ export default async function StockCountsPage({
 
   const varianceCount = varianceItems;
   const pageView = paginationView(page, countsTotal, pageSize);
-  const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };
+  const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "", branch: branchView.picked ?? "" };
   const hrefForPage = pageHrefBuilder("/inventory/stock-counts", hrefForPageFilters);
   const hrefForPageSize = sizeHrefBuilder("/inventory/stock-counts", hrefForPageFilters);
 
@@ -112,6 +115,7 @@ export default async function StockCountsPage({
   const keep: Record<string, string> = {
     sort: sort !== "newest" ? sort : "",
     size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+    branch: branchView.picked ?? "",
   };
   const tabHref = (status: string, query: string) => {
     const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));
@@ -144,6 +148,7 @@ export default async function StockCountsPage({
       {q ? <input type="hidden" name="q" value={q} /> : null}
       <input type="hidden" name="status" value={statusFilter} />
       {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
       <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
         <option value="newest">Newest first</option>
         <option value="oldest">Oldest first</option>
@@ -157,6 +162,11 @@ export default async function StockCountsPage({
       topBar={<HubTabs items={INVENTORY_TABS} />}
       filters={
         <>
+          {branchView.showPicker ? (
+            <div className="flex justify-end max-sm:justify-stretch">
+              <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+            </div>
+          ) : null}
           <StatCards
             cards={[
               { label: "Counts", value: allCount, muted: allCount === 0 },
@@ -190,7 +200,7 @@ export default async function StockCountsPage({
         pagination={{ page: pageView.page, pageSize, total: countsTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "counts" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>No counts match. <Link href="/inventory/stock-counts" className="text-[var(--accent)] hover:underline">Show all counts</Link></>
+            <>No counts match. <Link href={`/inventory/stock-counts${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show all counts</Link></>
           ) : (
             "No stock counts yet. Start one with New count."
           )

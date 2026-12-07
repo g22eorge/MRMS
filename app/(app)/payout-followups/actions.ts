@@ -9,7 +9,9 @@ import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchWhere } from "@/lib/branches/scope";
+import { branchLimit, branchWhere } from "@/lib/branches/scope";
+import { withBranchParam } from "@/lib/branches/keep-branch";
+import { BULK_BUCKETS, bulkPayBranch, bulkPayTargets, type BulkBucket } from "@/lib/payables/bulk-pay";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
@@ -139,7 +141,7 @@ export async function paySupplierBillAction(formData: FormData) {
 
   const sectionRaw = String(formData.get("section") ?? "bills").trim();
   const section = sectionRaw === "payables" ? "payables" : "bills";
-  const back = `/payables?section=${section}`;
+  const back = withBranchParam(`/payables?section=${section}`, formData);
   const fail = (message: string): never => redirect(`${back}&error=${encodeURIComponent(message)}`);
 
   const billId = String(formData.get("billId") ?? "").trim();
@@ -196,7 +198,7 @@ export async function payExpenseAction(formData: FormData) {
   const { assertOrgCanMutate } = await import("@/lib/org-write");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
-  const back = "/payables?section=payables";
+  const back = withBranchParam("/payables?section=payables", formData);
   const fail = (message: string): never => redirect(`${back}&error=${encodeURIComponent(message)}`);
 
   const expenseId = String(formData.get("expenseId") ?? "").trim();
@@ -231,13 +233,11 @@ export async function payExpenseAction(formData: FormData) {
 
 // ── Pay a whole maturity bucket at once (Payables tab) ───────────────────────
 // Recomputes the same union the tab shows (open bills, open expenses, tech
-// dues), filters to the requested bucket, and settles every row: bills
-// capped at balance, expenses and tech dues in full. Each row commits in its
-// own transaction so one failure can't block the rest; the summary names
-// what cleared and what needs a look. Capped per run for safety.
-const BULK_BUCKETS = ["current", "d30", "d60", "d61"] as const;
-const BULK_MAX_ROWS = 50;
-
+// dues) on the branch the tab shows (lib/payables/bulk-pay.ts), filters to the
+// requested bucket, and settles every row: bills capped at balance, expenses
+// and tech dues in full. Each row commits in its own transaction so one
+// failure can't block the rest; the summary names what cleared and what needs
+// a look. Capped per run for safety.
 export async function payBucketAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
   if (!(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
@@ -245,80 +245,20 @@ export async function payBucketAction(formData: FormData) {
   const { assertOrgCanMutate } = await import("@/lib/org-write");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
+  // The branch the page counted: a limited person's own whatever was sent,
+  // else the picked one if it is this business's, else every branch.
+  const branch = await bulkPayBranch(orgId, user, String(formData.get("branch") ?? ""));
+  const keepBranch = branch.branchId && !branchLimit(user) ? `&branch=${encodeURIComponent(branch.branchId)}` : "";
+
   const bucketRaw = String(formData.get("bucket") ?? "").trim();
-  const bucket = (BULK_BUCKETS as readonly string[]).includes(bucketRaw) ? bucketRaw : null;
-  if (!bucket) redirect("/payables?error=" + encodeURIComponent("Pick a maturity bucket first."));
+  const bucket = (BULK_BUCKETS as readonly string[]).includes(bucketRaw) ? (bucketRaw as BulkBucket) : null;
+  if (!bucket) redirect("/payables?error=" + encodeURIComponent("Pick a maturity bucket first.") + keepBranch);
   const methodRaw = String(formData.get("method") ?? "CASH").trim();
   const method = parsePaymentMethod(methodRaw, "OTHER");
-  const back = `/payables?section=payables&bucket=${bucket}`;
+  const back = `/payables?section=payables&bucket=${bucket}${keepBranch}`;
   const fail = (message: string): never => redirect(`${back}&error=${encodeURIComponent(message)}`);
 
-  const DAY = 86_400_000;
-  const now = Date.now();
-  const ageOf = (d: Date | null | undefined) => (d ? Math.max(0, Math.floor((now - new Date(d).getTime()) / DAY)) : 0);
-  const overdueOf = (d: Date | null | undefined) => {
-    if (!d) return null;
-    const diff = Math.floor((now - new Date(d).getTime()) / DAY);
-    return diff > 0 ? diff : null;
-  };
-  const bucketOf = (age: number) => (age <= 0 ? "current" : age <= 30 ? "d30" : age <= 60 ? "d60" : "d61");
-  // The same branch limit as the Payables tab this mirrors (ADR-012).
-  const branch = branchWhere(user);
-
-  const [bills, expenses, techJobs] = await Promise.all([
-    prisma.supplierBill.findMany({
-      where: { orgId, ...branch, status: { in: ["POSTED", "PART_PAID"] } },
-      orderBy: { dueAt: "asc" },
-      take: BULK_MAX_ROWS,
-      select: { id: true, totalAmount: true, paidAmount: true, currency: true, dueAt: true },
-    }),
-    prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: null },
-      orderBy: { createdAt: "asc" },
-      take: BULK_MAX_ROWS,
-      select: { id: true, amount: true, paidAmount: true, dueAt: true, createdAt: true },
-    }),
-    prisma.job.findMany({
-      where: { orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] } },
-      orderBy: { updatedAt: "asc" },
-      take: BULK_MAX_ROWS,
-      select: { id: true, jobNumber: true, externalTechFee: true, externalTechBill: true, completedAt: true, deliveredAt: true, updatedAt: true },
-    }),
-  ]);
-  const techTotals = await getTechnicianPayoutTotalsByJobIds(techJobs.map((j) => j.id), orgId);
-
-  type DueRow =
-    | { kind: "BILL"; id: string; amount: number; age: number }
-    | { kind: "EXPENSE"; id: string; amount: number; age: number }
-    | { kind: "TECH"; id: string; amount: number; age: number };
-  const due: DueRow[] = [
-    ...bills.map((b): DueRow => {
-      const overdue = overdueOf(b.dueAt);
-      return {
-        kind: "BILL", id: b.id,
-        amount: Math.max(0, b.totalAmount - b.paidAmount),
-        // Bills without a due date count as current, like the tab.
-        age: overdue ?? 0,
-      };
-    }),
-  ];
-  for (const e of expenses) {
-    const overdue = overdueOf(e.dueAt);
-    due.push({
-      kind: "EXPENSE", id: e.id,
-      amount: Math.max(0, e.amount - e.paidAmount),
-      age: overdue ?? ageOf(e.createdAt),
-    });
-  }
-  for (const j of techJobs) {
-    const paid = techTotals.get(j.id)?.paidAmount ?? 0;
-    due.push({
-      kind: "TECH", id: j.id,
-      amount: Math.max(0, resolveTechCost(j.externalTechFee, j.externalTechBill) - paid),
-      age: ageOf(j.deliveredAt ?? j.completedAt ?? j.updatedAt),
-    });
-  }
-  const targets = due.filter((r) => r.amount > 0 && bucketOf(r.age) === bucket).slice(0, BULK_MAX_ROWS);
+  const targets = await bulkPayTargets(orgId, branch, bucket);
   if (targets.length === 0) fail("Nothing payable in that bucket right now.");
 
   let cleared = 0;

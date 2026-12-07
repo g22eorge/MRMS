@@ -10,7 +10,8 @@ import { getCurrentUserRole } from "@/lib/session";
 
 import { orgDb } from "@/lib/db";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
-import { createManualEntry, isSystemEntryReference, voidManualEntry } from "@/lib/accounting/post";
+import { createManualEntry, isSystemEntryReference } from "@/lib/accounting/post";
+import { deleteJournalEntryAction, postJournalEntryAction, voidJournalEntryAction } from "./actions";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -148,68 +149,12 @@ export default async function JournalPage({
     return { ok: true };
   }
 
-  async function postEntry(fd: FormData) {
-    "use server";
-    const { user: _u, org } = await requireOrgSession();
-    if (!_u.orgId) return;
-    if (!canAccessAccountantFinance(_u.role)) return;
-    assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
-    const _db = orgDb(_u.orgId);
-    const id = fd.get("id") as string;
-    const entry = await _db.journalEntry.findFirst({ where: { id, status: "DRAFT" } });
-    if (!entry) return;
-    await _db.journalEntry.update({ where: { id }, data: { status: "POSTED", postedAt: new Date() } });
-    await writeSystemAuditEvent({
-      orgId: _u.orgId,
-      actorUserId: _u.id,
-      entityType: "JournalEntry",
-      entityId: id,
-      action: "JOURNAL_ENTRY_POSTED",
-      summary: `${entry.entryNumber} posted`,
-    });
-    revalidatePath("/finance/journal");
-  }
+  // Posting, voiding and deleting a draft are shared with the page of one
+  // entry (./actions.ts).
+  const postEntry = postJournalEntryAction;
+  const voidEntry = voidJournalEntryAction;
+  const deleteEntry = deleteJournalEntryAction;
 
-  async function voidEntry(fd: FormData) {
-    "use server";
-    const { user: _u, org } = await requireOrgSession();
-    if (!_u.orgId) return;
-    if (!canAccessAccountantFinance(_u.role)) return;
-    assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
-    const id = fd.get("id") as string;
-    // A posted entry is voided with a reversing entry, and an entry written
-    // by a payment, refund, expense or payout is refused: voiding it would
-    // leave that record with no ledger entry (lib/accounting/post.ts).
-    const result = await prisma.$transaction((tx) =>
-      voidManualEntry(tx, { orgId: _u.orgId as string, userId: _u.id, entryId: id }),
-    );
-    const voidedNumber = result.status === "VOIDED" ? result.entryNumber : null;
-    if (voidedNumber) {
-      await writeSystemAuditEvent({
-        orgId: _u.orgId,
-        actorUserId: _u.id,
-        entityType: "JournalEntry",
-        entityId: id,
-        action: "JOURNAL_ENTRY_VOIDED",
-        summary: `${voidedNumber} voided with reversing entry`,
-      }).catch(() => {});
-    }
-    revalidatePath("/finance/journal");
-  }
-
-  async function deleteEntry(fd: FormData) {
-    "use server";
-    const { user: _u, org } = await requireOrgSession();
-    if (!_u.orgId) return;
-    if (!canAccessAccountantFinance(_u.role)) return;
-    assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
-    const _db = orgDb(_u.orgId);
-    const id = fd.get("id") as string;
-    const entry = await _db.journalEntry.findFirst({ where: { id, status: "DRAFT" } });
-    if (!entry) return;
-    await _db.journalEntry.delete({ where: { id } });
-    revalidatePath("/finance/journal");
-  }
 
   // ── Data fetch ────────────────────────────────────────────────────────────
   const searchWhere = searchQ
@@ -353,7 +298,8 @@ export default async function JournalPage({
   const shownReference = (entry: Entry) =>
     entry.reference && !isSystemEntryReference(entry.reference) ? entry.reference : null;
 
-  // There is no page for one entry, so its lines open in place under it.
+  // Each entry has a page of its own; its lines also open in place under it.
+  const entryHref = (entry: Entry) => `/finance/journal/${entry.id}`;
   const entryLines = (entry: Entry) => {
     const totals = lineTotals(entry);
     return (
@@ -573,7 +519,11 @@ export default async function JournalPage({
             key: "number",
             header: "Entry",
             className: "align-top whitespace-nowrap",
-            cell: (entry) => <span className="mono font-semibold text-[var(--ink)]">{entry.entryNumber}</span>,
+            cell: (entry) => (
+              <Link href={entryHref(entry)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline">
+                {entry.entryNumber}
+              </Link>
+            ),
           },
           {
             key: "date",
@@ -616,7 +566,9 @@ export default async function JournalPage({
         renderMobileCard={(entry) => (
           <div className="relative px-4 py-3 pr-14">
             <div className="flex items-baseline justify-between gap-3">
-              <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{entry.entryNumber}</p>
+              <Link href={entryHref(entry)} className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere] hover:text-[var(--accent)]">
+                {entry.entryNumber}
+              </Link>
               <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(entry.totalAmount, currency)}</p>
             </div>
             <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">

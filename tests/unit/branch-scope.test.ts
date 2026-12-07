@@ -152,7 +152,8 @@ describe("the Jobs list and the branch picked on the Dashboard", () => {
     expect(keepBranchLink("/jobs?need=stuck", { branchId: mainId })).toBe(`/jobs?need=stuck&branch=${mainId}`);
     expect(keepBranchLink("/reports", { branchId: mainId })).toBe(`/reports?branch=${mainId}`);
     expect(keepBranchLink("/jobs/new", { branchId: mainId })).toBe("/jobs/new");
-    expect(keepBranchLink("/documents/invoices?status=ISSUED", { branchId: mainId })).toBe("/documents/invoices?status=ISSUED");
+    expect(keepBranchLink("/documents/invoices?status=ISSUED", { branchId: mainId })).toBe(`/documents/invoices?status=ISSUED&branch=${mainId}`);
+    expect(keepBranchLink("/settings/branches", { branchId: mainId })).toBe("/settings/branches");
     expect(keepBranchLink("/jobs?status=COMPLETED", {})).toBe("/jobs?status=COMPLETED");
   });
 });

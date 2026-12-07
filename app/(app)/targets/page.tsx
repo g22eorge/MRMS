@@ -24,6 +24,8 @@ import {
   targetPeriodLabel,
   type ShownTargetPeriod,
 } from "@/lib/targets/target-math";
+import { branchLimit } from "@/lib/branches/scope";
+import { targetBranchWhere, targetPeopleWhere } from "@/lib/targets/branch-scope";
 import { SetTargetDialog } from "./SetTargetDialog";
 
 type SearchParams = Promise<{ period?: string; label?: string; q?: string }>;
@@ -98,11 +100,14 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
   const currentLabel = targetPeriodLabel(period, calendarDateIn(new Date(), org.timezone));
   const label = isTargetPeriodLabel(period, params.label) ? params.label : currentLabel;
   const currency = org.baseCurrency;
+  const ownBranch = branchLimit(user);
 
   const [rawTargets, allUsers, departments, branches] = await Promise.all([
     prisma.salesTarget.findMany({
       // Targets stored as Yearly are the same period as Annual, so they show on that tab.
-      where: { orgId, period: period === "ANNUAL" ? { in: ["ANNUAL", "YEARLY"] } : period, periodLabel: label },
+      // Someone limited to a branch sees their branch's people's targets and
+      // those not tied to one person (ADR-012).
+      where: { orgId, ...targetBranchWhere(user), period: period === "ANNUAL" ? { in: ["ANNUAL", "YEARLY"] } : period, periodLabel: label },
       include: {
         user: { select: { id: true, name: true } },
         department: { select: { id: true, name: true } },
@@ -112,7 +117,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
     }).catch(() => []),
     canSet
       ? prisma.user.findMany({
-          where: { orgId, isActive: true },
+          where: { orgId, ...targetPeopleWhere(user), isActive: true },
           select: { id: true, name: true },
           orderBy: { name: "asc" },
         })
@@ -126,7 +131,8 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       : Promise.resolve([] as { id: string; name: string }[]),
     canSet
       ? prisma.branch.findMany({
-          where: { orgId, isActive: true },
+          // Someone limited to a branch can set a branch target for theirs only.
+          where: { orgId, ...(ownBranch ? { id: ownBranch } : {}), isActive: true },
           select: { id: true, name: true },
           orderBy: { name: "asc" },
         })

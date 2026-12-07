@@ -96,6 +96,7 @@ export default async function AccountLedgerPage({
       credit: true,
       journalEntry: {
         select: {
+          id: true,
           entryNumber: true,
           date: true,
           description: true,
@@ -182,7 +183,7 @@ export default async function AccountLedgerPage({
   // untyped.
   type LedgerRow = {
     id: string;
-    journalEntry: { entryNumber: string; date: Date; description: string; reference: string | null } | null;
+    journalEntry: { id: string; entryNumber: string; date: Date; description: string; reference: string | null } | null;
     description: string | null;
     debit: number;
     credit: number;
@@ -228,6 +229,8 @@ export default async function AccountLedgerPage({
           month: "short",
           year: "numeric",
         });
+  // Each entry number opens that journal entry's own page.
+  const entryHref = (entryId: string) => `/finance/journal/${entryId}`;
   const signed = (amount: number) => `${amount < 0 ? "−" : ""}${formatMoney(Math.abs(amount), currency)}`;
 
   return (
@@ -294,9 +297,9 @@ export default async function AccountLedgerPage({
                   className: "hidden 2xl:table-cell",
                   cell: (row) =>
                     !row.journalEntry ? null : (
-                      <span className="mono font-semibold text-[var(--ink)]">
+                      <Link href={entryHref(row.journalEntry.id)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline">
                         {row.journalEntry.entryNumber}
-                      </span>
+                      </Link>
                     ),
                 },
                 {
@@ -309,7 +312,10 @@ export default async function AccountLedgerPage({
                       <>
                         <p className="font-medium text-[var(--ink)]">{row.journalEntry.description}</p>
                         <p className="text-[0.75rem] text-[var(--ink-muted)] 2xl:hidden">
-                          {rowDate(row)}, <span className="mono">{row.journalEntry.entryNumber}</span>
+                          {rowDate(row)},{" "}
+                          <Link href={entryHref(row.journalEntry.id)} className="mono hover:text-[var(--accent)] hover:underline">
+                            {row.journalEntry.entryNumber}
+                          </Link>
                         </p>
                         {row.journalEntry.reference && !isSystemEntryReference(row.journalEntry.reference) && (
                           <p className="text-[0.75rem] text-[var(--ink-muted)]">{row.journalEntry.reference}</p>
@@ -406,7 +412,10 @@ export default async function AccountLedgerPage({
                     </div>
                     <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
                       <p className="min-w-0 [overflow-wrap:anywhere]">
-                        {rowDate(row)}, <span className="mono">{row.journalEntry.entryNumber}</span>
+                        {rowDate(row)},{" "}
+                        <Link href={entryHref(row.journalEntry.id)} className="mono hover:text-[var(--accent)]">
+                          {row.journalEntry.entryNumber}
+                        </Link>
                       </p>
                       <p className={`shrink-0 tabular-nums ${row.runningBalance >= 0 ? "" : "text-red-600 dark:text-red-400"}`}>
                         Balance {signed(row.runningBalance)}

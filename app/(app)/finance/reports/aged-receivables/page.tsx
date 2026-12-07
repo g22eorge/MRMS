@@ -9,6 +9,8 @@ import { formatEATDocDate } from "@/lib/date-eat";
 import { AGE_BUCKETS, AGE_BUCKET_LABEL, loadAgedReceivables } from "@/lib/finance/aged-receivables";
 import { can } from "@/lib/permissions";
 import { shortId } from "@/lib/routing/short-ref";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 
 export const dynamic = "force-dynamic";
 
@@ -17,13 +19,16 @@ export const dynamic = "force-dynamic";
  * it has been overdue, as at today. The rule and the figures are
  * lib/finance/aged-receivables; the spreadsheet download reads the same.
  */
-export default async function AgedReceivablesPage() {
+export default async function AgedReceivablesPage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
+  // ADR-012: that branch's invoices and sales for someone limited to one;
+  // anyone else every branch, or the one picked with ?branch=<id> (checked).
+  const branchView = await resolveBranchView(orgId, user, (await searchParams).branch);
   const currency = org.baseCurrency;
   const asAt = new Date();
-  const { rows, totals } = await loadAgedReceivables({ orgId, baseCurrency: currency, zone: org.timezone, asAt });
+  const { rows, totals } = await loadAgedReceivables({ orgId, baseCurrency: currency, zone: org.timezone, asAt, branchId: branchView.where.branchId });
   const overdue = totals.total - totals.notDue;
   const hasData = rows.length > 0;
   const asAtWords = formatEATDocDate(asAt);
@@ -39,14 +44,20 @@ export default async function AgedReceivablesPage() {
       <div className="hidden print:block">
         <p className="text-base font-bold text-[var(--ink)]">Aged receivables</p>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">As at {asAtWords}</p>
+        {branchView.branchName ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Branch: {branchView.branchName}</p> : null}
       </div>
 
       {/* ── Toolbar: the date on the left, Download and Print on the right ── */}
       <div className="no-print flex flex-wrap items-center gap-2">
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">As at {asAtWords}</p>
+        {branchView.showPicker ? (
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:order-last max-sm:basis-full" />
+        ) : branchView.showLimitNote && branchView.branchName ? (
+          <BranchNote name={branchView.branchName} />
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
           <a
-            href="/api/finance/statements/export?type=aged-receivables"
+            href={`/api/finance/statements/export?type=aged-receivables${branchQuery(branchView)}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >

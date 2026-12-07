@@ -146,7 +146,8 @@ const ALLOWED: Record<string, string> = {
 };
 
 const JOB_READ = /\.(job|fieldVisit|complaint|repairRequest|warrantyClaim)\.(findMany|findFirst|findUnique|count|aggregate|groupBy)\(/;
-const USES_RULE = /branchWhere\(|canSeeBranch\(|jobListWhere\(|jobIsVisibleTo\(/;
+// resolveBranchView applies branchWhere for a list that also takes ?branch=.
+const USES_RULE = /branchWhere\(|canSeeBranch\(|jobListWhere\(|jobIsVisibleTo\(|resolveBranchView\(/;
 
 function filesUnder(dir: string): string[] {
   const out: string[] = [];

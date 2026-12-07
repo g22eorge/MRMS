@@ -7,6 +7,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { withBranchParam } from "@/lib/branches/keep-branch";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import type { ComplaintStatus } from "@prisma/client";
@@ -98,14 +101,16 @@ export default async function ComplaintsPage({
     if (becameResolved) await complaintResolved(orgId, id);
     revalidatePath("/complaints");
     // Close the edit dialog: a plain revalidate would leave ?edit= set.
-    redirect("/complaints");
+    redirect(withBranchParam("/complaints", formData));
   }
 
   const qSearch = params.q?.trim() ?? "";
-  // Someone limited to a branch sees that branch's complaints only (ADR-012).
+  // Someone limited to a branch sees that branch's complaints only (ADR-012);
+  // anyone else may narrow the list to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(orgId, user, params.branch);
   const complaintsWhere = {
     orgId,
-    ...branchWhere(user),
+    ...branchView.where,
     ...(filterStatus ? { status: filterStatus } : {}),
     ...(qSearch ? {
       OR: [
@@ -145,14 +150,15 @@ export default async function ComplaintsPage({
     prisma.complaint.groupBy({
       by: ["status"],
       _count: { status: true },
-      where: { orgId, ...branchWhere(user) },
+      where: { orgId, ...branchView.where },
     }).catch(() => [] as Array<{ status: ComplaintStatus; _count: { status: number } }>),
   ]);
 
-  const feedback = await serviceFeedbackSummary(orgId);
+  const feedback = await serviceFeedbackSummary(orgId, undefined, branchView.where.branchId);
   const pageView = paginationView(page, complaintsTotal, pageSize);
   const complaintsHrefFilters = { status: filterStatus ?? "", q: qSearch,
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const complaintsHref = pageHrefBuilder("/complaints", complaintsHrefFilters);
   const complaintsHrefSize = sizeHrefBuilder("/complaints", complaintsHrefFilters);
@@ -188,7 +194,7 @@ export default async function ComplaintsPage({
   // Text editing lives in the ?edit= dialog below, not in this menu.
   const updateMenu = (c: (typeof complaints)[0]) => (
     <RowActionsMenu label="Update complaint">
-      <MenuActionLink href={`/complaints?edit=${c.id}`} icon="open">Update or resolve</MenuActionLink>
+      <MenuActionLink href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} icon="open">Update or resolve</MenuActionLink>
     </RowActionsMenu>
   );
 
@@ -198,6 +204,7 @@ export default async function ComplaintsPage({
     const sp = new URLSearchParams();
     if (key) sp.set("status", key);
     if (qSearch) sp.set("q", qSearch);
+    if (branchView.picked) sp.set("branch", branchView.picked);
     const qs = sp.toString();
     return qs ? `/complaints?${qs}` : "/complaints";
   };
@@ -217,6 +224,11 @@ export default async function ComplaintsPage({
       topBar={<ServiceHubNav />}
       filters={
         <>
+          {branchView.showPicker ? (
+            <div className="flex justify-end max-sm:justify-stretch">
+              <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+            </div>
+          ) : null}
           <StatCards
             columns={4}
             cards={[
@@ -255,8 +267,9 @@ export default async function ComplaintsPage({
             hidden={{
               status: filterStatus ?? "",
               size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+              branch: branchView.picked ?? "",
             }}
-            clearHref={filterStatus ? `/complaints?status=${filterStatus}` : "/complaints"}
+            clearHref={filterStatus ? `/complaints?status=${filterStatus}${branchQuery(branchView)}` : `/complaints${branchQuery(branchView, "?")}`}
             label="Search complaints"
             placeholder="Search client or complaint number"
             phonePlaceholder="Search complaints"
@@ -296,7 +309,7 @@ export default async function ComplaintsPage({
         renderMobileCard={(c) => {
           const sla = slaStatus(c);
           return (
-            <Link href={`/complaints?edit=${c.id}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/50">
+            <Link href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/50">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate font-semibold text-[var(--ink)]">{c.clientName}</p>
                 <StatusBadge tone={toneFor(STATUS_TONES, c.status)} className="shrink-0">
@@ -318,7 +331,7 @@ export default async function ComplaintsPage({
             header: "Client",
             cell: (c) => (
               <>
-                <Link href={`/complaints?edit=${c.id}`} className="font-semibold text-[var(--ink)] hover:underline">{c.clientName}</Link>
+                <Link href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} className="font-semibold text-[var(--ink)] hover:underline">{c.clientName}</Link>
                 <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
                   <span className="mono">{c.complaintNumber}</span>
                   <span>{formatEATDate(c.createdAt)}</span>
@@ -387,9 +400,10 @@ export default async function ComplaintsPage({
       />
 
       {editComplaint ? (
-        <EditDialog title={`Update ${editComplaint.complaintNumber}`} closeHref="/complaints">
+        <EditDialog title={`Update ${editComplaint.complaintNumber}`} closeHref={`/complaints${branchQuery(branchView, "?")}`}>
           <form action={updateStatusAction} className="space-y-3">
             <input type="hidden" name="id" value={editComplaint.id} />
+            {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Status
               <select name="status" defaultValue={editComplaint.status} className="mt-1 h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50">
                 {STATUSES.map((s) => <option key={s} value={s}>{COMPLAINT_STATUS_LABELS[s]}</option>)}

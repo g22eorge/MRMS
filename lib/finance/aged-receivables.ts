@@ -130,15 +130,21 @@ const OWED_SELECT = {
 } as const;
 
 /** Every document that still owes something, with what it owes in home currency. */
-export async function loadReceivableDocuments(params: { orgId: string; baseCurrency: string }): Promise<ReceivableDocument[]> {
+export async function loadReceivableDocuments(params: {
+  orgId: string;
+  baseCurrency: string;
+  /** Only this branch's invoices and sales (ADR-012); leave out for the whole business. */
+  branchId?: string | null;
+}): Promise<ReceivableDocument[]> {
   const { orgId, baseCurrency } = params;
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const [invoices, sales] = await Promise.all([
     prisma.invoice.findMany({
-      where: { orgId, status: "ISSUED" },
+      where: { orgId, ...branch, status: "ISSUED" },
       select: { ...OWED_SELECT, dueDate: true, issuedAt: true },
     }),
     prisma.sale.findMany({
-      where: { orgId, status: { notIn: ["VOID", "RETURNED"] } },
+      where: { orgId, ...branch, status: { notIn: ["VOID", "RETURNED"] } },
       select: { ...OWED_SELECT, createdAt: true },
     }),
   ]);
@@ -156,6 +162,8 @@ export async function loadAgedReceivables(params: {
   baseCurrency: string;
   zone?: string;
   asAt?: Date;
+  /** Only this branch's invoices and sales (ADR-012). */
+  branchId?: string | null;
 }): Promise<AgedReceivables> {
   const documents = await loadReceivableDocuments(params);
   return ageReceivables(documents, params.asAt ?? new Date(), { zone: params.zone, currency: params.baseCurrency });

@@ -21,6 +21,8 @@ import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-fr
 import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { requireModule, OrgModule } from "@/lib/module-access";
@@ -51,7 +53,7 @@ const DELIVERY_METHODS: DeliveryMethod[] = ["PICKUP", "DELIVERY", "COURIER"];
 export default async function DeliveryNotesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; period?: string; method?: string; page?: string; size?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; period?: string; method?: string; page?: string; size?: string; error?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
   const canVoid = can.voidInvoices(user);
@@ -65,6 +67,10 @@ export default async function DeliveryNotesPage({
     redirect("/dashboard");
   }
   await requireModule(OrgModule.INVOICING);
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Jobs list. Only a view filter: actions and the new-note sources keep
+  // the person's own limit.
+  const branchView = await resolveBranchView(orgId, user, sp.branch);
 
   async function createDeliveryNoteAction(formData: FormData) {
     "use server";
@@ -255,7 +261,7 @@ export default async function DeliveryNotesPage({
 
   // Method + period + search run in SQL so the list isn't capped at the first 100
   // rows (which silently hid older notes and made pagination lie past 100).
-  const commonWhere: Prisma.DeliveryNoteWhereInput = { orgId, ...branchWhere(user) };
+  const commonWhere: Prisma.DeliveryNoteWhereInput = { orgId, ...branchView.where };
   if (methodFilter !== "all") commonWhere.deliveryMethod = methodFilter as DeliveryMethod;
   if (periodRange) commonWhere.deliveredAt = periodRange;
 
@@ -286,7 +292,7 @@ export default async function DeliveryNotesPage({
   let pageView = paginationView(page, 0, pageSize);
   try {
     filteredCount = await prisma.deliveryNote.count({ where: wherePrimary });
-    pageView = paginationView(page, filteredCount);
+    pageView = paginationView(page, filteredCount, pageSize);
     notes = await prisma.deliveryNote.findMany({
       where: wherePrimary,
       orderBy: { deliveredAt: "desc" },
@@ -324,7 +330,7 @@ export default async function DeliveryNotesPage({
     if (!msg.includes("Unknown field `invoice`")) throw err;
     // Keep legacy deployments readable until their generated Prisma client includes DeliveryNote.invoice.
     filteredCount = await prisma.deliveryNote.count({ where: whereFallback });
-    pageView = paginationView(page, filteredCount);
+    pageView = paginationView(page, filteredCount, pageSize);
     notes = await prisma.deliveryNote.findMany({
       where: whereFallback,
       orderBy: { deliveredAt: "desc" },
@@ -353,10 +359,10 @@ export default async function DeliveryNotesPage({
 
   // KPIs are whole-dataset aggregates, independent of the current page/filters.
   const [totalNotes, thisMonth, distinctInvoiceSources, distinctSaleSources] = await Promise.all([
-    prisma.deliveryNote.count({ where: { orgId, ...branchWhere(user) } }).catch(() => 0),
-    prisma.deliveryNote.count({ where: { orgId, ...branchWhere(user), deliveredAt: { gte: monthStartDate } } }).catch(() => 0),
-    prisma.deliveryNote.findMany({ where: { orgId, ...branchWhere(user), invoiceId: { not: null } }, distinct: ["invoiceId"], select: { invoiceId: true } }).catch(() => [] as { invoiceId: string | null }[]),
-    prisma.deliveryNote.findMany({ where: { orgId, ...branchWhere(user), saleId: { not: null } }, distinct: ["saleId"], select: { saleId: true } }).catch(() => [] as { saleId: string | null }[]),
+    prisma.deliveryNote.count({ where: { orgId, ...branchView.where } }).catch(() => 0),
+    prisma.deliveryNote.count({ where: { orgId, ...branchView.where, deliveredAt: { gte: monthStartDate } } }).catch(() => 0),
+    prisma.deliveryNote.findMany({ where: { orgId, ...branchView.where, invoiceId: { not: null } }, distinct: ["invoiceId"], select: { invoiceId: true } }).catch(() => [] as { invoiceId: string | null }[]),
+    prisma.deliveryNote.findMany({ where: { orgId, ...branchView.where, saleId: { not: null } }, distinct: ["saleId"], select: { saleId: true } }).catch(() => [] as { saleId: string | null }[]),
   ]);
   const uniqueSources = distinctInvoiceSources.length + distinctSaleSources.length;
   const pageRows = notes;
@@ -365,6 +371,7 @@ export default async function DeliveryNotesPage({
     period: periodFilter !== "all" ? periodFilter : "",
     method: methodFilter !== "all" ? methodFilter : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const deliveryNotesHref = pageHrefBuilder("/documents/delivery-notes", deliveryNotesHrefFilters);
   const deliveryNotesHrefSize = sizeHrefBuilder("/documents/delivery-notes", deliveryNotesHrefFilters);
@@ -446,6 +453,12 @@ export default async function DeliveryNotesPage({
         ]}
       />
 
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
+
       <DisclosurePanel>
       {hasDeliverySources ? (
         <div id="create-delivery-note" className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
@@ -488,13 +501,14 @@ export default async function DeliveryNotesPage({
         q={q}
         period={periodFilter}
         extraQuery={{ method: methodFilter }}
+        keepQuery={{ branch: branchView.picked ?? "" }}
         searchPlaceholder="Search note #, client…"
       >
         <div className="flex gap-1">
           {(["all", "PICKUP", "DELIVERY", "COURIER"] as const).map((m) => (
             <Link
               key={m}
-              href={`/documents/delivery-notes?period=${periodFilter}&method=${m}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+              href={`/documents/delivery-notes?period=${periodFilter}&method=${m}${q ? `&q=${encodeURIComponent(q)}` : ""}${branchQuery(branchView)}`}
               className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${
                 methodFilter === m
                   ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
@@ -506,7 +520,7 @@ export default async function DeliveryNotesPage({
           ))}
         </div>
         <a
-          href={`/api/lists/export?${new URLSearchParams({ type: "delivery-notes", method: methodFilter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}) }).toString()}`}
+          href={`/api/lists/export?${new URLSearchParams({ type: "delivery-notes", method: methodFilter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
           className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           title="Download the delivery notes in this list as a spreadsheet file"
         >

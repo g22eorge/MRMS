@@ -22,6 +22,7 @@ import { JobStatus } from "@/lib/job-status";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
+import { countOverdueInvoiceRemindersForBucket } from "@/lib/commercial/invoice-reminders";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -53,6 +54,8 @@ import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadg
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
@@ -70,7 +73,7 @@ export const dynamic = "force-dynamic";
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; status?: string; q?: string; aging?: string; create?: string; collect?: string; pay?: string; error?: string; reminded?: string; remindedBulk?: string; reminderSkipped?: string; reminderFailed?: string; reminderError?: string; voidSkipped?: string; page?: string; size?: string; revenue?: string; paid?: string; }>;
+  searchParams: Promise<{ type?: string; status?: string; q?: string; aging?: string; create?: string; collect?: string; pay?: string; error?: string; reminded?: string; remindedBulk?: string; reminderSkipped?: string; reminderFailed?: string; reminderError?: string; voidSkipped?: string; page?: string; size?: string; revenue?: string; paid?: string; branch?: string; }>;
 }) {
   const { user } = await getCurrentUserRole();
   if (!user.orgId) redirect("/dashboard");
@@ -99,6 +102,9 @@ export default async function InvoicesPage({
   const orgCurrencies = parseSupportedCurrencies(orgRow?.supportedCurrencies, orgCurrency);
 
   const params = await searchParams;
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Jobs list. Only a view filter: actions keep the person's own limit.
+  const branchView = await resolveBranchView(user.orgId, user, params.branch);
   const typeFilter = params.type ?? "all";
   const statusFilter = params.status ?? "all";
   const agingFilter = params.aging ?? "all";
@@ -382,8 +388,9 @@ export default async function InvoicesPage({
   // ── Data fetching ────────────────────────────────────────────────────────────
 
   // Sales staff see the invoices they raised; see lib/nav/page-guards.
-  // Staff limited to a branch see that branch's invoices (ADR-012).
-  const where: Prisma.InvoiceWhereInput = { ...branchWhere(user), ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) };
+  // Staff limited to a branch see that branch's invoices (ADR-012); anyone
+  // else sees every branch or the one they picked.
+  const where: Prisma.InvoiceWhereInput = { ...branchView.where, ...(ownDocumentsOnly(user) ? { createdById: user.id } : {}) };
   if (typeFilter !== "all") where.invoiceType = typeFilter as InvoiceType;
   // "OVERDUE" is a chip, not a stored status (invoices are DRAFT, ISSUED,
   // PAID or VOID): it narrows to issued ones here and to past-due below.
@@ -546,6 +553,7 @@ export default async function InvoicesPage({
     aging: agingFilter !== "all" ? agingFilter : "",
     q,
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const invoicesHref = pageHrefBuilder("/documents/invoices", invoicesHrefFilters);
   const invoicesHrefSize = sizeHrefBuilder("/documents/invoices", invoicesHrefFilters);
@@ -615,16 +623,28 @@ export default async function InvoicesPage({
   if (statusFilter !== "all") reminderReturnQuery.set("status", statusFilter);
   if (agingFilter !== "all") reminderReturnQuery.set("aging", agingFilter);
   if (q) reminderReturnQuery.set("q", q);
+  if (branchView.picked) reminderReturnQuery.set("branch", branchView.picked);
   const reminderReturnTo = `/documents/invoices${reminderReturnQuery.toString() ? `?${reminderReturnQuery.toString()}` : ""}`;
   const reminderContext = {
     returnTo: reminderReturnTo,
     aging: agingFilter !== "all" ? agingFilter : undefined,
+    branch: branchView.picked ?? undefined,
   };
   const bulkAgingBucket =
     agingFilter === "1-30" || agingFilter === "31-60" || agingFilter === "61+"
       ? agingFilter
       : null;
   const overdueInView = filtered.filter((i) => i.isOverdue);
+  // The bucket button's number is what its action reaches: the same query,
+  // branch, own-documents rule and cap (lib/commercial/invoice-reminders).
+  const bulkReminderCount = bulkAgingBucket && canManageInvoicePayments
+    ? await countOverdueInvoiceRemindersForBucket({
+        orgId: user.orgId,
+        bucket: bulkAgingBucket,
+        branchId: branchView.where.branchId ?? null,
+        createdById: ownDocumentsOnly(user) ? user.id : null,
+      })
+    : 0;
 
 
   return (
@@ -636,7 +656,7 @@ export default async function InvoicesPage({
             Invoices behind the revenue for {new Date(Date.UTC(paidMonth.year, paidMonth.month - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
           </p>
           <p className="text-[var(--ink-muted)]">Repairs completed that month, and other invoices paid that month. Shop sales paid at the till are not invoices and are listed under Sales.</p>
-          <Link href="/documents/invoices" className="ml-auto font-semibold text-[var(--accent)] underline underline-offset-2">Show all invoices</Link>
+          <Link href={`/documents/invoices${branchQuery(branchView, "?")}`} className="ml-auto font-semibold text-[var(--accent)] underline underline-offset-2">Show all invoices</Link>
         </div>
       )}
 
@@ -704,6 +724,12 @@ export default async function InvoicesPage({
         </div>
       )}
 
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
+
       <StatCards
         cards={[
           // Roles without the accounts summary see counts, not business-wide money.
@@ -724,6 +750,7 @@ export default async function InvoicesPage({
           aging: agingFilter !== "all" ? agingFilter : "",
           size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
           revenue: paidMonth ? `${paidMonth.year}-${String(paidMonth.month).padStart(2, "0")}` : "",
+          branch: branchView.picked ?? "",
         };
         const href = (status: string, query: string) => {
           const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));
@@ -755,7 +782,7 @@ export default async function InvoicesPage({
               danger: t.key === "OVERDUE",
             }))}
             extra={can.approveInvoices(user) ? (
-              <a href="/api/reports/export?type=invoices" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's invoices as a spreadsheet file">Export</a>
+              <a href={`/api/reports/export?type=invoices${branchQuery(branchView)}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's invoices as a spreadsheet file">Export</a>
             ) : undefined}
             primary={canCreateInvoice ? <InvoiceNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}
             phonePrimary={canCreateInvoice ? <InvoiceNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}
@@ -767,13 +794,13 @@ export default async function InvoicesPage({
           overdueInView are computed above and existed only to drive this, so
           both were dead alongside it. Shown only when an aging filter is
           active, which is what makes "all in this bucket" a defined set. */}
-      {bulkAgingBucket && overdueInView.length > 0 && canManageInvoicePayments ? (
+      {bulkAgingBucket && bulkReminderCount > 0 && canManageInvoicePayments ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3">
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            {plural(overdueInView.length, "overdue invoice")} in the{" "}
+            {plural(bulkReminderCount, "overdue invoice")} in the{" "}
             <span className="font-semibold text-[var(--ink)]">{bulkAgingBucket === "61+" ? "61+ days" : `${bulkAgingBucket} days`}</span> bucket
           </p>
-          <InvoiceOverdueReminderBulkButton aging={bulkAgingBucket} count={overdueInView.length} context={reminderContext} />
+          <InvoiceOverdueReminderBulkButton aging={bulkAgingBucket} count={bulkReminderCount} context={reminderContext} />
         </div>
       ) : null}
 

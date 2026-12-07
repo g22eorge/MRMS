@@ -36,8 +36,10 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { OPEN_LEAD_STATUSES, leadScore, leadTemperature } from "@/lib/leads/score";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
-import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { leadScopeWhere } from "@/lib/leads/access";
+import { withBranchParam } from "@/lib/branches/keep-branch";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -98,6 +100,7 @@ type SearchParams = {
   createError?: string;
   page?: string;
   size?: string;
+  branch?: string;
 };
 
 export default async function SalesPage({
@@ -129,9 +132,11 @@ export default async function SalesPage({
 
   const onlyOwn = ownSalesWorkOnly(user);
   // Both limits apply: a person's branch (ADR-012) and, without viewAllSales,
-  // their own leads and quotes.
-  const branchScope = branchWhere(user);
-  const ownLeadAccess: Prisma.LeadWhereInput = leadScopeWhere(user, onlyOwn);
+  // their own leads and quotes. Someone who sees every branch may narrow the
+  // lists to one with ?branch=<id>; for a limited person it is their own.
+  const branchView = await resolveBranchView(user.orgId, user, filters.branch);
+  const branchScope = branchView.where;
+  const ownLeadAccess: Prisma.LeadWhereInput = { ...leadScopeWhere(user, onlyOwn), ...branchScope };
   const ownQuoteAccess: Prisma.QuotationWhereInput = {
     ...branchScope,
     ...(!can.viewAllSales(user) ? { createdById: user.id } : {}),
@@ -332,6 +337,7 @@ export default async function SalesPage({
     overdue: overdueOnly ? "1" : "",
     q: searchQ,
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const listHref = pageHrefBuilder("/sales", listFilters);
   const listSizeHref = sizeHrefBuilder("/sales", listFilters);
@@ -368,11 +374,11 @@ export default async function SalesPage({
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to create lead";
-      redirect(`/sales?tab=leads&createError=${encodeURIComponent(msg)}&failed=${encodeURIComponent(msg)}`);
+      redirect(withBranchParam(`/sales?tab=leads&createError=${encodeURIComponent(msg)}&failed=${encodeURIComponent(msg)}`, formData));
     }
     // Say so. A save that repaints the page in silence is indistinguishable
     // from one that was dropped, which is why people tap the button twice.
-    redirect(`/sales?tab=leads&saved=${encodeURIComponent("Lead created")}`);
+    redirect(withBranchParam(`/sales?tab=leads&saved=${encodeURIComponent("Lead created")}`, formData));
   }
 
   // ── Hrefs ───────────────────────────────────────────────────────────────
@@ -388,6 +394,7 @@ export default async function SalesPage({
       else if (status) params.set("status", status);
     }
     if (q) params.set("q", q);
+    if (branchView.picked) params.set("branch", branchView.picked);
     const query = params.toString();
     return query ? `/sales?${query}` : "/sales";
   }
@@ -524,6 +531,11 @@ export default async function SalesPage({
   return (
     <DisclosureProvider defaultOpen={Boolean(filters.createError)}>
     <section className="space-y-4 pb-24 lg:pb-8">
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
       <StatCards
         columns={4}
         phone="compact"
@@ -568,6 +580,7 @@ export default async function SalesPage({
           tab: activeTab === "quotations" ? "quotations" : "",
           overdue: overdueOnly ? "1" : "",
           status: statusFilter ?? "",
+          branch: branchView.picked ?? "",
         }}
         clearHref={href({ status: null, overdue: false, q: "" })}
         label={activeTab === "leads" ? "Search leads" : "Search quotations"}
@@ -583,7 +596,7 @@ export default async function SalesPage({
               </p>
             ) : null}
             {activeTab === "leads" && can.viewAllSales(user) ? (
-              <a href="/api/reports/export?type=leads" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the leads as a spreadsheet file">Export</a>
+              <a href={`/api/reports/export?type=leads${branchQuery(branchView)}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the leads as a spreadsheet file">Export</a>
             ) : null}
             {sectionSwitch}
           </>
@@ -627,6 +640,7 @@ export default async function SalesPage({
             own client-side validation, which is the only reason to opt out.
           */}
           <form action={createLeadAction} className="p-3">
+            {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
             {filters.createError ? (
               <p className="mb-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-400">
                 {filters.createError}

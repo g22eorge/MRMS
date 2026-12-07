@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
@@ -39,7 +40,7 @@ const statusWord = (status: string) => (status === "POSTED" ? "To pay" : status)
 export default async function SupplierBillsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; size?: string; error?: string; q?: string; status?: string; sort?: string }>;
+  searchParams: Promise<{ page?: string; size?: string; error?: string; q?: string; status?: string; sort?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
   // The currency the books are kept in. The payment form asks for the transfer
@@ -55,8 +56,10 @@ export default async function SupplierBillsPage({
   const sort = params.sort === "due" ? "due" : "newest";
 
   const now = new Date();
-  // A staff member with a branch sees that branch's bills only (ADR-012).
-  const branch = branchWhere(user);
+  // A staff member with a branch sees that branch's bills only (ADR-012);
+  // anyone else may narrow the list to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(orgId, user, params.branch);
+  const branch = branchView.where;
   const where = {
     orgId,
     ...branch,
@@ -111,6 +114,7 @@ export default async function SupplierBillsPage({
     status: statusFilter !== "all" ? statusFilter : "",
     sort: sort !== "newest" ? sort : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const billsHref = pageHrefBuilder("/inventory/supplier-bills", billsHrefFilters);
   const billsHrefSize = sizeHrefBuilder("/inventory/supplier-bills", billsHrefFilters);
@@ -122,6 +126,7 @@ export default async function SupplierBillsPage({
     if (st !== "all") p.set("status", st);
     if (q) p.set("q", q);
     if (so !== "newest") p.set("sort", so);
+    if (branchView.picked) p.set("branch", branchView.picked);
     const qs = p.toString();
     return qs ? `/inventory/supplier-bills?${qs}` : "/inventory/supplier-bills";
   }
@@ -154,6 +159,7 @@ export default async function SupplierBillsPage({
             <div className="w-72 p-3">
               <p className="mb-2 text-[0.75rem] text-[var(--ink-muted)]">Still to pay <span className="whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]">{formatMoney(balance, bill.currency)}</span></p>
               <form action={createSupplierPaymentAction} className="grid gap-2 text-left">
+                {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
                 <input type="hidden" name="billId" value={bill.id} />
                 <label className={menuLabel}>
                   Amount *
@@ -216,20 +222,27 @@ export default async function SupplierBillsPage({
         </>
       }
       headerNode={
-        <StatCards
-          cards={[
-            { label: "Bills", value: allCount, sub: "recorded" },
-            { label: "Still to pay", value: formatMoney(totalOutstanding, baseCurrency), sub: "across all bills", tone: totalOutstanding > 0 ? "warn" : "neutral", muted: totalOutstanding === 0 },
-            { label: "Overdue", value: overdueCount, sub: "past the due date", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, active: statusFilter === "overdue", href: filterHref({ status: "overdue" }) },
-          ]}
-        />
+        <>
+          {branchView.showPicker ? (
+            <div className="flex justify-end max-sm:justify-stretch">
+              <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+            </div>
+          ) : null}
+          <StatCards
+            cards={[
+              { label: "Bills", value: allCount, sub: "recorded" },
+              { label: "Still to pay", value: formatMoney(totalOutstanding, baseCurrency), sub: "across all bills", tone: totalOutstanding > 0 ? "warn" : "neutral", muted: totalOutstanding === 0 },
+              { label: "Overdue", value: overdueCount, sub: "past the due date", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, active: statusFilter === "overdue", href: filterHref({ status: "overdue" }) },
+            ]}
+          />
+        </>
       }
       filters={
         <DocListToolbar
           action="/inventory/supplier-bills"
           q={q}
-          hidden={{ status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "" }}
-          clearHref="/inventory/supplier-bills"
+          hidden={{ status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", branch: branchView.picked ?? "" }}
+          clearHref={`/inventory/supplier-bills${branchQuery(branchView, "?")}`}
           label="Search bills"
           placeholder="Search supplier, bill number or reference"
           phonePlaceholder="Search bills"
@@ -240,13 +253,14 @@ export default async function SupplierBillsPage({
               <form method="GET" action="/inventory/supplier-bills" className="flex items-center gap-1.5">
                 {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
                 {q ? <input type="hidden" name="q" value={q} /> : null}
+                {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
                 <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
                   <option value="newest">Newest first</option>
                   <option value="due">Due first</option>
                 </select>
                 <button type="submit" className={quietButton}>Apply</button>
               </form>
-              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "supplier-bills", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
+              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "supplier-bills", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
             </>
           }
           primary={<Link href="/inventory/supplier-bills/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New bill</Link>}
@@ -261,7 +275,7 @@ export default async function SupplierBillsPage({
             hrefForSize: billsHrefSize, unit: "bills" }}
         empty={
           hasFilters ? (
-            <>Nothing matches. <Link href="/inventory/supplier-bills" className="text-[var(--accent)] hover:underline">Show everything</Link></>
+            <>Nothing matches. <Link href={`/inventory/supplier-bills${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show everything</Link></>
           ) : (
             "No bills yet."
           )

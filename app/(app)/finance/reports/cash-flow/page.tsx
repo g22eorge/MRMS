@@ -5,28 +5,17 @@ import { StatCards } from "@/components/ui/StatCards";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { loadCashFlow } from "@/lib/finance/statement-figures";
+import { expenseCategoryLabel, loadCashFlow } from "@/lib/finance/statement-figures";
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { statementPeriod } from "@/lib/date-ranges";
+import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 
 export const dynamic = "force-dynamic";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
-  RENT: "Rent",
-  UTILITIES: "Utilities",
-  SALARIES: "Salaries and wages",
-  SUPPLIES: "Supplies",
-  MARKETING: "Marketing",
-  TRAVEL: "Travel",
-  EQUIPMENT: "Equipment",
-  MAINTENANCE: "Maintenance",
-  TAXES: "Taxes and levies",
-  OTHER: "Other",
-};
 
 function pctChange(curr: number, prior: number): string | null {
   if (prior === 0) return curr > 0 ? "+∞" : null;
@@ -53,16 +42,22 @@ export default async function CashFlowPage({
   // The organisation's calendar, not the server's.
   const period = statementPeriod(year, month, mode, org.timezone);
 
+  // ADR-012: someone limited to a branch sees that branch's cash flow; anyone
+  // else every branch, or the one picked with ?branch=<id> (checked). Bank
+  // activity has no branch, so it stays the whole business's and says so.
+  const branchView = await resolveBranchView(orgId, user, sp.branch);
+
   // lib/finance/statement-figures, shared with the spreadsheet download.
   const {
     invoicePaymentsTotal, salePaymentsTotal, totalInflow,
     expensesTotal, supplierPaymentsTotal, technicianTotal, refundsTotal, totalOutflow,
     netOperating, operatingMarginPct,
-    bankAccountsCount, bankCreditTotal, bankDebitTotal, netBank,
+    bankAccountsCount, bankCreditTotal, bankDebitTotal, netBank, bankIsWholeBusiness,
     priorInvoiceTotal, priorSaleTotal, priorExpensesTotal, priorSupplierTotal,
     priorTechnicianTotal, priorRefundsTotal, priorInflow, priorOutflow, priorNet,
     topExpenseCategories,
-  } = await loadCashFlow({ orgId, baseCurrency: currency, period });
+  } = await loadCashFlow({ orgId, baseCurrency: currency, period, branchId: branchView.where.branchId });
+  const wholeBusinessWords = bankIsWholeBusiness ? ", whole business" : "";
 
   // ── Period label ────────────────────────────────────────────────────────────
   const periodLabel = mode === "ytd"
@@ -189,7 +184,9 @@ export default async function CashFlowPage({
       ? [
           {
             id: "bank-credits",
-            section: "Bank activity (to check against the bank)",
+            section: bankIsWholeBusiness
+              ? "Bank activity, whole business: bank accounts are not kept per branch"
+              : "Bank activity (to check against the bank)",
             label: <span className="block pl-4 text-sm text-[var(--ink)]">Bank deposits / credits</span>,
             current: <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{formatMoney(bankCreditTotal, currency)}</span>,
             prior: <span className="text-[var(--ink-muted)]">—</span>,
@@ -228,7 +225,7 @@ export default async function CashFlowPage({
   const outflowChange = pctChange(totalOutflow, priorOutflow);
   const netOperatingText = `${netOperating >= 0 ? "+" : ""}${formatMoneyCompact(netOperating, currency)}`;
   const netBankText = `${netBank >= 0 ? "+" : ""}${formatMoneyCompact(netBank, currency)}`;
-  const bankAccountsText = `${bankAccountsCount} bank account${bankAccountsCount !== 1 ? "s" : ""}`;
+  const bankAccountsText = `${bankAccountsCount} bank account${bankAccountsCount !== 1 ? "s" : ""}${wholeBusinessWords}`;
 
   return (
     <div className="print-area space-y-4">
@@ -236,6 +233,7 @@ export default async function CashFlowPage({
       <div className="hidden print:block">
         <p className="text-base font-bold text-[var(--ink)]">Cash flow</p>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">{periodLabel}</p>
+        {branchView.branchName ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Branch: {branchView.branchName}</p> : null}
       </div>
 
       {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
@@ -253,11 +251,17 @@ export default async function CashFlowPage({
           <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
             {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
+          {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
           <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">View</button>
         </form>
+        {branchView.showPicker ? (
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:order-last max-sm:basis-full" />
+        ) : branchView.showLimitNote && branchView.branchName ? (
+          <BranchNote name={branchView.branchName} />
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
           <a
-            href={`/api/finance/statements/export?type=cash-flow&year=${year}&month=${month}&mode=${mode}`}
+            href={`/api/finance/statements/export?type=cash-flow&year=${year}&month=${month}&mode=${mode}${branchQuery(branchView)}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >
@@ -390,7 +394,7 @@ export default async function CashFlowPage({
               return (
                 <div key={cat} className="flex items-center gap-3 px-4 py-2.5 text-[0.8125rem]">
                   <span className="min-w-0 flex-1 text-[var(--ink)]">
-                    {EXPENSE_CATEGORY_LABELS[cat] ?? cat}
+                    {expenseCategoryLabel(cat)}
                   </span>
                   <span className="shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-[var(--ink)]">
                     {formatMoney(amount, currency)}

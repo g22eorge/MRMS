@@ -195,6 +195,24 @@ export async function loadBalanceSheet(params: { orgId: string; asOf: Date }) {
 
 // ── Cash flow ────────────────────────────────────────────────────────────────
 
+const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
+  RENT: "Rent",
+  UTILITIES: "Utilities",
+  SALARIES: "Salaries and wages",
+  SUPPLIES: "Supplies",
+  MARKETING: "Marketing",
+  TRAVEL: "Travel",
+  EQUIPMENT: "Equipment",
+  MAINTENANCE: "Maintenance",
+  TAXES: "Taxes and levies",
+  OTHER: "Other",
+};
+
+/** An expense category in words, as the cash flow page and its download print it. */
+export function expenseCategoryLabel(category: string): string {
+  return EXPENSE_CATEGORY_LABELS[category] ?? category;
+}
+
 const MONEY = { amount: true, currency: true, exchangeRateToBase: true } as const;
 const SUPPLIER_PAYMENT_MONEY = { ...MONEY, feeAmount: true, bill: { select: { exchangeRateToBase: true } } } as const;
 
@@ -202,10 +220,10 @@ const SUPPLIER_PAYMENT_MONEY = { ...MONEY, feeAmount: true, bill: { select: { ex
  * Money paid back to customers in a period. Refunds are recorded two ways: a
  * Refund row (documents side) and a REFUND-kind Payment (job Billing tab).
  */
-async function loadRefundsOut(orgId: string, from: Date, to: Date) {
+async function loadRefundsOut(orgId: string, from: Date, to: Date, branch: { branchId?: string }) {
   const [refunds, refundPayments] = await Promise.all([
-    prisma.refund.findMany({ where: { orgId, refundedAt: { gte: from, lte: to } }, select: MONEY }),
-    prisma.payment.findMany({ where: { orgId, ...OUTGOING_PAYMENT, receivedAt: { gte: from, lte: to } }, select: MONEY }),
+    prisma.refund.findMany({ where: { orgId, ...branch, refundedAt: { gte: from, lte: to } }, select: MONEY }),
+    prisma.payment.findMany({ where: { orgId, ...branch, ...OUTGOING_PAYMENT, receivedAt: { gte: from, lte: to } }, select: MONEY }),
   ]);
   return [...refunds, ...refundPayments];
 }
@@ -215,10 +233,17 @@ export async function loadCashFlow(params: {
   /** The org's own base currency: every line is converted into it. */
   baseCurrency: string;
   period: { current: Range; prior: Range };
+  /**
+   * Only this branch (ADR-012): customer payments, expenses, supplier
+   * payments, technician payouts and refunds. Bank activity has no branch and
+   * stays the whole business's (`bankIsWholeBusiness`).
+   */
+  branchId?: string | null;
 }) {
-  const { orgId, baseCurrency, period } = params;
+  const { orgId, baseCurrency, period, branchId } = params;
   const { start: from, end: to } = period.current;
   const { start: priorFrom, end: priorTo } = period.prior;
+  const branch = branchId ? { branchId } : {};
 
   function toBase(p: { amount: number; currency: string; exchangeRateToBase?: number | null }) {
     return toBaseAmount({
@@ -253,19 +278,19 @@ export async function loadCashFlow(params: {
     priorTechnicianTotal,
   ] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: MONEY,
     }),
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: MONEY,
     }),
     prisma.expense.findMany({
-      where: { orgId, paidAt: { gte: from, lte: to } },
+      where: { orgId, ...branch, paidAt: { gte: from, lte: to } },
       select: { ...MONEY, category: true },
     }),
     prisma.supplierPayment.findMany({
-      where: { orgId, paidAt: { gte: from, lte: to } },
+      where: { orgId, ...branch, paidAt: { gte: from, lte: to } },
       select: SUPPLIER_PAYMENT_MONEY,
     }),
     prisma.bankTransaction.aggregate({
@@ -277,27 +302,27 @@ export async function loadCashFlow(params: {
       _sum: { amount: true },
     }),
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: MONEY,
     }),
     prisma.payment.findMany({
-      where: { orgId, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...branch, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: MONEY,
     }),
     prisma.expense.findMany({
-      where: { orgId, paidAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...branch, paidAt: { gte: priorFrom, lte: priorTo } },
       select: MONEY,
     }),
     prisma.supplierPayment.findMany({
-      where: { orgId, paidAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...branch, paidAt: { gte: priorFrom, lte: priorTo } },
       select: SUPPLIER_PAYMENT_MONEY,
     }),
     prisma.bankAccount.count({ where: { orgId } }),
-    loadRefundsOut(orgId, from, to),
-    loadRefundsOut(orgId, priorFrom, priorTo),
+    loadRefundsOut(orgId, from, to, branch),
+    loadRefundsOut(orgId, priorFrom, priorTo, branch),
     // Paid to external technicians: cash out, by the same rule as the profit figure.
-    loadTechnicianCost(orgId, period.current),
-    loadTechnicianCost(orgId, period.prior),
+    loadTechnicianCost(orgId, period.current, branchId),
+    loadTechnicianCost(orgId, period.prior, branchId),
   ]);
 
   // ── Current period ─────────────────────────────────────────────────────────
@@ -361,6 +386,8 @@ export async function loadCashFlow(params: {
     bankCreditTotal,
     bankDebitTotal,
     netBank,
+    /** True when one branch is shown: the bank lines are still the whole business's. */
+    bankIsWholeBusiness: Boolean(branchId),
     priorInvoiceTotal,
     priorSaleTotal,
     priorExpensesTotal,

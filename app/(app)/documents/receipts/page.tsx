@@ -15,6 +15,8 @@ import { findRecentDuplicate } from "@/lib/dedup";
 import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -49,7 +51,7 @@ import { icontains } from "@/lib/db/search";
 export default async function ReceiptsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; period?: string; new?: string; page?: string; size?: string; error?: string; edit?: string }>;
+  searchParams: Promise<{ q?: string; period?: string; new?: string; page?: string; size?: string; error?: string; edit?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
   const db = orgDb(orgId);
@@ -66,6 +68,9 @@ export default async function ReceiptsPage({
   const pageSize = parsePageSize(params.size);
   const createMode = params.new === "1";
   const editId = (params.edit ?? "").trim() || null;
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Jobs list. Only a view filter: actions keep the person's own limit.
+  const branchView = await resolveBranchView(orgId, user, params.branch);
 
   // Edit-dialog link that keeps the current list filters.
   const editHref = (id: string) => {
@@ -74,6 +79,7 @@ export default async function ReceiptsPage({
     if (period !== "all") sp.set("period", period);
     if (params.page) sp.set("page", params.page);
     if (params.size) sp.set("size", params.size);
+    if (branchView.picked) sp.set("branch", branchView.picked);
     sp.set("edit", id);
     return `/documents/receipts?${sp.toString()}`;
   };
@@ -386,7 +392,7 @@ export default async function ReceiptsPage({
   const mine = ownDocumentsOnly(user) ? { createdById: user.id } : {};
   const paymentsWhere = {
     orgId,
-    ...branchWhere(user),
+    ...branchView.where,
     ...mine,
     ...(periodFilter ? { receivedAt: periodFilter } : {}),
     ...(q ? searchWhere : {}),
@@ -425,12 +431,13 @@ export default async function ReceiptsPage({
   const periodCounts = await Promise.all(
     DOCUMENT_PERIOD_OPTIONS.map((o) => {
       const range = dateFilterForDocumentPeriod(o.key, new Date(), org.timezone);
-      return prisma.payment.count({ where: { orgId, ...branchWhere(user), ...mine, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
+      return prisma.payment.count({ where: { orgId, ...branchView.where, ...mine, ...(range ? { receivedAt: range } : {}), ...(q ? searchWhere : {}) } });
     }),
   );
   const pageView = paginationView(page, receiptsTotal, pageSize);
   const receiptsHrefFilters = { q, period: period !== "all" ? period : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const receiptsHref = pageHrefBuilder("/documents/receipts", receiptsHrefFilters);
   const receiptsHrefSize = sizeHrefBuilder("/documents/receipts", receiptsHrefFilters);
@@ -554,6 +561,7 @@ export default async function ReceiptsPage({
     if (key !== "all") sp.set("period", key);
     if (query) sp.set("q", query);
     if (pageSize !== PAGE_SIZE) sp.set("size", String(pageSize));
+    if (branchView.picked) sp.set("branch", branchView.picked);
     const qs = sp.toString();
     return qs ? `/documents/receipts?${qs}` : "/documents/receipts";
   };
@@ -630,6 +638,11 @@ export default async function ReceiptsPage({
   return (
     <section className="space-y-4">
       <FormErrorBanner message={params.error} />
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
       <StatCards
         columns={can.viewAccountsSummary(user) ? 4 : 2}
         cards={[
@@ -646,7 +659,7 @@ export default async function ReceiptsPage({
       <DocListToolbar
         action="/documents/receipts"
         q={q}
-        hidden={{ period: period !== "all" ? period : "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "" }}
+        hidden={{ period: period !== "all" ? period : "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "", branch: branchView.picked ?? "" }}
         clearHref={periodHref(period, "")}
         label="Search receipts"
         placeholder="Search receipt #, reference, invoice # or sale #"
@@ -661,7 +674,7 @@ export default async function ReceiptsPage({
         }))}
         extra={
           <a
-            href={`/api/lists/export?${new URLSearchParams({ type: "payments", ...(q ? { q } : {}), ...(period !== "all" ? { period } : {}) }).toString()}`}
+            href={`/api/lists/export?${new URLSearchParams({ type: "payments", ...(q ? { q } : {}), ...(period !== "all" ? { period } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
             className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
             title="Download the payments in this list as a spreadsheet file"
           >
@@ -777,7 +790,7 @@ export default async function ReceiptsPage({
       />
 
       {editPayment ? (
-        <EditDialog title="Edit receipt" closeHref="/documents/receipts">
+        <EditDialog title="Edit receipt" closeHref={`/documents/receipts${branchQuery(branchView, "?")}`}>
           <form action={updateReceiptAction} className="space-y-3">
             <input type="hidden" name="paymentId" value={editPayment.id} />
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Issue date

@@ -494,11 +494,12 @@ should find the rest easy.
 - [x] O3. Forms name every box above it, keep extras under one "More" line,
       and have one filled button. Plain words in place of PO, GRN, MOQ, Qty,
       Unit cost, Variance.
-- [ ] O4. Owner to confirm: on a new order the filled button is now "Send
+- [x] O4. Owner to confirm: on a new order the filled button is now "Send
       to supplier" (it was "Receive now", which has its own entry on the
       list as "Record a purchase already received"); a line that picks a
       stock item uses the item's name and no longer has a second box to
       reword it; on a supplier the filled button stays "Buy and receive".
+      Confirmed 2026-12-07 by the owner: kept as built.
 - [x] O5. The same recipe for the rest of the system, one section at a time.
 
       Sales is done (section P). Still to do: Finance, Service (jobs,
@@ -611,7 +612,7 @@ on the test copy (no campaign was sent).
       Closed 2026-12-06: voiding a journal entry asks first; every row-menu button greys out while it runs.
 - [x] R10. Not done: no statement can be exported to a spreadsheet, only
       printed; a journal entry has no page of its own.
-      Closed 2026-12-07: profit and loss, VAT, balance sheet, cash flow, trial balance and the new aged receivables page each have a Download beside Print; the journal downloads one row per line. Still open: a journal entry has no page of its own.
+      Closed 2026-12-07: profit and loss, VAT, balance sheet, cash flow, trial balance and the new aged receivables page each have a Download beside Print; the journal downloads one row per line. A journal entry has its own page (2026-12-07): lines, totals, who recorded it, what wrote it in plain words with a link to that record when the reader may open it, and Post, Delete draft and Void as on the list; the account ledger links to it.
 
 ## S. Service matches Documents (2026-12-06)
 
@@ -696,10 +697,10 @@ on the test copy (no campaign was sent).
       payment to a supplier with no rate of its own is not listed, because it
       uses its bill's rate.
       Part closed 2026-12-07: a product price filled in on a new invoice is converted again when the currency or rate changes (a typed price is left alone); editing an invoice checks product minimum prices in the invoice's currency; a supplier payment whose bill also has no rate is listed under Settings, Currencies. Closed 2026-12-07: setting a missing rate posts the ledger entry that was skipped, under the event's own reference and dated when the money moved (payments, refunds, supplier payments, expenses; a payment on an invoice or sale that gets a rate posts at that rate); an expense payment with no rate posts nothing until it has one (the development copy had no face-value entries to repair); an expense can be recorded in another currency with a rate, and the dashboard and AI totals convert it; the cash flow converts a supplier payment at its bill's rate when it has none of its own.
-- [ ] T11. Owner to decide: whether the platform owner should be able to
+- [x] T11. Owner to decide: whether the platform owner should be able to
       change a business's home currency after it has records (today nobody
       can).
-      Part done 2026-12-07 (owner: the platform owner may change it): the platform console can change the home currency of a business that has no recorded money yet. A business with payments, expenses or ledger entries is refused, because old figures would be read in the new money. Lifting that needs the owner to choose: convert old figures at one rate, or treat it as correcting a wrong label.
+      Part done 2026-12-07 (owner: the platform owner may change it): the platform console can change the home currency of a business that has no recorded money yet. A business with payments, expenses or ledger entries is refused, because old figures would be read in the new money. Decided 2026-12-07 by the owner: keep refusing. A business that has recorded money keeps its home currency; nothing old is reinterpreted.
 
 ## U. Insights matches Documents, and paying for the plan you are on (2026-12-06)
 
@@ -729,7 +730,7 @@ on the test copy (no campaign was sent).
 - [x] U8. Not done on Targets: the form offers Daily, Weekly and Yearly,
       which have no tab; there is no way to look at a past period; a target
       beaten by more shows 100%.
-      Closed 2026-12-07: the form offers Monthly, Quarterly and Annual; a previous and next control shows other periods; a beaten target shows its real percentage. Still open: one person can hold only one monthly target in all (needs a data change).
+      Closed 2026-12-07: the form offers Monthly, Quarterly and Annual; a previous and next control shows other periods; a beaten target shows its real percentage. One person can now hold a target for each period (checked migration, 2026-12-07; see X11).
 - [x] U9. Not done on AI Insights: when the answer service is down the
       fallback answers still use technical words; a failed "was this
       useful" still says thank you.
@@ -799,7 +800,7 @@ its branch, so the limit can be switched on area by area.
 - [ ] W7. Not done yet (next batches, one area each): lists, totals,
       reports, the dashboard and downloads limited to a person's branch; the
       branch picker for administrators; making the branch column required.
-      Mostly closed 2026-12-07: a staff member with a branch now sees, opens and acts on only their branch's jobs, intake, field visits, complaints, warranty, sales, the till, leads, quotations, invoices, receipts, refunds, credit notes, delivery notes, expenses, payables, stock locations, counts, transfers and purchasing; a record of another branch is "not found", on the page, in every action and in every PDF. The dashboard, Reports (money figures included), AI Insights and every download follow the branch; an administrator can pick a branch on the Dashboard and on Reports. A transfer is seen by both the sending and the receiving branch. A limited person's forms put records on their own branch. The client statement a branch person prints covers their branch; the one the client gets is the whole account. Still open: the branch column is not yet required (a later checked migration); Finance home, cash flow, VAT and aged receivables stay whole-business until decided; targets are shown as before (owner to decide whether a branch person sees other branches' targets); lists other than Jobs take no picked branch (closed 2026-12-07: the Jobs list has the branch picker and its download follows it; dashboard links into Jobs and Reports keep the picked branch).
+      Mostly closed 2026-12-07: a staff member with a branch now sees, opens and acts on only their branch's jobs, intake, field visits, complaints, warranty, sales, the till, leads, quotations, invoices, receipts, refunds, credit notes, delivery notes, expenses, payables, stock locations, counts, transfers and purchasing; a record of another branch is "not found", on the page, in every action and in every PDF. The dashboard, Reports (money figures included), AI Insights and every download follow the branch; an administrator can pick a branch on the Dashboard and on Reports. A transfer is seen by both the sending and the receiving branch. A limited person's forms put records on their own branch. The client statement a branch person prints covers their branch; the one the client gets is the whole account. Still open: the branch column is not yet required (a later checked migration); Closed 2026-12-07 (owner's decisions): Finance home, cash flow and aged receivables follow the branch, bank activity is labelled whole-business; VAT, profit and loss, balance sheet and trial balance stay whole-business. On Targets a branch person sees their branch's people, their branch's target and whole-business targets, and can set targets for their branch only. Every list takes a picked branch with the same picker (jobs, invoices, quotations, receipts, refunds, credit notes, delivery notes, sales, expenses, payables, complaints, warranty, intake, field visits, purchasing, transfers, stock counts), its download follows it, bulk buttons act on exactly the records they count, and dashboard and finance links keep the branch.
 - [x] W8. Decided for later batches: profit and loss, balance sheet and
       trial balance stay whole-business (ledger entries carry no branch);
       repair requests and complaints from the public go to the main branch;

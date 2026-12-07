@@ -3,7 +3,8 @@ import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
 import { getCurrentUserRole } from "@/lib/session";
-import { branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
@@ -50,7 +51,7 @@ function poNumber(po: { reference: string | null; id: string }) {
 export default async function PurchaseOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; size?: string; q?: string; status?: string; sort?: string }>;
+  searchParams: Promise<{ page?: string; size?: string; q?: string; status?: string; sort?: string; branch?: string }>;
 }) {
   const { user } = await getCurrentUserRole();
   const orgId = user.orgId;
@@ -68,8 +69,10 @@ export default async function PurchaseOrdersPage({
   const tz = await loadOrgZone(orgId);
   const monthStart = startOfMonthIn(now, tz);
 
-  // A staff member with a branch sees that branch's orders only (ADR-012).
-  const branch = branchWhere(user);
+  // A staff member with a branch sees that branch's orders only (ADR-012);
+  // anyone else may narrow the list to one branch with ?branch=<id>.
+  const branchView = await resolveBranchView(orgId, user, params.branch);
+  const branch = branchView.where;
   const where = {
     orgId,
     ...branch,
@@ -128,6 +131,7 @@ export default async function PurchaseOrdersPage({
     status: statusFilter !== "all" ? statusFilter : "",
     sort: sort !== "newest" ? sort : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const poHref = pageHrefBuilder("/inventory/purchase-orders", poHrefFilters);
   const poHrefSize = sizeHrefBuilder("/inventory/purchase-orders", poHrefFilters);
@@ -166,6 +170,7 @@ export default async function PurchaseOrdersPage({
     if (query) p.set("q", query);
     if (sort !== "newest") p.set("sort", sort);
     if (pageSize !== PAGE_SIZE) p.set("size", String(pageSize));
+    if (branchView.picked) p.set("branch", branchView.picked);
     const qs = p.toString();
     return qs ? `/inventory/purchase-orders?${qs}` : "/inventory/purchase-orders";
   };
@@ -198,20 +203,21 @@ export default async function PurchaseOrdersPage({
       {q ? <input type="hidden" name="q" value={q} /> : null}
       <input type="hidden" name="status" value={statusFilter} />
       {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
       <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
         <option value="newest">Newest first</option>
         <option value="expected">Expected soonest first</option>
       </select>
       <button type="submit" className={quietButton}>Apply</button>
       {sort !== "newest" ? (
-        <Link href="/inventory/purchase-orders" className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+        <Link href={`/inventory/purchase-orders${branchQuery(branchView, "?")}`} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
       ) : null}
     </form>
   );
   // The second way to start: goods bought and already in hand.
   const otherLinks = (
     <>
-      <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-orders", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`} className={quietButton}>Export</Link>
+      <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-orders", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
       <Link href="/inventory/purchase-orders/new?fast=1" className={quietButton}>Record a purchase already received</Link>
     </>
   );
@@ -220,11 +226,17 @@ export default async function PurchaseOrdersPage({
     <section className="space-y-4 pb-24 lg:pb-8">
       <HubTabs items={INVENTORY_TABS} />
 
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
+
       <StatCards
         cards={[
           { label: "Open orders", value: openCount, sub: `${thisMonthCount} made this month`, muted: openCount === 0 },
-          { label: "Waiting to arrive", value: receivingCount, muted: receivingCount === 0, href: "/inventory/goods-received" },
-          { label: "Late", value: overdueCount, sub: "past the day expected", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, href: "/inventory/purchase-orders?status=overdue" },
+          { label: "Waiting to arrive", value: receivingCount, muted: receivingCount === 0, href: `/inventory/goods-received${branchQuery(branchView, "?")}` },
+          { label: "Late", value: overdueCount, sub: "past the day expected", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, href: `/inventory/purchase-orders?status=overdue${branchQuery(branchView)}` },
           { label: "Still to arrive", value: formatMoney(pendingValue, baseCurrency), sub: "value of open orders", muted: pendingValue === 0 },
         ]}
       />
@@ -236,6 +248,7 @@ export default async function PurchaseOrdersPage({
           status: statusFilter !== "all" ? statusFilter : "",
           sort: sort !== "newest" ? sort : "",
           size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+          branch: branchView.picked ?? "",
         }}
         clearHref={listHref(statusFilter, "")}
         label="Search orders"
@@ -267,7 +280,7 @@ export default async function PurchaseOrdersPage({
         getRowKey={(po) => po.id}
         empty={
           q || statusFilter !== "all" ? (
-            <>No orders match. <Link href="/inventory/purchase-orders" className="text-[var(--accent)] hover:underline">Show all orders</Link></>
+            <>No orders match. <Link href={`/inventory/purchase-orders${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show all orders</Link></>
           ) : (
             <>No orders yet. <Link href="/inventory/purchase-orders/new" className="text-[var(--accent)] hover:underline">New order</Link></>
           )

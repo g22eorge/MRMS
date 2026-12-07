@@ -16,7 +16,8 @@ import { loadPayables } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { branchLimit, branchWhere } from "@/lib/branches/scope";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { PAYMENT_METHODS, formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -48,6 +49,7 @@ type SearchParams = {
   sort?: string;
   error?: string;
   saved?: string;
+  branch?: string;
 };
 
 const PAGE_SIZE = 20;
@@ -87,12 +89,14 @@ type CreditorRow =
   | { kind: "TECH"; id: string; creditor: string; ref: string; detail: string; balance: number; currency: string; ageDays: number; ageLabel: string; jobNumber: string };
 
 // Inline pay forms for a payables row: clear (or part-pay, for bills) without leaving the page.
-function PayablesRowPay({ r }: { r: CreditorRow }) {
+function PayablesRowPay({ r, branch }: { r: CreditorRow; branch: string | null }) {
+  const branchField = branch ? <input type="hidden" name="branch" value={branch} /> : null;
   if (r.kind === "BILL") {
     return (
       <form action={paySupplierBillAction} className="flex items-center gap-1.5">
         <input type="hidden" name="billId" value={r.id} />
         <input type="hidden" name="section" value="payables" />
+        {branchField}
         <input name="amount" required type="number" min="0.01" step="0.01" max={r.balance} defaultValue={String(r.balance)} aria-label="Amount" className="h-8 w-20 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
         <select aria-label="Payment method" name="method" defaultValue="CASH" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
           {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
@@ -105,6 +109,7 @@ function PayablesRowPay({ r }: { r: CreditorRow }) {
     return (
       <form action={payExpenseAction} className="flex items-center gap-1.5">
         <input type="hidden" name="expenseId" value={r.id} />
+        {branchField}
         <input name="amount" required type="number" min="0.01" step="0.01" max={r.balance} defaultValue={String(r.balance)} aria-label="Amount" className="h-8 w-20 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
         <input aria-label="Date paid" name="paidAt" type="date" defaultValue={eatDateKey()} required className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none" />
         <select aria-label="Payment method" name="method" defaultValue="CASH" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
@@ -153,7 +158,9 @@ export default async function PayablesPage({
   const techFilter = filters.tech ? { assignedToId: filters.tech } : {};
   // A staff member with a branch sees that branch's debts only (ADR-012):
   // each list by its own record's branch (job, supplier bill, expense).
-  const branch = branchWhere(user);
+  // Someone who sees every branch may narrow the page to one with ?branch=.
+  const branchView = await resolveBranchView(orgId, user, filters.branch);
+  const branch = branchView.where;
 
   // ── External tech payouts ─────────────────────────────────────────────────
   const techWhere: Prisma.JobWhereInput = {
@@ -220,7 +227,7 @@ export default async function PayablesPage({
       select: { id: true, name: true, deletedAt: true },
     }).then((people) => peopleForFilter(people, filters.tech)),
 
-    loadPayables(orgId, org.baseCurrency, undefined, branchLimit(user)),
+    loadPayables(orgId, org.baseCurrency, undefined, branch.branchId ?? null),
   ]);
 
   // Header figures, each shown only to those allowed to see that kind of debt.
@@ -402,8 +409,9 @@ export default async function PayablesPage({
 
   // Pagination and links keep the active section + filters (not one-off messages).
   const preserved = Object.fromEntries(
-    Object.entries(filters).filter(([k, v]) => !["page", "error", "saved"].includes(k) && typeof v === "string" && v.length > 0),
+    Object.entries(filters).filter(([k, v]) => !["page", "error", "saved", "branch"].includes(k) && typeof v === "string" && v.length > 0),
   ) as Record<string, string>;
+  if (branchView.picked) preserved.branch = branchView.picked;
 
   // Shell view: only the active section's list renders.
   const sectionTabs = [
@@ -419,6 +427,7 @@ export default async function PayablesPage({
     if (filters.tech) p.set("tech", filters.tech);
     if (filters.bucket) p.set("bucket", filters.bucket);
     if (filters.sort) p.set("sort", filters.sort);
+    if (branchView.picked) p.set("branch", branchView.picked);
     p.set("section", key);
     return `/payables?${p.toString()}`;
   }
@@ -433,6 +442,7 @@ export default async function PayablesPage({
     if (filters.tech) p.set("tech", filters.tech);
     if (filters.bucket) p.set("bucket", filters.bucket);
     if (filters.sort) p.set("sort", filters.sort);
+    if (branchView.picked) p.set("branch", branchView.picked);
     return `/api/payout-followups/export?${p.toString()}`;
   })();
   const pagination = {
@@ -470,7 +480,7 @@ export default async function PayablesPage({
         <>
           <MenuSection label={r.kind === "BILL" ? "Pay this bill" : r.kind === "EXPENSE" ? "Pay this expense" : "Pay the technician"} />
           <div className="px-3 pb-2 [&_form]:flex-wrap">
-            <PayablesRowPay r={r} />
+            <PayablesRowPay r={r} branch={branchView.picked} />
           </div>
           <MenuSection label="More" />
         </>
@@ -499,6 +509,7 @@ export default async function PayablesPage({
         <form action={paySupplierBillAction} className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
           <input type="hidden" name="billId" value={bill.id} />
           <input type="hidden" name="section" value="bills" />
+          {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
           <input name="amount" required type="number" min="0.01" step="0.01" max={balance} defaultValue={String(balance)} aria-label="Amount" className="h-8 w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-emerald-500/50" />
           <select name="method" defaultValue="CASH" aria-label="Payment method" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
             {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
@@ -545,6 +556,7 @@ export default async function PayablesPage({
       <form method="GET" action="/payables" className="space-y-2">
         <input type="hidden" name="section" value={activeTab} />
         {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+        {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
         {canSeeRepairs ? (
           <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
             Technician
@@ -581,7 +593,7 @@ export default async function PayablesPage({
         </label>
         <div className="flex items-center gap-2 pt-1">
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</SubmitButton>
-          <Link href={`/payables?section=${activeTab}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+          <Link href={`/payables?section=${activeTab}${branchQuery(branchView)}`} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
         </div>
       </form>
     </FilterDisclosure>
@@ -597,6 +609,12 @@ export default async function PayablesPage({
         <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
           {filters.saved}
         </p>
+      ) : null}
+
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
       ) : null}
 
       <StatCards
@@ -634,7 +652,7 @@ export default async function PayablesPage({
       <DocListToolbar
         action="/payables"
         q={filters.q ?? ""}
-        hidden={{ section: activeTab, tech: filters.tech ?? "", bucket: filters.bucket ?? "", sort: filters.sort ?? "" }}
+        hidden={{ section: activeTab, tech: filters.tech ?? "", bucket: filters.bucket ?? "", sort: filters.sort ?? "", branch: branchView.picked ?? "" }}
         clearHref={clearSearchHref}
         label="Search what you owe"
         placeholder="Search supplier, technician, job or bill number"
@@ -648,7 +666,8 @@ export default async function PayablesPage({
       {/* The toolbar shows these on a laptop only; a phone gets them here. */}
       <div className="relative flex flex-wrap items-center justify-end gap-2 lg:hidden">{exportLink}{filterPanel}</div>
 
-      {/* Everything, one age group chosen: pay the whole group in one go. */}
+      {/* Everything, one age group chosen: pay the whole group in one go, on
+          the branch shown (the action checks the branch it is sent). */}
       {activeTab === "payables" && canSeePayables && bucketFilter !== "all" && bucketedRows.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
@@ -656,6 +675,7 @@ export default async function PayablesPage({
           </p>
           <form action={payBucketAction} className="ml-auto flex items-center gap-1.5">
             <input type="hidden" name="bucket" value={bucketFilter} />
+            {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
             <select name="method" defaultValue="CASH" aria-label="Payment method" className="h-8 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none">
               {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>)}
             </select>
@@ -910,7 +930,7 @@ export default async function PayablesPage({
             // their forms live in the row menu with Open and the PDFs.
             actions={(r) => (
               <>
-                {r.kind === "TECH" ? <PayablesRowPay r={r} /> : null}
+                {r.kind === "TECH" ? <PayablesRowPay r={r} branch={branchView.picked} /> : null}
                 {payablesMenu(r, false)}
               </>
             )}
@@ -925,7 +945,7 @@ export default async function PayablesPage({
               {topCreditors.map((c) => (
                 <Link
                   key={c.name}
-                  href={`/payables?section=payables${filters.q ? "" : `&q=${encodeURIComponent(c.name)}`}`}
+                  href={`/payables?section=payables${filters.q ? "" : `&q=${encodeURIComponent(c.name)}`}${branchQuery(branchView)}`}
                   title={`${c.count} open item${c.count !== 1 ? "s" : ""}`}
                   className="whitespace-nowrap hover:text-[var(--ink)]"
                 >

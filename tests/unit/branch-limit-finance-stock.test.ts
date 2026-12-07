@@ -115,7 +115,9 @@ const NOT_LIMITED_HERE: Record<string, string> = {
 };
 
 const CALL = /\.(expense|expensePayment|supplierBill|supplierPayment|purchaseOrder|purchaseRequest|goodsReceived|stockCount|stockTransfer|stockLocation)\.(findMany|findFirst|findUnique|count|aggregate|groupBy|updateMany|update|deleteMany|delete)\(/;
-const LIMIT = /branchWhere|canSeeBranch|transferVisibleWhere/;
+// resolveBranchView (lib/reports/branch-view.ts) applies branchWhere for a list
+// that also takes a picked branch (?branch=), so it counts as the limit.
+const LIMIT = /branchWhere|canSeeBranch|transferVisibleWhere|resolveBranchView/;
 
 function filesUnder(dir: string): string[] {
   let out: string[] = [];

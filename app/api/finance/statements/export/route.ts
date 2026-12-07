@@ -7,6 +7,11 @@
  * figures on screen. Who may download is who may open the pages: the finance
  * hub (app/(app)/finance/layout.tsx) and can.viewFinancials. Every loader is
  * given the signed-in user's `orgId`.
+ *
+ * Cash flow and aged receivables follow the branch as their pages do
+ * (ADR-012): the person's own branch when they are limited to one, else
+ * every branch or the one picked with `branch=<id>`, and the file then says
+ * which branch. The other statements are the whole business's.
  */
 import { NextRequest, NextResponse } from "next/server";
 
@@ -15,10 +20,11 @@ import { parsePeriodInt } from "@/lib/date-eat";
 import { statementPeriod } from "@/lib/date-ranges";
 import { AGE_BUCKETS, AGE_BUCKET_LABEL, loadAgedReceivables } from "@/lib/finance/aged-receivables";
 import { canAccessFinanceHub } from "@/lib/finance/routes";
-import { loadBalanceSheet, loadCashFlow, loadProfitAndLoss, loadTrialBalance } from "@/lib/finance/statement-figures";
+import { expenseCategoryLabel, loadBalanceSheet, loadCashFlow, loadProfitAndLoss, loadTrialBalance } from "@/lib/finance/statement-figures";
 import { loadVatFigures } from "@/lib/finance/vat";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { branchAbout, resolveBranchView, type BranchView } from "@/lib/reports/branch-view";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 import { zoneOrDefault } from "@/lib/zoned-time";
 
@@ -39,7 +45,16 @@ type Built = {
   about?: Array<[string, CsvCell]>;
   totals?: Cells;
 };
-type Context = { orgId: string; currency: string; zone: string; year: number; month: number; mode: "month" | "ytd" };
+type Context = {
+  orgId: string;
+  currency: string;
+  zone: string;
+  year: number;
+  month: number;
+  mode: "month" | "ytd";
+  /** Used only by the statements that follow the branch. */
+  branch: BranchView;
+};
 
 const AMOUNT_COLUMNS: CsvColumn<Cells>[] = [
   { key: "section", label: "Section" },
@@ -159,14 +174,21 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
   "cash-flow": async (ctx) => {
     const { orgId, currency } = ctx;
     const period = statementPeriod(ctx.year, ctx.month, ctx.mode, ctx.zone);
-    const s = await loadCashFlow({ orgId, baseCurrency: currency, period });
+    const s = await loadCashFlow({ orgId, baseCurrency: currency, period, branchId: ctx.branch.where.branchId });
     const line = (section: string, label: string, amount: number, prior?: number): Cells => ({
       section, line: label, amount: csvMoney(amount), prior: prior === undefined ? "" : csvMoney(prior),
     });
     return {
       name: "Cash flow",
       period: periodWords(ctx),
-      about: [["Earlier period", priorWords(ctx)], ["Money out", "Shown as positive amounts"]],
+      about: [
+        ...branchAbout(ctx.branch),
+        ["Earlier period", priorWords(ctx)],
+        ["Money out", "Shown as positive amounts"],
+        ...(s.bankIsWholeBusiness && s.bankAccountsCount > 0
+          ? [["Bank accounts", "Whole business: bank accounts are not kept per branch"] as [string, CsvCell]]
+          : []),
+      ],
       columns: COMPARED_COLUMNS,
       rows: [
         line("Money in", "Repair invoice receipts", s.invoicePaymentsTotal, s.priorInvoiceTotal),
@@ -186,7 +208,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
             ]
           : []),
         ...s.topExpenseCategories.map(([category, amount]) =>
-          line("Expenses by type", category.charAt(0) + category.slice(1).toLowerCase(), amount)),
+          line("Expenses by type", expenseCategoryLabel(category), amount)),
       ],
     };
   },
@@ -218,7 +240,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
 
   "aged-receivables": async (ctx) => {
     const asAt = new Date();
-    const aged = await loadAgedReceivables({ orgId: ctx.orgId, baseCurrency: ctx.currency, zone: ctx.zone, asAt });
+    const aged = await loadAgedReceivables({ orgId: ctx.orgId, baseCurrency: ctx.currency, zone: ctx.zone, asAt, branchId: ctx.branch.where.branchId });
     const money = (row: Record<(typeof AGE_BUCKETS)[number] | "total", number>): Cells => ({
       ...Object.fromEntries(AGE_BUCKETS.map((bucket) => [bucket, csvMoney(row[bucket])])),
       total: csvMoney(row.total),
@@ -227,6 +249,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
       name: "Aged receivables",
       period: `As at ${csvDate(asAt, ctx.zone)}`,
       about: [
+        ...branchAbout(ctx.branch),
         ["Counted", "Issued invoices and sales that still owe something, after credit notes and part payments"],
         ["Ageing", "By due date. A document with no due date ages from the day it was issued."],
       ],
@@ -275,7 +298,8 @@ export async function GET(request: NextRequest) {
   const month = monthRaw >= 1 && monthRaw <= 12 ? monthRaw : now.getMonth() + 1;
   const mode = params.get("mode") === "ytd" ? "ytd" : "month";
 
-  const built = await build({ orgId, currency: org.baseCurrency, zone, year, month, mode });
+  const branch = await resolveBranchView(orgId, user, params.get("branch"));
+  const built = await build({ orgId, currency: org.baseCurrency, zone, year, month, mode, branch });
   const csv = toCsv(built.rows, built.columns, {
     about: [
       ["Business", org.name],

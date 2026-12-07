@@ -11,6 +11,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { deleteSupplierPayment, recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { withBranchParam } from "@/lib/branches/keep-branch";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
@@ -234,7 +235,7 @@ export async function createSupplierPaymentAction(formData: FormData): Promise<v
 
   if (!billId) return;
   if (!Number.isFinite(amount) || amount <= 0) {
-    redirect(`/inventory/supplier-bills?error=${encodeURIComponent("Enter a payment amount greater than zero.")}`);
+    redirect(withBranchParam(`/inventory/supplier-bills?error=${encodeURIComponent("Enter a payment amount greater than zero.")}`, formData));
   }
 
   const billPath = `/inventory/supplier-bills/${billId}`;

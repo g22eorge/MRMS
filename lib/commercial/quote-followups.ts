@@ -289,31 +289,60 @@ export async function sendQuoteFollowUpForQuotation(params: {
   });
 }
 
-export async function sendQuoteFollowUpsBulk(params: {
+export type BulkQuoteScope = {
   orgId: string;
-  actorUserId?: string;
-  /** Only this branch (ADR-012): set for a person limited to one. */
+  /** Only this branch (ADR-012): the person's own, or the one picked on the list. */
   branchId?: string | null;
-}): Promise<QuoteFollowUpBulkSummary> {
-  const summary: QuoteFollowUpBulkSummary = { sent: 0, skipped: 0, failed: 0, errors: [] };
+  /** Only records this person raised: set when they see only their own documents. */
+  createdById?: string | null;
+};
 
-  const [jobs, quotations] = await Promise.all([
+function scopeWhere(scope: BulkQuoteScope) {
+  return {
+    orgId: scope.orgId,
+    ...(scope.branchId ? { branchId: scope.branchId } : {}),
+    ...(scope.createdById ? { createdById: scope.createdById } : {}),
+  };
+}
+
+/**
+ * The jobs awaiting a quote decision and the sent quotations a bulk follow-up
+ * reaches. A job whose sent quotation is already among those quotations is
+ * left out, so its client gets one message, not two.
+ */
+async function followUpTargets(scope: BulkQuoteScope) {
+  const [awaitingJobs, quotations] = await Promise.all([
     prisma.job.findMany({
-      where: {
-        orgId: params.orgId,
-        ...(params.branchId ? { branchId: params.branchId } : {}),
-        status: "AWAITING_APPROVAL",
-        clientApproved: null,
-      },
+      where: { ...scopeWhere(scope), status: "AWAITING_APPROVAL", clientApproved: null },
       select: { id: true },
       take: 50,
     }),
     prisma.quotation.findMany({
-      where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), status: "SENT" },
-      select: { id: true },
+      where: { ...scopeWhere(scope), status: "SENT" },
+      select: { id: true, jobId: true },
       take: 50,
     }),
   ]);
+  const coveredJobs = new Set(quotations.map((q) => q.jobId).filter((id): id is string => Boolean(id)));
+  const jobs = awaitingJobs.filter((job) => !coveredJobs.has(job.id));
+  return { jobs, quotations };
+}
+
+/**
+ * How many records "Follow up all" would reach, for its button: the same
+ * query, branch, own-documents rule and caps as sendQuoteFollowUpsBulk.
+ */
+export async function countQuoteFollowUpTargets(scope: BulkQuoteScope): Promise<{ jobs: number; quotations: number }> {
+  const { jobs, quotations } = await followUpTargets(scope);
+  return { jobs: jobs.length, quotations: quotations.length };
+}
+
+export async function sendQuoteFollowUpsBulk(params: BulkQuoteScope & {
+  actorUserId?: string;
+}): Promise<QuoteFollowUpBulkSummary> {
+  const summary: QuoteFollowUpBulkSummary = { sent: 0, skipped: 0, failed: 0, errors: [] };
+
+  const { jobs, quotations } = await followUpTargets(params);
 
   for (const job of jobs) {
     const result = await sendQuoteFollowUpForJob({
@@ -345,24 +374,33 @@ export async function sendQuoteFollowUpsBulk(params: {
   return summary;
 }
 
-export async function expireStaleQuotationDrafts(params: {
-  orgId: string;
-  actorUserId?: string;
-  /** Only this branch (ADR-012): set for a person limited to one. */
-  branchId?: string | null;
-  staleDays?: number;
-  now?: Date;
-}): Promise<DraftExpirySummary> {
-  const now = params.now ?? new Date();
-  const staleDays = params.staleDays ?? DEFAULT_DRAFT_STALE_DAYS;
+type DraftExpiryScope = BulkQuoteScope & { staleDays?: number; now?: Date };
 
+/** The drafts an expiry run would expire, capped as the run is. */
+async function staleDrafts(scope: DraftExpiryScope) {
+  const now = scope.now ?? new Date();
+  const staleDays = scope.staleDays ?? DEFAULT_DRAFT_STALE_DAYS;
   const drafts = await prisma.quotation.findMany({
-    where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), status: "DRAFT" },
+    where: { ...scopeWhere(scope), status: "DRAFT" },
     select: { id: true, quoteNumber: true, status: true, createdAt: true, validUntil: true },
     take: 200,
   });
+  return drafts.filter((row) => shouldExpireQuotationDraft(row, { staleDays, now }));
+}
 
-  const toExpire = drafts.filter((row) => shouldExpireQuotationDraft(row, { staleDays, now }));
+/**
+ * How many drafts "Expire stale drafts" would expire, for its button: the same
+ * query, branch, own-documents rule, staleness rule and cap as the run.
+ */
+export async function countStaleQuotationDrafts(scope: DraftExpiryScope): Promise<number> {
+  return (await staleDrafts(scope)).length;
+}
+
+export async function expireStaleQuotationDrafts(params: DraftExpiryScope & {
+  actorUserId?: string;
+}): Promise<DraftExpirySummary> {
+  const staleDays = params.staleDays ?? DEFAULT_DRAFT_STALE_DAYS;
+  const toExpire = await staleDrafts(params);
   if (toExpire.length === 0) {
     return { expired: 0, quoteNumbers: [] };
   }

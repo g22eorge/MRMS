@@ -80,11 +80,19 @@ export function branchAbout(view: Pick<BranchView, "branchName">): Array<[string
 }
 
 /** The pages a dashboard link may carry the branch to: they read `?branch=`. */
-const PAGES_THAT_TAKE_A_BRANCH = new Set(["/jobs", "/reports"]);
+const PAGES_THAT_TAKE_A_BRANCH = new Set([
+  "/jobs", "/reports", "/finance", "/finance/expenses", "/payables",
+  "/finance/reports/cash-flow", "/finance/reports/aged-receivables",
+  "/documents/invoices", "/documents/quotations", "/documents/receipts",
+  "/documents/refunds", "/documents/credit-notes", "/documents/delivery-notes",
+  "/sales", "/complaints", "/warranty", "/intake", "/field",
+  "/inventory/purchase-requests", "/inventory/purchase-orders", "/inventory/goods-received",
+  "/inventory/supplier-bills", "/inventory/transfers", "/inventory/stock-counts",
+]);
 
 /**
  * A dashboard link that keeps the branch the dashboard covers, when it goes
- * to a page that takes one (the Jobs list, Reports). Any other link, or no
+ * to a page that takes one (the lists and finance pages above). Any other link, or no
  * branch, comes back unchanged. For someone limited to a branch the id is
  * their own, which those pages apply anyway.
  */

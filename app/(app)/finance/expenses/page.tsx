@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { ExpenseCategory, PaymentMethod } from "@prisma/client";
 import { Prisma } from "@prisma/client";
-import { getCurrentUserRole } from "@/lib/session";
 
 import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
@@ -21,6 +20,9 @@ import {
   recordExpensePayment,
 } from "@/lib/commercial/expense-payments";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { withBranchParam } from "@/lib/branches/keep-branch";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { formatMoneyCompact } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -73,8 +75,8 @@ interface Props {
 }
 
 export default async function ExpensesPage({ searchParams }: Props) {
-  const { user } = await getCurrentUserRole();
-  const db = orgDb(user.orgId);
+  const { user, orgId } = await requireOrgSession();
+  const db = orgDb(orgId);
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
   const sp = await searchParams;
@@ -88,6 +90,11 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const sort = sp.sort === "oldest" ? "oldest" : sp.sort === "due" ? "due" : "newest";
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
+  // ADR-012: someone who sees every branch may narrow the list and its totals
+  // to one with ?branch=<id>; a limited person always gets their own.
+  const branchView = await resolveBranchView(orgId, user, sp.branch);
+  const branchHidden = branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null;
+  const resetHref = `/finance/expenses${branchQuery(branchView, "?")}`;
 
   const now = new Date();
   const thisYear = now.getFullYear();
@@ -115,7 +122,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   // silently dropped the period.
   // A staff member with a branch sees that branch's expenses only (ADR-012).
   const baseWhere: Prisma.ExpenseWhereInput = {
-    ...branchWhere(user),
+    ...branchView.where,
     ...(catFilter ? { category: catFilter } : {}),
     AND: [
       // paidAt where it exists, falling back to createdAt — the same pairing the
@@ -166,7 +173,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
       // One wide slim fetch for the trend chart + MoM/YTD comparisons below,
       // bucketed in JS — replaces four overlapping full scans.
       db.expense.findMany({
-        where: { ...branchWhere(user), paidAt: { gte: prevYtdStart } },
+        where: { ...branchView.where, paidAt: { gte: prevYtdStart } },
         select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true },
       }),
       // Tab counts under the same category, period and search.
@@ -396,7 +403,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     if (!can.viewFinancials(user)) redirect("/dashboard");
 
     const fail = (message: string): never =>
-      redirect(`/finance/expenses?error=${encodeURIComponent(message)}`);
+      redirect(withBranchParam(`/finance/expenses?error=${encodeURIComponent(message)}`, formData));
 
     const expenseId = String(formData.get("expenseId") ?? "").trim();
     if (!expenseId) return;
@@ -438,7 +445,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     if (!can.viewFinancials(user)) redirect("/dashboard");
 
     const fail = (message: string): never =>
-      redirect(`/finance/expenses?error=${encodeURIComponent(message)}`);
+      redirect(withBranchParam(`/finance/expenses?error=${encodeURIComponent(message)}`, formData));
 
     const expenseId = String(formData.get("expenseId") ?? "").trim();
     if (!expenseId) return;
@@ -501,7 +508,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     revalidatePath("/finance/expenses");
     revalidatePath("/payout-followups");
     // Close the edit dialog: a plain revalidate would leave ?edit= set.
-    redirect("/finance/expenses");
+    redirect(withBranchParam("/finance/expenses", formData));
   }
 
   async function deleteExpenseAction(formData: FormData) {
@@ -576,6 +583,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             {!expense.paidAt && canWrite ? (
               <form action={markExpensePaidAction} className="space-y-2 border-b border-[var(--line)] px-3 py-2.5">
                 <input type="hidden" name="expenseId" value={expense.id} />
+                {branchHidden}
                 <p className="text-[0.75rem] font-semibold text-[var(--ink)]">
                   Still to pay: {expense.currency} {(expense.amount - expense.paidAmount).toLocaleString()}
                   {expense.paidAmount > 0 ? ` (paid ${expense.paidAmount.toLocaleString()} so far)` : ""}
@@ -662,6 +670,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     if (nextStatus) base.set("status", nextStatus);
     if (nextSort) base.set("sort", nextSort);
     if (nextEdit) base.set("edit", nextEdit);
+    if (branchView.picked) base.set("branch", branchView.picked);
     const s = base.toString();
     return `/finance/expenses${s ? `?${s}` : ""}`;
   };
@@ -676,6 +685,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     status: statusFilter !== "all" ? statusFilter : "",
     sort: sort !== "newest" ? sort : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
+    branch: branchView.picked ?? "",
   };
   const expensesHref = pageHrefBuilder("/finance/expenses", expensesHrefFilters);
   const expensesHrefSize = sizeHrefBuilder("/finance/expenses", expensesHrefFilters);
@@ -750,6 +760,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
       <form method="GET" action="/finance/expenses" className="space-y-2">
         {q ? <input type="hidden" name="q" value={q} /> : null}
         {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
+        {branchHidden}
         <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
           Period
           <select name="period" defaultValue={periodFilter === "all" ? "" : periodFilter} className={`mt-1 ${filterCtrl}`}>
@@ -778,7 +789,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         </label>
         <div className="flex items-center gap-2 pt-1">
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</SubmitButton>
-          <Link href="/finance/expenses" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+          <Link href={resetHref} className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
         </div>
       </form>
     </FilterDisclosure>
@@ -794,7 +805,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     <>
       <Link href="/finance/recurring-expenses" className={quietLink}>Repeating expenses</Link>
       <Link href="/finance/reports/pl" className={quietLink}>Profit and loss</Link>
-      <a href={`/api/reports/export?type=expenses&month=${exportPeriod.month}`} className={quietLink} title={`Download ${exportPeriod.words} expenses as a spreadsheet file`}>Export</a>
+      <a href={`/api/reports/export?type=expenses&month=${exportPeriod.month}${branchQuery(branchView)}`} className={quietLink} title={`Download ${exportPeriod.words} expenses as a spreadsheet file`}>Export</a>
     </>
   );
   const dialogProps = {
@@ -817,6 +828,12 @@ export default async function ExpensesPage({ searchParams }: Props) {
         <p className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
           {sp.error}
         </p>
+      ) : null}
+
+      {branchView.showPicker ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
       ) : null}
 
       <StatCards
@@ -866,6 +883,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
           period: periodFilter !== "all" ? periodFilter : "",
           status: statusFilter !== "all" ? statusFilter : "",
           sort: sort !== "newest" ? sort : "",
+          branch: branchView.picked ?? "",
         }}
         clearHref={filterUrl({ q: "" })}
         label="Search expenses"
@@ -897,7 +915,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         getRowKey={(expense) => expense.id}
         empty={
           q || catFilter || statusFilter !== "all" || periodFilter !== "all" ? (
-            <>No expenses match. <Link href="/finance/expenses" className="text-[var(--accent)] hover:underline">Show all expenses</Link></>
+            <>No expenses match. <Link href={resetHref} className="text-[var(--accent)] hover:underline">Show all expenses</Link></>
           ) : (
             "No expenses recorded yet."
           )
@@ -1024,9 +1042,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
       />
 
       {editExpense ? (
-        <EditDialog title={`Edit ${editExpense.expenseNumber}`} closeHref="/finance/expenses">
+        <EditDialog title={`Edit ${editExpense.expenseNumber}`} closeHref={resetHref}>
           <form action={updateExpenseAction} className="space-y-3">
             <input type="hidden" name="expenseId" value={editExpense.id} />
+            {branchHidden}
             <label className={editLabel}>
               Description <span className="text-red-500">*</span>
               <input

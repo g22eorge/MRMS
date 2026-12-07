@@ -165,9 +165,9 @@ describe("one profit figure (issue #26)", () => {
 
   it("cash flow counts what was paid to external technicians", () => {
     // The page's figures are loadCashFlow, shared with its spreadsheet download.
-    expect(read("app/(app)/finance/reports/cash-flow/page.tsx")).toContain("await loadCashFlow({ orgId, baseCurrency: currency, period })");
+    expect(read("app/(app)/finance/reports/cash-flow/page.tsx")).toContain("await loadCashFlow({ orgId, baseCurrency: currency, period, branchId: branchView.where.branchId })");
     const src = read("lib/finance/statement-figures.ts");
-    expect(src).toContain("loadTechnicianCost(orgId, period.current)");
+    expect(src).toContain("loadTechnicianCost(orgId, period.current, branchId)");
     expect(src).toMatch(/totalOutflow = expensesTotal \+ supplierPaymentsTotal \+ technicianTotal \+ refundsTotal/);
   });
 });

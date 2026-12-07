@@ -4,6 +4,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
@@ -74,8 +76,10 @@ export default async function StockTransfersPage({
   // A staff member with a branch sees transfers sent from their branch or to
   // one of its locations (ADR-012, lib/inventory/transfer-access). The location
   // list below stays whole-business: it names both ends of a transfer and
-  // offers destinations at other branches.
-  const branch = await transferVisibleWhere(prisma, orgId, user);
+  // offers destinations at other branches. Anyone else may narrow the list to
+  // one branch with ?branch=<id>: the transfers that branch sends or receives.
+  const branchView = await resolveBranchView(orgId, user, typeof params.branch === "string" ? params.branch : null);
+  const branch = await transferVisibleWhere(prisma, orgId, user, branchView.picked);
   const where = {
     orgId,
     AND: [branch],
@@ -117,13 +121,14 @@ export default async function StockTransfersPage({
   ]);
   const locationName = new Map(locations.map((location) => [location.id, location.name]));
   const pageView = paginationView(page, transfersTotal, pageSize);
-  const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };
+  const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "newest" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "", branch: branchView.picked ?? "" };
   const hrefForPage = pageHrefBuilder("/inventory/transfers", hrefForPageFilters);
   const hrefForPageSize = sizeHrefBuilder("/inventory/transfers", hrefForPageFilters);
 
   const keep: Record<string, string> = {
     sort: sort !== "newest" ? sort : "",
     size: pageSize !== PAGE_SIZE ? String(pageSize) : "",
+    branch: branchView.picked ?? "",
   };
   const tabHref = (status: string, query: string) => {
     const p = new URLSearchParams(Object.entries(keep).filter(([, v]) => v));
@@ -145,6 +150,7 @@ export default async function StockTransfersPage({
   const modalParts = parts.map((part) => ({ id: part.id, name: part.name }));
 
   // Named so the same status actions render in the desktop table AND mobile card.
+  const branchField = branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null;
   const renderTransferActions = (transfer: (typeof transfers)[number]) => {
     const canCancel = transfer.status === "REQUESTED" || transfer.status === "APPROVED";
     const hasAction = transfer.status === "REQUESTED" || transfer.status === "APPROVED" || transfer.status === "DISPATCHED";
@@ -153,19 +159,19 @@ export default async function StockTransfersPage({
       <RowActionsMenu label={`Actions for ${transfer.transferNumber}`} size="compact">
         {transfer.status === "REQUESTED" ? (
           <form action={approveStockTransferAction}>
-            <input type="hidden" name="id" value={transfer.id} />
+            <input type="hidden" name="id" value={transfer.id} />{branchField}
             <MenuActionButton icon="save" tone="accent">Approve</MenuActionButton>
           </form>
         ) : null}
         {transfer.status === "APPROVED" ? (
           <form action={dispatchStockTransferAction}>
-            <input type="hidden" name="id" value={transfer.id} />
+            <input type="hidden" name="id" value={transfer.id} />{branchField}
             <MenuActionButton icon="delivery">Send it out</MenuActionButton>
           </form>
         ) : null}
         {transfer.status === "DISPATCHED" ? (
           <form action={receiveStockTransferAction}>
-            <input type="hidden" name="id" value={transfer.id} />
+            <input type="hidden" name="id" value={transfer.id} />{branchField}
             <MenuActionButton icon="receipt" tone="success">Mark as received</MenuActionButton>
           </form>
         ) : null}
@@ -173,7 +179,7 @@ export default async function StockTransfersPage({
           <>
             <MenuSection label="Did not arrive" />
             <form action={returnStockTransferAction}>
-              <input type="hidden" name="id" value={transfer.id} />
+              <input type="hidden" name="id" value={transfer.id} />{branchField}
               <MenuActionButton icon="close" tone="danger">Put it back where it came from</MenuActionButton>
             </form>
           </>
@@ -182,7 +188,7 @@ export default async function StockTransfersPage({
           <>
             <MenuSection label="No longer needed" />
             <form action={cancelStockTransferAction}>
-              <input type="hidden" name="id" value={transfer.id} />
+              <input type="hidden" name="id" value={transfer.id} />{branchField}
               <MenuActionButton icon="close" tone="danger">Cancel transfer</MenuActionButton>
             </form>
           </>
@@ -197,6 +203,7 @@ export default async function StockTransfersPage({
       {q ? <input type="hidden" name="q" value={q} /> : null}
       <input type="hidden" name="status" value={statusFilter} />
       {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
+      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
       <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
         <option value="newest">Newest first</option>
         <option value="oldest">Oldest first</option>
@@ -213,6 +220,11 @@ export default async function StockTransfersPage({
           {created ? <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Transfer saved. It is waiting for approval.</div> : null}
           {locationCreated ? <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Location added. You need two locations to move stock between them.</div> : null}
           {error ? <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-700 dark:text-red-400">{error}</div> : null}
+          {branchView.showPicker ? (
+            <div className="flex justify-end max-sm:justify-stretch">
+              <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+            </div>
+          ) : null}
 
           <StatCards
             cards={[
@@ -260,7 +272,7 @@ export default async function StockTransfersPage({
         pagination={{ page: pageView.page, pageSize, total: transfersTotal, hrefForPage, hrefForSize: hrefForPageSize, unit: "transfers" }}
         empty={
           q || statusFilter !== "all" ? (
-            <>No transfers match. <Link href="/inventory/transfers" className="text-[var(--accent)] hover:underline">Show all transfers</Link></>
+            <>No transfers match. <Link href={`/inventory/transfers${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show all transfers</Link></>
           ) : locations.length < 2 ? (
             "No transfers yet. Stock moves between two locations, so add a second location first. Move stock will ask for it."
           ) : (

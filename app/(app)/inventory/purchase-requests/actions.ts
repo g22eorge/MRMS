@@ -10,6 +10,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { withBranchParam } from "@/lib/branches/keep-branch";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyPurchaseRequest } from "@/lib/notifications";
@@ -172,7 +173,7 @@ export async function deletePurchaseRequestAction(formData: FormData): Promise<v
 
   revalidatePath("/inventory/purchase-requests");
   if (request.convertedPoId) revalidatePath(`/inventory/purchase-orders/${request.convertedPoId}`);
-  redirect(flash("/inventory/purchase-requests", "Purchase request deleted"));
+  redirect(flash(withBranchParam("/inventory/purchase-requests", formData), "Purchase request deleted"));
 }
 
 export async function convertPurchaseRequestToPoAction(formData: FormData): Promise<void> {
