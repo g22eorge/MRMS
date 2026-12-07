@@ -20,7 +20,7 @@ import { composeUniversalNumber, getOrgNumberConfig } from "@/lib/commercial/org
 type Tx = TxClient;
 
 // Standard cash-basis chart of accounts. Seeded per-org on first post.
-const CORE_ACCOUNTS = [
+export const CORE_ACCOUNTS = [
   { code: "1000", name: "Cash & Bank", type: "ASSET" },
   // Cash sub-accounts: postings hit the channel the money actually moved on,
   // so till, mobile-money and bank balances read straight out of the ledger.

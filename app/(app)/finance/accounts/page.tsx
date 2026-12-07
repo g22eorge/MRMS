@@ -16,6 +16,7 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { can } from "@/lib/permissions";
 import { DEFAULT_COA } from "@/lib/default-coa";
+import { ensureCoreAccounts } from "@/lib/accounting/post";
 import { DataTable } from "@/components/ui/DataTable";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { AddAccountDialog } from "./AddAccountDialog";
@@ -137,6 +138,10 @@ export default async function ChartOfAccountsPage({
     if (!["ADMIN", "MANAGER"].includes(_u.role)) return;
     const seedOrgId = _u.orgId;
     const db = orgDb(seedOrgId);
+
+    // The accounts the app posts to automatically go in first, locked, so the
+    // optional list below can never give one of them another meaning.
+    await prisma.$transaction((tx) => ensureCoreAccounts(tx, seedOrgId));
 
     // Fetch codes that already exist so we can skip them
     const existing = await db.chartOfAccount.findMany({ select: { code: true } });
