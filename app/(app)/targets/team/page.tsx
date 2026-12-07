@@ -17,7 +17,8 @@ import { isTargetPeriodLabel, percentOfTarget, plainTargetPeriod, shiftTargetPer
 
 /**
  * Every employee's progress for a month, on one page: their open leads, what
- * they won and lost, the money credited to them, and how far along their
+ * they won and lost, the sales credited to them (shop sales and invoice
+ * payments; repairs are left out, owner 2026-12-07), and how far along their
  * revenue and leads-won targets are. Someone limited to a branch sees their
  * branch's people (ADR-012).
  */
@@ -64,7 +65,9 @@ export default async function TeamProgressPage({ searchParams }: { searchParams:
         open: l.openTotal,
         won: l.won,
         lost: l.lost,
-        money: revenue.people.get(p.id)?.total ?? 0,
+        // Sales only: a repair counts for whoever booked the job, usually the
+        // front desk, so it would put them on a sales chart.
+        money: (revenue.people.get(p.id)?.pos ?? 0) + (revenue.people.get(p.id)?.invoice ?? 0),
         revenueTarget: targetOf(p.id, "REVENUE"),
         leadsTarget: targetOf(p.id, "LEADS_CONVERTED"),
       };
@@ -104,8 +107,8 @@ export default async function TeamProgressPage({ searchParams }: { searchParams:
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Leaderboard
-          title={`Money brought in, ${plainTargetPeriod(month)}`}
-          rows={[...rows].sort((a, b) => b.money - a.money)}
+          title={`Sales, ${plainTargetPeriod(month)}`}
+          rows={rows.filter((r) => r.money > 0 || r.revenueTarget).sort((a, b) => b.money - a.money)}
           value={(r) => r.money}
           target={(r) => r.revenueTarget?.target ?? null}
           format={(n) => formatMoneyCompact(n, currency)}
@@ -113,7 +116,7 @@ export default async function TeamProgressPage({ searchParams }: { searchParams:
         />
         <Leaderboard
           title={`Leads won, ${plainTargetPeriod(month)}`}
-          rows={[...rows].sort((a, b) => b.won - a.won || b.money - a.money)}
+          rows={rows.filter((r) => r.won > 0 || r.open > 0 || r.leadsTarget).sort((a, b) => b.won - a.won || b.money - a.money)}
           value={(r) => r.won}
           target={(r) => r.leadsTarget?.target ?? null}
           format={(n) => n.toLocaleString()}
@@ -122,7 +125,7 @@ export default async function TeamProgressPage({ searchParams }: { searchParams:
       </div>
 
       <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-        Open leads are as of today. Won, lost and money are for {plainTargetPeriod(month)}: money counts repairs booked, shop sales rung up and invoice payments received for the salesperson.
+        Open leads are as of today. Won, lost and sales are for {plainTargetPeriod(month)}: sales are shop sales rung up and invoice payments received for the salesperson. Repairs are not on this page&apos;s chart; a revenue target still counts them.
       </p>
 
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
@@ -148,7 +151,7 @@ export default async function TeamProgressPage({ searchParams }: { searchParams:
             { key: "open", header: "Open leads", align: "right", className: "tabular-nums", cell: (r) => r.open },
             { key: "won", header: "Won", align: "right", className: "tabular-nums", cell: (r) => r.won },
             { key: "lost", header: "Lost", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (r) => r.lost },
-            { key: "money", header: "Money", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (r) => formatMoneyCompact(r.money, currency) },
+            { key: "money", header: "Sales", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (r) => formatMoneyCompact(r.money, currency) },
             { key: "rev", header: "Revenue target", align: "right", className: "whitespace-nowrap", cell: (r) => progress(r.revenueTarget, true) },
             { key: "leads", header: "Leads won target", align: "right", className: "whitespace-nowrap", cell: (r) => progress(r.leadsTarget, false) },
           ]}
