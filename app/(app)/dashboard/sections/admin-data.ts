@@ -1,5 +1,5 @@
 import { getClientBill, resolveTechCost } from "@/lib/billing";
-import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
+import { getAppCurrency, normalizeCurrency, sumGroupsToBase } from "@/lib/currency";
 import { loadCashCollectionsByChannelWide, loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -10,6 +10,8 @@ import { needFilterWhere } from "@/lib/dashboard/needs-action-filters";
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
 import { statusLabel } from "./shared";
 import { DEFAULT_ZONE, zonedStartOfDay, zonedStartOfMonth } from "@/lib/zoned-time";
+
+type ExpenseSumGroup = { currency: string; exchangeRateToBase: number | null; _sum: { amount: number | null } };
 
 /** Compact relative time for the mobile recent-activity feed: now / 5m / 3h / 2d. */
 function relTimeAgo(ms: number): string {
@@ -113,10 +115,13 @@ export async function loadAdminDashboardData(
       take: 20,
     }).catch(() => [] as { name: string; currentBalance: number }[]),
 
-    prisma.expense.aggregate({
+    // Expense sums are grouped by currency and rate and converted below, so
+    // an expense in another currency is not added at face value.
+    prisma.expense.groupBy({
+      by: ["currency", "exchangeRateToBase"],
       where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: mtdStart, lte: today } },
       _sum: { amount: true },
-    }).catch(() => ({ _sum: { amount: null } })),
+    }).catch(() => [] as ExpenseSumGroup[]),
 
     prisma.supplierBill.aggregate({
       where: { ...scoped, status: { in: ["POSTED", "PART_PAID"] } },
@@ -129,7 +134,7 @@ export async function loadAdminDashboardData(
     prisma.job.count({ where: { ...scoped, completedAt: { gte: todayStart } } }),
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: mtdStart, lte: today } } }),
 
-    prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
+    prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
     // Same definition as the Needs action "Stuck" row and the job list's overdue chip.
     prisma.job.count({ where: { ...scoped, ...needFilterWhere("stuck", today) } }).catch(() => 0),
     prisma.job.count({ where: { ...scoped, status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
@@ -159,7 +164,7 @@ export async function loadAdminDashboardData(
 
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
     prisma.job.count({ where: { ...scoped, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
-    prisma.expense.aggregate({ where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => ({ _sum: { amount: null } })),
+    prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
     prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
     prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
@@ -202,12 +207,12 @@ export async function loadAdminDashboardData(
   const totalBankBalance  = bankAccounts.reduce((s, a) => s + a.currentBalance, 0);
   const outstandingValue  = receivables.total;
   const outstandingCount  = receivables.invoiceCount + receivables.saleCount;
-  const expensesValue     = expensesMtd._sum.amount ?? 0;
+  const expensesValue     = sumGroupsToBase(expensesMtd, currency);
   // Shown as "Repairs" beside "Products", so repairs only.
   const cashTodayValue    = collectionsToday.repairs;
   const salesTodayValue   = collectionsToday.products;
   const revenueTodayValue = collectionsToday.total;
-  const expensesTodayValue = expensesToday._sum.amount ?? 0;
+  const expensesTodayValue = sumGroupsToBase(expensesToday, currency);
   const payablesValue     = (payablesAgg._sum.totalAmount ?? 0) - (payablesAgg._sum.paidAmount ?? 0);
   const payoutDueTotals = await getTechnicianPayoutTotalsByJobIds(payoutDueJobs.map((job) => job.id), orgId ?? undefined);
   const technicianPayoutsDue = payoutDueJobs.reduce((sum, job) => {
@@ -217,7 +222,7 @@ export async function loadAdminDashboardData(
 
   // Yesterday comparison values
   const cashYesterdayValue = collectionsYesterday.total;
-  const expensesYesterdayValue = expensesYesterdayRaw._sum.amount ?? 0;
+  const expensesYesterdayValue = sumGroupsToBase(expensesYesterdayRaw, currency);
 
   // Per-tech payout due map
   const techPayoutByTechTotals = await getTechnicianPayoutTotalsByJobIds(techPayoutByTech.map((job) => job.id), orgId ?? undefined);

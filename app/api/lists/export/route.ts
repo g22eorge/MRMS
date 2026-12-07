@@ -75,8 +75,8 @@ type ListExport = {
   allowed: (user: SessionUser) => boolean;
   /**
    * How the list follows the branch (ADR-012): "records" spreads ctx.branch
-   * (limit or picked branch); "jobs" is limited by lib/jobs/list-where, which
-   * applies a person's own branch only. Unset: a shared list, whole business.
+   * (limit or picked branch); "jobs" hands the same branch to lib/jobs/list-where,
+   * which applies it with the role limit. Unset: a shared list, whole business.
    */
   byBranch?: "records" | "jobs";
   build: (ctx: Context) => Promise<Built>;
@@ -183,12 +183,14 @@ const EXPORTS: Record<string, ListExport> = {
     // (AGENTS.md). Their job list shows neither, and they get no file.
     allowed: (user) => user.role !== "TECHNICIAN_EXTERNAL",
     byBranch: "jobs",
-    async build({ orgId, user, params, zone, currency }) {
+    async build({ orgId, user, params, zone, currency, branch }) {
       const filters: JobListFilters = {};
       for (const key of JOB_LIST_FILTER_KEYS) {
         const value = params.get(key);
         if (value) filters[key] = value;
       }
+      // The branch as checked by the route, not the raw parameter.
+      filters.branch = branch.branchId;
       // The same set the Jobs page shows this person: lib/jobs/list-where
       // scopes it to orgId and to their own jobs where their role requires.
       const { where } = await jobListWhere(prisma, {
@@ -933,10 +935,9 @@ export async function GET(request: NextRequest) {
   // ADR-012: the person's branch if they are limited to one, else the branch
   // picked with ?branch=<id> (checked against this business's branches).
   const branchView = await resolveBranchView(orgId, user, request.nextUrl.searchParams.get("branch"));
-  const branch = list.byBranch === "records" ? branchView.where : {};
-  // The jobs list follows the person's own branch only (lib/jobs/list-where).
-  const branchLine =
-    list.byBranch === "records" || (list.byBranch === "jobs" && branchView.limited) ? branchAbout(branchView) : [];
+  // The jobs list applies the branch itself (lib/jobs/list-where), from this.
+  const branch = list.byBranch ? branchView.where : {};
+  const branchLine = list.byBranch ? branchAbout(branchView) : [];
 
   const built = await list.build({ orgId, user, params: request.nextUrl.searchParams, zone, currency: org.baseCurrency, branch });
 

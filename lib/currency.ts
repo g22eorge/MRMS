@@ -228,6 +228,23 @@ export function rowToBase(
 }
 
 /**
+ * Home-currency total of amounts grouped by currency and rate: the shape of
+ * `groupBy({ by: ["currency", "exchangeRateToBase"], _sum: { amount: true } })`.
+ * Use it in place of a plain `aggregate` `_sum`, which adds dollars to
+ * shillings. When every row is in the home currency the result is the same.
+ */
+export function sumGroupsToBase(
+  groups: ReadonlyArray<{ currency: string | null; exchangeRateToBase: number | null; _sum: { amount: number | null } }>,
+  baseCurrency: string,
+): number {
+  return groups.reduce(
+    (total, group) =>
+      total + rowToBase({ amount: group._sum.amount ?? 0, currency: group.currency, exchangeRateToBase: group.exchangeRateToBase }, baseCurrency),
+    0,
+  );
+}
+
+/**
  * The rate a foreign supplier payment was actually settled at.
  *
  * Not a looked-up rate. What a business pays to move money abroad is the bank's

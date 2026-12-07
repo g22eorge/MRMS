@@ -1,6 +1,6 @@
 
 import Link from "next/link";
-import { rowToBase } from "@/lib/currency";
+import { parseSupportedCurrencies, readCurrencyAndRate, rowToBase } from "@/lib/currency";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { ExpenseCategory, PaymentMethod } from "@prisma/client";
@@ -14,7 +14,12 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { postExpensePayment, reverseJournalEntry } from "@/lib/accounting/post";
-import { recordExpensePayment } from "@/lib/commercial/expense-payments";
+import {
+  expenseLedgerAmount,
+  expenseLedgerDescription,
+  expensePaidOnRecordReference,
+  recordExpensePayment,
+} from "@/lib/commercial/expense-payments";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { formatMoneyCompact } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
@@ -175,11 +180,13 @@ export default async function ExpensesPage({ searchParams }: Props) {
 
   // The organisation's own currency, not a literal. A tenant whose books are
   // kept in KES was shown every figure on this page labelled UGX.
-  const currency =
-    (await prisma.organization.findUnique({
-      where: { id: user.orgId ?? "" },
-      select: { baseCurrency: true },
-    }).catch(() => null))?.baseCurrency ?? "UGX";
+  const orgMoney = await prisma.organization.findUnique({
+    where: { id: user.orgId ?? "" },
+    select: { baseCurrency: true, supportedCurrencies: true },
+  }).catch(() => null);
+  const currency = orgMoney?.baseCurrency ?? "UGX";
+  // The currencies an expense can be recorded in, home first.
+  const orgCurrencies = parseSupportedCurrencies(orgMoney?.supportedCurrencies, currency);
   const pageView = paginationView(page, total, pageSize);
 
   // Every expense total on this page is converted. Expense has carried a rate
@@ -245,10 +252,22 @@ export default async function ExpensesPage({ searchParams }: Props) {
     const amountRaw = Number(String(formData.get("amount") ?? "").trim());
     const categoryRaw = String(formData.get("category") ?? "OTHER").trim();
     const methodRaw = String(formData.get("method") ?? "").trim();
-    // The form posts the currency as a hidden field; anything the
-    // organisation does not trade in is recorded in its base currency.
-    const postedCurrency = String(formData.get("currency") ?? "").trim().toUpperCase();
-    const currency = (org.supportedCurrencies as readonly string[]).includes(postedCurrency) ? postedCurrency : org.baseCurrency;
+    // An expense may be in any currency the business has switched on. Its
+    // rate is optional: left empty, the expense is listed under Settings,
+    // Currencies as needing one, and counts and posts nothing until it has it.
+    const rateRaw = String(formData.get("exchangeRate") ?? "").trim();
+    const money = readCurrencyAndRate({ currency: formData.get("currency"), exchangeRate: rateRaw, baseCurrency: org.baseCurrency });
+    const rateLeftEmpty = !rateRaw && money.currency !== org.baseCurrency;
+    if (money.error && !rateLeftEmpty) return { error: money.error };
+    if (money.currency !== org.baseCurrency && !(org.supportedCurrencies as readonly string[]).includes(money.currency)) {
+      return { error: `${money.currency} is not switched on. Add it under Settings, Currencies.` };
+    }
+    // The column holds six whole digits and six decimals.
+    if (money.exchangeRateToBase !== null && money.exchangeRateToBase >= 1_000_000) {
+      return { error: "That exchange rate is too large." };
+    }
+    const currency = money.currency;
+    const exchangeRateToBase = money.exchangeRateToBase;
     const supplierId = String(formData.get("supplierId") ?? "").trim() || null;
     const reference = String(formData.get("reference") ?? "").trim() || null;
     const notes = String(formData.get("notes") ?? "").trim() || null;
@@ -314,6 +333,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
               description,
               amount: amountRaw,
               currency,
+              exchangeRateToBase,
               category,
               method: method ?? undefined,
               supplierId,
@@ -329,15 +349,17 @@ export default async function ExpensesPage({ searchParams }: Props) {
             select: { id: true },
           });
           // Cash-basis post on payment only: an unpaid expense is owed, not spent.
+          // In home currency at the expense's rate; with no rate it posts
+          // nothing until one is set (lib/currency/post-after-rate).
           if (paidAt) {
             await postExpensePayment(tx, {
               orgId,
               userId: user.id,
-              amount: amountRaw,
+              amount: expenseLedgerAmount(amountRaw, currency, exchangeRateToBase, org.baseCurrency),
               method,
               date: paidAt,
-              reference: `expense:${created.id}`,
-              description: `Expense ${expenseNumber} — ${description}`,
+              reference: expensePaidOnRecordReference(created.id),
+              description: expenseLedgerDescription({ expenseNumber, description }),
             });
           }
           return created;
@@ -781,6 +803,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     methods: METHODS.map((m) => ({ value: m, label: enumLabel(m, m) })),
     suppliers: suppliers.map((s) => ({ id: s.id, name: s.name })),
     currency,
+    currencies: [currency, ...orgCurrencies.filter((code) => code !== currency)],
     today: eatDateKey(new Date(), await loadOrgZone(user.orgId)),
   };
 

@@ -121,6 +121,14 @@ export async function generateStatementBuffer(
       accountNumber: client.accountNumber ?? null,
     },
     lines,
+    // Only when something is owed; a settled or in-credit account has nothing to age.
+    ageing: statement.ageing.total > 0
+      ? {
+        bands: statement.ageing.bands.map((band) => ({ label: band.label, amount: band.amount ? money(band.amount) : "-" })),
+        // Credit on other documents, so the list ends on the balance due.
+        credit: statement.ageing.credit > 0 ? money(statement.ageing.credit) : null,
+      }
+      : null,
     payments,
     totals: {
       billed: money(statement.totals.billed),

@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import type { TxClient } from "@/lib/prisma";
 
 import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
@@ -29,6 +31,57 @@ export type RecordSupplierPaymentResult =
   | { status: "OVER_BALANCE"; balance: number; currency: string }
   /** The same amount on the same bill seconds ago: a double submission. */
   | { status: "DUPLICATE" };
+
+/**
+ * What a payment to a supplier is worth in base currency, excluding the
+ * transfer charge: at its own (settled) rate, else from what left the bank,
+ * else at its bill's rate. 0 when nothing gives a rate: it then posts nothing.
+ */
+export function supplierPaymentGoodsBase(
+  payment: { amount: number; currency: string | null; exchangeRateToBase: number | null; feeAmount: number | null; baseAmountSent: number | null },
+  bill: { exchangeRateToBase: number | null },
+  baseCurrency: string,
+): number {
+  const currency = payment.currency || baseCurrency;
+  if (currency === baseCurrency) return payment.amount;
+  const rate = Number(payment.exchangeRateToBase);
+  if (rate > 0) return payment.amount * rate;
+  const sent = Number(payment.baseAmountSent);
+  if (sent > 0) return Math.max(0, sent - (Number(payment.feeAmount) > 0 ? Number(payment.feeAmount) : 0));
+  return toBaseAmount({ amount: payment.amount, currency, baseCurrency, exchangeRateToBase: bill.exchangeRateToBase ?? null });
+}
+
+/**
+ * Post the ledger entry of each payment matched by `where` that was recorded
+ * when nothing gave it a rate, and so posted nothing. Called once a rate is
+ * set on the payment or on its bill. Under the payment's own reference, dated
+ * when it was paid, by whoever recorded it. A payment that already has its
+ * entry is skipped (postJournalEntry is idempotent on the reference).
+ */
+export async function postSkippedSupplierPayments(
+  tx: TxClient,
+  input: { orgId: string; baseCurrency: string; where: Prisma.SupplierPaymentWhereInput },
+): Promise<void> {
+  const payments = await tx.supplierPayment.findMany({
+    where: { ...input.where, orgId: input.orgId },
+    select: {
+      id: true, billId: true, amount: true, currency: true, exchangeRateToBase: true, feeAmount: true,
+      baseAmountSent: true, method: true, paidAt: true, createdById: true,
+      bill: { select: { exchangeRateToBase: true } },
+    },
+  });
+  for (const payment of payments) {
+    await postSupplierPayment(tx, {
+      orgId: input.orgId,
+      userId: payment.createdById,
+      amount: supplierPaymentGoodsBase(payment, payment.bill, input.baseCurrency),
+      method: payment.method,
+      date: payment.paidAt,
+      reference: `supplier-pay:${payment.id}`,
+      description: `Supplier payment on bill ${payment.billId}`,
+    });
+  }
+}
 
 /** Thrown when a concurrent payment took the balance first; rolls the transaction back. */
 export class SupplierPaymentOverBalance extends Error {}
@@ -85,13 +138,7 @@ export async function recordSupplierPayment(
   // what a transfer costs is already implied by what left the account.
   const settledRate = foreign ? effectiveRateFromSettlement({ amount, baseAmountSent: sent, feeAmount: fee }) : null;
   // Base value of the goods themselves, excluding the charge.
-  const goodsBase = !foreign
-    ? amount
-    : settledRate
-      ? amount * settledRate
-      : sent !== null
-        ? Math.max(0, sent - (fee ?? 0))
-        : toBaseAmount({ amount, currency, baseCurrency, exchangeRateToBase: bill.exchangeRateToBase ?? null });
+  const goodsBase = supplierPaymentGoodsBase({ amount, currency, exchangeRateToBase: settledRate, feeAmount: fee, baseAmountSent: sent }, bill, baseCurrency);
 
   const method = parsePaymentMethod(input.method ?? "CASH", "OTHER");
   const payment = await tx.supplierPayment.create({

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { branchChoiceFor, branchForNewRecord, branchLimit, branchWhere, canSeeBranch, ensureMainBranch, mainBranchIdFor } from "@/lib/branches/scope";
 import { transferVisibleWhere } from "@/lib/inventory/transfer-access";
+import { jobListWhere } from "@/lib/jobs/list-where";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 import { prisma } from "@/lib/prisma";
 
 const stamp = Date.now();
@@ -123,5 +125,34 @@ describe("stock transfers between branches", () => {
     expect(await transferVisibleWhere(prisma, orgId, { role: "OPS", branchId: cityId })).toEqual({
       OR: [{ branchId: cityId }, { toLocationId: { in: [cityShelf] } }],
     });
+  });
+});
+
+describe("the Jobs list and the branch picked on the Dashboard", () => {
+  const admin = { id: "u_admin", role: "ADMIN", permissions: [], branchId: null };
+  const limited = { id: "u_ops", role: "OPS", permissions: [], branchId: cityId };
+
+  test("someone who sees every branch can narrow the list to one", async () => {
+    const { roleScopeFilter } = await jobListWhere(prisma, { orgId, user: admin, filters: { branch: mainId } });
+    expect(roleScopeFilter).toEqual({ branchId: mainId });
+  });
+
+  test("with no branch picked the list covers every branch", async () => {
+    const { roleScopeFilter } = await jobListWhere(prisma, { orgId, user: admin, filters: {} });
+    expect(roleScopeFilter).toEqual({});
+  });
+
+  test("a picked branch never widens someone limited to theirs", async () => {
+    const { roleScopeFilter } = await jobListWhere(prisma, { orgId, user: limited, filters: { branch: mainId } });
+    expect(roleScopeFilter).toEqual({ branchId: cityId });
+  });
+
+  test("dashboard links to Jobs and Reports keep the branch; others do not", () => {
+    expect(keepBranchLink("/jobs", { branchId: mainId })).toBe(`/jobs?branch=${mainId}`);
+    expect(keepBranchLink("/jobs?need=stuck", { branchId: mainId })).toBe(`/jobs?need=stuck&branch=${mainId}`);
+    expect(keepBranchLink("/reports", { branchId: mainId })).toBe(`/reports?branch=${mainId}`);
+    expect(keepBranchLink("/jobs/new", { branchId: mainId })).toBe("/jobs/new");
+    expect(keepBranchLink("/documents/invoices?status=ISSUED", { branchId: mainId })).toBe("/documents/invoices?status=ISSUED");
+    expect(keepBranchLink("/jobs?status=COMPLETED", {})).toBe("/jobs?status=COMPLETED");
   });
 });

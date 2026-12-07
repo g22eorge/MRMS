@@ -1,6 +1,6 @@
 // orgDb is loosely typed; keep this module aligned with AI surfaces until scoper types land.
 import { getClientBill, resolveTechCost } from "@/lib/billing";
-import { getAppCurrency } from "@/lib/currency";
+import { getAppCurrency, sumGroupsToBase } from "@/lib/currency";
 import { dayRange, daysBetween, monthRangeFromDate, previousDayRange, previousMonthRange } from "@/lib/date-ranges";
 import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
 import { Prisma } from "@prisma/client";
@@ -126,9 +126,11 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
         ) t`,
       db.invoice.count({ where: { ...branch, status: { in: ["DRAFT", "ISSUED"] }, dueDate: { lt: asOf } } }),
     ]),
-    db.expense.aggregate({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { amount: true } }),
-    db.expense.aggregate({ where: { ...branch, paidAt: { gte: previous.start, lte: previous.end } }, _sum: { amount: true } }),
-    db.expense.aggregate({ where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { amount: true } }),
+    // Grouped by currency and rate so an expense in another currency is
+    // converted, not added at face value.
+    db.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { amount: true } }),
+    db.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { ...branch, paidAt: { gte: previous.start, lte: previous.end } }, _sum: { amount: true } }),
+    db.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { amount: true } }),
     // Cash actually paid to suppliers. baseAmountSent is what left the bank
     // including the transfer fee; amount is the sum the supplier received.
     db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { baseAmountSent: true, amount: true } }),
@@ -151,8 +153,9 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
   const externalRepairCost = sum(completedThisMonth.map((job) => resolveTechCost(job.externalTechFee, job.externalTechBill)));
   const cashReceived = cashCurrent.total;
   const cashReceivedPrev = cashPrevious.total;
-  const expenses = expensesThisMonth._sum.amount ?? 0;
-  const expensesPrev = expensesPrevMonth._sum.amount ?? 0;
+  const expenses = sumGroupsToBase(expensesThisMonth, baseCurrency);
+  const expensesPrev = sumGroupsToBase(expensesPrevMonth, baseCurrency);
+  const expensesPaidToday = sumGroupsToBase(expensesToday, baseCurrency);
   // Cash actually paid to suppliers this month. baseAmountSent is what left the
   // bank including the transfer fee; where it was not recorded, fall back to the
   // sum the supplier received.
@@ -225,10 +228,10 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
         corporate: cashToday.corporate,
         unallocated: cashToday.unallocated,
       },
-      spent: (expensesToday._sum.amount ?? 0) + supplierPaidTodayTotal,
-      expensesPaid: expensesToday._sum.amount ?? 0,
+      spent: expensesPaidToday + supplierPaidTodayTotal,
+      expensesPaid: expensesPaidToday,
       supplierPaid: supplierPaidTodayTotal,
-      netCash: cashToday.total - (expensesToday._sum.amount ?? 0) - supplierPaidTodayTotal,
+      netCash: cashToday.total - expensesPaidToday - supplierPaidTodayTotal,
     },
     finance: {
       cashReceived,

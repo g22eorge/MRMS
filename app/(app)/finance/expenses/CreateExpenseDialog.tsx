@@ -11,7 +11,10 @@ type Props = {
   categories: { value: string; label: string }[];
   methods: { value: string; label: string }[];
   suppliers: { id: string; name: string }[];
+  /** The home currency: the one the books are kept in. */
   currency: string;
+  /** Currencies the business uses, home currency first. One entry means no choice is shown. */
+  currencies?: string[];
   /** Today in the business's time zone, "YYYY-MM-DD". */
   today: string;
   /** The opening button's look: the list toolbar sizes it for laptop and phone. */
@@ -24,8 +27,15 @@ const label = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
 const hint = "mt-1 text-[0.75rem] text-[var(--ink-muted)]";
 const star = <span className="text-red-500">*</span>;
 
-export function CreateExpenseDialog({ action, categories, methods, suppliers, currency, today, triggerClassName }: Props) {
+export function CreateExpenseDialog({ action, categories, methods, suppliers, currency: homeCurrency, currencies, today, triggerClassName }: Props) {
   const [open, setOpen] = useState(false);
+  // An expense may be paid in another currency the business uses, as an
+  // invoice may. The rate is optional here: left empty, the expense waits on
+  // Settings, Currencies for one.
+  const currencyChoices = currencies && currencies.length > 1 ? currencies : null;
+  const [currency, setCurrency] = useState(homeCurrency);
+  const [exchangeRate, setExchangeRate] = useState("");
+  const isForeign = currency !== homeCurrency;
   const formRef = useRef<HTMLFormElement>(null);
   const paidAtRef = useRef<HTMLInputElement>(null);
   // Close and clear only on success — a rejected expense stays open with the
@@ -37,6 +47,8 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
       if (!result?.error) {
         setOpen(false);
         formRef.current?.reset();
+        setCurrency(homeCurrency);
+        setExchangeRate("");
       }
       return result;
     },
@@ -81,13 +93,48 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
                 className={`mt-1 ${field}`}
               />
             </label>
-            <div>
-              <span className={label}>Currency</span>
-              {/* Locked to org base currency server-side; shown so the amount is unambiguous. */}
-              <div className={`${field} flex items-center text-[var(--ink-muted)]`}>{currency}</div>
-              <input type="hidden" name="currency" value={currency} />
-            </div>
+            {currencyChoices ? (
+              <div>
+                <label htmlFor="f-currency" className={label}>Currency</label>
+                <select
+                  id="f-currency"
+                  name="currency"
+                  value={currency}
+                  onChange={(event) => setCurrency(event.target.value)}
+                  className={field}
+                >
+                  {currencyChoices.map((code) => (
+                    <option key={code} value={code}>{code}{code === homeCurrency ? " (your books)" : ""}</option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <span className={label}>Currency</span>
+                {/* The only currency the business uses; shown so the amount is unambiguous. */}
+                <div className={`${field} flex items-center text-[var(--ink-muted)]`}>{currency}</div>
+                <input type="hidden" name="currency" value={currency} />
+              </div>
+            )}
           </div>
+
+          {isForeign ? (
+            <div>
+              <label htmlFor="f-exchangeRate" className={label}>How many {homeCurrency} for 1 {currency}</label>
+              <input
+                id="f-exchangeRate"
+                name="exchangeRate"
+                value={exchangeRate}
+                onChange={(event) => setExchangeRate(event.target.value)}
+                inputMode="decimal"
+                autoComplete="off"
+                className={field}
+              />
+              <p className={hint}>
+                If you do not know it yet, leave it empty. The expense is then listed under Settings, Currencies for a rate, and is left out of totals until it has one.
+              </p>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

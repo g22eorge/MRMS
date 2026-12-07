@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { downloadPdfFile, fetchPdf, isPdfRoute, isPrintPageRoute, isStandaloneApp, sharePdfFile } from "@/lib/pdf/client-pdf";
+import { downloadPdfFile, fetchPdf, isPdfRoute, isStandaloneApp, sharePdfFile } from "@/lib/pdf/client-pdf";
 
 /**
  * Every document link in the app, made to work from an iPhone home screen.
@@ -68,13 +68,6 @@ export function PdfLinkHandler() {
       const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!anchor || anchor.hasAttribute("download") || anchor.dataset.pdfNative !== undefined) return;
       if (!isStandaloneApp()) return;
-      if (isPrintPageRoute(anchor.href, window.location.origin)) {
-        if (anchor.target !== "_blank") return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        window.location.assign(anchor.href);
-        return;
-      }
       if (!isPdfRoute(anchor.href, window.location.origin)) return;
       event.preventDefault();
       event.stopImmediatePropagation();

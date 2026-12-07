@@ -580,6 +580,31 @@ export default async function ClientDetailPage({
               </div>
             )}
           />
+          {/* What is owed, by how long overdue: the aged receivables bands. */}
+          {statement.ageing.total > 0 ? (
+            <div className="border-t border-[var(--line)] px-4 py-3">
+              <p className="text-[0.75rem] text-[var(--ink-muted)]">Still owed, by how long overdue</p>
+              <dl className={`mt-1.5 grid grid-cols-2 gap-x-4 gap-y-2 ${statement.ageing.credit > 0 ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
+                {statement.ageing.bands.map((band) => (
+                  <div key={band.key} className="min-w-0">
+                    <dt className="text-[0.6875rem] text-[var(--ink-muted)]">{band.label}</dt>
+                    <dd className={`text-[0.8125rem] font-semibold tabular-nums ${band.amount ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>
+                      {band.amount ? formatMoney(band.amount, statement.currency) : "—"}
+                    </dd>
+                  </div>
+                ))}
+                {/* Credit on other documents: the row then ends on the balance due. */}
+                {statement.ageing.credit > 0 ? (
+                  <div className="min-w-0">
+                    <dt className="text-[0.6875rem] text-[var(--ink-muted)]">Less credit held</dt>
+                    <dd className="text-[0.8125rem] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      -{formatMoney(statement.ageing.credit, statement.currency)}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

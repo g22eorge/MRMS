@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "bun:test";
 
-import { fetchPdf, isPdfRoute, isPrintPageRoute } from "@/lib/pdf/client-pdf";
+import { fetchPdf, isPdfRoute } from "@/lib/pdf/client-pdf";
 
 const ORIGIN = "https://care.example.test";
 
@@ -25,12 +25,11 @@ describe("document links from the iPhone home-screen app", () => {
     }
   });
 
-  it("opens procurement print pages inside the app", () => {
+  it("treats the purchasing documents as PDFs", () => {
     for (const kind of ["purchase-request", "purchase-order", "goods-received", "supplier-bill"]) {
-      expect(isPrintPageRoute(`/api/procurement/documents/${kind}/x1`, ORIGIN)).toBe(true);
-      expect(isPdfRoute(`/api/procurement/documents/${kind}/x1`, ORIGIN)).toBe(false);
+      expect(isPdfRoute(`/api/procurement/documents/${kind}/x1`, ORIGIN)).toBe(true);
     }
-    expect(isPrintPageRoute("/api/procurement/export?type=purchase-orders", ORIGIN)).toBe(false);
+    expect(isPdfRoute("/api/procurement/documents/other/x1", ORIGIN)).toBe(false);
   });
 
   it("is mounted once for the whole app, portal included", () => {

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 import type { BranchScope } from "./data";
 import { DashboardHero } from "./shared";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 
 /** Fallback dashboard for roles without a dedicated view. */
 export async function SystemOverviewDashboard({ orgId, branch = {} }: { orgId: string; branch?: BranchScope }) {
@@ -26,7 +27,7 @@ export async function SystemOverviewDashboard({ orgId, branch = {} }: { orgId: s
       <DashboardHero
         title="System Overview"
         summary={`${totalJobs} total jobs · ${openJobs} open · ${completedJobs} completed`}
-        primaryHref="/jobs"
+        primaryHref={keepBranchLink("/jobs", branch)}
         primaryLabel={routeLabel("/jobs")}
         secondaryHref="/reports"
         secondaryLabel={routeLabel("/reports")}
@@ -36,9 +37,9 @@ export async function SystemOverviewDashboard({ orgId, branch = {} }: { orgId: s
       {/* Quick-link row */}
       <div className="dc-card grid grid-cols-3 divide-x divide-[var(--line)] overflow-hidden">
         {[
-          { label: "Total Jobs",  value: String(totalJobs),    href: "/jobs",                                                                              color: "text-[var(--ink)]" },
-          { label: "Open",        value: String(openJobs),     href: "/jobs?status=RECEIVED,DIAGNOSING,AWAITING_APPROVAL,IN_REPAIR,READY_FOR_PICKUP",       color: "text-[var(--accent)]" },
-          { label: "Completed",   value: String(completedJobs),href: "/jobs?status=COMPLETED",                                                              color: "text-emerald-600" },
+          { label: "Total Jobs",  value: String(totalJobs),    href: keepBranchLink("/jobs", branch),                                                                              color: "text-[var(--ink)]" },
+          { label: "Open",        value: String(openJobs),     href: keepBranchLink("/jobs?status=RECEIVED,DIAGNOSING,AWAITING_APPROVAL,IN_REPAIR,READY_FOR_PICKUP", branch),       color: "text-[var(--accent)]" },
+          { label: "Completed",   value: String(completedJobs),href: keepBranchLink("/jobs?status=COMPLETED", branch),                                                              color: "text-emerald-600" },
         ].map((item) => (
           <Link key={item.label} href={item.href} className="flex flex-col items-center justify-center gap-0.5 py-3 transition hover:bg-[var(--panel-strong)]">
             <p className={`text-lg font-bold ${item.color}`}>{item.value}</p>

@@ -18,6 +18,7 @@ import { ALERT_DISMISS_COOKIE, loadNeedsActionData } from "./needs-action-data";
 import { Card, CardHead, SectionHead, type PermissionUser } from "./shared";
 import { prisma } from "@/lib/prisma";
 import { zoneOrDefault, zonedParts } from "@/lib/zoned-time";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 
 /** Channel colours for the cash split: one hue, three strengths. */
 const CHANNEL_SWATCH = ["bg-[var(--dc-accent)]", "bg-[var(--dc-accent)]/55", "bg-[var(--dc-accent)]/25"];
@@ -50,6 +51,8 @@ export async function AdminDashboard({
   // The messaging warning the reader closed, if any (see MessagingAlertBar).
   const closedRaw = Number((await cookies()).get(ALERT_DISMISS_COOKIE)?.value);
   const alertDismissedAt = Number.isFinite(closedRaw) && closedRaw > 0 ? closedRaw : null;
+  // Links into Jobs and Reports keep the branch this page covers (ADR-012).
+  const keep = (href: string) => keepBranchLink(href, branch);
   const [data, needsAction] = await Promise.all([
     loadAdminDashboardData(orgId, zone, orgRow?.baseCurrency ?? null, branch),
     (orgId ? getOrgModules(orgId).catch(() => new Set(["JOBS", "INVOICING", "POS"]) as Set<string>) : Promise.resolve(new Set<string>()))
@@ -117,7 +120,7 @@ export async function AdminDashboard({
 
   // Cash channels
   const channels = [
-    { label: "Repairs", value: repairsMtd, href: "/jobs?status=COMPLETED", show: hasJobs },
+    { label: "Repairs", value: repairsMtd, href: keep("/jobs?status=COMPLETED"), show: hasJobs },
     { label: "Products", value: productsMtd, href: "/pos", show: true },
     { label: "Corporate", value: corporateMtd, href: "/documents/invoices", show: true },
   ].filter((c) => c.show);
@@ -127,7 +130,7 @@ export async function AdminDashboard({
     { label: "Receivables", sub: `${outstandingCount} open`, value: outstandingValue, tone: outstandingValue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: "/documents/invoices?status=ISSUED", show: true },
     { label: "Expenses this month", sub: null as string | null, value: expensesValue, tone: "text-[var(--dc-ink)]", href: "/finance/expenses", show: true },
     { label: "Payables", sub: "to suppliers", value: payablesValue, tone: payablesValue > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]", href: "/inventory/supplier-bills?status=POSTED", show: enabledModules.has("PURCHASE_ORDERS") },
-    { label: "Tech payouts due", sub: technicianPayoutsDue > 0 ? "pending" : "all clear", value: technicianPayoutsDue, tone: technicianPayoutsDue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: "/jobs?repairPath=EXTERNAL", show: hasJobs },
+    { label: "Tech payouts due", sub: technicianPayoutsDue > 0 ? "pending" : "all clear", value: technicianPayoutsDue, tone: technicianPayoutsDue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: keep("/jobs?repairPath=EXTERNAL"), show: hasJobs },
     { label: "Bank + cash balance", sub: "across accounts", value: totalBankBalance, tone: "text-[var(--dc-good)]", href: "/finance/bank", show: true },
   ].filter((p) => p.show);
 
@@ -235,7 +238,7 @@ export async function AdminDashboard({
                 value={String(activeJobsCount)}
                 caption={`${receivedToday} in · ${completedToday} done today`}
                 tone="neutral"
-                href="/jobs"
+                href={keep("/jobs")}
               />
             ) : null}
             <KpiCard
@@ -251,7 +254,7 @@ export async function AdminDashboard({
                 value={String(readyForPickupCount)}
                 caption="awaiting pickup"
                 tone={readyForPickupCount > 0 ? "warning" : "good"}
-                href="/jobs?status=READY_FOR_PICKUP"
+                href={keep("/jobs?status=READY_FOR_PICKUP")}
               />
             ) : null}
           </div>
@@ -264,7 +267,7 @@ export async function AdminDashboard({
         <section>
           <SectionHead
             title="Repair pipeline"
-            href="/jobs"
+            href={keep("/jobs")}
             hrefLabel={`${routeLabel("/jobs")} →`}
             note={pipelineNote ? <span className="text-[0.75rem] text-[var(--dc-ink-3)]">{pipelineNote}</span> : undefined}
           />
@@ -272,7 +275,7 @@ export async function AdminDashboard({
             {statusData.map((s) => {
               const hot = hotStages.has(s.key);
               return (
-                <Link key={s.key} href={`/jobs?status=${s.key}`} className="flex flex-col items-center gap-1 rounded-xl py-3.5 text-center transition hover:bg-[var(--dc-panel-2)]">
+                <Link key={s.key} href={keep(`/jobs?status=${s.key}`)} className="flex flex-col items-center gap-1 rounded-xl py-3.5 text-center transition hover:bg-[var(--dc-panel-2)]">
                   <p className={`text-[1.1875rem] font-bold leading-none tabular-nums ${s.value === 0 ? "text-[var(--dc-ink-3)]" : hot ? "text-[var(--dc-accent-2)]" : "text-[var(--dc-ink)]"}`}>{s.value}</p>
                   <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{s.name}</p>
                 </Link>
@@ -330,7 +333,7 @@ export async function AdminDashboard({
           </Card>
 
           <Card className="p-5">
-            <CardHead title="Money position" href="/reports" hrefLabel={`${routeLabel("/reports")} →`} />
+            <CardHead title="Money position" href={keep("/reports")} hrefLabel={`${routeLabel("/reports")} →`} />
             <div className="space-y-0.5">
               {position.map((p) => (
                 <Link key={p.label} href={p.href} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-[var(--dc-panel-2)]">
@@ -348,7 +351,7 @@ export async function AdminDashboard({
           <Card className="col-span-2 flex flex-col p-5">
             <CardHead
               title="Revenue by month"
-              href="/reports"
+              href={keep("/reports")}
               hrefLabel={`${routeLabel("/reports")} →`}
               note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">margin {marginPct}%</span>}
             />

@@ -31,12 +31,14 @@ export type JobListFilters = {
   overdue?: string;
   need?: string;
   mine?: string;
+  /** A branch picked by someone who sees every branch (ADR-012); never widens a limit. */
+  branch?: string;
 };
 
 /** The filter names above: what a link to the download carries. */
 export const JOB_LIST_FILTER_KEYS = [
   "status", "pricing", "payout", "deviceType", "repairPath", "assignedToId",
-  "q", "from", "to", "dateField", "overdue", "need", "mine",
+  "q", "from", "to", "dateField", "overdue", "need", "mine", "branch",
 ] as const satisfies ReadonlyArray<keyof JobListFilters>;
 
 type UiStatus = ReturnType<typeof normalizeJobStatus>;
@@ -63,10 +65,11 @@ async function listBranchWhere(
   db: Pick<Db, "user">,
   orgId: string,
   user: { id: string; role: string; branchId?: string | null },
+  picked?: string | null,
 ) {
-  if (user.branchId !== undefined) return branchWhere(user);
+  if (user.branchId !== undefined) return branchWhere(user, picked);
   const row = await db.user.findFirst({ where: { id: user.id, orgId }, select: { branchId: true } });
-  return branchWhere({ role: user.role, branchId: row?.branchId ?? null });
+  return branchWhere({ role: user.role, branchId: row?.branchId ?? null }, picked);
 }
 
 export async function jobListWhere(
@@ -123,7 +126,7 @@ export async function jobListWhere(
   // from roleScopeFilter (status chips, overdue, unpaid) covers the same jobs
   // as the list. It only ever narrows: a branch never widens what a role sees.
   const roleScopeFilter: Prisma.JobWhereInput = {
-    ...(await listBranchWhere(db, orgId, user)),
+    ...(await listBranchWhere(db, orgId, user, filters.branch)),
     ...(user.role === "TECHNICIAN_EXTERNAL" || (user.role === "TECHNICIAN_INTERNAL" && !internalCanSearchAll)
       ? { assignedToId: user.id }
       : salesOwnedServiceScopeFilter),

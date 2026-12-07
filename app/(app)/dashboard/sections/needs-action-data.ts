@@ -10,6 +10,7 @@ import {
 import { prisma } from "@/lib/prisma";
 
 import { alertStaysClosed, type MessagingAlert } from "./messaging-alert";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 
 /**
  * Everything the "Needs action" card shows, grouped by what the reader will
@@ -390,5 +391,9 @@ export async function loadNeedsActionData(params: {
     });
   }
 
+  // A row opening the Jobs list keeps the branch these counts cover (ADR-012).
+  for (const group of groups) {
+    group.rows = group.rows.map((row) => ({ ...row, href: keepBranchLink(row.href, branch) }));
+  }
   return { alert, groups, jobsNeedingAction };
 }

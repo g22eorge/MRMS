@@ -17,6 +17,7 @@ const PDF_ROUTES: RegExp[] = [
   /^\/api\/clients\/[^/]+\/statement$/,
   /^\/api\/portal\/(assessment|invoice|quotation|receipt)\/[^/]+$/,
   /^\/api\/portal\/statement$/,
+  /^\/api\/procurement\/documents\/(purchase-request|purchase-order|goods-received|supplier-bill)\/[^/]+$/,
   // Spreadsheet and data exports break the same way.
   /^\/api\/(audit|payout-followups|procurement|reports|workspace)\/export$/,
 ];
@@ -26,22 +27,6 @@ export function isPdfRoute(href: string, origin: string): boolean {
     const url = new URL(href, origin);
     if (url.origin !== origin) return false;
     return PDF_ROUTES.some((route) => route.test(url.pathname));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Procurement documents are printable pages rather than PDFs. They carry their
- * own Back and Print / Save PDF buttons, so from the home screen they open in
- * the app itself, where the sign-in is.
- */
-const PRINT_PAGE_ROUTE = /^\/api\/procurement\/documents\/(purchase-request|purchase-order|goods-received|supplier-bill)\/[^/]+$/;
-
-export function isPrintPageRoute(href: string, origin: string): boolean {
-  try {
-    const url = new URL(href, origin);
-    return url.origin === origin && PRINT_PAGE_ROUTE.test(url.pathname);
   } catch {
     return false;
   }

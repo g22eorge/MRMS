@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero, RevenueMarginTrendSection, statusLabel } from "./shared";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 
 export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
@@ -103,19 +104,19 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
         <section className="panel-shadow rounded-xl border border-[var(--accent)]/25 bg-[var(--panel)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <span className="text-[0.8125rem] font-bold text-[var(--accent)]">Attention Required</span>
-            {awaitingApprovalCount > 0 && <Link href="/jobs?status=AWAITING_APPROVAL" className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--accent)]">{awaitingApprovalCount} awaiting approval</Link>}
+            {awaitingApprovalCount > 0 && <Link href={keepBranchLink("/jobs?status=AWAITING_APPROVAL", branch)} className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--accent)]">{awaitingApprovalCount} awaiting approval</Link>}
             {overdueWithDays.length > 0 && <span className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueWithDays.length} overdue 3+ days</span>}
-            {unassignedCount > 0 && <Link href="/jobs?assignedToId=unassigned" className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--ink)]">{unassignedCount} unassigned</Link>}
+            {unassignedCount > 0 && <Link href={keepBranchLink("/jobs?assignedToId=unassigned", branch)} className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--ink)]">{unassignedCount} unassigned</Link>}
           </div>
         </section>
       )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { label: "Revenue MTD", val: formatMoneyCompact(revenueMtd, currency), href: `/reports?period=month&month=${mtdLabel}`, color: "text-[var(--accent)]" },
-          { label: "Completed MTD", val: String(completedMtd._count ?? 0), href: "/jobs?status=COMPLETED", color: "text-emerald-600" },
-          { label: "In Pipeline", val: String((statusCount.get("DIAGNOSING") ?? 0) + (statusCount.get("IN_REPAIR") ?? 0) + (statusCount.get("AWAITING_APPROVAL") ?? 0)), href: "/jobs?status=DIAGNOSING,IN_REPAIR,AWAITING_APPROVAL", color: "text-[var(--ink)]" },
-          { label: "Ready Pickup", val: String(statusCount.get("READY_FOR_PICKUP") ?? 0), href: "/jobs?status=READY_FOR_PICKUP", color: "text-[var(--accent)]" },
+          { label: "Revenue MTD", val: formatMoneyCompact(revenueMtd, currency), href: keepBranchLink(`/reports?period=month&month=${mtdLabel}`, branch), color: "text-[var(--accent)]" },
+          { label: "Completed MTD", val: String(completedMtd._count ?? 0), href: keepBranchLink("/jobs?status=COMPLETED", branch), color: "text-emerald-600" },
+          { label: "In Pipeline", val: String((statusCount.get("DIAGNOSING") ?? 0) + (statusCount.get("IN_REPAIR") ?? 0) + (statusCount.get("AWAITING_APPROVAL") ?? 0)), href: keepBranchLink("/jobs?status=DIAGNOSING,IN_REPAIR,AWAITING_APPROVAL", branch), color: "text-[var(--ink)]" },
+          { label: "Ready Pickup", val: String(statusCount.get("READY_FOR_PICKUP") ?? 0), href: keepBranchLink("/jobs?status=READY_FOR_PICKUP", branch), color: "text-[var(--accent)]" },
         ].map(t => (
           <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">
             <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label}</p>
@@ -133,7 +134,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
             {UI_JOB_STATUSES.filter(s => s !== "CLOSED" && s !== "COMPLETED").map(s => {
               const count = statusCount.get(s) ?? 0;
               return (
-                <Link key={s} href={`/jobs?status=${s}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
+                <Link key={s} href={keepBranchLink(`/jobs?status=${s}`, branch)} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
                   <p className="text-xs font-medium text-[var(--ink)]">{statusLabel[s]}</p>
                   <span className={`text-sm font-bold ${count > 0 ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"}`}>{count}</span>
                 </Link>
@@ -144,14 +145,14 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
         <section className="dc-card px-3 py-2.5">
           <div className="mb-3 flex items-center justify-between">
             <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Staff Workload</p>
-            {unassignedCount > 0 && <Link href="/jobs?assignedToId=unassigned" className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[0.75rem] font-bold text-amber-600">{unassignedCount} unassigned</Link>}
+            {unassignedCount > 0 && <Link href={keepBranchLink("/jobs?assignedToId=unassigned", branch)} className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[0.75rem] font-bold text-amber-600">{unassignedCount} unassigned</Link>}
           </div>
           {techRows.length === 0 ? (
             <p className="text-sm text-[var(--ink-muted)]">No active assignments.</p>
           ) : (
             <div className="space-y-1.5">
               {techRows.map(t => (
-                <Link key={t.id} href={`/jobs?assignedToId=${t.id}`} className="group flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
+                <Link key={t.id} href={keepBranchLink(`/jobs?assignedToId=${t.id}`, branch)} className="group flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold group-hover:text-[var(--accent)] transition-colors">{t.name}</p>
                     <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.role === "TECHNICIAN_EXTERNAL" ? "External" : t.role === "TECHNICIAN_INTERNAL" ? "Internal" : t.role}</p>

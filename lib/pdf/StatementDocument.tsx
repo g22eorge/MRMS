@@ -24,7 +24,7 @@ const s = StyleSheet.create({
   // Four amount columns when credit notes appear; keeps the document column readable.
   colAmtNarrow: { width: 70, textAlign: "right" },
 
-  totalsWrap: { marginTop: SP.sm, marginLeft: "auto", width: 250 },
+  totalsWrap: { marginLeft: "auto", width: 250 },
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 5 },
   totalLabel: { fontSize: 9, color: MUTED },
   totalValue: { fontSize: 9, textAlign: "right" },
@@ -33,6 +33,15 @@ const s = StyleSheet.create({
   grandLabel: { fontSize: 10, fontFamily: "Helvetica-Bold" },
   grandValue: { fontSize: 12, fontFamily: "Helvetica-Bold", textAlign: "right", letterSpacing: -0.3 },
   crit: { color: CRIT },
+
+  // Totals on the right; what is owed by age beside them on the left, so the
+  // summary takes no more height than the totals alone.
+  summaryRow: { flexDirection: "row", alignItems: "flex-start", marginTop: SP.sm },
+  ageWrap: { width: 210 },
+  ageRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 0.5 },
+  ageHead: { marginBottom: 3, lineHeight: 1 },
+  ageLabel: { fontSize: 7.5, lineHeight: 1, color: MUTED },
+  ageValue: { fontSize: 7.5, lineHeight: 1, textAlign: "right" },
 
   // Payments received, each on its own row.
   payWrap: { marginTop: SP.lg },
@@ -71,6 +80,8 @@ export type StatementPaymentLine = {
   amount: string;
 };
 
+export type StatementAgeingBand = { label: string; amount: string };
+
 type Props = {
   branding: {
     companyName: string;
@@ -90,6 +101,11 @@ type Props = {
   periodLabel: string;
   client: { name: string; organization?: string | null; phone?: string | null; email?: string | null; address?: string | null; accountNumber?: string | null };
   lines: StatementDocLine[];
+  /**
+   * What is still owed, split by how long overdue (the aged receivables bands).
+   * Null or absent when nothing is owed: the table is then left out.
+   */
+  ageing?: { bands: StatementAgeingBand[]; credit?: string | null } | null;
   /** Each payment received on the account. Left out when there are none. */
   payments?: StatementPaymentLine[] | null;
   /** `credited` is null when nothing on the account was credited: the column is then left out. */
@@ -101,7 +117,7 @@ type Props = {
 };
 
 export function StatementDocument({
-  branding, statementNumber, issuedAt, periodLabel, client, lines, payments, totals, isSettled, balanceLabel = "Balance Due",
+  branding, statementNumber, issuedAt, periodLabel, client, lines, ageing, payments, totals, isSettled, balanceLabel = "Balance Due",
 }: Props) {
   const showCredited = Boolean(totals.credited);
   const amt = showCredited ? s.colAmtNarrow : s.colAmt;
@@ -193,24 +209,45 @@ export function StatementDocument({
           ) : null}
         </View>
 
-        <View style={s.totalsWrap} wrap={false}>
-          <View style={s.totalRow}>
-            <Text style={s.totalLabel}>Total billed</Text>
-            <Text style={s.totalValue}>{totals.billed}</Text>
-          </View>
-          {showCredited ? (
-            <View style={s.totalRow}>
-              <Text style={s.totalLabel}>Total credited</Text>
-              <Text style={s.totalValue}>{totals.credited}</Text>
+        <View style={s.summaryRow} wrap={false}>
+          {/* What is still owed, by how long overdue: shown only when something is owed */}
+          {ageing && ageing.bands.length > 0 ? (
+            <View style={s.ageWrap}>
+              <Text style={[house.sectionLabel, s.ageHead]}>Still owed, by how long overdue</Text>
+              {ageing.bands.map((band) => (
+                <View key={band.label} style={s.ageRow}>
+                  <Text style={s.ageLabel}>{band.label}</Text>
+                  <Text style={s.ageValue}>{band.amount}</Text>
+                </View>
+              ))}
+              {/* Credit on other documents: the list then ends on the balance due. */}
+              {ageing.credit ? (
+                <View style={s.ageRow}>
+                  <Text style={s.ageLabel}>Less credit held</Text>
+                  <Text style={s.ageValue}>-{ageing.credit}</Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
-          <View style={s.totalRow}>
-            <Text style={s.totalLabel}>Total paid</Text>
-            <Text style={s.totalValue}>{totals.paid}</Text>
-          </View>
-          <View style={s.grandRow}>
-            <Text style={s.grandLabel}>{balanceLabel}</Text>
-            <Text style={[s.grandValue, isSettled ? {} : s.crit]}>{totals.outstanding}</Text>
+          <View style={s.totalsWrap}>
+            <View style={s.totalRow}>
+              <Text style={s.totalLabel}>Total billed</Text>
+              <Text style={s.totalValue}>{totals.billed}</Text>
+            </View>
+            {showCredited ? (
+              <View style={s.totalRow}>
+                <Text style={s.totalLabel}>Total credited</Text>
+                <Text style={s.totalValue}>{totals.credited}</Text>
+              </View>
+            ) : null}
+            <View style={s.totalRow}>
+              <Text style={s.totalLabel}>Total paid</Text>
+              <Text style={s.totalValue}>{totals.paid}</Text>
+            </View>
+            <View style={s.grandRow}>
+              <Text style={s.grandLabel}>{balanceLabel}</Text>
+              <Text style={[s.grandValue, isSettled ? {} : s.crit]}>{totals.outstanding}</Text>
+            </View>
           </View>
         </View>
 

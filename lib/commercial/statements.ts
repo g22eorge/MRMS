@@ -1,4 +1,5 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { AGE_BUCKETS, AGE_BUCKET_LABEL, ageBucket, type AgeBucket } from "@/lib/finance/aged-receivables";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -21,6 +22,8 @@ export type StatementLine = {
   type: string;
   number: string;
   date: Date;
+  /** The invoice's due date; null for a sale, or an invoice without one. */
+  dueDate: Date | null;
   status: string;
   billed: number;
   /** Credit notes against this document (returns, allowances). */
@@ -30,9 +33,27 @@ export type StatementLine = {
   running: number; // cumulative outstanding up to and including this line
 };
 
+/**
+ * What is still owed on the statement, by how long it has been overdue, in
+ * home currency. The bands and the rule are the aged receivables ones
+ * (lib/finance/aged-receivables `ageBucket`): an invoice ages by its due date,
+ * or from its issue date without one; a sale from the day it was made.
+ * Only documents with a positive balance count; a credit in the customer's
+ * favour is in no band. `total` is the sum of the bands; `credit` is what the
+ * documents in credit hold, so `total - credit` is the statement's outstanding.
+ */
+export type StatementAgeing = {
+  asAt: Date;
+  bands: Array<{ key: AgeBucket; label: string; amount: number }>;
+  total: number;
+  /** Credit held on documents with a negative balance, as a positive amount. Zero when none. */
+  credit: number;
+};
+
 export type Statement = {
   lines: StatementLine[];
   totals: { billed: number; credited: number; paid: number; outstanding: number };
+  ageing: StatementAgeing;
   currency: string;
 };
 
@@ -83,13 +104,20 @@ async function documentRates(
  * set it for staff limited to a branch. The customer's own statement (portal,
  * messages) is always the whole account.
  */
-export async function getClientStatement(orgId: string, clientId: string, currency: string, branchId?: string | null): Promise<Statement> {
+export async function getClientStatement(
+  orgId: string,
+  clientId: string,
+  currency: string,
+  branchId?: string | null,
+  /** Ageing as at (default now) and in which time zone (default the business's own). */
+  ageingOptions: { asAt?: Date; zone?: string } = {},
+): Promise<Statement> {
   const branch = branchId ? { branchId } : {};
-  const [invoices, sales] = await Promise.all([
+  const [invoices, sales, org] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId, clientId, ...branch, status: { not: "VOID" } },
       select: {
-        id: true, invoiceNumber: true, issuedAt: true, status: true, totalAmount: true, paidAmount: true,
+        id: true, invoiceNumber: true, issuedAt: true, dueDate: true, status: true, totalAmount: true, paidAmount: true,
         currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       },
     }),
@@ -100,6 +128,9 @@ export async function getClientStatement(orgId: string, clientId: string, curren
         currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       },
     }),
+    ageingOptions.zone
+      ? Promise.resolve(null)
+      : prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } }),
   ]);
 
   // The statement is presented in one currency (org base), so the billed side is
@@ -115,23 +146,38 @@ export async function getClientStatement(orgId: string, clientId: string, curren
     type: string,
     number: string,
     date: Date,
+    dueDate: Date | null,
   ): Omit<StatementLine, "running"> => {
     const owed = documentOwed(doc, currency, rates.get(doc.id));
     const billed = round2(owed.totalBase);
     const credited = round2(owed.creditedBase);
     const paid = round2(doc.paidAmount);
-    return { type, number, date, status: doc.status, billed, credited, paid, balance: round2(billed - credited - paid) };
+    return { type, number, date, dueDate, status: doc.status, billed, credited, paid, balance: round2(billed - credited - paid) };
   };
 
   const raw: Omit<StatementLine, "running">[] = [
-    ...invoices.map((i) => line(i, "Invoice", i.invoiceNumber, i.issuedAt)),
-    ...sales.map((s) => line(s, "Sale", s.saleNumber, s.createdAt)),
+    ...invoices.map((i) => line(i, "Invoice", i.invoiceNumber, i.issuedAt, i.dueDate)),
+    ...sales.map((s) => line(s, "Sale", s.saleNumber, s.createdAt, null)),
   ].sort((a, b) => a.date.getTime() - b.date.getTime());
 
-  return finalize(raw, currency);
+  const zone = ageingOptions.zone ?? org?.timezone ?? undefined;
+  return finalize(raw, currency, ageStatement(raw, ageingOptions.asAt ?? new Date(), zone));
 }
 
-function finalize(raw: Omit<StatementLine, "running">[], currency: string): Statement {
+/** Split what is owed on each line into the aged receivables bands. */
+function ageStatement(raw: Omit<StatementLine, "running">[], asAt: Date, zone?: string): StatementAgeing {
+  const amounts = Object.fromEntries(AGE_BUCKETS.map((b) => [b, 0])) as Record<AgeBucket, number>;
+  let credit = 0;
+  for (const l of raw) {
+    if (l.balance < 0) credit -= l.balance;
+    if (!(l.balance > 0)) continue;
+    amounts[ageBucket({ dueDate: l.dueDate, issuedAt: l.date }, asAt, zone)] += l.balance;
+  }
+  const bands = AGE_BUCKETS.map((key) => ({ key, label: AGE_BUCKET_LABEL[key], amount: round2(amounts[key]) }));
+  return { asAt, bands, total: round2(bands.reduce((sum, b) => sum + b.amount, 0)), credit: round2(credit) };
+}
+
+function finalize(raw: Omit<StatementLine, "running">[], currency: string, ageing: StatementAgeing): Statement {
   let running = 0;
   const lines: StatementLine[] = raw.map((l) => {
     running = round2(running + l.balance);
@@ -140,5 +186,5 @@ function finalize(raw: Omit<StatementLine, "running">[], currency: string): Stat
   const billed = round2(lines.reduce((s, l) => s + l.billed, 0));
   const credited = round2(lines.reduce((s, l) => s + l.credited, 0));
   const paid = round2(lines.reduce((s, l) => s + l.paid, 0));
-  return { lines, totals: { billed, credited, paid, outstanding: round2(billed - credited - paid) }, currency };
+  return { lines, totals: { billed, credited, paid, outstanding: round2(billed - credited - paid) }, ageing, currency };
 }

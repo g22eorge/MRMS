@@ -78,3 +78,19 @@ export function branchQuery(view: Pick<BranchView, "picked">, joiner: "&" | "?" 
 export function branchAbout(view: Pick<BranchView, "branchName">): Array<[string, string]> {
   return view.branchName ? [["Branch", view.branchName]] : [];
 }
+
+/** The pages a dashboard link may carry the branch to: they read `?branch=`. */
+const PAGES_THAT_TAKE_A_BRANCH = new Set(["/jobs", "/reports"]);
+
+/**
+ * A dashboard link that keeps the branch the dashboard covers, when it goes
+ * to a page that takes one (the Jobs list, Reports). Any other link, or no
+ * branch, comes back unchanged. For someone limited to a branch the id is
+ * their own, which those pages apply anyway.
+ */
+export function keepBranchLink(href: string, branch: { branchId?: string }): string {
+  if (!branch.branchId) return href;
+  const path = href.split("?")[0];
+  if (!PAGES_THAT_TAKE_A_BRANCH.has(path)) return href;
+  return `${href}${href.includes("?") ? "&" : "?"}branch=${encodeURIComponent(branch.branchId)}`;
+}

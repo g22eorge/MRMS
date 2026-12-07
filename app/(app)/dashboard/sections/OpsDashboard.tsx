@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 
 import { loadRepairRevenueTrend, monthOptions, parseMonth, trendMonthsForYear, yearOptions, type BranchScope, type PeriodFilters, loadOrgBaseCurrency } from "./data";
 import { DashboardHero, DashboardPeriodBar, RevenueMarginTrendSection } from "./shared";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 
 export async function OpsDashboard({
   orgId,
@@ -94,7 +95,7 @@ export async function OpsDashboard({
       <DashboardHero
         title="Operations Overview"
         summary={`${completedThisMonth._count} completed · ${pendingBilling} pending billing · revenue ${formatMoneyCompact(monthRevenue, currency)} · payouts ${formatMoneyCompact(payoutOutstanding, currency)}`}
-        primaryHref="/jobs"
+        primaryHref={keepBranchLink("/jobs", branch)}
         primaryLabel={routeLabel("/jobs")}
         secondaryHref={reportHref}
         secondaryLabel="Reports"
@@ -105,11 +106,11 @@ export async function OpsDashboard({
         <section className="dc-card px-3 py-2.5">
           <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Billing Queue</p>
           <div className="mt-3 space-y-2">
-            <Link href="/jobs?status=IN_REPAIR,READY_FOR_PICKUP,AWAITING_APPROVAL" className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm hover:border-[var(--accent)]/30">
+            <Link href={keepBranchLink("/jobs?status=IN_REPAIR,READY_FOR_PICKUP,AWAITING_APPROVAL", branch)} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm hover:border-[var(--accent)]/30">
               <span>Pending billing jobs</span>
               <span className="font-semibold">{pendingBilling}</span>
             </Link>
-            <Link href="/jobs?status=COMPLETED" className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm hover:border-[var(--accent)]/30">
+            <Link href={keepBranchLink("/jobs?status=COMPLETED", branch)} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm hover:border-[var(--accent)]/30">
               <span>Completed ({selectedPeriodLabel})</span>
               <span className="font-semibold">{completedThisMonth._count}</span>
             </Link>

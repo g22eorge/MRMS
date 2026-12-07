@@ -57,16 +57,17 @@ describe("each document's own labels", () => {
   });
 });
 
-describe("procurement documents share the LPO layout", () => {
+describe("procurement documents share the house layout", () => {
   const route = readFileSync("app/api/procurement/documents/[kind]/[id]/route.ts", "utf8");
+  const gen = readFileSync("lib/pdf/generate-purchasing.ts", "utf8");
 
   it("renders all four through the shared template", () => {
     expect(route).not.toContain("documentShell");
     expect(route).not.toContain("Procurement document export");
-    for (const title of ["PURCHASE REQUEST", "GOODS RECEIVED NOTE", "SUPPLIER BILL"]) {
-      expect(route).toContain(`title: "${title}"`);
+    expect(route).toContain("renderPurchasingPdf(");
+    for (const title of ["Purchase Request", "Purchase Order", "Goods Received Note", "Supplier Bill"]) {
+      expect(gen).toContain(`title: "${title}"`);
     }
-    expect(route).toContain("renderLpoHtml({");
   });
 });
 

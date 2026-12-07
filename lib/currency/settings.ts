@@ -2,6 +2,7 @@ import { recordAudit } from "@/lib/audit/record";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { setSupplierPaymentMissingRate } from "@/lib/commercial/supplier-payments";
 import { isSupportedCurrency, roundMoney, type SupportedCurrency } from "@/lib/currency";
+import { postEntriesSkippedForRate, postsAfterRate } from "@/lib/currency/post-after-rate";
 import type { Db, TxClient } from "@/lib/prisma";
 import { linkRef } from "@/lib/routing/short-ref";
 
@@ -264,8 +265,10 @@ export type SetRateResult =
  *
  * Only a record that is in another currency and has no rate is touched, so a
  * rate that was entered when the money moved is never overwritten from here.
- * Paid totals on the invoice or sale it belongs to are worked out again.
- * Ledger entries already posted are left as they are.
+ * Paid totals on the invoice or sale it belongs to are worked out again, and
+ * the ledger entries skipped for want of the rate are posted now, dated when
+ * the money moved (lib/currency/post-after-rate). Ledger entries already
+ * posted are left as they are.
  */
 export async function setMissingRate(
   db: Db,
@@ -350,6 +353,7 @@ export async function setMissingRate(
       }
     }
     if (saleId) await syncSalePaymentState(tx, { orgId, saleId });
+    if (postsAfterRate(kind)) await postEntriesSkippedForRate(tx, { orgId, baseCurrency, kind, id: input.id });
 
     await recordAudit(
       {

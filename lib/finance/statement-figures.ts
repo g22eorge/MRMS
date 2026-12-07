@@ -196,6 +196,7 @@ export async function loadBalanceSheet(params: { orgId: string; asOf: Date }) {
 // ── Cash flow ────────────────────────────────────────────────────────────────
 
 const MONEY = { amount: true, currency: true, exchangeRateToBase: true } as const;
+const SUPPLIER_PAYMENT_MONEY = { ...MONEY, feeAmount: true, bill: { select: { exchangeRateToBase: true } } } as const;
 
 /**
  * Money paid back to customers in a period. Refunds are recorded two ways: a
@@ -226,6 +227,12 @@ export async function loadCashFlow(params: {
       baseCurrency,
       exchangeRateToBase: p.exchangeRateToBase ?? null,
     });
+  }
+
+  // A payment to a supplier with no rate of its own is converted with its
+  // bill's rate, as its ledger entry was (lib/commercial/supplier-payments).
+  function supplierPaymentBase(p: { amount: number; currency: string; exchangeRateToBase: number | null; bill: { exchangeRateToBase: number | null } | null }) {
+    return toBase({ ...p, exchangeRateToBase: p.exchangeRateToBase ?? p.bill?.exchangeRateToBase ?? null });
   }
 
   const [
@@ -259,7 +266,7 @@ export async function loadCashFlow(params: {
     }),
     prisma.supplierPayment.findMany({
       where: { orgId, paidAt: { gte: from, lte: to } },
-      select: { ...MONEY, feeAmount: true },
+      select: SUPPLIER_PAYMENT_MONEY,
     }),
     prisma.bankTransaction.aggregate({
       where: { orgId, type: "CREDIT", date: { gte: from, lte: to } },
@@ -283,7 +290,7 @@ export async function loadCashFlow(params: {
     }),
     prisma.supplierPayment.findMany({
       where: { orgId, paidAt: { gte: priorFrom, lte: priorTo } },
-      select: { ...MONEY, feeAmount: true },
+      select: SUPPLIER_PAYMENT_MONEY,
     }),
     prisma.bankAccount.count({ where: { orgId } }),
     loadRefundsOut(orgId, from, to),
@@ -305,7 +312,7 @@ export async function loadCashFlow(params: {
   // because they are cash that left the account, even though the ledger books
   // them as a finance cost rather than as cost of sales.
   const supplierPaymentsTotal = supplierPayments.reduce(
-    (s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0);
+    (s, p) => s + supplierPaymentBase(p) + (p.feeAmount ?? 0), 0);
   const refundsTotal = refundsOut.reduce((s, r) => s + toBase(r), 0);
   const totalOutflow = expensesTotal + supplierPaymentsTotal + technicianTotal + refundsTotal;
 
@@ -320,12 +327,12 @@ export async function loadCashFlow(params: {
   const priorInvoiceTotal = priorInvoicePayments.reduce((s, p) => s + toBase(p), 0);
   const priorSaleTotal = priorSalePayments.reduce((s, p) => s + toBase(p), 0);
   const priorExpensesTotal = priorExpenses.reduce((s, e) => s + toBase(e), 0);
-  const priorSupplierTotal = priorSupplierPayments.reduce((s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0);
+  const priorSupplierTotal = priorSupplierPayments.reduce((s, p) => s + supplierPaymentBase(p) + (p.feeAmount ?? 0), 0);
   const priorInflow = [...priorInvoicePayments, ...priorSalePayments].reduce((s, p) => s + toBase(p), 0);
   const priorRefundsTotal = priorRefundsOut.reduce((s, r) => s + toBase(r), 0);
   const priorOutflow =
     priorExpenses.reduce((s, e) => s + toBase(e), 0) +
-    priorSupplierPayments.reduce((s, p) => s + toBase(p) + (p.feeAmount ?? 0), 0) +
+    priorSupplierPayments.reduce((s, p) => s + supplierPaymentBase(p) + (p.feeAmount ?? 0), 0) +
     priorTechnicianTotal +
     priorRefundsTotal;
   const priorNet = priorInflow - priorOutflow;

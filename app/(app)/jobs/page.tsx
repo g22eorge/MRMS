@@ -23,7 +23,10 @@ import { OVERDUE_FALLBACK_DAYS } from "@/lib/jobs/overdue";
 import { JOB_LIST_FILTER_KEYS, UI_TO_DB_STATUSES, jobListWhere } from "@/lib/jobs/list-where";
 import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
 import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { BranchPicker } from "@/components/shared/BranchPicker";
+import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 type SearchParams = {
+  branch?: string;
   status?: string;
   pricing?: string;
   payout?: string;
@@ -144,11 +147,14 @@ export default async function JobsPage({
   const [sortKey, sortDir] = sort === "received_desc" ? [null, "desc" as const] : splitSort(sort);
   // Which jobs the list shows: lib/jobs/list-where, shared with the
   // spreadsheet download so the file holds the jobs on screen.
+  // ADR-012: someone who sees every branch may narrow the list to one, as on
+  // the Dashboard; the id is checked against this business's branches.
+  const branchView = await resolveBranchView(orgId, user, filters.branch);
   const { where, roleScopeFilter, overdueWhere, pricingFilter } = await jobListWhere(prisma, {
     orgId,
     zone: org.timezone,
     user: { id: session.user.id, role: user.role, permissions: user.permissions, branchId: user.branchId },
-    filters,
+    filters: { ...filters, branch: branchView.picked ?? undefined },
   });
 
   const externalTechRole = user.role === "TECHNICIAN_EXTERNAL";
@@ -409,6 +415,7 @@ export default async function JobsPage({
     <>
       {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
       {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
+      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
       <label className={filterLabelClass}>
         Device
         <select name="deviceType" defaultValue={filters.deviceType} className={ctrlClass}>
@@ -470,6 +477,12 @@ export default async function JobsPage({
         </p>
       )}
 
+      {branchView.showPicker && user.role !== "TECHNICIAN_EXTERNAL" ? (
+        <div className="flex justify-end max-sm:justify-stretch">
+          <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />
+        </div>
+      ) : null}
+
       {/* A dashboard "Needs action" row, named, at every width. */}
       {need ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem]">
@@ -500,7 +513,7 @@ export default async function JobsPage({
             // Money: only for roles that can act on it. Opens the jobs it
             // counts (needFilterWhere("unpaid")), not every completed job.
             ...(can.viewFinancials(user)
-              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, sub: "Money still to collect", tone: "accent" as const, href: "/jobs?need=unpaid" }]
+              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, sub: "Money still to collect", tone: "accent" as const, href: `/jobs?need=unpaid${branchQuery(branchView)}` }]
               : []),
           ]}
         />

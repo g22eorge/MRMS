@@ -36,6 +36,9 @@ beforeAll(async () => {
 afterAll(async () => {
   const ids = [orgId, otherOrgId];
   await prisma.systemAuditEvent.deleteMany({ where: { orgId: { in: ids } } });
+  // Setting the payment's rate posts its ledger entry, whose author is a
+  // Restrict reference to the user: it goes first.
+  await prisma.journalEntry.deleteMany({ where: { orgId: { in: ids } } });
   await prisma.supplierPayment.deleteMany({ where: { orgId: { in: ids } } });
   await prisma.supplierBill.deleteMany({ where: { orgId: { in: ids } } });
   await prisma.supplier.deleteMany({ where: { orgId: { in: ids } } });

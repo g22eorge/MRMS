@@ -4,6 +4,7 @@ import { branchForNewRecord } from "@/lib/branches/scope";
 import { postExpensePayment } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
+import { toBaseAmount } from "@/lib/currency";
 
 export type ExpensePaidStatus = "UNPAID" | "PART_PAID" | "PAID";
 
@@ -21,16 +22,24 @@ export type RecordExpensePaymentResult = {
 };
 
 /**
- * What an expense payment is worth in the ledger's currency. The ledger is
- * kept in base currency; an expense in another currency with no rate recorded
- * posts at face value, as it always has, rather than not at all.
+ * What an expense payment is worth in the ledger's currency, at the expense's
+ * own rate. An expense in another currency with no rate is worth 0 here, so it
+ * posts nothing, like every other money event without a rate: 100 dollars
+ * posted as 100 shillings was wrong. Setting the rate later posts it
+ * (lib/currency/post-after-rate).
  */
-function ledgerAmount(amount: number, currency: string | null, rate: number | null, baseCurrency: string): number {
-  if (!currency || currency === baseCurrency) return amount;
-  return rate && rate > 0 ? amount * rate : amount;
+export function expenseLedgerAmount(amount: number, currency: string | null, rate: number | null, baseCurrency: string): number {
+  return toBaseAmount({ amount, currency, baseCurrency, exchangeRateToBase: rate });
 }
 
-const ledgerReference = (paymentId: string) => `expensepay:${paymentId}`;
+export const expensePaymentReference = (paymentId: string) => `expensepay:${paymentId}`;
+/** The single entry of an expense recorded as already paid, with no payment rows. */
+export const expensePaidOnRecordReference = (expenseId: string) => `expense:${expenseId}`;
+export const expenseLedgerDescription = (expense: { expenseNumber: string; description: string }) =>
+  `Expense ${expense.expenseNumber} — ${expense.description}`;
+
+const ledgerAmount = expenseLedgerAmount;
+const ledgerReference = expensePaymentReference;
 
 /**
  * Record one (possibly partial) payment against an expense (issue #22). The
@@ -107,7 +116,7 @@ export async function recordExpensePayment(
     method,
     date: params.paidAt,
     reference: ledgerReference(payment.id),
-    description: `Expense ${expense.expenseNumber} — ${expense.description}`,
+    description: expenseLedgerDescription(expense),
   });
 
   await writeSystemAuditEvent({
@@ -156,15 +165,18 @@ export async function postMissingExpensePaymentEntries(
     const userId = payment.createdById ?? payment.expense.createdById;
     if (!userId) continue;
     const org = await db.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+    const amount = ledgerAmount(payment.amount, payment.expense.currency, payment.expense.exchangeRateToBase, org?.baseCurrency ?? "UGX");
+    // In another currency with no rate: nothing to post until it has one.
+    if (!(amount > 0)) continue;
     await db.$transaction((tx) =>
       postExpensePayment(tx, {
         orgId,
         userId,
-        amount: ledgerAmount(payment.amount, payment.expense.currency, payment.expense.exchangeRateToBase, org?.baseCurrency ?? "UGX"),
+        amount,
         method: payment.method,
         date: payment.paidAt,
         reference: ledgerReference(payment.id),
-        description: `Expense ${payment.expense.expenseNumber} — ${payment.expense.description}`,
+        description: expenseLedgerDescription(payment.expense),
       }),
     );
     posted += 1;
