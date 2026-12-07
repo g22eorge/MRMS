@@ -85,11 +85,6 @@ export default async function RegisterPage() {
               <AppLogoDark variant="lockup" height={36} priority />
             </div>
 
-            {/* Desktop logo row */}
-            <div className="mb-8 hidden lg:flex">
-              <AppLogoDark variant="lockup" height={32} priority />
-            </div>
-
             <h2 className="text-2xl font-semibold text-white">Create your account</h2>
             <p className="mt-1.5 text-sm text-white/60">No credit card needed.</p>
 
