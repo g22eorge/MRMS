@@ -10,12 +10,13 @@ const stamp = Date.now();
 const orgId = `org_br_${stamp}`;
 const otherOrgId = `org_br_other_${stamp}`;
 const emptyOrgId = `org_br_empty_${stamp}`;
+const busyOrgId = `org_br_busy_${stamp}`;
 const mainId = `br_main_${stamp}`;
 const cityId = `br_city_${stamp}`;
 const theirsId = `br_theirs_${stamp}`;
 
 beforeAll(async () => {
-  for (const id of [orgId, otherOrgId, emptyOrgId]) {
+  for (const id of [orgId, otherOrgId, emptyOrgId, busyOrgId]) {
     await prisma.organization.create({ data: { id, name: `Branch ${id}`, slug: id } });
   }
   await prisma.branch.create({ data: { id: mainId, orgId, name: "Main", isDefault: true } });
@@ -24,7 +25,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const orgs = [orgId, otherOrgId, emptyOrgId];
+  const orgs = [orgId, otherOrgId, emptyOrgId, busyOrgId];
   await prisma.stockLocation.deleteMany({ where: { orgId: { in: orgs } } });
   await prisma.branch.deleteMany({ where: { orgId: { in: orgs } } });
   await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
@@ -59,6 +60,12 @@ describe("the main branch", () => {
     expect(second).toBe(first);
     expect(await prisma.branch.count({ where: { orgId: emptyOrgId } })).toBe(1);
     expect((await prisma.branch.findUniqueOrThrow({ where: { id: first } })).isDefault).toBe(true);
+  });
+
+  test("a new business's first records, arriving all at once, all get its one main branch", async () => {
+    const ids = await Promise.all(Array.from({ length: 20 }, () => ensureMainBranch(prisma, busyOrgId)));
+    expect(new Set(ids)).toEqual(new Set([mainBranchIdFor(busyOrgId)]));
+    expect(await prisma.branch.count({ where: { orgId: busyOrgId } })).toBe(1);
   });
 
   test("a business with branches but no main one has its oldest made main", async () => {

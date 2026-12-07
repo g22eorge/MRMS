@@ -33,12 +33,13 @@ export async function ensureMainBranch(db: Reader, orgId: string): Promise<strin
     return oldest.id;
   }
 
-  // A fixed id, so two requests arriving together make one branch, not two.
+  // A fixed id, so requests arriving together make one branch, not several.
+  // One INSERT ... ON CONFLICT DO NOTHING: upsert reads then writes, and the
+  // requests that lost the race failed on the duplicate id.
   const id = mainBranchIdFor(orgId);
-  await db.branch.upsert({
-    where: { id },
-    update: {},
-    create: { id, orgId, name: "Main branch", isDefault: true },
+  await db.branch.createMany({
+    data: [{ id, orgId, name: "Main branch", isDefault: true }],
+    skipDuplicates: true,
   });
   return id;
 }
