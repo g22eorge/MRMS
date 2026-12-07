@@ -105,7 +105,7 @@ export async function loadAdminDashboardData(
     prisma.job.groupBy({ by: ["status"], where: scoped, _count: { status: true } }),
 
     prisma.job.count({
-      where: { ...scoped, status: "COMPLETED", completedAt: { gte: mtdStart, lte: today } },
+      where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: mtdStart, lte: today } },
     }),
 
     prisma.bankAccount.findMany({
@@ -137,7 +137,7 @@ export async function loadAdminDashboardData(
     prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
     // Same definition as the Needs action "Stuck" row and the job list's overdue chip.
     prisma.job.count({ where: { ...scoped, ...needFilterWhere("stuck", today) } }).catch(() => 0),
-    prisma.job.count({ where: { ...scoped, status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
 
     prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] }, externalPaid: false }, select: { id: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; externalTechFee: number | null; externalTechBill: number | null }[]),
 
@@ -150,7 +150,7 @@ export async function loadAdminDashboardData(
     }).catch(() => [] as { id: string; name: string; sku: string; qtyOnHand: number; reorderLevel: number }[]),
 
     prisma.job.findMany({
-      where: { ...scoped, status: "COMPLETED", completedAt: { gte: mtdStart }, assignedToId: { not: null } },
+      where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: mtdStart }, assignedToId: { not: null } },
       select: { assignedToId: true, assignedTo: { select: { name: true } }, clientBill: true, receivedAt: true, completedAt: true },
       take: 500,
     }).catch(() => [] as { assignedToId: string | null; assignedTo: { name: string } | null; clientBill: number | null; receivedAt: Date; completedAt: Date | null }[]),

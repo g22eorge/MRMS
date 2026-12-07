@@ -32,6 +32,8 @@ export type JobBeforeMove = {
   id: string;
   status: JobStatus;
   clientBill: number | null;
+  /** When it was finished, if it has been; a delivery keeps an earlier date. */
+  completedAt?: Date | null;
   workDone?: string | null;
   diagnosisNotes?: string | null;
   externalDiagnosis?: string | null;
@@ -69,13 +71,18 @@ export async function jobTransitionFields(
   }
   if (to === "COMPLETED") data.completedAt = now;
   if (to === "CLOSED") data.closedAt = now;
-  if (to === "DELIVERED") data.deliveredAt = now;
+  if (to === "DELIVERED") {
+    data.deliveredAt = now;
+    // Delivered is finished, like Completed (owner 2026-12-07): a job handed
+    // straight over gets its finish date now unless it already has one.
+    if (!job.completedAt) data.completedAt = now;
+  }
 
   // Finished with nothing to charge (including an unrepairable job with no
   // bill): record a zero bill. The job is then issued a PAID zero invoice and
   // reads client-paid (ADR-006). A bill already on record is kept and stays
   // owed until paid or credited.
-  if (to === "COMPLETED" || to === "CLOSED") {
+  if (to === "COMPLETED" || to === "CLOSED" || (to === "DELIVERED" && !job.completedAt)) {
     const bill = typeof facts.clientBill === "number" ? facts.clientBill : job.clientBill;
     if (bill === null || bill === 0) data.clientBill = 0;
   }
@@ -127,9 +134,10 @@ export async function afterJobTransition(input: {
     }
   }
 
-  if (to === "COMPLETED") {
+  if (to === "COMPLETED" || to === "DELIVERED") {
     // A zero bill gets a PAID zero invoice, so collections and delivery
-    // notes cover it too.
+    // notes cover it too. Delivered is finished too; a job that already has
+    // its invoice keeps it (issueJobInvoice updates, never duplicates).
     await issueJobInvoice({ orgId, jobId, actorUserId }).catch((error) => {
       console.error("[jobs] auto-invoice on completion failed", error);
     });
@@ -175,7 +183,7 @@ export async function transitionJob(input: {
   const { orgId, jobId, to, actor } = input;
   const job = await prisma.job.findFirst({
     where: { id: jobId, orgId },
-    select: { id: true, jobNumber: true, status: true, clientBill: true, workDone: true, diagnosisNotes: true, externalDiagnosis: true },
+    select: { id: true, jobNumber: true, status: true, clientBill: true, completedAt: true, workDone: true, diagnosisNotes: true, externalDiagnosis: true },
   });
   if (!job) return { ok: false, error: "Job not found" };
   if (job.status === to) return { ok: true, from: job.status, to };

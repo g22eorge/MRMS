@@ -117,7 +117,6 @@ const WHOLE_BUSINESS: Record<string, string> = {
   "lib/leads/daily.ts": "cron: runs for the whole business, no signed-in person",
   // Takes the branch as an argument: Reports passes the branch view it has
   // already limited, Targets the target's own branch or none.
-  "lib/targets/person-revenue.ts": "library: the caller passes the branch it may see",
   // Takes the branch and the people as arguments: the team page passes the
   // people the viewer may see, a dashboard the viewer alone.
   "lib/leads/person-progress.ts": "library: the caller passes the branch and people it may see",

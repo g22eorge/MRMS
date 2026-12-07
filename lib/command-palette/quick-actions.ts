@@ -11,6 +11,8 @@ import type { CommandPaletteAction } from "./types";
 export type CommandPaletteUser = {
   role: Role;
   permissions?: string[];
+  /** The person's branch; search stays inside it (ADR-012). */
+  branchId?: string | null;
 };
 
 export function normalizeCommandQuery(value: string) {

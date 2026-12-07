@@ -12,11 +12,13 @@ import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
 let orgId = "";
+let actorId = "";
 let n = 0;
 
 beforeAll(async () => {
   db = await setupTestDb();
   orgId = (await createOrg(db, "quote-convert")).id;
+  actorId = (await createUser(db, orgId, { role: "ADMIN" })).id;
 });
 afterAll(teardownTestDb);
 
@@ -33,7 +35,7 @@ const quote = async (status: string) =>
   });
 
 const convert = (quotationId: string) =>
-  db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId, currency: "UGX" }));
+  db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId, currency: "UGX", actorId }));
 
 test("every status converts except rejected and void", async () => {
   for (const status of ["DRAFT", "SENT", "ACCEPTED", "EXPIRED"]) {
@@ -69,7 +71,7 @@ test("conversions at the same moment make one invoice", async () => {
 test("another organisation's quotation is not converted", async () => {
   const other = (await createOrg(db, "quote-convert-other")).id;
   const q = await quote("ACCEPTED");
-  const result = await db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: other, quotationId: q.id, currency: "UGX" }));
+  const result = await db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: other, quotationId: q.id, currency: "UGX", actorId }));
   expect(result).toBeNull();
 });
 
@@ -96,4 +98,28 @@ test("the invoice keeps the quotation's salesperson, or its creator when it has 
   const withoutSeller = await quote("ACCEPTED");
   await db.quotation.update({ where: { id: withoutSeller.id }, data: { createdById: raiser } });
   expect((await convert(withoutSeller.id))!.salesPersonId).toBe(raiser);
+});
+
+test("converting accepts the quotation, wins its lead once and gives the invoice a customer", async () => {
+  const branchId = await mainBranch(db, orgId);
+  const phone = `+2567${String(Date.now()).slice(-8)}`;
+  const lead = await db.lead.create({ data: { orgId, branchId, fullName: "Lead Buyer", phone, status: "PROPOSAL_SENT", createdById: actorId } as never });
+  const q = await quote("SENT");
+  await db.quotation.update({ where: { id: q.id }, data: { leadId: lead.id } });
+
+  const invoice = await convert(q.id);
+  const after = await db.quotation.findUniqueOrThrow({ where: { id: q.id } });
+  const wonLead = await db.lead.findUniqueOrThrow({ where: { id: lead.id } });
+  expect(after.status).toBe("ACCEPTED");
+  expect(wonLead.status).toBe("WON");
+  expect(wonLead.clientId).not.toBeNull();
+  expect(after.clientId).toBe(wonLead.clientId);
+  expect(invoice!.clientId).toBe(wonLead.clientId);
+
+  // A second quotation for the same lead keeps the first win date and client.
+  const again = await quote("DRAFT");
+  await db.quotation.update({ where: { id: again.id }, data: { leadId: lead.id } });
+  const second = await convert(again.id);
+  expect(second!.clientId).toBe(wonLead.clientId);
+  expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).convertedAt?.getTime()).toBe(wonLead.convertedAt?.getTime());
 });

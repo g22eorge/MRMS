@@ -1,8 +1,11 @@
 // orgDb is loosely typed; keep this module aligned with AI surfaces until scoper types land.
+import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { getAppCurrency, sumGroupsToBase } from "@/lib/currency";
 import { dayRange, daysBetween, monthRangeFromDate, previousDayRange, previousMonthRange } from "@/lib/date-ranges";
 import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
+import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
+import { revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -96,11 +99,11 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     db.job.count({ where: { ...branch, receivedAt: { gte: current.start, lte: current.end } } }),
     db.job.count({ where: { ...branch, receivedAt: { gte: previous.start, lte: previous.end } } }),
     db.job.findMany({
-      where: { ...branch, status: "COMPLETED", completedAt: { gte: current.start, lte: current.end } },
+      where: { ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: current.start, lte: current.end } },
       select: { clientBill: true, externalTechBill: true, externalTechFee: true, completedAt: true, receivedAt: true, repairPath: true },
     }),
     db.job.findMany({
-      where: { ...branch, status: "COMPLETED", completedAt: { gte: previous.start, lte: previous.end } },
+      where: { ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: previous.start, lte: previous.end } },
       select: { clientBill: true, externalTechBill: true, externalTechFee: true },
     }),
     db.job.findMany({
@@ -145,7 +148,16 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
       db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] }, dueAt: { lt: asOf } } }),
     ]),
     db.lead.groupBy({ by: ["status"], where: { ...branch }, _count: { status: true }, _sum: { estimatedValue: true } }),
-    db.salesTarget.aggregate({ where: { ...branch, period: monthKey }, _sum: { targetRevenue: true, targetValue: true, actualValue: true } }),
+    // This month's revenue targets, stored either way (lib/targets/target-math.ts).
+    db.salesTarget.findMany({
+      where: { ...branch, OR: [{ period: { in: targetPeriodKeys(monthKey) } }, { periodLabel: { in: targetPeriodKeys(monthKey) } }] },
+      select: { userId: true, departmentId: true, branchId: true, metric: true, period: true, periodLabel: true, targetRevenue: true, targetValue: true },
+    }),
+  ]);
+  // Measured the way every target is: money received less refunds.
+  const [revenueReceived, wonThisMonth] = await Promise.all([
+    loadMoneyReceivedByStaff({ orgId, baseCurrency, range: current, branchId: branch.branchId }),
+    db.lead.count({ where: { ...branch, status: "WON", convertedAt: { gte: current.start, lte: current.end } } }),
   ]);
 
   const completedRepairValue = sum(completedThisMonth.map((job) => getClientBill(job) ?? 0));
@@ -177,8 +189,10 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
   const waitingForParts = openJobs.filter((job) => job.status === "WAITING_FOR_PARTS");
   const receivables = Number(invoiceReceivableRows[0]?.balance ?? 0);
   const payables = Number(billPayableRows[0]?.balance ?? 0);
-  const target = (salesTargets._sum.targetRevenue ?? 0) + (salesTargets._sum.targetValue ?? 0);
-  const targetActual = salesTargets._sum.actualValue ?? cashReceived;
+  const target = revenueTargetsForPeriod(salesTargets, monthKey).team;
+  const targetActual = revenueReceived.total;
+  // Open means still being worked: not won, lost or gone stale.
+  const openLeadRows = leadsByStatus.filter((lead) => !["WON", "LOST", "STALE"].includes(lead.status));
 
   return {
     generatedAt: asOf.toISOString(),
@@ -205,9 +219,9 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
       posCashReceivedPrev: cashPrevious.products,
       invoiceCashReceived: cashCurrent.corporate + cashCurrent.merchandise + cashCurrent.service + cashCurrent.unallocated,
       invoiceCashReceivedPrev: cashPrevious.corporate + cashPrevious.merchandise + cashPrevious.service + cashPrevious.unallocated,
-      openLeads: leadsByStatus.filter((lead) => !["WON", "LOST"].includes(lead.status)).reduce((count, lead) => count + lead._count.status, 0),
-      wonLeads: leadsByStatus.find((lead) => lead.status === "WON")?._count.status ?? 0,
-      pipelineValue: sum(leadsByStatus.map((lead) => lead._sum.estimatedValue ?? 0)),
+      openLeads: openLeadRows.reduce((count, lead) => count + lead._count.status, 0),
+      wonLeads: wonThisMonth,
+      pipelineValue: sum(openLeadRows.map((lead) => lead._sum.estimatedValue ?? 0)),
       leadDistribution: leadsByStatus.map((lead) => ({ status: lead.status, count: lead._count.status, estimatedValue: lead._sum.estimatedValue ?? 0 })),
       target,
       targetActual,

@@ -19,12 +19,12 @@ import {
   roundMoney,
 } from "@/lib/currency";
 import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
-import { JobStatus } from "@/lib/job-status";
+import { JobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { countOverdueInvoiceRemindersForBucket } from "@/lib/commercial/invoice-reminders";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -403,8 +403,8 @@ export default async function InvoicesPage({
     const inMonth = { gte: paidMonth.start, lte: paidMonth.end };
     where.AND = [{
       OR: [
-        { job: { status: "COMPLETED", completedAt: inMonth } },
-        { invoiceType: { not: "REPAIR" }, payments: { some: { ...INCOMING_PAYMENT, receivedAt: inMonth } } },
+        { job: { status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: inMonth } },
+        { invoiceType: { not: "REPAIR" }, payments: { some: { ...CASH_IN_PAYMENT, receivedAt: inMonth } } },
       ],
     }];
   }

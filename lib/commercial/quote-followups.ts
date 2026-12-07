@@ -228,7 +228,7 @@ export async function sendQuoteFollowUpForQuotation(params: {
   actorUserId?: string;
 }): Promise<QuoteFollowUpResult> {
   const quotation = await prisma.quotation.findFirst({
-    where: { id: params.quotationId, orgId: params.orgId, status: "SENT" },
+    where: { id: params.quotationId, orgId: params.orgId, status: "SENT", convertedToInvoiceId: null },
     select: {
       id: true,
       quoteNumber: true,
@@ -318,7 +318,8 @@ async function followUpTargets(scope: BulkQuoteScope) {
       take: 50,
     }),
     prisma.quotation.findMany({
-      where: { ...scopeWhere(scope), status: "SENT" },
+      // A quotation already invoiced is settled, whatever its status says.
+      where: { ...scopeWhere(scope), status: "SENT", convertedToInvoiceId: null },
       select: { id: true, jobId: true },
       take: 50,
     }),
@@ -381,7 +382,7 @@ async function staleDrafts(scope: DraftExpiryScope) {
   const now = scope.now ?? new Date();
   const staleDays = scope.staleDays ?? DEFAULT_DRAFT_STALE_DAYS;
   const drafts = await prisma.quotation.findMany({
-    where: { ...scopeWhere(scope), status: "DRAFT" },
+    where: { ...scopeWhere(scope), status: "DRAFT", convertedToInvoiceId: null },
     select: { id: true, quoteNumber: true, status: true, createdAt: true, validUntil: true },
     take: 200,
   });

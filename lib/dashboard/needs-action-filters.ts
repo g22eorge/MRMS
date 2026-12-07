@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import { ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, type JobStatus } from "@/lib/job-status";
+import { ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, type JobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 
 /**
  * The job conditions behind the dashboard's "Needs action" rows.
@@ -52,7 +52,7 @@ export function needFilterWhere(need: NeedFilter, now: Date = new Date()): Prism
         lastClientContactAt: null,
       };
     case "unpaid":
-      return { status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false };
+      return { status: { in: [...COMPLETED_JOB_STATUSES] }, clientBill: { gt: 0 }, clientPaid: false };
   }
 }
 

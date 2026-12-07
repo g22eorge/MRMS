@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
   for (const quotationId of ids) {
     try {
       const invoice = await prisma.$transaction((tx) =>
-        ensureInvoiceFromQuotation(tx, { orgId, quotationId, currency }),
+        ensureInvoiceFromQuotation(tx, { orgId, quotationId, currency, actorId: user.id }),
       );
       if (invoice) converted += 1;
       else failed.push(quotationId);

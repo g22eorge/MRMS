@@ -3,6 +3,8 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { flashError } from "@/lib/flash";
+import { StockRefused } from "@/lib/inventory/stock";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -278,8 +280,11 @@ export default async function QuotationDetailPage({
     if (!quotation) redirect(`/sales/quotations/${id}`);
 
     const invoice = await prisma.$transaction(async (tx) => (
-      ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency: org.baseCurrency })
-    ));
+      ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency: org.baseCurrency, actorId: user.id })
+    )).catch((e) => {
+      if (e instanceof StockRefused) redirect(flashError(`/sales/quotations/${id}`, e.message));
+      throw e;
+    });
     if (invoice) {
       await writeSystemAuditEvent({
         orgId,
@@ -324,8 +329,11 @@ export default async function QuotationDetailPage({
     if (!quotation) redirect(`/sales/quotations/${id}`);
 
     const invoice = await prisma.$transaction(async (tx) => (
-      ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency: org.baseCurrency })
-    ));
+      ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency: org.baseCurrency, actorId: user.id })
+    )).catch((e) => {
+      if (e instanceof StockRefused) redirect(flashError(`/sales/quotations/${id}`, e.message));
+      throw e;
+    });
     if (invoice) {
       await writeSystemAuditEvent({
         orgId,

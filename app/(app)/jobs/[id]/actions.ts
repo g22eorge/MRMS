@@ -272,6 +272,7 @@ export async function updateJobAction(formData: FormData) {
     // billing + payouts
     clientBill: true,
     clientPaid: true,
+    completedAt: true,
     vatApplicable: true,
     externalTechFee: true,
     externalPaymentRef: true,

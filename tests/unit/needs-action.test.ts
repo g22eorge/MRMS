@@ -22,7 +22,7 @@ describe("needs action: one definition for the row and the list it opens", () =>
 
   it("counts unassigned work and unpaid completed jobs", () => {
     expect(needFilterWhere("unassigned")).toMatchObject({ assignedToId: null });
-    expect(needFilterWhere("unpaid")).toEqual({ status: "COMPLETED", clientBill: { gt: 0 }, clientPaid: false });
+    expect(needFilterWhere("unpaid")).toEqual({ status: { in: ["COMPLETED", "DELIVERED"] }, clientBill: { gt: 0 }, clientPaid: false });
     expect(needFilterWhere("uncontacted")).toMatchObject({ lastClientContactAt: null });
   });
 

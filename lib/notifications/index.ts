@@ -69,18 +69,22 @@ export async function notifyStatusChange(
   const clientWhatsApp = await clientStatusWhatsAppEnabled(orgId);
   if (clientWhatsApp && policy?.whatsappEnabled) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus, newStatus, templateKey: policy.templateKey ?? null });
-    if (newStatus === JobStatus.READY_FOR_PICKUP) {
-      await scheduleReadyForPickupNudges({
-        orgId,
-        jobId,
-        jobNumber,
-        nudge1Hours: policy.nudge1Hours,
-        nudge2Hours: policy.nudge2Hours,
-        templateKey: policy.templateKey ?? null,
-      });
-    }
   } else if (clientWhatsApp) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus, newStatus, templateKey: null });
+  }
+  // Pickup reminders follow the WhatsApp switch for clients and the hours set
+  // on the policy. They no longer also need the policy's own WhatsApp tick:
+  // the status update goes out without it, and Eagle's reminders, set to 24
+  // and 72 hours, had silently stopped because that tick was off.
+  if (clientWhatsApp && policy && newStatus === JobStatus.READY_FOR_PICKUP && (policy.nudge1Hours || policy.nudge2Hours)) {
+    await scheduleReadyForPickupNudges({
+      orgId,
+      jobId,
+      jobNumber,
+      nudge1Hours: policy.nudge1Hours,
+      nudge2Hours: policy.nudge2Hours,
+      templateKey: policy.whatsappEnabled ? policy.templateKey ?? null : null,
+    });
   }
 
   // Email: status-change messages and optional nudges.

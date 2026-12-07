@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { formatMoneyCompact } from "@/lib/currency";
 import { calendarDateIn, monthLabel, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
-import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
+import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -27,7 +27,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
   const [statusGroup, completedMtd, overdueJobs, techWorkloadJobs, unassignedCount, receivedToday, completedToday, awaitingApprovalCount, revenueTrend] = await Promise.all([
     prisma.job.groupBy({ by: ["status"], where: { ...branch, orgId: org }, _count: { status: true } }),
     prisma.job.aggregate({
-      where: { orgId: org, ...branch, status: "COMPLETED", completedAt: { gte: mtdStart } },
+      where: { orgId: org, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: mtdStart } },
       _sum: { clientBill: true },
       _count: true,
     }),

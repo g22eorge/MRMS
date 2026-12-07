@@ -1,6 +1,6 @@
 import { plainStatus } from "@/lib/portal/status-label";
 import { requirePortalSession } from "@/lib/portal-auth";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -24,7 +24,7 @@ export default async function PortalDocumentsPage() {
     id: true, invoiceNumber: true, subject: true, totalAmount: true, paidAmount: true, currency: true, status: true, issuedAt: true,
     exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
     payments: {
-      where: { ...INCOMING_PAYMENT },
+      where: { ...CASH_IN_PAYMENT },
       orderBy: { receivedAt: "desc" as const },
       select: { id: true, amount: true, currency: true, receivedAt: true, method: true },
     },

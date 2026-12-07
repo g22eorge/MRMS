@@ -1,3 +1,4 @@
+import { resolveTechCost } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -86,7 +87,7 @@ export async function warrantyCostSummary(
     }),
     prisma.job.findMany({
       where: { id: { in: jobIds }, orgId },
-      select: { externalTechFee: true, clientBill: true },
+      select: { externalTechFee: true, externalTechBill: true, clientBill: true },
     }),
   ]);
 
@@ -106,7 +107,7 @@ export function computeWarrantyCost(input: {
   claimsHonoured: number;
   reservations: Array<{ quantity: number; unitCostSnapshot: number | null }>;
   payoutTotal: number;
-  jobs: Array<{ externalTechFee: number | null; clientBill: number | null }>;
+  jobs: Array<{ externalTechFee: number | null; externalTechBill?: number | null; clientBill: number | null }>;
 }): WarrantyCostSummary {
   const { claimsHonoured, reservations, payoutTotal, jobs } = input;
   if (claimsHonoured <= 0) {
@@ -120,7 +121,11 @@ export function computeWarrantyCost(input: {
     (sum, r) => sum + r.quantity * (r.unitCostSnapshot ?? 0),
     0,
   );
-  const externalCost = jobs.reduce((sum, j) => sum + (j.externalTechFee ?? 0), 0);
+  // Technician cost is counted once: what has been paid (payoutTotal), plus
+  // whatever of the agreed cost (resolveTechCost, as everywhere else) is still
+  // owed. Adding the fee on top of the payouts that settle it counted it twice.
+  const agreedTechCost = jobs.reduce((sum, j) => sum + resolveTechCost(j.externalTechFee, j.externalTechBill ?? null), 0);
+  const externalCost = Math.max(0, agreedTechCost - payoutTotal);
   const billed = jobs.filter((j) => (j.clientBill ?? 0) > 0);
   const totalCost = partsCost + payoutTotal + externalCost;
 

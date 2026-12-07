@@ -1,0 +1,135 @@
+# System map: how the modules connect, and what was found broken
+
+Status: audit of 2026-12-07, read-only, eight areas. Findings marked ✔ were
+re-checked in the code by hand; the rest are from the area audits with file
+and line evidence and are checked again when fixed.
+
+## The goal, and the chain that serves it
+
+A business takes in work (repairs, sales, leads), turns it into documents
+(quotations, invoices, receipts), collects money, pays its costs (technicians,
+suppliers, expenses), and reads the result (dashboards, Reports, Finance,
+Targets, the assistant). Every screen that shows a figure should get it from
+the same records, by the same rule, as every other screen.
+
+```
+ Leads ──► Quotation ──► Invoice ──► Payment ──► Receipt ──► Books (ledger)
+   │           │            │           │                        │
+   │           │            ├─ stock out (Inventory)             │
+   │           │            └─ Credit note ─► Refund ────────────┤
+ Intake ──► Job ──► status flow ──► Job invoice ──► Payment ─────┤
+   │         ├─ parts reserved/consumed (Inventory)              │
+   │         ├─ technician cost ──► Payout ──────────────────────┤
+   │         └─ client messages (Outbox ─► WhatsApp/email)       │
+ POS sale ──► stock out ──► Payment ─────────────────────────────┤
+ Purchase request ─► PO ─► Goods received (stock in) ─► Supplier bill ─► Supplier payment ─┤
+ Expense ─► Expense payment ─────────────────────────────────────┘
+                                   │
+     Dashboards · Reports · Finance home · Targets · AI Insights · Portal
+```
+
+Gates around everything: organisation (`orgId`), role and extra permissions
+(`lib/permissions.ts`), branch (ADR-012), module switches and plan limits,
+read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
+
+## Module by module
+
+| Module | Takes from | Feeds |
+| --- | --- | --- |
+| Leads (`lib/leads`) | users (owner), branches, campaigns | quotations, targets (leads won), daily reminders, AI pipeline |
+| Campaigns (`lib/campaigns`) | leads, clients, outbox, WhatsApp template | outbox; replies and STOP come back through the WhatsApp webhook |
+| Quotations | leads or clients, parts (price, tax, cost) | invoices on conversion, follow-ups, portal approval |
+| Invoices | quotations, jobs, recurring templates, parts | stock out, receivables, payments, reminders, portal, targets |
+| Payments and receipts | invoices, sales, jobs | books (`pay:`), cash collections, Job.clientPaid, targets |
+| Credit notes and refunds | invoices, sales | stock back in, balances, books (`refund:`) |
+| Repair jobs | intake, clients, technicians, parts, branding | job invoice, client messages, payouts, warranty, feedback, revenue |
+| Technician payouts | job technician cost (`resolveTechCost`) | books (`techpay:`), payables, Job.externalPaid |
+| POS | parts, till | stock out, receipts, books, revenue |
+| Inventory | goods received, transfers, counts | cost of goods (profit), stock value, low-stock alerts |
+| Purchasing | requests, suppliers | stock in, supplier bills, payables, books (`supplier-pay:`) |
+| Expenses | categories (ledger accounts), recurring templates | books (`expense:`/`expensepay:`), profit, payables |
+| Books | every money event above | balance sheet, P&L, trial balance, books check |
+| Messaging | job status, documents, reminders, campaigns | outbox rows, staff bell, scheduled retries |
+| Targets | revenue by person, leads by person | dashboard "My leads and targets", team chart |
+| Dashboards, Reports, AI | all of the above | what people read |
+
+## Findings by kind
+
+### A. Looks wired, is not (the `SalesTarget.actualValue` kind)
+
+1. ✔ Sales dashboard team and personal target bars look targets up in the old way (`period = "2026-12"`), so targets set on the Targets page never appear there (`SalesDashboard.tsx:53-55`). AI Insights sums the never-filled `actualValue` and reads 0%.
+2. Six of eight target measures (jobs completed, number of sales, quotations sent, POS sales, satisfaction, response time) have no calculation; they show 0% for ever.
+3. ✔ Ready-for-pickup reminders only go out when "Send by WhatsApp" is ticked on the policy; Eagle's is unticked, so none have gone since May (`lib/notifications/index.ts:70`).
+4. ✔ Message retries and every "send later" message run once a day at 10:00 Kampala, 25 at most (`scripts/scheduler.mjs:22`).
+5. The WhatsApp webhook has never stored a reply, receipt or STOP: Eagle's own number is not mapped to its organisation.
+6. The background worker (Redis + BullMQ) runs with no job producers; overdue-repair, approval and PO-overdue alerts never fire.
+7. "Approval needed" and "Estimate sent in" notification switches: nothing ever sends them. "Job given to you" switch is ignored.
+8. Low-stock alerts fire only on manual stock adjustments, not on sales, invoices or job parts.
+9. Six extra permissions offered in Settings → Groups are checked nowhere.
+10. Brand colours are saved and never used on documents. Both "AI model" settings are never read. Departments cannot be created.
+11. A one-time external technician's agreed cost never becomes the job's technician cost.
+
+### B. Same figure, different answers
+
+12. Revenue per person: four rules (Reports screen, its CSV, Sales dashboard, Sales Manager tile). ✔ Invoice money with no job is credited to nobody on the Sales dashboard and CSV (`staff-revenue.ts:98`).
+13. Revenue this month: six rules, two on the Admin dashboard.
+14. Owed to you: four rules; DRAFT invoices and open till carts counted in some; 27 finished, unpaid, uninvoiced jobs (about 6.4M) in none.
+15. Payables and technician payouts due: three status lists and two currency treatments.
+16. Overdue jobs: four rules; Manager and Tech Manager cap the count at 8.
+17. ✔ Assistant counts 49 stale leads as open and adds won and lost into pipeline value (`business-metrics.ts:208-210`).
+18. ✔ Reports "Leads by stage" uses `PROPOSAL`, which does not exist (`reports/page.tsx:103`).
+
+### C. Money logic faults (the finance kind)
+
+19. ✔ Adjustment (write-off) payments count as money in on profit, Reports, cash flow, targets and the portal (`payment-kinds.ts:20`), though nothing was received and the books never post them.
+20. Supplier transfer charges never reduce the headline profit.
+21. A later refund rewrites a closed month's profit (cost of goods follows the invoice's current status).
+22. Returned goods come off cost of goods at today's cost.
+23. ✔ Goods sold through quotation → invoice never leave stock, yet their cost is counted (`document-workflow.ts:216-233`).
+24. Credit notes can put back more stock than was sold.
+25. ✔ Warranty cost counts the technician twice (`lib/warranty/cost.ts:121`).
+26. Bank page cash ≠ balance sheet cash; manual bank transactions on automatic accounts bypass the books; automatic bank accounts can be deleted.
+27. Any account code can still be created with a different meaning.
+28. Recurring invoices in a foreign currency get no exchange rate.
+29. Part-paid expenses can get stuck for good when the amount is lowered.
+30. Repair VAT always 18%, ignoring the business's VAT settings.
+
+### D. Workflow breaks
+
+31. ✔ Converting a quotation never accepts it (`document-workflow.ts:259`): it gets follow-ups, expires, and its lead never becomes Won. Sending one never marks it Sent. Lead quotations cannot be sent and become invoices with no client.
+32. ✔ A job marked Delivered cannot be invoiced (`lib/documents.ts:21`) and is not counted as finished anywhere.
+33. Changing a repair bill after completion leaves the invoice stale; opening the PDF later rewrites it.
+34. ✔ Converting a web repair request twice makes two jobs (the Intake action skips the guarded converter).
+35. A voided invoice can never be replaced (job or quotation stuck).
+36. Walk-in jobs never send the client the "job received" message.
+37. Portal quotation download shows the job's bill, not the quotation.
+38. Re-saving a won lead moves its win into this month.
+39. Till sales cannot be voided though the app says to; there is no till close.
+
+### E. Security and tenancy
+
+40. ✔ On care, an organisation ADMIN can run Data heal across every organisation in the shared database (`settings/data-heal/page.tsx:44`, `lib/platform-admin.ts:116`).
+41. Password reset from Profile writes no audit; three admin actions go to a third audit table nobody reads, which is deleted with the user.
+42. Command palette search ignores the branch limit.
+43. Module switches guard pages, not server actions or four API routes.
+44. Currencies and document template settings skip the read-only / impersonation guard.
+45. Campaigns ignore branches.
+46. Workspace delete either fails or removes audit history.
+
+## Owner decisions, 2026-12-07
+
+- Revenue per person, everywhere (Targets, Reports, Sales dashboard, CSV):
+  **money received** — repairs, shop sales and invoices when paid, less refunds.
+- **Delivered counts as finished** like Completed: invoiceable, counted in
+  repair figures, finish date falls back to the delivery date.
+- Targets: **calculate** jobs completed, number of sales, quotations sent and
+  POS sales; **stop offering** satisfaction and response time.
+- Dead parts: **remove** the idle worker and Redis, colour pickers, AI model
+  fields, departments option and unchecked permissions; **rebuild** overdue
+  alerts as a scheduled check.
+- A lead's quotation accepted or converted **creates or matches the client**.
+- The 27 finished, uninvoiced repairs are **invoiced** (rehearsed on a copy).
+- Till: **fix the wording**, drop the dead till-shift parts; a till close is
+  planned separately.
+- WhatsApp: Eagle's number is **linked in code**; the owner checks the Meta
+  webhook URL and app secret.

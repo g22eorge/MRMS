@@ -13,7 +13,7 @@ import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/pay
 import { prisma } from "@/lib/prisma";
 import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
 import { clientDisplayName } from "@/lib/client-name";
-import { JOB_STATUSES, isOpenJobStatus } from "@/lib/job-status";
+import { JOB_STATUSES, isOpenJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { csvDate, csvDateTime, csvMoney, csvResponse, csvWords, toCsv } from "@/lib/csv";
 import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { leadScore, leadTemperature } from "@/lib/leads/score";
@@ -181,7 +181,7 @@ export async function GET(req: NextRequest) {
       where: {
         orgId,
         ...branch,
-        status: "COMPLETED",
+        status: { in: [...COMPLETED_JOB_STATUSES] },
         completedAt: { gte: month.start, lte: month.end },
       },
       select: { jobNumber: true, completedAt: true, clientBill: true, externalTechBill: true, client: { select: { fullName: true, organization: true } } },
@@ -333,7 +333,7 @@ export async function GET(req: NextRequest) {
       where: {
         orgId,
         ...branch,
-        status: "COMPLETED",
+        status: { in: [...COMPLETED_JOB_STATUSES] },
         completedAt: { gte: month.start, lte: month.end },
       },
       select: {

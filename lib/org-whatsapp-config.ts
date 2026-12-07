@@ -1,3 +1,4 @@
+import { EIS_ORG_ID } from "@/lib/org";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -79,7 +80,12 @@ export async function findOrgIdByWhatsAppPhoneNumberId(phoneNumberId: string): P
       where: { phoneNumberId },
       select: { orgId: true },
     });
-    return row?.orgId ?? null;
+    if (row) return row.orgId;
+    // Eagle Info sends from the number in the server's settings, not a saved
+    // configuration (lib/notifications/whatsapp.ts), so its replies, receipts
+    // and STOPs arrive on that number and must come back to Eagle.
+    const envNumber = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+    return envNumber && envNumber === phoneNumberId ? EIS_ORG_ID : null;
   } catch {
     return null;
   }

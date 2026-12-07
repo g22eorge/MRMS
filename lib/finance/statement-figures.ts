@@ -1,6 +1,6 @@
 import { normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { periodExchangeDifference } from "@/lib/currency/settings";
-import { INCOMING_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { loadPeriodFigures, loadTechnicianCost } from "@/lib/finance/period-figures";
 import { prisma } from "@/lib/prisma";
 
@@ -278,11 +278,11 @@ export async function loadCashFlow(params: {
     priorTechnicianTotal,
   ] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: MONEY,
     }),
     prisma.payment.findMany({
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: MONEY,
     }),
     prisma.expense.findMany({
@@ -302,11 +302,11 @@ export async function loadCashFlow(params: {
       _sum: { amount: true },
     }),
     prisma.payment.findMany({
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, invoiceId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: MONEY,
     }),
     prisma.payment.findMany({
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: MONEY,
     }),
     prisma.expense.findMany({

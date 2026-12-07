@@ -68,7 +68,7 @@ test("voiding puts back what was taken, once, however many voids arrive", async 
   expect(await onHand(partId)).toBe(10);
 });
 
-test("voiding an invoice converted from a quotation returns nothing: it took nothing", async () => {
+test("an invoice converted from a quotation takes its goods from stock, and voiding returns them", async () => {
   const partId = await partWith(5);
   const quotation = await db.quotation.create({
     data: {
@@ -76,13 +76,26 @@ test("voiding an invoice converted from a quotation returns nothing: it took not
       items: { create: [{ partId, description: "Quoted part", quantity: 2, unitPrice: 25, lineTotal: 50 }] },
     } as never,
   });
-  const invoice = await db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId: quotation.id, currency: "UGX" }));
-  expect(await onHand(partId)).toBe(5);
+  const invoice = await db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId: quotation.id, currency: "UGX", actorId: userId }));
+  expect(await onHand(partId)).toBe(3);
   const lines = await db.invoiceLine.findMany({ where: { invoiceId: invoice!.id } });
-  expect(lines.every((l) => l.stockTakenQty === 0)).toBe(true);
+  expect(lines.map((l) => [l.stockTakenQty, l.costAtSale])).toEqual([[2, 10]]);
 
   expect((await voidIt(invoice!.id)).status).toBe("VOIDED");
   expect(await onHand(partId)).toBe(5);
+});
+
+test("a quotation for more than is in stock does not convert", async () => {
+  const partId = await partWith(1);
+  const quotation = await db.quotation.create({
+    data: {
+      orgId, branchId: await mainBranch(db, orgId), quoteNumber: `IS-Q-${Date.now()}-${n++}`, status: "ACCEPTED", subtotal: 50, totalAmount: 50,
+      items: { create: [{ partId, description: "Quoted part", quantity: 2, unitPrice: 25, lineTotal: 50 }] },
+    } as never,
+  });
+  await expect(db.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId: quotation.id, currency: "UGX", actorId: userId }))).rejects.toBeInstanceOf(StockRefused);
+  expect((await db.quotation.findUniqueOrThrow({ where: { id: quotation.id } })).convertedToInvoiceId).toBeNull();
+  expect(await onHand(partId)).toBe(1);
 });
 
 test("an invoice with money collected is not voided", async () => {

@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 
 /* Edit handled via ?edit=1 inline form */
 
+import { flashError } from "@/lib/flash";
+import { StockRefused } from "@/lib/inventory/stock";
 import { linkRef } from "@/lib/routing/short-ref";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
@@ -163,7 +165,10 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
     const orgRec = await prisma.organization.findUnique({ where: { id: actorOrg }, select: { baseCurrency: true } });
     const cur = normalizeCurrency(orgRec?.baseCurrency, "UGX");
-    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur }));
+    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur, actorId: actor.id })).catch((e) => {
+      if (e instanceof StockRefused) redirect(flashError(`/documents/quotations/${id}`, e.message));
+      throw e;
+    });
     revalidatePath("/documents/quotations");
     if (invoice) {
       revalidatePath("/documents/invoices");

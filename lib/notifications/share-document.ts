@@ -908,17 +908,27 @@ export async function shareQuotationDocument(params: {
       quoteNumber: true,
       totalAmount: true,
       currency: true,
+      status: true,
+      leadId: true,
       client: { select: invoiceClientSelect },
       job: { select: { id: true, client: { select: invoiceClientSelect } } },
+      lead: { select: invoiceClientSelect },
     },
   });
   if (!quotation) return false;
 
+  // A quotation for a lead goes to the lead until they become a client.
   const recipient = resolveLinkedDocumentRecipient({
     jobClient: quotation.job?.client ?? null,
-    invoiceClient: quotation.client ?? null,
+    invoiceClient: quotation.client ?? quotation.lead ?? null,
   });
   if (!recipient) return false;
+  const sentOk = await deliverQuotation();
+  if (sentOk) await markQuotationSent(params.orgId, quotation.id, quotation.leadId);
+  return sentOk;
+
+  async function deliverQuotation(): Promise<boolean> {
+  if (!quotation || !recipient) return false;
 
   // The portal link only for a customer who has a portal account; anyone
   // else was being sent a link to a sign-in they cannot get past.
@@ -955,6 +965,25 @@ export async function shareQuotationDocument(params: {
     emailSubject: `Quotation ${quotation.quoteNumber}`,
     emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
+  }
+}
+
+/**
+ * A quotation delivered to the customer is SENT: the portal shows it, they
+ * can approve it, follow-ups chase it and it is no longer a stale draft. Its
+ * lead moves to "proposal sent", as the Mark as sent button does.
+ */
+async function markQuotationSent(orgId: string, quotationId: string, leadId: string | null): Promise<void> {
+  const moved = await prisma.quotation.updateMany({
+    where: { id: quotationId, orgId, status: "DRAFT" },
+    data: { status: "SENT", sentAt: new Date() },
+  });
+  if (moved.count > 0 && leadId) {
+    await prisma.lead.updateMany({
+      where: { id: leadId, orgId, status: { notIn: ["PROPOSAL_SENT", "WON", "LOST", "STALE"] } },
+      data: { status: "PROPOSAL_SENT" },
+    });
+  }
 }
 
 /**

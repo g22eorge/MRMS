@@ -3,7 +3,7 @@ import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
-import { JobStatus } from "@/lib/job-status";
+import { JobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -27,7 +27,7 @@ export async function TechFieldDashboard({ userId, orgId, branch = {} }: { userI
       where: {
         ...branch,
         assignedToId: userId,
-        status: "COMPLETED",
+        status: { in: [...COMPLETED_JOB_STATUSES] },
         completedAt: { gte: todayStart },
       },
     }),

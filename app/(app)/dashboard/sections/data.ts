@@ -1,5 +1,6 @@
+import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill, resolveTechCost } from "@/lib/billing";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel, eatDateKey } from "@/lib/date-eat";
 import { calendarDateIn, monthLabel, monthSequence, recentMonths } from "@/lib/date-ranges";
@@ -75,7 +76,7 @@ export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: 
     where: {
       orgId,
       ...branch,
-      status: "COMPLETED",
+      status: { in: [...COMPLETED_JOB_STATUSES] },
       completedAt: { gte: trendMonths[0].start, lte: trendMonths[trendMonths.length - 1].end },
     },
     select: { id: true, clientBill: true, externalTechFee: true, externalTechBill: true, completedAt: true },
@@ -97,7 +98,7 @@ export async function loadSalesRevenueTrend(trendMonths: TrendMonth[], orgId?: s
 
   const [payments, costEvents] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } },
       select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
     }),
     // Cost of goods by the same rule as the profit figure (ADR-009), for the

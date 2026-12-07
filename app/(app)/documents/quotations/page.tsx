@@ -1,3 +1,5 @@
+import { flashError } from "@/lib/flash";
+import { StockRefused } from "@/lib/inventory/stock";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadSalesPeople } from "@/lib/sales/sales-person";
 import { printedCustomerName } from "@/lib/documents/printed-customer";
@@ -194,7 +196,10 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     // version referenced an undefined `orgId` and stored the invoice number).
     const orgRec = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
     const currency = normalizeCurrency(orgRec?.baseCurrency, "UGX");
-    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency }));
+    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency, actorId: user.id })).catch((e) => {
+      if (e instanceof StockRefused) redirect(flashError("/documents/quotations", e.message));
+      throw e;
+    });
     revalidatePath("/documents/quotations");
     if (invoice) {
       revalidatePath("/documents/invoices");

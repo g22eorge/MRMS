@@ -19,7 +19,7 @@ export function deriveDocNumberFromJob(jobNumber: string, type: string) {
 }
 
 export function canGenerateInvoiceForStatus(status: JobStatus) {
-  return status === "READY_FOR_PICKUP" || status === "COMPLETED" || status === "CLOSED";
+  return status === "READY_FOR_PICKUP" || status === "COMPLETED" || status === "DELIVERED" || status === "CLOSED";
 }
 
 export function canGenerateQuotationForStatus(status: JobStatus) {

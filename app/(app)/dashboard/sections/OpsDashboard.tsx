@@ -1,3 +1,4 @@
+import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
@@ -43,7 +44,7 @@ export async function OpsDashboard({
 
   const [completedThisMonth, pendingBilling, externalCompleted, revenueTrend] = await Promise.all([
     prisma.job.aggregate({
-      where: { orgId, ...branch, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
+      where: { orgId, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       _sum: { clientBill: true },
       _count: true,
     }),

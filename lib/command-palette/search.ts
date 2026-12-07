@@ -2,6 +2,7 @@ import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { type Prisma } from "@prisma/client";
 
 import { DOCUMENTS_ROUTES } from "@/lib/documents/routes";
+import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { clientDisplayName } from "@/lib/client-name";
@@ -44,6 +45,7 @@ function buildJobWhere(params: {
 
   const where: Prisma.JobWhereInput = {
     orgId,
+    ...branchWhere(user),
     OR: textOr,
   };
 
@@ -163,6 +165,7 @@ export async function searchCommandPalette(params: {
     const invoices = await prisma.invoice.findMany({
       where: {
         orgId: params.orgId,
+        ...branchWhere(params.user),
         OR: [
           { invoiceNumber: icontains(q) },
           { subject: icontains(q) },
@@ -197,6 +200,7 @@ export async function searchCommandPalette(params: {
     const quotations = await prisma.quotation.findMany({
       where: {
         orgId: params.orgId,
+        ...branchWhere(params.user),
         OR: [
           { quoteNumber: icontains(q) },
           { client: { OR: [{ fullName: icontains(q) }, { organization: icontains(q) }] } },

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { user, orgId, session } = await requireOrgSession();
-  const permissionUser = { role: user.role, permissions: user.permissions };
+  const permissionUser = { role: user.role, permissions: user.permissions, branchId: user.branchId };
 
   const url = new URL(request.url);
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);

@@ -43,7 +43,7 @@ beforeAll(async () => {
   const repairInvoice = await invoice(repair, 100);
   await pay({ invoiceId: repairInvoice, amount: 40, kind: "DEPOSIT" });
   await pay({ invoiceId: repairInvoice, amount: 60, kind: "BALANCE" });
-  // A refund and a payment in another month are not money received in March.
+  // A refund comes off; a payment in another month is not March's.
   await pay({ invoiceId: repairInvoice, amount: 10, kind: "REFUND" });
   await pay({ invoiceId: repairInvoice, amount: 500, receivedAt: inFebruary });
 
@@ -62,7 +62,7 @@ afterAll(teardownTestDb);
 test("revenue is what was received in the period, each repair once", async () => {
   const received = await loadMoneyReceivedByStaff({ orgId, baseCurrency: "UGX", range: { start, end } });
 
-  expect([received.repairs, received.pos, received.otherInvoices, received.total]).toEqual([170, 25, 80, 275]);
+  expect([received.repairs, received.pos, received.otherInvoices, received.total]).toEqual([160, 25, 80, 265]);
   expect([received.salesPaidOn, received.invoicesPaidOn]).toEqual([1, 2]);
 });
 
@@ -70,19 +70,20 @@ test("money is credited to whoever opened the job or the sale", async () => {
   const { staff } = await loadMoneyReceivedByStaff({ orgId, baseCurrency: "UGX", range: { start, end } });
 
   expect(staff.map((row) => [row.userId, row.repairs, row.pos, row.otherInvoices, row.total, row.jobs, row.sales])).toEqual([
-    [ann, 100, 0, 0, 100, 1, 0],
     [ben, 70, 25, 0, 95, 1, 1],
+    [ann, 90, 0, 0, 90, 1, 0],
   ]);
 });
 
-test("the total agrees with cash collections", async () => {
+test("the total is cash collections less refunds", async () => {
   const range = { start, end };
   const [received, cash] = await Promise.all([
     loadMoneyReceivedByStaff({ orgId, baseCurrency: "UGX", range }),
     loadCashCollectionsByChannel({ orgId, baseCurrency: "UGX", range }),
   ]);
-  expect(received.total).toBe(cash.total);
-  expect(received.repairs).toBe(cash.repairs);
+  // Cash collections is money in; revenue also takes off the 10 paid back.
+  expect(received.total).toBe(cash.total - 10);
+  expect(received.repairs).toBe(cash.repairs - 10);
   expect(received.pos).toBe(cash.products);
 });
 

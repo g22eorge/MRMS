@@ -9,6 +9,7 @@ import { getDocumentBrandingSettings, updateBranding } from "@/lib/document-bran
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import {
   type DocKind,
   planLabel,
@@ -91,10 +92,11 @@ export default async function DocumentTemplatesPage() {
 
   async function setTemplateAction(formData: FormData) {
     "use server";
-    const { user: actionUser, orgId: actionOrgId } = await requireOrgSession();
+    const { user: actionUser, orgId: actionOrgId, org: actionOrg } = await requireOrgSession();
     if (!can.manageUsers(actionUser) && actionUser.role !== "MANAGER" && actionUser.role !== "OPS") {
       return;
     }
+    assertOrgCanMutate({ access: actionOrg.access, userRole: actionUser.role, userAccessMode: actionUser.accessMode, kind: "GENERAL" });
 
     const key  = (formData.get("key")  as string | null)?.trim();
     const kind = (formData.get("kind") as string | null)?.trim() as DocKind | undefined;

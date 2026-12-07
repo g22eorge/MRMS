@@ -335,7 +335,7 @@ describe("the delivery note and the statement", () => {
 
   it("lists payments on a statement and prints how to pay", () => {
     const gen = readFileSync("lib/pdf/generate-statement.ts", "utf8");
-    expect(gen).toContain("...INCOMING_PAYMENT,");
+    expect(gen).toContain("...CASH_IN_PAYMENT,");
     expect(gen).toContain("{ invoice: { orgId, clientId, status: { not: \"VOID\" }, ...(branchId ? { branchId } : {}) } },");
     expect(gen).toContain("paymentInstructions: branding.paymentInstructions || null,");
     const doc = readFileSync("lib/pdf/StatementDocument.tsx", "utf8");

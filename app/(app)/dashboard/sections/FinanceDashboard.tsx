@@ -7,7 +7,7 @@ import { StatCards } from "@/components/ui/StatCards";
 
 import { formatMoneyCompact, getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { calendarDateIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -43,7 +43,7 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
     // negated at read time) and must not inflate collections.
     prisma.payment.findMany({
       // receivedAt is when the money came in; createdAt is when it was typed.
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart } },
       select: { amount: true, method: true, currency: true, exchangeRateToBase: true, invoiceId: true, saleId: true },
     }),
   ]);

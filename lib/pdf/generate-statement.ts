@@ -4,7 +4,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { formatEATDocDate, eatDateKey } from "@/lib/date-eat";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { methodWords } from "@/lib/pdf/pdf-text";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
@@ -63,7 +63,7 @@ export async function generateStatementBuffer(
     where: {
       orgId,
       // Money in. A refund is a payment row of its own kind and is not one.
-      ...INCOMING_PAYMENT,
+      ...CASH_IN_PAYMENT,
       OR: [
         { invoice: { orgId, clientId, status: { not: "VOID" }, ...(branchId ? { branchId } : {}) } },
         { sale: { orgId, clientId, status: { not: "VOID" }, ...(branchId ? { branchId } : {}) } },

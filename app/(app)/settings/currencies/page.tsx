@@ -20,6 +20,7 @@ import {
 import { formatEATDate } from "@/lib/date-eat";
 import { flash, flashError } from "@/lib/flash";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { prisma } from "@/lib/prisma";
 
 const PATH = "/settings/currencies";
@@ -33,6 +34,8 @@ async function saveCurrenciesAction(formData: FormData) {
   "use server";
   const { user, orgId, org } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect("/settings");
+  // Read-only, suspended and impersonated sessions change nothing (lib/session.ts).
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   const result = await saveCurrencySettings(prisma, {
     orgId,
@@ -51,6 +54,8 @@ async function setRateAction(formData: FormData) {
   "use server";
   const { user, orgId, org } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect("/settings");
+  // Read-only, suspended and impersonated sessions change nothing (lib/session.ts).
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   const result = await setMissingRate(prisma, {
     orgId,
@@ -70,6 +75,8 @@ async function setRateAction(formData: FormData) {
 export default async function CurrenciesPage() {
   const { user, orgId, org } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect("/settings");
+  // Read-only, suspended and impersonated sessions change nothing (lib/session.ts).
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   const home = org.baseCurrency;
   const inUse = new Set<string>(org.supportedCurrencies);

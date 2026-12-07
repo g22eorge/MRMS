@@ -1,3 +1,4 @@
+import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { loadOrgZone } from "@/lib/org-zone";
 import { calendarDateIn, endOfMonthIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -6,6 +7,7 @@ import { formatMoneyCompact } from "@/lib/currency";
 import { loadMoneyReceivedByStaff, type MoneyReceived } from "@/lib/finance/staff-revenue";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
+import { revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero, RevenueMarginTrendSection } from "./shared";
@@ -29,11 +31,10 @@ export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: s
     awaitingApproval,
     readyPickup,
     quotedJobs,
-    teamTarget,
-    myTarget,
+    storedTargets,
     revenueTrend,
   ] = await Promise.all([
-    prisma.job.count({ where: { ...orgFilter, ...branch, status: "COMPLETED", completedAt: { gte: mtdStart } } }),
+    prisma.job.count({ where: { ...orgFilter, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: mtdStart } } }),
     // All jobs received MTD for funnel stats
     prisma.job.count({ where: { ...orgFilter, ...branch, receivedAt: { gte: mtdStart } } }),
     prisma.job.count({ where: { ...orgFilter, ...branch, receivedAt: { gte: prevMonthStart, lte: prevMonthEnd } } }),
@@ -49,10 +50,12 @@ export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: s
       orderBy: { receivedAt: "asc" },
       take: 8,
     }),
-    // Team target for current month
-    prisma.salesTarget.findFirst({ where: { ...orgFilter, ...branch, userId: null, period } }).catch(() => null),
-    // My own target
-    userId ? prisma.salesTarget.findFirst({ where: { ...orgFilter, ...branch, userId, period } }).catch(() => null) : Promise.resolve(null),
+    // This month's revenue targets, stored either way a target can be
+    // (lib/targets/target-math.ts), as Reports reads them.
+    prisma.salesTarget.findMany({
+      where: { ...orgFilter, ...branch, OR: [{ period: { in: targetPeriodKeys(period) } }, { periodLabel: { in: targetPeriodKeys(period) } }] },
+      select: { userId: true, departmentId: true, branchId: true, metric: true, period: true, periodLabel: true, targetRevenue: true, targetValue: true },
+    }),
     // Revenue trend — run in parallel with other queries
     loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency, branch),
   ]);
@@ -61,21 +64,18 @@ export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: s
   const posRevenueMtd = received.pos;
   const invoiceRevenueMtd = received.otherInvoices;
   const totalRevenueMtd = received.total;
-  const teamTargetRevenue = teamTarget?.targetRevenue ?? 0;
+  const revenueTargets = revenueTargetsForPeriod(storedTargets, period);
+  const teamTargetRevenue = revenueTargets.team;
   const targetPct = teamTargetRevenue > 0 ? Math.round((totalRevenueMtd / teamTargetRevenue) * 100) : null;
-  const myTargetRevenue = myTarget?.targetRevenue ?? 0;
+  const myTargetRevenue = userId ? revenueTargets.byUser.get(userId) ?? 0 : 0;
 
   // ── Per-staff performance ────────────────────────────────────────────────
-  const targets = received.staff.length
-    ? await prisma.salesTarget
-        .findMany({ where: { ...orgFilter, userId: { in: received.staff.map((row) => row.userId) }, period }, select: { userId: true, targetRevenue: true } })
-        .catch(() => [] as { userId: string | null; targetRevenue: number }[])
-    : [];
-  const targetOf = new Map(targets.map((t) => [t.userId, t.targetRevenue]));
+  const targetOf = revenueTargets.byUser;
   const staffRows: SalesStaffRow[] = received.staff.map((row) => ({
     name: row.name,
     repairRev: row.repairs,
     posRev: row.pos,
+    invoiceRev: row.otherInvoices,
     totalRev: row.total,
     jobCount: row.jobs,
     saleCount: row.sales,
@@ -123,7 +123,7 @@ export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: s
           { label: "Received MTD",      val: formatMoneyCompact(totalRevenueMtd, currency),   sub: teamTargetRevenue > 0 ? `${targetPct}% of ${formatMoneyCompact(teamTargetRevenue, currency)} target` : "all channels",      href: "/reports",                                      color: "text-[var(--accent)]" },
           { label: "Repair Revenue",     val: formatMoneyCompact(repairRevenueMtd, currency),  sub: `paid on repairs · ${wonMtd} jobs completed`,                                                                                                    href: "/jobs?status=COMPLETED",                        color: "text-sky-600" },
           { label: "POS + Other Invoices", val: formatMoneyCompact(posRevenueMtd + invoiceRevenueMtd, currency), sub: `${received.salesPaidOn} sales paid`,                                          href: "/documents/invoices",                           color: "text-[var(--accent)]" },
-          { label: "Conversion Rate",    val: `${conversionRate}%`,                            sub: `${wonMtd} won vs ${prevMonthJobCount} last month`,                                                                             href: "/jobs?status=COMPLETED,READY_FOR_PICKUP",       color: conversionRate >= 50 ? "text-emerald-600" : "text-amber-600" },
+          { label: "Jobs finished",      val: `${conversionRate}%`,                            sub: `${wonMtd} finished, ${allJobsMtd} received this month (${prevMonthJobCount} last month)`,                                                                             href: "/jobs?status=COMPLETED,READY_FOR_PICKUP",       color: conversionRate >= 50 ? "text-emerald-600" : "text-amber-600" },
         ].map(t => (
           <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">
             <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label}</p>

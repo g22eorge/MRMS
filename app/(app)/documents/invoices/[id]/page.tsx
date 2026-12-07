@@ -331,7 +331,10 @@ export default async function InvoiceDetailPage({
           : isOverdue ? { label: "Overdue", tone: "danger" }
             : { label: STATUS_LABEL[invoice.status] ?? invoice.status, tone: INVOICE_STATUS_TONES[invoice.status] ?? "sky" };
 
-  const primary = !isPaid && !isVoid ? (
+  // Only people the payment endpoint accepts get the button; for anyone else
+  // it opened a form that answered "Unauthorized".
+  const canCollectPayment = can.approveInvoices(user);
+  const primary = !isPaid && !isVoid && canCollectPayment ? (
     <CollectPaymentButton
       invoiceId={invoice.id}
       currency={invoiceCurrency}

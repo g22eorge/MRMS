@@ -1,5 +1,7 @@
 "use server";
 
+import { acceptQuotation } from "@/lib/sales/quotation-acceptance";
+
 import { linkRef } from "@/lib/routing/short-ref";
 import { revalidatePath } from "next/cache";
 
@@ -154,7 +156,11 @@ export async function updateLeadStatus(leadId: string, status: LeadStatus, note?
     where: leadAccessWhere,
     data: {
       status,
-      ...(status === "WON"
+      // Saving a lead at the status it already has keeps its dates, so a win
+      // stays in the month it was won (targets count wins by convertedAt).
+      ...(status === existing.status
+        ? status === "LOST" && lostReason ? { lostReason: sanitizeText(lostReason) } : {}
+        : status === "WON"
         ? { convertedAt: new Date(), closedAt: null, lostReason: null }
         : status === "LOST"
           ? { convertedAt: null, closedAt: new Date(), lostReason: lostReason ? sanitizeText(lostReason) : null }
@@ -510,13 +516,8 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
       });
     }
     if (status === "ACCEPTED") {
-      await prisma.lead.updateMany({
-        where: { id: quotation.leadId, orgId },
-        data: { status: "WON", convertedAt: now, closedAt: null, lostReason: null },
-      });
-      await prisma.leadActivity.create({
-        data: { leadId: quotation.leadId, userId: user.id, type: "STATUS_CHANGE", note: "Quotation accepted" },
-      });
+      // Wins the lead once and gives it a customer (lib/sales/quotation-acceptance.ts).
+      await prisma.$transaction((tx) => acceptQuotation(tx, { orgId, quotationId, actorId: user.id, via: "accept", now }));
     }
   }
 

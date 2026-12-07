@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
 import { formatMoney, toBaseAmount } from "@/lib/currency";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 
 import { loadOrgBaseCurrency, type BranchScope } from "./data";
@@ -22,7 +22,7 @@ export async function SalesPosDashboard({ userId, orgId, branch = {} }: { userId
 
   const [payments, salesToday, openSales] = await Promise.all([
     prisma.payment.findMany({
-      where: { ...(orgId ? { orgId } : {}), ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: todayStart }, sale: mine },
+      where: { ...(orgId ? { orgId } : {}), ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: todayStart }, sale: mine },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     }).catch(() => []),
     prisma.sale.count({ where: { ...mine, ...branch, createdAt: { gte: todayStart } } }).catch(() => 0),

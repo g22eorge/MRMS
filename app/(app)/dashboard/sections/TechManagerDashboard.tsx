@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import { StatCards } from "@/components/ui/StatCards";
 
-import { JobStatus } from "@/lib/job-status";
+import { JobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -33,7 +33,7 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
     partsActivity,
   ] = await Promise.all([
     prisma.job.findMany({
-      where: { ...orgFilter, ...branch, completedAt: { gte: mtdStart }, status: "COMPLETED" },
+      where: { ...orgFilter, ...branch, completedAt: { gte: mtdStart }, status: { in: [...COMPLETED_JOB_STATUSES] } },
       select: { completedAt: true, receivedAt: true, assignedTo: { select: { id: true, name: true } } },
     }),
     prisma.job.count({

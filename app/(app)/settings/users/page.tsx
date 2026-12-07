@@ -595,6 +595,13 @@ export default async function UsersPage({
           }),
         },
       });
+      // Settings → Audit reads the shared audit log, not this table.
+      await writeSystemAuditEvent({
+        orgId: actorOrgId, actorUserId: session.user.id, entityType: "User", entityId: parsed.data.id, action: "USER_DETAILS_UPDATED",
+        summary: `Details changed for ${parsed.data.email}`,
+        before: { name: existing.name, email: existing.email, phone: existing.phone ?? null, branch: existing.branch?.name ?? null },
+        after: { name: parsed.data.name, email: parsed.data.email, phone: nextPhone, branch: nextBranchName },
+      });
     } catch {
       // ignore if audit table isn't migrated yet
     }
@@ -703,6 +710,10 @@ export default async function UsersPage({
           action: "PASSWORD_RESET",
           detail: JSON.stringify({ method: "ADMIN_RESET", signedOutAllSessions: true }),
         },
+      });
+      await writeSystemAuditEvent({
+        orgId: actorOrgId, actorUserId: session.user.id, entityType: "User", entityId: parsed.data.userId, action: "USER_PASSWORD_RESET",
+        summary: `Password reset for ${target.email}; signed out everywhere`,
       });
     } catch {
       // ignore
@@ -836,6 +847,10 @@ export default async function UsersPage({
     await prisma.userAccessAudit.create({
       data: { actorUserId: session.user.id, targetUserId, action: "ACCESS_MODE_UPDATED", detail: JSON.stringify({ from: prev, to: accessMode }) },
     }).catch(() => {});
+    await writeSystemAuditEvent({
+      orgId: actorOrgId, actorUserId: session.user.id, entityType: "User", entityId: targetUserId, action: "ACCESS_MODE_UPDATED",
+      summary: accessMode === "READ_ONLY" ? "Made read-only" : "Given full access", before: { accessMode: prev }, after: { accessMode },
+    });
     revalidatePath("/settings/users");
   }
 

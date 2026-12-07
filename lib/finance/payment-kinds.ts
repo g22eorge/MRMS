@@ -21,3 +21,13 @@ export const INCOMING_PAYMENT = { kind: { not: PaymentKind.REFUND } } satisfies 
 
 /** The mirror of the above: money paid back out. */
 export const OUTGOING_PAYMENT = { kind: PaymentKind.REFUND } satisfies Prisma.PaymentWhereInput;
+
+/**
+ * Money that actually came in: every incoming kind except ADJUSTMENT. An
+ * adjustment is a books-only entry (a write-off or correction) that counts
+ * toward what an invoice has paid but brings in no money, posts nothing to
+ * the books and gets no receipt. Cash, revenue, profit, targets and the
+ * customer's receipts read this; "has this invoice been paid" reads
+ * INCOMING_PAYMENT.
+ */
+export const CASH_IN_PAYMENT = { kind: { notIn: [PaymentKind.REFUND, PaymentKind.ADJUSTMENT] } } satisfies Prisma.PaymentWhereInput;

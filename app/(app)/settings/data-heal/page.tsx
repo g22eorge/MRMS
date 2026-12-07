@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { runDataHeal } from "@/lib/data-heal";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
-import { checkCanRunOpsTools } from "@/lib/platform-admin";
+import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { DataTable } from "@/components/ui/DataTable";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -44,6 +44,11 @@ export default async function DataHealPage({
   if (!(await checkCanRunOpsTools(user))) {
     redirect("/dashboard");
   }
+  // The device-details fix runs over every organisation in the database, and
+  // care shares that database with the commercial product. So it is the
+  // platform admin's alone, as /api/admin/data-heal is; an organisation's own
+  // ADMIN sees only the jobs of their own business below.
+  const isPlatformAdmin = user.role === "ADMIN" && checkIsPlatformAdmin(user.email ?? "");
 
   const feedback = await searchParams;
 
@@ -93,22 +98,24 @@ export default async function DataHealPage({
     redirect(flash("/settings/data-heal", `${result.invoiceNumber} ${done}`));
   }
 
-  const [unresolved, lastHealedAt, preview] = await Promise.all([
-    prisma.job.count({
-      where: { OR: [{ brand: "Unknown" }, { model: "Unknown" }, { deviceType: "OTHER" }] },
-    }),
-    prisma.auditLog.findFirst({
-      where: { action: "DATA_HEAL_JOB_DEVICE_FIELDS" },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    }),
-    runDataHeal(prisma, { dryRun: true, limit: PREVIEW_LIMIT }),
-  ]);
+  const [unresolved, lastHealedAt, preview] = isPlatformAdmin
+    ? await Promise.all([
+        prisma.job.count({
+          where: { OR: [{ brand: "Unknown" }, { model: "Unknown" }, { deviceType: "OTHER" }] },
+        }),
+        prisma.auditLog.findFirst({
+          where: { action: "DATA_HEAL_JOB_DEVICE_FIELDS" },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        }),
+        runDataHeal(prisma, { dryRun: true, limit: PREVIEW_LIMIT }),
+      ])
+    : [0, null, null];
 
   async function runDry() {
     "use server";
     const { user: actor } = await getCurrentUserRole();
-    if (!(await checkCanRunOpsTools(actor))) return;
+    if (actor.role !== "ADMIN" || !checkIsPlatformAdmin(actor.email ?? "")) return;
     const result = await runDataHeal(prisma, { dryRun: true, actorUserId: actor.id, limit: RUN_LIMIT });
     redirect(
       `/settings/data-heal?mode=dry&checked=${result.checked}&fixed=${result.fixed}&pending=${result.pending}&resynced=${result.invoicesResynced ?? 0}&at=${Date.now()}`,
@@ -118,7 +125,7 @@ export default async function DataHealPage({
   async function runApply() {
     "use server";
     const { user: actor } = await getCurrentUserRole();
-    if (!(await checkCanRunOpsTools(actor))) return;
+    if (actor.role !== "ADMIN" || !checkIsPlatformAdmin(actor.email ?? "")) return;
     const result = await runDataHeal(prisma, { dryRun: false, actorUserId: actor.id, limit: RUN_LIMIT });
     redirect(
       `/settings/data-heal?mode=apply&checked=${result.checked}&fixed=${result.fixed}&pending=${result.pending}&resynced=${result.invoicesResynced ?? 0}&at=${Date.now()}`,
@@ -178,6 +185,7 @@ export default async function DataHealPage({
         </p>
       ) : null}
 
+      {preview ? (
       <section className={cardClass}>
         <p className={cardHead}>Jobs with missing device details</p>
         <div className="space-y-3 px-4 py-3">
@@ -204,6 +212,7 @@ export default async function DataHealPage({
           </div>
         </div>
       </section>
+      ) : null}
 
       {awaitingInvoice.length > 0 ? (
         <section className={cardClass}>
@@ -257,6 +266,7 @@ export default async function DataHealPage({
         </section>
       ) : null}
 
+      {preview ? (
       <section className={cardClass}>
         <p className={cardHead}>What a fix would change</p>
         <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
@@ -328,6 +338,7 @@ export default async function DataHealPage({
           />
         </div>
       </section>
+      ) : null}
     </div>
   );
 }

@@ -8,6 +8,8 @@ export type SalesStaffRow = {
   name: string;
   repairRev: number;
   posRev: number;
+  /** Payments on invoices that are not for a repair. */
+  invoiceRev: number;
   totalRev: number;
   jobCount: number;
   saleCount: number;
@@ -77,6 +79,7 @@ export function SalesPerformanceGrid({
                   <div className="mt-1.5 flex items-center gap-3 text-[0.75rem] text-[var(--ink-muted)]">
                     <span className="text-sky-600">{formatMoneyCompact(s.repairRev, currency)} repair</span>
                     <span className="text-[var(--accent)]">{formatMoneyCompact(s.posRev, currency)} POS</span>
+                    {s.invoiceRev !== 0 && <span>{formatMoneyCompact(s.invoiceRev, currency)} invoices</span>}
                     {s.target > 0 && (
                       <>
                         <span>·</span>

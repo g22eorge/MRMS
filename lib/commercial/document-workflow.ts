@@ -2,6 +2,8 @@ import type { TxClient } from "@/lib/prisma";
 
 import { postSalePayment } from "@/lib/accounting/post";
 import { branchForNewRecord } from "@/lib/branches/scope";
+import { writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
+import { acceptQuotation } from "@/lib/sales/quotation-acceptance";
 import { getOrgNumberConfig, composeUniversalNumber } from "@/lib/commercial/org-number";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
 
@@ -144,7 +146,10 @@ export function quotationCanConvert(status: string): boolean {
  * only place a quotation is converted, so the status rule and the one-invoice
  * guarantee hold whichever screen asks. Null when it may not convert.
  */
-export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string; quotationId: string; currency: string }) {
+export async function ensureInvoiceFromQuotation(
+  tx: Tx,
+  params: { orgId: string; quotationId: string; currency: string; /** Who is converting. */ actorId: string },
+) {
   // Two conversions of one quotation wait for each other here; the second
   // finds the first one's invoice instead of creating another.
   await tx.$queryRaw`SELECT id FROM "Quotation" WHERE id = ${params.quotationId} AND "orgId" = ${params.orgId} FOR UPDATE`;
@@ -172,31 +177,24 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
     return existing;
   }
 
+  // Converting is accepting (owner 2026-12-07): the quotation is ACCEPTED,
+  // its lead WON, and a lead with no customer gets one, so the invoice has a
+  // client to be sent to and to appear on statements.
+  const actorId = params.actorId;
+  const { clientId } = await acceptQuotation(tx, { orgId: params.orgId, quotationId: quotation.id, actorId, via: "convert" });
+
   const invoiceNumber = await nextAvailableInvoiceNumber(tx, params.orgId);
   const totalAmount = quotation.totalAmount;
   const taxableSubtotal = quotation.subtotal > 0 ? quotation.subtotal : totalAmount;
+  const lineCurrency = quotation.currency || params.currency;
 
-  // Snapshot the cost of any stocked product on the quotation, exactly as the
-  // direct-invoice path does. These lines were written as sourceType
-  // "QuotationItem" with no costAtSale, and the COGS query only looks at
-  // sourceType "Part" — so every quotation-converted sale reported zero cost
-  // and therefore a 100% gross margin, with not even the live-cost fallback
-  // applying.
-  const quotedPartIds = [...new Set(quotation.items.map((i) => i.partId).filter((id): id is string => Boolean(id)))];
-  const quotedParts = quotedPartIds.length
-    ? await tx.part.findMany({
-        where: { id: { in: quotedPartIds }, orgId: params.orgId },
-        select: { id: true, unitCost: true, saleUomFactor: true },
-      })
-    : [];
-  const quotedPartById = new Map(quotedParts.map((p) => [p.id, p]));
   // The invoice goes on the quotation's branch (ADR-012).
   const branchId = await branchForNewRecord(tx, params.orgId, null, quotation.branchId);
   const invoice = await tx.invoice.create({
     data: {
       orgId: params.orgId,
       branchId,
-      clientId: quotation.clientId,
+      clientId,
       // The invoice belongs to whoever raised the quotation, whoever converts it,
       // and is credited to the quotation's salesperson.
       createdById: quotation.createdById,
@@ -204,7 +202,7 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
       invoiceType: "SERVICE",
       subject: `Invoice from quotation ${quotation.quoteNumber}`,
       invoiceNumber,
-      currency: quotation.currency || params.currency,
+      currency: lineCurrency,
       // The quote's rate, not today's. An invoice raised from a quote agreed at
       // 3,750 is worth what was agreed; re-reading a live rate here would make
       // the same work worth a different number of shillings depending on when
@@ -213,48 +211,29 @@ export async function ensureInvoiceFromQuotation(tx: Tx, params: { orgId: string
       status: "ISSUED",
       totalAmount,
       notes: `Converted from quotation ${quotation.quoteNumber}`,
-      lines: {
-        create: quotation.items.length > 0
-          ? quotation.items.map((item) => {
-              const lineCurrency = quotation.currency || params.currency;
-              const taxAmount = roundMoney(
-                quotation.vatAmount > 0 && taxableSubtotal > 0
-                  ? quotation.vatAmount * (item.lineTotal / taxableSubtotal)
-                  : 0,
-                lineCurrency,
-              );
-              const part = item.partId ? quotedPartById.get(item.partId) : undefined;
-              return {
-                orgId: params.orgId,
-                // Part-linked lines are tagged "Part" so cost reporting sees
-                // them; free-text lines keep pointing back at the quote item.
-                sourceType: part ? "Part" : "QuotationItem",
-                sourceId: part ? item.partId : item.id,
-                costAtSale: part?.unitCost ?? null,
-                saleUomFactor: part?.saleUomFactor ?? null,
-                description: item.description,
-                quantity: item.quantity,
-                unitPrice: item.unitPrice,
-                // QuotationItem.discount is a percentage; InvoiceLine.discountAmount
-                // is an absolute currency value — convert instead of copying raw.
-                discountAmount: roundMoney(item.quantity * item.unitPrice * ((item.discount ?? 0) / 100), lineCurrency),
-                taxAmount,
-                lineTotal: item.lineTotal,
-              };
-            })
-          : [{
-              orgId: params.orgId,
-              sourceType: "Quotation",
-              sourceId: quotation.id,
-              description: `Quotation ${quotation.quoteNumber}`,
-              quantity: 1,
-              unitPrice: totalAmount,
-              taxAmount: quotation.vatAmount,
-              lineTotal: totalAmount,
-            }],
-      },
     },
   });
+
+  // The goods on the quotation leave stock now, as on any goods invoice
+  // (lib/commercial/invoice-stock.ts), with their cost snapshotted. Not enough
+  // stock refuses the conversion and rolls it back.
+  const lines = quotation.items.length > 0
+    ? quotation.items.map((item) => ({
+        partId: item.partId ?? null,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        // QuotationItem.discount is a percentage; InvoiceLine.discountAmount
+        // is an absolute currency value.
+        discountAmount: roundMoney(item.quantity * item.unitPrice * ((item.discount ?? 0) / 100), lineCurrency),
+        taxAmount: roundMoney(
+          quotation.vatAmount > 0 && taxableSubtotal > 0 ? quotation.vatAmount * (item.lineTotal / taxableSubtotal) : 0,
+          lineCurrency,
+        ),
+        lineTotal: item.lineTotal,
+      }))
+    : [{ partId: null, description: `Quotation ${quotation.quoteNumber}`, quantity: 1, unitPrice: totalAmount, discountAmount: 0, taxAmount: quotation.vatAmount, lineTotal: totalAmount }];
+  await writeInvoiceLinesTakingStock(tx, { orgId: params.orgId, invoiceId: invoice.id, invoiceNumber, userId: actorId, lines });
 
   await tx.quotation.update({ where: { id: quotation.id }, data: { convertedToInvoiceId: invoice.id } });
   return invoice;

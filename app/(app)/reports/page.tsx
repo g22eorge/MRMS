@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { MoreDetail } from "@/components/shared/MoreDetail";
 import { ToneNote, rateTone } from "@/components/insights/severity";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 
@@ -20,7 +20,7 @@ import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
 import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
 import { loadBilledTotals, loadReceivablesTotal } from "@/lib/finance/reconciliation";
-import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus } from "@/lib/job-status";
+import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -100,9 +100,10 @@ const LEAD_STAGES = [
   { key: "NEW", label: "New" },
   { key: "CONTACTED", label: "Contacted" },
   { key: "QUALIFIED", label: "Qualified" },
-  { key: "PROPOSAL", label: "Proposal" },
+  { key: "PROPOSAL_SENT", label: "Proposal sent" },
   { key: "WON", label: "Won" },
   { key: "LOST", label: "Lost" },
+  { key: "STALE", label: "Gone quiet" },
 ] as const;
 
 type Fact = {
@@ -273,13 +274,13 @@ export default async function ReportsPage({
       return Number(rows[0]?.avgH ?? 0) || 0;
     })(),
     prisma.job.findMany({
-      where: { orgId, ...branch, status: "COMPLETED", completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
+      where: { orgId, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: selectedRange.start, lte: selectedRange.end } },
       // One scan serves revenue, margin AND staff-revenue below (same filter
       // as the old staffJobRevenue query, which this replaces).
       select: { clientBill: true, externalTechBill: true, createdById: true, createdBy: { select: { id: true, name: true } } },
     }),
     prisma.job.findMany({
-      where: { orgId, ...branch, status: "COMPLETED", completedAt: { gte: prevRange.start, lte: prevRange.end } },
+      where: { orgId, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: prevRange.start, lte: prevRange.end } },
       select: { clientBill: true },
     }),
     prisma.job.findMany({
@@ -368,7 +369,7 @@ export default async function ReportsPage({
 
   const [ytdFigures, sparklinePaymentsRaw] = await Promise.all([
     loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart }, branchId: branch.branchId }),
-    prisma.payment.findMany({ where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
+    prisma.payment.findMany({ where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
   ]);
 
   // Repeat client rate — needs unique client IDs from period first (sequential)
@@ -544,7 +545,8 @@ export default async function ReportsPage({
   }
   const staffRevRows = [...staffRevenueMap.values()].sort((a, b) => b.total - a.total);
   const teamTargetRevenue = periodTargets.team;
-  const teamTargetPct = percentOfTarget(totalAllChannels, teamTargetRevenue);
+  // Measured on revenue (money received less refunds), as every target is.
+  const teamTargetPct = percentOfTarget(byPerson.total, teamTargetRevenue);
 
   // Device insights
   const deviceMap = new Map<string, { total: number; completed: number; revenue: number }>();

@@ -3,7 +3,30 @@ import { describe, expect, it } from "bun:test";
 import { computeWarrantyCost } from "../../lib/warranty/cost";
 
 describe("computeWarrantyCost()", () => {
-  it("adds parts, payouts and external fees into one total", () => {
+  it("counts a technician paid in full once, not as payout plus fee", () => {
+    const c = computeWarrantyCost({
+      claimsHonoured: 1,
+      reservations: [],
+      payoutTotal: 50_000,
+      jobs: [{ externalTechFee: 50_000, clientBill: null }],
+    });
+    expect(c.totalCost).toBe(50_000);
+    expect(c.externalCost).toBe(0);
+  });
+
+  it("uses the technician's bill when no fee was set, and counts what is still owed", () => {
+    const c = computeWarrantyCost({
+      claimsHonoured: 1,
+      reservations: [],
+      payoutTotal: 10_000,
+      jobs: [{ externalTechFee: null, externalTechBill: 40_000, clientBill: null }],
+    });
+    expect(c.payoutCost).toBe(10_000);
+    expect(c.externalCost).toBe(30_000);
+    expect(c.totalCost).toBe(40_000);
+  });
+
+  it("adds parts, payouts and technician cost still owed into one total", () => {
     const c = computeWarrantyCost({
       claimsHonoured: 2,
       reservations: [
@@ -12,7 +35,7 @@ describe("computeWarrantyCost()", () => {
       ],
       payoutTotal: 30_000,
       jobs: [
-        { externalTechFee: 20_000, clientBill: null },
+        { externalTechFee: 50_000, clientBill: null },
         { externalTechFee: null, clientBill: null },
       ],
     });

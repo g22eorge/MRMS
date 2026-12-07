@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { modalPanelClassName, type ModalSize } from "@/lib/ui/modal";
@@ -22,6 +22,18 @@ type ModalProps = {
   closeOnBackdrop?: boolean;
 };
 
+const noSubscribe = () => () => {};
+
+/**
+ * False on the server and during hydration, true after. A modal that is open
+ * on first render (a page reached with ?pay=1) must render nothing until the
+ * page has hydrated: the server cannot portal into document.body, so drawing
+ * it during hydration made the two disagree and React threw away the tree.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(noSubscribe, () => true, () => false);
+}
+
 export function Modal({
   open,
   onClose,
@@ -35,6 +47,7 @@ export function Modal({
   closeOnEscape = true,
   closeOnBackdrop = true,
 }: ModalProps) {
+  const hydrated = useHydrated();
   useEffect(() => {
     if (!open || !closeOnEscape) return;
     function onKey(event: KeyboardEvent) {
@@ -54,7 +67,7 @@ export function Modal({
   //
   // Safe for theming: the theme class is on <html> and the custom properties
   // are declared at :root, so body inherits every variable the panel uses.
-  if (!open || typeof document === "undefined") return null;
+  if (!open || !hydrated) return null;
 
   return createPortal(
     // Above row menus (z 9999): a confirm dialog opened from a menu item kept

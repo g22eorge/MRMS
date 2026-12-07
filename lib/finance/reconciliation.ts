@@ -1,5 +1,5 @@
 import { InvoiceType, Prisma } from "@prisma/client";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type OwedDocument } from "@/lib/commercial/amount-owed";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
@@ -39,7 +39,7 @@ export async function loadCashCollectionsByChannel(params: {
     where: {
       orgId: params.orgId,
       ...branch,
-      ...INCOMING_PAYMENT,
+      ...CASH_IN_PAYMENT,
       receivedAt: dateWhere(params.range),
     },
     select: {
@@ -142,7 +142,7 @@ export async function loadCashCollectionRows(params: {
   const branch = params.branchId ? { branchId: params.branchId } : {};
   const [payments, legacyJobs] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId: params.orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: params.start } },
+      where: { orgId: params.orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: params.start } },
       select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
     }),
     prisma.job.findMany({
@@ -370,7 +370,7 @@ export async function loadCashCollectionsByChannelWide(params: {
 
   const [payments, legacyJobs] = await Promise.all([
     prisma.payment.findMany({
-      where: { orgId, ...branch, ...INCOMING_PAYMENT, receivedAt: { gte: mtdStart } },
+      where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart } },
       select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
     }),
     prisma.job.findMany({

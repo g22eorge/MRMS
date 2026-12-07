@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ACTIVE_JOB_STATUSES } from "@/lib/job-status";
+import { ACTIVE_JOB_STATUSES, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -19,7 +19,7 @@ export async function SystemOverviewDashboard({ orgId, branch = {} }: { orgId: s
         status: { in: [...ACTIVE_JOB_STATUSES] },
       },
     }),
-    prisma.job.count({ where: { orgId, ...branch, status: "COMPLETED" } }),
+    prisma.job.count({ where: { orgId, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] } } }),
   ]);
 
   return (

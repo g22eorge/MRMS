@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { recordAudit } from "@/lib/audit/record";
 import { isPlatformAdminEmail } from "@/lib/platform-admin";
 
 const schema = z.object({
@@ -205,6 +206,16 @@ export async function adminChangeUserPasswordAction(
       where: { id: target.id },
       data: { mustChangePassword: target.id !== user.id },
     });
+
+    // In Settings → Audit, with the change, as the reset on Settings → Users is.
+    await recordAudit({
+      orgId,
+      actorUserId: user.id,
+      entityType: "User",
+      entityId: target.id,
+      action: "USER_PASSWORD_RESET",
+      summary: `Password reset for ${target.email} from Profile`,
+    }, tx);
   });
 
   revalidatePath("/settings/users");

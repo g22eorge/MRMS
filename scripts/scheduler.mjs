@@ -19,7 +19,10 @@ const CRON_SECRET = process.env.CRON_SECRET;
 
 /** Same set, same schedules, as the retired vercel.json. */
 const JOBS = [
-  { name: "whatsapp-retry",         path: "/api/cron/whatsapp-retry",         schedule: "0 7 * * *" },
+  // Every 5 minutes: delivers messages that are due ("send later" pickup
+  // reminders) and retries failed ones. Once a day left a 24-hour reminder up
+  // to a day late and a failed status update eight days in the retrying.
+  { name: "whatsapp-retry",         path: "/api/cron/whatsapp-retry",         schedule: "*/5 * * * *" },
   { name: "subscription-lifecycle", path: "/api/cron/subscription-lifecycle", schedule: "0 6 * * *" },
   { name: "data-heal",              path: "/api/cron/data-heal",              schedule: "30 2 * * *" },
   { name: "error-log-prune",        path: "/api/cron/error-log-prune",        schedule: "0 3 * * 0" },

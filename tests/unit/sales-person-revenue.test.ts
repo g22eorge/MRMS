@@ -31,7 +31,7 @@ afterAll(teardownTestDb);
 
 const invoice = (extra: Record<string, unknown> = {}) =>
   db.invoice.create({
-    data: { orgId, branchId, invoiceNumber: `SP-${Date.now()}-${seq++}`, totalAmount: 1000, createdById: creatorId, ...extra } as never,
+    data: { orgId, branchId, invoiceNumber: `SP-${Date.now()}-${seq++}`, totalAmount: 1000, createdById: creatorId, invoiceType: "SERVICE", ...extra } as never,
   });
 const payment = (invoiceId: string, amount: number, extra: Record<string, unknown> = {}) =>
   db.payment.create({ data: { orgId, branchId, invoiceId, amount, receivedAt: inMay, ...extra } as never });
@@ -72,15 +72,27 @@ test("a payment in another currency counts at its rate", async () => {
   expect(after - before).toBe(37000);
 });
 
-test("a repair job's invoice is not counted twice: the job counts, its invoice does not", async () => {
+test("a repair counts for whoever booked the job when the client pays, once", async () => {
   const job = await createTestJob(db as never, orgId, creatorId);
   await db.job.update({ where: { id: job!.id }, data: { status: "COMPLETED", completedAt: inMay, clientBill: 800 } as never });
-  const jobInvoice = await invoice({ jobId: job!.id, salesPersonId: sellerId });
-  const before = (await loadRevenueByPerson({ orgId, baseCurrency: "UGX", range: MAY })).people.get(sellerId)?.invoice ?? 0;
+  const jobInvoice = await invoice({ jobId: job!.id, salesPersonId: sellerId, invoiceType: "REPAIR" });
+  const before = await loadRevenueByPerson({ orgId, baseCurrency: "UGX", range: MAY });
+  // Finished but unpaid: nothing yet (money received, owner 2026-12-07).
+  expect(before.people.get(creatorId)?.repair ?? 0).toBe(0);
   await payment(jobInvoice.id, 800);
   const may = await loadRevenueByPerson({ orgId, baseCurrency: "UGX", range: MAY });
-  expect(may.people.get(sellerId)?.invoice).toBe(before);
+  expect(may.people.get(sellerId)?.invoice).toBe(before.people.get(sellerId)?.invoice);
   expect(may.people.get(creatorId)?.repair).toBe(800);
+});
+
+test("an adjustment is not money, and a refund record comes off the seller", async () => {
+  const sold = await invoice({ salesPersonId: sellerId });
+  const before = (await loadRevenueByPerson({ orgId, baseCurrency: "UGX", range: MAY })).people.get(sellerId)?.invoice ?? 0;
+  await payment(sold.id, 300);
+  await payment(sold.id, 200, { kind: "ADJUSTMENT" });
+  await db.refund.create({ data: { orgId, branchId, invoiceId: sold.id, amount: 50, refundedAt: inMay, createdById: creatorId } as never });
+  const after = (await loadRevenueByPerson({ orgId, baseCurrency: "UGX", range: MAY })).people.get(sellerId)?.invoice ?? 0;
+  expect(after - before).toBe(250);
 });
 
 test("a branch's figure counts only that branch's invoices", async () => {

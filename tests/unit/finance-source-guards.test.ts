@@ -100,7 +100,7 @@ describe("money in excludes refunds", () => {
     // The page's figures are loadCashFlow, shared with its spreadsheet download.
     expect(read("app/(app)/finance/reports/cash-flow/page.tsx")).toContain("await loadCashFlow({ orgId, baseCurrency: currency, period, branchId: branchView.where.branchId })");
     const src = read("lib/finance/statement-figures.ts");
-    expect(src.match(/\.\.\.INCOMING_PAYMENT, (invoiceId|saleId): \{ not: null \}/g)?.length).toBe(4);
+    expect(src.match(/\.\.\.CASH_IN_PAYMENT, (invoiceId|saleId): \{ not: null \}/g)?.length).toBe(4);
     expect(src).toContain("refundsTotal");
   });
   it("reports cash in agrees with the channel breakdown", () => {
@@ -119,7 +119,7 @@ describe("finance dashboard", () => {
   const src = read("app/(app)/dashboard/sections/FinanceDashboard.tsx");
   it("sums base paidAmount directly and dates collections by receivedAt", () => {
     expect(src).toContain("invoices.reduce((s, i) => s + i.paidAmount, 0)");
-    expect(src).toContain("...INCOMING_PAYMENT, receivedAt: { gte: mtdStart }");
+    expect(src).toContain("...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart }");
   });
   it("overdue is ISSUED, past due and still owing", () => {
     expect(src).toContain(`i.status === "ISSUED" && i.dueDate != null && i.dueDate < today && balanceOf(i) > 0`);
