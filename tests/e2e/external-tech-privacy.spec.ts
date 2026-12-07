@@ -101,7 +101,7 @@ async function login(page: Page, email: string) {
 }
 
 async function ensureAssignedPrivacyJob(email: string) {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, orgId: true } });
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, orgId: true, branchId: true } });
   expect(user?.orgId, `Seeded external technician ${email} must have an org.`).toBeTruthy();
 
   const orgId = user!.orgId!;
@@ -123,9 +123,12 @@ async function ensureAssignedPrivacyJob(email: string) {
 
   const job = await prisma.job.upsert({
     where: { jobNumber: "E2E-PRIVACY-0001" },
-    update: { orgId, clientId: client.id, assignedToId: user!.id, repairPath: "EXTERNAL" },
+    // A job made in the app always carries a branch (ADR-012); the
+    // technician's, so the branch limit lets them see it.
+    update: { orgId, branchId: user!.branchId, clientId: client.id, assignedToId: user!.id, repairPath: "EXTERNAL" },
     create: {
       orgId,
+      branchId: user!.branchId,
       jobNumber: "E2E-PRIVACY-0001",
       status: "IN_REPAIR",
       repairPath: "EXTERNAL",
