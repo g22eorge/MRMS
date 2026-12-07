@@ -293,6 +293,11 @@ export default async function BillingPage({
   const pesapalConfigured = Boolean(pesapalKey && pesapalSecret);
   const pesapalMode = process.env.PESAPAL_ENV === "production" ? "live" : "sandbox";
 
+  // Every price shown here is the one checkout will charge and the webhook will
+  // verify — a platform override has to move all three together or a customer
+  // is quoted one figure, charged it, and has the payment rejected against
+  // another. Loaded before the suspension wall, which shows the plans too.
+  const prices = await getEffectivePlanPrices();
 
   // ── Suspension wall ───────────────────────────────────────────────────────
   if (isSuspended || isStarterTrialExpired || isGrowthTrialExpired || isPastDue) {
@@ -378,12 +383,6 @@ export default async function BillingPage({
   }
 
   // ── Normal billing page (active trial or paid) ─────────────────────────────
-  // Every price shown here is the one checkout will charge and the webhook will
-  // verify — a platform override has to move all three together or a customer
-  // is quoted one figure, charged it, and has the payment rejected against
-  // another.
-  const prices = await getEffectivePlanPrices();
-
   const plans: Array<{
     key: "STARTER" | PaidPlan;
     price: number | null;
