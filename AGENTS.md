@@ -53,8 +53,9 @@ The owner's current workflow is:
 - Vercel no longer serves anything: both projects are paused and their Git
   links removed. See the status section of `docs/cutover-runbook.md`.
 - Commit and push `main` after verified fixes.
-- `commercial` should be synced/committed locally after main, but do not push it unless the owner explicitly asks or the agreed "after 10 pushes to main" rule is reached.
-- Do not push `commercial` by habit.
+- `main` is the only branch. The `commercial` branch was retired on
+  2026-12-07: care and app run the same code from `main`, and which brand a
+  page shows follows the address and the signed-in account, not a branch.
 - Do not revert user or other-agent changes unless explicitly asked.
 
 Before code work:
@@ -63,12 +64,7 @@ Before code work:
 git status --short --branch
 ```
 
-If changing code for production, work from `main` unless the owner explicitly says otherwise. After pushing `main`, fast-forward `commercial` locally when requested/appropriate:
-
-```bash
-git switch commercial
-git merge --ff-only main
-```
+If changing code for production, work from `main` unless the owner explicitly says otherwise.
 
 ## Deployment Domains And Tenant Intent
 
@@ -520,7 +516,7 @@ The skills are generic. This file wins wherever they disagree with it.
 - **Commits, pushes and PRs.** `commit`, `pr`, `ship-pr`, `orchestrate` and any
   skill that ends in a commit follow the Branch Policy above. Commit or push
   only when the owner asks, and remember that pushing `main` deploys to
-  production. Never push `commercial`.
+  production.
 - **One source of rules.** If a setup skill (`setup-supermatt-skills` and the
   like) wants to write a context file, decision records or its own agent
   instructions, put that content in this file or under `docs/`
