@@ -138,7 +138,7 @@ export default async function DataHealPage({
     <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">{job.jobNumber}</Link>
   );
   const jobFacts = (job: AwaitingJob) =>
-    `${job.clientName ?? "No client"}, ${job.invoiceNumber}, ${job.completedAt ? `finished ${formatEATDate(job.completedAt)}` : plainCode(job.status)}`;
+    `${job.clientName ?? "No client"}, ${job.invoiceNumber || "never invoiced"}, ${job.completedAt ? `finished ${formatEATDate(job.completedAt)}` : plainCode(job.status)}`;
 
   const decisionForm = (job: AwaitingJob, idPrefix: string) => {
     const id = (name: string) => `${idPrefix}-${name}-${job.id}`;
@@ -218,7 +218,7 @@ export default async function DataHealPage({
         <section className={cardClass}>
           <p className={cardHead}>Jobs waiting for an invoice ({awaitingInvoice.length})</p>
           <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-            Each has an invoice number and a bill but no invoice record, so it is in no list of money owed and no client statement. Choose one for each:
+            Each has a bill but no invoice: it was finished without one, or given an invoice number that never became an invoice. So it is in no list of money owed and no client statement. Choose one for each:
             <strong> Paid</strong> issues the invoice and records the payment in full on the date given (the day the job was finished if left empty);
             <strong> Owed</strong> issues it unpaid, and payment reminders will then go to the client;
             <strong> Write off</strong> issues it and cancels it with a credit note.

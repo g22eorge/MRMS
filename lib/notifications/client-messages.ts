@@ -248,16 +248,24 @@ export async function notifyClientJobCreated(input: {
   orgId: string;
   jobId: string;
   jobNumber: string;
+  /** Other jobs booked in the same visit: one message names them all. */
+  alsoJobNumbers?: string[];
   phone: string;
   customerName: string;
 }): Promise<void> {
   if (!input.phone) return;
+  // The same switch as status updates (ADR-007): off means no client WhatsApp.
+  if (!(await clientStatusWhatsAppEnabled(input.orgId))) return;
+  const numbers = [input.jobNumber, ...(input.alsoJobNumbers ?? [])];
+  const jobNumber = numbers.length > 1 ? `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}` : input.jobNumber;
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId))
     ? buildTrackingUrl(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || process.env.APP_URL?.replace(/\/$/, ""), input.jobNumber)
     : "";
 
   const fallbackBlocks = [
-    `Hello ${input.customerName},\n\nYour device has been registered as Job #${input.jobNumber}.`,
+    numbers.length > 1
+      ? `Hello ${input.customerName},\n\nYour devices have been registered as Jobs #${numbers.join(", #")}.`
+      : `Hello ${input.customerName},\n\nYour device has been registered as Job #${input.jobNumber}.`,
   ];
   if (trackingUrl) fallbackBlocks.push(`Track your repair live: ${trackingUrl}`);
   fallbackBlocks.push("We will update you as the repair progresses.\n\nBest regards,\nYour Repair Team");
@@ -266,7 +274,7 @@ export async function notifyClientJobCreated(input: {
     orgId: input.orgId,
     key: "JOB_CREATED",
     channel: "WHATSAPP",
-    variables: { customerName: input.customerName, jobNumber: input.jobNumber, trackingUrl },
+    variables: { customerName: input.customerName, jobNumber, trackingUrl },
     fallback: { body: fallbackBlocks.join("\n\n") },
   });
 
@@ -281,7 +289,7 @@ export async function notifyClientJobCreated(input: {
     jobId: input.jobId,
     provider: "meta",
     templateKey: "JOB_CREATED",
-    templateVars: JSON.stringify({ customerName: input.customerName, jobNumber: input.jobNumber, trackingUrl }),
+    templateVars: JSON.stringify({ customerName: input.customerName, jobNumber, trackingUrl }),
     metaTemplateName: rendered.metaTemplateName,
     metaTemplateLanguage: rendered.metaLanguageCode,
     metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,

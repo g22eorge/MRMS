@@ -9,7 +9,9 @@
  *   stay as history, so reads keep using this column.)
  * - Job.invoiceNumber / invoiceIssuedAt follow the issued Invoice: only
  *   issueJobInvoice (lib/commercial/job-invoice.ts) writes them, plus the
- *   data-heal renumbering of legacy numbers on jobs that never had an invoice.
+ *   data-heal renumbering of legacy numbers on jobs that never had an invoice,
+ *   and voiding (lib/commercial/invoice-stock.ts), which clears them so the
+ *   job is invoiced again under a new number (owner 2026-12-08).
  *
  * The admin demo-data seeder writes all of them for demo jobs.
  *
@@ -40,7 +42,7 @@ const FACTS: Array<{ name: string; field: RegExp; assigned: RegExp; writers: str
     name: "invoice number",
     field: /\binvoice(Number|IssuedAt)\s*[:,}]/,
     assigned: /\bdata\.invoice(Number|IssuedAt)\s*=(?!=)/,
-    writers: ["lib/commercial/job-invoice.ts", "lib/document-number-heal.ts", SEEDER],
+    writers: ["lib/commercial/job-invoice.ts", "lib/document-number-heal.ts", "lib/commercial/invoice-stock.ts", SEEDER],
   },
 ];
 

@@ -67,7 +67,7 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
 8. Low-stock alerts fire only on manual stock adjustments, not on sales, invoices or job parts.
 9. Six extra permissions offered in Settings → Groups are checked nowhere.
 10. Brand colours are saved and never used on documents. Both "AI model" settings are never read. Departments cannot be created.
-11. A one-time external technician's agreed cost never becomes the job's technician cost.
+11. ✔ A one-time external technician's agreed cost never becomes the job's technician cost.
 
 ### B. Same figure, different answers
 
@@ -92,16 +92,16 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
 27. Any account code can still be created with a different meaning.
 28. Recurring invoices in a foreign currency get no exchange rate.
 29. Part-paid expenses can get stuck for good when the amount is lowered.
-30. Repair VAT always 18%, ignoring the business's VAT settings.
+30. ✔ Repair VAT always 18%, ignoring the business's VAT settings.
 
 ### D. Workflow breaks
 
 31. ✔ Converting a quotation never accepts it (`document-workflow.ts:259`): it gets follow-ups, expires, and its lead never becomes Won. Sending one never marks it Sent. Lead quotations cannot be sent and become invoices with no client.
 32. ✔ A job marked Delivered cannot be invoiced (`lib/documents.ts:21`) and is not counted as finished anywhere.
-33. Changing a repair bill after completion leaves the invoice stale; opening the PDF later rewrites it.
+33. ✔ Changing a repair bill after completion leaves the invoice stale; opening the PDF later rewrites it.
 34. ✔ Converting a web repair request twice makes two jobs (the Intake action skips the guarded converter).
-35. A voided invoice can never be replaced (job or quotation stuck).
-36. Walk-in jobs never send the client the "job received" message.
+35. ✔ A voided invoice can never be replaced (job or quotation stuck).
+36. ✔ Walk-in jobs never send the client the "job received" message.
 37. Portal quotation download shows the job's bill, not the quotation.
 38. Re-saving a won lead moves its win into this month.
 39. Till sales cannot be voided though the app says to; there is no till close.
@@ -147,3 +147,20 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
   six unchecked permissions removed, with a test that every offered permission
   is checked somewhere) and 10 (colour pickers, both AI model fields and the
   department target option removed; the columns stay, marked unused).
+- **Batch 3** (repair jobs): findings 11 (a one-time technician's agreed
+  cost is the job's technician cost), 30 (VAT on new jobs follows the
+  business setting; open jobs were reset to it by migration
+  `20261208120000_open_jobs_vat_follows_settings`, with a history line each),
+  33 (lock once invoiced: once the job is ready and invoiced its bill and VAT
+  cannot change, downloading or sending never rewrites the invoice, and its
+  PDF prints the invoice as issued), 34 (Intake now uses the one converter,
+  which matches the client by either phone form), 35 (voiding an invoice
+  frees its job or quotation to be invoiced again under a new number) and 36
+  (walk-ins get one "job received" message per visit, under the same switch
+  as status updates). The technician cost is locked once a payout is
+  recorded. For 14, the finished, never-invoiced jobs join Settings > Data
+  health "Jobs waiting for an invoice", with the jobs that have a number
+  but no invoice, to be marked paid, owed or written off one by one. On a
+  copy of the dev data that is 24 of Eagle's jobs (7.3M). Issuing them all as
+  owed would queue 17 payment reminders and 7 statements at once, so it is
+  not done blind.

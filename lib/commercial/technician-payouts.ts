@@ -1,6 +1,6 @@
 import type { PaymentMethod } from "@prisma/client";
 
-import type { TxClient } from "@/lib/prisma";
+import type { Db, TxClient } from "@/lib/prisma";
 import { postTechnicianPayout } from "@/lib/accounting/post";
 import { resolveTechCost } from "@/lib/billing";
 
@@ -23,6 +23,23 @@ import { resolveTechCost } from "@/lib/billing";
  * Runs inside the caller's transaction, so the payout, its ledger posting and
  * the flag commit together.
  */
+
+/**
+ * Whether a job's technician cost is locked (owner 2026-12-08): once any
+ * payout is recorded on it, or it is marked paid, the cost (fee and the
+ * technician's bill) can no longer be edited, so what was paid stays measured
+ * against the cost it was paid for.
+ */
+export async function techCostLocked(db: Db | TxClient, orgId: string, jobId: string): Promise<boolean> {
+  const job = await db.job.findFirst({
+    where: { id: jobId, orgId },
+    select: { externalPaid: true, _count: { select: { technicianPayouts: true } } },
+  });
+  return Boolean(job && (job.externalPaid || job._count.technicianPayouts > 0));
+}
+
+export const TECH_COST_LOCKED_MESSAGE =
+  "The technician has been paid on this job, so their cost can't change.";
 
 export type RecordTechnicianPayoutResult =
   | { ok: true; payoutId: string; paidTotal: number; technicianCost: number; settled: boolean }

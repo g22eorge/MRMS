@@ -1,4 +1,4 @@
-import type { PaymentMethod } from "@prisma/client";
+import type { PaymentMethod, Prisma } from "@prisma/client";
 
 import { issueCreditNote } from "@/lib/commercial/credit-notes";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
@@ -21,11 +21,28 @@ import { jobHistoryWrite } from "@/lib/audit/record";
  *
  * No new job can get into this state: issueJobInvoice is the only writer of
  * a job's invoice number.
+ *
+ * Also listed: finished jobs with a bill that were never invoiced at all, no
+ * number stamped (owner 2026-12-08: "the 27 finished, uninvoiced repairs are
+ * invoiced"). Whether those clients paid is just as unknown, and payment
+ * reminders would chase every one issued as owed, so they are resolved the
+ * same way, one by one.
  */
+
+const FINISHED = ["COMPLETED", "DELIVERED", "CLOSED"] as const;
+
+/** A job with a bill, not paid, no invoice, and either a number stamped or finished. */
+const AWAITING_INVOICE = {
+  clientBill: { gt: 0 },
+  clientPaid: false,
+  invoice: { is: null },
+  OR: [{ invoiceNumber: { not: null } }, { status: { in: [...FINISHED] } }],
+} satisfies Prisma.JobWhereInput;
 
 export type JobAwaitingInvoice = {
   id: string;
   jobNumber: string;
+  /** Empty when no number was ever stamped: one is drawn when it is resolved. */
   invoiceNumber: string;
   status: string;
   completedAt: Date | null;
@@ -35,7 +52,7 @@ export type JobAwaitingInvoice = {
 
 export async function listJobsAwaitingInvoice(db: Db | TxClient, orgId: string): Promise<JobAwaitingInvoice[]> {
   const jobs = await db.job.findMany({
-    where: { orgId, invoiceNumber: { not: null }, clientBill: { gt: 0 }, clientPaid: false, invoice: { is: null } },
+    where: { orgId, ...AWAITING_INVOICE },
     orderBy: [{ completedAt: "asc" }, { receivedAt: "asc" }],
     select: { id: true, jobNumber: true, invoiceNumber: true, status: true, completedAt: true, clientBill: true, client: { select: { fullName: true } } },
   });
@@ -79,7 +96,7 @@ export async function resolveJobAwaitingInvoice(
   // Two people marking the same job wait here; the second finds it resolved.
   await tx.$queryRaw`SELECT id FROM "Job" WHERE id = ${jobId} AND "orgId" = ${orgId} FOR UPDATE`;
   const job = await tx.job.findFirst({
-    where: { id: jobId, orgId, invoiceNumber: { not: null }, clientBill: { gt: 0 }, clientPaid: false, invoice: { is: null } },
+    where: { id: jobId, orgId, ...AWAITING_INVOICE },
     select: { id: true, jobNumber: true, clientBill: true, completedAt: true },
   });
   if (!job) return { status: "NOT_FOUND" };

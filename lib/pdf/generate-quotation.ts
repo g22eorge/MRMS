@@ -56,7 +56,7 @@ export async function generateQuotationBuffer(
   });
   const QuoteDoc = QuotationTemplateComponent(templateKey);
   const bill = getClientBill(job) ?? 0;
-  const vatApplicable = job.vatApplicable ?? true;
+  const vatApplicable = job.vatApplicable ?? branding.vatDefaultApplicable;
   const vatRate = Math.max(0, branding.vatRatePercent) / 100;
   const repairCost = vatApplicable && bill > 0 ? bill / (1 + vatRate) : bill;
   const vatAmount = vatApplicable ? Math.max(bill - repairCost, 0) : 0;

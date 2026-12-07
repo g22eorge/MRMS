@@ -1,3 +1,5 @@
+import type { Db, TxClient } from "@/lib/prisma";
+
 /**
  * Shared VAT computation for sales/receipts.
  *
@@ -82,4 +84,17 @@ export function computeLinesVat(
   // gross; exclusive prices add the summed tax on top.
   const totalAmount = inclusive ? netBase : netBase + vatAmount;
   return { subtotal, discountAmount: discount, vatAmount, totalAmount };
+}
+
+/**
+ * Whether a new repair job charges VAT (owner 2026-12-08): the business
+ * default, Settings > Documents "VAT applies by default", off unless set. A
+ * job's bill is what the client pays, with any VAT inside it.
+ */
+export async function jobVatDefault(db: Db | TxClient, orgId: string): Promise<boolean> {
+  const branding = await db.documentBrandingSettings.findFirst({
+    where: { OR: [{ id: orgId }, { orgId }] },
+    select: { vatDefaultApplicable: true },
+  });
+  return Boolean(branding?.vatDefaultApplicable);
 }

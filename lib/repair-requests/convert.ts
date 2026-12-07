@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
+import { jobVatDefault } from "@/lib/commercial/vat";
+import { normalizePhoneForStorage } from "@/lib/phone";
 
 /**
  * Turning a public repair request into a job, once.
@@ -15,7 +17,9 @@ import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
  *   but what the form says never rewrites a client the shop already has: a
  *   stranger who knows a customer's number must not be able to rename them.
  *   When the names differ, the submitted one is kept on the job's history for
- *   staff to see.
+ *   staff to see. The client is found by the number as stored or in its
+ *   canonical form, and the request only fills what the client record lacks.
+ * - The only converter: the API route and the intake screen both use it.
  */
 export type ConvertRepairRequestResult =
   | { status: "CONVERTED"; jobId: string; jobNumber: string; phone: string; customerName: string }
@@ -56,17 +60,30 @@ export async function convertRepairRequest(input: {
         }
 
         const submittedName = sanitizeText(req.customerName);
-        const existing = await tx.client.findUnique({
-          where: { phone_orgId: { orgId, phone: req.phone } },
-          select: { id: true, fullName: true },
+        const submittedEmail = sanitizeOptionalText(req.email) ?? undefined;
+        const requestPhone = sanitizeText(req.phone);
+        const canonicalPhone = normalizePhoneForStorage(requestPhone);
+        // "0772…" on the form and "+256772…" on file are the same person.
+        const existing = await tx.client.findFirst({
+          where: { orgId, OR: [{ phone: canonicalPhone }, { phone: requestPhone }] },
+          select: { id: true, fullName: true, email: true },
         });
-        const client =
-          existing ??
-          (await tx.client.create({
-            data: { orgId, fullName: submittedName, phone: req.phone, email: sanitizeOptionalText(req.email) ?? undefined },
-            select: { id: true, fullName: true },
-          }));
-        const nameDiffers = Boolean(existing) && existing!.fullName.trim().toLowerCase() !== submittedName.trim().toLowerCase();
+        if (existing && ((!existing.fullName?.trim() && submittedName) || (!existing.email?.trim() && submittedEmail))) {
+          await tx.client.updateMany({
+            where: { id: existing.id, orgId },
+            data: {
+              ...(!existing.fullName?.trim() && submittedName ? { fullName: submittedName } : {}),
+              ...(!existing.email?.trim() && submittedEmail ? { email: submittedEmail } : {}),
+            },
+          });
+        }
+        const client = existing
+          ? { id: existing.id, fullName: existing.fullName?.trim() ? existing.fullName : submittedName }
+          : await tx.client.create({
+              data: { orgId, fullName: submittedName, phone: canonicalPhone, email: submittedEmail },
+              select: { id: true, fullName: true },
+            });
+        const nameDiffers = Boolean(existing?.fullName?.trim()) && existing!.fullName.trim().toLowerCase() !== submittedName.trim().toLowerCase();
 
         const branchId = await branchForNewRecord(tx, orgId, actor, req.branchId);
         const job = await tx.job.create({
@@ -81,6 +98,8 @@ export async function convertRepairRequest(input: {
             model: sanitizeText(req.model ?? ""),
             serialOrImei: sanitizeOptionalText(req.serialNumber) ?? undefined,
             issueDescription: sanitizeText(req.problemDescription),
+            // VAT follows the business default (owner 2026-12-08).
+            vatApplicable: await jobVatDefault(tx, orgId),
           },
           select: { id: true, jobNumber: true },
         });
@@ -102,7 +121,7 @@ export async function convertRepairRequest(input: {
           data: { requestStatus: "CONVERTED_TO_JOB", linkedJobId: job.id },
         });
 
-        return { status: "CONVERTED", jobId: job.id, jobNumber: job.jobNumber, phone: req.phone, customerName: client.fullName } as const;
+        return { status: "CONVERTED", jobId: job.id, jobNumber: job.jobNumber, phone: canonicalPhone, customerName: client.fullName } as const;
       });
     } catch (err) {
       // A job number taken in the meantime, or the same new client created by

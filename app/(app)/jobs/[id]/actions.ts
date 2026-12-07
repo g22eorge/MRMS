@@ -36,10 +36,10 @@ import { issueRefund } from "@/lib/commercial/refunds";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
-import { issueJobInvoice, issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
+import { BILL_LOCKED_MESSAGE, issueJobInvoice, issueJobInvoiceForDocument, jobBillLock } from "@/lib/commercial/job-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
-import { recordTechnicianPayout } from "@/lib/commercial/technician-payouts";
+import { recordTechnicianPayout, TECH_COST_LOCKED_MESSAGE, techCostLocked } from "@/lib/commercial/technician-payouts";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/currency";
 
@@ -275,6 +275,7 @@ export async function updateJobAction(formData: FormData) {
     completedAt: true,
     vatApplicable: true,
     externalTechFee: true,
+    externalTechBill: true,
     externalPaymentRef: true,
     // workflow + comms
     communicationStatus: true,
@@ -389,6 +390,25 @@ export async function updateJobAction(formData: FormData) {
 
   if (payoutChangeRequested && !canManagePayouts) {
     return { error: "Only authorized finance users can update payout controls." };
+  }
+
+  // Lock once invoiced (owner 2026-12-08): an issued invoice fixes the bill
+  // and its VAT.
+  const billChanging =
+    (typeof payload.clientBill === "number" && payload.clientBill !== existing.clientBill) ||
+    (user.role === "ADMIN" && payload.vatApplicable !== undefined && (payload.vatApplicable === "true") !== existing.vatApplicable);
+  if (billChanging) {
+    const lockedBy = await jobBillLock(prisma, orgId, existing.id);
+    if (lockedBy) return { error: BILL_LOCKED_MESSAGE(lockedBy) };
+  }
+
+  // Lock after a payout (owner 2026-12-08): what the technician was paid stays
+  // measured against the cost it was paid for.
+  const techCostChanging =
+    (typeof payload.externalTechBill === "number" && payload.externalTechBill !== existing.externalTechBill) ||
+    (canManagePayouts && typeof payload.externalTechFee === "number" && payload.externalTechFee !== existing.externalTechFee);
+  if (techCostChanging && (await techCostLocked(prisma, orgId, existing.id))) {
+    return { error: TECH_COST_LOCKED_MESSAGE };
   }
 
   const data: Record<string, unknown> = {};
@@ -955,11 +975,19 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
 
   const existing = await prisma.job.findUnique({
     where: { id: payload.jobId, orgId, ...branchWhere(user) },
-    select: { id: true, updatedAt: true, status: true, serviceType: true },
+    select: { id: true, updatedAt: true, status: true, serviceType: true, externalTechFee: true },
   });
 
   if (!existing) {
     return { error: "Job not found" };
+  }
+
+  // The agreed cost is the job's technician cost (owner 2026-12-08): payouts,
+  // the margin and Payables read it from the job. Locked once paid.
+  const agreedCost = typeof payload.agreedRepairCost === "number" ? payload.agreedRepairCost : undefined;
+  const agreedCostChanging = agreedCost !== undefined && agreedCost !== existing.externalTechFee;
+  if (agreedCostChanging && (await techCostLocked(prisma, orgId, existing.id))) {
+    return { error: TECH_COST_LOCKED_MESSAGE };
   }
 
   if (existing.serviceType !== "HARDWARE") {
@@ -1022,6 +1050,7 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
     repairPath: RepairPath.EXTERNAL,
     assignedToId: null,
     externalDiagnosis: sanitizeOptionalText(payload.instructions) || undefined,
+    ...(agreedCostChanging ? { externalTechFee: agreedCost } : {}),
   };
 
   // The status this save moves the job to, if any. Checked up front with the

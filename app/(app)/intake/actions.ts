@@ -11,8 +11,6 @@ import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
-import { normalizePhoneForStorage } from "@/lib/phone";
-import { generateJobNumber } from "@/app/(app)/jobs/new/actions";
 import { checkJobLimit } from "@/lib/plan-limits";
 import {
   sendIntakeApprovalNotification,
@@ -20,7 +18,7 @@ import {
 } from "@/lib/notifications/whatsapp";
 import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
-import { branchForNewRecord } from "@/lib/branches/scope";
+import { convertRepairRequest } from "@/lib/repair-requests/convert";
 
 const listSchema = z.object({
   take: z.coerce.number().int().positive().max(500).optional(),
@@ -180,89 +178,17 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
       const limit = await checkJobLimit(orgId);
       if (!limit.allowed) return { error: limit.reason } as const;
 
-      // Two changes from the upsert this replaces.
-      //
-      // Match on the canonical number as well as the literal one: the unique index
-      // is over the stored string, so a request giving "0772…" against a client
-      // stored as "+256772…" created a second record for the same person.
-      //
-      // And never overwrite what the shop already knows about a customer from an
-      // inbound request. A web form saying "amina" would rename a client recorded
-      // as "Amina Yusuf", and a blank email would not, but a wrong one would. The
-      // request only fills fields the client record does not already have.
-      const requestPhone = sanitizeText(req.phone);
-      const canonicalPhone = normalizePhoneForStorage(requestPhone);
-      const existingClient = await prisma.client.findFirst({
-        where: { orgId, OR: [{ phone: canonicalPhone }, { phone: requestPhone }] },
-        select: { id: true, fullName: true, email: true },
-      });
-
-      const client = existingClient
-        ? await prisma.client.update({
-            where: { id: existingClient.id },
-            data: {
-              fullName: existingClient.fullName?.trim()
-                ? existingClient.fullName
-                : sanitizeText(req.customerName),
-              email: existingClient.email?.trim()
-                ? existingClient.email
-                : sanitizeOptionalText(req.email) ?? undefined,
-            },
-          })
-        : await prisma.client.create({
-            data: {
-              orgId,
-              fullName: sanitizeText(req.customerName),
-              phone: canonicalPhone,
-              email: sanitizeOptionalText(req.email) ?? undefined,
-            },
-          });
-
-      // The job takes the request's branch, else that of whoever converts it (ADR-012).
-      const branchId = await branchForNewRecord(prisma, orgId, user, req.branchId);
-      let job: { id: string; jobNumber: string } | null = null;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const jobNumber = await generateJobNumber(orgId);
-        try {
-          job = await prisma.job.create({
-            data: {
-              orgId,
-              branchId,
-              jobNumber,
-              clientId: client.id,
-              createdById: session.user.id,
-              deviceType: req.deviceType,
-              brand: sanitizeText(req.brand),
-              model: sanitizeText(req.model ?? ""),
-              serialOrImei: sanitizeOptionalText(req.serialNumber) ?? undefined,
-              issueDescription: sanitizeText(req.problemDescription),
-            },
-            select: { id: true, jobNumber: true },
-          });
-          break;
-        } catch (err) {
-          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
-          throw err;
-        }
-      }
-
-      if (!job) return { error: "Could not allocate job number. Please retry." } as const;
-
-      await jobHistoryWrite(prisma, {
-          jobId: job.id,
-          userId: session.user.id,
-          action: "JOB_CREATED",
-          detail: JSON.stringify({ status: "RECEIVED", sourceRequest: req.requestNumber }),
-          orgId,
-        });
-
-      await prisma.repairRequest.update({
-        where: { id: req.id },
-        data: { requestStatus: "CONVERTED_TO_JOB", linkedJobId: job.id },
-      });
+      // The one converter (lib/repair-requests/convert.ts): two staff pressing
+      // Convert at once make one job, and the client is matched the same way
+      // as from the API.
+      const result = await convertRepairRequest({ orgId, requestId: req.id, actorUserId: session.user.id, actor: user });
+      if (result.status === "NOT_FOUND") return { error: "Request not found" } as const;
+      if (result.status === "NO_JOB_NUMBER") return { error: "Could not allocate job number. Please retry." } as const;
+      if (result.status === "ALREADY_CONVERTED") return { error: "This request has already been converted to a job." } as const;
+      const job = { id: result.jobId, jobNumber: result.jobNumber };
 
       // Non-blocking WhatsApp (outbox-routed with tracking link — SPEC-001)
-      notifyClientJobCreated({ orgId, jobId: job.id, jobNumber: job.jobNumber, phone: req.phone, customerName: req.customerName }).catch((err) =>
+      notifyClientJobCreated({ orgId, jobId: job.id, jobNumber: job.jobNumber, phone: result.phone, customerName: result.customerName }).catch((err) =>
         console.error("[Intake] WhatsApp notification failed:", err),
       );
       notifyJobCreated({

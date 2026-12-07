@@ -67,11 +67,12 @@ export async function generateInvoiceBuffer(
       invoiceType: true,
       dueDate: true,
       paidAmount: true,
+      totalAmount: true,
       creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       lines: {
         select: {
           description: true, quantity: true, unitPrice: true,
-          discountAmount: true, lineTotal: true,
+          discountAmount: true, lineTotal: true, taxAmount: true,
         },
         orderBy: { createdAt: "asc" },
       },
@@ -88,15 +89,21 @@ export async function generateInvoiceBuffer(
     plan: org?.plan ?? "STARTER",
   });
   const InvoiceDoc = InvoiceTemplateComponent(templateKey);
-  const clientBill = getClientBill(job) ?? 0;
+  // An issued invoice prints what it was issued for (owner 2026-12-08, lock
+  // once invoiced), not the job's bill as it stands now. A job with no invoice
+  // yet (a preview) prints the bill.
+  const clientBill = invoiceRecord ? invoiceRecord.totalAmount : getClientBill(job) ?? 0;
   const paidAmount = Math.max(0, invoiceRecord?.paidAmount ?? 0);
   // After credit notes (lib/commercial/amount-owed). This PDF is in base currency.
   const owed = documentOwed({ totalAmount: clientBill, paidAmount, currency, creditNotes: invoiceRecord?.creditNotes }, currency);
   const balanceDue = owed.doc.owed;
-  const vatApplicable = job.vatApplicable ?? true;
   const vatRate = Math.max(0, branding.vatRatePercent) / 100;
-  const repairCost = vatApplicable && clientBill > 0 ? clientBill / (1 + vatRate) : clientBill;
-  const vatAmount = vatApplicable ? Math.max(clientBill - repairCost, 0) : 0;
+  // The VAT on an issued invoice is what its lines carry.
+  const lineTax = invoiceRecord?.lines.length ? invoiceRecord.lines.reduce((sum, l) => sum + (l.taxAmount ?? 0), 0) : null;
+  const vatApplicable = lineTax !== null ? lineTax > 0 : job.vatApplicable ?? branding.vatDefaultApplicable;
+  const vatAmount =
+    lineTax !== null ? lineTax : vatApplicable && clientBill > 0 ? Math.max(clientBill - clientBill / (1 + vatRate), 0) : 0;
+  const repairCost = clientBill - vatAmount;
 
   // Build line items from Invoice.lines (if any)
   const rawLines = invoiceRecord?.lines ?? [];

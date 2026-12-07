@@ -14,7 +14,8 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { uploadJobImage } from "@/lib/blob-storage";
 import { checkJobLimit } from "@/lib/plan-limits";
 import { rateLimit } from "@/lib/rate-limit";
-import { notifyJobCreated } from "@/lib/notifications";
+import { jobVatDefault } from "@/lib/commercial/vat";
+import { notifyClientJobCreated, notifyJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord } from "@/lib/branches/scope";
 
@@ -177,6 +178,8 @@ export async function createJobAction(
     if (!parsedDevices.ok) {
       return { error: parsedDevices.error };
     }
+    // VAT follows the business default (owner 2026-12-08).
+    const vatApplicable = await jobVatDefault(prisma, orgId);
     const devices = parsedDevices.devices;
     const receivedAt = parsed.data.receivedAt ? new Date(parsed.data.receivedAt) : new Date();
     if (Number.isNaN(receivedAt.getTime())) {
@@ -317,6 +320,7 @@ export async function createJobAction(
             issueDescription: sanitizeText(device.issueDescription),
             ...(serviceType !== "HARDWARE" ? { repairPath: "IN_HOUSE" } : {}),
             ...softwareFields,
+            vatApplicable,
             receivedAt,
           },
           select: { id: true, jobNumber: true },
@@ -376,6 +380,18 @@ export async function createJobAction(
         deviceLabel: firstDevice ? `${firstDevice.brand} ${firstDevice.model ?? ""}`.trim() : "Device",
         actorName: user.name ?? user.email ?? "Unknown",
       }).catch(() => {});
+    }
+    // One "job received" message to the client per visit, with the tracking
+    // link (owner 2026-12-08), when the business sends WhatsApp updates.
+    if (createdJobs.length) {
+      await notifyClientJobCreated({
+        orgId,
+        jobId: createdJobs[0]!.id,
+        jobNumber: createdJobs[0]!.jobNumber,
+        alsoJobNumbers: createdJobs.slice(1).map((j) => j.jobNumber),
+        phone: canonicalPhone,
+        customerName: sanitizeText(parsed.data.fullName),
+      }).catch((err) => console.error("[createJobAction] client message failed", err));
     }
     redirect(createdJobs.length === 1 ? `/jobs/${createdJobs[0]!.id}` : "/jobs");
   } catch (err) {

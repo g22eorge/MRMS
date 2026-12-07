@@ -6,6 +6,8 @@ import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { normalizeCurrency } from "@/lib/currency";
 import { canGenerateInvoiceForStatus } from "@/lib/documents";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { releaseVoidedInvoice } from "@/lib/commercial/invoice-stock";
+import type { Db } from "@/lib/prisma";
 
 export type IssueJobInvoiceResult =
   | { ok: true; invoiceId: string; invoiceNumber: string; created: boolean }
@@ -29,6 +31,14 @@ export type IssueJobInvoiceResult =
  *
  * No job-status rule here: a deposit can be recorded at any stage. Callers
  * that produce a document check canGenerateInvoiceForStatus first.
+ *
+ * Once issued, an invoice is not rewritten (owner 2026-12-08, "lock once
+ * invoiced"): while its total already matches the bill and it has lines,
+ * downloading, sending or taking a payment leaves its total and lines alone.
+ * The bill itself is locked from then on (jobBillLock); a change goes through
+ * a credit note, or voiding the invoice and invoicing again. Before the job is
+ * ready, a deposit invoice still follows the bill. A voided invoice is not the
+ * job's invoice: a new one is issued under a new number.
  *
  * Runs in its own transaction, or in `tx` when the caller is already in one.
  */
@@ -73,17 +83,30 @@ async function issueIn(
   const currency = normalizeCurrency(org?.baseCurrency, "UGX");
   const totalAmount = typeof job.clientBill === "number" ? job.clientBill : 0;
 
-  const existing = await tx.invoice.findFirst({
+  const found = await tx.invoice.findFirst({
     where: { orgId, jobId },
-    select: { id: true, invoiceNumber: true, issuedAt: true },
+    select: { id: true, invoiceNumber: true, issuedAt: true, status: true, totalAmount: true, _count: { select: { lines: true } } },
   });
+  // An invoice voided before voiding released its job is set aside here.
+  if (found?.status === "VOID") await releaseVoidedInvoice(tx, { orgId, invoiceId: found.id, userId: actorUserId });
+  const existing = found?.status === "VOID" ? null : found;
+  const stampedNumber = found?.status === "VOID" && job.invoiceNumber === found.invoiceNumber ? null : job.invoiceNumber;
+
+  // Already issued for this bill: leave the document as it is.
+  if (existing && existing._count.lines > 0 && Math.abs(existing.totalAmount - totalAmount) < 0.005) {
+    await syncInvoicePaymentState(tx, { orgId, invoiceId: existing.id, baseCurrency: currency, actorUserId: actorUserId ?? null });
+    if (job.invoiceNumber !== existing.invoiceNumber || !job.invoiceIssuedAt) {
+      await tx.job.updateMany({ where: { id: jobId, orgId }, data: { invoiceNumber: existing.invoiceNumber, invoiceIssuedAt: existing.issuedAt } });
+    }
+    return { ok: true, invoiceId: existing.id, invoiceNumber: existing.invoiceNumber, created: false };
+  }
   const invoiceNumber = await nextAvailableInvoiceNumber(
     tx,
     orgId,
-    existing?.invoiceNumber ?? job.invoiceNumber?.trim() ?? null,
+    existing?.invoiceNumber ?? stampedNumber?.trim() ?? null,
     existing?.id,
   );
-  const issuedAt = existing?.issuedAt ?? job.invoiceIssuedAt ?? new Date();
+  const issuedAt = existing?.issuedAt ?? (stampedNumber ? job.invoiceIssuedAt : null) ?? new Date();
 
   // clientId comes from the job: the client statement and every receivables
   // view query invoices by clientId, so an invoice without it is invisible on
@@ -126,7 +149,7 @@ async function issueIn(
   // as owed: recompute from payments and credit notes.
   await syncInvoicePaymentState(tx, { orgId, invoiceId: invoice.id, baseCurrency: currency, actorUserId: actorUserId ?? null });
 
-  if (job.invoiceNumber !== invoiceNumber || !job.invoiceIssuedAt) {
+  if (job.invoiceNumber !== invoiceNumber || !job.invoiceIssuedAt || job.invoiceIssuedAt.getTime() !== issuedAt.getTime()) {
     await tx.job.updateMany({ where: { id: jobId, orgId }, data: { invoiceNumber, invoiceIssuedAt: issuedAt } });
   }
 
@@ -136,6 +159,26 @@ async function issueIn(
 
   return { ok: true, invoiceId: invoice.id, invoiceNumber, created: !existing };
 }
+
+/**
+ * Whether a job's bill is locked (owner 2026-12-08): the job is ready for
+ * pickup or finished and has an invoice that is not void, paid or not. Then
+ * the bill and its VAT cannot change; a change goes through a credit note, or
+ * voiding the invoice and invoicing again. Returns the invoice number, or null
+ * when the bill may change (a deposit invoice before the job is ready follows
+ * the bill).
+ */
+export async function jobBillLock(db: Db | TxClient, orgId: string, jobId: string): Promise<string | null> {
+  const job = await db.job.findFirst({
+    where: { id: jobId, orgId },
+    select: { status: true, invoice: { select: { invoiceNumber: true, status: true } } },
+  });
+  if (!job?.invoice || job.invoice.status === "VOID") return null;
+  return canGenerateInvoiceForStatus(job.status) ? job.invoice.invoiceNumber : null;
+}
+
+export const BILL_LOCKED_MESSAGE = (invoiceNumber: string) =>
+  `Invoice ${invoiceNumber} has been issued, so the bill can't change. Issue a credit note, or void the invoice and invoice again.`;
 
 /**
  * Issue the invoice for a PDF that is going to the customer (download, send,

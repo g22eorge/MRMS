@@ -100,4 +100,23 @@ describe("jobs awaiting an invoice (issue #11)", () => {
     expect(result).toEqual({ status: "NOT_FOUND" });
     expect(await prisma.invoice.count({ where: { jobId: job.id } })).toBe(0);
   });
+
+  it("a finished job never invoiced is listed and invoiced under a new number; an open one is not (owner 2026-12-08)", async () => {
+    const make = async (n: number, status: string) =>
+      (await prisma.job.update({ where: { id: (await legacyJob(n, 70_000)).id }, data: { invoiceNumber: null, status: status as never }, select: { id: true } })).id;
+    const finished = await make(8, "DELIVERED");
+    const open = await make(9, "IN_REPAIR");
+
+    const listed = (await listJobsAwaitingInvoice(prisma, orgId)).map((j) => j.id);
+    expect(listed).toContain(finished);
+    expect(listed).not.toContain(open);
+    expect((await listJobsAwaitingInvoice(prisma, orgId)).find((j) => j.id === finished)?.invoiceNumber).toBe("");
+
+    const result = await resolve(finished, "OWED");
+    expect(result.status).toBe("RESOLVED");
+    const invoice = await prisma.invoice.findFirst({ where: { orgId, jobId: finished }, select: { status: true, totalAmount: true, invoiceNumber: true } });
+    expect(invoice).toMatchObject({ status: "ISSUED", totalAmount: 70_000 });
+    expect(result.status === "RESOLVED" && result.invoiceNumber).toBe(invoice?.invoiceNumber);
+    expect(await resolve(open, "OWED")).toEqual({ status: "NOT_FOUND" });
+  });
 });

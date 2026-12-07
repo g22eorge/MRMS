@@ -1,5 +1,6 @@
 import { moveStock } from "@/lib/inventory/stock";
 import type { Db, TxClient } from "@/lib/prisma";
+import { jobHistoryWrite } from "@/lib/audit/record";
 
 /**
  * What an invoice does to stock (issue #24).
@@ -133,6 +134,7 @@ export async function voidInvoice(
     select: { id: true, invoiceNumber: true, status: true, paidAmount: true },
   });
   if (!invoice) return { status: "NOT_FOUND" };
+  if (invoice.status === "VOID") await releaseVoidedInvoice(tx, { orgId, invoiceId, userId });
   if (invoice.status === "VOID") return { status: "ALREADY_VOID", invoiceNumber: invoice.invoiceNumber };
   // Voiding leaves payments and their ledger entries in place, so a paid void
   // invoice would strand received cash against a cancelled document.
@@ -140,7 +142,51 @@ export async function voidInvoice(
 
   await tx.invoice.updateMany({ where: { id: invoice.id, orgId }, data: { status: "VOID" } });
   await returnStockTaken(tx, { orgId, invoiceId, invoiceNumber: invoice.invoiceNumber, userId }, `Invoice ${invoice.invoiceNumber} voided`);
+  await releaseVoidedInvoice(tx, { orgId, invoiceId, userId });
   return { status: "VOIDED", invoiceNumber: invoice.invoiceNumber };
+}
+
+/**
+ * A voided invoice lets go of what it was for (owner 2026-12-08), so the job
+ * or quotation can be invoiced again under a new number:
+ *
+ * - a repair job's invoice is unlinked from the job (a job has one invoice),
+ *   its notes keep which job it was, and the job's stamped number and issue
+ *   date are cleared so the new invoice does not reuse the voided number;
+ * - a quotation converted into it is no longer marked converted.
+ *
+ * Idempotent; only for an invoice already VOID.
+ */
+export async function releaseVoidedInvoice(
+  tx: TxClient,
+  input: { orgId: string; invoiceId: string; userId?: string | null },
+): Promise<void> {
+  const { orgId, invoiceId } = input;
+  const invoice = await tx.invoice.findFirst({
+    where: { id: invoiceId, orgId, status: "VOID" },
+    select: { invoiceNumber: true, jobId: true, notes: true, job: { select: { jobNumber: true, invoiceNumber: true } } },
+  });
+  if (!invoice) return;
+  if (invoice.jobId) {
+    const note = `Voided invoice for job ${invoice.job?.jobNumber ?? invoice.jobId}.`;
+    await tx.invoice.updateMany({
+      where: { id: invoiceId, orgId },
+      data: { jobId: null, notes: invoice.notes ? `${invoice.notes}\n${note}` : note },
+    });
+    if (invoice.job?.invoiceNumber === invoice.invoiceNumber) {
+      await tx.job.updateMany({ where: { id: invoice.jobId, orgId }, data: { invoiceNumber: null, invoiceIssuedAt: null } });
+    }
+    if (input.userId) {
+      await jobHistoryWrite(tx, {
+        orgId,
+        jobId: invoice.jobId,
+        userId: input.userId,
+        action: "INVOICE_VOIDED",
+        detail: JSON.stringify({ invoiceNumber: invoice.invoiceNumber }),
+      });
+    }
+  }
+  await tx.quotation.updateMany({ where: { orgId, convertedToInvoiceId: invoiceId }, data: { convertedToInvoiceId: null } });
 }
 
 /**
