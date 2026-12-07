@@ -1,5 +1,6 @@
 import { complaintOpened } from "@/lib/complaint-loop";
 import { headers } from "next/headers";
+import { isCareDomain } from "@/lib/org";
 import { redirect } from "next/navigation";
 import { clientIpFrom } from "@/lib/client-ip";
 import { samePhoneNumber } from "@/lib/phone";
@@ -60,14 +61,16 @@ export default async function FeedbackPage({
       .catch(() => null);
   }
 
-  // The repairing shop's own name; the generic one only when no job is known.
+  // The repairing shop's own name. Before a job is known, the care site names
+  // Eagle Info; the shared Duukar site serves every business, so it names none.
   const orgName = jobInfo?.orgId
     ? await prisma.organization
         .findUnique({ where: { id: jobInfo.orgId }, select: { name: true } })
         .then((o) => o?.name?.trim() || null)
         .catch(() => null)
     : null;
-  const shopName = orgName ?? "Eagle Info Repair";
+  const shopName =
+    orgName ?? (isCareDomain((await headers()).get("host")) ? "Eagle Info Solutions" : "Repair feedback");
 
   async function submitComplaintAction(formData: FormData) {
     "use server";

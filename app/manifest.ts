@@ -1,15 +1,20 @@
 import type { MetadataRoute } from "next";
+import { headers } from "next/headers";
 
 import { ICON_VERSION } from "@/lib/brand/icon-version";
+import { isCareDomain } from "@/lib/org";
 
 /**
  * Lets the app be added to a phone's home screen and opened full-screen, like
  * an installed app. It still needs a connection: there is no offline mode.
  */
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  // Installed from care, the app is Eagle Info's shop; from anywhere else it
+  // is Duukar. The name is what the phone shows under the icon.
+  const care = isCareDomain((await headers()).get("host"));
   return {
-    name: "Duukar",
-    short_name: "Duukar",
+    name: care ? "Eagle Info Solutions" : "Duukar",
+    short_name: care ? "Eagle Info" : "Duukar",
     description: "Sales, stock, repairs and accounts for your business.",
     start_url: "/dashboard",
     scope: "/",

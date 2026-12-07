@@ -31,6 +31,11 @@ export function useSiteName(): string {
   return siteName(useSite());
 }
 
+/** The site's own name as text, for server pages that cannot call the hook. */
+export function SiteName() {
+  return <>{useSiteName()}</>;
+}
+
 /**
  * The product credit line. Care is Eagle Info's shop running on Duukar, so it
  * says so; on the product's own site the name alone is enough.

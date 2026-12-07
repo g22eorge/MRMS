@@ -5,6 +5,7 @@
  * no extra DB table needed. Each step checks the actual state of the org.
  */
 
+import { getOrgModules } from "@/lib/module-access";
 import { prisma } from "@/lib/prisma";
 
 export type ChecklistStep = {
@@ -24,17 +25,20 @@ export type OnboardingStatus = {
 };
 
 export async function getOnboardingStatus(orgId: string): Promise<OnboardingStatus> {
-  const [org, userCount, jobCount, branding] = await Promise.all([
+  const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: orgId },
       select: { createdAt: true },
     }),
     prisma.user.count({ where: { orgId, isActive: true } }),
     prisma.job.count({ where: { orgId } }),
+    prisma.sale.count({ where: { orgId } }),
+    prisma.invoice.count({ where: { orgId } }),
     prisma.documentBrandingSettings.findUnique({
       where: { orgId },
       select: { companyName: true, companyContacts: true },
     }),
+    getOrgModules(orgId),
   ]);
 
   if (!org) return { show: false, steps: [], doneCount: 0, totalCount: 0 };
@@ -48,7 +52,6 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
     branding.companyName.trim().length > 0;
 
   const teamMemberAdded = userCount > 1;
-  const firstJobCreated = jobCount > 0;
 
   const steps: ChecklistStep[] = [
     {
@@ -75,14 +78,7 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
       cta: "Invite team",
       done: teamMemberAdded,
     },
-    {
-      id: "first-job",
-      title: "Create your first job",
-      description: "Log your first repair job to see the full workflow in action.",
-      href: "/jobs/new",
-      cta: "Create job",
-      done: firstJobCreated,
-    },
+    ...firstWorkStep(modules, { jobCount, saleCount, invoiceCount }),
   ];
 
   const doneCount = steps.filter((s) => s.done).length;
@@ -94,4 +90,45 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
     doneCount,
     totalCount: steps.length,
   };
+}
+
+/**
+ * The last step is the business's first piece of real work, in a module it
+ * has: a shop without repairs was told to create a job it had no page for.
+ */
+function firstWorkStep(
+  modules: Set<string>,
+  counts: { jobCount: number; saleCount: number; invoiceCount: number },
+): ChecklistStep[] {
+  if (modules.has("JOBS")) {
+    return [{
+      id: "first-job",
+      title: "Create your first job",
+      description: "Log your first repair job to see the full workflow in action.",
+      href: "/jobs/new",
+      cta: "Create job",
+      done: counts.jobCount > 0,
+    }];
+  }
+  if (modules.has("POS")) {
+    return [{
+      id: "first-sale",
+      title: "Make your first sale",
+      description: "Ring up a sale at the till to see stock, receipts and reports update.",
+      href: "/pos",
+      cta: "Open the till",
+      done: counts.saleCount > 0,
+    }];
+  }
+  if (modules.has("INVOICING")) {
+    return [{
+      id: "first-invoice",
+      title: "Send your first invoice",
+      description: "Create an invoice to see payments and reports update.",
+      href: "/documents/invoices",
+      cta: "Create invoice",
+      done: counts.invoiceCount > 0,
+    }];
+  }
+  return [];
 }

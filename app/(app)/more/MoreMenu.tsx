@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { useSite } from "@/components/layout/SiteBrand";
+
 export type MoreItem = {
   href: string;
   label: string;
@@ -84,6 +86,7 @@ export function MoreMenu({
   version: string;
 }) {
   const [query, setQuery] = useState("");
+  const site = useSite();
   const byHref = useMemo(() => new Map(items.map((i) => [i.href, i])), [items]);
   const q = query.trim().toLowerCase();
 
@@ -197,7 +200,7 @@ export function MoreMenu({
             ))}
           </div>
 
-          <p className="mt-6 px-4 text-center text-[0.75rem] text-[var(--ink-muted)]/40">Duukar v{version}</p>
+          <p className="mt-6 px-4 text-center text-[0.75rem] text-[var(--ink-muted)]/40">{site === "care" ? "Powered by Duukar" : "Duukar"} v{version}</p>
         </>
       )}
     </div>

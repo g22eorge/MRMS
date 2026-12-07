@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { SiteName } from "@/components/layout/SiteBrand";
+
 export const metadata: Metadata = {
   title: "Terms of Service — Duukar",
   description: "Terms and conditions governing use of the Duukar platform.",
@@ -17,7 +19,7 @@ export default function TermsPage() {
       <header className="border-b border-white/8 px-4 py-4 md:px-6">
         <div className="mx-auto flex max-w-4xl items-center justify-between">
           <Link href="/" className="flex items-center">
-            <span className="text-base font-bold tracking-tight text-white">Duukar</span>
+            <span className="text-base font-bold tracking-tight text-white"><SiteName /></span>
           </Link>
           <Link href="/register" className="text-sm text-white/50 transition-colors hover:text-white">
             Get started →

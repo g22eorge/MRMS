@@ -66,8 +66,9 @@ describe("public complaint page", () => {
   it("names the job's own shop", () => {
     const src = read("app/(public)/feedback/page.tsx");
     expect(src).toContain("prisma.organization");
-    expect(src).toContain('const shopName = orgName ?? "Eagle Info Repair";');
-    expect(src.match(/Eagle Info Repair/g)?.length).toBe(1);
+    // Before a job is known: Eagle Info on the care site, no shop on Duukar's.
+    expect(src).toContain("orgName ?? (isCareDomain(");
+    expect(src).not.toContain("Eagle Info Repair");
   });
 });
 
