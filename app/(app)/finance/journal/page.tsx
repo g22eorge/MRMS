@@ -11,6 +11,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { orgDb } from "@/lib/db";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import { createManualEntry, isSystemEntryReference } from "@/lib/accounting/post";
+import { journalPageIds } from "@/lib/accounting/journal-list-order";
 import { deleteJournalEntryAction, postJournalEntryAction, voidJournalEntryAction } from "./actions";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
@@ -185,17 +186,30 @@ export default async function JournalPage({
     voidCount,
     statusCounts,
   ] = await Promise.all([
-    db.journalEntry.findMany({
-      where: entriesWhere,
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }, { entryNumber: "desc" }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      include: {
-        lines: {
-          include: { account: { select: { code: true, name: true } } },
-          orderBy: { debit: "desc" },
-        },
+    // Newest day first, and within a day the entry made last
+    // (lib/accounting/journal-list-order.ts); the rows then load by id.
+    journalPageIds(
+      prisma,
+      {
+        orgId: user.orgId,
+        from: periodFilter.gte,
+        to: periodFilter.lte,
+        status: statusFilter !== "all" ? (statusFilter as JournalEntryStatus) : undefined,
+        search: searchQ || undefined,
       },
+      { skip: (page - 1) * pageSize, take: pageSize },
+    ).then(async (ids) => {
+      const rows = await db.journalEntry.findMany({
+        where: { id: { in: ids } },
+        include: {
+          lines: {
+            include: { account: { select: { code: true, name: true } } },
+            orderBy: { debit: "desc" },
+          },
+        },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      return ids.flatMap((id) => byId.get(id) ?? []);
     }),
     db.journalEntry.count({ where: entriesWhere }),
     // Whole-dataset "posted total" for the filtered view (simple, non-converted
