@@ -169,7 +169,7 @@ test("each system reference reads as words and links to its record; the raw refe
   const expense = await db.expense.create({
     data: { orgId, amount: 70, branchId: branch.id, createdById: userId, description: "Rent", expenseNumber: `EXP-JEP-${Date.now()}` },
   });
-  const expensePayment = await db.expensePayment.create({ data: { orgId, expenseId: expense.id, amount: 70, createdById: userId } });
+  const expensePayment = await db.expensePayment.create({ data: { orgId, expenseId: expense.id, branchId: branch.id, amount: 70, createdById: userId } });
   const supplier = await db.supplier.create({ data: { orgId, name: "Parts Ltd" } });
   const bill = await db.supplierBill.create({
     data: { orgId, supplierId: supplier.id, billNumber: `BILL-JEP-${Date.now()}`, subtotal: 90, totalAmount: 90, createdById: userId, branchId: branch.id },

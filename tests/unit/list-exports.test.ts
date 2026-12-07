@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser, createPart, createLocation } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createPart, createLocation, mainBranch } from "./helpers";
 
 const LISTS_SOURCE = readFileSync("app/api/lists/export/route.ts", "utf8");
 const STATEMENTS_SOURCE = readFileSync("app/api/finance/statements/export/route.ts", "utf8");
@@ -181,13 +181,13 @@ beforeAll(async () => {
   const otherClient = await db.client.create({ data: { orgId: otherOrgId, fullName: `Stranger ${stamp}`, phone: `+2568${stamp.slice(-8)}` } });
   const job = await db.job.create({
     data: {
-      orgId: org.id, jobNumber: `LST-${stamp}-A`, clientId: client.id, deviceType: "PHONE_ANDROID", brand: "Tecno", model: "Spark",
+      orgId: org.id, branchId: await mainBranch(db, org.id), jobNumber: `LST-${stamp}-A`, clientId: client.id, deviceType: "PHONE_ANDROID", brand: "Tecno", model: "Spark",
       issueDescription: "x", createdById: userId, clientBill: 90000, status: "RECEIVED",
     } as never,
   });
   await db.job.create({
     data: {
-      orgId: otherOrgId, jobNumber: `LST-${stamp}-OTHER`, clientId: otherClient.id, deviceType: "PHONE_ANDROID", brand: "B", model: "M",
+      orgId: otherOrgId, branchId: await mainBranch(db, otherOrgId), jobNumber: `LST-${stamp}-OTHER`, clientId: otherClient.id, deviceType: "PHONE_ANDROID", brand: "B", model: "M",
       issueDescription: "x", createdById: otherUser.id,
     } as never,
   });
@@ -196,16 +196,16 @@ beforeAll(async () => {
   // Issued 50 days ago, due 40 days ago, part paid: 70,000 owed in the 31 to 60 band.
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
   const invoice = await db.invoice.create({
-    data: { orgId: org.id, invoiceNumber: `LST-INV-${stamp}`, clientId: client.id, totalAmount: 100000, paidAmount: 30000, issuedAt: daysAgo(50), dueDate: daysAgo(40), createdById: userId } as never,
+    data: { orgId: org.id, branchId: await mainBranch(db, org.id), invoiceNumber: `LST-INV-${stamp}`, clientId: client.id, totalAmount: 100000, paidAmount: 30000, issuedAt: daysAgo(50), dueDate: daysAgo(40), createdById: userId } as never,
   });
   await db.invoice.create({
-    data: { orgId: otherOrgId, invoiceNumber: `LST-INV-OTHER-${stamp}`, clientId: otherClient.id, totalAmount: 555000, issuedAt: daysAgo(50) } as never,
+    data: { orgId: otherOrgId, branchId: await mainBranch(db, otherOrgId), invoiceNumber: `LST-INV-OTHER-${stamp}`, clientId: otherClient.id, totalAmount: 555000, issuedAt: daysAgo(50) } as never,
   });
-  await db.payment.create({ data: { orgId: org.id, invoiceId: invoice.id, amount: 30000, method: "MOBILE_MONEY", createdById: userId } as never });
-  await db.quotation.create({ data: { orgId: org.id, quoteNumber: `LST-Q-${stamp}`, clientId: client.id, totalAmount: 45000, createdById: colleague.id } as never });
-  const note = await db.creditNote.create({ data: { orgId: org.id, invoiceId: invoice.id, creditNoteNumber: `LST-CN-${stamp}`, totalAmount: 5000, reason: "Goodwill", createdById: userId } as never });
-  await db.refund.create({ data: { orgId: org.id, invoiceId: invoice.id, creditNoteId: note.id, amount: 5000, method: "CASH", createdById: userId } as never });
-  await db.deliveryNote.create({ data: { orgId: org.id, invoiceId: invoice.id, deliveryNoteNumber: `LST-DN-${stamp}`, deliveredByName: "Ada", receivedByName: "Kato" } as never });
+  await db.payment.create({ data: { orgId: org.id, branchId: await mainBranch(db, org.id), invoiceId: invoice.id, amount: 30000, method: "MOBILE_MONEY", createdById: userId } as never });
+  await db.quotation.create({ data: { orgId: org.id, branchId: await mainBranch(db, org.id), quoteNumber: `LST-Q-${stamp}`, clientId: client.id, totalAmount: 45000, createdById: colleague.id } as never });
+  const note = await db.creditNote.create({ data: { orgId: org.id, branchId: await mainBranch(db, org.id), invoiceId: invoice.id, creditNoteNumber: `LST-CN-${stamp}`, totalAmount: 5000, reason: "Goodwill", createdById: userId } as never });
+  await db.refund.create({ data: { orgId: org.id, branchId: await mainBranch(db, org.id), invoiceId: invoice.id, creditNoteId: note.id, amount: 5000, method: "CASH", createdById: userId } as never });
+  await db.deliveryNote.create({ data: { orgId: org.id, branchId: await mainBranch(db, org.id), invoiceId: invoice.id, deliveryNoteNumber: `LST-DN-${stamp}`, deliveredByName: "Ada", receivedByName: "Kato" } as never });
 
   const part = await createPart(db, org.id, { sku: `LST-SKU-${stamp}` });
   const location = await createLocation(db, org.id);

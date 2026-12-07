@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { statementPeriod } from "../../lib/date-ranges";
 import { loadCostOfGoodsEvents, loadCostOfGoodsSold, loadPeriodFigures, loadTechnicianCost, profitFigures } from "../../lib/finance/period-figures";
 import { prisma } from "../../lib/prisma";
+import { mainBranch } from "./helpers";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -41,10 +42,10 @@ describe("loadPeriodFigures()", () => {
     await prisma.organization.create({ data: { id: orgId, name: "Period figures", slug: orgId } });
     const user = await prisma.user.create({ data: { id: `${orgId}_u`, orgId, email: `${orgId}@example.test`, name: "PF", role: "ADMIN" } });
     const client = await prisma.client.create({ data: { orgId, fullName: "PF client", phone: "0700000000" } });
-    const job = (n: number, data: Record<string, unknown>) =>
+    const job = async (n: number, data: Record<string, unknown>) =>
       prisma.job.create({
         data: {
-          orgId, jobNumber: `${orgId}-J${n}`, clientId: client.id, createdById: user.id,
+          orgId, branchId: await mainBranch(prisma, orgId), jobNumber: `${orgId}-J${n}`, clientId: client.id, createdById: user.id,
           deviceType: "PHONE_ANDROID", brand: "X", model: "Y", issueDescription: "Z",
           repairPath: "EXTERNAL", ...data,
         } as never,
@@ -58,10 +59,10 @@ describe("loadPeriodFigures()", () => {
     // Old job marked paid by the client, with no invoice: money in.
     await job(3, { clientPaid: true, clientPaidAt: inside, clientBill: 250_000 });
     await prisma.expense.create({
-      data: { orgId, expenseNumber: `${orgId}-E1`, description: "Rent", amount: 30_000, category: "RENT", paidAt: inside, createdById: user.id } as never,
+      data: { orgId, branchId: await mainBranch(prisma, orgId), expenseNumber: `${orgId}-E1`, description: "Rent", amount: 30_000, category: "RENT", paidAt: inside, createdById: user.id } as never,
     });
     await prisma.expense.create({
-      data: { orgId, expenseNumber: `${orgId}-E2`, description: "Later", amount: 99_000, category: "RENT", paidAt: outside, createdById: user.id } as never,
+      data: { orgId, branchId: await mainBranch(prisma, orgId), expenseNumber: `${orgId}-E2`, description: "Later", amount: 99_000, category: "RENT", paidAt: outside, createdById: user.id } as never,
     });
   });
 
@@ -108,10 +109,10 @@ describe("loadCostOfGoodsEvents()", () => {
     await prisma.organization.create({ data: { id: orgId, name: "COGS", slug: orgId } });
     const user = await prisma.user.create({ data: { id: `${orgId}_u`, orgId, email: `${orgId}@example.test`, name: "CG", role: "ADMIN" } });
     const part = await prisma.part.create({ data: { orgId, name: "Cable", sku: `${orgId}-SKU`, unitCost: 1_000, qtyOnHand: 10 } as never });
-    const invoice = (n: number, invoiceType: string) =>
+    const invoice = async (n: number, invoiceType: string) =>
       prisma.invoice.create({
         data: {
-          orgId, invoiceNumber: `${orgId}-INV${n}`, invoiceType, status: "PAID", paidAt, totalAmount: 4_000, paidAmount: 4_000,
+          orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `${orgId}-INV${n}`, invoiceType, status: "PAID", paidAt, totalAmount: 4_000, paidAmount: 4_000,
           lines: { create: [{ orgId, description: "Cable", quantity: 2, unitPrice: 2_000, lineTotal: 4_000, sourceType: "Part", sourceId: part.id, costAtSale: 900 }] },
         } as never,
         select: { id: true },
@@ -121,7 +122,7 @@ describe("loadCostOfGoodsEvents()", () => {
     // One unit came back on the repair invoice.
     await prisma.creditNote.create({
       data: {
-        orgId, invoiceId: repair.id, creditNoteNumber: `${orgId}-CN1`, totalAmount: 2_000, issuedAt: paidAt, createdById: user.id,
+        orgId, branchId: await mainBranch(prisma, orgId), invoiceId: repair.id, creditNoteNumber: `${orgId}-CN1`, totalAmount: 2_000, issuedAt: paidAt, createdById: user.id,
         items: { create: [{ partId: part.id, description: "Cable", quantity: 1, unitPrice: 2_000, lineTotal: 2_000 }] },
       } as never,
     });

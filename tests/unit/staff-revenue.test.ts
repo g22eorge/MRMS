@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
 import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
-import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -28,9 +28,9 @@ async function job(createdById: string, data: Record<string, unknown> = {}) {
   return created.id;
 }
 async function invoice(jobId: string | null, totalAmount: number, invoiceType: "REPAIR" | "SERVICE" = "REPAIR") {
-  return (await db.invoice.create({ data: { orgId, jobId, invoiceNumber: `INV-${uniq()}`, totalAmount, invoiceType } as never })).id;
+  return (await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), jobId, invoiceNumber: `INV-${uniq()}`, totalAmount, invoiceType } as never })).id;
 }
-const pay = (data: Record<string, unknown>) => db.payment.create({ data: { orgId, receivedAt: inMarch, ...data } as never });
+const pay = async (data: Record<string, unknown>) => db.payment.create({ data: { orgId, branchId: await mainBranch(db, orgId), receivedAt: inMarch, ...data } as never });
 
 beforeAll(async () => {
   db = await setupTestDb();
@@ -53,7 +53,7 @@ beforeAll(async () => {
   await job(ben, { clientBill: 70, clientPaid: true, clientPaidAt: inMarch });
 
   // Ben's till sale, and a service invoice opened by nobody in particular.
-  const sale = await db.sale.create({ data: { orgId, saleNumber: `S-${uniq()}`, status: "PAID", totalAmount: 25, createdById: ben } as never });
+  const sale = await db.sale.create({ data: { orgId, branchId: await mainBranch(db, orgId), saleNumber: `S-${uniq()}`, status: "PAID", totalAmount: 25, createdById: ben } as never });
   await pay({ saleId: sale.id, amount: 25 });
   await pay({ invoiceId: await invoice(null, 80, "SERVICE"), amount: 80 });
 });

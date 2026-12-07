@@ -2,6 +2,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { OrgModule, PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -99,7 +100,7 @@ async function seedTenantFixture() {
     where: { jobNumber: "E2E-TENANT-B-0001" },
     update: { orgId: orgB.id, clientId: clientB.id, createdById: userB.id, clientBill: 999999, status: "COMPLETED", invoiceNumber: null, invoiceIssuedAt: null },
     create: {
-      orgId: orgB.id,
+      orgId: orgB.id, branchId: await e2eMainBranch(prisma, orgB.id),
       jobNumber: "E2E-TENANT-B-0001",
       status: "COMPLETED",
       repairPath: "IN_HOUSE",
@@ -131,14 +132,14 @@ async function seedTenantFixture() {
   const invoiceB = await prisma.invoice.upsert({
     where: { jobId: jobB.id },
     update: { orgId: orgB.id, invoiceNumber: "INV-E2E-TENANT-B-0001", totalAmount: 999999, paidAmount: 999999, status: "PAID", paidAt: new Date() },
-    create: { orgId: orgB.id, jobId: jobB.id, invoiceNumber: "INV-E2E-TENANT-B-0001", totalAmount: 999999, paidAmount: 999999, status: "PAID", paidAt: new Date() },
+    create: { orgId: orgB.id, branchId: await e2eMainBranch(prisma, orgB.id), jobId: jobB.id, invoiceNumber: "INV-E2E-TENANT-B-0001", totalAmount: 999999, paidAmount: 999999, status: "PAID", paidAt: new Date() },
   });
   const paymentB = await prisma.payment.create({
-    data: { orgId: orgB.id, invoiceId: invoiceB.id, amount: 999999, method: "CASH", reference: `TENANT-B-PAY-${Date.now()}`, createdById: userB.id },
+    data: { orgId: orgB.id, branchId: await e2eMainBranch(prisma, orgB.id), invoiceId: invoiceB.id, amount: 999999, method: "CASH", reference: `TENANT-B-PAY-${Date.now()}`, createdById: userB.id },
   });
   const deliveryNoteB = await prisma.deliveryNote.create({
     data: {
-      orgId: orgB.id,
+      orgId: orgB.id, branchId: await e2eMainBranch(prisma, orgB.id),
       invoiceId: invoiceB.id,
       deliveryNoteNumber: `DN-TENANT-B-${Date.now()}`,
       deliveredByName: "Tenant B Dispatcher",
@@ -148,7 +149,7 @@ async function seedTenantFixture() {
     },
   });
   const saleB = await prisma.sale.create({
-    data: { orgId: orgB.id, clientId: clientB.id, saleNumber: `S-TENANT-B-${Date.now()}`, status: "PAID", totalAmount: 12345, paidAmount: 12345, paidAt: new Date(), createdById: userB.id },
+    data: { orgId: orgB.id, branchId: await e2eMainBranch(prisma, orgB.id), clientId: clientB.id, saleNumber: `S-TENANT-B-${Date.now()}`, status: "PAID", totalAmount: 12345, paidAmount: 12345, paidAt: new Date(), createdById: userB.id },
   });
   const partB = await prisma.part.create({
     data: { orgId: orgB.id, sku: `TB-${Date.now()}`, name: "Tenant B Secret Part", qtyOnHand: 7 },

@@ -2,6 +2,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { OrgModule, PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -94,7 +95,7 @@ async function seedReadOnlyFixture() {
     where: { jobNumber: "E2E-READONLY-INVOICE" },
     update: { orgId: org.id, clientId: client.id, createdById: user.id, status: "COMPLETED", invoiceNumber: null, invoiceIssuedAt: null, clientBill: 50000 },
     create: {
-      orgId: org.id,
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id),
       jobNumber: "E2E-READONLY-INVOICE",
       status: "COMPLETED",
       repairPath: "IN_HOUSE",
@@ -113,7 +114,7 @@ async function seedReadOnlyFixture() {
     where: { jobNumber: "E2E-READONLY-QUOTE" },
     update: { orgId: org.id, clientId: client.id, createdById: user.id, status: "DIAGNOSING", quotedAt: null, clientBill: 25000 },
     create: {
-      orgId: org.id,
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id),
       jobNumber: "E2E-READONLY-QUOTE",
       status: "DIAGNOSING",
       repairPath: "IN_HOUSE",
@@ -131,7 +132,7 @@ async function seedReadOnlyFixture() {
     where: { jobNumber: "E2E-READONLY-JOBCARD" },
     update: { orgId: org.id, clientId: client.id, createdById: user.id, status: "RECEIVED" },
     create: {
-      orgId: org.id,
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id),
       jobNumber: "E2E-READONLY-JOBCARD",
       status: "RECEIVED",
       repairPath: "IN_HOUSE",

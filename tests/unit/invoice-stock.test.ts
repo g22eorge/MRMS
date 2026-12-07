@@ -9,7 +9,7 @@ import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
 import { replaceInvoiceLines, voidInvoice, writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -34,7 +34,7 @@ const line = (partId: string | null, quantity: number) => ({ partId, description
 
 async function goodsInvoice(lines: ReturnType<typeof line>[]) {
   const invoiceNumber = `IS-${Date.now()}-${n++}`;
-  const invoice = await db.invoice.create({ data: { orgId, invoiceNumber, totalAmount: 100, invoiceType: "MERCHANDISE", status: "ISSUED" } as never });
+  const invoice = await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), invoiceNumber, totalAmount: 100, invoiceType: "MERCHANDISE", status: "ISSUED" } as never });
   await db.$transaction((tx) => writeInvoiceLinesTakingStock(tx, { orgId, invoiceId: invoice.id, invoiceNumber, userId, lines }));
   return { invoiceId: invoice.id, invoiceNumber };
 }
@@ -72,7 +72,7 @@ test("voiding an invoice converted from a quotation returns nothing: it took not
   const partId = await partWith(5);
   const quotation = await db.quotation.create({
     data: {
-      orgId, quoteNumber: `IS-Q-${Date.now()}-${n++}`, status: "ACCEPTED", subtotal: 50, totalAmount: 50,
+      orgId, branchId: await mainBranch(db, orgId), quoteNumber: `IS-Q-${Date.now()}-${n++}`, status: "ACCEPTED", subtotal: 50, totalAmount: 50,
       items: { create: [{ partId, description: "Quoted part", quantity: 2, unitPrice: 25, lineTotal: 50 }] },
     } as never,
   });
@@ -110,7 +110,7 @@ test("editing returns the old lines' stock and takes the new lines'", async () =
 test("editing an invoice that never took stock still takes none", async () => {
   const partId = await partWith(5);
   const invoiceNumber = `IS-${Date.now()}-${n++}`;
-  const invoice = await db.invoice.create({ data: { orgId, invoiceNumber, totalAmount: 50, invoiceType: "SERVICE", status: "ISSUED" } as never });
+  const invoice = await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), invoiceNumber, totalAmount: 50, invoiceType: "SERVICE", status: "ISSUED" } as never });
   await db.$transaction((tx) => writeInvoiceLinesTakingStock(tx, { orgId, invoiceId: invoice.id, invoiceNumber, userId, lines: [line(partId, 2)], takeStock: false }));
   await db.$transaction((tx) => replaceInvoiceLines(tx, { orgId, invoiceId: invoice.id, invoiceNumber, userId, lines: [line(partId, 3)] }));
   expect(await onHand(partId)).toBe(5);

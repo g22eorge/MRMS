@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 
 import { listJobsAwaitingInvoice, resolveJobAwaitingInvoice } from "../../lib/commercial/legacy-job-invoices";
 import { prisma } from "../../lib/prisma";
+import { mainBranch } from "./helpers";
 
 const orgId = `org_lji_${Date.now().toString(36)}`;
 const userId = `${orgId}_u`;
@@ -11,7 +12,7 @@ let clientId = "";
 async function legacyJob(n: number, bill: number) {
   return prisma.job.create({
     data: {
-      orgId, jobNumber: `${orgId}-J${n}`, clientId, createdById: userId,
+      orgId, branchId: await mainBranch(prisma, orgId), jobNumber: `${orgId}-J${n}`, clientId, createdById: userId,
       deviceType: "PHONE_ANDROID", brand: "X", model: "Y", issueDescription: "Z",
       status: "COMPLETED", completedAt, clientBill: bill,
       // The old send path: a number on the job, no Invoice.

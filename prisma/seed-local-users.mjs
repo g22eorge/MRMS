@@ -153,7 +153,7 @@ async function main() {
     const ex = await prisma.purchaseOrder.findFirst({ where: { orgId, reference } });
     if (ex) return ex;
     return prisma.purchaseOrder.create({
-      data: { orgId, supplierId, reference, status, orderedAt, receivedAt: receivedAt ?? null, items: { create: items } },
+      data: { orgId, branchId: mainBranch.id, supplierId, reference, status, orderedAt, receivedAt: receivedAt ?? null, items: { create: items } },
     });
   }
   await ensurePO("PO-LOCAL-001", supplier1.id, "RECEIVED", daysAgo(20), daysAgo(15), [
@@ -208,6 +208,7 @@ async function main() {
     const ex = await prisma.job.findUnique({ where: { jobNumber: j.n }, select: { id: true } });
     const data = {
       orgId,
+      branchId: mainBranch.id,
       status: j.status,
       repairPath: j.path ?? null,
       clientId: clients[j.client].id,
@@ -254,7 +255,7 @@ async function main() {
   for (const c of complaintDefs) {
     const ex = await prisma.complaint.findUnique({ where: { complaintNumber: c.num } });
     if (!ex) await prisma.complaint.create({
-      data: { orgId, complaintNumber: c.num, status: c.status, category: c.category, channel: c.channel, clientName: c.name, clientPhone: c.phone, description: c.desc, resolution: c.resolution ?? null },
+      data: { orgId, branchId: mainBranch.id, complaintNumber: c.num, status: c.status, category: c.category, channel: c.channel, clientName: c.name, clientPhone: c.phone, description: c.desc, resolution: c.resolution ?? null },
     });
   }
   console.log("Seeded complaints.");
@@ -270,7 +271,7 @@ async function main() {
   for (const r of rrDefs) {
     const ex = await prisma.repairRequest.findUnique({ where: { requestNumber: r.num } });
     if (!ex) await prisma.repairRequest.create({
-      data: { orgId, requestNumber: r.num, requestStatus: r.status, customerName: r.name, phone: r.phone, deviceType: r.dev, brand: r.brand, model: r.model, problemDescription: r.prob, handoverMethod: "SELF_DROPOFF" },
+      data: { orgId, branchId: mainBranch.id, requestNumber: r.num, requestStatus: r.status, customerName: r.name, phone: r.phone, deviceType: r.dev, brand: r.brand, model: r.model, problemDescription: r.prob, handoverMethod: "SELF_DROPOFF" },
     });
   }
   console.log("Seeded repair requests.");
@@ -299,7 +300,7 @@ async function main() {
     if (ex) { createdInvoices[inv.num] = ex; continue; }
     if (jobInv) { createdInvoices[inv.num] = jobInv; continue; }
     createdInvoices[inv.num] = await prisma.invoice.create({
-      data: { orgId, invoiceNumber: inv.num, jobId: job.id, status: inv.status, totalAmount: inv.amount, paidAmount: inv.status === "PAID" ? inv.amount : 0, issuedAt: inv.issuedAt, paidAt: inv.paidAt ?? null },
+      data: { orgId, branchId: job.branchId, invoiceNumber: inv.num, jobId: job.id, status: inv.status, totalAmount: inv.amount, paidAmount: inv.status === "PAID" ? inv.amount : 0, issuedAt: inv.issuedAt, paidAt: inv.paidAt ?? null },
     });
   }
   console.log("Seeded invoices.");
@@ -308,9 +309,9 @@ async function main() {
   const saleDefs = [
     { num: "SAL-LOC-001", status: "PAID",  client: 0,  branch: mainBranch.id, total: 45000,  paid: 45000,  mode: "CASH",    items: [{ description: "Samsung A53 Battery replacement", quantity: 1, unitPrice: 45000, lineTotal: 45000 }] },
     { num: "SAL-LOC-002", status: "PAID",  client: 2,  branch: mainBranch.id, total: 120000, paid: 120000, mode: "CASH",    items: [{ description: "USB-C port repair", quantity: 1, unitPrice: 80000, lineTotal: 80000 }, { description: "Screen cleaning", quantity: 1, unitPrice: 40000, lineTotal: 40000 }] },
-    { num: "SAL-LOC-003", status: "PAID",  client: 5,  branch: null,          total: 15000,  paid: 15000,  mode: "MOBILE_MONEY", items: [{ description: "USB-C Charging Cable", quantity: 1, unitPrice: 15000, lineTotal: 15000 }] },
+    { num: "SAL-LOC-003", status: "PAID",  client: 5,  branch: mainBranch.id, total: 15000,  paid: 15000,  mode: "MOBILE_MONEY", items: [{ description: "USB-C Charging Cable", quantity: 1, unitPrice: 15000, lineTotal: 15000 }] },
     { num: "SAL-LOC-004", status: "OPEN",  client: 8,  branch: mainBranch.id, total: 95000,  paid: 0,      mode: "CASH",    items: [{ description: "Laptop diagnostic fee", quantity: 1, unitPrice: 50000, lineTotal: 50000 }, { description: "Thermal paste application", quantity: 1, unitPrice: 45000, lineTotal: 45000 }] },
-    { num: "SAL-LOC-005", status: "PAID",  client: 11, branch: null,          total: 65000,  paid: 65000,  mode: "BANK_TRANSFER", items: [{ description: "iPhone 12 battery replacement", quantity: 1, unitPrice: 65000, lineTotal: 65000 }] },
+    { num: "SAL-LOC-005", status: "PAID",  client: 11, branch: mainBranch.id, total: 65000,  paid: 65000,  mode: "BANK_TRANSFER", items: [{ description: "iPhone 12 battery replacement", quantity: 1, unitPrice: 65000, lineTotal: 65000 }] },
   ];
   const createdSales = {};
   for (const s of saleDefs) {
@@ -347,7 +348,8 @@ async function main() {
     if (!invoiceId && !saleId) continue;
     const ex = await prisma.payment.findFirst({ where: { orgId, amount: p.amount, method: p.method, ...(invoiceId ? { invoiceId } : {}), ...(saleId ? { saleId } : {}) } });
     if (!ex) await prisma.payment.create({
-      data: { orgId, invoiceId, saleId, amount: p.amount, method: p.method, reference: p.ref ?? null, receivedAt: p.at },
+      // A payment takes its invoice's or sale's branch.
+      data: { orgId, branchId: (p.invoiceNum ? createdInvoices[p.invoiceNum] : createdSales[p.saleNum]).branchId, invoiceId, saleId, amount: p.amount, method: p.method, reference: p.ref ?? null, receivedAt: p.at },
     });
   }
   console.log("Seeded payments.");
@@ -365,7 +367,7 @@ async function main() {
     const saleId    = dn.saleNum    ? createdSales[dn.saleNum]?.id    ?? null : null;
     if (!invoiceId && !saleId) continue;
     await prisma.deliveryNote.create({
-      data: { orgId, deliveryNoteNumber: dn.num, invoiceId, saleId, deliveredByName: dn.deliveredBy, receivedByName: dn.receivedBy, deliveryMethod: dn.method, deliveredAt: dn.at },
+      data: { orgId, branchId: (dn.invoiceNum ? createdInvoices[dn.invoiceNum] : createdSales[dn.saleNum]).branchId, deliveryNoteNumber: dn.num, invoiceId, saleId, deliveredByName: dn.deliveredBy, receivedByName: dn.receivedBy, deliveryMethod: dn.method, deliveredAt: dn.at },
     });
   }
   console.log("Seeded delivery notes.");

@@ -8,6 +8,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { OrgModule, PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -82,7 +83,7 @@ test("WON lead converts to a customer without re-typing", async ({ page }) => {
   const lead = await prisma.lead.upsert({
     where: { id: "e2e-convert-lead-0001" },
     update: { orgId: org.id, fullName: "Convert Client", phone: "08025550003", email: "convert-client@example.invalid", status: "WON", convertedAt: new Date(), clientId: null, createdById: user.id },
-    create: { id: "e2e-convert-lead-0001", orgId: org.id, fullName: "Convert Client", phone: "08025550003", email: "convert-client@example.invalid", status: "WON", convertedAt: new Date(), createdById: user.id },
+    create: { id: "e2e-convert-lead-0001", orgId: org.id, branchId: await e2eMainBranch(prisma, org.id), fullName: "Convert Client", phone: "08025550003", email: "convert-client@example.invalid", status: "WON", convertedAt: new Date(), createdById: user.id },
   });
   await prisma.client.deleteMany({ where: { orgId: org.id, phone: "08025550003" } });
 

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 let orgId = "";
 let userId = "";
@@ -36,7 +36,7 @@ const pay = (invoiceId: string, amount: number, method: string) =>
   }));
 
 test("of two payments that together overpay, one is refused", async () => {
-  const invoice = await db.invoice.create({ data: { orgId, invoiceNumber: `RACE-${Date.now()}`, totalAmount: 100, invoiceType: "SERVICE" } as never });
+  const invoice = await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), invoiceNumber: `RACE-${Date.now()}`, totalAmount: 100, invoiceType: "SERVICE" } as never });
 
   // Different methods, so the double-submit guard does not merge them.
   const statuses = (await Promise.all([pay(invoice.id, 70, "CASH"), pay(invoice.id, 70, "MOBILE_MONEY")])).map((r) => r.status).sort();

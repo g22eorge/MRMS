@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
 import { payRemainingTechnicianCost } from "@/lib/commercial/technician-payouts";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -25,7 +25,7 @@ afterAll(teardownTestDb);
 
 async function invoice(total: number) {
   const job = (await createTestJob(db, orgId, userId))!;
-  const row = await db.invoice.create({ data: { orgId, jobId: job.id, invoiceNumber: `IP-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never });
+  const row = await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), jobId: job.id, invoiceNumber: `IP-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never });
   return { invoiceId: row.id, jobId: job.id };
 }
 

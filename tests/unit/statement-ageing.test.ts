@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { AGE_BUCKETS, AGE_BUCKET_LABEL } from "@/lib/finance/aged-receivables";
 import { prisma } from "@/lib/prisma";
+import { ensureMainBranch } from "@/lib/branches/scope";
 
 const ZONE = "Africa/Kampala";
 // Midday on 7 December 2026 in Kampala.
@@ -43,6 +44,7 @@ beforeAll(async () => {
       { id: creditClientId, orgId, fullName: "Credit client", phone: `+2568${String(stamp).slice(-8)}` },
     ],
   });
+  const otherBranchId = await ensureMainBranch(prisma, otherOrgId);
   await prisma.invoice.createMany({
     data: [
       // North branch
@@ -54,7 +56,7 @@ beforeAll(async () => {
       // South branch
       { orgId, branchId: southId, clientId, invoiceNumber: n("S70"), totalAmount: 800, issuedAt: daysAgo(100), dueDate: daysAgo(70) },
       // Another business, wrongly pointing at this client: never counted.
-      { orgId: otherOrgId, clientId, invoiceNumber: n("OTHER"), totalAmount: 99_999, issuedAt: daysAgo(200), dueDate: daysAgo(200) },
+      { orgId: otherOrgId, branchId: otherBranchId, clientId, invoiceNumber: n("OTHER"), totalAmount: 99_999, issuedAt: daysAgo(200), dueDate: daysAgo(200) },
       // Credit client: one overpaid invoice (credit in their favour), one owing.
       { orgId, branchId: northId, clientId: creditClientId, invoiceNumber: n("OVER"), totalAmount: 100, paidAmount: 150, issuedAt: daysAgo(20), dueDate: daysAgo(5) },
       { orgId, branchId: northId, clientId: creditClientId, invoiceNumber: n("OWE"), totalAmount: 500, issuedAt: daysAgo(60), dueDate: daysAgo(45) },

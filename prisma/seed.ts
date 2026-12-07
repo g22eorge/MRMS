@@ -25,11 +25,15 @@ import {
 
 import { prisma } from "@/lib/prisma";
 import { ensureDefaultAiKnowledge } from "@/lib/ai-knowledge";
+import { ensureMainBranch } from "@/lib/branches/scope";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const PROTECTED_SEED_TABLES = ["AuditLog", "Photo", "Job", "ClientNote", "Client"] as const;
 const EIS_ORG_ID = "org_eis_01";
+// Every job, invoice, payment, sale and expense needs a branch (ADR-012): the
+// demo business's main branch, set once the organisation exists.
+let MAIN_BRANCH_ID = "";
 
 // ── Guard ────────────────────────────────────────────────────────────────────
 
@@ -392,6 +396,7 @@ async function ensureJob(data: {
     completedAt: data.completedAt ?? null,
     closedAt: data.closedAt ?? null,
     orgId: EIS_ORG_ID,
+    branchId: MAIN_BRANCH_ID,
   };
 
   if (existing) {
@@ -445,6 +450,8 @@ async function main() {
       baseCurrency: "UGX",
     },
   });
+
+  MAIN_BRANCH_ID = await ensureMainBranch(prisma, EIS_ORG_ID);
 
   // Module grants
   const modules = [
@@ -1429,6 +1436,7 @@ async function main() {
       },
       create: {
         orgId: EIS_ORG_ID,
+        branchId: job.branchId,
         jobId: job.id,
         clientId: job.clientId,
         invoiceNumber: invNumber,
@@ -1472,6 +1480,7 @@ async function main() {
       update: {},
       create: {
         orgId: EIS_ORG_ID,
+        branchId: MAIN_BRANCH_ID,
         clientId: si.client.id,
         invoiceNumber: invNumber,
         invoiceType: "SERVICE",
@@ -1498,6 +1507,7 @@ async function main() {
         await prisma.payment.create({
           data: {
             orgId: EIS_ORG_ID,
+            branchId: inv.branchId,
             invoiceId: inv.id,
             currency: "UGX",
             amount: inv.totalAmount,
@@ -1520,6 +1530,7 @@ async function main() {
       await prisma.payment.create({
         data: {
           orgId: EIS_ORG_ID,
+          branchId: issuedInv.branchId,
           invoiceId: issuedInv.id,
           currency: "UGX",
           amount: issuedInv.totalAmount * 0.5,
@@ -1620,7 +1631,7 @@ async function main() {
     await prisma.expense.upsert({
       where: { expenseNumber: exp.expenseNumber },
       update: {},
-      create: { ...exp, orgId: EIS_ORG_ID, currency: "UGX", createdById: finance.id },
+      create: { ...exp, orgId: EIS_ORG_ID, branchId: MAIN_BRANCH_ID, currency: "UGX", createdById: finance.id },
     });
   }
 
@@ -1689,6 +1700,7 @@ async function main() {
       data: {
         id: sale.id,
         orgId: EIS_ORG_ID,
+        branchId: MAIN_BRANCH_ID,
         saleNumber: sale.saleNumber,
         clientId: sale.clientId,
         status: "PAID",
@@ -1725,6 +1737,7 @@ async function main() {
       await prisma.payment.create({
         data: {
           orgId: EIS_ORG_ID,
+          branchId: saleRecord.branchId,
           saleId: saleRecord.id,
           currency: "UGX",
           amount: subtotal,
@@ -1875,15 +1888,13 @@ async function main() {
 }
 
 /**
- * Seed rows are written without a branch. Put each on its business's main
- * branch, as the migration did for the rows that existed before it (ADR-012).
+ * Records that must have a branch get the main branch as they are written
+ * (MAIN_BRANCH_ID above). Stock locations, whose branch is optional, are
+ * written without one: put them on the main branch too, as the migration did
+ * for the rows that existed before it (ADR-012).
  */
 async function putSeedRowsOnMainBranch() {
-  const tables = [
-    "Job", "Sale", "Lead", "Expense", "StockLocation", "PurchaseRequest", "PurchaseOrder", "FieldVisit", "Quotation",
-    "Invoice", "Payment", "Receipt", "CreditNote", "Refund", "DeliveryNote", "ExpensePayment", "StockCount",
-    "StockTransfer", "GoodsReceived", "SupplierBill", "SupplierPayment", "Complaint", "RepairRequest", "WarrantyClaim",
-  ];
+  const tables = ["StockLocation"];
   await prisma.$executeRawUnsafe(`
     INSERT INTO "Branch" ("id", "orgId", "name", "isDefault", "isActive", "createdAt", "updatedAt")
     SELECT 'main_' || o."id", o."id", 'Main branch', true, true, now(), now()

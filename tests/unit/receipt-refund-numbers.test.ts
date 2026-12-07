@@ -14,7 +14,7 @@ import {
 } from "@/lib/commercial/legacy-references";
 import { issueRefund } from "@/lib/commercial/refunds";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -42,7 +42,7 @@ afterAll(teardownTestDb);
 async function invoiceFor(b: Business, total: number) {
   const job = (await createTestJob(db, b.orgId, b.userId))!;
   const invoice = await db.invoice.create({
-    data: { orgId: b.orgId, jobId: job.id, invoiceNumber: `NUM-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never,
+    data: { orgId: b.orgId, branchId: await mainBranch(db, b.orgId), jobId: job.id, invoiceNumber: `NUM-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never,
   });
   return invoice.id;
 }

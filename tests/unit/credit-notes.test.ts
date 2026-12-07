@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { issueCreditNote, receiveReturnedItems } from "@/lib/commercial/credit-notes";
 import { moveStock } from "@/lib/inventory/stock";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -35,7 +35,7 @@ const onHand = async (partId: string) => (await db.part.findUniqueOrThrow({ wher
 async function discountedSale(partId: string) {
   const sale = await db.sale.create({
     data: {
-      orgId, saleNumber: `CN-S-${Date.now()}-${n++}`, status: "PAID", currency: "UGX",
+      orgId, branchId: await mainBranch(db, orgId), saleNumber: `CN-S-${Date.now()}-${n++}`, status: "PAID", currency: "UGX",
       subtotal: 200, discountAmount: 20, totalAmount: 180, paidAmount: 180, createdById: userId,
       items: { create: [{ partId, description: "Bag", quantity: 2, unitPrice: 100, lineTotal: 200, saleUomFactor: 1 }] },
     } as never,

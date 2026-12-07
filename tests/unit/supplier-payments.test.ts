@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { deleteSupplierPayment, recordSupplierPayment } from "@/lib/commercial/supplier-payments";
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -28,7 +28,7 @@ afterAll(teardownTestDb);
 async function bill(total: number, currency = "UGX", rate: number | null = null) {
   const row = await db.supplierBill.create({
     data: {
-      orgId, supplierId, createdById: userId,
+      orgId, branchId: await mainBranch(db, orgId), supplierId, createdById: userId,
       billNumber: `BILL-T-${Date.now()}-${n++}`,
       currency, exchangeRateToBase: rate, subtotal: total, totalAmount: total,
     },
@@ -103,7 +103,7 @@ test("deleting one of two payments leaves the other counted, and a second delete
   if (first.status !== "RECORDED") throw new Error(first.status);
   const remove = () => db.$transaction((tx) => deleteSupplierPayment(tx, { orgId, userId, billId: id, paymentId: first.paymentId }));
   // A second payment lands between reading the bill and deleting the first.
-  await db.supplierPayment.create({ data: { orgId, billId: id, amount: 5_000, currency: "UGX", method: "CASH", createdById: userId } as never });
+  await db.supplierPayment.create({ data: { orgId, branchId: await mainBranch(db, orgId), billId: id, amount: 5_000, currency: "UGX", method: "CASH", createdById: userId } as never });
   await db.supplierBill.update({ where: { id }, data: { paidAmount: { increment: 5_000 } } });
 
   expect(await remove()).toBe(true);

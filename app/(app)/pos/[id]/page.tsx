@@ -176,7 +176,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     paidAt: Date | null;
     createdAt: Date;
     notes: string | null;
-    branchId: string | null;
+    branchId: string;
     branch: { name: string } | null;
     items: Array<{ id: string; partId: string | null; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
     payments: Array<{ id: string; amount: number; method: PaymentMethod; reference: string | null; receivedAt: Date; currency: string | null }>;
@@ -248,7 +248,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   // Someone limited to a branch keeps their sales on it: the box offers only it.
   const ownBranch = branchLimit(user);
   const branches = await prisma.branch.findMany({
-    where: { orgId, isActive: true, ...(ownBranch ? { id: ownBranch } : {}) },
+    // The sale's own branch stays in the box even if it was switched off, so
+    // saving the name does not move the sale to another branch.
+    where: { orgId, ...(ownBranch ? { id: ownBranch } : { OR: [{ isActive: true }, { id: sale.branchId }] }) },
     orderBy: [{ isDefault: "desc" }, { name: "asc" }],
     select: { id: true, name: true },
     }).catch(() => []);
@@ -315,21 +317,22 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!saleId) return;
 
     // A voided sale is a historical record: its details and its receipt are frozen.
-    const target = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
+    const target = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true, branchId: true } });
     if (!target) return;
     if (target.status === "VOID") posReject(saleId, "This sale is void, so its details can no longer be edited.");
 
     // A person limited to a branch cannot move a sale off it (ADR-012): the
     // branch box is ignored for them and the sale keeps its branch.
-    const mayMoveBranch = branchLimit(user) === null;
-    if (mayMoveBranch && branchId) {
+    // A sale always has a branch: an empty box, or its own branch, keeps it.
+    const mayMoveBranch = branchLimit(user) === null && !!branchId && branchId !== target.branchId;
+    if (mayMoveBranch) {
       const branch = await prisma.branch.findFirst({ where: { id: branchId, orgId, isActive: true }, select: { id: true } });
       if (!branch) posReject(saleId, "That branch is not available in this workspace.");
     }
 
     await prisma.sale.updateMany({
       where: { id: saleId, orgId },
-      data: { name, notes, ...(mayMoveBranch ? { branchId } : {}) },
+      data: { name, notes, ...(mayMoveBranch && branchId ? { branchId } : {}) },
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Sale", entityId: saleId, action: "POS_SALE_UPDATED", summary: `POS sale details updated${name ? ` (name: ${name})` : ""}` });
 
@@ -1167,8 +1170,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   </div>
                   <div>
                     <label htmlFor="sale-branch" className={labelClass}>Branch</label>
-                    <select id="sale-branch" name="branchId" defaultValue={sale.branchId ?? ""} className={field}>
-                      <option value="">No branch</option>
+                    <select id="sale-branch" name="branchId" defaultValue={sale.branchId} className={field}>
                       {branches.map((b) => (
                         <option key={b.id} value={b.id}>{b.name}</option>
                       ))}

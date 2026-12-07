@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { issueRefund, refundLimitMessage } from "@/lib/commercial/refunds";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -25,9 +25,9 @@ afterAll(teardownTestDb);
 
 async function invoiceWith(total: number, paid: number) {
   const job = (await createTestJob(db, orgId, userId))!;
-  const invoice = await db.invoice.create({ data: { orgId, jobId: job.id, invoiceNumber: `RF-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never });
+  const invoice = await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), jobId: job.id, invoiceNumber: `RF-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never });
   if (paid > 0) {
-    await db.payment.create({ data: { orgId, invoiceId: invoice.id, amount: paid, currency: "UGX", method: "CASH" } as never });
+    await db.payment.create({ data: { orgId, branchId: await mainBranch(db, orgId), invoiceId: invoice.id, amount: paid, currency: "UGX", method: "CASH" } as never });
   }
   await db.$transaction((tx) => syncInvoicePaymentState(tx, { orgId, invoiceId: invoice.id, baseCurrency: "UGX", actorUserId: userId }));
   return invoice.id;
@@ -80,7 +80,7 @@ test("on a part-paid invoice a credit note pays back only what is in the custome
   // Bill 160, paid 100, credit 80: 60 was still owed, so 20 is cash back.
   const invoiceId = await invoiceWith(160, 100);
   const note = await db.creditNote.create({
-    data: { orgId, invoiceId, creditNoteNumber: `CN-RF-${Date.now()}-${n++}`, currency: "UGX", totalAmount: 80, reason: "Return", createdById: userId } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), invoiceId, creditNoteNumber: `CN-RF-${Date.now()}-${n++}`, currency: "UGX", totalAmount: 80, reason: "Return", createdById: userId } as never,
   });
   const refused = await refund({ type: "creditNote", id: note.id }, 80);
   expect(refused.status).toBe("OVER_LIMIT");
@@ -102,7 +102,7 @@ test("an unpaid invoice has nothing to refund, with or without a credit note", a
   const direct = await refund({ type: "invoice", id: invoiceId }, 10);
   expect(direct.status).toBe("OVER_LIMIT");
   const note = await db.creditNote.create({
-    data: { orgId, invoiceId, creditNoteNumber: `CN-RF-${Date.now()}-${n++}`, currency: "UGX", totalAmount: 50, reason: "Return", createdById: userId } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), invoiceId, creditNoteNumber: `CN-RF-${Date.now()}-${n++}`, currency: "UGX", totalAmount: 50, reason: "Return", createdById: userId } as never,
   });
   const viaNote = await refund({ type: "creditNote", id: note.id }, 50, { capToRefundable: true });
   expect(viaNote.status).toBe("OVER_LIMIT");

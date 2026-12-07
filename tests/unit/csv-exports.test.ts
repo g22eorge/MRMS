@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser, createLocation } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createLocation, mainBranch } from "./helpers";
 
 let orgId = "";
 let otherOrgId = "";
@@ -69,10 +69,10 @@ beforeAll(async () => {
 
   // 22:30 UTC on the 14th is 01:30 on the 15th in Kampala.
   const lateOn14th = new Date("2026-11-14T22:30:00Z");
-  const job = (n: string, data: Record<string, unknown>) =>
+  const job = async (n: string, data: Record<string, unknown>) =>
     db.job.create({
       data: {
-        orgId, jobNumber: `CSV-${stamp}-${n}`, clientId: client.id, deviceType: "PHONE_ANDROID", brand: "B", model: "M",
+        orgId, branchId: await mainBranch(db, orgId), jobNumber: `CSV-${stamp}-${n}`, clientId: client.id, deviceType: "PHONE_ANDROID", brand: "B", model: "M",
         issueDescription: "x", createdById: userId, receivedAt: new Date("2026-11-10T08:00:00Z"), ...data,
       } as never,
     });
@@ -90,11 +90,11 @@ beforeAll(async () => {
   });
   await db.payment.createMany({
     data: [
-      { orgId, invoiceId: invoice.id, amount: 30000, method: "MOBILE_MONEY" },
-      { orgId, invoiceId: invoice.id, amount: 20000, method: "CASH" },
+      { orgId, invoiceId: invoice.id, branchId: branch.id, amount: 30000, method: "MOBILE_MONEY" },
+      { orgId, invoiceId: invoice.id, branchId: branch.id, amount: 20000, method: "CASH" },
     ] as never,
   });
-  await db.invoice.create({ data: { orgId: otherOrgId, invoiceNumber: `OTHER-INV-${stamp}`, totalAmount: 999, issuedAt: lateOn14th } as never });
+  await db.invoice.create({ data: { orgId: otherOrgId, branchId: await mainBranch(db, otherOrgId), invoiceNumber: `OTHER-INV-${stamp}`, totalAmount: 999, issuedAt: lateOn14th } as never });
 
   const sale = await db.sale.create({
     data: {
@@ -103,31 +103,31 @@ beforeAll(async () => {
       items: { create: [{ description: "Charger", quantity: 2, unitPrice: 5000, lineTotal: 10000 }, { description: "Case", quantity: 1, unitPrice: 10000, lineTotal: 10000 }] },
     } as never,
   });
-  await db.payment.create({ data: { orgId, saleId: sale.id, amount: 23600, method: "CARD" } as never });
+  await db.payment.create({ data: { orgId, branchId: await mainBranch(db, orgId), saleId: sale.id, amount: 23600, method: "CARD" } as never });
 
   await db.expense.create({ data: { orgId, expenseNumber: `EXP-${stamp}-1`, category: "RENT", description: "=SUM(A1)", amount: 60000, paidAmount: 60000, paidAt: lateOn14th, method: "BANK_TRANSFER", createdById: userId, branchId: branch.id } as never });
-  await db.expense.create({ data: { orgId, expenseNumber: `EXP-${stamp}-2`, category: "UTILITIES", description: "Power", amount: 40000, paidAmount: 10000, dueAt: new Date("2026-11-30T09:00:00Z"), createdAt: new Date("2026-11-12T09:00:00Z"), createdById: userId } as never });
+  await db.expense.create({ data: { orgId, branchId: await mainBranch(db, orgId), expenseNumber: `EXP-${stamp}-2`, category: "UTILITIES", description: "Power", amount: 40000, paidAmount: 10000, dueAt: new Date("2026-11-30T09:00:00Z"), createdAt: new Date("2026-11-12T09:00:00Z"), createdById: userId } as never });
 
-  const lead = await db.lead.create({ data: { orgId, fullName: "Lena Lead", phone: "0700000001", status: "QUALIFIED", estimatedValue: 500000, followUpAt: new Date(Date.now() + 86_400_000), campaignOptOutAt: new Date() } as never });
+  const lead = await db.lead.create({ data: { orgId, branchId: await mainBranch(db, orgId), fullName: "Lena Lead", phone: "0700000001", status: "QUALIFIED", estimatedValue: 500000, followUpAt: new Date(Date.now() + 86_400_000), campaignOptOutAt: new Date() } as never });
   await db.leadActivity.create({ data: { leadId: lead.id, userId, type: "CALL", note: "Called" } as never });
 
   const supplier = await db.supplier.create({ data: { orgId, name: "Parts Ltd" } });
   const location = await createLocation(db, orgId);
   const po = await db.purchaseOrder.create({
-    data: { orgId, supplierId: supplier.id, status: "ORDERED", reference: `PO-${stamp}`, currency: "USD", items: { create: [{ description: "Screens", qtyOrdered: 10, qtyReceived: 4, unitCost: 25 }] } } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), supplierId: supplier.id, status: "ORDERED", reference: `PO-${stamp}`, currency: "USD", items: { create: [{ description: "Screens", qtyOrdered: 10, qtyReceived: 4, unitCost: 25 }] } } as never,
   });
-  await db.purchaseOrder.create({ data: { orgId, supplierId: supplier.id, status: "DRAFT", reference: `PO-${stamp}-DRAFT`, items: { create: [{ description: "Cables", qtyOrdered: 1, unitCost: 1000 }] } } as never });
+  await db.purchaseOrder.create({ data: { orgId, branchId: await mainBranch(db, orgId), supplierId: supplier.id, status: "DRAFT", reference: `PO-${stamp}-DRAFT`, items: { create: [{ description: "Cables", qtyOrdered: 1, unitCost: 1000 }] } } as never });
   const grn = await db.goodsReceived.create({
-    data: { orgId, grnNumber: `GRN-${stamp}`, supplierId: supplier.id, poId: po.id, locationId: location.id, createdById: userId, items: { create: [{ description: "Screens", quantity: 4, unitCost: 25 }] } } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), grnNumber: `GRN-${stamp}`, supplierId: supplier.id, poId: po.id, locationId: location.id, createdById: userId, items: { create: [{ description: "Screens", quantity: 4, unitCost: 25 }] } } as never,
   });
   await db.supplierBill.create({
-    data: { orgId, billNumber: `BILL-${stamp}`, supplierId: supplier.id, poId: po.id, grnId: grn.id, status: "PART_PAID", subtotal: 100000, taxAmount: 18000, totalAmount: 118000, paidAmount: 18000, createdById: userId } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), billNumber: `BILL-${stamp}`, supplierId: supplier.id, poId: po.id, grnId: grn.id, status: "PART_PAID", subtotal: 100000, taxAmount: 18000, totalAmount: 118000, paidAmount: 18000, createdById: userId } as never,
   });
   await db.purchaseRequest.create({
-    data: { orgId, requestNumber: `PR-${stamp}`, requestedById: userId, status: "SUBMITTED", reason: "Low stock", items: { create: [{ description: "Screens", quantity: 3, estimatedUnitCost: 20000 }, { description: "Glue", quantity: 1 }] } } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), requestNumber: `PR-${stamp}`, requestedById: userId, status: "SUBMITTED", reason: "Low stock", items: { create: [{ description: "Screens", quantity: 3, estimatedUnitCost: 20000 }, { description: "Glue", quantity: 1 }] } } as never,
   });
   await db.supplierBill.create({
-    data: { orgId: otherOrgId, billNumber: `OTHER-BILL-${stamp}`, supplierId: (await db.supplier.create({ data: { orgId: otherOrgId, name: "Elsewhere" } })).id, subtotal: 1, totalAmount: 1, createdById: otherUser.id } as never,
+    data: { orgId: otherOrgId, branchId: await mainBranch(db, otherOrgId), billNumber: `OTHER-BILL-${stamp}`, supplierId: (await db.supplier.create({ data: { orgId: otherOrgId, name: "Elsewhere" } })).id, subtotal: 1, totalAmount: 1, createdById: otherUser.id } as never,
   });
 
   ({ GET: reports } = (await import("../../app/api/reports/export/route")) as unknown as { GET: Handler });
@@ -324,7 +324,7 @@ describe("the collections and payables downloads", () => {
   });
 
   test("the order asked for is the order given", async () => {
-    await db.invoice.create({ data: { orgId, invoiceNumber: `INV-${stamp}-BIG`, totalAmount: 900000, issuedAt: new Date("2026-11-01T09:00:00Z"), dueDate: new Date("2027-01-01T09:00:00Z") } as never });
+    await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), invoiceNumber: `INV-${stamp}-BIG`, totalAmount: 900000, issuedAt: new Date("2026-11-01T09:00:00Z"), dueDate: new Date("2027-01-01T09:00:00Z") } as never });
     const numbers = async (sort: string) => (await file(followups, `/api/payout-followups/export?section=invoices&sort=${sort}`)).rows.filter((r) => !r.startsWith("Total,")).map((r) => r.split(",")[0]);
     expect(await numbers("highest")).toEqual([`INV-${stamp}-BIG`, `INV-${stamp}`]);
     expect(await numbers("newest")).toEqual([`INV-${stamp}`, `INV-${stamp}-BIG`]);

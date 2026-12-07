@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { recordAudit } from "@/lib/audit/record";
 import { auditCsvHeader, auditCsvPages, readableRecord, withoutContactDetails } from "@/lib/audit/read";
 import { prisma } from "@/lib/prisma";
+import { mainBranch } from "./helpers";
 
 const stamp = Date.now();
 const orgId = `org_audit_${stamp}`;
@@ -18,7 +19,7 @@ async function setup() {
   const client = await prisma.client.create({ data: { orgId, fullName: "C", phone: `07${String(stamp).slice(-8)}` } });
   const job = await prisma.job.create({
     data: {
-      orgId, jobNumber: `AUD-${stamp}`, clientId: client.id, deviceType: "TABLET", brand: "B", model: "M",
+      orgId, branchId: await mainBranch(prisma, orgId), jobNumber: `AUD-${stamp}`, clientId: client.id, deviceType: "TABLET", brand: "B", model: "M",
       issueDescription: "x", createdById: userId,
     },
   });

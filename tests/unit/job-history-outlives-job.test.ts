@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { prisma } from "@/lib/prisma";
+import { mainBranch } from "./helpers";
 
 /**
  * A job's history is kept when the job is deleted. The source-scan guard in
@@ -21,7 +22,7 @@ describe("job history", () => {
     const user = await prisma.user.create({ data: { id: `${orgId}_u`, name: "A", email: `${orgId}@example.test`, orgId, role: "ADMIN" } });
     const client = await prisma.client.create({ data: { orgId, fullName: "C", phone: `07${Date.now()}`.slice(0, 12) } });
     const job = await prisma.job.create({
-      data: { orgId, jobNumber: `H-${Date.now()}`, clientId: client.id, deviceType: "TABLET", brand: "B", model: "M", issueDescription: "x", createdById: user.id },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), jobNumber: `H-${Date.now()}`, clientId: client.id, deviceType: "TABLET", brand: "B", model: "M", issueDescription: "x", createdById: user.id },
     });
     await prisma.auditLog.create({ data: { orgId, jobId: job.id, userId: user.id, action: "CREATED" } });
 

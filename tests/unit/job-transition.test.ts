@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { mainBranch } from "./helpers";
 
 /**
  * Issue #9: every job status change goes through lib/jobs/transition.ts and
@@ -74,7 +75,7 @@ async function job(status: "IN_REPAIR" | "DIAGNOSING" | "REFERRED" | "READY_FOR_
   return prisma.job.create({
     data: {
       jobNumber: `T-MOVE-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-      orgId: ORG_ID,
+      orgId: ORG_ID, branchId: await mainBranch(prisma, ORG_ID),
       clientId,
       createdById: ADMIN.id,
       brand: "Test",

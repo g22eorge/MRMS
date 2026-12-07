@@ -6,6 +6,7 @@ import { postEntriesSkippedForRate } from "@/lib/currency/post-after-rate";
 import { setMissingRate } from "@/lib/currency/settings";
 import { loadCashFlow } from "@/lib/finance/statement-figures";
 import { prisma } from "@/lib/prisma";
+import { mainBranch } from "./helpers";
 
 /**
  * Review item T10, the currency leftovers. A money event in another currency
@@ -32,7 +33,7 @@ const next = () => `${stamp}-${seq++}`;
 async function foreignInvoice(rate: number | null = null) {
   const n = next();
   return prisma.invoice.create({
-    data: { orgId, invoiceNumber: `INV-T10-${n}`, status: "ISSUED", currency: "USD", exchangeRateToBase: rate, totalAmount: 1000 },
+    data: { orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `INV-T10-${n}`, status: "ISSUED", currency: "USD", exchangeRateToBase: rate, totalAmount: 1000 },
     select: { id: true },
   });
 }
@@ -40,11 +41,11 @@ async function foreignInvoice(rate: number | null = null) {
 /** A payment with its receipt, as createReceiptForPayment leaves it when the rate was missing. */
 async function paymentWithReceipt(invoiceId: string, rate: number | null = null) {
   const payment = await prisma.payment.create({
-    data: { orgId, invoiceId, currency: "USD", exchangeRateToBase: rate, amount: 100, method: "CASH", receivedAt: when, createdById: userId },
+    data: { orgId, branchId: await mainBranch(prisma, orgId), invoiceId, currency: "USD", exchangeRateToBase: rate, amount: 100, method: "CASH", receivedAt: when, createdById: userId },
     select: { id: true },
   });
   await prisma.receipt.create({
-    data: { orgId, receiptNumber: `RCT-T10-${next()}`, paymentId: payment.id, invoiceId, amount: 100, currency: "USD", issuedById: userId, issuedAt: when },
+    data: { orgId, branchId: await mainBranch(prisma, orgId), receiptNumber: `RCT-T10-${next()}`, paymentId: payment.id, invoiceId, amount: 100, currency: "USD", issuedById: userId, issuedAt: when },
   });
   return payment;
 }
@@ -105,17 +106,17 @@ describe("setting a missing rate posts the ledger entry that was skipped", () =>
   test("a payment whose receipt names no issuer posts nothing, as when it was recorded", async () => {
     const invoice = await foreignInvoice(3700);
     const payment = await prisma.payment.create({
-      data: { orgId, invoiceId: invoice.id, currency: "USD", amount: 100, method: "CASH", receivedAt: when },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), invoiceId: invoice.id, currency: "USD", amount: 100, method: "CASH", receivedAt: when },
       select: { id: true },
     });
-    await prisma.receipt.create({ data: { orgId, receiptNumber: `RCT-T10-${next()}`, paymentId: payment.id, invoiceId: invoice.id, amount: 100, currency: "USD" } });
+    await prisma.receipt.create({ data: { orgId, branchId: await mainBranch(prisma, orgId), receiptNumber: `RCT-T10-${next()}`, paymentId: payment.id, invoiceId: invoice.id, amount: 100, currency: "USD" } });
     expect((await set("payment", payment.id, 3700)).status).toBe("SAVED");
     expect(await entries(`pay:${payment.id}`)).toHaveLength(0);
   });
 
   test("a refund: one entry, dated when it was paid out; a second call posts nothing", async () => {
     const refund = await prisma.refund.create({
-      data: { orgId, currency: "USD", amount: 50, method: "CASH", refundedAt: when, createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), currency: "USD", amount: 50, method: "CASH", refundedAt: when, createdById: userId },
       select: { id: true },
     });
     expect((await set("refund", refund.id, 3700)).status).toBe("SAVED");
@@ -130,11 +131,11 @@ describe("setting a missing rate posts the ledger entry that was skipped", () =>
   test("a supplier payment whose bill has no rate either: posted once it has one", async () => {
     const supplier = await prisma.supplier.create({ data: { orgId, name: `T10 Supplier ${stamp}` }, select: { id: true } });
     const bill = await prisma.supplierBill.create({
-      data: { orgId, supplierId: supplier.id, billNumber: `SB-T10-${next()}`, currency: "AED", subtotal: 1000, totalAmount: 1000, createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), supplierId: supplier.id, billNumber: `SB-T10-${next()}`, currency: "AED", subtotal: 1000, totalAmount: 1000, createdById: userId },
       select: { id: true },
     });
     const payment = await prisma.supplierPayment.create({
-      data: { orgId, billId: bill.id, currency: "AED", amount: 100, paidAt: when, createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), billId: bill.id, currency: "AED", amount: 100, paidAt: when, createdById: userId },
       select: { id: true },
     });
     expect((await set("supplierPayment", payment.id, 1000)).status).toBe("SAVED");
@@ -149,11 +150,11 @@ describe("setting a missing rate posts the ledger entry that was skipped", () =>
   test("a supplier bill: its payments that relied on its rate are posted at it", async () => {
     const supplier = await prisma.supplier.create({ data: { orgId, name: `T10 Supplier B ${stamp}` }, select: { id: true } });
     const bill = await prisma.supplierBill.create({
-      data: { orgId, supplierId: supplier.id, billNumber: `SB-T10-${next()}`, currency: "AED", subtotal: 1000, totalAmount: 1000, createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), supplierId: supplier.id, billNumber: `SB-T10-${next()}`, currency: "AED", subtotal: 1000, totalAmount: 1000, createdById: userId },
       select: { id: true },
     });
     const payment = await prisma.supplierPayment.create({
-      data: { orgId, billId: bill.id, currency: "AED", amount: 200, paidAt: when, createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), billId: bill.id, currency: "AED", amount: 200, paidAt: when, createdById: userId },
       select: { id: true },
     });
     expect((await set("supplierBill", bill.id, 1000)).status).toBe("SAVED");
@@ -166,7 +167,7 @@ describe("setting a missing rate posts the ledger entry that was skipped", () =>
 describe("an expense in another currency", () => {
   test("a payment with no rate posts nothing; setting the rate posts it once, dated when it was paid", async () => {
     const expense = await prisma.expense.create({
-      data: { orgId, expenseNumber: `EXP-T10-${next()}`, description: "Software", amount: 100, currency: "USD", category: "OTHER", createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), expenseNumber: `EXP-T10-${next()}`, description: "Software", amount: 100, currency: "USD", category: "OTHER", createdById: userId },
       select: { id: true },
     });
     const paid = await prisma.$transaction((tx) =>
@@ -186,7 +187,7 @@ describe("an expense in another currency", () => {
   test("one recorded as already paid posts its single entry once it has a rate", async () => {
     const expense = await prisma.expense.create({
       data: {
-        orgId, expenseNumber: `EXP-T10-${next()}`, description: "Hosting", amount: 20, paidAmount: 20, currency: "USD",
+        orgId, branchId: await mainBranch(prisma, orgId), expenseNumber: `EXP-T10-${next()}`, description: "Hosting", amount: 20, paidAmount: 20, currency: "USD",
         category: "OTHER", method: "CARD", paidAt: when, createdById: userId,
       },
       select: { id: true },
@@ -199,9 +200,9 @@ describe("an expense in another currency", () => {
 
   test("saved with a rate, it converts in the totals; with every row at home the sum is unchanged", async () => {
     const day = new Date("2026-05-10T09:00:00.000Z");
-    const make = (amount: number, currency: string, rate: number | null) =>
+    const make = async (amount: number, currency: string, rate: number | null) =>
       prisma.expense.create({
-        data: { orgId, expenseNumber: `EXP-T10-${next()}`, description: "Totals", amount, paidAmount: amount, currency, exchangeRateToBase: rate, category: "OTHER", paidAt: day, createdById: userId },
+        data: { orgId, branchId: await mainBranch(prisma, orgId), expenseNumber: `EXP-T10-${next()}`, description: "Totals", amount, paidAmount: amount, currency, exchangeRateToBase: rate, category: "OTHER", paidAt: day, createdById: userId },
       });
     await make(1000, "UGX", null);
     const where = { orgId, paidAt: day };
@@ -221,11 +222,11 @@ describe("cash flow", () => {
   test("a supplier payment with no rate of its own counts at its bill's rate", async () => {
     const supplier = await prisma.supplier.create({ data: { orgId, name: `T10 Supplier C ${stamp}` }, select: { id: true } });
     const bill = await prisma.supplierBill.create({
-      data: { orgId, supplierId: supplier.id, billNumber: `SB-T10-${next()}`, currency: "AED", exchangeRateToBase: 1000, subtotal: 1000, totalAmount: 1000, createdById: userId },
+      data: { orgId, branchId: await mainBranch(prisma, orgId), supplierId: supplier.id, billNumber: `SB-T10-${next()}`, currency: "AED", exchangeRateToBase: 1000, subtotal: 1000, totalAmount: 1000, createdById: userId },
       select: { id: true },
     });
     const paidAt = new Date("2025-07-15T10:00:00.000Z");
-    await prisma.supplierPayment.create({ data: { orgId, billId: bill.id, currency: "AED", amount: 30, paidAt, createdById: userId } });
+    await prisma.supplierPayment.create({ data: { orgId, branchId: await mainBranch(prisma, orgId), billId: bill.id, currency: "AED", amount: 30, paidAt, createdById: userId } });
     const flow = await loadCashFlow({
       orgId,
       baseCurrency: base,

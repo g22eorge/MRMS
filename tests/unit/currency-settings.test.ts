@@ -8,6 +8,7 @@ import {
 } from "@/lib/currency/settings";
 import { settlementBase, syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { prisma } from "@/lib/prisma";
+import { mainBranch } from "./helpers";
 
 const stamp = Date.now();
 const orgId = `org_cur_${stamp}`;
@@ -61,7 +62,7 @@ describe("currency settings", () => {
 
   test("once a money record exists the home currency stays, and the other currencies can still change", async () => {
     await prisma.invoice.create({
-      data: { id: `inv_cur_${stamp}`, orgId, invoiceNumber: `INV-CUR-${stamp}`, totalAmount: 100, currency: "USD" },
+      data: { id: `inv_cur_${stamp}`, orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `INV-CUR-${stamp}`, totalAmount: 100, currency: "USD" },
     });
 
     const locked = await saveCurrencySettings(prisma, { orgId, actorUserId, baseCurrency: "UGX", supportedCurrencies: ["USD"] });
@@ -78,11 +79,11 @@ describe("records in another currency with no rate", () => {
   const paymentId = `pay_cur_${stamp}`;
 
   test("are listed for the business they belong to only", async () => {
-    await prisma.payment.create({ data: { id: paymentId, orgId, invoiceId, amount: 40, currency: "USD" } });
+    await prisma.payment.create({ data: { id: paymentId, orgId, branchId: await mainBranch(prisma, orgId), invoiceId, amount: 40, currency: "USD" } });
     // Home-currency and already-rated records are not listed.
-    await prisma.invoice.create({ data: { id: `inv_cur_home_${stamp}`, orgId, invoiceNumber: `INV-CURH-${stamp}`, totalAmount: 5000, currency: "KES" } });
+    await prisma.invoice.create({ data: { id: `inv_cur_home_${stamp}`, orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `INV-CURH-${stamp}`, totalAmount: 5000, currency: "KES" } });
     await prisma.invoice.create({
-      data: { id: `inv_cur_rated_${stamp}`, orgId, invoiceNumber: `INV-CURR-${stamp}`, totalAmount: 10, currency: "USD", exchangeRateToBase: 129 },
+      data: { id: `inv_cur_rated_${stamp}`, orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `INV-CURR-${stamp}`, totalAmount: 10, currency: "USD", exchangeRateToBase: 129 },
     });
 
     const mine = await listRecordsNeedingRate(prisma, orgId, "KES");
@@ -173,16 +174,16 @@ describe("money in an invoice's own currency settles it unit for unit", () => {
     for (const [suffix, payRate] of [["up", 3750], ["down", 3650]] as const) {
       const id = `inv_cur_${suffix}_${stamp}`;
       await prisma.invoice.create({
-        data: { id, orgId: otherOrgId, invoiceNumber: `INV-CUR-${suffix}-${stamp}`, totalAmount: 100, currency: "USD", exchangeRateToBase: 3700, status: "ISSUED" },
+        data: { id, orgId: otherOrgId, branchId: await mainBranch(prisma, otherOrgId), invoiceNumber: `INV-CUR-${suffix}-${stamp}`, totalAmount: 100, currency: "USD", exchangeRateToBase: 3700, status: "ISSUED" },
       });
-      await prisma.payment.create({ data: { orgId: otherOrgId, invoiceId: id, amount: 40, currency: "USD", exchangeRateToBase: payRate } });
+      await prisma.payment.create({ data: { orgId: otherOrgId, branchId: await mainBranch(prisma, otherOrgId), invoiceId: id, amount: 40, currency: "USD", exchangeRateToBase: payRate } });
       await prisma.$transaction((tx) => syncInvoicePaymentState(tx, { orgId: otherOrgId, invoiceId: id, baseCurrency: "UGX" }));
       let row = await prisma.invoice.findUniqueOrThrow({ where: { id } });
       // 40 of 100 dollars paid: 60 dollars' worth is still owed.
       expect(row.status).toBe("ISSUED");
       expect(row.paidAmount).toBe(148000);
 
-      await prisma.payment.create({ data: { orgId: otherOrgId, invoiceId: id, amount: 60, currency: "USD", exchangeRateToBase: payRate } });
+      await prisma.payment.create({ data: { orgId: otherOrgId, branchId: await mainBranch(prisma, otherOrgId), invoiceId: id, amount: 60, currency: "USD", exchangeRateToBase: payRate } });
       await prisma.$transaction((tx) => syncInvoicePaymentState(tx, { orgId: otherOrgId, invoiceId: id, baseCurrency: "UGX" }));
       row = await prisma.invoice.findUniqueOrThrow({ where: { id } });
       expect(row.status).toBe("PAID");

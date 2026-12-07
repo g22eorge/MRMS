@@ -5,6 +5,7 @@
  * each group means what its name says.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mainBranch } from "./helpers";
 
 const { addAudience, audienceLabel, audienceMembers, findPeople, leadsMatching, monthsBefore, parseAudience } = await import("@/lib/campaigns/audience");
 const { setupTestDb, teardownTestDb, createOrg, createUser } = await import("./helpers");
@@ -39,7 +40,7 @@ async function client(name: string, extra: { org?: string; optedOut?: boolean } 
 async function job(clientId: string, createdAt: Date, rating?: number) {
   const row = await db.job.create({
     data: {
-      orgId, clientId, createdById: userId, receivedAt: createdAt, jobNumber: `TEST-AUD-${Date.now()}-${(seq += 1)}`,
+      orgId, branchId: await mainBranch(db, orgId), clientId, createdById: userId, receivedAt: createdAt, jobNumber: `TEST-AUD-${Date.now()}-${(seq += 1)}`,
       status: "RECEIVED", deviceType: "PHONE_ANDROID", brand: "Test", model: "Device", issueDescription: "Test issue",
     } as never,
   });
@@ -47,7 +48,7 @@ async function job(clientId: string, createdAt: Date, rating?: number) {
   return row;
 }
 async function lead(name: string, extra: Record<string, unknown> = {}) {
-  return db.lead.create({ data: { orgId, fullName: name, phone: phone(), createdAt: daysAgo(60), ...extra } as never });
+  return db.lead.create({ data: { orgId, branchId: await mainBranch(db, orgId), fullName: name, phone: phone(), createdAt: daysAgo(60), ...extra } as never });
 }
 async function campaign() {
   return db.campaign.create({ data: { orgId, name: `Offer ${(seq += 1)}`, type: "SMS", body: "Hi {name}", createdById: userId } });
@@ -136,8 +137,8 @@ test("clients by when they last came in, and by how they rated a job", async () 
 test("a sale counts as coming in, unless it was cancelled", async () => {
   const buyer = await client("Buyer Ben");
   const cancelled = await client("Cancelled Cara");
-  const sale = (clientId: string, status: string) =>
-    db.sale.create({ data: { orgId, clientId, createdById: userId, status, saleNumber: `TEST-AUD-S-${Date.now()}-${(seq += 1)}`, createdAt: daysAgo(15) } as never });
+  const sale = async (clientId: string, status: string) =>
+    db.sale.create({ data: { orgId, branchId: await mainBranch(db, orgId), clientId, createdById: userId, status, saleNumber: `TEST-AUD-S-${Date.now()}-${(seq += 1)}`, createdAt: daysAgo(15) } as never });
   await sale(buyer.id, "PAID");
   await sale(cancelled.id, "VOID");
   const c = await campaign();

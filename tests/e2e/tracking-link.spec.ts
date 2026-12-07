@@ -9,6 +9,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { OrgModule, PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -95,7 +96,7 @@ async function seedFixture() {
     where: { jobNumber: "E2E-TRACK-0001" },
     update: { orgId: org.id, clientId: client.id, createdById: user.id, status: "RECEIVED" },
     create: {
-      orgId: org.id, jobNumber: "E2E-TRACK-0001", status: "RECEIVED", repairPath: "IN_HOUSE",
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id), jobNumber: "E2E-TRACK-0001", status: "RECEIVED", repairPath: "IN_HOUSE",
       clientId: client.id, createdById: user.id, deviceType: "PHONE_ANDROID",
       brand: "Tecno", model: "Spark", issueDescription: "Screen",
     },
@@ -104,7 +105,7 @@ async function seedFixture() {
     where: { jobNumber: "E2E-TRACK-0002" },
     update: { orgId: org.id, clientId: client.id, createdById: user.id, status: "RECEIVED" },
     create: {
-      orgId: org.id, jobNumber: "E2E-TRACK-0002", status: "RECEIVED", repairPath: "IN_HOUSE",
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id), jobNumber: "E2E-TRACK-0002", status: "RECEIVED", repairPath: "IN_HOUSE",
       clientId: client.id, createdById: user.id, deviceType: "PHONE_ANDROID",
       brand: "Tecno", model: "Spark", issueDescription: "Battery",
     },

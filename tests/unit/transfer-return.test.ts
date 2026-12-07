@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { moveStock } from "@/lib/inventory/stock";
 import { returnDispatchedTransfer } from "@/lib/inventory/transfer-return";
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -30,7 +30,7 @@ async function dispatched() {
   await db.$transaction((tx) => moveStock(tx, { orgId, partId: part.id, change: 10, locationId: source, userId }));
   const transfer = await db.stockTransfer.create({
     data: {
-      orgId, transferNumber: `TRF-${Date.now()}-${n++}`, status: "DISPATCHED", fromLocationId: source, toLocationId: destination,
+      orgId, branchId: await mainBranch(db, orgId), transferNumber: `TRF-${Date.now()}-${n++}`, status: "DISPATCHED", fromLocationId: source, toLocationId: destination,
       createdById: userId, dispatchedAt: new Date(),
       items: { create: [{ partId: part.id, quantity: 4, qtyDispatched: 4 }] },
     } as never,

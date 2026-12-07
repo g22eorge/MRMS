@@ -147,8 +147,21 @@ for (const clientId of missingClients) {
 let imported = 0;
 let failed = 0;
 
+// A job must have a branch (ADR-012): its own if that branch exists here,
+// otherwise its business's main branch.
+async function branchFor(orgId, branchId) {
+  if (branchId) {
+    const own = await prisma.branch.findFirst({ where: { id: branchId, orgId }, select: { id: true } });
+    if (own) return own.id;
+  }
+  const main = await prisma.branch.findFirst({ where: { orgId, isDefault: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
+  if (!main) throw new Error(`organisation ${orgId} has no main branch`);
+  return main.id;
+}
+
 for (const j of missingJobs) {
   try {
+    const branchId = await branchFor(j.orgId, j.branchId);
     await prisma.job.create({
       data: {
         id: j.id,
@@ -156,7 +169,7 @@ for (const j of missingJobs) {
         status: j.status,
         repairPath: j.repairPath ?? undefined,
         orgId: j.orgId,
-        branchId: j.branchId ?? undefined,
+        branchId,
         clientId: j.clientId,
         deviceId: undefined,
         createdById: j.createdById,

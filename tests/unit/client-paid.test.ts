@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, mock } from "bun:test";
+import { mainBranch } from "./helpers";
 
 /**
  * ADR-006 decision 2: "client paid" follows the job's invoice. Job.clientPaid
@@ -68,7 +69,7 @@ async function job(status: "IN_REPAIR" | "READY_FOR_PICKUP", clientBill: number 
   return prisma.job.create({
     data: {
       jobNumber: `T-PAID-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-      orgId: ORG_ID,
+      orgId: ORG_ID, branchId: await mainBranch(prisma, ORG_ID),
       clientId,
       createdById: ADMIN.id,
       brand: "Test",

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { changeHomeCurrency, homeCurrencyChangeImpact } from "@/lib/currency/home-currency-change";
 import { listRecordsNeedingRate } from "@/lib/currency/settings";
 import { prisma } from "@/lib/prisma";
+import { mainBranch } from "./helpers";
 
 const stamp = Date.now();
 const orgId = `org_hcc_${stamp}`;
@@ -21,9 +22,9 @@ beforeAll(async () => {
   await prisma.organization.create({ data: { id: blockedOrgId, name: "Blocked Org", slug: blockedOrgId } });
 
   // Unpaid documents that name their currency, and one whose currency was left blank.
-  await prisma.invoice.create({ data: { id: invoiceId, orgId, invoiceNumber: `INV-HCC-${stamp}`, totalAmount: 370000, currency: "UGX" } });
-  await prisma.invoice.create({ data: { id: blankInvoiceId, orgId, invoiceNumber: `INV-HCCB-${stamp}`, totalAmount: 50000, currency: "" } });
-  await prisma.invoice.create({ data: { id: otherInvoiceId, orgId: otherOrgId, invoiceNumber: `INV-HCCO-${stamp}`, totalAmount: 1000, currency: "" } });
+  await prisma.invoice.create({ data: { id: invoiceId, orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `INV-HCC-${stamp}`, totalAmount: 370000, currency: "UGX" } });
+  await prisma.invoice.create({ data: { id: blankInvoiceId, orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `INV-HCCB-${stamp}`, totalAmount: 50000, currency: "" } });
+  await prisma.invoice.create({ data: { id: otherInvoiceId, orgId: otherOrgId, branchId: await mainBranch(prisma, otherOrgId), invoiceNumber: `INV-HCCO-${stamp}`, totalAmount: 1000, currency: "" } });
 });
 
 afterAll(async () => {
@@ -63,9 +64,9 @@ describe("changing a business's home currency from the platform console", () => 
   test("a business with money already recorded is refused, and nothing is written", async () => {
     const blockedInvoice = `inv_hcc_blk_${stamp}`;
     await prisma.invoice.create({
-      data: { id: blockedInvoice, orgId: blockedOrgId, invoiceNumber: `INV-HCCK-${stamp}`, totalAmount: 100, currency: "USD", exchangeRateToBase: 3700 },
+      data: { id: blockedInvoice, orgId: blockedOrgId, branchId: await mainBranch(prisma, blockedOrgId), invoiceNumber: `INV-HCCK-${stamp}`, totalAmount: 100, currency: "USD", exchangeRateToBase: 3700 },
     });
-    await prisma.payment.create({ data: { id: `pay_hcc_${stamp}`, orgId: blockedOrgId, invoiceId: blockedInvoice, amount: 100, currency: "USD", exchangeRateToBase: 3750 } });
+    await prisma.payment.create({ data: { id: `pay_hcc_${stamp}`, orgId: blockedOrgId, branchId: await mainBranch(prisma, blockedOrgId), invoiceId: blockedInvoice, amount: 100, currency: "USD", exchangeRateToBase: 3750 } });
 
     const result = await changeHomeCurrency(prisma, { orgId: blockedOrgId, actorUserId, newCurrency: "USD", confirmName: "blocked org" });
     expect(result.status).toBe("BLOCKED");

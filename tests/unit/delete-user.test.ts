@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { prisma } from "@/lib/prisma";
 import { deleteUserAccount, removedEmail } from "@/lib/users/delete-user";
+import { mainBranch } from "./helpers";
 
 const stamp = Date.now();
 const orgId = `org_del_${stamp}`;
@@ -85,7 +86,7 @@ describe("deleting a staff account", () => {
 
   test("an active account with open work waits until that work is handed over", async () => {
     const id = await makeUser("busy");
-    await prisma.lead.create({ data: { orgId, fullName: "Open Lead", phone: "0700000001", assignedToId: id, createdById: id } });
+    await prisma.lead.create({ data: { orgId, branchId: await mainBranch(prisma, orgId), fullName: "Open Lead", phone: "0700000001", assignedToId: id, createdById: id } });
 
     const refused = await deleteUserAccount(prisma, { orgId, targetId: id });
     expect(refused.status).toBe("OPEN_WORK");

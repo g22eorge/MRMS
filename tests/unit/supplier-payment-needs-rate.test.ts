@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { listRecordsNeedingRate, setMissingRate } from "@/lib/currency/settings";
 import { prisma } from "@/lib/prisma";
+import { ensureMainBranch } from "@/lib/branches/scope";
 
 /**
  * A payment to a supplier with no rate of its own was converted with its
@@ -24,10 +25,11 @@ beforeAll(async () => {
   await prisma.organization.create({ data: { id: otherOrgId, name: "SP Rate Other", slug: otherOrgId } });
   await prisma.user.create({ data: { id: userId, name: "SP Rate", email: `sprate-${stamp}@example.test`, orgId, role: "ADMIN" } });
   await prisma.supplier.create({ data: { id: supplierId, orgId, name: "Dubai Parts" } });
-  const bill = { orgId, supplierId, currency: "AED", subtotal: 1000, totalAmount: 1000, createdById: userId };
+  const branchId = await ensureMainBranch(prisma, orgId);
+  const bill = { orgId, branchId, supplierId, currency: "AED", subtotal: 1000, totalAmount: 1000, createdById: userId };
   await prisma.supplierBill.create({ data: { ...bill, id: billNoRate, billNumber: `SB-NONE-${stamp}` } });
   await prisma.supplierBill.create({ data: { ...bill, id: billRated, billNumber: `SB-RATED-${stamp}`, exchangeRateToBase: 1000 } });
-  const payment = { orgId, currency: "AED", amount: 100, createdById: userId };
+  const payment = { orgId, branchId, currency: "AED", amount: 100, createdById: userId };
   await prisma.supplierPayment.create({ data: { ...payment, id: payOnNoRate, billId: billNoRate } });
   await prisma.supplierPayment.create({ data: { ...payment, id: payOnRated, billId: billRated } });
   await prisma.supplierPayment.create({ data: { ...payment, id: payWithRate, billId: billNoRate, exchangeRateToBase: 1010 } });
@@ -42,6 +44,7 @@ afterAll(async () => {
   await prisma.supplierPayment.deleteMany({ where: { orgId: { in: ids } } });
   await prisma.supplierBill.deleteMany({ where: { orgId: { in: ids } } });
   await prisma.supplier.deleteMany({ where: { orgId: { in: ids } } });
+  await prisma.branch.deleteMany({ where: { orgId: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: userId } });
   await prisma.organization.deleteMany({ where: { id: { in: ids } } });
   await prisma.$disconnect();

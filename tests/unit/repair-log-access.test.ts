@@ -5,6 +5,7 @@
  * updateJobAction, driven here the way the job page's form drives it.
  */
 import { beforeAll, expect, mock, test } from "bun:test";
+import { mainBranch } from "./helpers";
 
 process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret";
 
@@ -47,7 +48,7 @@ beforeAll(async () => {
 async function saveRepairLog(role: string, permissions: string[] = []) {
   const job = await prisma.job.create({
     data: {
-      jobNumber: `TEST-RLOG-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, orgId: ORG_ID, clientId, createdById: USER_ID,
+      jobNumber: `TEST-RLOG-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, orgId: ORG_ID, branchId: await mainBranch(prisma, ORG_ID), clientId, createdById: USER_ID,
       brand: "Samsung", model: "Galaxy S23", deviceType: "PHONE_ANDROID", issueDescription: "Screen", status: "IN_REPAIR",
       workDone: "as the technician wrote it",
     },

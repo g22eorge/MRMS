@@ -3,6 +3,7 @@
  * leads go stale.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mainBranch } from "./helpers";
 
 const { runLeadsForOrg } = await import("@/lib/leads/daily");
 const { setupTestDb, teardownTestDb, createOrg, createUser } = await import("./helpers");
@@ -29,7 +30,7 @@ async function org() {
 /** updatedAt is set by the database, so an old lead has to be back-dated. */
 async function lead(orgId: string, data: { name: string; ownerId?: string; touchedDaysAgo?: number; followUpAt?: Date | null; status?: "NEW" | "WON" }) {
   const created = await db.lead.create({
-    data: { orgId, fullName: data.name, phone: "0700000000", assignedToId: data.ownerId ?? null, followUpAt: data.followUpAt ?? null, status: data.status ?? "NEW" },
+    data: { orgId, branchId: await mainBranch(db, orgId), fullName: data.name, phone: "0700000000", assignedToId: data.ownerId ?? null, followUpAt: data.followUpAt ?? null, status: data.status ?? "NEW" },
   });
   if (data.touchedDaysAgo != null) {
     await db.$executeRaw`UPDATE "Lead" SET "updatedAt" = ${daysAgo(data.touchedDaysAgo)}, "createdAt" = ${daysAgo(data.touchedDaysAgo)} WHERE "id" = ${created.id}`;

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 
-import { setupTestDb, teardownTestDb, createOrg } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -20,10 +20,10 @@ beforeAll(async () => {
 });
 afterAll(teardownTestDb);
 
-const quote = (status: string) =>
+const quote = async (status: string) =>
   db.quotation.create({
     data: {
-      orgId,
+      orgId, branchId: await mainBranch(db, orgId),
       quoteNumber: `QC-${Date.now()}-${n++}`,
       status,
       subtotal: 100,

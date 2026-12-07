@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { prisma } from "@/lib/prisma";
 import { convertRepairRequest } from "@/lib/repair-requests/convert";
+import { mainBranch } from "./helpers";
 
 const stamp = Date.now();
 const orgId = `org_rr_${stamp}`;
@@ -11,7 +12,7 @@ const phone = `0770${String(stamp).slice(-6)}`;
 async function request(name: string) {
   return prisma.repairRequest.create({
     data: {
-      orgId, requestNumber: `RR-${stamp}-${Math.random().toString(36).slice(2, 8)}`,
+      orgId, branchId: await mainBranch(prisma, orgId), requestNumber: `RR-${stamp}-${Math.random().toString(36).slice(2, 8)}`,
       customerName: name, phone, deviceType: "TABLET", brand: "B", problemDescription: "x", handoverMethod: "SELF_DROPOFF",
     },
   });

@@ -1,4 +1,5 @@
 import { beforeAll, describe, it, expect, mock } from "bun:test";
+import { mainBranch } from "./helpers";
 
 /**
  * Reproduction harness for the "external notes only save on the second try"
@@ -103,7 +104,7 @@ async function createDiagnosingJob() {
   return prisma.job.create({
     data: {
       jobNumber: `T-DIAG-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-      orgId: ORG_ID,
+      orgId: ORG_ID, branchId: await mainBranch(prisma, ORG_ID),
       clientId: seedClientId,
       createdById: ADMIN_ID,
       assignedToId: EXT_TECH_ID,

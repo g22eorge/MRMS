@@ -2,6 +2,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { OrgModule, PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -91,7 +92,7 @@ async function seedLifecycleFixture() {
       completedAt: new Date(),
     },
     create: {
-      orgId: org.id,
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id),
       jobNumber: "E2E-DOC-LIFE-0001",
       status: "COMPLETED",
       repairPath: "IN_HOUSE",
@@ -158,14 +159,14 @@ test("document lifecycle generates job card, quote, invoice, receipt, and delive
   // chain holding together, and the UI for taking a payment has its own specs.
   const invoice = await prisma.invoice.findFirstOrThrow({ where: { orgId: org.id, jobId: job.id } });
   const payment = await prisma.payment.create({
-    data: { orgId: org.id, invoiceId: invoice.id, amount: invoice.totalAmount, currency: invoice.currency, method: "CASH", reference: "E2E-LIFECYCLE-PAYMENT", createdById: user.id },
+    data: { orgId: org.id, branchId: await e2eMainBranch(prisma, org.id), invoiceId: invoice.id, amount: invoice.totalAmount, currency: invoice.currency, method: "CASH", reference: "E2E-LIFECYCLE-PAYMENT", createdById: user.id },
   });
   await prisma.invoice.update({ where: { id: invoice.id }, data: { paidAmount: invoice.totalAmount, paidAt: new Date(), status: "PAID" } });
   await expectPdf(page, `/api/payments/${payment.id}/receipt`);
 
   const deliveryNote = await prisma.deliveryNote.create({
     data: {
-      orgId: org.id,
+      orgId: org.id, branchId: await e2eMainBranch(prisma, org.id),
       invoiceId: invoice.id,
       deliveryNoteNumber: `DN-E2E-${Date.now()}`,
       deliveredByName: "Lifecycle Dispatcher",

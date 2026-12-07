@@ -653,8 +653,8 @@ model Job {
   repairPath    RepairPath?
   orgId         String
   org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  branchId      String?
-  branch        Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId      String
+  branch        Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
   clientId      String
   client        Client       @relation(fields: [clientId], references: [id])
   deviceId      String?
@@ -783,8 +783,8 @@ model Invoice {
   id       String       @id @default(cuid())
   orgId    String
   /// The branch this record belongs to (ADR-012).
-  branchId String?
-  branch   Branch?      @relation("BranchInvoices", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation("BranchInvoices", fields: [branchId], references: [id], onDelete: Restrict)
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // Repair invoices link to a Job; standalone invoices link directly to a Client.
@@ -843,8 +843,8 @@ model Payment {
   id       String       @id @default(cuid())
   orgId    String
   /// The branch this record belongs to (ADR-012).
-  branchId String?
-  branch   Branch?      @relation("BranchPayments", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation("BranchPayments", fields: [branchId], references: [id], onDelete: Restrict)
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   invoiceId String?
@@ -909,8 +909,8 @@ model Refund {
   id       String       @id @default(cuid())
   orgId    String
   /// The branch this record belongs to (ADR-012).
-  branchId String?
-  branch   Branch?      @relation("BranchRefunds", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation("BranchRefunds", fields: [branchId], references: [id], onDelete: Restrict)
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // Refund can relate to either a Sale (merchandise) or an Invoice (repairs).
@@ -947,8 +947,8 @@ model CreditNote {
   id       String       @id @default(cuid())
   orgId    String
   /// The branch this record belongs to (ADR-012).
-  branchId String?
-  branch   Branch?      @relation("BranchCreditNotes", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation("BranchCreditNotes", fields: [branchId], references: [id], onDelete: Restrict)
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // A credit note hangs off EXACTLY ONE parent: a POS sale or an invoice.
@@ -1020,8 +1020,8 @@ model Sale {
   orgId String
   org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
-  branchId String?
-  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
 
   clientId String?
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -1076,8 +1076,8 @@ model DeliveryNote {
   id       String       @id @default(cuid())
   orgId    String
   /// The branch this record belongs to (ADR-012).
-  branchId String?
-  branch   Branch?      @relation("BranchDeliveryNotes", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation("BranchDeliveryNotes", fields: [branchId], references: [id], onDelete: Restrict)
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   saleId String?
@@ -1678,8 +1678,8 @@ model RepairRequest {
   handoverStatus RepairHandoverStatus @default(PENDING)
   orgId          String
   /// The branch this record belongs to (ADR-012).
-  branchId       String?
-  branch         Branch?              @relation("BranchRepairRequests", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId       String
+  branch         Branch               @relation("BranchRepairRequests", fields: [branchId], references: [id], onDelete: Restrict)
   org            Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   // Customer info
@@ -1931,8 +1931,8 @@ model PurchaseRequest {
   id            String                  @id @default(cuid())
   orgId         String
   /// The branch this record belongs to (ADR-012).
-  branchId      String?
-  branch        Branch?                 @relation("BranchPurchaseRequests", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId      String
+  branch        Branch                  @relation("BranchPurchaseRequests", fields: [branchId], references: [id], onDelete: Restrict)
   org           Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   requestNumber String                  @unique
   status        PurchaseRequestStatus   @default(SUBMITTED)
@@ -1981,8 +1981,8 @@ model PurchaseOrder {
   id                 String              @id @default(cuid())
   orgId              String
   /// The branch this record belongs to (ADR-012).
-  branchId           String?
-  branch             Branch?             @relation("BranchPurchaseOrders", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId           String
+  branch             Branch              @relation("BranchPurchaseOrders", fields: [branchId], references: [id], onDelete: Restrict)
   org                Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   supplierId         String
   supplier           Supplier            @relation(fields: [supplierId], references: [id])
@@ -2031,8 +2031,8 @@ model GoodsReceived {
   id          String              @id @default(cuid())
   orgId       String
   /// The branch this record belongs to (ADR-012).
-  branchId    String?
-  branch      Branch?             @relation("BranchGoodsReceiveds", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId    String
+  branch      Branch              @relation("BranchGoodsReceiveds", fields: [branchId], references: [id], onDelete: Restrict)
   org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   grnNumber   String              @unique
   status      GoodsReceivedStatus @default(POSTED)
@@ -2080,8 +2080,8 @@ model SupplierBill {
   id                 String             @id @default(cuid())
   orgId              String
   /// The branch this record belongs to (ADR-012).
-  branchId           String?
-  branch             Branch?            @relation("BranchSupplierBills", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId           String
+  branch             Branch             @relation("BranchSupplierBills", fields: [branchId], references: [id], onDelete: Restrict)
   org                Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   billNumber         String             @unique
   supplierRef        String?
@@ -2138,8 +2138,8 @@ model SupplierPayment {
   id                 String        @id @default(cuid())
   orgId              String
   /// The branch this record belongs to (ADR-012).
-  branchId           String?
-  branch             Branch?       @relation("BranchSupplierPayments", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId           String
+  branch             Branch        @relation("BranchSupplierPayments", fields: [branchId], references: [id], onDelete: Restrict)
   org                Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   billId             String
   bill               SupplierBill  @relation(fields: [billId], references: [id], onDelete: Cascade)
@@ -2177,8 +2177,8 @@ model StockCount {
   id           String           @id @default(cuid())
   orgId        String
   /// The branch this record belongs to (ADR-012).
-  branchId     String?
-  branch       Branch?          @relation("BranchStockCounts", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId     String
+  branch       Branch           @relation("BranchStockCounts", fields: [branchId], references: [id], onDelete: Restrict)
   org          Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   countNumber  String           @unique
   status       StockCountStatus @default(DRAFT)
@@ -2373,8 +2373,8 @@ model WarrantyClaim {
   id            String              @id @default(cuid())
   orgId         String
   /// The branch this record belongs to (ADR-012).
-  branchId      String?
-  branch        Branch?             @relation("BranchWarrantyClaims", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId      String
+  branch        Branch              @relation("BranchWarrantyClaims", fields: [branchId], references: [id], onDelete: Restrict)
   org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   originalJobId String
   originalJob   Job                 @relation("WarrantyClaimOriginalJob", fields: [originalJobId], references: [id], onDelete: Cascade)
@@ -2441,8 +2441,8 @@ model StockTransfer {
   id             String              @id @default(cuid())
   orgId          String
   /// The branch this record belongs to (ADR-012).
-  branchId       String?
-  branch         Branch?             @relation("BranchStockTransfers", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId       String
+  branch         Branch              @relation("BranchStockTransfers", fields: [branchId], references: [id], onDelete: Restrict)
   org            Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   transferNumber String              @unique
   status         StockTransferStatus @default(REQUESTED)
@@ -2593,8 +2593,8 @@ model Expense {
   method             PaymentMethod?
   supplierId         String?
   supplier           Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  branchId           String?
-  branch             Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId           String
+  branch             Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
   reference          String?
   notes              String?
   createdById        String
@@ -2698,8 +2698,8 @@ model ExpensePayment {
   id          String        @id @default(cuid())
   orgId       String
   /// The branch this record belongs to (ADR-012).
-  branchId    String?
-  branch      Branch?       @relation("BranchExpensePayments", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId    String
+  branch      Branch        @relation("BranchExpensePayments", fields: [branchId], references: [id], onDelete: Restrict)
   org         Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   expenseId   String
   expense     Expense       @relation(fields: [expenseId], references: [id], onDelete: Cascade)
@@ -2729,8 +2729,8 @@ model Receipt {
   sale               Sale?        @relation(fields: [saleId], references: [id], onDelete: SetNull)
   invoiceId          String?
   invoice            Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  branchId           String?
-  branch             Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId           String
+  branch             Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
   clientId           String?
   client             Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
   amount             Decimal      @db.Decimal(18, 2)
@@ -2757,7 +2757,7 @@ model Receipt {
 model CashierShift {
   id           String    @id @default(cuid())
   orgId        String
-  branchId     String?
+  branchId     String
   posSessionId String?
   cashierId    String
   status       String    @default("OPEN")
@@ -2804,8 +2804,8 @@ model Complaint {
   id              String            @id @default(cuid())
   orgId           String
   /// The branch this record belongs to (ADR-012).
-  branchId        String?
-  branch          Branch?           @relation("BranchComplaints", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId        String
+  branch          Branch            @relation("BranchComplaints", fields: [branchId], references: [id], onDelete: Restrict)
   org             Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   complaintNumber String            @unique // CMP-YYYY-XXXX
   status          ComplaintStatus   @default(RECEIVED)
@@ -2979,8 +2979,8 @@ model Lead {
   id       String       @id @default(cuid())
   orgId    String
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  branchId String?
-  branch   Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
 
   fullName         String
   phone            String
@@ -3058,8 +3058,8 @@ model Quotation {
   id                 String          @id @default(cuid())
   orgId              String
   /// The branch this record belongs to (ADR-012).
-  branchId           String?
-  branch             Branch?         @relation("BranchQuotations", fields: [branchId], references: [id], onDelete: SetNull)
+  branchId           String
+  branch             Branch          @relation("BranchQuotations", fields: [branchId], references: [id], onDelete: Restrict)
   org                Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   quoteNumber        String          @unique
   status             QuotationStatus @default(DRAFT)
@@ -3152,8 +3152,8 @@ model FieldVisit {
   id       String       @id @default(cuid())
   orgId    String
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  branchId String?
-  branch   Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId String
+  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
   jobId    String?
   job      Job?         @relation("JobFieldVisits", fields: [jobId], references: [id], onDelete: SetNull)
 

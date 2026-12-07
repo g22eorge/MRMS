@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { approveStockCount, StockCountRefused, systemQuantitiesAt } from "@/lib/inventory/stock-count";
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -37,7 +37,7 @@ async function count(locationId: string, partId: string, counted: number) {
   const system = (await systemQuantitiesAt(db, orgId, locationId, [partId])).get(partId) ?? 0;
   const row = await db.stockCount.create({
     data: {
-      orgId,
+      orgId, branchId: await mainBranch(db, orgId),
       countNumber: `STC-T-${Date.now()}-${n++}`,
       status: "SUBMITTED",
       locationId,

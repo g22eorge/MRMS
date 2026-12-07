@@ -1,5 +1,6 @@
 import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -121,14 +122,15 @@ async function ensureAssignedPrivacyJob(email: string) {
     },
   });
 
+  // A job made in the app always carries a branch (ADR-012): the
+  // technician's, so the branch limit lets them see it, else the main one.
+  const branchId = user!.branchId ?? (await e2eMainBranch(prisma, orgId));
   const job = await prisma.job.upsert({
     where: { jobNumber: "E2E-PRIVACY-0001" },
-    // A job made in the app always carries a branch (ADR-012); the
-    // technician's, so the branch limit lets them see it.
-    update: { orgId, branchId: user!.branchId, clientId: client.id, assignedToId: user!.id, repairPath: "EXTERNAL" },
+    update: { orgId, branchId, clientId: client.id, assignedToId: user!.id, repairPath: "EXTERNAL" },
     create: {
       orgId,
-      branchId: user!.branchId,
+      branchId,
       jobNumber: "E2E-PRIVACY-0001",
       status: "IN_REPAIR",
       repairPath: "EXTERNAL",

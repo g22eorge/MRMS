@@ -9,6 +9,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { OrgModule, PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -83,7 +84,7 @@ test("expense row-menu payment records and rolls up", async ({ page }) => {
   const expense = await prisma.expense.upsert({
     where: { expenseNumber: "E2E-EXP-PAY-0001" },
     update: { orgId: org.id, description: "E2E power bill", amount: 90000, paidAmount: 0, paidAt: null, createdById: user.id },
-    create: { orgId: org.id, expenseNumber: "E2E-EXP-PAY-0001", description: "E2E power bill", amount: 90000, paidAmount: 0, createdById: user.id },
+    create: { orgId: org.id, branchId: await e2eMainBranch(prisma, org.id), expenseNumber: "E2E-EXP-PAY-0001", description: "E2E power bill", amount: 90000, paidAmount: 0, createdById: user.id },
   });
   await prisma.expensePayment.deleteMany({ where: { expenseId: expense.id } });
 

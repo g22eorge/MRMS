@@ -7,6 +7,7 @@
  */
 
 import { prisma, type Db } from "@/lib/prisma";
+import { ensureMainBranch } from "@/lib/branches/scope";
 
 /**
  * Tests run against the *application's* client, extensions included.
@@ -41,6 +42,15 @@ export async function createOrg(db: PrismaClient, slug: string) {
       slug: `${slug}-${Math.random().toString(36).slice(2)}`,
     },
   });
+}
+
+/**
+ * The business's main branch, created if it has none. Branch-owned records
+ * (jobs, invoices, payments, sales, ...) must have a branch (ADR-012), so a
+ * fixture that makes one directly puts it here.
+ */
+export function mainBranch(db: PrismaClient, orgId: string): Promise<string> {
+  return ensureMainBranch(db, orgId);
 }
 
 export async function createUser(
@@ -115,6 +125,7 @@ export async function createTestJob(
     const job = await db.job.create({
       data: {
         orgId,
+        branchId: await ensureMainBranch(db, orgId),
         jobNumber: `TEST-${Date.now()}-${Math.random().toString(36).slice(2)}`,
         status: "RECEIVED",
         clientId: client.id,

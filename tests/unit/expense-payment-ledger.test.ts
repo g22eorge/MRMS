@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { postMissingExpensePaymentEntries, recordExpensePayment } from "@/lib/commercial/expense-payments";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -24,9 +24,9 @@ beforeAll(async () => {
 });
 afterAll(teardownTestDb);
 
-const newExpense = (amount: number, extra: Record<string, unknown> = {}) =>
+const newExpense = async (amount: number, extra: Record<string, unknown> = {}) =>
   db.expense.create({
-    data: { orgId, expenseNumber: `EXP-T-${Date.now()}-${seq++}`, description: "Rent", amount, currency: "UGX", category: "RENT", createdById: userId, ...extra } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), expenseNumber: `EXP-T-${Date.now()}-${seq++}`, description: "Rent", amount, currency: "UGX", category: "RENT", createdById: userId, ...extra } as never,
   });
 const pay = (expenseId: string, amount: number, method = "CASH") =>
   db.$transaction((tx) => recordExpensePayment(tx, { orgId, userId, expenseId, amount, method, paidAt: new Date("2026-06-05T09:00:00Z") }));
@@ -74,7 +74,7 @@ test("of two payments that together overpay, one is refused", async () => {
 test("a payment recorded without an entry gets one from the heal, once", async () => {
   const expense = await newExpense(300);
   const orphan = await db.expensePayment.create({
-    data: { orgId, expenseId: expense.id, currency: "UGX", amount: 300, method: "CASH", paidAt: new Date("2026-02-11T10:00:00Z"), createdById: userId } as never,
+    data: { orgId, branchId: await mainBranch(db, orgId), expenseId: expense.id, currency: "UGX", amount: 300, method: "CASH", paidAt: new Date("2026-02-11T10:00:00Z"), createdById: userId } as never,
   });
   expect(await entryFor(orphan.id)).toBeNull();
 
