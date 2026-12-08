@@ -8,6 +8,7 @@ import { Barlow, Barlow_Condensed, DM_Serif_Display, Manrope } from "next/font/g
 
 import { ThemeProvider, type Theme } from "@/components/layout/ThemeProvider";
 import { SiteBrandProvider } from "@/components/layout/SiteBrand";
+import { commercialOrigin } from "@/lib/commercial-domain";
 import { isCareDomain } from "@/lib/org";
 import "./globals.css";
 
@@ -96,7 +97,18 @@ const metadata: Metadata = {
 // Care is Eagle Info's own shop: its tab says Eagle Info Solutions, not the
 // product name (components/layout/SiteBrand.tsx).
 export async function generateMetadata(): Promise<Metadata> {
-  if (!isCareDomain((await headers()).get("host"))) return metadata;
+  if (!isCareDomain((await headers()).get("host"))) {
+    // The Duukar site: share links and their picture (app/opengraph-image.tsx,
+    // which draws the Duukar card on this host) resolve against the commercial
+    // address. On the default base, care's, a shared app page showed the
+    // repair shop's card and linked to care.
+    return {
+      ...metadata,
+      metadataBase: new URL(commercialOrigin()),
+      openGraph: { ...metadata.openGraph, images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Duukar" }] },
+      twitter: { ...metadata.twitter, images: ["/twitter-image"] },
+    };
+  }
   const name = "Eagle Info Solutions";
   return {
     ...metadata,
