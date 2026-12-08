@@ -191,3 +191,22 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
     repair are listed, voided ones are not.
   - 38: "Won this month" counts by the date won, and approving a quotation
     in the portal no longer re-dates a lead already won.
+- **Batch 5** (costs dated when paid, owner 2026-12-08):
+  - 21, cost of goods: counts in the month a sale or invoice was first fully
+    paid, and stays there. `Invoice.costOfGoodsAt` and `Sale.costOfGoodsAt`
+    (migration `20261208150000_cost_of_goods_date`, filled from today's paid
+    dates) are set once by `lib/commercial/payment-sync.ts` and never
+    cleared, so a later refund does not move cost out of a closed month.
+  - 22, returns: a credit note takes goods off cost of goods at the cost they
+    were sold at (the original line's `costAtSale`), not the product's cost
+    today.
+  - 24, credit notes: a credit note cannot return more units of a line than
+    are left after earlier credit notes.
+  - 20, bank charges: transfer charges on supplier payments are their own
+    "Bank and transfer charges" line, taken off profit in the month paid, on
+    the P&L, its export, Reports and the finance home.
+  - 29, expenses: each expense payment counts when it is paid, in profit and
+    on the Expenses page (whose "This month", "This year" and trend now use
+    the business's months). "Still to pay" is what is left on each expense.
+    A part-paid expense can be lowered to no less than what is paid; lowered
+    to exactly that, it is paid, dated by its last payment.

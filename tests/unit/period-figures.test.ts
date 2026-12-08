@@ -15,6 +15,9 @@ describe("profitFigures()", () => {
       netProfit: 300,
     });
   });
+  it("takes bank and transfer charges off after expenses", () => {
+    expect(profitFigures({ moneyIn: 1000, technicianCost: 200, costOfGoods: 300, expenses: 150, refunds: 50, bankCharges: 25 }).netProfit).toBe(275);
+  });
 });
 
 describe("statementPeriod()", () => {
@@ -113,7 +116,7 @@ describe("loadCostOfGoodsEvents()", () => {
     const invoice = async (n: number, invoiceType: string) =>
       prisma.invoice.create({
         data: {
-          orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `${orgId}-INV${n}`, invoiceType, status: "PAID", paidAt, totalAmount: 4_000, paidAmount: 4_000,
+          orgId, branchId: await mainBranch(prisma, orgId), invoiceNumber: `${orgId}-INV${n}`, invoiceType, status: "PAID", paidAt, costOfGoodsAt: paidAt, totalAmount: 4_000, paidAmount: 4_000,
           lines: { create: [{ orgId, description: "Cable", quantity: 2, unitPrice: 2_000, lineTotal: 4_000, sourceType: "Part", sourceId: part.id, costAtSale: 900 }] },
         } as never,
         select: { id: true },
@@ -132,10 +135,10 @@ describe("loadCostOfGoodsEvents()", () => {
     await prisma.organization.delete({ where: { id: orgId } }).catch(() => {});
   });
 
-  it("uses the cost when sold, and takes returns off at the product's cost", async () => {
+  it("uses the cost when sold, and takes returns off at the cost they were sold at", async () => {
     const events = await loadCostOfGoodsEvents(orgId, range);
-    expect(events.map((e) => e.cost).sort((a, b) => a - b)).toEqual([-1_000, 1_800, 1_800]);
-    expect(await loadCostOfGoodsSold(orgId, range)).toBe(2_600);
+    expect(events.map((e) => e.cost).sort((a, b) => a - b)).toEqual([-900, 1_800, 1_800]);
+    expect(await loadCostOfGoodsSold(orgId, range)).toBe(2_700);
   });
 
   it("salesOnly leaves out repair invoices and the credit notes on them", async () => {

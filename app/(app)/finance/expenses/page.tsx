@@ -44,6 +44,8 @@ import { EditDialog } from "@/components/ui/EditDialog";
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
 import { expensePaidDateKey } from "@/lib/finance/expense-paid-date";
+import { calendarDateIn, startOfMonthIn } from "@/lib/date-ranges";
+import { loadExpensePaymentEvents } from "@/lib/finance/period-figures";
 import { loadOrgZone } from "@/lib/org-zone";
 
 const CATEGORIES: ExpenseCategory[] = [
@@ -100,9 +102,6 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const thisYear = now.getFullYear();
   const thisMonth = now.getMonth();
 
-  const ytdStart = new Date(thisYear, 0, 1);
-  const prevYtdStart = new Date(thisYear - 1, 0, 1);
-  const prevYtdEnd = new Date(thisYear - 1, thisMonth, now.getDate(), 23, 59, 59);
   const prevMonthStart = new Date(thisYear, thisMonth - 1, 1);
   const prevMonthEnd = new Date(thisYear, thisMonth, 0, 23, 59, 59);
   const _thisMonthStart = new Date(thisYear, thisMonth, 1);
@@ -147,7 +146,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     ...(statusFilter === "unpaid" ? { paidAt: null } : {}),
   };
 
-  const [expenses, statsRows, total, suppliers, historyExpenses, allCount, unpaidCount] =
+  const [expenses, statsRows, total, suppliers, allCount, unpaidCount] =
     await Promise.all([
       db.expense.findMany({
         where,
@@ -164,26 +163,16 @@ export default async function ExpensesPage({ searchParams }: Props) {
       // this slim, filter-scoped fetch so they don't reflect only the page.
       db.expense.findMany({
         where,
-        select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true, category: true },
+        select: { amount: true, paidAmount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true, category: true },
       }),
       db.expense.count({ where }),
       db.supplier
         .findMany({ where: {}, select: { id: true, name: true }, orderBy: { name: "asc" } })
         .catch(() => [] as { id: string; name: string }[]),
-      // One wide slim fetch for the trend chart + MoM/YTD comparisons below,
-      // bucketed in JS — replaces four overlapping full scans.
-      db.expense.findMany({
-        where: { ...branchView.where, paidAt: { gte: prevYtdStart } },
-        select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true },
-      }),
       // Tab counts under the same category, period and search.
       db.expense.count({ where: baseWhere }),
       db.expense.count({ where: { ...baseWhere, paidAt: null } }),
     ]);
-  const trendExpenses = historyExpenses;
-  const prevMonthExpenses = historyExpenses.filter((e) => e.paidAt && e.paidAt >= prevMonthStart && e.paidAt <= prevMonthEnd);
-  const ytdExpenses = historyExpenses.filter((e) => e.paidAt && e.paidAt >= ytdStart);
-  const prevYtdExpenses = historyExpenses.filter((e) => e.paidAt && e.paidAt >= prevYtdStart && e.paidAt <= prevYtdEnd);
 
   // The organisation's own currency, not a literal. A tenant whose books are
   // kept in KES was shown every figure on this page labelled UGX.
@@ -192,6 +181,17 @@ export default async function ExpensesPage({ searchParams }: Props) {
     select: { baseCurrency: true, supportedCurrencies: true },
   }).catch(() => null);
   const currency = orgMoney?.baseCurrency ?? "UGX";
+  // Spend is what was paid, when it was paid: each payment on its own date, in
+  // the business's months, the same figure the profit takes off (finding 29).
+  const zone = await loadOrgZone(user.orgId);
+  const thisMonthStart = startOfMonthIn(now, zone);
+  const prevMonth = { start: startOfMonthIn(now, zone, -1), end: new Date(thisMonthStart.getTime() - 1) };
+  const ytdStart = startOfMonthIn(now, zone, -(calendarDateIn(now, zone).month - 1));
+  const prevYtdStart = startOfMonthIn(now, zone, -(calendarDateIn(now, zone).month - 1) - 12);
+  const prevYtdEnd = new Date(now.getTime() - 365 * 86_400_000);
+  const spent = await loadExpensePaymentEvents(orgId, currency, { start: prevYtdStart }, branchView.where.branchId);
+  const spentIn = (start: Date, end?: Date) =>
+    spent.filter((e) => e.at >= start && (!end || e.at <= end)).reduce((sum, e) => sum + e.amount, 0);
   // The currencies an expense can be recorded in, home first.
   const orgCurrencies = parseSupportedCurrencies(orgMoney?.supportedCurrencies, currency);
   const pageView = paginationView(page, total, pageSize);
@@ -205,19 +205,14 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const totalAmount = statsRows.reduce((sum, e) => sum + toBase(e), 0);
   // Still owed: recorded but never paid. The ledger posts on payment, so
   // these rows are debt, not spend.
+  // A part-paid expense owes only what is left on it.
   const unpaidRows = statsRows.filter((e) => !e.paidAt);
-  const unpaidTotal = unpaidRows.reduce((sum, e) => sum + toBase(e), 0);
+  const unpaidTotal = unpaidRows.reduce((sum, e) => sum + toBase({ ...e, amount: Math.max(0, e.amount - e.paidAmount) }), 0);
 
-  const thisMonthAmount = statsRows
-    .filter((e) => {
-      const d = e.paidAt ?? e.createdAt;
-      return d.getFullYear() === thisYear && d.getMonth() === thisMonth;
-    })
-    .reduce((sum, e) => sum + toBase(e), 0);
-
-  const prevMonthTotal = prevMonthExpenses.reduce((s, e) => s + toBase(e), 0);
-  const ytdTotal = ytdExpenses.reduce((s, e) => s + toBase(e), 0);
-  const prevYtdTotal = prevYtdExpenses.reduce((s, e) => s + toBase(e), 0);
+  const thisMonthAmount = spentIn(thisMonthStart);
+  const prevMonthTotal = spentIn(prevMonth.start, prevMonth.end);
+  const ytdTotal = spentIn(ytdStart);
+  const prevYtdTotal = spentIn(prevYtdStart, prevYtdEnd);
   const momDelta = thisMonthAmount - prevMonthTotal;
   const ytdDelta = ytdTotal - prevYtdTotal;
 
@@ -231,10 +226,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
       amount: 0,
     };
   });
-  for (const e of trendExpenses) {
-    const d = e.paidAt ?? e.createdAt;
-    const bucket = trendMonths.find((m) => m.yr === d.getFullYear() && m.mo === d.getMonth());
-    if (bucket) bucket.amount += toBase(e);
+  for (const e of spent) {
+    const d = calendarDateIn(e.at, zone);
+    const bucket = trendMonths.find((m) => m.yr === d.year && m.mo === d.month - 1);
+    if (bucket) bucket.amount += e.amount;
   }
   const trendData = trendMonths.map(({ key, amount }) => ({ key, amount }));
 
@@ -472,9 +467,15 @@ export default async function ExpensesPage({ searchParams }: Props) {
 
     const existing = await db.expense.findFirst({
       where: { id: expenseId, ...branchWhere(user) },
-      select: { id: true, expenseNumber: true, paidAt: true },
+      select: { id: true, expenseNumber: true, paidAt: true, paidAmount: true },
     });
     if (!existing) return;
+    // Part paid (owner 2026-12-08, finding 29): the amount may come down to
+    // what has been paid and no lower; brought down to exactly that, the
+    // expense is paid, dated by its last payment.
+    if (!existing.paidAt && existing.paidAmount > 0 && amountRaw < existing.paidAmount) {
+      fail(`${existing.paidAmount.toLocaleString()} has already been paid on ${existing.expenseNumber}, so the amount can't be lower than that.`);
+    }
     // Money already booked stays booked: amount is editable only while
     // unpaid (the input renders read-only once paid). Everything else —
     // category, supplier, dates, notes — is always editable.
@@ -491,6 +492,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
     }
 
     await prisma.$transaction(async (tx) => {
+      if (!existing.paidAt && existing.paidAmount > 0 && amountRaw <= existing.paidAmount) {
+        const last = await tx.expensePayment.findFirst({ where: { orgId, expenseId }, orderBy: { paidAt: "desc" }, select: { paidAt: true } });
+        data.paidAt = last?.paidAt ?? new Date();
+      }
       const updated = await tx.expense.updateMany({ where: { id: expenseId, orgId, ...branchWhere(user) }, data });
       if (!updated.count) throw new Error("Expense not found.");
     }).catch((error: unknown) => {

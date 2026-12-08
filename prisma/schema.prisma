@@ -816,6 +816,9 @@ model Invoice {
 
   paidAmount Decimal   @default(0) @db.Decimal(18, 2)
   paidAt     DateTime?
+  /// When it was first fully paid, never cleared: the date its cost of goods
+  /// counts (owner 2026-12-08). A later refund does not move it.
+  costOfGoodsAt DateTime?
 
   notes String?
 
@@ -1057,6 +1060,9 @@ model Sale {
   totalAmount    Decimal   @default(0) @db.Decimal(18, 2)
   paidAmount     Decimal   @default(0) @db.Decimal(18, 2)
   paidAt         DateTime?
+  /// When it was first fully paid, never cleared: the date its cost of goods
+  /// counts (owner 2026-12-08). A later refund does not move it.
+  costOfGoodsAt DateTime?
 
   notes String?
 

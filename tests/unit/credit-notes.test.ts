@@ -65,9 +65,18 @@ test("credit notes cannot exceed the bill, even two at once, and over-quantity i
   const results = await Promise.all([issue(saleId, [{ lineId, quantity: 2 }]), issue(saleId, [{ lineId, quantity: 1 }])]);
   expect(results.filter((r) => r.status === "ISSUED").length).toBe(1);
   // The loser is refused: over the bill, or the sale is already fully returned.
-  expect(results.filter((r) => r.status === "OVER_CREDITED" || r.status === "NOT_SETTLED").length).toBe(1);
+  expect(results.filter((r) => r.status === "OVER_CREDITED" || r.status === "NOT_SETTLED" || r.status === "QUANTITY_OVER").length).toBe(1);
   const credited = await db.creditNote.aggregate({ where: { orgId, saleId }, _sum: { totalAmount: true } });
   expect(credited._sum.totalAmount).toBeLessThanOrEqual(180);
+});
+
+test("a second credit note cannot return more units than are left to return", async () => {
+  const partId = await part(0);
+  const { saleId, lineId } = await discountedSale(partId);
+  expect((await issue(saleId, [{ lineId, quantity: 1 }])).status).toBe("ISSUED");
+  // One of the two is back already, so two more is over.
+  const over = await issue(saleId, [{ lineId, quantity: 2 }]);
+  expect(over.status === "QUANTITY_OVER" && over.alreadyReturned).toBe(1);
 });
 
 test("returned items go back into stock once, however many times it is submitted", async () => {

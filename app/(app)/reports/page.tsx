@@ -481,6 +481,7 @@ export default async function ReportsPage({
   const moneyInPrev = prevFigures.moneyReceived;
   const moneyInChangePct = moneyInPrev > 0 ? Math.round(((totalAllChannels - moneyInPrev) / moneyInPrev) * 100) : null;
   const expensesTotal = figures.expenses;
+  const bankChargesTotal = figures.bankCharges;
   const cogsTotal = figures.costOfGoods;
 
   // P&L derived
@@ -491,6 +492,7 @@ export default async function ReportsPage({
   // YTD P&L
   const ytdRevenue = ytdFigures.moneyReceived;
   const ytdExpensesTotal = ytdFigures.expenses;
+  const ytdBankChargesTotal = ytdFigures.bankCharges;
   const ytdCashOutExternal = ytdFigures.technicianCost;
   const ytdCogsTotal = ytdFigures.costOfGoods;
   const ytdGrossProfit = ytdFigures.grossProfit;
@@ -738,6 +740,9 @@ export default async function ReportsPage({
                 { key: "grossProfit", label: "Left after direct costs", hint: `${grossMarginPct}% of money in`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
                 ...(expensesTotal > 0 || ytdExpensesTotal > 0
                   ? [{ key: "expenses", label: "Running costs", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
+                  : []),
+                ...(bankChargesTotal > 0 || ytdBankChargesTotal > 0
+                  ? [{ key: "bankCharges", label: "Bank and transfer charges", hint: "Fees on payments to suppliers", period: bankChargesTotal, ytd: ytdBankChargesTotal, kind: "negative" } as PlRow]
                   : []),
                 { key: "netProfit", label: "Profit", hint: "Money in less every cost", period: netProfit, ytd: ytdNetProfit, kind: "total" },
               ];

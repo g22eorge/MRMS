@@ -161,8 +161,7 @@ describe("aged receivables", () => {
 describe("finance home figures", () => {
   test("money in, expenses and overdue invoices follow the branch", async () => {
     const r = await import("@/lib/finance/reconciliation");
-    const start = new Date("2026-11-01T00:00:00Z");
-    const range = { start, end: new Date("2026-11-30T23:59:59Z") };
+    const range = { start: new Date("2026-11-01T00:00:00Z"), end: new Date("2026-11-30T23:59:59Z") };
 
     const { loadMoneyReceived } = await import("@/lib/finance/staff-revenue");
     const northIn = await loadMoneyReceived({ orgId, baseCurrency: "UGX", range, branchId: northId });
@@ -170,8 +169,9 @@ describe("finance home figures", () => {
     const allIn = await loadMoneyReceived({ orgId, baseCurrency: "UGX", range });
     expect(allIn.total).toBe(NORTH.paid + SOUTH.paid);
 
-    expect(r.bucketExpenses(await r.loadExpenseRows({ orgId, start, branchId: northId }), "UGX", range)).toBe(NORTH.expense);
-    expect(r.bucketExpenses(await r.loadExpenseRows({ orgId, start }), "UGX", range)).toBe(NORTH.expense + SOUTH.expense);
+    const { loadPeriodFigures } = await import("@/lib/finance/period-figures");
+    expect((await loadPeriodFigures({ orgId, baseCurrency: "UGX", range, branchId: northId })).expenses).toBe(NORTH.expense);
+    expect((await loadPeriodFigures({ orgId, baseCurrency: "UGX", range })).expenses).toBe(NORTH.expense + SOUTH.expense);
 
     const now = new Date("2026-12-07T09:00:00Z");
     expect(await r.loadOverdueInvoiceTotals({ orgId, baseCurrency: "UGX", now, branchId: northId }))

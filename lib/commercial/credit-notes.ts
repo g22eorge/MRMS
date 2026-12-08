@@ -37,7 +37,7 @@ export type IssueCreditNoteResult =
   /** Nothing has been paid on it, so there is nothing to credit back. */
   | { status: "NOT_SETTLED"; parentReference: string }
   /** More units than the line sold. */
-  | { status: "QUANTITY_OVER"; description: string; sold: number }
+  | { status: "QUANTITY_OVER"; description: string; sold: number; alreadyReturned?: number }
   /** The picked quantities are worth nothing. */
   | { status: "NOTHING_TO_CREDIT" }
   /** With the credit notes already raised this would exceed the bill; `left` may still be credited. */
@@ -51,7 +51,9 @@ export function creditNoteRefusalMessage(result: Exclude<IssueCreditNoteResult, 
     case "NOT_SETTLED":
       return `${result.parentReference} has not been paid, so there is nothing to credit back yet.`;
     case "QUANTITY_OVER":
-      return `Return quantity for "${result.description}" exceeds the ${result.sold} sold.`;
+      return result.alreadyReturned
+        ? `Return quantity for "${result.description}" exceeds what is left: ${result.sold} sold, ${result.alreadyReturned} already returned.`
+        : `Return quantity for "${result.description}" exceeds the ${result.sold} sold.`;
     case "NOTHING_TO_CREDIT":
       return "Those quantities come to nothing to credit. Check the amounts and try again.";
     case "OVER_CREDITED":
@@ -91,10 +93,23 @@ export async function issueCreditNote(
       .map((r) => [r.lineId, r.quantity]),
   );
   if (wanted.size === 0) return { status: "NOTHING_TO_CREDIT" };
-  const parent = await loadCreditNoteSource(tx, { orgId, kind: source.kind, id: source.id, lineIds: [...wanted.keys()] });
+  // Every line, so units already returned can be checked per product below.
+  const parent = await loadCreditNoteSource(tx, { orgId, kind: source.kind, id: source.id });
   if (!parent || parent.lines.length === 0) return { status: "NOT_FOUND" };
   if (!parent.settled && !input.writeOff) return { status: "NOT_SETTLED", parentReference: parent.reference };
   const currency = normalizeCurrency(parent.currency, baseCurrency);
+
+  // Units already returned on earlier credit notes count against what was sold
+  // (finding 24): a credit note item carries the product (or, for a line with
+  // none, its description), not the line, so units are compared per product.
+  const keyOf = (item: { partId: string | null; description: string }) => item.partId ?? `text:${item.description}`;
+  const earlier = await tx.creditNoteItem.findMany({
+    where: { creditNote: { orgId, ...(source.kind === "sale" ? { saleId: source.id } : { invoiceId: source.id }) } },
+    select: { partId: true, description: true, quantity: true },
+  });
+  const left = new Map<string, number>();
+  for (const line of parent.lines) left.set(keyOf(line), (left.get(keyOf(line)) ?? 0) + line.quantity);
+  for (const item of earlier) left.set(keyOf(item), (left.get(keyOf(item)) ?? 0) - item.quantity);
 
   const items: { partId: string | null; description: string; quantity: number; unitPrice: number; saleUomFactor: number | null }[] = [];
   for (const line of parent.lines) {
@@ -102,6 +117,11 @@ export async function issueCreditNote(
     const quantity = wanted.get(line.id) ?? line.quantity;
     if (quantity <= 0) continue;
     if (quantity > line.quantity) return { status: "QUANTITY_OVER", description: line.description, sold: line.quantity };
+    const stillToReturn = left.get(keyOf(line)) ?? 0;
+    if (quantity - stillToReturn > 1e-9) {
+      return { status: "QUANTITY_OVER", description: line.description, sold: line.quantity, alreadyReturned: Math.max(0, line.quantity - Math.max(0, stillToReturn)) };
+    }
+    left.set(keyOf(line), stillToReturn - quantity);
     items.push({ partId: line.partId, description: line.description, quantity, unitPrice: line.unitPrice, saleUomFactor: line.saleUomFactor });
   }
   const grossReturned = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);

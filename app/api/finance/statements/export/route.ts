@@ -97,6 +97,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
         line("Profit", "Cost of goods sold", s.figures.costOfGoods),
         line("Profit", "Gross profit", s.figures.grossProfit),
         line("Profit", "Expenses", s.figures.expenses),
+        line("Profit", "Bank and transfer charges", s.figures.bankCharges),
         line("Profit", "Profit", s.figures.netProfit),
         ...(s.fxDifference !== 0
           ? [line("Profit", `Exchange ${s.fxDifference > 0 ? "gain" : "loss"} (already part of Money in)`, Math.abs(s.fxDifference))]

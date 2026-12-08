@@ -100,21 +100,6 @@ export async function loadCashCollectionsByChannel(params: {
 }
 
 
-export type ExpenseRow = { amount: number; currency: string | null; exchangeRateToBase: number | null; paidAt: Date | null };
-
-/** Single wide fetch for the cash-flow chart — bucketed per period in JS. */
-export async function loadExpenseRows(params: {
-  orgId: string;
-  start: Date;
-  /** Only this branch (ADR-012); leave out for the whole business. */
-  branchId?: string | null;
-}): Promise<ExpenseRow[]> {
-  return prisma.expense.findMany({
-    where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), paidAt: { gte: params.start } },
-    select: { amount: true, currency: true, exchangeRateToBase: true, paidAt: true },
-  });
-}
-
 type MoneyGroupRow = { currency: string | null; rate: number | null; balance: number | null; n: number | bigint | null };
 
 function toBaseGroups(rows: MoneyGroupRow[], baseCurrency: string): number {
@@ -124,20 +109,6 @@ function toBaseGroups(rows: MoneyGroupRow[], baseCurrency: string): number {
       { amount: Number(row.balance ?? 0), currency: row.currency, exchangeRateToBase: row.rate },
       baseCurrency,
     );
-  }
-  return total;
-}
-
-export function bucketExpenses(
-  rows: ExpenseRow[],
-  baseCurrency: string,
-  range: { start: Date; end?: Date },
-): number {
-  const end = range.end ?? new Date(8640000000000000);
-  let total = 0;
-  for (const e of rows) {
-    if (!e.paidAt || e.paidAt < range.start || e.paidAt > end) continue;
-    total += baseAmount(e, baseCurrency);
   }
   return total;
 }

@@ -10,8 +10,6 @@ import { loadPayables } from "@/lib/finance/payables";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
 import { loadMoneyReceivedSeries, type MoneyTotals } from "@/lib/finance/staff-revenue";
 import {
-  loadExpenseRows,
-  bucketExpenses,
   loadReceivablesTotal,
   loadOverdueInvoiceTotals,
 } from "@/lib/finance/reconciliation";
@@ -47,7 +45,6 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   /* ── parallel data fetch ──────────────────────────────────────────────── */
   const [
     collectionRows,
-    expenseRows,
     receivables,
     payables,
     overdueInvoicesAgg,
@@ -62,7 +59,6 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       branchId,
       bucketOf: (at) => (at >= monthStart ? "this" : at < lastMonthEnd ? "last" : null),
     }).catch(() => new Map<string, MoneyTotals>()),
-    loadExpenseRows({ orgId, start: wideStart, branchId }).catch(() => []),
     loadReceivablesTotal(orgId, currency, branchId).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
 
 
@@ -81,11 +77,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   /* ── derived values ───────────────────────────────────────────────────── */
   const collectionsMtd = collectionRows.get("this") ?? { repairs: 0, pos: 0, otherInvoices: 0, total: 0 };
   const collectionsLastMonth = collectionRows.get("last")?.total ?? 0;
-  const expensesTotal = bucketExpenses(expenseRows, currency, { start: monthStart });
+  const expensesTotal = monthFigures.expenses;
   const revTotal  = collectionsMtd.total;
   const netMtd    = monthFigures.netProfit;
   // Everything taken off money in (already less refunds) to reach the
-  // profit: technician cost, cost of goods sold and expenses.
+  // profit: technician cost, cost of goods sold, expenses and bank charges.
   const expTotal  = revTotal - netMtd;
   const revPct    = collectionsLastMonth > 0
     ? Math.round(((revTotal - collectionsLastMonth) / collectionsLastMonth) * 100)
@@ -230,7 +226,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 <span className="min-w-0">
                   <span className={rowLabelClass}>Costs</span>
                   <span className={rowSubClass}>
-                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods, {formatMoneyCompact(monthFigures.technicianCost, currency)} technicians
+                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods, {formatMoneyCompact(monthFigures.technicianCost, currency)} technicians{monthFigures.bankCharges > 0 ? `, ${formatMoneyCompact(monthFigures.bankCharges, currency)} bank charges` : ""}
                   </span>
                 </span>
                 <span className={rowValueClass}>{formatMoney(expTotal, currency)}</span>

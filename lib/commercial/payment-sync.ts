@@ -205,7 +205,7 @@ export async function syncInvoicePaymentState(
 ): Promise<InvoicePaymentSyncResult> {
   const invoice = await tx.invoice.findFirst({
     where: { id: params.invoiceId, orgId: params.orgId },
-    select: { id: true, totalAmount: true, currency: true, exchangeRateToBase: true, jobId: true, status: true, paidAt: true },
+    select: { id: true, totalAmount: true, currency: true, exchangeRateToBase: true, jobId: true, status: true, paidAt: true, costOfGoodsAt: true },
   });
 
   if (!invoice) {
@@ -247,7 +247,9 @@ export async function syncInvoicePaymentState(
 
   await tx.invoice.updateMany({
     where: { id: invoice.id, orgId: params.orgId },
-    data: { paidAmount, paidAt, status },
+    // costOfGoodsAt: the first time it is settled, never cleared, so a later
+    // refund does not take its cost of goods out of a closed month (finding 21).
+    data: { paidAmount, paidAt, status, ...(paidAt && !invoice.costOfGoodsAt ? { costOfGoodsAt: paidAt } : {}) },
   });
 
   if (invoice.jobId) {
@@ -321,7 +323,7 @@ export async function syncSalePaymentState(
 ): Promise<SalePaymentSyncResult> {
   const sale = await tx.sale.findFirst({
     where: { id: params.saleId, orgId: params.orgId },
-    select: { totalAmount: true, currency: true, exchangeRateToBase: true, status: true, paidAt: true },
+    select: { totalAmount: true, currency: true, exchangeRateToBase: true, status: true, paidAt: true, costOfGoodsAt: true },
   });
 
   if (!sale) {
@@ -367,12 +369,14 @@ export async function syncSalePaymentState(
   else if (returnedQty > 0) status = "PARTIALLY_RETURNED";
   else status = isPaid ? "PAID" : "OPEN";
 
+  const salePaidAt = isPaid ? await settledAt(tx, { orgId: params.orgId, where: { saleId: params.saleId }, current: sale.paidAt }) : null;
   await tx.sale.updateMany({
     where: { id: params.saleId, orgId: params.orgId },
     data: {
       paidAmount,
-      paidAt: isPaid ? await settledAt(tx, { orgId: params.orgId, where: { saleId: params.saleId }, current: sale.paidAt }) : null,
+      paidAt: salePaidAt,
       status,
+      ...(salePaidAt && !sale.costOfGoodsAt ? { costOfGoodsAt: salePaidAt } : {}),
     },
   });
 
