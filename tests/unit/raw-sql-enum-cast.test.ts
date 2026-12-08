@@ -8,7 +8,12 @@ import { join } from "node:path";
  * "JobStatus" = text`. On 2026-12-08 that took the whole Reports page down.
  * Raw SQL must cast the column: `"status"::text IN (${Prisma.join(...)})`.
  */
-const ENUM_COLUMNS = ["status", "type", "kind", "channel", "role", "source", "method", "paymentMethod", "stage", "category", "deviceType", "priority", "state"];
+// Every column whose type is an enum, read from the schema so new ones are covered.
+const SCHEMA = readFileSync("prisma/schema.prisma", "utf8");
+const ENUMS = new Set([...SCHEMA.matchAll(/^enum (\w+)/gm)].map((m) => m[1]));
+const ENUM_COLUMNS = [
+  ...new Set([...SCHEMA.matchAll(/^\s+(\w+)\s+(\w+)(\[\])?\??/gm)].filter((m) => ENUMS.has(m[2])).map((m) => m[1])),
+];
 const PATTERN = new RegExp(`"(${ENUM_COLUMNS.join("|")})"\\s*(=|IN|<>|!=)\\s*\\(?\\$\\{`, "g");
 
 function files(dir: string): string[] {
