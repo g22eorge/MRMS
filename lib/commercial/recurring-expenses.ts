@@ -35,7 +35,7 @@ export async function issueRecurringExpense(
     select: {
       id: true, description: true, category: true, amount: true, currency: true,
       supplierId: true, frequency: true, nextDueAt: true, isActive: true,
-      autoIssue: true, notes: true,
+      autoIssue: true, notes: true, branchId: true,
     },
   });
   if (!template || !template.isActive) return { issued: false, reason: "inactive" };
@@ -70,7 +70,8 @@ export async function issueRecurringExpense(
     expenseNumber = await nextExpenseNumber(orgId, now);
     try {
       created = await prisma.$transaction(async (tx: TxClient) => {
-        const branchId = await branchForNewRecord(tx, orgId, actor ?? null);
+        // The schedule's own branch (finding 69), whoever issues it.
+        const branchId = await branchForNewRecord(tx, orgId, actor ?? null, template.branchId);
         const expense = await tx.expense.create({
           data: {
             orgId,

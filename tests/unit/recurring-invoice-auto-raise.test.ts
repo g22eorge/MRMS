@@ -8,6 +8,7 @@ import {
 } from "@/lib/commercial/recurring-invoices";
 import { advanceRecurringDate } from "@/lib/commercial/recurring-schedule";
 import { prisma } from "@/lib/prisma";
+import { ensureMainBranch } from "@/lib/branches/scope";
 
 /**
  * The daily job raises a recurring invoice that is active, ticked to raise by
@@ -32,6 +33,7 @@ async function recurring(
   const row = await prisma.recurringInvoice.create({
     data: {
       orgId: org,
+      branchId: await ensureMainBranch(prisma, org),
       clientId: ids[`client_${org}`],
       createdById: ids[`user_${org}`],
       subject: `Retainer ${key} ${stamp}`,

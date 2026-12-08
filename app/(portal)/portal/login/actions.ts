@@ -23,7 +23,8 @@ export async function portalLoginAction(_state: PortalLoginState, formData: Form
   const paused = await accountSignInPaused("portal", email);
   if (!paused.allowed) return { error: "Too many login attempts. Please wait a few minutes and try again." };
 
-  const { ok } = await loginPortalUser(email, password);
+  const { ok, closed } = await loginPortalUser(email, password);
+  if (closed) return { error: "This client portal is closed. Please contact your service provider." };
   if (!ok) {
     await recordFailedSignIn("portal", email);
     return { error: "Invalid email or password" };

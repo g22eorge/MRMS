@@ -579,6 +579,15 @@ export async function cancelPendingJobMessages(orgId: string, jobId: string, why
   return result.count;
 }
 
+/** Close status messages still waiting that a later status change replaces (finding 73). */
+export async function closeReplacedMessages(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await prisma.outboundMessage.updateMany({
+    where: { id: { in: ids }, status: "PENDING", lockedAt: null },
+    data: { status: "DEAD", nextAttemptAt: new Date(0), lastError: "Replaced by a later status change" },
+  });
+}
+
 export async function cancelScheduledMessages(filter: {
   orgId: string;
   jobId: string;

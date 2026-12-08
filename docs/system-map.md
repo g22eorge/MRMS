@@ -11,8 +11,8 @@ re-checked in the code by hand when found.
 ## Still pending
 
 All 46 first-pass findings are fixed in code. The second pass found 54
-more (47 to 100): batches 8 and 9 fixed 37, and the 17 below are still open.
-What is left for the owner:
+more (47 to 100): batches 8 to 11 fixed all of them (55 was settled by
+decision: one shared store). What is left for the owner:
 
 | What | Who | Where it stands |
 | --- | --- | --- |
@@ -78,37 +78,7 @@ finding was reported with file and line and, where it touches money, with
 counts from the development data. ✔ marks a claim re-checked by hand.
 **Decision** marks one that needs the owner before it is fixed.
 
-### Stock, purchasing and the till
-
-52. **Decision.** Parts fitted on a repair count as cost only if the invoice has a line for them, and at today's cost (`job-invoice-lines.ts:150-171, 245-258`; EIS/JOB/2026/11/0004, 17,000 missing). Cost on the day fitted, or the day paid?
-55. **Decision.** Stock always moves at the default location whatever the branch. One store per branch?
-57. **Decision.** A supplier bill against an order is capped loosely (`supplier-bills/actions.ts:91-129`). Cap at the order value or at what was received?
-58. **Decision.** Old stock adjustments are unsigned: 17 of 82 parts' ledgers disagree with the quantity on hand (+40,673). Approve a checked data correction?
-
-### Documents and the client portal
-
-60. **Decision.** The portal never shows repair quotations (22 jobs have one, stored only as a number), so its Approve button cannot be reached; and a portal approval leaves the job Awaiting approval and records it differently from staff. Should clients approve repairs in the portal, and does that start the repair?
-61. **Decision.** A quotation raised from a job sends the job's bill as its PDF, and the assessment PDF prints the newest quotation even when it is a draft or void. None exist yet. Keep "job" as a quotation source, or remove it?
-64. **Decision.** The portal ignores the module switches (repair requests still accepted with Jobs off, invoices still shown with Invoicing off) and the organisation's active flag. Should the portal follow the switches?
-66. **Decision.** Five quotations converted to invoices still read Expired, so the acceptance rate under-reports wins. Correct them; is the lead's win date the invoice date or today?
-68. **Decision.** A repair quotation's amount is never stored, so re-sending prints today's bill under the original number. Store the quoted amount, or number a new quote when the bill changes?
-69. **Decision.** Recurring invoices and expenses have no branch (all land on the main branch; anyone can see and change every branch's templates) and recurring invoices carry no VAT. Templates per branch? VAT on recurring invoices?
-
-### Repair jobs, messaging and the scheduler
-
-73. **Decision.** Client messages go out at any hour and on every status flip (8 in four minutes past midnight to one client). A send window for all client messages or automated ones only, and how long to merge quick flips?
-77. **Decision.** Intake approve and reject messages skip the outbox; payment confirmations and warranty messages ignore the client-updates switch. Which messages should the switch cover?
-
-### Tenancy, roles and branches
-
-87. **Decision.** A lead given to someone on another branch stays on the maker's branch, and the assignee cannot open it. Lead follows the assignee, the administrator picks, or refuse?
-90. **Decision.** Downloads fail during impersonation (closed, no leak); the outbox shows every branch's messages to branch-limited staff. Should the outbox follow the branch limit?
-
-### Money figures
-
-98. **Decision.** The P&L, VAT return, trial balance and balance sheet show the whole business to a branch-limited finance user, against ADR-012. Close the books pages to them, or put the P&L and VAT on their branch?
-99. **Decision.** VAT collected counts as revenue and profit, and the books never post VAT owed (account 2100 is empty; 558,000 VAT sits on Eagle's open invoices). Voiding a sale removes its VAT from the month it was reported in. Is profit gross or net of VAT; should payments post VAT to 2100; does a void's VAT come off in the month voided?
-100. Lesser: three different "taken today" figures; portal shop purchases show unpaid carts as due, and the portal repair page labels a base-currency amount in the invoice's currency; Reports count only Completed as finished (not Delivered) in technician performance, device insights and turnaround; the assistant's supplier payments ignore currency; old foreign-currency payments without a rate count as 0.
+All second-pass findings are fixed; the Progress section lists them by batch.
 
 ## Owner decisions
 
@@ -165,6 +135,37 @@ counts from the development data. ✔ marks a claim re-checked by hand.
   submits the new templates to Meta, and the old ones go on without links
   until then.
 - Clients get no message for the outsourcing statuses.
+
+### 2026-12-08, second pass (batches 10 and 11)
+
+- 52: every part fitted on a repair counts as cost, at its cost on the day it
+  was fitted, whether or not the invoice lists it.
+- 55: keep one shared store; each movement still records its branch.
+- 57: a supplier bill is capped at the value received on the order so far.
+- 58: a checked data correction brings the 17 parts' stock records in line
+  with their quantity on hand, rehearsed on a copy first.
+- 60: clients approve repair quotations in the portal, and approval starts the
+  repair, recorded as a staff approval is.
+- 61: "job" is removed as a sales quotation source; the assessment PDF ignores
+  draft and void quotations.
+- 64: the portal follows the module switches and the workspace's active flag.
+- 66: the five converted quotations become Accepted; the lead's win date is
+  the invoice date.
+- 68: a repair quotation stores its quoted amount; a changed bill is sent
+  under a new quotation number.
+- 69: recurring invoices and expenses belong to a branch (existing ones to the
+  main branch); recurring invoices follow the VAT setting.
+- 73: automatic client messages wait for 8am to 8pm Kampala, and status
+  changes within 10 minutes send only the last; messages sent by hand go at
+  once.
+- 77: the client-updates switch covers status updates only; intake replies go
+  through the outbox.
+- 87: a lead given to someone on another branch moves to their branch.
+- 90: the outbox follows the branch limit.
+- 98: branch-limited staff see the P&L and VAT return for their branch; the
+  trial balance and balance sheet are closed to them.
+- 99: revenue and profit are net of VAT; payments post VAT to VAT owed (2100);
+  a void's VAT comes off in the month voided.
 
 ## Progress
 
@@ -311,3 +312,28 @@ counts from the development data. ✔ marks a claim re-checked by hand.
   nothing goes to the client while a repair is outsourced; delivered jobs get
   the rating link, and the link templates for Meta are drafted in
   `docs/whatsapp-link-templates.md` for the owner to submit.
+- **Batch 10** (second pass): findings 52, 55, 57, 58, 60, 61, 64, 66, 68,
+  69, 100. Parts fitted on a repair count as cost at their cost on the day
+  fitted, invoiced or not; stock stays one shared store (decision only); a
+  supplier bill is capped at what was received; a checked correction brings
+  17 parts' stock records in line with the quantity on hand (migration
+  `20261209100000_stock_record_correction`); clients approve a repair
+  quotation in the portal and that starts the repair; "job" is no longer a
+  sales quotation source and the assessment PDF skips draft and void
+  quotations; the portal follows the module switches and closes for an
+  inactive workspace; converted quotations read Accepted and their leads Won
+  on the invoice date (`20261209110000_converted_quotations_accepted`); a
+  repair quotation stores its amount and a changed bill gets a new number;
+  recurring templates belong to a branch and recurring invoices carry VAT when
+  ticked (`20261209120000_quoted_amount_recurring_branch`); the lesser figure
+  faults (taken today, portal amounts and currency, finished statuses,
+  supplier currency, rate-less payments).
+- **Batch 11** (second pass): findings 73, 77, 87, 90, 98, 99. Automatic
+  client messages go between 8am and 8pm in the business's time, and status
+  changes within 10 minutes reach the client once; intake approve and reject
+  go through the outbox; a lead follows its assignee's branch; the outbox
+  follows the branch limit; the P&L and VAT return show a branch-limited
+  user their branch, and the trial balance and balance sheet are closed to
+  them; revenue and profit are net of VAT, new payments and refunds post
+  their VAT to 2100 (older ledger entries are not restated), and a void's VAT
+  comes off in the month voided.

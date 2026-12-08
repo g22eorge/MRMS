@@ -18,7 +18,9 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyLeadStatus, notifyQuotationStatus } from "@/lib/notifications";
-import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
+import { assigneeBranch, branchMoveNote } from "@/lib/leads/assignee-branch";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { quotationApprovalRefusal, renewedQuotation } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
 import { recordAudit } from "@/lib/audit/record";
@@ -104,7 +106,8 @@ export async function createLead(data: {
     return dup;
   }
 
-  const branchId = await branchForNewRecord(prisma, orgId, user);
+  // A lead given to someone on another branch starts on theirs (finding 87).
+  const branchId = (await assigneeBranch(prisma, orgId, parsed.data.assignedToId)) ?? (await branchForNewRecord(prisma, orgId, user));
   const lead = await prisma.lead.create({
     data: {
       fullName,
@@ -225,7 +228,7 @@ export async function updateLeadDetails(
     ...leadScopeWhere(user, !can.viewAllSales(user)),
   };
 
-  const existing = await prisma.lead.findFirst({ where: leadAccessWhere, select: { id: true, assignedToId: true } });
+  const existing = await prisma.lead.findFirst({ where: leadAccessWhere, select: { id: true, assignedToId: true, branchId: true } });
   if (!existing) throw new Error("Lead not found");
 
   // A lead may keep the person it already has. Giving it to someone new
@@ -234,6 +237,11 @@ export async function updateLeadDetails(
     const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
     if (!assignee) throw new Error("Assigned user not found");
   }
+  // Given to someone limited to another branch: the lead moves there, so they
+  // can open it (finding 87).
+  const newAssignee = parsed.data.assignedToId && parsed.data.assignedToId !== existing.assignedToId ? parsed.data.assignedToId : null;
+  const movedTo = newAssignee ? await assigneeBranch(prisma, orgId, newAssignee) : null;
+  const branchMove = movedTo && movedTo !== existing.branchId ? movedTo : null;
 
   const validSources: LeadSource[] = ["WALK_IN", "REFERRAL", "PHONE", "SOCIAL_MEDIA", "WEBSITE", "OTHER"];
   const source = validSources.includes(parsed.data.source as LeadSource)
@@ -254,6 +262,7 @@ export async function updateLeadDetails(
       estimatedValue: parsed.data.estimatedValue ?? null,
       followUpAt: followUpAt && !Number.isNaN(followUpAt.getTime()) ? followUpAt : null,
       assignedToId: parsed.data.assignedToId ?? undefined,
+      ...(branchMove ? { branchId: branchMove } : {}),
     },
   });
 
@@ -265,9 +274,20 @@ export async function updateLeadDetails(
       note: "Lead details updated",
     },
   });
+  if (branchMove && newAssignee) {
+    const note = await branchMoveNote(prisma, orgId, branchMove, newAssignee);
+    await prisma.leadActivity.create({ data: { leadId, userId: user.id, type: "NOTE", note } });
+    await writeSystemAuditEvent({
+      orgId, actorUserId: user.id, entityType: "Lead", entityId: leadId, action: "LEAD_BRANCH_MOVED", summary: note,
+      before: { branchId: existing.branchId }, after: { branchId: branchMove, assignedToId: newAssignee },
+    }).catch(() => null);
+  }
 
   revalidatePath(`/sales/leads/${leadId}`);
   revalidatePath("/sales");
+  // Moved away from someone limited to another branch: they can no longer open it.
+  const limit = branchLimit(user);
+  return { movedToBranch: branchMove, movedOutOfReach: Boolean(branchMove && limit && limit !== branchMove) };
 }
 
 // Quick-advance action used by inline forms in the lead list

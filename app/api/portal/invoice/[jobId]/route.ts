@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { getPortalApiSession } from "@/lib/portal-auth";
+import { portalSectionDenied } from "@/lib/portal/sections";
 import { renderInvoicePdf } from "@/lib/pdf/document-renderers";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 
@@ -13,6 +14,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ jobId: stri
   const { jobId } = await ctx.params;
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
+  const repairsOff = await portalSectionDenied(session.org.id, "repairs");
+  if (repairsOff) return repairsOff;
+  const documentsOff = await portalSectionDenied(session.org.id, "documents");
+  if (documentsOff) return documentsOff;
 
   // Isolation: the repair must belong to this customer + shop, and have an invoice.
   const job = await prisma.job.findFirst({

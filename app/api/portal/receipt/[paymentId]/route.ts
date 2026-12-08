@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { getPortalApiSession } from "@/lib/portal-auth";
+import { portalSectionDenied } from "@/lib/portal/sections";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { pdfAttachmentResponse, safePdfFilename, pdfInline } from "@/lib/pdf/pdf-response";
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
   const { paymentId } = await ctx.params;
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
+  const documentsOff = await portalSectionDenied(session.org.id, "documents");
+  if (documentsOff) return documentsOff;
 
   const payment = await prisma.payment.findFirst({
     where: { id: paymentId, orgId: session.org.id },

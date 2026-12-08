@@ -62,19 +62,26 @@ export async function loadProfitAndLoss(params: {
   orgId: string;
   baseCurrency: string;
   period: { current: Range; prior: Range };
+  /**
+   * One branch's profit (ADR-012, finding 98). The ledger is kept for the
+   * whole business, not per branch, so its account lines are left out.
+   */
+  branchId?: string | null;
 }) {
   const { orgId, baseCurrency, period } = params;
+  const branchId = params.branchId ?? null;
   const { start: from, end: to } = period.current;
   const { start: priorFrom, end: priorTo } = period.prior;
 
   // What exchange rates gained or lost on money received in the period.
-  const fxDifference = await periodExchangeDifference(prisma, { orgId, baseCurrency, range: period.current });
+  const fxDifference = await periodExchangeDifference(prisma, { orgId, baseCurrency, range: period.current, branchId });
 
+  const noLines: Awaited<ReturnType<typeof postedAccountSums>> = [];
   const [figures, lines, priorLines] = await Promise.all([
     // The period's profit: the same figure as Reports and the finance home.
-    loadPeriodFigures({ orgId, baseCurrency, range: period.current }),
-    postedAccountSums(orgId, { gte: from, lte: to }),
-    postedAccountSums(orgId, { gte: priorFrom, lte: priorTo }),
+    loadPeriodFigures({ orgId, baseCurrency, range: period.current, branchId }),
+    branchId ? noLines : postedAccountSums(orgId, { gte: from, lte: to }),
+    branchId ? noLines : postedAccountSums(orgId, { gte: priorFrom, lte: priorTo }),
   ]);
 
   function buildRows(type: "REVENUE" | "EXPENSE"): ProfitAndLossAccountRow[] {
@@ -119,6 +126,8 @@ export async function loadProfitAndLoss(params: {
     priorNetIncome,
     /** Whether any posted entry falls in the period. */
     hasData: lines.length > 0,
+    /** False for one branch: the ledger covers the whole business. */
+    ledgerShown: !branchId,
   };
 }
 

@@ -7,7 +7,7 @@ import { Prisma } from "@prisma/client";
  * Maps every `Decimal` column to `number` at the Prisma boundary.
  *
  * Money is stored as exact `numeric` in Postgres (see
- * docs/pg-migration/numeric-classification.json: 103 columns across
+ * docs/pg-migration/numeric-classification.json: 104 columns across
  * 44 models) while the application reads and writes plain numbers. A
  * `result` extension is what makes those two facts consistent: it changes the
  * field's declared type as well as its value, so TypeScript and the runtime
@@ -255,6 +255,12 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         needs: { externalTechFee: true },
         compute(r) {
           return r.externalTechFee === null || r.externalTechFee === undefined ? null : Number(r.externalTechFee);
+        },
+      },
+      quotedAmount: {
+        needs: { quotedAmount: true },
+        compute(r) {
+          return r.quotedAmount === null || r.quotedAmount === undefined ? null : Number(r.quotedAmount);
         },
       },
     },

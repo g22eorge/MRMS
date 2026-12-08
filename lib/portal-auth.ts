@@ -70,7 +70,7 @@ const PORTAL_USER_SELECT = {
   client: { select: CLIENT_ACCOUNT_SELECT },
   // Additional accounts this login may act for (e.g. C-Care IHK + IMC).
   linkedClients: { select: { client: { select: CLIENT_ACCOUNT_SELECT } } },
-  org: { select: { id: true, name: true, slug: true, baseCurrency: true } },
+  org: { select: { id: true, name: true, slug: true, baseCurrency: true, isActive: true } },
 } as const;
 
 export type PortalClientAccount = { id: string; fullName: string; organization: string | null; email: string | null; phone: string };
@@ -85,20 +85,25 @@ export type PortalContext = {
 };
 
 /** Verify credentials and, on success, establish a portal session. */
-export async function loginPortalUser(email: string, password: string): Promise<{ ok: boolean }> {
+export async function loginPortalUser(email: string, password: string): Promise<{ ok: boolean; closed?: boolean }> {
   const candidates = await prisma.portalUser.findMany({
     where: { email: email.trim().toLowerCase(), isActive: true },
-    select: { id: true, passwordHash: true },
+    select: { id: true, passwordHash: true, org: { select: { isActive: true } } },
   });
+  let closed = false;
   for (const c of candidates) {
     if (!c.passwordHash) continue;
     const ok = await verifyPassword({ hash: c.passwordHash, password });
-    if (ok) {
-      await createPortalSession(c.id);
-      return { ok: true };
+    if (!ok) continue;
+    // A workspace that is switched off has a closed portal (finding 64).
+    if (!c.org.isActive) {
+      closed = true;
+      continue;
     }
+    await createPortalSession(c.id);
+    return { ok: true };
   }
-  return { ok: false };
+  return { ok: false, closed };
 }
 
 export async function createPortalSession(portalUserId: string) {
@@ -120,6 +125,15 @@ export async function createPortalSession(portalUserId: string) {
 
 /** Resolve the current portal session, or null. Validates the cookie signature + expiry. */
 export async function getPortalSession(): Promise<PortalContext | null> {
+  const state = await resolvePortalSession();
+  return state && "ctx" in state ? state.ctx : null;
+}
+
+/**
+ * The session, or `closed` when it belongs to a workspace that has been
+ * switched off: its portal is closed and nothing in it opens (finding 64).
+ */
+async function resolvePortalSession(): Promise<{ ctx: PortalContext } | { closed: true } | null> {
   const store = await cookies();
   const raw = store.get(COOKIE)?.value;
   if (!raw) return null;
@@ -142,6 +156,7 @@ export async function getPortalSession(): Promise<PortalContext | null> {
 
   const pu = session.portalUser;
   if (!pu || !pu.isActive) return null;
+  if (!pu.org.isActive) return { closed: true };
 
   // Accessible accounts = primary client + any linked clients, deduped by id.
   const accessibleClients: PortalClientAccount[] = [];
@@ -156,10 +171,12 @@ export async function getPortalSession(): Promise<PortalContext | null> {
   const active = (requested && accessibleClients.find((c) => c.id === requested)) || pu.client;
 
   return {
-    portalUser: { id: pu.id, name: pu.name, email: pu.email, role: pu.role, orgId: pu.orgId, clientId: pu.clientId, mustChangePassword: pu.mustChangePassword },
-    client: active,
-    accessibleClients,
-    org: pu.org,
+    ctx: {
+      portalUser: { id: pu.id, name: pu.name, email: pu.email, role: pu.role, orgId: pu.orgId, clientId: pu.clientId, mustChangePassword: pu.mustChangePassword },
+      client: active,
+      accessibleClients,
+      org: { id: pu.org.id, name: pu.org.name, slug: pu.org.slug, baseCurrency: pu.org.baseCurrency },
+    },
   };
 }
 
@@ -197,7 +214,9 @@ export async function getPortalApiSession(): Promise<PortalContext | null> {
 
 /** Require a portal session or redirect to the portal login. */
 export async function requirePortalSession(): Promise<PortalContext> {
-  const ctx = await getPortalSession();
+  const state = await resolvePortalSession();
+  if (state && "closed" in state) redirect("/portal/login?closed=1");
+  const ctx = state?.ctx;
   if (!ctx) redirect("/portal/login");
   // A login still carrying the password an admin handed out sees nothing until
   // it is replaced. Every portal page comes through here, so this is the one
@@ -210,7 +229,9 @@ export async function requirePortalSession(): Promise<PortalContext> {
 
 /** For the change-password screen itself, which must load while the flag is set. */
 export async function requirePortalSessionAllowingPasswordChange(): Promise<PortalContext> {
-  const ctx = await getPortalSession();
+  const state = await resolvePortalSession();
+  if (state && "closed" in state) redirect("/portal/login?closed=1");
+  const ctx = state?.ctx;
   if (!ctx) redirect("/portal/login");
   return ctx;
 }

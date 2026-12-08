@@ -1,5 +1,6 @@
 import { plainStatus } from "@/lib/portal/status-label";
 import { requirePortalSession } from "@/lib/portal-auth";
+import { requirePortalSection } from "@/lib/portal/sections";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
@@ -19,6 +20,7 @@ function fmtDate(d: Date | null) {
 
 export default async function PortalDocumentsPage() {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const sections = await requirePortalSection(org.id, "documents");
 
   const invoiceSelect = {
     id: true, invoiceNumber: true, subject: true, totalAmount: true, paidAmount: true, currency: true, status: true, issuedAt: true,
@@ -76,10 +78,12 @@ export default async function PortalDocumentsPage() {
   // Things bought over the counter. They are in the billed total as well; the
   // paper for a purchase is its receipt, listed with the others below.
   const purchases = await prisma.sale.findMany({
-    where: { orgId: org.id, clientId: client.id, status: { not: "VOID" } },
+    // The one rule for owed (lib/finance/reconciliation.ts): a cart nobody
+    // has paid anything on is not a purchase and is not debt (finding 100).
+    where: { orgId: org.id, clientId: client.id, status: { not: "VOID" }, payments: { some: CASH_IN_PAYMENT } },
     orderBy: { createdAt: "desc" },
     select: {
-      id: true, saleNumber: true, totalAmount: true, paidAmount: true, currency: true, createdAt: true,
+      id: true, saleNumber: true, status: true, totalAmount: true, paidAmount: true, currency: true, createdAt: true,
       exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       payments: invoiceSelect.payments,
     },
@@ -102,7 +106,7 @@ export default async function PortalDocumentsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="documents" accounts={accessibleClients} activeClientId={client.id} />
+      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="documents" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
       <div>
         <h1 className="text-xl font-black text-[var(--ink)]">Documents</h1>
       </div>
@@ -226,7 +230,7 @@ export default async function PortalDocumentsPage() {
       <section className={cardClass}>
         <p className={headClass}>Shop purchases ({purchases.length})</p>
         {purchases.map((sale) => {
-          const outstanding = documentOwed(sale, org.baseCurrency).doc.owed;
+          const outstanding = sale.status === "RETURNED" ? 0 : documentOwed(sale, org.baseCurrency).doc.owed;
           return (
             <div key={sale.id} className={rowClass}>
               <div className="min-w-0">

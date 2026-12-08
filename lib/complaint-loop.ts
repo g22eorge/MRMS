@@ -15,6 +15,7 @@ import { NotificationType, OutboundMessageType } from "@prisma/client";
 import { COMPLAINT_CATEGORY_LABELS } from "@/lib/complaints";
 import { feedbackKey } from "@/lib/feedback/token";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
+import { automaticSendAt } from "@/lib/notifications/client-send-window";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
 
@@ -74,6 +75,8 @@ async function messageClient(orgId: string, complaint: { clientPhone: string; jo
     type: OutboundMessageType.COMPLAINT_UPDATE,
     jobId: complaint.jobId ?? undefined,
     provider: "meta",
+    // Within sending hours (finding 73).
+    sendAt: await automaticSendAt(orgId),
   });
 }
 

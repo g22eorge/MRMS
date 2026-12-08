@@ -211,11 +211,11 @@ describe("cash flow", () => {
     expect(every.text).toContain(`Repair invoice receipts,${NORTH.paid + SOUTH.paid}`);
   });
 
-  test("the statements outside the brief stay whole business", async () => {
+  test("the profit and loss download is the person's branch (finding 98)", async () => {
     limitedNorth();
     const pl = await csvFile("/api/finance/statements/export?type=profit-and-loss&year=2026&month=11&mode=month");
     expect(pl.status).toBe(200);
-    expect(pl.about.Branch).toBeUndefined();
+    expect(pl.about.Branch).toBe("North");
   });
 });
 

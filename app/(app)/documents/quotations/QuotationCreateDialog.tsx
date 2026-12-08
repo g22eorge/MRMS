@@ -57,14 +57,6 @@ type LeadOption = {
   interest: string | null;
 };
 
-type JobOption = {
-  id: string;
-  jobNumber: string;
-  brand: string;
-  model: string;
-  client: { fullName: string; phone: string | null; address: string | null; organization: string | null } | null;
-};
-
 type PartOption = { id: string; sku: string; name: string; unitCost: number | null; sellingPrice?: number | null; taxable?: boolean; taxRate?: number | null; qtyOnHand: number };
 
 type TaxRateOption = { id: string; name: string; code: string; rate: number; isDefault: boolean };
@@ -75,7 +67,6 @@ type Props = {
   canOverrideDiscount: boolean;
   clients: ClientOption[];
   leads: LeadOption[];
-  jobs: JobOption[];
   parts: PartOption[];
   taxRates: TaxRateOption[];
   defaultTaxApplicable: boolean;
@@ -91,7 +82,6 @@ export function QuotationCreateDialog({
   canOverrideDiscount,
   clients,
   leads,
-  jobs,
   parts,
   taxRates,
   defaultTaxApplicable,
@@ -148,7 +138,6 @@ export function QuotationCreateDialog({
               canOverrideDiscount={canOverrideDiscount}
               clients={clients}
               leads={leads}
-              jobs={jobs}
               parts={parts}
               taxRates={taxRates}
               defaultTaxApplicable={defaultTaxApplicable}

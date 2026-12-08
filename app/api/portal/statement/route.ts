@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { getPortalApiSession } from "@/lib/portal-auth";
+import { portalSectionDenied } from "@/lib/portal/sections";
 import { generateStatementBuffer } from "@/lib/pdf/generate-statement";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest) {
   const inline = pdfInline(req.nextUrl.searchParams);
   const session = await getPortalApiSession();
   if (!session) return new Response("Unauthorized", { status: 401 });
+  const documentsOff = await portalSectionDenied(session.org.id, "documents");
+  if (documentsOff) return documentsOff;
 
   const result = await generateStatementBuffer(session.org.id, session.client.id, session.org.baseCurrency);
   if (!result.ok) return pdfGenerationErrorResponse(result.error, 404);

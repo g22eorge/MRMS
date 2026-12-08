@@ -9,6 +9,8 @@ import { loadVatFigures } from "@/lib/finance/vat";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { parsePeriodInt } from "@/lib/date-eat";
+import { resolveBranchView } from "@/lib/reports/branch-view";
+import { BranchNote } from "@/components/shared/BranchPicker";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +47,9 @@ export default async function VatReportPage({
   const from = mode === "ytd" ? new Date(year, 0, 1) : new Date(year, month - 1, 1);
   const to = new Date(year, month, 0, 23, 59, 59);
 
-  const figures = await loadVatFigures({ orgId, baseCurrency: currency, from, to });
+  // Someone limited to a branch sees that branch's VAT only (finding 98).
+  const view = await resolveBranchView(orgId, user);
+  const figures = await loadVatFigures({ orgId, baseCurrency: currency, from, to, branchId: view.where.branchId ?? null });
 
   const posVat = figures.pos.vat;
   const posGross = figures.pos.gross;
@@ -86,7 +90,9 @@ export default async function VatReportPage({
       <div className="hidden print:block">
         <p className="text-base font-bold text-[var(--ink)]">VAT</p>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">{periodLabel}</p>
+        {view.limited ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Branch: {view.branchName}</p> : null}
       </div>
+      {view.showLimitNote && view.branchName ? <BranchNote name={view.branchName} className="no-print" /> : null}
 
       {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
       <div className="no-print flex flex-wrap items-center gap-2">

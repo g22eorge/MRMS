@@ -137,8 +137,10 @@ describe("loadCostOfGoodsEvents()", () => {
 
   it("uses the cost when sold, and takes returns off at the cost they were sold at", async () => {
     const events = await loadCostOfGoodsEvents(orgId, range);
-    expect(events.map((e) => e.cost).sort((a, b) => a - b)).toEqual([-900, 1_800, 1_800]);
-    expect(await loadCostOfGoodsSold(orgId, range)).toBe(2_700);
+    // The repair invoice's part line is not its cost: a repair is costed from
+    // the parts fitted on its job (finding 52), and this one has no job.
+    expect(events.map((e) => e.cost).sort((a, b) => a - b)).toEqual([-900, 1_800]);
+    expect(await loadCostOfGoodsSold(orgId, range)).toBe(900);
   });
 
   it("salesOnly leaves out repair invoices and the credit notes on them", async () => {
@@ -153,8 +155,8 @@ describe("one profit figure (issue #26)", () => {
       expect(read(page)).toContain("loadPeriodFigures(");
     }
     // The P&L page and its spreadsheet download read it through loadProfitAndLoss.
-    expect(read("app/(app)/finance/reports/pl/page.tsx")).toContain("loadProfitAndLoss({ orgId, baseCurrency: currency, period })");
-    expect(read("lib/finance/statement-figures.ts")).toContain("loadPeriodFigures({ orgId, baseCurrency, range: period.current })");
+    expect(read("app/(app)/finance/reports/pl/page.tsx")).toContain("loadProfitAndLoss({ orgId, baseCurrency: currency, period, branchId })");
+    expect(read("lib/finance/statement-figures.ts")).toContain("loadPeriodFigures({ orgId, baseCurrency, range: period.current, branchId })");
     const reports = read("app/(app)/reports/page.tsx");
     expect(reports).not.toContain("loadCogsForRange");
     expect(reports).not.toMatch(/const netProfit = grossProfit -/);

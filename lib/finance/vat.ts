@@ -81,28 +81,37 @@ export function vatFigures(
   };
 }
 
-/** Sales that were paid, whatever was returned afterwards. */
-const PAID_SALE_STATUSES = ["PAID", "PARTIALLY_RETURNED", "RETURNED"] as const;
+/**
+ * Sales that were paid, whatever happened afterwards: a return or a void
+ * gives its VAT back through its credit note in the period of the return or
+ * void, and never takes it out of the period it was reported in (finding 99).
+ * Dated by when the sale was first paid in full (`costOfGoodsAt`, never
+ * cleared), since a refund clears `paidAt`.
+ */
+const PAID_SALE_STATUSES = ["PAID", "PARTIALLY_RETURNED", "RETURNED", "VOID"] as const;
 
-export async function loadVatFigures(params: { orgId: string; baseCurrency: string; from: Date; to: Date }): Promise<VatFigures> {
+/** `branchId` limits every document to one branch (ADR-012, finding 98); leave it out for the whole business. */
+export async function loadVatFigures(params: { orgId: string; baseCurrency: string; from: Date; to: Date; branchId?: string | null }): Promise<VatFigures> {
   const { orgId, baseCurrency, from, to } = params;
+  const branch = params.branchId ? { branchId: params.branchId } : {};
   const window = { gte: from, lte: to };
   const money = { currency: true, exchangeRateToBase: true } as const;
   const [sales, invoices, creditNotes, bills] = await Promise.all([
     prisma.sale.findMany({
-      where: { orgId, status: { in: [...PAID_SALE_STATUSES] }, paidAt: window },
+      where: { orgId, ...branch, status: { in: [...PAID_SALE_STATUSES] }, costOfGoodsAt: window },
       select: { ...money, totalAmount: true, vatAmount: true },
     }),
     prisma.invoice.findMany({
-      where: { orgId, status: "PAID", paidAt: window },
+      where: { orgId, ...branch, status: "PAID", paidAt: window },
       select: { ...money, totalAmount: true, lines: { select: { taxAmount: true } } },
     }),
     prisma.creditNote.findMany({
       where: {
         orgId,
+        ...branch,
         issuedAt: window,
         OR: [
-          { sale: { status: { in: [...PAID_SALE_STATUSES] }, paidAt: { not: null } } },
+          { sale: { status: { in: [...PAID_SALE_STATUSES] }, costOfGoodsAt: { not: null } } },
           { invoice: { status: "PAID" } },
         ],
       },
@@ -114,7 +123,7 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
       },
     }),
     prisma.supplierBill.findMany({
-      where: { orgId, status: { not: "CANCELLED" }, issuedAt: window },
+      where: { orgId, ...branch, status: { not: "CANCELLED" }, issuedAt: window },
       select: { ...money, subtotal: true, taxAmount: true },
     }),
   ]);

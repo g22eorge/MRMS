@@ -35,7 +35,7 @@ export async function generateQuotationBuffer(
       diagnosisNotes: true, externalDiagnosis: true, recommendedRepair: true,
       recommendationOption: true, clientConversationNote: true, partsNeeded: true,
       clientBill: true, vatApplicable: true, clientApproved: true,
-      quotedAt: true, quotationNumber: true, repairTimeline: true, workDone: true,
+      quotedAt: true, quotationNumber: true, quotedAmount: true, quotedVatApplicable: true, repairTimeline: true, workDone: true,
       client: { select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, accountNumber: true } },
     },
   });
@@ -55,8 +55,10 @@ export async function generateQuotationBuffer(
     plan: org?.plan ?? "STARTER",
   });
   const QuoteDoc = QuotationTemplateComponent(templateKey);
-  const bill = getClientBill(job) ?? 0;
-  const vatApplicable = job.vatApplicable ?? branding.vatDefaultApplicable;
+  // The figures stored when the number was issued (finding 68); a quotation
+  // not issued yet, or issued before they were stored, shows the bill.
+  const bill = job.quotedAmount ?? getClientBill(job) ?? 0;
+  const vatApplicable = job.quotedVatApplicable ?? job.vatApplicable ?? branding.vatDefaultApplicable;
   const vatRate = Math.max(0, branding.vatRatePercent) / 100;
   const repairCost = vatApplicable && bill > 0 ? bill / (1 + vatRate) : bill;
   const vatAmount = vatApplicable ? Math.max(bill - repairCost, 0) : 0;

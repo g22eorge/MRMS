@@ -11,13 +11,12 @@ import { toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { NewQuotationForm } from "./NewQuotationForm";
-import { branchWhere } from "@/lib/branches/scope";
 import { leadScopeWhere } from "@/lib/leads/access";
 
 export default async function NewQuotationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ leadId?: string; clientId?: string; jobId?: string }>;
+  searchParams: Promise<{ leadId?: string; clientId?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
 
@@ -29,7 +28,7 @@ export default async function NewQuotationPage({
   const currency = org.baseCurrency;
   const canOverrideDiscount = can.overrideDiscount(user);
 
-  const [leadName, clientName, clients, leads, jobs, parts, taxRates, branding] = await Promise.all([
+  const [leadName, clientName, clients, leads, parts, taxRates, branding] = await Promise.all([
     params.leadId
       ? prisma.lead.findFirst({
           where: {
@@ -59,17 +58,6 @@ export default async function NewQuotationPage({
       take: 150,
       select: { id: true, fullName: true, phone: true, organization: true, interest: true },
     }),
-    prisma.job.findMany({
-      where: {
-        orgId,
-        ...branchWhere(user),
-        status: { notIn: ["CLOSED"] },
-        ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
-      },
-      orderBy: { updatedAt: "desc" },
-      take: 150,
-      select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { fullName: true, phone: true, address: true, organization: true } } },
-    }),
     prisma.part.findMany({
       where: { orgId, isActive: true },
       orderBy: [{ name: "asc" }],
@@ -97,13 +85,11 @@ export default async function NewQuotationPage({
       <NewQuotationForm
         leadId={params.leadId}
         clientId={params.clientId}
-        jobId={params.jobId}
         currency={currency}
         currencies={org.supportedCurrencies}
         canOverrideDiscount={canOverrideDiscount}
         clients={toClientSafe(clients)}
         leads={toClientSafe(leads)}
-        jobs={toClientSafe(jobs)}
         parts={toClientSafe(parts)}
         taxRates={toClientSafe(taxRates)}
         defaultTaxApplicable={branding.vatDefaultApplicable}

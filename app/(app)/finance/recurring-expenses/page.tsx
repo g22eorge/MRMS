@@ -17,6 +17,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { NewRecurringExpenseModal } from "./NewRecurringExpenseModal";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { issueRecurringExpense } from "@/lib/commercial/recurring-expenses";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import {
   RECURRING_FREQUENCIES,
   isRecurringFrequency,
@@ -54,8 +55,9 @@ export default async function RecurringExpensesPage({
   const currency = org.baseCurrency ?? "UGX";
 
   const [templates, suppliers] = await Promise.all([
+    // Staff limited to a branch see and change only its schedules (finding 69).
     prisma.recurringExpense.findMany({
-      where: { orgId },
+      where: { orgId, ...branchWhere(user) },
       include: { supplier: { select: { id: true, name: true } } },
       orderBy: [{ isActive: "desc" }, { nextDueAt: "asc" }],
     }).catch(() => []),
@@ -94,6 +96,7 @@ export default async function RecurringExpensesPage({
     const created = await prisma.recurringExpense.create({
       data: {
         orgId,
+        branchId: await branchForNewRecord(prisma, orgId, user),
         description,
         category: (CATEGORIES as readonly string[]).includes(categoryRaw) ? (categoryRaw as ExpenseCategory) : "OTHER",
         amount,
@@ -129,7 +132,7 @@ export default async function RecurringExpensesPage({
 
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
-    const template = await prisma.recurringExpense.findFirst({ where: { id, orgId }, select: { id: true, isActive: true } });
+    const template = await prisma.recurringExpense.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true, isActive: true } });
     if (!template) return;
     await prisma.recurringExpense.updateMany({
       where: { id, orgId },
@@ -148,7 +151,7 @@ export default async function RecurringExpensesPage({
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
     // Issued expenses stay on the books — only the schedule goes away.
-    await prisma.recurringExpense.deleteMany({ where: { id, orgId } });
+    await prisma.recurringExpense.deleteMany({ where: { id, orgId, ...branchWhere(user) } });
     revalidatePath("/finance/recurring-expenses");
   }
 
@@ -161,6 +164,8 @@ export default async function RecurringExpensesPage({
 
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
+    const mine = await prisma.recurringExpense.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true } });
+    if (!mine) return;
     const result = await issueRecurringExpense(orgId, id, user.id, undefined, user);
     if (!result.issued && result.reason === "not-due") {
       redirect(`/finance/recurring-expenses?error=${encodeURIComponent("This schedule is not due yet.")}`);

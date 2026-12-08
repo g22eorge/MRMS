@@ -10,6 +10,8 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { readCurrencyAndRate } from "@/lib/currency";
 import { raiseRecurringInvoice } from "@/lib/commercial/recurring-invoices";
+import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
@@ -61,8 +63,10 @@ export default async function RecurringInvoicesPage({
   const statusFilter = ["active", "paused", "due"].includes(sp.status ?? "") ? (sp.status as string) : "all";
 
   // Everything the search matches; the tabs narrow it further.
+  // Staff limited to a branch see and change only its templates (finding 69).
   const searchWhere = {
     orgId,
+    ...branchWhere(user),
     ...(q
       ? {
           OR: [
@@ -106,12 +110,13 @@ export default async function RecurringInvoicesPage({
   ]);
 
   const currency = org.baseCurrency ?? "UGX";
+  const vatDefault = (await getDocumentBrandingSettings(orgId)).vatDefaultApplicable;
 
   const activeCount = await prisma.recurringInvoice.count({
-    where: { orgId, isActive: true },
+    where: { orgId, ...branchWhere(user), isActive: true },
   }).catch(() => 0);
   const dueNow = await prisma.recurringInvoice.count({
-    where: { orgId, isActive: true, nextDueAt: { lte: now } },
+    where: { orgId, ...branchWhere(user), isActive: true, nextDueAt: { lte: now } },
   }).catch(() => 0);
   // For the counts on the tabs: the same search as the list.
   const [allMatching, activeMatching, dueMatching] = statusFilter === "all" && !q
@@ -142,6 +147,7 @@ export default async function RecurringInvoicesPage({
     if (money.error) return { error: money.error };
     const cur = money.currency;
     const autoIssue = formData.get("autoIssue") === "on";
+    const vatApplicable = formData.get("vatApplicable") === "on";
     const notes = String(formData.get("notes") ?? "").trim() || null;
     const startDateRaw = String(formData.get("startDate") ?? "").trim();
 
@@ -174,6 +180,8 @@ export default async function RecurringInvoicesPage({
     const rec = await prisma.recurringInvoice.create({
       data: {
         orgId,
+        branchId: await branchForNewRecord(prisma, orgId, user),
+        vatApplicable,
         clientId,
         subject,
         frequency,
@@ -211,7 +219,7 @@ export default async function RecurringInvoicesPage({
     const recurringId = String(formData.get("recurringId") ?? "").trim();
     if (!recurringId) return;
 
-    const rec = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId } });
+    const rec = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId, ...branchWhere(user) } });
     if (!rec) return;
 
     await prisma.recurringInvoice.update({ where: { id: recurringId }, data: { isActive: !rec.isActive } });
@@ -228,6 +236,8 @@ export default async function RecurringInvoicesPage({
     const recurringId = String(formData.get("recurringId") ?? "").trim();
     if (!recurringId) return;
 
+    const mine = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId, ...branchWhere(user) }, select: { id: true } });
+    if (!mine) return;
     await raiseRecurringInvoice({ orgId, recurringId, actorUserId: user.id, actor: user });
 
     revalidatePath("/finance/recurring");
@@ -244,7 +254,7 @@ export default async function RecurringInvoicesPage({
     const recurringId = String(formData.get("recurringId") ?? "").trim();
     if (!recurringId) return;
 
-    const rec = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId }, select: { subject: true } });
+    const rec = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId, ...branchWhere(user) }, select: { subject: true } });
     if (!rec) return;
 
     await prisma.recurringInvoice.delete({ where: { id: recurringId } });
@@ -327,6 +337,7 @@ export default async function RecurringInvoicesPage({
       invoiceTypes={[...INVOICE_TYPES]}
       typeLabels={TYPE_LABELS}
       currency={currency}
+      vatDefault={vatDefault}
       triggerClassName={triggerClassName}
     />
   );

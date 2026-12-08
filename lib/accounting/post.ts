@@ -1,4 +1,5 @@
 import type { TxClient } from "@/lib/prisma";
+import { vatFractionForReference } from "@/lib/finance/vat-share";
 
 import { currencyDecimals, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { composeUniversalNumber, getOrgNumberConfig } from "@/lib/commercial/org-number";
@@ -654,10 +655,23 @@ type MoneyEvent = {
   method?: string | null;
 };
 
-/** Customer payment received (POS sale or invoice): Dr cash channel, Cr Sales Revenue. */
+/**
+ * The VAT in a payment or refund: the same share as the document it pays
+ * (finding 99). Rounded to the cent; the rest is revenue.
+ */
+async function vatPart(tx: Tx, p: MoneyEvent): Promise<number> {
+  const fraction = await vatFractionForReference(tx, p.orgId, p.reference);
+  return Math.round(p.amount * fraction * 100) / 100;
+}
+
+/**
+ * Customer payment received (POS sale or invoice): Dr cash channel, Cr Sales
+ * Revenue for the part earned, Cr VAT owed (2100) for the VAT in it.
+ */
 export async function postSalePayment(tx: Tx, p: MoneyEvent): Promise<void> {
   if (!(p.amount > 0)) return;
   const cash = cashAccountFor(p.method);
+  const vat = await vatPart(tx, p);
   const posted = await postJournalEntry(tx, {
     orgId: p.orgId,
     userId: p.userId,
@@ -666,7 +680,8 @@ export async function postSalePayment(tx: Tx, p: MoneyEvent): Promise<void> {
     reference: p.reference,
     lines: [
       { code: cash, debit: p.amount, memo: "Cash received" },
-      { code: "4000", credit: p.amount, memo: "Sales revenue" },
+      { code: "4000", credit: p.amount - vat, memo: "Sales revenue" },
+      ...(vat > 0 ? [{ code: "2100", credit: vat, memo: "VAT collected" }] : []),
     ],
   });
   if (posted) {
@@ -677,10 +692,14 @@ export async function postSalePayment(tx: Tx, p: MoneyEvent): Promise<void> {
   }
 }
 
-/** Customer refund paid out: Dr Sales Revenue (contra), Cr cash channel. */
+/**
+ * Customer refund paid out: Dr Sales Revenue (contra) and Dr VAT owed for the
+ * VAT given back, in the period refunded; Cr cash channel.
+ */
 export async function postRefund(tx: Tx, p: MoneyEvent): Promise<void> {
   if (!(p.amount > 0)) return;
   const cash = cashAccountFor(p.method);
+  const vat = await vatPart(tx, p);
   const posted = await postJournalEntry(tx, {
     orgId: p.orgId,
     userId: p.userId,
@@ -688,7 +707,8 @@ export async function postRefund(tx: Tx, p: MoneyEvent): Promise<void> {
     description: p.description ?? "Refund issued",
     reference: p.reference,
     lines: [
-      { code: "4000", debit: p.amount, memo: "Refund of sales revenue" },
+      { code: "4000", debit: p.amount - vat, memo: "Refund of sales revenue" },
+      ...(vat > 0 ? [{ code: "2100", debit: vat, memo: "VAT given back" }] : []),
       { code: cash, credit: p.amount, memo: "Cash refunded" },
     ],
   });

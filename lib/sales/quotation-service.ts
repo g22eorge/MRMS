@@ -62,7 +62,12 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
         address: sanitizeOptionalText(data.newClient.address),
       }
     : null;
-  if (!data.leadId && !data.clientId && !data.jobId && !requestedNewClient) {
+  // A repair has its own quotation on the job; a sales quotation is raised for
+  // a client or a lead only (owner 2026-12-08, finding 61).
+  if (data.jobId) {
+    throw new Error("A repair is quoted from its job. Raise a sales quotation for a client or a lead.");
+  }
+  if (!data.leadId && !data.clientId && !requestedNewClient) {
     throw new Error("Choose a customer source or create a new client for this quotation");
   }
   if (requestedNewClient && (requestedNewClient.fullName.length < 2 || requestedNewClient.phone.length < 3)) {
@@ -154,7 +159,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
   const taxLabel = vatAmount > 0 ? sanitizeText(String(data.taxLabel || "Tax")).slice(0, 32) : null;
   const totalAmount = roundMoney(subtotal + vatAmount, currency);
 
-  // The quotation takes its job's branch, else its lead's, else its maker's (ADR-012).
+  // The quotation takes its lead's branch, else its maker's (ADR-012).
   let sourceBranchId: string | null = null;
   if (data.leadId) {
     const lead = await prisma.lead.findFirst({
@@ -193,20 +198,6 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
       clientId = null;
     }
   }
-  if (data.jobId) {
-    const job = await prisma.job.findFirst({
-      where: {
-        id: data.jobId,
-        orgId,
-        ...branchWhere(user),
-        ...(!can.viewAllSales(user) ? { OR: [{ assignedToId: user.id }, { createdById: user.id }] } : {}),
-      },
-      select: { id: true, clientId: true, branchId: true },
-    });
-    if (!job) throw new Error("Job not found");
-    sourceBranchId = job.branchId ?? sourceBranchId;
-    clientId = clientId || job.clientId;
-  }
 
   const quotation = await prisma.$transaction(async (tx) => {
     if (requestedNewClient && !clientId) {
@@ -232,7 +223,6 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
         branchId,
         leadId: data.leadId || null,
         clientId,
-        jobId: data.jobId || null,
         createdById: user.id,
         salesPersonId: await resolveSalesPersonId(tx, orgId, data.salesPersonId, user.id),
         status: "DRAFT",

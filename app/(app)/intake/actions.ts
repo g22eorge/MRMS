@@ -13,11 +13,8 @@ import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { checkJobLimit } from "@/lib/plan-limits";
-import {
-  sendIntakeApprovalNotification,
-  sendIntakeRejectionNotification,
-} from "@/lib/notifications/whatsapp";
 import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
+import { sendIntakeDecision } from "@/lib/notifications/client-messages";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { convertRepairRequest } from "@/lib/repair-requests/convert";
 
@@ -223,20 +220,16 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
       data: { requestStatus: parsed.data.status as RepairRequestStatus },
     });
 
-    if (parsed.data.status === "APPROVED") {
-      sendIntakeApprovalNotification(
-        updated.phone,
-        updated.customerName,
-        updated.requestNumber,
-        updated.preferredDropoffDate,
+    if (parsed.data.status === "APPROVED" || parsed.data.status === "REJECTED") {
+      await sendIntakeDecision({
         orgId,
-      ).catch((err) => console.error("[Intake] WhatsApp notification failed:", err));
-    }
-
-    if (parsed.data.status === "REJECTED") {
-      sendIntakeRejectionNotification(updated.phone, updated.customerName, updated.requestNumber, orgId).catch((err) =>
-        console.error("[Intake] WhatsApp notification failed:", err),
-      );
+        repairRequestId: updated.id,
+        phone: updated.phone,
+        customerName: updated.customerName,
+        requestNumber: updated.requestNumber,
+        preferredDropoffDate: updated.preferredDropoffDate,
+        decision: parsed.data.status,
+      }).catch((err) => console.error("[Intake] client message failed:", err));
     }
 
     revalidatePath("/intake");

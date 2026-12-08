@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/session";
 import { can } from "@/lib/permissions";
+import { wholeBusinessBooksClosed } from "@/lib/finance/branch-books";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,8 @@ export default async function FinanceReportsPage() {
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
   // One line each: the question the statement answers.
-  const reports = [
+  const closed = wholeBusinessBooksClosed(user);
+  const all = [
     {
       href: "/finance/reports/pl",
       title: "Profit and loss",
@@ -42,6 +44,8 @@ export default async function FinanceReportsPage() {
       desc: "How much VAT was charged on sales, paid on purchases, and is owed?",
     },
   ];
+  // The whole-business ledger statements are closed to someone limited to a branch (finding 98).
+  const reports = closed ? all.filter((r) => !r.href.endsWith("/trial-balance") && !r.href.endsWith("/balance-sheet")) : all;
 
   return (
     <section

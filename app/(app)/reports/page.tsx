@@ -20,7 +20,7 @@ import { formatEATMonthLabel } from "@/lib/date-eat";
 import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
 import { loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { loadMoneyReceived, loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
-import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES, isCompletedJobStatus } from "@/lib/job-status";
 import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -265,12 +265,12 @@ export default async function ReportsPage({
       if (isPostgresEngine()) {
         const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
           SELECT AVG(EXTRACT(EPOCH FROM ("completedAt" - "receivedAt")) / 3600) AS "avgH"
-          FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
+          FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" IN (${Prisma.join([...COMPLETED_JOB_STATUSES])}) AND "completedAt" >= ${rollingStart}`;
         return Number(rows[0]?.avgH ?? 0) || 0;
       }
       const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
         SELECT AVG((julianday("completedAt") - julianday("receivedAt")) * 24) AS "avgH"
-        FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" = 'COMPLETED' AND "completedAt" >= ${rollingStart}`;
+        FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" IN (${Prisma.join([...COMPLETED_JOB_STATUSES])}) AND "completedAt" >= ${rollingStart}`;
       return Number(rows[0]?.avgH ?? 0) || 0;
     })(),
     prisma.job.findMany({
@@ -455,7 +455,8 @@ export default async function ReportsPage({
       revenue: 0,
     };
     e.total += 1;
-    if (job.status === "COMPLETED") {
+    // Delivered counts as finished, as everywhere else (finding 100).
+    if (isCompletedJobStatus(job.status)) {
       e.completed += 1;
       if (job.completedAt) {
         e.turnaroundSum += (job.completedAt.getTime() - job.receivedAt.getTime()) / 36e5;
@@ -483,10 +484,12 @@ export default async function ReportsPage({
   const expensesTotal = figures.expenses;
   const bankChargesTotal = figures.bankCharges;
   const cogsTotal = figures.costOfGoods;
+  const vatTotal = figures.vatCollected;
 
   // P&L derived
   const grossProfit = figures.grossProfit;
-  const grossMarginPct = totalAllChannels > 0 ? Math.round((grossProfit / totalAllChannels) * 100) : 0;
+  const revenueExVat = totalAllChannels - vatTotal;
+  const grossMarginPct = revenueExVat > 0 ? Math.round((grossProfit / revenueExVat) * 100) : 0;
   const netProfit = figures.netProfit;
 
   // YTD P&L
@@ -495,6 +498,7 @@ export default async function ReportsPage({
   const ytdBankChargesTotal = ytdFigures.bankCharges;
   const ytdCashOutExternal = ytdFigures.technicianCost;
   const ytdCogsTotal = ytdFigures.costOfGoods;
+  const ytdVatTotal = ytdFigures.vatCollected;
   const ytdGrossProfit = ytdFigures.grossProfit;
   const ytdNetProfit = ytdFigures.netProfit;
 
@@ -551,7 +555,8 @@ export default async function ReportsPage({
     const d = deviceLabel[job.deviceType] ?? job.deviceType;
     const e = deviceMap.get(d) ?? { total: 0, completed: 0, revenue: 0 };
     e.total += 1;
-    if (job.status === "COMPLETED") {
+    // Delivered counts as finished, as everywhere else (finding 100).
+    if (isCompletedJobStatus(job.status)) {
       e.completed += 1;
       const b = getClientBill(job);
       if (typeof b === "number") e.revenue += b;
@@ -698,7 +703,7 @@ export default async function ReportsPage({
           <Figures
             items={[
               { label: "Money in", value: formatMoneyCompact(totalAllChannels, currency), href: "/finance", sub: moneyInNote },
-              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: "Costs and running costs" },
+              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: vatTotal !== 0 ? "Costs, running costs and VAT owed" : "Costs and running costs" },
               {
                 label: "Profit",
                 value: formatMoneyCompact(netProfit, currency),
@@ -731,13 +736,16 @@ export default async function ReportsPage({
               };
               const plRows: PlRow[] = [
                 { key: "revenue", label: "Money in", hint: "Repairs, shop sales and invoices, less refunds", period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
+                ...(vatTotal !== 0 || ytdVatTotal !== 0
+                  ? [{ key: "vat", label: "VAT owed to the tax office", hint: "The VAT inside money in; not yours to keep", period: vatTotal, ytd: ytdVatTotal, kind: "negative" } as PlRow]
+                  : []),
                 ...(cashOutExternal > 0 || ytdCashOutExternal > 0
                   ? [{ key: "externalCost", label: "Paid to outside technicians", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
                   : []),
                 ...(cogsTotal > 0 || ytdCogsTotal > 0
                   ? [{ key: "cogs", label: "Cost of items sold", hint: "What the stock you sold cost you", period: cogsTotal, ytd: ytdCogsTotal, kind: "negative" } as PlRow]
                   : []),
-                { key: "grossProfit", label: "Left after direct costs", hint: `${grossMarginPct}% of money in`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
+                { key: "grossProfit", label: "Left after direct costs", hint: `${grossMarginPct}% of money in less VAT`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
                 ...(expensesTotal > 0 || ytdExpensesTotal > 0
                   ? [{ key: "expenses", label: "Running costs", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
                   : []),

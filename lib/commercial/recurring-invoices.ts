@@ -6,7 +6,8 @@ import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { advanceRecurringDate, type RecurringFrequency } from "@/lib/commercial/recurring-schedule";
-import { normalizeCurrency } from "@/lib/currency";
+import { normalizeCurrency, roundMoney } from "@/lib/currency";
+import { computeVat } from "@/lib/commercial/vat";
 import { getReferenceRate } from "@/lib/currency/reference-rate";
 import { findRecentDuplicate } from "@/lib/dedup";
 
@@ -70,7 +71,7 @@ export async function raiseRecurringInvoice(input: {
   recurringId: string;
   /** Who pressed the button; none for the daily job. */
   actorUserId?: string | null;
-  /** Whose branch the invoice takes; none for the daily job (main branch). */
+  /** Kept for callers; the invoice now always takes the template's branch. */
   actor?: BranchActor;
   scheduledFor?: Date;
   now?: Date;
@@ -84,7 +85,21 @@ export async function raiseRecurringInvoice(input: {
   });
   if (!rec) return { raised: false, reason: "not-found" };
 
-  const totalAmount = rec.items.reduce((s, item) => s + item.lineTotal, 0);
+  // VAT when the template has it on, at the business's rate, added to each
+  // line as a manual invoice does (owner 2026-12-08, finding 69).
+  let vatRate = 0;
+  if (rec.vatApplicable) {
+    const branding = await prisma.documentBrandingSettings.findFirst({
+      where: { OR: [{ id: orgId }, { orgId }] },
+      select: { vatRatePercent: true },
+    });
+    vatRate = Math.max(0, Number(branding?.vatRatePercent ?? 18)) || 0;
+  }
+  const lineTaxes = rec.items.map((item) =>
+    computeVat(item.lineTotal, { applicable: vatRate > 0, ratePercent: vatRate, inclusive: false }).vatAmount,
+  );
+  const subtotal = rec.items.reduce((s, item) => s + item.lineTotal, 0);
+  const totalAmount = roundMoney(subtotal + lineTaxes.reduce((s, t) => s + t, 0), rec.currency);
   const frequency = invoiceFrequency(rec.frequency);
   const nextDueAt = scheduledFor
     ? nextScheduledDate(scheduledFor, frequency, now)
@@ -109,7 +124,8 @@ export async function raiseRecurringInvoice(input: {
 
     const exchangeRateToBase = await recurringInvoiceRate(tx, orgId, rec);
     const invoiceNumber = await nextDocumentNumber(tx, "INV", "invoice", orgId);
-    const branchId = await branchForNewRecord(tx, orgId, input.actor ?? null);
+    // The template's own branch (finding 69), whoever raises it.
+    const branchId = await branchForNewRecord(tx, orgId, null, rec.branchId);
     const invoice = await tx.invoice.create({
       data: {
         orgId,
@@ -126,12 +142,13 @@ export async function raiseRecurringInvoice(input: {
         totalAmount,
         notes: rec.notes ?? undefined,
         lines: {
-          create: rec.items.map((item) => ({
+          create: rec.items.map((item, i) => ({
             orgId,
             description: item.description,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             discountAmount: item.discountAmount,
+            taxAmount: lineTaxes[i] ?? 0,
             lineTotal: item.lineTotal,
           })),
         },
@@ -190,7 +207,15 @@ export async function raiseDueRecurringInvoicesForOrg(orgId: string, now = new D
 
 /** The daily job for every business. One business's failure never stops the rest. */
 export async function raiseDueRecurringInvoices(now = new Date()): Promise<RecurringInvoiceRun & { organisations: number }> {
-  const orgs = await prisma.organization.findMany({ select: { id: true } });
+  // Only businesses with something due: walking every business made the run
+  // grow with sign-ups rather than with work.
+  const orgs = (
+    await prisma.recurringInvoice.findMany({
+      where: { isActive: true, autoIssue: true, nextDueAt: { lte: now } },
+      select: { orgId: true },
+      distinct: ["orgId"],
+    })
+  ).map((r) => ({ id: r.orgId }));
   const total = { due: 0, raised: 0, skipped: 0, failed: 0, organisations: orgs.length };
   for (const { id } of orgs) {
     try {

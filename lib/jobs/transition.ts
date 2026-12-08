@@ -118,9 +118,12 @@ export async function afterJobTransition(input: {
   jobNumber: string;
   from: JobStatus;
   to: JobStatus;
-  actorUserId: string;
+  /** Null when the client made the move, approving in the portal. */
+  actorUserId: string | null;
   /** False when the person moving it may not see client details (external technicians). */
   mayNameClient: boolean;
+  /** Shown on the status history line. */
+  reason?: string | null;
 }): Promise<void> {
   const { orgId, jobId, from, to, actorUserId } = input;
   if (from === to) return;
@@ -166,7 +169,7 @@ export async function afterJobTransition(input: {
     console.error("[jobs] status change notifications failed (the move is committed)", { jobId, error });
   }
   // The repair timeline the client portal and staff see.
-  await writeJobStatusHistory({ orgId, jobId, fromStatus: from, toStatus: to, changedById: actorUserId });
+  await writeJobStatusHistory({ orgId, jobId, fromStatus: from, toStatus: to, changedById: actorUserId, reason: input.reason ?? null });
 }
 
 export type TransitionJobResult = { ok: true; from: JobStatus; to: JobStatus } | { ok: false; error: string };

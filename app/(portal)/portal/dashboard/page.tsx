@@ -4,6 +4,7 @@ import { ACTIVE_JOB_STATUSES } from "@/lib/job-status";
 import Link from "next/link";
 
 import { requirePortalSession } from "@/lib/portal-auth";
+import { portalSections } from "@/lib/portal/sections";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { getClientStatement } from "@/lib/commercial/statements";
@@ -25,6 +26,7 @@ const ACTIVE_STATUSES: JobStatus[] = [...ACTIVE_JOB_STATUSES];
 
 export default async function PortalDashboardPage() {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const sections = await portalSections(org.id);
 
   // Every query is scoped to THIS portal user's org (tenant) AND client
   // (their corporate account) — a portal login can never see another
@@ -49,13 +51,14 @@ export default async function PortalDashboardPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="dashboard" accounts={accessibleClients} activeClientId={client.id} />
+      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="dashboard" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
       <div>
         <h1 className="text-xl font-black text-[var(--ink)]">Welcome, {portalUser.name}</h1>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">{companyName} · {ROLE_LABEL[portalUser.role] ?? portalUser.role}</p>
       </div>
 
       {/* Summary */}
+      {sections.has("repairs") ? (
       <div className="grid grid-cols-3 gap-3">
         {[
           { label: "Total repairs", value: total },
@@ -68,8 +71,10 @@ export default async function PortalDashboardPage() {
           </div>
         ))}
       </div>
+      ) : null}
 
       {/* Account balance */}
+      {sections.has("documents") ? (
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3.5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -86,8 +91,10 @@ export default async function PortalDashboardPage() {
           </a>
         </div>
       </div>
+      ) : null}
 
       {/* Recent repairs */}
+      {sections.has("repairs") ? (
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <div className="border-b border-[var(--line)] px-4 py-2.5">
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Recent repairs</p>
@@ -112,6 +119,7 @@ export default async function PortalDashboardPage() {
           </ul>
         )}
       </div>
+      ) : null}
 
       <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">
         You are viewing repairs for {companyName} only. Internal workshop details are not shown here.

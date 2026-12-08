@@ -3,8 +3,8 @@ import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
 
 import { StickyKpiRow } from "@/components/mobile/StickyKpiRow";
-import { formatMoney, toBaseAmount } from "@/lib/currency";
-import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
+import { formatMoney } from "@/lib/currency";
+import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
 import { prisma } from "@/lib/prisma";
 
 import { loadOrgBaseCurrency, type BranchScope } from "./data";
@@ -20,18 +20,16 @@ export async function SalesPosDashboard({ userId, orgId, branch = {} }: { userId
   const todayStart = startOfDayIn(new Date(), await loadOrgZone(orgId));
   const mine = { ...(orgId ? { orgId } : {}), createdById: userId };
 
-  const [payments, salesToday, openSales] = await Promise.all([
-    prisma.payment.findMany({
-      where: { ...(orgId ? { orgId } : {}), ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: todayStart }, sale: mine },
-      select: { amount: true, currency: true, exchangeRateToBase: true },
-    }).catch(() => []),
+  const [money, salesToday, openSales] = await Promise.all([
+    // The one rule for money in, the cashier's own till sales: payments less
+    // refunds, write-offs left out (finding 100).
+    orgId
+      ? loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: todayStart }, branchId: branch.branchId }).catch(() => null)
+      : Promise.resolve(null),
     prisma.sale.count({ where: { ...mine, ...branch, createdAt: { gte: todayStart } } }).catch(() => 0),
     prisma.sale.count({ where: { ...mine, ...branch, status: "OPEN" } }).catch(() => 0),
   ]);
-  const takenToday = payments.reduce(
-    (sum, payment) => sum + toBaseAmount({ amount: payment.amount, currency: payment.currency, baseCurrency: currency, exchangeRateToBase: payment.exchangeRateToBase }),
-    0,
-  );
+  const takenToday = money?.staff.find((row) => row.userId === userId)?.pos ?? 0;
 
   return (
     <div className="space-y-4">

@@ -19,6 +19,7 @@ import { JobStatus, OutboundMessageType } from "@prisma/client";
 import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
+import { automaticSendAt, statusMessageSendAt } from "@/lib/notifications/client-send-window";
 import { cancelScheduledMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
 
 export async function getCommunicationPolicyForStatus(orgId: string, status: JobStatus) {
@@ -248,6 +249,8 @@ export async function sendClientWhatsAppForStatusChange(input: {
     body,
     type,
     jobId: input.jobId,
+    // Sending hours, and quick changes merged into the last (finding 73).
+    sendAt: await statusMessageSendAt({ orgId: input.orgId, jobId: input.jobId, channel: "WHATSAPP" }),
     provider: "meta",
     templateKey,
     templateVars: JSON.stringify(templateVars),
@@ -304,6 +307,7 @@ export async function notifyClientJobCreated(input: {
     orgId: input.orgId,
     to: input.phone,
     body,
+    sendAt: await automaticSendAt(input.orgId),
     type: OutboundMessageType.JOB_CREATED,
     jobId: input.jobId,
     provider: "meta",
@@ -357,6 +361,7 @@ export async function sendClientPaymentConfirmation(input: {
     orgId: input.orgId,
     to: client.phone,
     body,
+    sendAt: await automaticSendAt(input.orgId),
     type: OutboundMessageType.JOB_STATUS_UPDATE,
     jobId: input.jobId,
     provider: "meta",
@@ -435,7 +440,7 @@ export async function scheduleReadyForPickupNudges(input: {
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_1,
       jobId: input.jobId,
       provider: "meta",
-      sendAt: new Date(Date.now() + n1 * 60 * 60 * 1000),
+      sendAt: await automaticSendAt(input.orgId, new Date(Date.now() + n1 * 60 * 60 * 1000)),
       templateKey: key1,
       templateVars: JSON.stringify(nudgeVars),
       metaTemplateName: rendered.metaTemplateName,
@@ -454,7 +459,7 @@ export async function scheduleReadyForPickupNudges(input: {
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_2,
       jobId: input.jobId,
       provider: "meta",
-      sendAt: new Date(Date.now() + n2 * 60 * 60 * 1000),
+      sendAt: await automaticSendAt(input.orgId, new Date(Date.now() + n2 * 60 * 60 * 1000)),
       templateKey: key2,
       templateVars: JSON.stringify(nudgeVars),
       metaTemplateName: rendered.metaTemplateName,
@@ -530,6 +535,7 @@ export async function sendClientEmailForStatusChange(input: {
     to: client.email,
     subject: rendered.subject ?? fallbackSubject,
     body,
+    sendAt: await statusMessageSendAt({ orgId: input.orgId, jobId: input.jobId, channel: "EMAIL" }),
     type,
     jobId: input.jobId,
     templateKey,
@@ -588,7 +594,7 @@ export async function scheduleReadyForPickupEmailNudges(input: {
       body: msg.body,
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_1,
       jobId: input.jobId,
-      sendAt: new Date(Date.now() + n1 * 60 * 60 * 1000),
+      sendAt: await automaticSendAt(input.orgId, new Date(Date.now() + n1 * 60 * 60 * 1000)),
       templateKey: key1,
       templateVars: JSON.stringify({ customerName: client.fullName, jobNumber: input.jobNumber }),
     }).catch(() => null);
@@ -604,7 +610,7 @@ export async function scheduleReadyForPickupEmailNudges(input: {
       body: msg.body,
       type: OutboundMessageType.READY_FOR_PICKUP_NUDGE_2,
       jobId: input.jobId,
-      sendAt: new Date(Date.now() + n2 * 60 * 60 * 1000),
+      sendAt: await automaticSendAt(input.orgId, new Date(Date.now() + n2 * 60 * 60 * 1000)),
       templateKey: key2,
       templateVars: JSON.stringify({ customerName: client.fullName, jobNumber: input.jobNumber }),
     }).catch(() => null);
@@ -656,8 +662,51 @@ export async function notifyWarrantyClaim(input: {
     orgId: input.orgId,
     to: client.phone,
     body,
+    sendAt: await automaticSendAt(input.orgId),
     type: OutboundMessageType.WARRANTY_CLAIM_UPDATE,
     jobId: input.jobId,
     provider: "meta",
   }).catch(() => null);
+}
+
+/**
+ * The client's answer to a web repair request, approved or turned down. Goes
+ * through the outbox, linked to the request, so the attempt is logged and
+ * retried like any other client message (finding 77). Sent by staff deciding
+ * it, so it goes at once and is not under the client-updates switch.
+ */
+export async function sendIntakeDecision(input: {
+  orgId: string;
+  repairRequestId: string;
+  phone: string;
+  customerName: string;
+  requestNumber: string;
+  preferredDropoffDate?: string | null;
+  decision: "APPROVED" | "REJECTED";
+}) {
+  if (!input.phone?.trim()) return;
+  const approved = input.decision === "APPROVED";
+  const preferredDropoffDateLine = input.preferredDropoffDate ? `Preferred drop-off date: ${input.preferredDropoffDate}` : "";
+  const fallback = approved
+    ? `Hello ${input.customerName},\n\nYour repair request (${input.requestNumber}) has been APPROVED.\n\nPlease bring your device to our shop at your convenience.\n\nBest regards,\nYour Repair Team`
+    : `Hello ${input.customerName},\n\nUnfortunately, we are unable to process your repair request (${input.requestNumber}) at this time.\n\nPlease contact us for more information.\n\nBest regards,\nYour Repair Team`;
+  const key = approved ? OutboundMessageType.FRONT_DESK_APPROVED : OutboundMessageType.FRONT_DESK_REJECTED;
+  const variables = approved
+    ? { customerName: input.customerName, requestNumber: input.requestNumber, preferredDropoffDateLine }
+    : { customerName: input.customerName, requestNumber: input.requestNumber };
+  const rendered = await renderCommunicationTemplate({ orgId: input.orgId, key, channel: "WHATSAPP", variables, fallback: { body: fallback } });
+  await sendMessage({
+    channel: "WHATSAPP",
+    orgId: input.orgId,
+    to: input.phone,
+    body: rendered.body,
+    type: key,
+    repairRequestId: input.repairRequestId,
+    provider: "meta",
+    templateKey: key,
+    templateVars: JSON.stringify(variables),
+    metaTemplateName: rendered.metaTemplateName,
+    metaTemplateLanguage: rendered.metaLanguageCode,
+    metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
+  });
 }

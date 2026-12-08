@@ -142,7 +142,12 @@ export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMov
       type: kind,
       quantity: kind === "ADJUST" ? change : Math.abs(change),
       reason: move.reason ? move.reason.slice(0, 500) : null,
-      unitCost: change > 0 && move.receiptCost != null && move.receiptCost > 0 ? move.receiptCost : null,
+      // In: what it was bought at. Out: the average cost it left at, so a part
+      // fitted on a repair is costed on the day it was fitted (finding 52).
+      unitCost:
+        change > 0
+          ? move.receiptCost != null && move.receiptCost > 0 ? move.receiptCost : null
+          : part.unitCost != null && part.unitCost > 0 ? part.unitCost : null,
       sourceType: move.source?.type ?? null,
       sourceId: move.source?.id ?? null,
       jobId: move.jobId ?? null,

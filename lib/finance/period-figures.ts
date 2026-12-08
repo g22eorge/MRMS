@@ -3,6 +3,7 @@ import { rowToBase } from "@/lib/currency";
 import { OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { loadCashCollectionsByChannel, type DateRange } from "@/lib/finance/reconciliation";
 import { prisma } from "@/lib/prisma";
+import { loadVatInMoneyReceived } from "@/lib/finance/vat-share";
 
 /**
  * A period's profit, in base currency (issue #26, ADR-009). Reports, the
@@ -11,8 +12,9 @@ import { prisma } from "@/lib/prisma";
  *
  *   money in (payments received, and old jobs marked paid with no invoice)
  *   - refunds
- *   = money received: the period's revenue, the figure every "Revenue" and
- *     "Money in" screen shows (owner 2026-12-08)
+ *   = money received, the figure every "Money in" screen shows
+ *   - the VAT in it, which is owed to the tax office (finding 99)
+ *   = revenue
  *   - cost of external repairs (technician payouts recorded in the period; a
  *     job marked "technician paid" with no payout rows counts its full cost
  *     on the date it was marked)
@@ -33,8 +35,12 @@ export type PeriodFigures = {
   /** Payments received, before refunds. */
   moneyIn: number;
   refunds: number;
-  /** Money in less refunds: the period's revenue. */
+  /** Money in less refunds. */
   moneyReceived: number;
+  /** The VAT inside money received; owed, not earned (finding 99). */
+  vatCollected: number;
+  /** Money received less its VAT: the period's revenue. */
+  revenue: number;
   technicianCost: number;
   costOfGoods: number;
   grossProfit: number;
@@ -48,12 +54,14 @@ export type PeriodFigures = {
 export function profitFigures(parts: {
   moneyIn: number;
   refunds: number;
+  /** VAT inside money received; left out of profit (finding 99). */
+  vatCollected?: number;
   technicianCost: number;
   costOfGoods: number;
   expenses: number;
   bankCharges?: number;
 }): { grossProfit: number; netProfit: number } {
-  const grossProfit = parts.moneyIn - parts.refunds - parts.technicianCost - parts.costOfGoods;
+  const grossProfit = parts.moneyIn - parts.refunds - (parts.vatCollected ?? 0) - parts.technicianCost - parts.costOfGoods;
   return { grossProfit, netProfit: grossProfit - parts.expenses - (parts.bankCharges ?? 0) };
 }
 
@@ -64,13 +72,14 @@ function dateWhere(range: DateRange) {
 /** `branchId` limits every figure to one branch (ADR-012); leave it out for the whole business. */
 export async function loadPeriodFigures(params: { orgId: string; baseCurrency: string; range: DateRange; branchId?: string | null }): Promise<PeriodFigures> {
   const { orgId, baseCurrency, range, branchId } = params;
-  const [collections, refunds, technicianCost, costOfGoods, expenses, bankCharges] = await Promise.all([
+  const [collections, refunds, technicianCost, costOfGoods, expenses, bankCharges, vatCollected] = await Promise.all([
     loadCashCollectionsByChannel({ orgId, baseCurrency, range, branchId }),
     loadRefundsPaid(orgId, baseCurrency, range, branchId),
     loadTechnicianCost(orgId, range, branchId),
     loadCostOfGoodsSold(orgId, range, branchId),
     loadExpensesPaid(orgId, baseCurrency, range, branchId),
     loadBankCharges(orgId, range, branchId),
+    loadVatInMoneyReceived(orgId, baseCurrency, range, branchId),
   ]);
   const moneyIn = collections.total;
   return {
@@ -78,11 +87,13 @@ export async function loadPeriodFigures(params: { orgId: string; baseCurrency: s
     moneyIn,
     refunds,
     moneyReceived: moneyIn - refunds,
+    vatCollected,
+    revenue: moneyIn - refunds - vatCollected,
     technicianCost,
     costOfGoods,
     expenses,
     bankCharges,
-    ...profitFigures({ moneyIn, refunds, technicianCost, costOfGoods, expenses, bankCharges }),
+    ...profitFigures({ moneyIn, refunds, vatCollected, technicianCost, costOfGoods, expenses, bankCharges }),
   };
 }
 
@@ -182,6 +193,38 @@ export async function loadCostOfGoodsSold(orgId: string, range: DateRange, branc
   return Math.max(0, events.reduce((sum, event) => sum + event.cost, 0));
 }
 
+/**
+ * Every part fitted on a repair, at the cost it left stock at, counted when
+ * the repair's invoice is paid (owner 2026-12-08, finding 52). Parts taken back
+ * off the job (stock in, tagged with the job) come off at the same cost.
+ * Movements from before the cost was recorded fall back to today's cost.
+ */
+async function repairPartEvents(
+  orgId: string,
+  window: ReturnType<typeof dateWhere>,
+  branch: { branchId?: string },
+): Promise<CostOfGoodsEvent[]> {
+  const invoices = await prisma.invoice.findMany({
+    where: { orgId, invoiceType: "REPAIR", status: { not: "VOID" }, costOfGoodsAt: window, jobId: { not: null }, ...branch },
+    select: { jobId: true, costOfGoodsAt: true },
+  });
+  if (!invoices.length) return [];
+  const countedAt = new Map<string, Date>();
+  for (const i of invoices) if (i.jobId && i.costOfGoodsAt && !countedAt.has(i.jobId)) countedAt.set(i.jobId, i.costOfGoodsAt);
+  const moves = await prisma.partStockTransaction.findMany({
+    where: { orgId, jobId: { in: [...countedAt.keys()] }, type: { in: ["OUT", "IN"] } },
+    select: { jobId: true, type: true, quantity: true, unitCost: true, part: { select: { unitCost: true } } },
+  });
+  const events: CostOfGoodsEvent[] = [];
+  for (const m of moves) {
+    const at = m.jobId ? countedAt.get(m.jobId) : undefined;
+    if (!at) continue;
+    const cost = Math.abs(m.quantity) * (m.unitCost ?? m.part?.unitCost ?? 0);
+    events.push({ at, cost: m.type === "OUT" ? cost : -cost });
+  }
+  return events;
+}
+
 /** One sale, invoice or return, with the cost it adds to (or takes off) cost of goods sold. */
 export type CostOfGoodsEvent = { at: Date; cost: number };
 
@@ -212,8 +255,10 @@ export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, opt
       where: { partId: { not: null }, sale: { orgId, ...branch, costOfGoodsAt: window } },
       select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } }, sale: { select: { costOfGoodsAt: true } } },
     }),
+    // Repair invoices are costed from the parts fitted on the job (below), not
+    // from their lines, which list a part only when the bill decomposes.
     prisma.invoiceLine.findMany({
-      where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: { not: "VOID" }, costOfGoodsAt: window, ...notRepair, ...branch } },
+      where: { orgId, sourceType: "Part", sourceId: { not: null }, invoice: { status: { not: "VOID" }, costOfGoodsAt: window, invoiceType: { not: "REPAIR" }, ...branch } },
       select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true, invoice: { select: { costOfGoodsAt: true } } },
     }),
     // Returned goods went back into stock, so their cost is no longer a cost
@@ -247,6 +292,7 @@ export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, opt
   }
 
   const events: CostOfGoodsEvent[] = [];
+  if (!options.salesOnly) events.push(...(await repairPartEvents(orgId, window, branch)));
   for (const it of saleItems) {
     if (!it.sale?.costOfGoodsAt) continue;
     const factor = it.saleUomFactor ?? it.part?.saleUomFactor ?? 1;

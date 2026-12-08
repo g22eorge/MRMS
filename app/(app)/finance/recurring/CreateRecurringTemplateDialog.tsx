@@ -14,6 +14,8 @@ type Props = {
   invoiceTypes: string[];
   typeLabels: Record<string, string>;
   currency: string;
+  /** The business's VAT setting: the starting tick for the VAT box. */
+  vatDefault: boolean;
   /** The list toolbar styles its laptop and phone buttons differently. */
   triggerClassName?: string;
 };
@@ -31,6 +33,7 @@ export function CreateRecurringTemplateDialog({
   invoiceTypes,
   typeLabels,
   currency,
+  vatDefault,
   triggerClassName = "btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold",
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -141,6 +144,10 @@ export function CreateRecurringTemplateDialog({
                 <span className="mt-1 block text-[0.75rem] font-normal text-[var(--ink-muted)]">
                   Each invoice takes the day&apos;s published rate when it is raised; this one is used when there is none.
                 </span>
+              </label>
+              <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                <input type="checkbox" name="vatApplicable" defaultChecked={vatDefault} className="h-4 w-4 rounded" />
+                Add VAT to each invoice
               </label>
               <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                 <input type="checkbox" name="autoIssue" className="h-4 w-4 rounded" />

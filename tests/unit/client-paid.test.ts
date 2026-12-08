@@ -38,6 +38,7 @@ mock.module("@/lib/session", () => ({
 }));
 // Client messages are not under test; keep them off the network.
 mock.module("@/lib/notifications/whatsapp-outbox", () => ({
+  closeReplacedMessages: async () => {},
   cancelScheduledMessages: async () => 0,
   sendMessage: async () => ({ outboxId: "ob_test", status: "SENT" }),
 }));

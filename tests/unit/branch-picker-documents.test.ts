@@ -161,7 +161,7 @@ const PAGES: PageSpec[] = [
       /const kpiWhere: Prisma\.QuotationWhereInput = \{ orgId: user\.orgId, \.\.\.branchView\.where,/,
     ],
     exportCarries: /type: "quotations",[^\n]*branch: branchView\.picked/,
-    pickersKeepLimit: [/db\.lead\.findMany\(\{ where: \{ orgId: user\.orgId, \.\.\.branchWhere\(user\)/, /db\.job\.findMany\(\{ where: \{ orgId: user\.orgId, \.\.\.branchWhere\(user\)/],
+    pickersKeepLimit: [/db\.lead\.findMany\(\{ where: \{ orgId: user\.orgId, \.\.\.branchWhere\(user\)/],
   },
   {
     rel: "app/(app)/documents/receipts/page.tsx",

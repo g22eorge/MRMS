@@ -29,6 +29,7 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { branchWhere } from "@/lib/branches/scope";
+import { flash } from "@/lib/flash";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -153,8 +154,9 @@ export default async function LeadDetailPage({
 
   async function updateLeadDetailsAction(formData: FormData) {
     "use server";
+    let outOfReach = false;
     try {
-      await updateLeadDetails(id, {
+      ({ movedOutOfReach: outOfReach } = await updateLeadDetails(id, {
         fullName: String(formData.get("fullName") ?? ""),
         phone: String(formData.get("phone") ?? ""),
         email: String(formData.get("email") ?? ""),
@@ -165,10 +167,15 @@ export default async function LeadDetailPage({
         estimatedValue: Number(formData.get("estimatedValue") || 0) || undefined,
         followUpAt: String(formData.get("followUpAt") ?? ""),
         assignedToId: String(formData.get("assignedToId") ?? "") || undefined,
-      });
+      }));
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to update lead";
       redirect(`/sales/leads/${shortId(id)}?editError=${encodeURIComponent(msg)}`);
+    }
+    // Given to someone on another branch: someone limited to this branch can
+    // no longer open it (finding 87).
+    if (outOfReach) {
+      redirect(flash("/sales?tab=leads", "Lead saved and moved to the new owner's branch"));
     }
     redirect(`/sales/leads/${shortId(id)}`);
   }

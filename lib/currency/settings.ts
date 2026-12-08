@@ -411,12 +411,13 @@ export function exchangeDifference(
  */
 export async function periodExchangeDifference(
   db: AnyDb,
-  params: { orgId: string; baseCurrency: string; range: { start: Date; end: Date } },
+  params: { orgId: string; baseCurrency: string; range: { start: Date; end: Date }; branchId?: string | null },
 ): Promise<number> {
   const { orgId, baseCurrency } = params;
   const payments = await db.payment.findMany({
     where: {
       orgId,
+      ...(params.branchId ? { branchId: params.branchId } : {}),
       receivedAt: { gte: params.range.start, lte: params.range.end },
       currency: { not: baseCurrency },
       exchangeRateToBase: { not: null },

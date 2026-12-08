@@ -4,6 +4,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
+import { wholeBusinessBooksClosed, WHOLE_BUSINESS_BOOKS_CLOSED } from "@/lib/finance/branch-books";
+import { flashError } from "@/lib/flash";
 
 import { loadTrialBalance } from "@/lib/finance/statement-figures";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
@@ -33,6 +35,8 @@ export default async function TrialBalancePage({
 }) {
   const { user, orgId, org } = await requireOrgSession();
   if (!can.viewFinancials(user)) redirect("/dashboard");
+  // The whole business's ledger: closed to someone limited to a branch (finding 98).
+  if (wholeBusinessBooksClosed(user)) redirect(flashError("/finance/reports", WHOLE_BUSINESS_BOOKS_CLOSED));
 
   const sp = await searchParams;
   const currency = org.baseCurrency;

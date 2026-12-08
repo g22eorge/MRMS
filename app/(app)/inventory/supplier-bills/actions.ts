@@ -109,7 +109,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
   if (poId) {
     const [po, poItems, priorBills] = await Promise.all([
       prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { currency: true, exchangeRateToBase: true } }),
-      prisma.purchaseOrderItem.findMany({ where: { poId }, select: { qtyOrdered: true, unitCost: true } }),
+      prisma.purchaseOrderItem.findMany({ where: { poId }, select: { qtyReceived: true, unitCost: true } }),
       prisma.supplierBill.findMany({
         where: { orgId, poId, status: { not: "CANCELLED" } },
         select: { subtotal: true, currency: true, exchangeRateToBase: true },
@@ -120,15 +120,19 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
     // this AED one — and the old check added them together as bare numbers,
     // then labelled the result with whichever currency happened to be current.
     const base = org.baseCurrency;
-    const poValue = toBaseAmount({
-      amount: poItems.reduce((sum, i) => sum + i.qtyOrdered * i.unitCost, 0),
+    // Capped at what has been received so far, not what was ordered: goods
+    // not yet delivered are not owed (owner 2026-12-08, finding 57).
+    const receivedValue = toBaseAmount({
+      amount: poItems.reduce((sum, i) => sum + i.qtyReceived * i.unitCost, 0),
       currency: po?.currency ?? base, baseCurrency: base, exchangeRateToBase: po?.exchangeRateToBase ?? null,
     });
     const alreadyBilled = priorBills.reduce((sum, b) => sum + rowToBase({ amount: b.subtotal, currency: b.currency, exchangeRateToBase: b.exchangeRateToBase }, base), 0);
     const thisBillBase = toBaseAmount({ amount: subtotal, currency, baseCurrency: base, exchangeRateToBase: money.exchangeRateToBase });
-    if (poValue > 0 && alreadyBilled + thisBillBase > poValue + 0.01) {
+    if (alreadyBilled + thisBillBase > receivedValue + 0.01) {
       return {
-        error: `Billing ${base} ${(alreadyBilled + thisBillBase).toLocaleString()} would exceed the PO value of ${base} ${poValue.toLocaleString()} (already billed ${base} ${alreadyBilled.toLocaleString()})`,
+        error: receivedValue <= 0
+          ? "Nothing has been received on this order yet, so there is nothing to bill. Receive the goods first."
+          : `Billing ${base} ${(alreadyBilled + thisBillBase).toLocaleString()} would exceed the ${base} ${receivedValue.toLocaleString()} received on this order (already billed ${base} ${alreadyBilled.toLocaleString()})`,
       };
     }
   }

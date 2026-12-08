@@ -11,7 +11,9 @@ import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { PortalHeader } from "@/components/portal/PortalHeader";
-import { approveQuotationAction, postRepairMessageAction } from "./actions";
+import { approveQuotationAction, approveRepairAction, postRepairMessageAction } from "./actions";
+import { requirePortalSection } from "@/lib/portal/sections";
+import { repairQuotationValidUntil } from "@/lib/portal/approve-repair";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ShareButton } from "@/components/shared/ShareButton";
@@ -54,6 +56,8 @@ export default async function PortalRepairDetail({
   const sp = await searchParams;
   const actionError = typeof sp.error === "string" ? sp.error.slice(0, 300) : null;
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const sections = await requirePortalSection(org.id, "repairs");
+  const showDocuments = sections.has("documents");
   const id = await recordId("job", ref, org.id);
   const zone = await loadOrgZone(org.id);
 
@@ -64,6 +68,7 @@ export default async function PortalRepairDetail({
       id: true, jobNumber: true, status: true, statusNote: true,
       brand: true, model: true, deviceType: true, serialOrImei: true,
       receivedAt: true, completedAt: true,
+      quotationNumber: true, quotedAt: true, quotedAmount: true, clientBill: true, clientApproved: true, approvalDate: true,
       warrantyMonths: true, warrantyExpiresAt: true,
       quotations: {
         // Internal drafts never reach the client — only sent (or decided)
@@ -117,17 +122,32 @@ export default async function PortalRepairDetail({
   ]);
 
   const currentStep = STEP_INDEX[job.status] ?? 0;
+  // The repair quotation the shop sent (issued with a number and date). It
+  // lives on the job, so it shows with the repair, not under Documents.
+  const repairQuote = job.quotedAt && job.quotationNumber
+    ? {
+        number: job.quotationNumber,
+        validUntil: await repairQuotationValidUntil(org.id, job.quotedAt),
+        // What was quoted, as the PDF prints it; the bill for one quoted before amounts were kept.
+        amount: job.quotedAmount ?? job.clientBill,
+      }
+    : null;
+  const awaitingApproval = job.status === "AWAITING_APPROVAL";
   const companyName = client.organization || client.fullName;
   const device = [job.brand, job.model].filter(Boolean).join(" ") || "Device";
 
   // A draft or voided invoice is the shop's working copy, not the client's bill.
   const invoice = job.invoice && job.invoice.status !== "DRAFT" && job.invoice.status !== "VOID" ? job.invoice : null;
-  const outstanding = invoice ? documentOwed(invoice, org.baseCurrency).doc.owed : 0;
+  const owed = invoice ? documentOwed(invoice, org.baseCurrency) : null;
+  const outstanding = owed ? owed.doc.owed : 0;
+  // paidAmount is kept in the business's own currency; shown beside the
+  // invoice's total it is converted back to the invoice's (finding 100).
+  const paidInInvoiceCurrency = owed ? owed.netPaid : 0;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
       <RecordAddress kind="job" id={id} orgId={org.id} />
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} />
+      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="flex items-center justify-between gap-2">
         <Link href="/portal/repairs" className="inline-flex min-h-10 items-center text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
@@ -214,8 +234,40 @@ export default async function PortalRepairDetail({
         </div>
       ) : null}
 
+      {/* Repair quotation: approving it starts the repair (finding 60) */}
+      {repairQuote ? (
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
+          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair quotation</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem]">
+            <div>
+              <span className="mono font-semibold text-[var(--ink)]">{repairQuote.number}</span>
+              {awaitingApproval ? <span className="ml-2 text-[0.75rem] text-[var(--ink-muted)]">valid until {fmtDate(repairQuote.validUntil)}</span> : null}
+            </div>
+            <div className="flex items-center gap-2">
+              {repairQuote.amount != null && repairQuote.amount > 0 ? (
+                <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(repairQuote.amount, org.baseCurrency)}</span>
+              ) : null}
+              {job.clientApproved === true ? (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[0.6875rem] font-bold text-emerald-600">Approved{job.approvalDate ? ` ${fmtDate(job.approvalDate)}` : ""}</span>
+              ) : null}
+              <a href={`/api/portal/repair-quotation/${job.id}`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">↓ PDF</a>
+              {awaitingApproval && new Date() > repairQuote.validUntil ? (
+                <span className="text-[0.75rem] text-[var(--ink-muted)]">Expired. Ask the shop for an updated quotation.</span>
+              ) : awaitingApproval ? (
+                <form action={approveRepairAction}>
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <SubmitButton bare className="rounded-lg bg-emerald-600 px-3 py-1 text-[0.75rem] font-semibold text-white transition hover:bg-emerald-700">
+                    Approve and start the repair
+                  </SubmitButton>
+                </form>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Quotation */}
-      {job.quotations.length > 0 ? (
+      {showDocuments && job.quotations.length > 0 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Quotation</p>
           {job.quotations.map((q) => (
@@ -247,7 +299,7 @@ export default async function PortalRepairDetail({
       ) : null}
 
       {/* Financials */}
-      {invoice ? (
+      {showDocuments && invoice ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Billing</p>
@@ -256,7 +308,7 @@ export default async function PortalRepairDetail({
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div><p className="text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoney(invoice.totalAmount, invoice.currency)}</p><p className="text-[0.6875rem] text-[var(--ink-muted)]">Total</p></div>
-            <div><p className="text-[0.9375rem] font-bold tabular-nums text-emerald-600">{formatMoney(invoice.paidAmount, invoice.currency)}</p><p className="text-[0.6875rem] text-[var(--ink-muted)]">Paid</p></div>
+            <div><p className="text-[0.9375rem] font-bold tabular-nums text-emerald-600">{formatMoney(paidInInvoiceCurrency, invoice.currency)}</p><p className="text-[0.6875rem] text-[var(--ink-muted)]">Paid</p></div>
             <div><p className={`text-[0.9375rem] font-bold tabular-nums ${outstanding > 0 ? "text-red-500" : "text-[var(--ink-muted)]"}`}>{formatMoney(outstanding, invoice.currency)}</p><p className="text-[0.6875rem] text-[var(--ink-muted)]">Outstanding</p></div>
           </div>
           {invoice.payments.length > 0 ? (

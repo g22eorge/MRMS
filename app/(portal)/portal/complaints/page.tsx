@@ -4,6 +4,7 @@ import { formatEATDocDate } from "@/lib/date-eat";
 import { redirect } from "next/navigation";
 
 import { requirePortalSession } from "@/lib/portal-auth";
+import { portalSectionOn, requirePortalSection } from "@/lib/portal/sections";
 import { prisma } from "@/lib/prisma";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { PortalHeader } from "@/components/portal/PortalHeader";
@@ -33,6 +34,7 @@ export default async function PortalComplaintsPage({
   searchParams: Promise<{ ref?: string; submitted?: string; error?: string }>;
 }) {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const sections = await requirePortalSection(org.id, "complaints");
   const sp = await searchParams;
   const preselectJobId = typeof sp.ref === "string" ? sp.ref : "";
   const submitted = typeof sp.submitted === "string" ? sp.submitted : null;
@@ -67,6 +69,7 @@ export default async function PortalComplaintsPage({
   async function submitPortalComplaintAction(formData: FormData) {
     "use server";
     const { client: c, org: o } = await requirePortalSession();
+    if (!(await portalSectionOn(o.id, "complaints"))) redirect("/portal/dashboard");
     const jobId = String(formData.get("jobId") ?? "").trim() || null;
     const categoryRaw = String(formData.get("category") ?? "OTHER").trim();
     const description = String(formData.get("description") ?? "").trim();
@@ -121,7 +124,7 @@ export default async function PortalComplaintsPage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="complaints" accounts={accessibleClients} activeClientId={client.id} />
+      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="complaints" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="mb-3">
         <h1 className="text-lg font-black text-[var(--ink)]">Complaints &amp; feedback</h1>

@@ -706,30 +706,35 @@ model Job {
   lastClientContactAt    DateTime?
   partsNeeded            String?
 
-  externalTechBill   Decimal?  @map("costEstimate") @db.Decimal(18, 2)
-  clientBill         Decimal?  @map("finalCost") @db.Decimal(18, 2)
-  vatApplicable      Boolean   @default(true)
-  externalTechFee    Decimal?  @db.Decimal(18, 2)
-  externalPaid       Boolean   @default(false)
-  externalPaidAt     DateTime?
-  externalPaidById   String?
-  externalPaidBy     User?     @relation("PayoutMarkedBy", fields: [externalPaidById], references: [id])
-  externalPaymentRef String?
-  clientPaid         Boolean   @default(false)
-  clientPaidAt       DateTime?
-  clientPaidById     String?
-  clientPaidBy       User?     @relation("ClientPaymentMarkedBy", fields: [clientPaidById], references: [id])
-  clientPaymentRef   String?
-  invoiceNumber      String?   @unique
-  invoiceIssuedAt    DateTime?
-  clientApproved     Boolean?
-  approvalDate       DateTime?
-  quotedAt           DateTime?
+  externalTechBill    Decimal?  @map("costEstimate") @db.Decimal(18, 2)
+  clientBill          Decimal?  @map("finalCost") @db.Decimal(18, 2)
+  vatApplicable       Boolean   @default(true)
+  externalTechFee     Decimal?  @db.Decimal(18, 2)
+  externalPaid        Boolean   @default(false)
+  externalPaidAt      DateTime?
+  externalPaidById    String?
+  externalPaidBy      User?     @relation("PayoutMarkedBy", fields: [externalPaidById], references: [id])
+  externalPaymentRef  String?
+  clientPaid          Boolean   @default(false)
+  clientPaidAt        DateTime?
+  clientPaidById      String?
+  clientPaidBy        User?     @relation("ClientPaymentMarkedBy", fields: [clientPaidById], references: [id])
+  clientPaymentRef    String?
+  invoiceNumber       String?   @unique
+  invoiceIssuedAt     DateTime?
+  clientApproved      Boolean?
+  approvalDate        DateTime?
+  quotedAt            DateTime?
   // Job quotations print a number but never create a Quotation row, so the
   // number has to live here — allocated once from DocumentSequence and reused
   // forever, exactly as invoiceNumber above. Before this existed the number was
   // derived from jobNumber on every render, inheriting its format each time.
-  quotationNumber    String?   @unique
+  quotationNumber     String?   @unique
+  // What the repair quotation said when its number was issued (finding 68):
+  // re-sending prints these, and a changed bill is sent under a new number.
+  // Null on quotations issued before they were stored.
+  quotedAmount        Decimal?  @db.Decimal(18, 2)
+  quotedVatApplicable Boolean?
 
   repairTimeline     String?
   timelineMinMinutes Int?
@@ -1840,32 +1845,34 @@ model Branch {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  users            User[]
-  jobs             Job[]
-  sales            Sale[]
-  leads            Lead[]
-  salesTargets     SalesTarget[]     @relation("BranchSalesTargets")
-  fieldVisits      FieldVisit[]
-  expenses         Expense[]
-  receipts         Receipt[]
-  quotations       Quotation[]       @relation("BranchQuotations")
-  invoices         Invoice[]         @relation("BranchInvoices")
-  payments         Payment[]         @relation("BranchPayments")
-  refunds          Refund[]          @relation("BranchRefunds")
-  creditNotes      CreditNote[]      @relation("BranchCreditNotes")
-  deliveryNotes    DeliveryNote[]    @relation("BranchDeliveryNotes")
-  expensePayments  ExpensePayment[]  @relation("BranchExpensePayments")
-  stockCounts      StockCount[]      @relation("BranchStockCounts")
-  stockTransfers   StockTransfer[]   @relation("BranchStockTransfers")
-  goodsReceiveds   GoodsReceived[]   @relation("BranchGoodsReceiveds")
-  supplierBills    SupplierBill[]    @relation("BranchSupplierBills")
-  supplierPayments SupplierPayment[] @relation("BranchSupplierPayments")
-  purchaseRequests PurchaseRequest[] @relation("BranchPurchaseRequests")
-  purchaseOrders   PurchaseOrder[]   @relation("BranchPurchaseOrders")
-  complaints       Complaint[]       @relation("BranchComplaints")
-  repairRequests   RepairRequest[]   @relation("BranchRepairRequests")
-  warrantyClaims   WarrantyClaim[]   @relation("BranchWarrantyClaims")
-  campaigns        Campaign[]        @relation("BranchCampaigns")
+  users             User[]
+  jobs              Job[]
+  sales             Sale[]
+  leads             Lead[]
+  salesTargets      SalesTarget[]      @relation("BranchSalesTargets")
+  fieldVisits       FieldVisit[]
+  expenses          Expense[]
+  receipts          Receipt[]
+  quotations        Quotation[]        @relation("BranchQuotations")
+  invoices          Invoice[]          @relation("BranchInvoices")
+  payments          Payment[]          @relation("BranchPayments")
+  refunds           Refund[]           @relation("BranchRefunds")
+  creditNotes       CreditNote[]       @relation("BranchCreditNotes")
+  deliveryNotes     DeliveryNote[]     @relation("BranchDeliveryNotes")
+  expensePayments   ExpensePayment[]   @relation("BranchExpensePayments")
+  stockCounts       StockCount[]       @relation("BranchStockCounts")
+  stockTransfers    StockTransfer[]    @relation("BranchStockTransfers")
+  goodsReceiveds    GoodsReceived[]    @relation("BranchGoodsReceiveds")
+  supplierBills     SupplierBill[]     @relation("BranchSupplierBills")
+  supplierPayments  SupplierPayment[]  @relation("BranchSupplierPayments")
+  purchaseRequests  PurchaseRequest[]  @relation("BranchPurchaseRequests")
+  purchaseOrders    PurchaseOrder[]    @relation("BranchPurchaseOrders")
+  complaints        Complaint[]        @relation("BranchComplaints")
+  repairRequests    RepairRequest[]    @relation("BranchRepairRequests")
+  warrantyClaims    WarrantyClaim[]    @relation("BranchWarrantyClaims")
+  campaigns         Campaign[]         @relation("BranchCampaigns")
+  recurringInvoices RecurringInvoice[] @relation("BranchRecurringInvoices")
+  recurringExpenses RecurringExpense[] @relation("BranchRecurringExpenses")
 
   @@index([orgId])
 }
@@ -2663,10 +2670,17 @@ model RecurringInvoice {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
+  /// The branch the invoices are raised on (finding 69, ADR-012).
+  branchId      String
+  branch        Branch  @relation("BranchRecurringInvoices", fields: [branchId], references: [id], onDelete: Restrict)
+  /// VAT on the raised invoices; new templates follow the business's VAT setting.
+  vatApplicable Boolean @default(false)
+
   items RecurringInvoiceItem[]
 
   @@index([orgId, isActive, nextDueAt])
   @@index([clientId])
+  @@index([orgId, branchId])
 }
 
 model RecurringInvoiceItem {
@@ -2705,9 +2719,13 @@ model RecurringExpense {
   createdBy    User               @relation("RecurringExpenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
+  /// The branch the expenses are recorded on (finding 69, ADR-012).
+  branchId     String
+  branch       Branch             @relation("BranchRecurringExpenses", fields: [branchId], references: [id], onDelete: Restrict)
 
   @@index([orgId, isActive, nextDueAt])
   @@index([supplierId])
+  @@index([orgId, branchId])
 }
 
 /// Shared by recurring invoices and recurring expenses. Recurring invoices

@@ -2,6 +2,7 @@ import { portalStatusLabel } from "@/lib/portal/status-label";
 import Link from "next/link";
 
 import { requirePortalSession } from "@/lib/portal-auth";
+import { requirePortalSection } from "@/lib/portal/sections";
 import { prisma } from "@/lib/prisma";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 import { icontains } from "@/lib/db/search";
@@ -14,6 +15,7 @@ export default async function PortalRepairsPage({
   searchParams: Promise<{ q?: string; submitted?: string }>;
 }) {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const sections = await requirePortalSection(org.id, "repairs");
   const { q, submitted } = await searchParams;
   const query = (q ?? "").trim();
 
@@ -50,7 +52,7 @@ export default async function PortalRepairsPage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} />
+      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-black text-[var(--ink)]">Repairs</h1>

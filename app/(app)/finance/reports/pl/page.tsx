@@ -12,6 +12,8 @@ import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { monthRange, statementPeriod } from "@/lib/date-ranges";
 import { loadProfitAndLoss } from "@/lib/finance/statement-figures";
+import { resolveBranchView } from "@/lib/reports/branch-view";
+import { BranchNote } from "@/components/shared/BranchPicker";
 
 export const dynamic = "force-dynamic";
 
@@ -64,9 +66,13 @@ export default async function PLPage({
 
   // The statement's figures: lib/finance/statement-figures, shared with the
   // spreadsheet download. The 6-month trend is this page's alone.
+  // Someone limited to a branch sees that branch's profit; the ledger and its
+  // trend are the whole business's, so they are not shown (finding 98).
+  const view = await resolveBranchView(orgId, user);
+  const branchId = view.where.branchId ?? null;
   const [statement, trendLines] = await Promise.all([
-    loadProfitAndLoss({ orgId, baseCurrency: currency, period }),
-    prisma.journalLine.findMany({
+    loadProfitAndLoss({ orgId, baseCurrency: currency, period, branchId }),
+    branchId ? Promise.resolve([] as never[]) : prisma.journalLine.findMany({
       where: {
         journalEntry: {
           orgId,
@@ -142,7 +148,9 @@ export default async function PLPage({
       <div className="hidden print:block">
         <p className="text-base font-bold text-[var(--ink)]">Profit and loss</p>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">{periodLabel}</p>
+        {view.limited ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Branch: {view.branchName}</p> : null}
       </div>
+      {view.showLimitNote && view.branchName ? <BranchNote name={view.branchName} className="no-print" /> : null}
 
       {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
       <div className="no-print flex flex-wrap items-center gap-2">
@@ -213,13 +221,14 @@ export default async function PLPage({
               {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
             </p>
             <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
-              Money in (less refunds) less external repairs, cost of goods sold, expenses and bank charges
+              Money in (less refunds) less the VAT in it, external repairs, cost of goods sold, expenses and bank charges
             </p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {([
               ["Money in", figures.moneyReceived],
               ["Refunds taken off", figures.refunds],
+              ["VAT owed", figures.vatCollected],
               ["External repairs", figures.technicianCost],
               ["Cost of goods sold", figures.costOfGoods],
               ["Expenses", figures.expenses],
@@ -283,7 +292,13 @@ export default async function PLPage({
       )}
 
       {/* ── EMPTY STATE ──────────────────────────────────────────────────── */}
-      {!hasData ? (
+      {!statement.ledgerShown ? (
+        <div className={`${cardClass} px-4 py-6 text-center`}>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+            The ledger accounts are kept for the whole business, not per branch, so they are not shown here.
+          </p>
+        </div>
+      ) : !hasData ? (
         <div className={`${cardClass} px-4 py-12 text-center`}>
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
             No posted accounting entries for this period.

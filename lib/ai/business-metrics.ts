@@ -1,7 +1,8 @@
 // orgDb is loosely typed; keep this module aligned with AI surfaces until scoper types land.
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill } from "@/lib/billing";
-import { getAppCurrency } from "@/lib/currency";
+import { getAppCurrency, roundMoney } from "@/lib/currency";
+import { supplierPaymentGoodsBase } from "@/lib/commercial/supplier-payments";
 import { dayRange, daysBetween, monthRangeFromDate, previousDayRange, previousMonthRange } from "@/lib/date-ranges";
 import { loadPayables } from "@/lib/finance/payables";
 import { isJobOverdue } from "@/lib/jobs/overdue";
@@ -24,6 +25,15 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { eatDateKey } from "@/lib/date-eat";
+
+const SUPPLIER_CASH_OUT = {
+  amount: true, currency: true, exchangeRateToBase: true, feeAmount: true, baseAmountSent: true,
+  bill: { select: { exchangeRateToBase: true } },
+} as const;
+type SupplierCashOutRow = {
+  amount: number; currency: string; exchangeRateToBase: number | null; feeAmount: number | null; baseAmountSent: number | null;
+  bill: { exchangeRateToBase: number | null } | null;
+};
 
 export const OPEN_JOB_STATUSES = [
   "RECEIVED",
@@ -145,10 +155,9 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     loadExpensesPaid(orgId, baseCurrency, today, branch.branchId),
     // Technician cost when paid, as profit counts it (ADR-009, finding 96).
     loadTechnicianCost(orgId, current, branch.branchId),
-    // Cash actually paid to suppliers. baseAmountSent is what left the bank
-    // including the transfer fee; amount is the sum the supplier received.
-    db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { baseAmountSent: true, amount: true } }),
-    db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { baseAmountSent: true, amount: true } }),
+    // Cash actually paid to suppliers, each payment in base currency.
+    db.supplierPayment.findMany({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, select: SUPPLIER_CASH_OUT }),
+    db.supplierPayment.findMany({ where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, select: SUPPLIER_CASH_OUT }),
     db.part.findMany({ where: { isActive: true }, select: { sku: true, name: true, qtyOnHand: true, reorderLevel: true, unitCost: true } }),
     db.purchaseOrder.count({ where: { ...branch, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
     // What the business owes, converted, by the Payables page's rule
@@ -176,13 +185,14 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
   const expenses = expensesThisMonth;
   const expensesPrev = expensesPrevMonth;
   const expensesPaidToday = expensesToday;
-  // Cash actually paid to suppliers this month. baseAmountSent is what left the
-  // bank including the transfer fee; where it was not recorded, fall back to the
-  // sum the supplier received.
-  const supplierPaid =
-    (supplierPaidThisMonth._sum.baseAmountSent ?? 0) || (supplierPaidThisMonth._sum.amount ?? 0);
-  const supplierPaidTodayTotal =
-    (supplierPaidToday._sum.baseAmountSent ?? 0) || (supplierPaidToday._sum.amount ?? 0);
+  // Cash actually paid to suppliers: each payment converted to base currency
+  // at its own rate (else what left the bank, else its bill's), plus the
+  // transfer charge, as the cash flow statement counts it. Summing the raw
+  // amounts added foreign payments at face value (finding 100).
+  const supplierCashOut = (rows: SupplierCashOutRow[]) =>
+    roundMoney(rows.reduce((sum, p) => sum + supplierPaymentGoodsBase(p, p.bill ?? { exchangeRateToBase: null }, baseCurrency) + (p.feeAmount ?? 0), 0), baseCurrency);
+  const supplierPaid = supplierCashOut(supplierPaidThisMonth);
+  const supplierPaidTodayTotal = supplierCashOut(supplierPaidToday);
 
   // Stock purchases are money out and were missing from this figure entirely.
   // A month with UGX 5M of parts bought did not move "cash after costs" at all,

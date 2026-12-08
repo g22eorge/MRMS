@@ -14,7 +14,9 @@ import { readFileSync } from "node:fs";
 import { syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { loadCostOfGoodsEvents, loadPeriodFigures } from "@/lib/finance/period-figures";
 
-import { createOrg, createUser, mainBranch, setupTestDb, teardownTestDb } from "./helpers";
+import { moveStock } from "@/lib/inventory/stock";
+
+import { createOrg, createTestJob, createUser, mainBranch, setupTestDb, teardownTestDb } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -151,4 +153,20 @@ test("every place that shows profit shows the bank charges it takes off", () => 
   ]) {
     expect(readFileSync(file, "utf8")).toContain("bankCharges");
   }
+});
+
+test("a repair counts every part fitted, at its cost on the day fitted, when paid (finding 52)", async () => {
+  const { id: partId } = await part(1_000);
+  await db.$transaction((tx) => moveStock(tx, { orgId, partId, change: 10, receiptCost: 1_000, userId }));
+  const job = (await createTestJob(db as never, orgId, userId))!;
+  // Fitted at 1,000 a unit; the part's cost then rises.
+  await db.$transaction((tx) => moveStock(tx, { orgId, partId, change: -2, jobId: job.id, reason: "Fitted", userId }));
+  await db.part.update({ where: { id: partId }, data: { unitCost: 4_000 } });
+  // The invoice lists no part line at all.
+  await db.invoice.create({
+    data: { orgId, branchId, jobId: job.id, invoiceNumber: num("RINV"), invoiceType: "REPAIR", status: "PAID", paidAt: inMay, costOfGoodsAt: inMay, totalAmount: 50_000, paidAmount: 50_000 } as never,
+  });
+  const may = await loadCostOfGoodsEvents(orgId, MAY);
+  expect(may.map((e) => e.cost)).toContain(2_000);
+  expect(may.map((e) => e.cost)).not.toContain(8_000);
 });

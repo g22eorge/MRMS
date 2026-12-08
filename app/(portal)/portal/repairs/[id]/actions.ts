@@ -9,6 +9,8 @@ import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
+import { portalSectionOn } from "@/lib/portal/sections";
+import { approveRepairFromPortal, startApprovedRepair } from "@/lib/portal/approve-repair";
 
 /** Back to the repair page with a message the page shows in a banner. */
 function backWithError(jobId: string, message: string): never {
@@ -16,11 +18,26 @@ function backWithError(jobId: string, message: string): never {
   redirect(`${path}?error=${encodeURIComponent(message)}`);
 }
 
+/**
+ * The client approves the repair quotation the shop sent, which starts the
+ * repair (owner 2026-12-08, finding 60).
+ */
+export async function approveRepairAction(formData: FormData): Promise<void> {
+  const { org, client, portalUser } = await requirePortalSession();
+  const jobId = String(formData.get("jobId") ?? "").trim();
+  if (!jobId) backWithError(jobId, "That repair could not be found.");
+  if (!(await portalSectionOn(org.id, "repairs"))) redirect("/portal/dashboard");
+  const result = await approveRepairFromPortal({ orgId: org.id, clientId: client.id, jobId, portalUserName: portalUser.name });
+  if (!result.ok) backWithError(jobId, result.error);
+  revalidatePath(`/portal/repairs/${jobId}`);
+}
+
 /** Portal user approves a SENT quotation for one of their repairs. */
 export async function approveQuotationAction(formData: FormData): Promise<void> {
   const { org, client, portalUser } = await requirePortalSession();
   const quotationId = String(formData.get("quotationId") ?? "").trim();
   const jobId = String(formData.get("jobId") ?? "").trim();
+  if (!(await portalSectionOn(org.id, "documents"))) redirect("/portal/dashboard");
   if (!quotationId) backWithError(jobId, "That quotation could not be found.");
 
   // Isolation: the quote must be SENT and belong to a job owned by this client.
@@ -61,6 +78,11 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
   });
   if (!accepted) backWithError(jobId, "This quotation has already been decided.");
 
+  // Approving the work starts it, as approving the repair quotation does.
+  if (quotation.jobId) {
+    await startApprovedRepair({ orgId: org.id, clientId: client.id, jobId: quotation.jobId, portalUserName: portalUser.name }).catch(() => null);
+  }
+
   await alertStaff(org.id, {
     type: "QUOTATION_ACCEPTED",
     title: "Quotation approved by client",
@@ -85,6 +107,7 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
 /** Portal user posts a message/note on one of their repairs (two-way with staff). */
 export async function postRepairMessageAction(formData: FormData): Promise<void> {
   const { org, client, portalUser } = await requirePortalSession();
+  if (!(await portalSectionOn(org.id, "repairs"))) redirect("/portal/dashboard");
   const jobId = String(formData.get("jobId") ?? "").trim();
   const body = String(formData.get("body") ?? "").trim();
   if (!jobId || body.length === 0) return;

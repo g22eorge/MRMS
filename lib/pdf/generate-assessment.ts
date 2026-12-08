@@ -83,6 +83,9 @@ export async function generateAssessmentBuffer(params: {
       warrantyMonths: true, warrantyExpiresAt: true,
       client: { select: { fullName: true, organization: true, address: true, accountNumber: true } },
       quotations: {
+        // A draft was never sent and a void one was withdrawn: neither is the
+        // price the client was given (finding 61).
+        where: { status: { notIn: ["DRAFT", "VOID"] } },
         orderBy: { createdAt: "desc" }, take: 1,
         select: { totalAmount: true, currency: true, status: true, items: { select: { description: true, quantity: true, lineTotal: true } } },
       },

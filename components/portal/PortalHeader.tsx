@@ -19,6 +19,7 @@ export function PortalHeader({
   active,
   accounts = [],
   activeClientId,
+  sections,
 }: {
   orgName: string;
   userName: string;
@@ -27,7 +28,10 @@ export function PortalHeader({
   active?: "dashboard" | "repairs" | "documents" | "complaints";
   accounts?: Account[];
   activeClientId?: string;
+  /** The sections the business's modules switch on (finding 64); all when not given. */
+  sections?: readonly ("repairs" | "documents" | "complaints")[];
 }) {
+  const shows = (key: "repairs" | "documents" | "complaints") => !sections || sections.includes(key);
   const link = (href: string, label: string, key: "dashboard" | "repairs" | "documents" | "complaints") => (
     <Link
       href={href}
@@ -64,9 +68,9 @@ export function PortalHeader({
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {link("/portal/dashboard", "Dashboard", "dashboard")}
-        {link("/portal/repairs", "Repairs", "repairs")}
-        {link("/portal/documents", "Documents", "documents")}
-        {link("/portal/complaints", "Complaints", "complaints")}
+        {shows("repairs") ? link("/portal/repairs", "Repairs", "repairs") : null}
+        {shows("documents") ? link("/portal/documents", "Documents", "documents") : null}
+        {shows("complaints") ? link("/portal/complaints", "Complaints", "complaints") : null}
         {/* The change-password page has always handled a voluntary change — it
             has separate wording and a way back for it — but nothing linked to
             it, so after the forced change at first sign-in a customer could

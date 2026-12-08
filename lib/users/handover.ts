@@ -7,6 +7,8 @@
  */
 import type { JobStatus, LeadStatus, FieldVisitStatus, ComplaintStatus } from "@prisma/client";
 
+import { assigneeBranch } from "@/lib/leads/assignee-branch";
+
 import type { Db, TxClient } from "@/lib/prisma";
 
 export const OPEN_JOB: JobStatus[] = [
@@ -64,8 +66,13 @@ export async function handOverOpenWork(
       data: jobIds.map((jobId) => ({ orgId, jobId, assignedToId: toId, assignedById: byId, assignmentType: "PRIMARY", note: "Handed over when the previous person's account was archived" })),
     });
   }
+  // Leads handed to someone limited to another branch move with them (finding 87).
+  const leadBranch = await assigneeBranch(tx, orgId, toId);
   const [leads, visits, complaints] = await Promise.all([
-    tx.lead.updateMany({ where: { orgId, assignedToId: fromId, status: { in: OPEN_LEAD } }, data: { assignedToId: toId } }),
+    tx.lead.updateMany({
+      where: { orgId, assignedToId: fromId, status: { in: OPEN_LEAD } },
+      data: { assignedToId: toId, ...(leadBranch ? { branchId: leadBranch } : {}) },
+    }),
     tx.fieldVisit.updateMany({ where: { orgId, assignedToId: fromId, status: { in: OPEN_VISIT } }, data: { assignedToId: toId } }),
     tx.complaint.updateMany({ where: { orgId, assignedToId: fromId, status: { in: OPEN_COMPLAINT } }, data: { assignedToId: toId } }),
   ]);

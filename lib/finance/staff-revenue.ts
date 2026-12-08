@@ -57,16 +57,36 @@ const person = { select: { id: true, name: true } } as const;
 const target = {
   saleId: true,
   invoiceId: true,
-  sale: { select: { createdBy: person } },
-  invoice: { select: { invoiceType: true, jobId: true, job: { select: { createdBy: person } }, salesPerson: person, createdBy: person } },
+  sale: { select: { createdBy: person, currency: true, exchangeRateToBase: true } },
+  invoice: { select: { invoiceType: true, jobId: true, job: { select: { createdBy: person } }, salesPerson: person, createdBy: person, currency: true, exchangeRateToBase: true } },
 } as const;
 
+type DocRate = { currency: string | null; exchangeRateToBase: number | null };
 type Target = {
   saleId: string | null;
   invoiceId: string | null;
-  sale: { createdBy: Person } | null;
-  invoice: { invoiceType: InvoiceType; jobId: string | null; job: { createdBy: Person } | null; salesPerson: Person; createdBy: Person } | null;
+  sale: ({ createdBy: Person } & DocRate) | null;
+  invoice: ({ invoiceType: InvoiceType; jobId: string | null; job: { createdBy: Person } | null; salesPerson: Person; createdBy: Person } & DocRate) | null;
 };
+
+/**
+ * A payment or refund in base currency: at its own rate; an old foreign row
+ * saved without one takes its document's rate when the document is in the
+ * same currency (it counted as 0 before, finding 100). With neither it stays
+ * unconvertible and counts 0, as toBaseAmount treats any rate-less row.
+ */
+export function moneyRowBase(
+  row: { amount: number; currency: string | null; exchangeRateToBase: number | null },
+  document: DocRate | null | undefined,
+  baseCurrency: string,
+): number {
+  const own = Number(row.exchangeRateToBase);
+  const rowCurrency = (row.currency || baseCurrency).toUpperCase();
+  const sameDocCurrency = (document?.currency || baseCurrency).toUpperCase() === rowCurrency;
+  const docRate = Number(document?.exchangeRateToBase);
+  const rate = own > 0 ? own : sameDocCurrency && docRate > 0 ? docRate : null;
+  return toBaseAmount({ amount: row.amount, currency: row.currency, baseCurrency, exchangeRateToBase: rate });
+}
 
 function creditFor(t: Target): { who: Person; channel: Channel } {
   if (t.saleId) return { who: t.sale?.createdBy, channel: "pos" };
@@ -129,8 +149,8 @@ export async function loadMoneyEvents(params: MoneyParams): Promise<MoneyEvent[]
     }),
   ]);
 
-  const base = (r: { amount: number; currency: string; exchangeRateToBase: number | null }) =>
-    toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency, exchangeRateToBase: r.exchangeRateToBase });
+  const base = (r: { amount: number; currency: string; exchangeRateToBase: number | null } & Target) =>
+    moneyRowBase(r, r.saleId ? r.sale : r.invoice, baseCurrency);
   const event = (t: Target, at: Date, amount: number): MoneyEvent => {
     const { who, channel } = creditFor(t);
     return { at, channel, amount, who, jobId: t.invoice?.jobId ?? null, saleId: t.saleId, invoiceId: t.saleId ? null : t.invoiceId };

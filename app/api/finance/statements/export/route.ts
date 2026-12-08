@@ -11,7 +11,9 @@
  * Cash flow and aged receivables follow the branch as their pages do
  * (ADR-012): the person's own branch when they are limited to one, else
  * every branch or the one picked with `branch=<id>`, and the file then says
- * which branch. The other statements are the whole business's.
+ * which branch. Profit and loss and VAT cover a branch-limited person's own
+ * branch; the trial balance and balance sheet are refused to them (finding
+ * 98). Otherwise the statements are the whole business's.
  */
 import { apiModuleDenied, OrgModule } from "@/lib/module-access";
 import { NextRequest, NextResponse } from "next/server";
@@ -27,6 +29,7 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { branchAbout, resolveBranchView, type BranchView } from "@/lib/reports/branch-view";
 import { getCurrentUserRoleOptional } from "@/lib/session";
+import { WHOLE_BUSINESS_STATEMENTS, WHOLE_BUSINESS_BOOKS_CLOSED, wholeBusinessBooksClosed } from "@/lib/finance/branch-books";
 import { zoneOrDefault } from "@/lib/zoned-time";
 
 export const dynamic = "force-dynamic";
@@ -77,7 +80,9 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
   "profit-and-loss": async (ctx) => {
     const { orgId, currency } = ctx;
     const period = statementPeriod(ctx.year, ctx.month, ctx.mode, ctx.zone);
-    const s = await loadProfitAndLoss({ orgId, baseCurrency: currency, period });
+    // A branch-limited person's own branch, as the page shows (finding 98).
+    const branchId = ctx.branch.limited ? ctx.branch.where.branchId ?? null : null;
+    const s = await loadProfitAndLoss({ orgId, baseCurrency: currency, period, branchId });
     const line = (section: string, label: string, amount: number, prior?: number): Cells => ({
       section, line: label, amount: csvMoney(amount), prior: prior === undefined ? "" : csvMoney(prior),
     });
@@ -85,8 +90,9 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
       name: "Profit and loss",
       period: periodWords(ctx),
       about: [
+        ...(branchId ? branchAbout(ctx.branch) : []),
         ["Earlier period", priorWords(ctx)],
-        ["Profit", "Money in less refunds, external repairs, cost of goods sold and expenses"],
+        ["Profit", "Money in less refunds, the VAT in it, external repairs, cost of goods sold and expenses"],
         ["Ledger accounts", "What the ledger accounts add up to. Stock cost counts here when a supplier is paid, so this can differ from Profit."],
       ],
       columns: COMPARED_COLUMNS,
@@ -94,6 +100,8 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
         line("Profit", "Payments received", s.figures.moneyIn),
         line("Profit", "Refunds", s.figures.refunds),
         line("Profit", "Money in", s.figures.moneyReceived),
+        line("Profit", "VAT owed", s.figures.vatCollected),
+        line("Profit", "Revenue (excluding VAT)", s.figures.revenue),
         line("Profit", "External repairs", s.figures.technicianCost),
         line("Profit", "Cost of goods sold", s.figures.costOfGoods),
         line("Profit", "Gross profit", s.figures.grossProfit),
@@ -103,11 +111,16 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
         ...(s.fxDifference !== 0
           ? [line("Profit", `Exchange ${s.fxDifference > 0 ? "gain" : "loss"} (already part of Money in)`, Math.abs(s.fxDifference))]
           : []),
-        ...s.revenues.map((r) => line("Ledger revenue", `${r.code} ${r.name}`, r.amount, r.priorAmount)),
-        line("Ledger revenue", "Total revenue", s.totalRevenue, s.priorRevenue),
-        ...s.expenses.map((e) => line("Ledger expenses", `${e.code} ${e.name}`, e.amount, e.priorAmount)),
-        line("Ledger expenses", "Total expenses", s.totalExpense, s.priorExpense),
-        line("Ledger result", s.netIncome >= 0 ? "Net income" : "Net loss", s.netIncome, s.priorNetIncome),
+        // The ledger is the whole business's: left out of one branch's file.
+        ...(s.ledgerShown
+          ? [
+              ...s.revenues.map((r) => line("Ledger revenue", `${r.code} ${r.name}`, r.amount, r.priorAmount)),
+              line("Ledger revenue", "Total revenue", s.totalRevenue, s.priorRevenue),
+              ...s.expenses.map((e) => line("Ledger expenses", `${e.code} ${e.name}`, e.amount, e.priorAmount)),
+              line("Ledger expenses", "Total expenses", s.totalExpense, s.priorExpense),
+              line("Ledger result", s.netIncome >= 0 ? "Net income" : "Net loss", s.netIncome, s.priorNetIncome),
+            ]
+          : []),
       ],
     };
   },
@@ -116,7 +129,8 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
     const { orgId, currency, year, month, mode } = ctx;
     // The same dates as the VAT page.
     const from = mode === "ytd" ? new Date(year, 0, 1) : new Date(year, month - 1, 1);
-    const figures = await loadVatFigures({ orgId, baseCurrency: currency, from, to: endOfMonth(ctx) });
+    const branchId = ctx.branch.limited ? ctx.branch.where.branchId ?? null : null;
+    const figures = await loadVatFigures({ orgId, baseCurrency: currency, from, to: endOfMonth(ctx), branchId });
     const row = (section: string, label: string, gross: number, vat: number, net: number): Cells => ({
       section, line: label, gross: csvMoney(gross), vat: csvMoney(vat), net: csvMoney(net),
     });
@@ -124,6 +138,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
       name: "VAT",
       period: periodWords(ctx),
       about: [
+        ...(branchId ? branchAbout(ctx.branch) : []),
         ["Output VAT", "Sales and invoices paid in the period, less credit notes issued in it"],
         ["Input VAT", "Supplier bills issued in the period"],
       ],
@@ -302,6 +317,10 @@ export async function GET(request: NextRequest) {
   const monthRaw = parsePeriodInt(params.get("month") ?? undefined, now.getMonth() + 1);
   const month = monthRaw >= 1 && monthRaw <= 12 ? monthRaw : now.getMonth() + 1;
   const mode = params.get("mode") === "ytd" ? "ytd" : "month";
+
+  if ((WHOLE_BUSINESS_STATEMENTS as readonly string[]).includes(type) && wholeBusinessBooksClosed(user)) {
+    return NextResponse.json({ error: WHOLE_BUSINESS_BOOKS_CLOSED }, { status: 403 });
+  }
 
   const branch = await resolveBranchView(orgId, user, params.get("branch"));
   const built = await build({ orgId, currency: org.baseCurrency, zone, year, month, mode, branch });

@@ -5,7 +5,8 @@ import { PortalLoginForm } from "./PortalLoginForm";
 
 export const dynamic = "force-dynamic";
 
-export default async function PortalLoginPage() {
+export default async function PortalLoginPage({ searchParams }: { searchParams: Promise<{ closed?: string }> }) {
+  const closed = (await searchParams).closed === "1";
   const existing = await getPortalSession();
   if (existing) redirect("/portal/dashboard");
 
@@ -17,6 +18,11 @@ export default async function PortalLoginPage() {
           <h1 className="mt-1 text-xl font-black text-[var(--ink)]">Sign in to track your repairs</h1>
           <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">Use the credentials your service provider gave you.</p>
         </div>
+        {closed ? (
+          <p role="status" className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center text-[0.8125rem] text-[var(--ink)]">
+            This client portal is closed. Please contact your service provider.
+          </p>
+        ) : null}
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5 shadow-sm">
           <PortalLoginForm />
         </div>

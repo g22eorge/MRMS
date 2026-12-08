@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requirePortalSession } from "@/lib/portal-auth";
+import { portalSectionOn } from "@/lib/portal/sections";
 import { createRepairRequest } from "@/lib/repairs/request";
 
 export type SubmitState = { error?: string };
@@ -13,6 +14,7 @@ const HANDOVER = ["SELF_DROPOFF", "REQUEST_PICKUP", "SEND_WITH_DELIVERY_PERSON"]
 
 export async function submitPortalRepairRequest(_state: SubmitState, formData: FormData): Promise<SubmitState> {
   const { org, client, portalUser } = await requirePortalSession();
+  if (!(await portalSectionOn(org.id, "repairs"))) return { error: "Repair requests are not taken here at the moment." };
 
   const deviceType = String(formData.get("deviceType") ?? "").trim();
   const brand = String(formData.get("brand") ?? "").trim();

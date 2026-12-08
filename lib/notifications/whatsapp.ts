@@ -1,39 +1,7 @@
 import { isRealCredential } from "@/lib/notifications/credential-placeholder";
-import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
-import { getAtConfig, sendSms } from "@/lib/notifications/sms";
 import { normalizeUgPhone } from "@/lib/phone";
 import { EIS_ORG_ID } from "@/lib/org";
-
-async function sendRenderedWhatsApp(
-  phone: string,
-  rendered: { body: string; metaTemplateName: string | null; metaLanguageCode: string; metaParamValues: string[] },
-  cfg?: WhatsAppConfig,
-  orgId?: string,
-): Promise<{ success: boolean; messageId?: string; error?: string; errorCode?: string }> {
-  let result: { success: boolean; messageId?: string; error?: string; errorCode?: string };
-
-  if (rendered.metaTemplateName) {
-    result = await sendWhatsAppTemplateMessage(phone, rendered.metaTemplateName, rendered.metaLanguageCode, rendered.metaParamValues, cfg);
-  } else {
-    result = await sendWhatsAppMessageInternal({ to: phone, message: rendered.body, cfg });
-  }
-
-  // SMS fallback via Africa's Talking when WhatsApp fails
-  if (!result.success && orgId) {
-    const orgCfg = await getOrgWhatsAppConfig(orgId);
-    if (orgCfg?.smsFallback) {
-      const atCfg = await getAtConfig(orgCfg);
-      if (atCfg) {
-        console.info("[WhatsApp→SMS] Falling back to Africa's Talking SMS for", phone.slice(0, -4) + "****");
-        const smsResult = await sendSms(phone, rendered.body, atCfg, orgId);
-        if (smsResult.success) return { success: true, messageId: smsResult.messageId };
-      }
-    }
-  }
-
-  return result;
-}
 
 export interface WhatsAppConfig {
   businessNumber: string;
@@ -176,48 +144,6 @@ export async function whatsappHealthCheck(): Promise<{ ok: boolean; error?: stri
   const config = getConfig();
   if (!config) return { ok: false, error: "WhatsApp not configured" };
   return healthCheckWithConfig(config);
-}
-
-export async function sendIntakeApprovalNotification(
-  phone: string,
-  customerName: string,
-  requestNumber: string,
-  preferredDropoffDate?: string | null,
-  orgId?: string
-): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const cfg = await getConfigForOrg(orgId);
-  if (!cfg) return { success: false, error: "WhatsApp not configured" };
-
-  const preferredDropoffDateLine = preferredDropoffDate ? `Preferred drop-off date: ${preferredDropoffDate}` : "";
-  const fallback = `Hello ${customerName},\n\nYour repair request (${requestNumber}) has been APPROVED.\n\nPlease bring your device to our shop at your convenience.\n\nBest regards,\nYour Repair Team`;
-  const rendered = await renderCommunicationTemplate({
-    orgId: orgId ?? "",
-    key: "FRONT_DESK_APPROVED",
-    channel: "WHATSAPP",
-    variables: { customerName, requestNumber, preferredDropoffDateLine },
-    fallback: { body: fallback },
-  });
-  return sendRenderedWhatsApp(phone, rendered, cfg, orgId);
-}
-
-export async function sendIntakeRejectionNotification(
-  phone: string,
-  customerName: string,
-  requestNumber: string,
-  orgId?: string
-): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const cfg = await getConfigForOrg(orgId);
-  if (!cfg) return { success: false, error: "WhatsApp not configured" };
-
-  const fallback = `Hello ${customerName},\n\nUnfortunately, we are unable to process your repair request (${requestNumber}) at this time.\n\nPlease contact us for more information.\n\nBest regards,\nYour Repair Team`;
-  const rendered = await renderCommunicationTemplate({
-    orgId: orgId ?? "",
-    key: "FRONT_DESK_REJECTED",
-    channel: "WHATSAPP",
-    variables: { customerName, requestNumber },
-    fallback: { body: fallback },
-  });
-  return sendRenderedWhatsApp(phone, rendered, cfg, orgId);
 }
 
 export async function sendCustomWhatsAppMessage(

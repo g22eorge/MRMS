@@ -39,6 +39,7 @@ mock.module("@/lib/session", () => ({
 // Client messages are recorded, not sent.
 const sent: Array<{ to: string; jobId?: string; body: string }> = [];
 mock.module("@/lib/notifications/whatsapp-outbox", () => ({
+  closeReplacedMessages: async () => {},
   sendMessage: async (input: { to: string; jobId?: string; body: string }) => {
     sent.push({ to: input.to, jobId: input.jobId, body: input.body });
     return { outboxId: "ob_test", status: "SENT" };

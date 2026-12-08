@@ -29,19 +29,12 @@ type LeadOption = {
   organization: string | null;
   interest: string | null;
 };
-type JobOption = {
-  id: string;
-  jobNumber: string;
-  brand: string;
-  model: string;
-  client: { fullName: string; phone: string | null; address: string | null; organization: string | null } | null;
-};
 type PartOption = { id: string; sku: string; name: string; unitCost: number | null; sellingPrice?: number | null; taxable?: boolean; taxRate?: number | null; qtyOnHand: number };
 type TaxRateOption = { id: string; name: string; code: string; rate: number; isDefault: boolean };
 
 type CustomerSource = {
   key: string;
-  kind: "client" | "lead" | "job";
+  kind: "client" | "lead";
   id: string;
   title: string;
   badge: string;
@@ -53,14 +46,12 @@ type CustomerSource = {
 type Props = {
   leadId?: string;
   clientId?: string;
-  jobId?: string;
   currency: string;
   /** Currencies the business has switched on, home currency included. */
   currencies?: readonly string[];
   canOverrideDiscount: boolean;
   clients: ClientOption[];
   leads: LeadOption[];
-  jobs: JobOption[];
   parts: PartOption[];
   taxRates: TaxRateOption[];
   defaultTaxApplicable: boolean;
@@ -90,13 +81,11 @@ type Props = {
 export function NewQuotationForm({
   leadId,
   clientId,
-  jobId,
   currency,
   currencies,
   canOverrideDiscount,
   clients,
   leads,
-  jobs,
   parts,
   taxRates,
   defaultTaxApplicable,
@@ -117,7 +106,7 @@ export function NewQuotationForm({
   const [docCurrency, setDocCurrency] = useState(currency);
   const [exchangeRate, setExchangeRate] = useState("");
   const isForeign = docCurrency !== currency;
-  const initialSourceKey = jobId ? `job:${jobId}` : clientId ? `client:${clientId}` : leadId ? `lead:${leadId}` : "";
+  const initialSourceKey = clientId ? `client:${clientId}` : leadId ? `lead:${leadId}` : "";
   const [customerMode, setCustomerMode] = useState<"existing" | "new">("existing");
   const [sourceQuery, setSourceQuery] = useState("");
   const [selectedSourceKey, setSelectedSourceKey] = useState(initialSourceKey);
@@ -171,24 +160,8 @@ export function NewQuotationForm({
         searchable: [lead.fullName, lead.phone, lead.organization, lead.interest].filter(Boolean).join(" ").toLowerCase(),
       };
     });
-    const jobSources = jobs.map((job) => {
-      const device = [job.brand, job.model].filter(Boolean).join(" ");
-      const title = job.client ? clientDisplayName(job.client, job.jobNumber) : job.jobNumber;
-      const meta = [job.jobNumber, job.client?.phone, device].filter(Boolean).join(" - ");
-      const detail = job.client?.address ?? "Repair job";
-      return {
-        key: `job:${job.id}`,
-        kind: "job" as const,
-        id: job.id,
-        title,
-        badge: "Job",
-        meta,
-        detail,
-        searchable: [job.jobNumber, title, job.client?.phone, job.client?.address, device].filter(Boolean).join(" ").toLowerCase(),
-      };
-    });
-    return [...clientSources, ...leadSources, ...jobSources];
-  }, [clients, leads, jobs]);
+    return [...clientSources, ...leadSources];
+  }, [clients, leads]);
 
   const filteredSources = useMemo(() => {
     const query = sourceQuery.trim().toLowerCase();
@@ -270,7 +243,6 @@ export function NewQuotationForm({
           body: JSON.stringify({
             leadId: customerMode === "existing" && selectedSource?.kind === "lead" ? selectedSource.id : undefined,
             clientId: customerMode === "existing" && selectedSource?.kind === "client" ? selectedSource.id : undefined,
-            jobId: customerMode === "existing" && selectedSource?.kind === "job" ? selectedSource.id : undefined,
             newClient: customerMode === "new" ? newClient : undefined,
             issueDate: issueDate || undefined,
             validUntil: validUntil || undefined,

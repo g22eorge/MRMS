@@ -6,6 +6,7 @@ import { formatMoney, toBaseAmount } from "@/lib/currency";
 import { formatEATTime } from "@/lib/date-eat";
 import { getOrgModules } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
+import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
 import { prisma } from "@/lib/prisma";
 
 import { loadOrgBaseCurrency, type BranchScope } from "./data";
@@ -176,11 +177,11 @@ export async function FrontDeskDashboard({
 
   const paymentBase = (p: (typeof payments)[number]) =>
     toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase });
-  // Money in less money paid back; a write-off brought nothing in (finding 93).
-  const takenToday = payments.reduce(
-    (sum, p) => (p.kind === "ADJUSTMENT" ? sum : p.kind === "REFUND" ? sum - paymentBase(p) : sum + paymentBase(p)),
-    0,
-  );
+  // The one rule for money in (lib/finance/staff-revenue): payments less
+  // refunds, write-offs left out, in base currency (finding 100).
+  const takenToday = showMoney
+    ? (await loadMoneyReceived({ orgId, baseCurrency, range: { start: todayStart }, branchId: branch.branchId })).total
+    : 0;
   const paymentRows: WorkRow[] = payments.slice(0, 6).map((p) => {
     const who = p.invoice?.client?.fullName || p.invoice?.customerName || p.sale?.client?.fullName || "Walk-in";
     const doc = p.invoice?.invoiceNumber || p.sale?.saleNumber || null;

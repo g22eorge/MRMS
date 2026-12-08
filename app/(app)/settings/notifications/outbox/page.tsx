@@ -11,6 +11,8 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
+import { outboxBranchWhere } from "@/lib/communications/outbox-scope";
+import { branchLimit } from "@/lib/branches/scope";
 import { revalidateCommunicationsOutbox } from "@/lib/communications/revalidate";
 import { deliverOutboundMessageForOrg, discardMessage, getOutboxRetryLimit, retryDueOutboundMessages } from "@/lib/notifications/whatsapp-outbox";
 
@@ -61,6 +63,12 @@ const CHANNEL_LABEL: Record<string, string> = {
   SMS:      "SMS",
 };
 
+/** May this person act on this message (finding 90)? */
+async function messageInScope(user: { role: string; branchId?: string | null }, orgId: string, id: string) {
+  const row = await prisma.outboundMessage.findFirst({ where: { id, orgId, AND: [outboxBranchWhere(user)] }, select: { id: true } });
+  return Boolean(row);
+}
+
 function isGoodDelivery(status: string | null | undefined) {
   return status === "delivered" || status === "read";
 }
@@ -93,8 +101,10 @@ export default async function OutboxPage({
   const page = Math.max(1, Number.parseInt(filters.page ?? "1", 10) || 1);
   const pageSize = parsePageSize(filters.size);
 
+  // Staff limited to a branch see that branch's messages only (finding 90).
+  const scope: Prisma.OutboundMessageWhereInput = { orgId, AND: [outboxBranchWhere(user)] };
   const where: Prisma.OutboundMessageWhereInput = {
-    orgId,
+    ...scope,
     ...(channel ? { channel } : {}),
     ...(status ? { status } : {}),
     ...(type ? { type } : {}),
@@ -132,7 +142,7 @@ export default async function OutboxPage({
     prisma.outboundMessage.groupBy({
       by: ["status"],
       _count: { status: true },
-      where: { orgId },
+      where: scope,
     }),
     prisma.outboundMessage.count({ where }),
   ]);
@@ -171,7 +181,19 @@ export default async function OutboxPage({
     const { user, orgId, org } = await requireOrgSession();
     if (!(user.role === "ADMIN" || user.role === "OPS")) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
-    await retryDueOutboundMessages(getOutboxRetryLimit(25), { orgId });
+    if (branchLimit(user)) {
+      // Only this branch's messages: the org-wide sweep would send every
+      // branch's (finding 90).
+      const due = await prisma.outboundMessage.findMany({
+        where: { orgId, AND: [outboxBranchWhere(user)], status: { in: ["PENDING", "FAILED"] }, nextAttemptAt: { lte: new Date() } },
+        orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }],
+        take: getOutboxRetryLimit(25),
+        select: { id: true },
+      });
+      for (const row of due) await deliverOutboundMessageForOrg(row.id, orgId);
+    } else {
+      await retryDueOutboundMessages(getOutboxRetryLimit(25), { orgId });
+    }
     revalidateCommunicationsOutbox();
   }
 
@@ -181,7 +203,7 @@ export default async function OutboxPage({
     if (!(user.role === "ADMIN" || user.role === "OPS")) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const id = String(formData.get("id") ?? "");
-    if (!id) return;
+    if (!id || !(await messageInScope(user, orgId, id))) return;
     await deliverOutboundMessageForOrg(id, orgId);
     revalidateCommunicationsOutbox();
   }
@@ -192,7 +214,7 @@ export default async function OutboxPage({
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(user.role === "ADMIN" || user.role === "OPS")) redirect("/dashboard");
     const id = String(formData.get("id") ?? "");
-    if (!id) return;
+    if (!id || !(await messageInScope(user, orgId, id))) return;
     await discardMessage(orgId, id);
     revalidateCommunicationsOutbox();
   }
