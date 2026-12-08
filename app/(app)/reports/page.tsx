@@ -265,12 +265,12 @@ export default async function ReportsPage({
       if (isPostgresEngine()) {
         const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
           SELECT AVG(EXTRACT(EPOCH FROM ("completedAt" - "receivedAt")) / 3600) AS "avgH"
-          FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" IN (${Prisma.join([...COMPLETED_JOB_STATUSES])}) AND "completedAt" >= ${rollingStart}`;
+          FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status"::text IN (${Prisma.join([...COMPLETED_JOB_STATUSES])}) AND "completedAt" >= ${rollingStart}`;
         return Number(rows[0]?.avgH ?? 0) || 0;
       }
       const rows = await prisma.$queryRaw<Array<{ avgH: number | null }>>`
         SELECT AVG((julianday("completedAt") - julianday("receivedAt")) * 24) AS "avgH"
-        FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status" IN (${Prisma.join([...COMPLETED_JOB_STATUSES])}) AND "completedAt" >= ${rollingStart}`;
+        FROM "Job" WHERE "orgId" = ${orgId} ${branchSql} AND "status"::text IN (${Prisma.join([...COMPLETED_JOB_STATUSES])}) AND "completedAt" >= ${rollingStart}`;
       return Number(rows[0]?.avgH ?? 0) || 0;
     })(),
     prisma.job.findMany({
