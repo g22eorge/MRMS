@@ -54,6 +54,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
@@ -133,6 +134,7 @@ export default async function InvoicesPage({
   async function createStandaloneInvoiceAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(orgId);
     if (!can.createInvoices(user)) redirect("/dashboard");
@@ -377,6 +379,7 @@ export default async function InvoicesPage({
   async function sendInvoiceRowShareAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     // Sending an invoice is how the org gets paid, so it follows the payment rule.
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role))) return;

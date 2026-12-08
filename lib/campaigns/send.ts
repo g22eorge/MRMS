@@ -10,6 +10,7 @@
  * Everyone else gets the organisation's approved template; without one they
  * are left pending and named, never marked sent.
  */
+import { orgsWithModule } from "@/lib/module-where";
 import type { CampaignType, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -176,6 +177,7 @@ const ACTIVE_CATCH_UP_MS = 24 * 60 * 60 * 1000;
 export function dueCampaignsWhere(now: Date) {
   return {
     scheduledAt: { lte: now },
+    org: orgsWithModule("SALES"),
     type: { not: "CALL" },
     OR: [
       { status: "DRAFT" },

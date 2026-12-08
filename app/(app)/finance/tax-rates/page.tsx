@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -24,6 +25,7 @@ export default async function TaxRatesPage({
   const sp = await searchParams;
   const q = sp.q?.toLowerCase().trim() ?? "";
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   if (!["ADMIN", "MANAGER"].includes(user.role)) redirect("/dashboard");
 
   const taxRates = await prisma.taxRate.findMany({
@@ -44,6 +46,7 @@ export default async function TaxRatesPage({
   async function createTaxRateAction(_prev: TaxRateFormState, formData: FormData): Promise<TaxRateFormState> {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "MANAGER"].includes(user.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -91,6 +94,7 @@ export default async function TaxRatesPage({
   async function toggleTaxRateAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "MANAGER"].includes(user.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -114,6 +118,7 @@ export default async function TaxRatesPage({
   async function deleteTaxRateAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN"].includes(user.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 

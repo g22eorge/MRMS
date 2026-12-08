@@ -35,7 +35,7 @@ mock.module("@/lib/org-context", () => ({
   requireOrgSession: async () => ({ user: sessionUser(), orgId: activeOrg, org: { name: "Bulk Org", baseCurrency: "UGX", timezone: "Africa/Kampala", access: {} } }),
 }));
 mock.module("@/lib/org-write", () => ({ assertOrgCanMutate: () => undefined }));
-mock.module("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
+mock.module("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined, unstable_cache: <T,>(fn: T) => fn }));
 
 class Redirected extends Error {
   constructor(readonly url: string) {

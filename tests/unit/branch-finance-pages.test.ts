@@ -39,7 +39,7 @@ mock.module("@/lib/org-context", () => ({
     org: { name: "Branch Finance Org", baseCurrency: "UGX", timezone: "Africa/Kampala", access: { isSuspended: false } },
   }),
 }));
-mock.module("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
+mock.module("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined, unstable_cache: <T,>(fn: T) => fn }));
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;

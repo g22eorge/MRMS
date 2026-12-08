@@ -10,6 +10,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { deleteSupplierPayment, recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
 import { can } from "@/lib/permissions";
@@ -19,6 +20,7 @@ import { flashError } from "@/lib/flash";
 
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
+  await assertModule(ctx.orgId, "PURCHASE_ORDERS");
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;

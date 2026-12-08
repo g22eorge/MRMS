@@ -25,6 +25,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { formatEATDate, formatEATDateTime, eatDateKey } from "@/lib/date-eat";
 import { formatMoney } from "@/lib/currency";
@@ -64,6 +65,7 @@ export default async function QuotationDetailPage({
   const { id: ref } = await params;
   const filters = await searchParams;
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   const id = await recordId("quotation", ref, orgId);
 
   if (!can.createQuotations(user) && !can.viewAllSales(user)) {
@@ -134,6 +136,7 @@ export default async function QuotationDetailPage({
   async function shareWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "SALES");
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
     redirect(flash(`/sales/quotations/${id}`, ok ? "Quotation sent by WhatsApp" : "WhatsApp send failed. Check the WhatsApp settings."));
@@ -141,6 +144,7 @@ export default async function QuotationDetailPage({
   async function shareEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "SALES");
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
     redirect(flash(`/sales/quotations/${id}`, ok ? "Quotation emailed" : "Email send failed. Check the email settings."));
@@ -262,6 +266,7 @@ export default async function QuotationDetailPage({
   async function convertToInvoiceAction() {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "SALES");
     if (!can.createInvoices(user)) redirect(`/sales/quotations/${id}`);
     // A permission check does not cover a read-only user or a suspended
     // workspace, and this creates a financial document.
@@ -304,6 +309,7 @@ export default async function QuotationDetailPage({
   async function acceptAndInvoiceAction() {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "SALES");
     if (!can.approveQuotations(user) || !can.createInvoices(user)) redirect(`/sales/quotations/${id}`);
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 

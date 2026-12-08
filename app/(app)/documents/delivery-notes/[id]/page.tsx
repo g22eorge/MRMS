@@ -7,7 +7,7 @@ import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { requireModule, OrgModule } from "@/lib/module-access";
+import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
@@ -66,6 +66,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   async function addDeliveryItem(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const target = await prisma.deliveryNote.findFirst({ where: { id, orgId: actorOrg, ...branchWhere(actor) }, select: { id: true } });
@@ -81,6 +82,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   async function updateDeliveryItem(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const itemId = String(fd.get("itemId") ?? "").trim();
@@ -96,6 +98,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   async function removeDeliveryItem(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const itemId = String(fd.get("itemId") ?? "").trim();
@@ -119,6 +122,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   async function sendDeliveryNoteWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!canOpenPage("/documents/delivery-notes", actor)) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "deliveryNote", id))) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "whatsapp" });
@@ -127,6 +131,7 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   async function sendDeliveryNoteEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!canOpenPage("/documents/delivery-notes", actor)) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "deliveryNote", id))) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "email" });

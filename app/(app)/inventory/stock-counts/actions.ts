@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -16,6 +17,7 @@ import { approveStockCount, StockCountRefused, systemQuantitiesAt } from "@/lib/
 
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
+  await assertModule(ctx.orgId, "INVENTORY");
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;

@@ -4,6 +4,7 @@ import type { InvoiceType } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -54,6 +55,7 @@ export default async function RecurringInvoicesPage({
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   if (!can.viewFinancials(user)) redirect("/dashboard");
   const now = new Date();
   const statusFilter = ["active", "paused", "due"].includes(sp.status ?? "") ? (sp.status as string) : "all";
@@ -123,6 +125,7 @@ export default async function RecurringInvoicesPage({
   async function createRecurringAction(_prev: RecurringFormState, formData: FormData): Promise<RecurringFormState> {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -201,6 +204,7 @@ export default async function RecurringInvoicesPage({
   async function toggleRecurringAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -217,6 +221,7 @@ export default async function RecurringInvoicesPage({
   async function issueNowAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -232,6 +237,7 @@ export default async function RecurringInvoicesPage({
   async function deleteRecurringAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "MANAGER"].includes(user.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 

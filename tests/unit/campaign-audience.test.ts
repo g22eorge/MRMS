@@ -51,7 +51,7 @@ async function lead(name: string, extra: Record<string, unknown> = {}) {
   return db.lead.create({ data: { orgId, branchId: await mainBranch(db, orgId), fullName: name, phone: phone(), createdAt: daysAgo(60), ...extra } as never });
 }
 async function campaign() {
-  return db.campaign.create({ data: { orgId, name: `Offer ${(seq += 1)}`, type: "SMS", body: "Hi {name}", createdById: userId } });
+  return db.campaign.create({ data: { orgId, branchId: await mainBranch(db, orgId), name: `Offer ${(seq += 1)}`, type: "SMS", body: "Hi {name}", createdById: userId } });
 }
 const form = (fields: Record<string, string | string[]>) => {
   const fd = new FormData();
@@ -202,4 +202,18 @@ test("searching for a person says who is already added and who opted out, and st
   expect(found.find((p) => p.name === `${tag} Free`)?.id).toBe(free.id);
   expect(found.find((p) => p.kind === "lead")?.id).toBe(open.id);
   expect(await findPeople(orgId, c.id, "z")).toEqual([]);
+});
+
+test("a campaign's lead groups are its own branch's leads; clients are shared", async () => {
+  const other = (await db.branch.create({ data: { orgId, name: `Other ${Date.now()}` } as never })).id;
+  const here = await lead("Branch Lead Here", { status: "NEW" });
+  const there = await lead("Branch Lead There", { status: "NEW", branchId: other });
+  const c = await campaign();
+  const members = await audienceMembers(orgId, c.id, { kind: "leads", interest: null, stage: null, source: null });
+  expect(members.leadIds).toContain(here.id);
+  expect(members.leadIds).not.toContain(there.id);
+  const found = await findPeople(orgId, c.id, "Branch Lead");
+  expect(found.map((p) => p.id)).toEqual([here.id]);
+  const byHand = await audienceMembers(orgId, c.id, { kind: "hand", clientIds: [], leadIds: [here.id, there.id] });
+  expect(byHand.leadIds).toEqual([here.id]);
 });

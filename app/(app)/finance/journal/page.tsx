@@ -26,6 +26,7 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { parsePeriodInt } from "@/lib/date-eat";
 
 import { icontains } from "@/lib/db/search";
@@ -94,6 +95,7 @@ export default async function JournalPage({
   async function createEntry(fd: FormData) {
     "use server";
     const { user: _u, org } = await requireOrgSession();
+    await assertModule(_u.orgId, "INVOICING");
     if (!_u.orgId) return { error: "Your account is not attached to a workspace." };
     // The page redirects a non-accountant at render, but a server action is
     // callable on its own — the render guard never runs for a direct

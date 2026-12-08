@@ -14,7 +14,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
-import { requireModule, OrgModule } from "@/lib/module-access";
+import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
@@ -49,6 +49,7 @@ export default async function RefundsPage({
 }) {
   await requireModule(OrgModule.INVOICING);
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   if (!can.viewFinancials(user) && !["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role)) {
     redirect("/dashboard");
   }
@@ -74,6 +75,7 @@ export default async function RefundsPage({
   async function createRefundAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
@@ -138,6 +140,7 @@ export default async function RefundsPage({
   async function deleteRefundAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (user.role !== "ADMIN") return;
 
@@ -175,6 +178,7 @@ export default async function RefundsPage({
   async function shareRefundWhatsAppAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role))) return;
 
     const refundId = String(formData.get("refundId") ?? "").trim();
@@ -187,6 +191,7 @@ export default async function RefundsPage({
   async function shareRefundEmailAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role))) return;
 
     const refundId = String(formData.get("refundId") ?? "").trim();

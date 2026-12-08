@@ -9,6 +9,7 @@ import {
   type OverdueAgingBucket,
 } from "@/lib/commercial/invoice-reminders";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
@@ -39,6 +40,7 @@ function appendQuery(path: string, query: Record<string, string | number | undef
 
 export async function sendOverdueInvoiceReminderAction(formData: FormData) {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   assertOrgCanMutate({
     access: org.access,
     userRole: user.role,
@@ -88,6 +90,7 @@ export async function sendOverdueInvoiceReminderAction(formData: FormData) {
 
 export async function sendOverdueInvoiceRemindersBulkAction(formData: FormData) {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   assertOrgCanMutate({
     access: org.access,
     userRole: user.role,

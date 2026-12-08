@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyFieldVisitCompleted } from "@/lib/notifications";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { branchChoiceFor, branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 
@@ -40,6 +41,7 @@ export async function scheduleVisit(data: {
   notes?: string;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "FIELD");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.manageFieldVisits(user)) {
     throw new Error("Unauthorized");
@@ -102,6 +104,7 @@ export async function updateVisitStatus(
   extra?: { outcomeNotes?: string; signoffName?: string },
 ) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "FIELD");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   const isManager = can.manageFieldVisits(user);
@@ -170,6 +173,7 @@ export async function recordSignoff(
   data: { signoffName: string; outcomeNotes?: string },
 ) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "FIELD");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   // Operations staff do collections and deliveries themselves; managing
   // visits lets them record the hand-over too (below, a non-manager may only

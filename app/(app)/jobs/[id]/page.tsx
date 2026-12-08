@@ -241,6 +241,8 @@ export default async function JobDetailPage({
     ...job,
     externalTechBill: getExternalTechBill(job),
     clientBill: getClientBill(job),
+    // The name kept on the entry when the account has since been removed.
+    auditLogs: job.auditLogs.map((log) => ({ ...log, user: { name: log.user?.name ?? log.userName ?? "Removed account" } })),
   };
 
   // Device history: show other jobs for the same device when available.

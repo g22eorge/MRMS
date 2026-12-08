@@ -27,8 +27,9 @@ export const GOES_WITH_ACCOUNT: ReadonlySet<string> = new Set([
   "UserGroupMember.userId",
   "NotificationPreferences.userId",
   "Notification.userId",
-  // Changes other people made to this account. What the account itself
-  // changed (actorUserId) is history.
+  // Changes other people made to this account. They are not removed: the
+  // entry keeps the account's name and empties the id (migration
+  // 20261208180000). What the account itself changed (actorUserId) is history.
   "UserAccessAudit.targetUserId",
 ]);
 
@@ -44,6 +45,8 @@ export const UNDECLARED_LINKS: readonly UserLink[] = [
   { model: "AiFeedback", column: "userId" },
   { model: "AiPromptLog", column: "userId" },
   { model: "SystemAnnouncement", column: "createdById" },
+  { model: "CashierShift", column: "cashierId" },
+  { model: "CashierShift", column: "closedById" },
 ];
 
 /** Every declared relation from another record to a user. */
@@ -117,8 +120,9 @@ export type AccessChangeRow = { action: string; detail: string | null; createdAt
 
 /**
  * The access changes made to an account, as they are kept when the account is
- * deleted. The rows themselves go with the account (they point at it), so the
- * deletion's own audit entry carries them: who changed what, and when.
+ * deleted. The rows stay too, with the names kept on them (migration
+ * 20261208180000); the deletion's own audit entry also carries them, so one
+ * entry says who changed what, and when.
  */
 export function accessChangesKept(rows: AccessChangeRow[]): { at: string; action: string; detail: string | null; by: string }[] {
   return rows.map((row) => ({

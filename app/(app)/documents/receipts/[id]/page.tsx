@@ -7,6 +7,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -46,6 +47,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   async function updateReceiptDetailsAction(formData: FormData) {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
     const reference = sanitizeOptionalText(String(formData.get("reference") ?? ""));
@@ -108,6 +110,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   async function sendReceiptWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!canOpenPage("/documents/receipts", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "payment", id))) return;
@@ -117,6 +120,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   async function sendReceiptEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!canOpenPage("/documents/receipts", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "payment", id))) return;

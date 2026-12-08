@@ -3,6 +3,7 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { quickMoveFor } from "@/lib/jobs/quick-status";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { prisma } from "@/lib/prisma";
 
@@ -19,6 +20,7 @@ export type QuickStatusResult = { ok: true; done: string } | { ok: false; error:
  */
 export async function quickStatusAction(jobId: string, fromStatus: string, toStatus: string): Promise<QuickStatusResult> {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
 
   const job = await prisma.job.findFirst({
     where: { id: jobId, orgId, ...branchWhere(user) },

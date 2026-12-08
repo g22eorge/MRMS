@@ -24,7 +24,7 @@ const ADMIN = {
   accessMode: "FULL" as const,
 };
 
-mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <T,>(fn: T) => fn }));
 mock.module("@/lib/deployment-context", () => ({
   getDeploymentContext: async () => ({ mode: "COMMERCIAL_MULTI_TENANT", fixedOrgId: null }),
 }));

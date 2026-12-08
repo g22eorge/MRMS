@@ -34,8 +34,10 @@ describe("job history", () => {
     expect(rows[0].jobNumber).toBe(job.jobNumber);
   });
 
-  test("goes with the workspace when the whole organisation is removed", async () => {
+  // Owner 2026-12-08: deleting a workspace keeps its audit history
+  // (tests/unit/workspace-delete-keeps-audit.test.ts).
+  test("outlives the workspace when the whole organisation is removed", async () => {
     await prisma.organization.delete({ where: { id: orgId } });
-    expect(await prisma.auditLog.count({ where: { orgId } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { orgId } })).toBe(1);
   });
 });

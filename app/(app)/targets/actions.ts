@@ -7,6 +7,7 @@ import { TargetPeriod } from "@prisma/client";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchChoiceFor, branchLimit } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { canChangeTarget, targetPeopleWhere } from "@/lib/targets/branch-scope";
@@ -38,6 +39,7 @@ export async function setTarget(data: {
   notes?: string;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "TARGETS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.setTargets(user)) {
     throw new Error("Unauthorized");
@@ -85,6 +87,7 @@ export async function setTarget(data: {
 
 export async function deleteTarget(targetId: string) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "TARGETS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.setTargets(user)) {
     throw new Error("Unauthorized");

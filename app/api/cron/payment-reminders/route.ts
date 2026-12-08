@@ -1,3 +1,4 @@
+import { orgsWithModule } from "@/lib/module-where";
 import { NextRequest, NextResponse } from "next/server";
 
 import { assertCronAuthorized } from "@/lib/cron-auth";
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const orgs = await prisma.paymentReminderSettings.findMany({
-      where: { enabled: true },
+      where: { enabled: true, org: orgsWithModule("INVOICING") },
       select: { orgId: true },
     });
 

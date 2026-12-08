@@ -25,7 +25,7 @@ import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
-import { requireModule, OrgModule } from "@/lib/module-access";
+import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -56,6 +56,7 @@ export default async function DeliveryNotesPage({
   searchParams: Promise<{ q?: string; period?: string; method?: string; page?: string; size?: string; error?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   const canVoid = can.voidInvoices(user);
   const sp = await searchParams;
   const q = sp.q?.trim() ?? "";
@@ -75,6 +76,7 @@ export default async function DeliveryNotesPage({
   async function createDeliveryNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org, session } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role))) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -168,6 +170,7 @@ export default async function DeliveryNotesPage({
   async function updateDeliveryNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role))) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -201,6 +204,7 @@ export default async function DeliveryNotesPage({
   async function deleteDeliveryNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     // Numbered delivery records are append-only history: voidInvoices grant only.
     if (!can.voidInvoices(user)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
@@ -218,6 +222,7 @@ export default async function DeliveryNotesPage({
   async function shareDeliveryNoteWhatsAppAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!canOpenPage("/documents/delivery-notes", user)) return;
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
@@ -231,6 +236,7 @@ export default async function DeliveryNotesPage({
   async function shareDeliveryNoteEmailAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!canOpenPage("/documents/delivery-notes", user)) return;
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();

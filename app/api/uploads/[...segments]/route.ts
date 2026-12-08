@@ -1,3 +1,4 @@
+import { apiModuleDenied, OrgModule } from "@/lib/module-access";
 import { readFile } from "fs/promises";
 import path from "path";
 
@@ -19,6 +20,8 @@ export async function GET(
   context: { params: Promise<{ segments: string[] }> },
 ) {
   const { session, user, orgId } = await requireOrgSession();
+  const moduleOff = await apiModuleDenied(orgId, OrgModule.JOBS);
+  if (moduleOff) return moduleOff;
   const { segments } = await context.params;
 
   if (!segments || segments.length === 0) {

@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { orgDb } from "@/lib/db";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
@@ -54,6 +55,7 @@ export default async function ReceiptsPage({
   searchParams: Promise<{ q?: string; period?: string; new?: string; page?: string; size?: string; error?: string; edit?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   const db = orgDb(orgId);
   const baseCurrency = org.baseCurrency;
   if (!canOpenPage("/documents/receipts", user)) {
@@ -98,6 +100,7 @@ export default async function ReceiptsPage({
   async function createReceiptAction(_prev: ReceiptFormState, formData: FormData): Promise<ReceiptFormState> {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     // Payment capture stays available while suspended (canRecordPaymentsWhenSuspended).
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
     const baseCurrency = org.baseCurrency;
@@ -185,6 +188,7 @@ export default async function ReceiptsPage({
   async function updateReceiptAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(orgId);
     const baseCurrency = org.baseCurrency;
@@ -288,6 +292,7 @@ export default async function ReceiptsPage({
   async function deleteReceiptAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const baseCurrency = org.baseCurrency;
     // Deleting a cash record destroys money history: voidInvoices grant only.
@@ -345,6 +350,7 @@ export default async function ReceiptsPage({
   async function shareReceiptWhatsAppAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
     if (!canOpenPage("/documents/receipts", user)) return;
 
@@ -359,6 +365,7 @@ export default async function ReceiptsPage({
   async function shareReceiptEmailAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
     if (!canOpenPage("/documents/receipts", user)) return;
 

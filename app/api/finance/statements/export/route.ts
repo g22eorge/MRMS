@@ -13,6 +13,7 @@
  * every branch or the one picked with `branch=<id>`, and the file then says
  * which branch. The other statements are the whole business's.
  */
+import { apiModuleDenied, OrgModule } from "@/lib/module-access";
 import { NextRequest, NextResponse } from "next/server";
 
 import { csvDate, csvMoney, csvResponse, toCsv, type CsvCell, type CsvColumn } from "@/lib/csv";
@@ -275,6 +276,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const orgId = user.orgId;
+  const moduleOff = await apiModuleDenied(orgId, OrgModule.INVOICING);
+  if (moduleOff) return moduleOff;
   if (!canAccessFinanceHub(user.role) || !can.viewFinancials(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

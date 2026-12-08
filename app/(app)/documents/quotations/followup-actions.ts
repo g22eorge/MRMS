@@ -10,6 +10,7 @@ import {
   sendQuoteFollowUpsBulk,
 } from "@/lib/commercial/quote-followups";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
@@ -42,6 +43,7 @@ function appendQuery(path: string, query: Record<string, string | number | undef
 
 export async function sendQuoteFollowUpAction(formData: FormData) {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   assertOrgCanMutate({
     access: org.access,
     userRole: user.role,
@@ -85,6 +87,7 @@ export async function sendQuoteFollowUpAction(formData: FormData) {
 
 export async function sendQuoteFollowUpsBulkAction(formData: FormData) {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   assertOrgCanMutate({
     access: org.access,
     userRole: user.role,
@@ -124,6 +127,7 @@ export async function sendQuoteFollowUpsBulkAction(formData: FormData) {
 
 export async function expireStaleQuotationDraftsAction(formData: FormData) {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   assertOrgCanMutate({
     access: org.access,
     userRole: user.role,

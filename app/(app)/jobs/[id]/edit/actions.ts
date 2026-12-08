@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
@@ -22,6 +23,7 @@ const editSchema = z.object({
 
 export async function updateJobEditAction(formData: FormData) {
   const { user: currentUser, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: currentUser.role, userAccessMode: currentUser.accessMode, kind: "GENERAL" });
   if (currentUser.role === "TECHNICIAN_EXTERNAL" || currentUser.role === "FRONT_DESK") {
     return { error: "Forbidden" };

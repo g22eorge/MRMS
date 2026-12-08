@@ -10,6 +10,7 @@ import { mirrorManualEntryCash, voidManualEntry } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 
 /**
  * Void a posted journal entry. Shared by the journal list and the page of one
@@ -17,6 +18,7 @@ import { requireOrgSession } from "@/lib/org-context";
  */
 export async function voidJournalEntryAction(fd: FormData) {
   const { user: _u, org } = await requireOrgSession();
+  await assertModule(_u.orgId, "INVOICING");
   if (!_u.orgId) return;
   if (!canAccessAccountantFinance(_u.role)) return;
   assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
@@ -48,6 +50,7 @@ export async function voidJournalEntryAction(fd: FormData) {
 /** Post a draft entry. Shared by the journal list and the page of one entry. */
 export async function postJournalEntryAction(fd: FormData) {
   const { user: _u, org } = await requireOrgSession();
+  await assertModule(_u.orgId, "INVOICING");
   if (!_u.orgId) return;
   if (!canAccessAccountantFinance(_u.role)) return;
   assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
@@ -78,6 +81,7 @@ export async function postJournalEntryAction(fd: FormData) {
  */
 export async function deleteJournalEntryAction(fd: FormData) {
   const { user: _u, org } = await requireOrgSession();
+  await assertModule(_u.orgId, "INVOICING");
   if (!_u.orgId) return;
   if (!canAccessAccountantFinance(_u.role)) return;
   assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });

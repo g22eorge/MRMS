@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { flashError } from "@/lib/flash";
@@ -15,6 +16,7 @@ const PORTAL_REPLY_ROLES: string[] = ["ADMIN", "OPS", "FRONT_DESK"];
 /** Staff replies to a client's portal message on a repair. */
 export async function staffReplyRepairMessageAction(formData: FormData): Promise<void> {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   const jobIdRaw = String(formData.get("jobId") ?? "").trim();
   // Same roles as the WhatsApp manual reply; never external technicians.
   if (!PORTAL_REPLY_ROLES.includes(user.role)) {

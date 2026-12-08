@@ -79,6 +79,15 @@
     },
     {
       "model": "CashierShift",
+      "field": "expectedCash",
+      "column": "expectedCash",
+      "optional": true,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "CashierShift",
       "field": "openingCash",
       "column": "openingCash",
       "optional": false,

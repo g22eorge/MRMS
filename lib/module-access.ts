@@ -6,6 +6,7 @@ import { OrgModule } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { ALL_MODULES } from "@/lib/module-catalog";
+import { moduleOffRefusal } from "@/lib/read-only-refusal";
 
 export * from "@/lib/module-catalog";
 // Runtime enum for server consumers (module-catalog is client-safe and no
@@ -80,4 +81,18 @@ export async function apiModuleDenied(
     { error: "This module is not enabled for your organisation.", code: "MODULE_DISABLED" },
     { status: 403 },
   );
+}
+
+/**
+ * The gate for server actions. A page gate hides a switched-off module, but its
+ * actions are plain POST endpoints that anyone signed in can call; this refuses
+ * them, with words the error pages and inline forms can show.
+ */
+export async function assertModule(orgId: string | null | undefined, module: OrgModule | OrgModule[]): Promise<void> {
+  // A list means any one of them will do: quotations are worked on from both
+  // Sales and Documents.
+  const modules = Array.isArray(module) ? module : [module];
+  if (!orgId) throw moduleOffRefusal(modules.join("|"));
+  const enabled = await getOrgModules(orgId);
+  if (!modules.some((m) => enabled.has(m))) throw moduleOffRefusal(modules.join("|"));
 }

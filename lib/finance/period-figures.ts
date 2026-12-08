@@ -206,8 +206,10 @@ export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, opt
     // revenue (summed from payments) stayed. What came back is taken off below.
     // Counted in the month it was first fully paid (`costOfGoodsAt`, never
     // cleared), so a later refund does not rewrite a closed month (finding 21).
+    // A voided sale counts too: voiding returns its goods on a credit note,
+    // which takes the cost off below (lib/commercial/void-sale.ts).
     prisma.saleItem.findMany({
-      where: { partId: { not: null }, sale: { orgId, ...branch, status: { not: "VOID" }, costOfGoodsAt: window } },
+      where: { partId: { not: null }, sale: { orgId, ...branch, costOfGoodsAt: window } },
       select: { quantity: true, saleUomFactor: true, costAtSale: true, part: { select: { unitCost: true, saleUomFactor: true } }, sale: { select: { costOfGoodsAt: true } } },
     }),
     prisma.invoiceLine.findMany({

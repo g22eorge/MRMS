@@ -37,6 +37,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { icontains } from "@/lib/db/search";
 import { CreateExpenseDialog, type ExpenseFormState } from "./CreateExpenseDialog";
 import { EditDialog } from "@/components/ui/EditDialog";
@@ -78,6 +79,7 @@ interface Props {
 
 export default async function ExpensesPage({ searchParams }: Props) {
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   const db = orgDb(orgId);
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
@@ -246,6 +248,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   async function createExpenseAction(_prev: ExpenseFormState, formData: FormData): Promise<ExpenseFormState> {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(orgId);
     if (!can.viewFinancials(user)) redirect("/dashboard");
@@ -395,6 +398,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   async function markExpensePaidAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
     if (!can.viewFinancials(user)) redirect("/dashboard");
 
@@ -436,6 +440,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   async function updateExpenseAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(orgId);
     if (!can.viewFinancials(user)) redirect("/dashboard");
@@ -520,6 +525,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   async function deleteExpenseAction(formData: FormData) {
     "use server";
     const { user, org, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     const db = orgDb(orgId);
     if (!["ADMIN"].includes(user.role)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });

@@ -12,7 +12,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
-import { requireModule, OrgModule } from "@/lib/module-access";
+import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -56,6 +56,7 @@ export default async function CreditNotesPage({
 }) {
   await requireModule(OrgModule.INVOICING);
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   if (!can.viewFinancials(user) && !["ADMIN", "OPS", "MANAGER"].includes(user.role)) {
     redirect("/dashboard");
   }
@@ -82,6 +83,7 @@ export default async function CreditNotesPage({
   async function markItemsReceivedAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     // Restoring stock moves inventory: inventory grant required, not just
     // financial visibility.
     if (!can.manageInventory(user)) return;
@@ -112,6 +114,7 @@ export default async function CreditNotesPage({
   async function issueRefundFromCreditNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "OPS", "MANAGER"].includes(user.role)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
@@ -181,6 +184,7 @@ export default async function CreditNotesPage({
   async function shareCreditNoteWhatsAppAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER"].includes(user.role))) return;
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
@@ -194,6 +198,7 @@ export default async function CreditNotesPage({
   async function shareCreditNoteEmailAction(formData: FormData) {
     "use server";
     const { user, orgId } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER"].includes(user.role))) return;
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
@@ -207,6 +212,7 @@ export default async function CreditNotesPage({
   async function createCreditNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "OPS", "MANAGER"].includes(user.role)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -275,6 +281,7 @@ export default async function CreditNotesPage({
   async function returnAndRefundAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!["ADMIN", "OPS", "MANAGER"].includes(user.role)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
@@ -381,6 +388,7 @@ export default async function CreditNotesPage({
   async function updateCreditNoteDateAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role))) redirect("/dashboard");
     const id = String(formData.get("creditNoteId") ?? "").trim();
@@ -394,6 +402,7 @@ export default async function CreditNotesPage({
   async function deleteCreditNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (user.role !== "ADMIN") return;
 

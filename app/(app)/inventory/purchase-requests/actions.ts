@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
 import { can } from "@/lib/permissions";
@@ -29,6 +30,7 @@ async function partsBelongToOrg(orgId: string, partIds: Array<string | null | un
 }
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
+  await assertModule(ctx.orgId, "PURCHASE_ORDERS");
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;

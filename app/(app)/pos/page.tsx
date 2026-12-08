@@ -24,6 +24,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -66,6 +67,7 @@ export default async function PosPage({
   searchParams: Promise<{ period?: string; q?: string; page?: string; size?: string; sort?: string; error?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "POS");
   const db = orgDb(orgId);
   if (!canOpenPage("/pos", user)) {
     redirect("/dashboard");
@@ -133,6 +135,7 @@ export default async function PosPage({
   async function createSaleAction(_formData: FormData) {
     "use server";
     const { user: _u2, orgId: _orgId2, org } = await requireOrgSession();
+    await assertModule(_orgId2, "POS");
     assertOrgCanMutate({ access: org.access, userRole: _u2.role, userAccessMode: _u2.accessMode, kind: "GENERAL" });
     const db = orgDb(_orgId2);
     if (!canOpenPage("/pos", _u2)) redirect("/dashboard");
@@ -190,6 +193,7 @@ export default async function PosPage({
   async function deleteSaleAction(formData: FormData) {
     "use server";
     const { user: _u3, orgId: _orgId3, org } = await requireOrgSession();
+    await assertModule(_orgId3, "POS");
     assertOrgCanMutate({ access: org.access, userRole: _u3.role, userAccessMode: _u3.accessMode, kind: "GENERAL" });
     const db = orgDb(_orgId3);
     if (_u3.role !== "ADMIN") redirect("/dashboard");
@@ -213,7 +217,7 @@ export default async function PosPage({
     if (sale.status !== "OPEN" || sale.invoicedAt || sale.payments.length || sale.creditNotes.length || sale.refunds.length) {
       // Same reasoning as the sale detail page: deleting an invoiced or paid
       // sale would erase the record of that money.
-      redirect(`/pos?error=${encodeURIComponent("This sale has already been invoiced or paid, so it can't be deleted. Void it instead.")}`);
+      redirect(`/pos?error=${encodeURIComponent("This sale has already been invoiced, paid or returned, so it can't be deleted. A manager can void it from the sale's menu instead.")}`);
     }
 
     await prisma.$transaction(async (tx) => {
@@ -436,9 +440,12 @@ export default async function PosPage({
         }))}
         extra={sortForm}
         primary={
-          <form action={createSaleAction}>
-            <SubmitButton size="sm" pendingLabel="Creating…" className="rounded-[10px] px-3.5 font-semibold">New sale</SubmitButton>
-          </form>
+          <div className="flex items-center gap-2">
+            <Link href="/pos/till" className="rounded-[10px] border border-[var(--line)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ink)] hover:border-[var(--accent)]/50">Till count</Link>
+            <form action={createSaleAction}>
+              <SubmitButton size="sm" pendingLabel="Creating…" className="rounded-[10px] px-3.5 font-semibold">New sale</SubmitButton>
+            </form>
+          </div>
         }
         phonePrimary={
           <form action={createSaleAction} className="shrink-0">
@@ -447,7 +454,7 @@ export default async function PosPage({
         }
       />
       {/* The toolbar shows the sort on a laptop only; a phone gets it here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}</div>
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}<Link href="/pos/till" className="text-sm font-semibold text-[var(--accent)]">Till count</Link></div>
 
       <DataTable stickyHeader
         rows={sales}

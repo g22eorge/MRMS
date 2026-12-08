@@ -25,7 +25,7 @@ const restoreProviders = setMessageProvidersForTests({
 const { sendCampaignBatch, sendDueCampaigns } = await import("@/lib/campaigns/send");
 const { campaignReplyReceived } = await import("@/lib/campaigns/replies");
 const { OPT_OUT_LINE } = await import("@/lib/campaigns/rules");
-const { setupTestDb, teardownTestDb, createOrg, createUser } = await import("./helpers");
+const { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } = await import("./helpers");
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -55,7 +55,7 @@ function phone() {
 const international = (local: string) => `256${local.slice(1)}`;
 
 async function campaignFor(type: "WHATSAPP" | "SMS" | "EMAIL" | "CALL", people: { phone: string; name: string; email?: string }[], extra: { scheduledAt?: Date } = {}) {
-  const campaign = await db.campaign.create({ data: { orgId, name: `Offer ${seq}`, type, body: "Hi {name}, 10% off screens.", createdById: userId, ...extra } });
+  const campaign = await db.campaign.create({ data: { orgId, branchId: await mainBranch(db, orgId), name: `Offer ${seq}`, type, body: "Hi {name}, 10% off screens.", createdById: userId, ...extra } });
   const clients = [];
   for (const p of people) {
     const client = await db.client.create({ data: { orgId, fullName: p.name, phone: p.phone, email: p.email ?? null } });
@@ -131,7 +131,7 @@ test("someone who replied STOP is never messaged again, and START lets them back
   expect((await db.client.findUniqueOrThrow({ where: { id: first.clients[0].id } })).campaignOptOutAt).not.toBeNull();
 
   calls = [];
-  const second = await db.campaign.create({ data: { orgId, name: "Second", type: "SMS", body: "Again {name}", createdById: userId } });
+  const second = await db.campaign.create({ data: { orgId, branchId: await mainBranch(db, orgId), name: "Second", type: "SMS", body: "Again {name}", createdById: userId } });
   await db.campaignContact.create({ data: { orgId, campaignId: second.id, clientId: first.clients[0].id } });
   const blocked = await sendCampaignBatch(orgId, second.id);
   expect(blocked).toMatchObject({ sent: 0, skipped: 1 });

@@ -40,6 +40,7 @@ import { formatEATDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
@@ -163,6 +164,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   async function deleteQuotationAction(formData: FormData) {
     "use server";
     const { user, org } = await requireOrgSession();
+    await assertModule(user.orgId, "INVOICING");
     // Re-derived from the live actor, not from canDelete: that closure holds
     // what was true when the page rendered, so a user whose role was withdrawn
     // could still delete from a tab left open.
@@ -185,6 +187,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     // subscription has lapsed. deleteQuotationAction beside it already guards
     // both; this did not, in all three places the conversion exists.
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.createInvoices(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!orgId) redirect("/dashboard");

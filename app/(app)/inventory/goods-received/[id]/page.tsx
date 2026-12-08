@@ -9,6 +9,7 @@ import { enumLabel } from "@/lib/labels";
 import { formatMoney } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
@@ -42,6 +43,7 @@ export default async function GoodsReceivedDetailPage({
   const sp = (await searchParams) ?? {};
   const { id: ref } = await params;
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "PURCHASE_ORDERS");
   // The business's own currency, not a fixed one.
   const homeCurrency = org.baseCurrency;
   const id = await recordId("goodsReceived", ref, orgId);

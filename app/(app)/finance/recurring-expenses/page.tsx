@@ -4,6 +4,7 @@ import type { ExpenseCategory } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -47,6 +48,7 @@ export default async function RecurringExpensesPage({
 }) {
   const sp = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVOICING");
   if (!can.viewFinancials(user)) redirect("/dashboard");
   const canWrite = can.viewFinancials(user);
   const currency = org.baseCurrency ?? "UGX";
@@ -63,6 +65,7 @@ export default async function RecurringExpensesPage({
   async function createTemplateAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -120,6 +123,7 @@ export default async function RecurringExpensesPage({
   async function toggleTemplateAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -137,6 +141,7 @@ export default async function RecurringExpensesPage({
   async function deleteTemplateAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (user.role !== "ADMIN") redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -150,6 +155,7 @@ export default async function RecurringExpensesPage({
   async function issueNowAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 

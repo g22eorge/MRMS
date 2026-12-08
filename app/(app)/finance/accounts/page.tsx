@@ -24,6 +24,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -75,6 +76,7 @@ export default async function ChartOfAccountsPage({
   async function createAccount(fd: FormData) {
     "use server";
     const { user: actor, org } = await requireOrgSession();
+    await assertModule(actor.orgId, "INVOICING");
     // Both gates the page applies, repeated where the write happens: a server
     // action runs without the render guard that redirected the user away, and
     // the chart of accounts is the shape every report is built on.
@@ -103,6 +105,7 @@ export default async function ChartOfAccountsPage({
   async function toggleActive(fd: FormData) {
     "use server";
     const { user: actor, org } = await requireOrgSession();
+    await assertModule(actor.orgId, "INVOICING");
     // Both gates the page applies, repeated where the write happens: a server
     // action runs without the render guard that redirected the user away, and
     // the chart of accounts is the shape every report is built on.
@@ -119,6 +122,7 @@ export default async function ChartOfAccountsPage({
   async function deleteAccount(fd: FormData) {
     "use server";
     const { user: actor, org } = await requireOrgSession();
+    await assertModule(actor.orgId, "INVOICING");
     // Both gates the page applies, repeated where the write happens: a server
     // action runs without the render guard that redirected the user away, and
     // the chart of accounts is the shape every report is built on.
@@ -137,6 +141,7 @@ export default async function ChartOfAccountsPage({
   async function seedDefaults() {
     "use server";
     const { user: _u, org } = await requireOrgSession();
+    await assertModule(_u.orgId, "INVOICING");
     if (!_u.orgId) return;
     assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
     // Only ADMIN and MANAGER can seed default accounts

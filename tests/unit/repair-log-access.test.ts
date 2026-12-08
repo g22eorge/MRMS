@@ -12,7 +12,7 @@ process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret"
 const ORG_ID = "org_eis_01";
 const USER_ID = "cmtegkmuc00012lxeb69ll102";
 
-mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <T,>(fn: T) => fn }));
 mock.module("@/lib/deployment-context", () => ({
   getDeploymentContext: async () => ({ mode: "COMMERCIAL_MULTI_TENANT", fixedOrgId: null }),
 }));

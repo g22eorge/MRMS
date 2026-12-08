@@ -55,7 +55,7 @@ export async function SalesPosDashboard({ userId, orgId, branch = {} }: { userId
           {openSales > 0 ? `${openSales} sale${openSales === 1 ? "" : "s"} still open` : "No open sales"}
         </p>
         <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          {openSales > 0 ? "Take payment or cancel them before you close the till." : "Start a new sale from Point of Sale."}
+          {openSales > 0 ? "Take payment or void them before you count the till." : "Start a new sale from Point of Sale."}
         </p>
         <p className="mt-3 text-xs font-medium text-[var(--accent)]">Open Point of Sale →</p>
       </Link>

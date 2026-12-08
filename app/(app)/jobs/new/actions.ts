@@ -10,6 +10,7 @@ import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { normalizePhoneForStorage } from "@/lib/phone";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { uploadJobImage } from "@/lib/blob-storage";
 import { checkJobLimit } from "@/lib/plan-limits";
@@ -107,6 +108,7 @@ export async function createJobAction(
 ): Promise<{ error: string | null }> {
   try {
     const { session, user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "JOBS");
 
     // Billing enforcement: suspended orgs are read-only.
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });

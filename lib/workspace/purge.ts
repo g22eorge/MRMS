@@ -10,8 +10,9 @@ import { EIS_ORG_ID } from "@/lib/org";
  * table waits on another (a supplier cannot go before its purchase orders),
  * and the whole thing is one transaction: it removes everything or nothing.
  *
- * Audit tables are left to the database's own rules, so the record that this
- * happened survives the organisation.
+ * Audit history is kept (owner 2026-12-08): the audit tables are skipped
+ * here and none of them depends on the organisation or its accounts, which
+ * leave their names on the entries (migration 20261208180000).
  */
 export async function purgeOrganisation(orgId: string): Promise<{ removed: number }> {
   if (orgId === EIS_ORG_ID) throw new Error("The operator's own organisation cannot be deleted.");

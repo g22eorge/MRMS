@@ -23,6 +23,7 @@ import type { BadgeTone } from "@/components/ui/StatusBadge";
 import Link from "next/link";
 import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -226,6 +227,7 @@ export default async function InvoiceDetailPage({
   async function sendInvoiceWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
     const ok = await shareInvoiceDocument({ orgId: actorOrg, invoiceId: id, channel: "whatsapp" });
@@ -234,6 +236,7 @@ export default async function InvoiceDetailPage({
   async function sendInvoiceEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
@@ -249,6 +252,7 @@ export default async function InvoiceDetailPage({
   async function createDeliveryNoteAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
@@ -689,6 +693,7 @@ export default async function InvoiceDetailPage({
             // and the role are checked here, not taken from the page render.
             // These shadow the page's own `user` and `orgId` on purpose.
             const { user, orgId, org } = await requireOrgSession();
+            await assertModule(orgId, "INVOICING");
             assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
             if (!(can.createInvoices(user) || can.approveInvoices(user))) redirect(flashError("/documents/invoices", "You cannot edit invoices."));
             const fdId = String(fd.get("invoiceId") ?? "").trim();

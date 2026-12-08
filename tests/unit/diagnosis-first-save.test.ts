@@ -28,6 +28,7 @@ const ADMIN = {
 mock.module("next/cache", () => ({
   revalidatePath: () => {},
   revalidateTag: () => {},
+  unstable_cache: <T,>(fn: T) => fn,
 }));
 
 mock.module("@/lib/deployment-context", () => ({

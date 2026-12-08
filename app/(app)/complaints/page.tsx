@@ -11,7 +11,7 @@ import { withBranchParam } from "@/lib/branches/keep-branch";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { requireModule, OrgModule } from "@/lib/module-access";
+import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import type { ComplaintStatus } from "@prisma/client";
 import {
   COMPLAINT_CATEGORY_LABELS,
@@ -54,6 +54,7 @@ export default async function ComplaintsPage({
 }) {
   await requireModule(OrgModule.COMPLAINTS);
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "COMPLAINTS");
   if (!(ALLOWED_ROLES as readonly string[]).includes(user.role)) {
     redirect("/dashboard");
   }
@@ -69,6 +70,7 @@ export default async function ComplaintsPage({
   async function updateStatusAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "COMPLAINTS");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(ALLOWED_ROLES as readonly string[]).includes(user.role)) return;
 

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
@@ -26,6 +27,7 @@ const listSchema = z.object({
 
 export async function listRepairRequestsAction(input?: { take?: number }) {
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!canOpenPage("/intake", user)) return { error: "Forbidden" } as const;
 
   const parsed = listSchema.safeParse(input ?? {});
@@ -42,6 +44,7 @@ export async function listRepairRequestsAction(input?: { take?: number }) {
 
 export async function readRepairRequestAction(id: string) {
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!canOpenPage("/intake", user)) return { error: "Forbidden" } as const;
 
   const req = await prisma.repairRequest.findFirst({ where: { id, orgId, ...branchWhere(user) } });
@@ -64,6 +67,7 @@ const updateDetailsSchema = z.object({
 
 export async function updateRepairRequestDetailsAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!can.manageIntake(user)) return { error: "Forbidden" } as const;
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -159,6 +163,11 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
   } catch {
     return { error: "Session expired. Please sign in again." } as const;
   }
+  try {
+    await assertModule(orgId, "JOBS");
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "This part of the app is switched off." } as const;
+  }
   if (!can.manageIntake(user)) return { error: "Forbidden" } as const;
   try {
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
@@ -246,6 +255,7 @@ const deleteSchema = z.object({
 
 export async function deleteRepairRequestAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (user.role !== Role.ADMIN) return { error: "Forbidden" } as const;
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 

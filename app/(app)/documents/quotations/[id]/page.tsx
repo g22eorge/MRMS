@@ -10,6 +10,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -139,6 +140,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   async function sendQuotationWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
@@ -148,6 +150,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   async function sendQuotationEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
@@ -158,6 +161,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   async function convertToInvoiceAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org: actorOrgRec } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     if (!can.createInvoices(actor)) redirect("/dashboard");
     // Creating an invoice must stop for a read-only user and for a suspended
     // workspace. can.createInvoices covers neither.
@@ -180,6 +184,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   async function deleteQuotationAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+    await assertModule(actorOrg, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!["ADMIN", "OPS"].includes(actor.role)) redirect("/dashboard");
     await prisma.quotation.deleteMany({ where: { id, orgId: actorOrg, ...branchWhere(actor) } });
@@ -318,6 +323,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                           action={async (fd: FormData) => {
                             "use server";
                             const { user: actor, orgId: actorOrg } = await requireOrgSession();
+                            await assertModule(actorOrg, "INVOICING");
                             if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
                             await removeQuotationItem(String(fd.get("itemId") ?? ""));
                             revalidatePath(`/documents/quotations/${id}`);
@@ -333,6 +339,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                       action={async (fd: FormData) => {
                         "use server";
                         const { user: actor, orgId: actorOrg } = await requireOrgSession();
+                        await assertModule(actorOrg, "INVOICING");
                         if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
                         await addQuotationItem(id, {
                           description: String(fd.get("description") ?? ""),
@@ -418,6 +425,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 action={async (fd: FormData) => {
                   "use server";
                   const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
+                  await assertModule(actorOrg, "INVOICING");
                   assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
                   if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
                   if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");

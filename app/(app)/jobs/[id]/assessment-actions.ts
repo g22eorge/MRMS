@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -14,6 +15,7 @@ import { canManageJobAssessment, type AssessmentNeed } from "./assessment-access
 
 async function requireStaff(jobId: string, need: AssessmentNeed = "assess") {
   const ctx = await requireOrgSession();
+  await assertModule(ctx.orgId, "JOBS");
   if (ctx.user.role === "TECHNICIAN_EXTERNAL") redirect("/jobs?error=External+technicians+cannot+manage+assessment+reports");
   const job = jobId
     ? await prisma.job.findFirst({ where: { id: jobId, orgId: ctx.orgId, ...branchWhere(ctx.user) }, select: { id: true, assignedToId: true } })
@@ -37,6 +39,7 @@ async function requireStaff(jobId: string, need: AssessmentNeed = "assess") {
 async function reportJobId(reportId: string): Promise<string> {
   if (!reportId) return "";
   const { orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   const report = await prisma.diagnosisReport.findFirst({ where: { id: reportId, orgId }, select: { jobId: true } });
   return report?.jobId ?? "";
 }

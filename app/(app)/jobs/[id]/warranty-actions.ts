@@ -8,6 +8,7 @@ import { can } from "@/lib/permissions";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyWarrantyClaim } from "@/lib/notifications";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
@@ -57,6 +58,7 @@ const canSettle = (u: { role: string; permissions?: string[] | null }) =>
 
 export async function openWarrantyClaimAction(formData: FormData): Promise<Result> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canRaise(user)) return { success: false, error: "Not authorised to raise warranty claims." };
 
@@ -111,6 +113,7 @@ export async function openWarrantyClaimAction(formData: FormData): Promise<Resul
 
 export async function resolveWarrantyClaimAction(formData: FormData): Promise<Result> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canSettle(user)) return { success: false, error: "Not authorised to settle warranty claims." };
 
@@ -151,6 +154,7 @@ export async function resolveWarrantyClaimAction(formData: FormData): Promise<Re
 
 export async function linkWarrantyRepairAction(formData: FormData): Promise<Result> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canSettle(user)) return { success: false, error: "Not authorised to settle warranty claims." };
 

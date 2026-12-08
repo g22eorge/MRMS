@@ -903,8 +903,8 @@ export default async function UsersPage({
     const back = `/settings/users?${new URLSearchParams({ userId: targetId }).toString()}`;
     if (isPlatformAdminEmail(target.email)) redirect(flash(back, "That account cannot be deleted here.", "failed"));
 
-    // Access changes made to an account with no history go with it, so they
-    // are read first and kept in the deletion's own audit entry.
+    // Access changes made to the account stay, with names kept on them; they
+    // are also read first and copied into the deletion's own audit entry.
     const accessChanges = accessChangesKept(
       await prisma.userAccessAudit.findMany({
         where: { targetUserId: targetId },
@@ -1101,7 +1101,8 @@ export default async function UsersPage({
     action: string;
     detail: string | null;
     createdAt: Date;
-    actorUser: { name: string };
+    actorUser: { name: string } | null;
+    actorUserName: string | null;
   }> = [];
 
   try {
@@ -1181,6 +1182,7 @@ export default async function UsersPage({
             detail: true,
             createdAt: true,
             actorUser: { select: { name: true } },
+            actorUserName: true,
           },
         });
       } catch {
@@ -1267,7 +1269,7 @@ export default async function UsersPage({
     } catch {
       detail = entry.detail ?? "";
     }
-    return { id: entry.id, what: plainCode(entry.action), by: entry.actorUser.name, at: entry.createdAt, detail };
+    return { id: entry.id, what: plainCode(entry.action), by: entry.actorUser?.name ?? entry.actorUserName ?? "Removed account", at: entry.createdAt, detail };
   });
 
   return (

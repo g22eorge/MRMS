@@ -12,6 +12,7 @@ import { LeadStatus } from "@prisma/client";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { formatEATDate, formatEATDateTime, eatDateKey } from "@/lib/date-eat";
 import { formatMoney } from "@/lib/currency";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -80,6 +81,7 @@ export default async function LeadDetailPage({
   const { id: ref } = await params;
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   const id = await recordId("lead", ref, orgId);
 
   if (!can.createLeads(user) && !can.viewAllSales(user)) {

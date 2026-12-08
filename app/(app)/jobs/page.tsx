@@ -15,6 +15,7 @@ import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 
@@ -132,6 +133,7 @@ export default async function JobsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { session, user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   const filters = await searchParams;
   const jobsError = (filters.error ?? "").trim();
   const q = (filters.q ?? "").trim();
@@ -221,6 +223,7 @@ export default async function JobsPage({
   async function deleteJobAction(formData: FormData) {
     "use server";
     const { user, orgId: deleteOrgId, org } = await requireOrgSession();
+    await assertModule(deleteOrgId, "JOBS");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (user.role !== "ADMIN") redirect("/dashboard");
     const id = String(formData.get("id") ?? "");

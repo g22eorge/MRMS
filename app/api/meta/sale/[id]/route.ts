@@ -1,3 +1,4 @@
+import { apiModuleDenied, OrgModule } from "@/lib/module-access";
 import { recordId } from "@/lib/routing/record-ref";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -17,6 +18,8 @@ export async function GET(
 ) {
   const { id: ref } = await context.params;
   const { orgId } = await requireOrgSession();
+  const moduleOff = await apiModuleDenied(orgId, OrgModule.POS);
+  if (moduleOff) return moduleOff;
   // The address may carry the readable reference in place of the id.
   const id = await recordId("sale", ref, orgId);
 

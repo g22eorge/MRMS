@@ -13,6 +13,7 @@ import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
@@ -32,6 +33,7 @@ import { creditNoteRefusalMessage, issueCreditNote, receiveReturnedItems } from 
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { voidSale } from "@/lib/commercial/void-sale";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { findRecentDuplicate } from "@/lib/dedup";
@@ -147,6 +149,7 @@ async function recalcSaleTotals(
 
 export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "POS");
   if (!canOpenPage("/pos", user)) {
     redirect("/dashboard");
   }
@@ -306,6 +309,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function updateSaleAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -343,6 +347,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function deleteSaleAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (user.role !== "ADMIN") redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -365,7 +370,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (sale.status !== "OPEN" || sale.invoicedAt || sale.payments.length || sale.creditNotes.length || sale.refunds.length) {
       // Deleting a sale that has been invoiced, paid, credited or refunded would
       // destroy the record of that money. Void it instead.
-      posReject(saleId, "This sale has already been invoiced or paid, so it can't be deleted. Void it instead.");
+      posReject(saleId, "This sale has already been invoiced, paid or returned, so it can't be deleted. A manager can void it from the sale's menu instead.");
     }
 
     await prisma.$transaction(async (tx) => {
@@ -390,6 +395,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function updateItemAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -444,6 +450,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function deleteItemAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -477,6 +484,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function addItemAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -551,6 +559,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function toggleSaleVatAction(formData: FormData) {
     "use server";
     const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     // Switching VAT off undercharges and under-reports tax: same bar as till
     // price overrides, not every cashier.
     if (!can.overrideDiscount(user)) redirect("/dashboard");
@@ -573,6 +582,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function addPaymentAction(formData: FormData) {
     "use server";
     const { user, orgId, session, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (!canOpenPage("/pos", user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
@@ -680,6 +690,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function createCreditNoteAction(formData: FormData) {
     "use server";
     const { user, orgId, org, session } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     // Issuing a credit note writes off till value: refunds grant only, not
     // every role that can view financials.
     if (!can.processRefunds(user)) redirect("/dashboard");
@@ -725,9 +736,42 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     revalidatePath(`/pos/${saleId}`);
   }
 
+  // Void in one step (owner 2026-12-08): every item back into stock on a credit
+  // note, the money taken paid back on the method it came in on, and the sale
+  // marked Void. A manager's power, the same as a refund.
+  async function voidSaleAction(formData: FormData) {
+    "use server";
+    const { user, orgId, org, session } = await requireOrgSession();
+    await assertModule(orgId, "POS");
+    if (!can.processRefunds(user)) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+    const saleId = String(formData.get("saleId") ?? "").trim();
+    if (!saleId || !(await saleInReach(user, orgId, saleId))) return;
+
+    const result = await prisma.$transaction(
+      (tx) => voidSale(tx, { orgId, userId: session.user.id, baseCurrency: org.baseCurrency, saleId, reason: null }),
+      { timeout: 30_000 },
+    );
+    if (result.status === "REFUSED") posReject(saleId, result.message);
+
+    const paidBack = result.refunds.map((r) => `${formatMoney(r.amount, result.currency)} by ${plainCode(r.method).toLowerCase()}`).join(", ");
+    await writeSystemAuditEvent({
+      orgId,
+      actorUserId: user.id,
+      entityType: "Sale",
+      entityId: saleId,
+      action: "SALE_VOIDED",
+      summary: `Sale ${result.saleNumber} voided${result.creditNoteNumber ? `; items returned on ${result.creditNoteNumber}` : ""}${paidBack ? `; paid back ${paidBack}` : ""}`,
+    });
+    revalidatePath(`/pos/${saleId}`);
+    revalidatePath("/pos");
+    redirect(flash(`/pos/${saleId}`, `Sale voided${paidBack ? `. Paid back ${paidBack}` : ""}`));
+  }
+
   async function markItemsReceivedBackAction(formData: FormData) {
     "use server";
     const { user, orgId, session, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS"].includes(user.role))) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
@@ -760,6 +804,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   async function createRefundAction(formData: FormData) {
     "use server";
     const { user, orgId, org, session } = await requireOrgSession();
+    await assertModule(orgId, "POS");
     // Paying cash out of the till: refunds grant only.
     if (!can.processRefunds(user)) redirect("/dashboard");
     // Expired workspaces are read-only except for payment entry.
@@ -838,6 +883,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const canDeleteSale = user.role === "ADMIN" && sale.status === "OPEN" && !sale.invoicedAt && sale._count.payments === 0 && sale._count.creditNotes === 0 && sale._count.refunds === 0;
 
   const isOpen = sale.status === "OPEN";
+  // A sale that cannot simply be deleted is voided instead (finding 39).
+  const canVoidSale = !canDeleteSale && can.processRefunds(user) && sale.status !== "VOID" && sale.status !== "RETURNED" && !sale.invoicedAt;
   // Details stay editable until the sale is voided — after that it is history.
   const canEditDetails = sale.status !== "VOID";
   const refundedTotal = refunds.reduce((sum, r) => sum + r.amount, 0);
@@ -925,6 +972,17 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
             action={deleteSaleAction}
             fields={{ saleId: sale.id }}
             confirm={{ title: "Delete this sale?", description: "The sale is removed and its stock goes back on the shelf. This cannot be undone.", confirmLabel: "Delete sale" }}
+          />
+        ) : canVoidSale ? (
+          <OverflowDangerAction
+            label="Void sale"
+            action={voidSaleAction}
+            fields={{ saleId: sale.id }}
+            confirm={{
+              title: "Void this sale?",
+              description: `Every item goes back into stock on a credit note${sale.paidAmount > 0 ? `, ${formatMoney(sale.paidAmount, org.baseCurrency)} is paid back the way it was paid,` : ""} and the sale is marked Void and drops out of sales and profit. This cannot be undone.`,
+              confirmLabel: "Void sale",
+            }}
           />
         ) : undefined}
       />
@@ -1039,6 +1097,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   action={async (formData: FormData) => {
                     "use server";
                     const { user, orgId, org } = await requireOrgSession();
+                    await assertModule(orgId, "POS");
                     // Till discounts move real money: canonical discount grant
                     // only (grantable per-user via extra permissions).
                     if (!can.applyPosDiscount(user)) redirect("/dashboard");

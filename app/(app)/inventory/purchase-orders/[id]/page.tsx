@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchWhere, canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -67,6 +68,7 @@ export default async function PurchaseOrderDetailPage({
   const { id: ref } = await params;
   const sp = (await searchParams) ?? {};
   const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "PURCHASE_ORDERS");
   const id = await recordId("purchaseOrder", ref, orgId);
   if (!can.manageInventory(user)) redirect("/inventory");
 
@@ -118,6 +120,7 @@ export default async function PurchaseOrderDetailPage({
   async function createLocationForPoAction(formData: FormData) {
     "use server";
     const ctx = await requireOrgSession();
+    await assertModule(ctx.orgId, "PURCHASE_ORDERS");
     if (!can.manageInventory(ctx.user)) redirect("/inventory");
     assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
     const name = String(formData.get("name") ?? "").trim();

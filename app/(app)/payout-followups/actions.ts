@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchLimit, branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
 import { BULK_BUCKETS, bulkPayBranch, bulkPayTargets, type BulkBucket } from "@/lib/payables/bulk-pay";
@@ -26,6 +27,7 @@ import { jobHistoryWrite } from "@/lib/audit/record";
 
 export async function markExternalTechPaid(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!can.reviewExternalBills({ role: user.role, permissions: user.permissions ?? [] }) && user.role !== "ADMIN") {
     redirect(flashError("/payout-followups", "You do not have permission to mark technician payouts."));
   }
@@ -78,6 +80,7 @@ export async function markExternalTechPaid(formData: FormData) {
 
 export async function receiveInvoicePaymentAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!(can.viewFinancials({ role: user.role, permissions: user.permissions ?? [] }) || ["ADMIN", "OPS"].includes(user.role))) {
     redirect(flashError("/payout-followups", "You do not have permission to receive payments."));
   }
@@ -134,6 +137,7 @@ export async function receiveInvoicePaymentAction(formData: FormData) {
 
 export async function paySupplierBillAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
 
   const { assertOrgCanMutate } = await import("@/lib/org-write");
@@ -193,6 +197,7 @@ export async function paySupplierBillAction(formData: FormData) {
 
 export async function payExpenseAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
   const { assertOrgCanMutate } = await import("@/lib/org-write");
@@ -240,6 +245,7 @@ export async function payExpenseAction(formData: FormData) {
 // a look. Capped per run for safety.
 export async function payBucketAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
 
   const { assertOrgCanMutate } = await import("@/lib/org-write");

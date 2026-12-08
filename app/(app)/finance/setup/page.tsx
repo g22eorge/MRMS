@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import {
@@ -38,6 +39,7 @@ const HINTS: Record<string, string> = {
 async function saveStartingPosition(formData: FormData) {
   "use server";
   const { user, org } = await requireOrgSession();
+  await assertModule(user.orgId, "INVOICING");
   if (!user.orgId) redirect("/dashboard");
   if (!canAccessAccountantFinance(user.role)) redirect("/finance");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
@@ -79,6 +81,7 @@ async function saveStartingPosition(formData: FormData) {
 
 export default async function FinanceSetupPage() {
   const { user } = await requireOrgSession();
+  await assertModule(user.orgId, "INVOICING");
   if (!user.orgId) redirect("/dashboard");
   if (!canAccessAccountantFinance(user.role)) redirect("/finance");
   const orgId = user.orgId;

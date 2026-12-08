@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/permissions";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -97,6 +98,7 @@ async function reservationIsVisibleTo(user: { role: string; branchId?: string | 
 
 export async function reserveJobPartAction(formData: FormData): Promise<ActionResult> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canRecordParts(user)) return { success: false, error: "Not authorised to record parts." };
 
@@ -129,6 +131,7 @@ export async function reserveJobPartAction(formData: FormData): Promise<ActionRe
 
 export async function consumeJobPartAction(formData: FormData): Promise<ActionResult> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canRecordParts(user)) return { success: false, error: "Not authorised to record parts." };
 
@@ -151,6 +154,7 @@ export async function consumeJobPartAction(formData: FormData): Promise<ActionRe
 
 export async function releaseJobPartAction(formData: FormData): Promise<ActionResult> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canRecordParts(user)) return { success: false, error: "Not authorised to record parts." };
 

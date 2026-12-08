@@ -4,6 +4,8 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { sendCampaignBatch } from "@/lib/campaigns/send";
 import { apiModuleDenied } from "@/lib/module-access";
 import { canOpenPage } from "@/lib/nav/page-access";
+import { branchWhere } from "@/lib/branches/scope";
+import { prisma } from "@/lib/prisma";
 
 /**
  * Send a campaign to its pending contacts.
@@ -36,6 +38,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (!canOpenPage("/sales/campaigns", user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+
+  // A campaign belongs to a branch: someone limited to a branch sends only
+  // their branch's (ADR-012).
+  const visible = await prisma.campaign.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!visible) return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
 
   const result = await sendCampaignBatch(orgId, id);
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });

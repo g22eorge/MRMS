@@ -22,6 +22,7 @@ import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, si
 import { PageEmptyState } from "@/components/page-state/PageEmptyState";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -73,6 +74,7 @@ export default async function BankPage({
   async function createBankAccount(fd: FormData) {
     "use server";
     const { user: actor, org } = await requireOrgSession();
+    await assertModule(actor.orgId, "INVOICING");
     // The page redirects anyone without viewFinancials, but a server action is
     // invocable on its own and the render guard never runs for it. Bank
     // accounts, transactions and reconciliation are the ledger's cash side.
@@ -95,6 +97,7 @@ export default async function BankPage({
   async function addTransaction(fd: FormData) {
     "use server";
     const { user: actor, org } = await requireOrgSession();
+    await assertModule(actor.orgId, "INVOICING");
     // The page redirects anyone without viewFinancials, but a server action is
     // invocable on its own and the render guard never runs for it. Bank
     // accounts, transactions and reconciliation are the ledger's cash side.
@@ -135,6 +138,7 @@ export default async function BankPage({
   async function reconcile(fd: FormData) {
     "use server";
     const { user, org } = await requireOrgSession();
+    await assertModule(user.orgId, "INVOICING");
     if (!can.viewFinancials(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const id = fd.get("id") as string;
@@ -153,6 +157,7 @@ export default async function BankPage({
   async function deleteBankAccount(fd: FormData) {
     "use server";
     const { user: actor, org } = await requireOrgSession();
+    await assertModule(actor.orgId, "INVOICING");
     // The page redirects anyone without viewFinancials, but a server action is
     // invocable on its own and the render guard never runs for it. Bank
     // accounts, transactions and reconciliation are the ledger's cash side.

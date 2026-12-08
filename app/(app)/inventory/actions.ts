@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
 import { checkPartLimit } from "@/lib/plan-limits";
@@ -43,6 +44,7 @@ export async function generatePartSku(orgId: string): Promise<string> {
 
 export async function createPartAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.manageInventory(user)) redirect("/dashboard");
 
@@ -130,6 +132,7 @@ export async function createPartAction(formData: FormData) {
 
 export async function adjustStockAction(formData: FormData) {
   const { session, user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.manageInventory(user)) redirect("/dashboard");
 
@@ -248,6 +251,7 @@ export async function adjustStockAction(formData: FormData) {
 
 export async function togglePartActiveAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.manageInventory(user)) redirect("/dashboard");
 
@@ -263,6 +267,7 @@ export async function togglePartActiveAction(formData: FormData) {
 
 export async function updatePartAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.manageInventory(user)) redirect("/dashboard");
 

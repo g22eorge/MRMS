@@ -18,6 +18,7 @@ import { jobBillBelowCost } from "@/lib/commercial/margin-guard";
 import { can } from "@/lib/permissions";
 import { sanitizeOptionalText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -233,6 +234,7 @@ function buildTimeline(payload: z.infer<typeof updateSchema>) {
 
 export async function updateJobAction(formData: FormData) {
   const { session, user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   const permissionUser = { role: user.role, permissions: user.permissions };
   // FRONT_DESK users are read-only by default (they create jobs, not edit them).
@@ -687,6 +689,7 @@ export async function updateJobAction(formData: FormData) {
 
 export async function recordClientPaymentAction(formData: FormData) {
   const { session, user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
   const permissionUser = { role: user.role, permissions: user.permissions };
   if (!can.approveInvoices(permissionUser)) {
@@ -863,6 +866,7 @@ export async function recordClientPaymentAction(formData: FormData) {
 export async function recordTechnicianPayoutAction(formData: FormData) {
   try {
     const { session, user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "JOBS");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
     const permissionUser = { role: user.role, permissions: user.permissions };
     if (!(user.role === "ADMIN" || can.reviewExternalBills(permissionUser))) return { error: "Forbidden" };
@@ -962,6 +966,7 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
 
 export async function updateOneTimeExternalAssignmentAction(formData: FormData) {
   const { session, user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   const permissionUser = { role: user.role, permissions: user.permissions };
 
@@ -1121,6 +1126,7 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
 
 export async function markMessagesReadAction(jobId: string): Promise<void> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) return;
 
@@ -1140,6 +1146,7 @@ export async function sendManualReplyAction(
   message: string
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
@@ -1268,6 +1275,7 @@ export async function sendQuotationViaWhatsAppAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
@@ -1295,6 +1303,7 @@ export async function issueJobInvoiceAction(
   jobId: string,
 ): Promise<{ success: true; invoiceNumber: string } | { success: false; error: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
@@ -1326,6 +1335,7 @@ export async function generateJobDeliveryNoteAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string; deliveryNoteNumber?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
@@ -1377,6 +1387,7 @@ export async function sendInvoiceViaWhatsAppAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
@@ -1405,6 +1416,7 @@ export async function sendJobCardViaWhatsAppAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS"].includes(user.role) && !can.generateJobCards({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
@@ -1429,6 +1441,7 @@ export async function sendAssessmentViaWhatsAppAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
@@ -1464,6 +1477,7 @@ export async function sendQuotationViaEmailAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };
@@ -1493,6 +1507,7 @@ export async function sendInvoiceViaEmailAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS"].includes(user.role) && !can.approveInvoices({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
@@ -1523,6 +1538,7 @@ export async function sendJobCardViaEmailAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS"].includes(user.role) && !can.generateJobCards({ role: user.role, permissions: user.permissions })) {
     return { success: false, error: "Not authorised" };
@@ -1549,6 +1565,7 @@ export async function sendAssessmentViaEmailAction(
   jobId: string,
 ): Promise<{ success: boolean; error?: string }> {
   const { user, org, orgId } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!["ADMIN", "OPS", "FRONT_DESK"].includes(user.role)) {
     return { success: false, error: "Not authorised" };

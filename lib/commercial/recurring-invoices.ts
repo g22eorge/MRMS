@@ -1,3 +1,4 @@
+import { orgsWithModule } from "@/lib/module-where";
 import type { InvoiceStatus } from "@prisma/client";
 
 import { prisma, type TxClient } from "@/lib/prisma";
@@ -169,7 +170,7 @@ export type RecurringInvoiceRun = { due: number; raised: number; skipped: number
 export async function raiseDueRecurringInvoicesForOrg(orgId: string, now = new Date()): Promise<RecurringInvoiceRun> {
   const run: RecurringInvoiceRun = { due: 0, raised: 0, skipped: 0, failed: 0 };
   const due = await prisma.recurringInvoice.findMany({
-    where: { orgId, isActive: true, autoIssue: true, nextDueAt: { lte: now } },
+    where: { orgId, org: orgsWithModule("INVOICING"), isActive: true, autoIssue: true, nextDueAt: { lte: now } },
     select: { id: true, nextDueAt: true },
     orderBy: { nextDueAt: "asc" },
   });

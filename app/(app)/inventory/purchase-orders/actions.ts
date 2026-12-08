@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchWhere, canSeeBranch, type BranchActor } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
@@ -18,6 +19,7 @@ import { baseQuantitiesToReverse } from "@/lib/inventory/grn-reversal";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 async function requireAdmin() {
   const ctx = await requireOrgSession();
+  await assertModule(ctx.orgId, "PURCHASE_ORDERS");
   if (!can.manageInventory(ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;

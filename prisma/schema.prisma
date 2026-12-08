@@ -112,7 +112,6 @@ model Organization {
   creditNotes             CreditNote[]
   sales                   Sale[]
   deliveryNotes           DeliveryNote[]
-  auditLogs               AuditLog[]
   invites                 UserInvite[]
   branches                Branch[]
   departments             Department[]              @relation("OrgDepartments")
@@ -301,18 +300,25 @@ model UserPermission {
   @@index([permission])
 }
 
+/// Kept when either account, or the whole workspace, is removed (owner
+/// 2026-12-08): the ids empty and the names and business stay. The names and
+/// orgId are filled by a database trigger on insert (migration 20261208180000).
 model UserAccessAudit {
-  id           String   @id @default(cuid())
-  targetUserId String
-  targetUser   User     @relation("AccessAuditTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
-  actorUserId  String
-  actorUser    User     @relation("AccessAuditActor", fields: [actorUserId], references: [id], onDelete: Cascade)
-  action       String
-  detail       String?
-  createdAt    DateTime @default(now())
+  id             String   @id @default(cuid())
+  orgId          String?
+  targetUserId   String?
+  targetUser     User?    @relation("AccessAuditTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetUserName String?
+  actorUserId    String?
+  actorUser      User?    @relation("AccessAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorUserName  String?
+  action         String
+  detail         String?
+  createdAt      DateTime @default(now())
 
   @@index([targetUserId, createdAt])
   @@index([actorUserId, createdAt])
+  @@index([orgId, createdAt])
 }
 
 model UserGroup {
@@ -814,8 +820,8 @@ model Invoice {
   issuedAt           DateTime      @default(now())
   totalAmount        Decimal       @db.Decimal(18, 2)
 
-  paidAmount Decimal   @default(0) @db.Decimal(18, 2)
-  paidAt     DateTime?
+  paidAmount    Decimal   @default(0) @db.Decimal(18, 2)
+  paidAt        DateTime?
   /// When it was first fully paid, never cleared: the date its cost of goods
   /// counts (owner 2026-12-08). A later refund does not move it.
   costOfGoodsAt DateTime?
@@ -1062,7 +1068,7 @@ model Sale {
   paidAt         DateTime?
   /// When it was first fully paid, never cleared: the date its cost of goods
   /// counts (owner 2026-12-08). A later refund does not move it.
-  costOfGoodsAt DateTime?
+  costOfGoodsAt  DateTime?
 
   notes String?
 
@@ -1334,21 +1340,27 @@ enum ContentVisibility {
 }
 
 model AuditLog {
-  id        String       @id @default(cuid())
+  id        String   @id @default(cuid())
   /// Null once the job itself has been deleted: the history outlives the job.
   jobId     String?
-  job       Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  job       Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
   /// The job's number, kept on the row so history still says which job it was
   /// about after the job is gone. Filled by a database trigger on insert
   /// (migration 20261203200000), so writers do not set it.
   jobNumber String?
-  userId    String
-  user      User         @relation(fields: [userId], references: [id])
+  /// Null once the account itself has been removed; `userName` still says who.
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// The person's name, kept on the row so history outlives the account and the
+  /// workspace (owner 2026-12-08). Filled by a database trigger on insert
+  /// (migration 20261208180000), so writers do not set it.
+  userName  String?
   action    String
   detail    String?
+  /// No foreign key: a deleted workspace's audit history stays (owner
+  /// 2026-12-08). Every read still filters by it.
   orgId     String
-  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  createdAt DateTime     @default(now())
+  createdAt DateTime @default(now())
 
   @@index([orgId, createdAt])
   @@index([jobId, createdAt])
@@ -1853,6 +1865,7 @@ model Branch {
   complaints       Complaint[]       @relation("BranchComplaints")
   repairRequests   RepairRequest[]   @relation("BranchRepairRequests")
   warrantyClaims   WarrantyClaim[]   @relation("BranchWarrantyClaims")
+  campaigns        Campaign[]        @relation("BranchCampaigns")
 
   @@index([orgId])
 }
@@ -2770,6 +2783,9 @@ model Receipt {
   @@index([invoiceId])
 }
 
+/// A day's till for one branch: opened with a float, counted at the end of the
+/// day (lib/pos/till-count.ts). Status OPEN, COUNTED, or NOT_COUNTED for a till
+/// set aside without a count.
 model CashierShift {
   id           String    @id @default(cuid())
   orgId        String
@@ -2779,9 +2795,15 @@ model CashierShift {
   status       String    @default("OPEN")
   shiftPin     String?
   openingCash  Decimal   @default(0) @db.Decimal(18, 2)
+  /// The cash counted at the end of the day (owner 2026-12-08, finding 39).
   closingCash  Decimal?  @db.Decimal(18, 2)
+  /// What should have been there when it was counted: opening cash, plus cash
+  /// taken, less cash paid out. Kept so the difference does not change later.
+  expectedCash Decimal?  @db.Decimal(18, 2)
   openedAt     DateTime  @default(now())
   closedAt     DateTime?
+  /// Who counted it.
+  closedById   String?
   notes        String?
 
   @@index([orgId, branchId, status])
@@ -3111,13 +3133,13 @@ model Quotation {
 
   poNumber String?
 
-  createdById  String?
-  createdBy    User?   @relation("QuotationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdBy     User?   @relation("QuotationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   /// Carried to the invoice the quotation becomes.
   salesPersonId String?
   salesPerson   User?   @relation("QuotationSalesPerson", fields: [salesPersonId], references: [id], onDelete: SetNull)
-  approvedById String?
-  approvedBy   User?   @relation("QuotationApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedById  String?
+  approvedBy    User?   @relation("QuotationApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
 
   convertedToInvoiceId String? @unique
 
@@ -3370,6 +3392,9 @@ model Campaign {
   id          String         @id @default(cuid())
   orgId       String
   org         Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// The branch this campaign belongs to: its maker's (ADR-012).
+  branchId    String
+  branch      Branch         @relation("BranchCampaigns", fields: [branchId], references: [id], onDelete: Restrict)
   name        String
   type        CampaignType
   status      CampaignStatus @default(DRAFT)
@@ -3386,6 +3411,7 @@ model Campaign {
   contacts CampaignContact[]
 
   @@index([orgId, status])
+  @@index([orgId, branchId])
 }
 
 model CampaignContact {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -22,6 +23,7 @@ export async function moveJobToClientAction(input: {
   targetClientId: string;
 }): Promise<{ success: boolean; error?: string }> {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
   if (!["ADMIN", "OPS"].includes(user.role)) {
     return { success: false, error: "Only an administrator or operations lead can move a job to another account." };
   }

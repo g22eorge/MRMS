@@ -24,8 +24,22 @@ export function readOnlyRefusal(reason: Reason, message: string): Error {
   return Object.assign(new Error(message), { digest: `${PREFIX}${reason}` });
 }
 
-/** The words for a read-only refusal's digest; null for any other error. */
+/**
+ * A write refused because its part of the app is switched off for the
+ * business (Settings -> Billing, modules). Carried in the digest for the same
+ * reason as a read-only refusal.
+ */
+const MODULE_PREFIX = "MODULE_OFF:";
+export const MODULE_OFF_MESSAGE =
+  "This part of the app is switched off for your business, so nothing was changed. An administrator can switch it on in Settings, Billing.";
+
+export function moduleOffRefusal(module: string): Error {
+  return Object.assign(new Error(MODULE_OFF_MESSAGE), { digest: `${MODULE_PREFIX}${module}` });
+}
+
+/** The words for a read-only or switched-off refusal's digest; null for any other error. */
 export function readOnlyMessage(digest: string | null | undefined): string | null {
+  if (digest?.startsWith(MODULE_PREFIX)) return MODULE_OFF_MESSAGE;
   if (!digest?.startsWith(PREFIX)) return null;
   const reason = digest.slice(PREFIX.length) as Reason;
   return REASONS.includes(reason) ? say(reason) : null;

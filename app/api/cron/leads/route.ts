@@ -1,3 +1,4 @@
+import { orgsWithModule } from "@/lib/module-where";
 import { NextRequest, NextResponse } from "next/server";
 
 import { assertCronAuthorized } from "@/lib/cron-auth";
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
   if (authError) return authError;
 
   try {
-    const orgs = await prisma.organization.findMany({ select: { id: true } });
+    const orgs = await prisma.organization.findMany({ where: orgsWithModule("SALES"), select: { id: true } });
     const summary = { stale: 0, reminded: 0, organisations: orgs.length };
     for (const { id } of orgs) {
       try {

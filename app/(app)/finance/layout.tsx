@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 
 import { FinanceShell } from "@/components/finance/FinanceShell";
 import { canAccessFinanceHub, financeNavForRole } from "@/lib/finance/routes";
+import { OrgModule, requireModule } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
 
 export default async function FinanceLayout({ children }: { children: ReactNode }) {
@@ -15,6 +16,9 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
   if (!canAccessFinanceHub(user.role)) {
     redirect("/dashboard");
   }
+  // The menus hide Finance when Invoicing is switched off; this stops the
+  // address being typed.
+  await requireModule(OrgModule.INVOICING);
 
   const items = financeNavForRole(user.role);
 

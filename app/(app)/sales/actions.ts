@@ -16,6 +16,7 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyLeadStatus, notifyQuotationStatus } from "@/lib/notifications";
 import { createQuotationRecord, type CreateQuotationInput } from "@/lib/sales/quotation-service";
@@ -72,6 +73,7 @@ export async function createLead(data: {
   followUpAt?: string;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createLeads(user)) {
     throw new Error("Unauthorized");
@@ -138,6 +140,7 @@ export async function createLead(data: {
 
 export async function updateLeadStatus(leadId: string, status: LeadStatus, note?: string, lostReason?: string) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createLeads(user)) {
     throw new Error("Unauthorized");
@@ -207,6 +210,7 @@ export async function updateLeadDetails(
   },
 ) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createLeads(user)) {
     throw new Error("Unauthorized");
@@ -292,6 +296,7 @@ export async function addLeadActivity(
   const type = LOGGABLE_ACTIVITY_TYPES.find((t) => t === activity.type);
   if (!type) throw new Error("Pick a valid activity type");
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createLeads(user)) {
     throw new Error("Unauthorized");
@@ -329,6 +334,7 @@ export async function addLeadActivity(
  */
 export async function convertLeadToClient(leadId: string): Promise<{ clientId: string }> {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createLeads(user)) {
     throw new Error("Unauthorized");
@@ -448,6 +454,7 @@ export async function createQuotation(data: CreateQuotationInput) {
 
 export async function updateQuotationStatus(quotationId: string, status: QuotationStatus) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   if (status === "SENT") {
@@ -542,6 +549,7 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
  */
 export async function renewQuotation(quotationId: string, validUntil: string, options: { edit?: boolean } = {}) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -593,6 +601,7 @@ export async function addQuotationItem(
   item: { description: string; quantity: number; unitPrice: number; discount: number; partId?: string | null },
 ) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -624,6 +633,7 @@ export async function updateQuotationDetails(
   data: { issueDate?: string; validUntil?: string; notes?: string },
 ) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -647,6 +657,7 @@ export async function updateQuotationItem(
   item: { description: string; quantity: number; unitPrice: number; discount: number; partId?: string | null },
 ) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -678,6 +689,7 @@ export async function updateQuotationItem(
 
 export async function removeQuotationItem(itemId: string) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -696,6 +708,7 @@ export async function removeQuotationItem(itemId: string) {
 
 export async function deleteQuotation(quotationId: string) {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -712,6 +725,7 @@ export async function deleteQuotation(quotationId: string) {
  */
 export async function importLeadsAction(_state: ImportResult, formData: FormData): Promise<ImportResult> {
   const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
   try {
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   } catch (error) {

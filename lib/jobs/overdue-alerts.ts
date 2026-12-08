@@ -17,6 +17,7 @@
  * job number and device, never the client's name or a price, so an outside
  * technician learns nothing they could not already see.
  */
+import { orgsWithModule } from "@/lib/module-where";
 import type { NotificationType, Prisma } from "@prisma/client";
 
 import { branchLimit } from "@/lib/branches/scope";
@@ -51,14 +52,14 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
   const [jobs, orders, managers, stocked] = await Promise.all([
     overdueJobWhere(prisma, scope, now).then((where) =>
       prisma.job.findMany({
-        where: { AND: [scope, where] },
+        where: { AND: [scope, where, { org: orgsWithModule("JOBS") }] },
         select: { jobNumber: true, brand: true, model: true, branchId: true, assignedToId: true },
         orderBy: { receivedAt: "asc" },
         take: 500,
       }),
     ),
     prisma.purchaseOrder.findMany({
-      where: { orgId, status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: startOfDay } },
+      where: { orgId, org: orgsWithModule("PURCHASE_ORDERS"), status: { in: ["ORDERED", "PARTIAL"] }, expectedAt: { lt: startOfDay } },
       select: { reference: true, branchId: true, expectedAt: true, supplier: { select: { name: true } } },
       orderBy: { expectedAt: "asc" },
       take: 500,
@@ -68,7 +69,7 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
       select: { id: true, role: true, branchId: true, notificationPreferences: { select: { notifyStockAlert: true } } },
     }),
     prisma.part.findMany({
-      where: { orgId, isActive: true, reorderLevel: { gt: 0 } },
+      where: { orgId, org: orgsWithModule("INVENTORY"), isActive: true, reorderLevel: { gt: 0 } },
       select: { name: true, qtyOnHand: true, reorderLevel: true },
       orderBy: { name: "asc" },
     }),

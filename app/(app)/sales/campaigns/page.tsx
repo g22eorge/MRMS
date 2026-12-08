@@ -22,6 +22,8 @@ import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadg
 import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertModule } from "@/lib/module-access";
+import { branchChoiceFor, branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { clientDisplayName } from "@/lib/client-name";
@@ -94,6 +96,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   async function createCampaign(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    await assertModule(actorOrgId, "SALES");
     // A server action is callable on its own; the page's render gate never runs.
     if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
@@ -106,9 +109,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     if (!name || !type || !body) {
       redirect(`/sales/campaigns?error=${encodeURIComponent("A campaign needs a name, a type and a message.")}`);
     }
+    // The maker's branch; someone who sees every branch chooses (ADR-012).
+    const branchId = await branchForNewRecord(prisma, actorOrgId, { branchId: branchChoiceFor(actor, fd.get("branchId") as string | null) });
     await db.campaign.create({
       data: {
-        orgId: actorOrgId, name, type, subject, body, createdById: actor.id,
+        orgId: actorOrgId, branchId, name, type, subject, body, createdById: actor.id,
         scheduledAt: wallTimeIn(scheduledAt, await loadOrgZone(actorOrgId)),
       },
     });
@@ -118,13 +123,14 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   async function updateStatus(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    await assertModule(actorOrgId, "SALES");
     // A server action is callable on its own; the page's render gate never runs.
     if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
     const status = fd.get("status") as CampaignStatus;
-    const campaign = await db.campaign.findFirst({ where: { id} });
+    const campaign = await db.campaign.findFirst({ where: { id, ...branchWhere(actor) } });
     if (!campaign) return;
     const extra: Record<string, Date | null> = {};
     if (status === "ACTIVE" && !campaign.startedAt) extra.startedAt = new Date();
@@ -136,12 +142,13 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   async function deleteCampaign(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    await assertModule(actorOrgId, "SALES");
     // A server action is callable on its own; the page's render gate never runs.
     if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
-    const campaign = await db.campaign.findFirst({ where: { id }, select: { id: true } });
+    const campaign = await db.campaign.findFirst({ where: { id, ...branchWhere(actor) }, select: { id: true } });
     if (!campaign) return;
     // Messages already went out: deleting would erase the record of who was
     // contacted. Cancel it instead.
@@ -158,6 +165,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   async function updateContactStatus(fd: FormData) {
     "use server";
     const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    await assertModule(actorOrgId, "SALES");
     if (!canOpenPage("/sales/campaigns", actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const id = fd.get("id") as string;
@@ -167,6 +175,9 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     if (status === "OPENED") updates.openedAt = new Date();
     if (status === "RESPONDED") updates.repliedAt = new Date();
     // Tenant scope — an id from another org must not be writable.
+    // And a branch's campaigns are its own (ADR-012).
+    const visible = await prisma.campaignContact.findFirst({ where: { id, orgId: actorOrgId, campaign: branchWhere(actor) }, select: { id: true } });
+    if (!visible) return;
     await prisma.campaignContact.updateMany({ where: { id, orgId: actorOrgId }, data: { status, ...updates } });
     // Opted out by hand (they rang, or answered an SMS) is the same promise
     // as a STOP reply: no later campaign reaches that person either.
@@ -178,7 +189,9 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     revalidatePath("/sales/campaigns");
   }
 
+  const scope = branchWhere(user);
   const where = {
+    ...scope,
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(q ? { name: { contains: q, mode: "insensitive" as const } } : {}),
   };
@@ -197,7 +210,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   let selected = selectedId ? campaigns.find((c) => c.id === selectedId) : null;
   if (!selected && selectedId) {
     selected = await db.campaign.findFirst({
-      where: { id: selectedId },
+      where: { id: selectedId, ...scope },
       include: { _count: { select: { contacts: true } }, contacts: { select: { status: true } } },
     });
   }
@@ -216,18 +229,22 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   // ── KPIs stay whole-dataset (lightweight count/groupBy queries, no contact rows loaded) ──
   const [totalActive, totalContacts, contactStats, statusStats] = await Promise.all([
     db.campaign.count({ where: { ...where, status: "ACTIVE" } }).catch(() => 0),
-    db.campaignContact.count({ where: { orgId } }).catch(() => 0),
+    db.campaignContact.count({ where: { orgId, campaign: scope } }).catch(() => 0),
     db.campaignContact.groupBy({
       by: ["status"],
-      where: { orgId },
+      where: { orgId, campaign: scope },
       _count: { status: true },
     }).catch(() => []),
     db.campaign.groupBy({
       by: ["status"],
-      where: { orgId },
+      where: { orgId, ...scope },
       _count: { status: true },
     }).catch(() => []),
   ]);
+
+  const branches = branchLimit(user) === null
+    ? await prisma.branch.findMany({ where: { orgId, isActive: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } })
+    : [];
 
   const contactStatMap = new Map(contactStats.map((s) => [s.status, s._count.status]));
   const statusStatMap = new Map(statusStats.map((s) => [s.status, s._count.status]));
@@ -585,6 +602,17 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
             <h2 className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">New campaign</h2>
             <form action={createCampaign} className="p-4">
               <CampaignFields />
+              {branchLimit(user) === null && branches.length > 1 && (
+                <div className="mt-3">
+                  <label htmlFor="campaign-branch" className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">Branch</label>
+                  <select id="campaign-branch" name="branchId" defaultValue={user.branchId ?? ""} className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)]">
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Lead groups take that branch&apos;s leads. Clients are one list for the business.</p>
+                </div>
+              )}
               <p className="mt-3 text-[0.75rem] text-[var(--ink-muted)]">
                 With a send time, the campaign goes out by itself then, to everyone added to it by that time. Without one, press Send
                 when you are ready. A phone-call campaign is a list to work through by hand.

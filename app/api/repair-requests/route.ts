@@ -1,3 +1,4 @@
+import { getOrgModules, OrgModule } from "@/lib/module-access";
 import { clientIpFrom } from "@/lib/client-ip";
 import { isPlausiblePhone } from "@/lib/phone";
 import { NextRequest, NextResponse } from "next/server";
@@ -235,6 +236,13 @@ export async function POST(request: NextRequest) {
       resolvedOrgName = org.name;
     }
     const db = orgDb(resolvedOrgId);
+    // A shop that has switched repairs off takes no repair requests.
+    if (!(await getOrgModules(resolvedOrgId)).has(OrgModule.JOBS)) {
+      return NextResponse.json(
+        { success: false, error: "This shop is not taking repair requests online." },
+        { status: 403, headers: corsHeaders },
+      );
+    }
 
     const now = new Date();
     const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
