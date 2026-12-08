@@ -255,7 +255,8 @@ export default async function SalesPage({
         orgId: user.orgId,
         ...ownLeadAccess,
         status: "WON",
-        updatedAt: { gte: thisMonthStart },
+        // Dated by when it was won, not last edited (lib/leads/person-progress.ts).
+        convertedAt: { gte: thisMonthStart },
       },
     }).catch(() => 0),
 

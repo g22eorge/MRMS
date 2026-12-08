@@ -2,7 +2,7 @@ import { linkRef } from "@/lib/routing/short-ref";
 import { getOrgModules } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { STUCK_AFTER_DAYS } from "@/lib/dashboard/needs-action-filters";
+import { isJobOverdue } from "@/lib/jobs/overdue";
 
 import type { BranchScope } from "./data";
 import { DashboardHero, statusLabel, type PermissionUser } from "./shared";
@@ -58,6 +58,7 @@ export async function TechBenchDashboard({
       select: {
         id: true, jobNumber: true, status: true, brand: true, model: true,
         issueDescription: true, receivedAt: true, updatedAt: true,
+        timelineMinMinutes: true, timelineMaxMinutes: true,
       },
     }),
     // Jobs this technician moved to ready (or straight to done) in the last week.
@@ -77,7 +78,10 @@ export async function TechBenchDashboard({
   const repair = jobs.filter((j) => has(REPAIR)(j.status));
   const waiting = jobs.filter((j) => has(WAITING)(j.status));
   const ready = jobs.filter((j) => j.status === "READY_FOR_PICKUP");
-  const stuck = [...diagnose, ...repair].filter((j) => daysSince(j.receivedAt, now).days >= STUCK_AFTER_DAYS).length;
+  // Overdue by the one rule (lib/jobs/overdue.ts): past the promised time, or
+  // a week in the shop with no promise.
+  const late = (j: (typeof jobs)[number]) => isJobOverdue(j, now);
+  const stuck = jobs.filter(late).length;
 
   const row = (j: (typeof jobs)[number], right?: string): WorkRow => {
     const age = daysSince(j.receivedAt, now);
@@ -88,7 +92,7 @@ export async function TechBenchDashboard({
       sub: `${j.jobNumber} · ${j.issueDescription.replace(/\s+/g, " ").slice(0, 90)}`,
       right: right ?? (statusLabel[j.status as keyof typeof statusLabel] ?? j.status),
       rightSub: age.days === 0 ? "in today" : `${age.label} in`,
-      tone: age.days >= STUCK_AFTER_DAYS ? "crit" : age.days >= 3 ? "warn" : null,
+      tone: late(j) ? "crit" : age.days >= 3 ? "warn" : null,
     };
   };
 
@@ -102,7 +106,7 @@ export async function TechBenchDashboard({
         summary={
           jobs.length === 0
             ? "Nothing assigned to you right now."
-            : `${diagnose.length} to diagnose · ${repair.length} to repair · ${waiting.length} waiting${stuck > 0 ? ` · ${stuck} over ${STUCK_AFTER_DAYS} days` : ""}`
+            : `${diagnose.length} to diagnose · ${repair.length} to repair · ${waiting.length} waiting${stuck > 0 ? ` · ${stuck} overdue` : ""}`
         }
         primaryHref={next ? `/jobs/${linkRef(next.jobNumber, next.id)}` : "/jobs"}
         primaryLabel={next ? `Open next: ${next.jobNumber}` : "My jobs"}
@@ -113,8 +117,8 @@ export async function TechBenchDashboard({
 
       <HomeTiles
         tiles={[
-          { label: "To diagnose", value: diagnose.length, href: "/jobs?status=RECEIVED,DIAGNOSING", tone: diagnose.some((j) => daysSince(j.receivedAt, now).days >= STUCK_AFTER_DAYS) ? "crit" : null },
-          { label: "To repair", value: repair.length, href: "/jobs?status=IN_REPAIR", tone: repair.some((j) => daysSince(j.receivedAt, now).days >= STUCK_AFTER_DAYS) ? "crit" : null },
+          { label: "To diagnose", value: diagnose.length, href: "/jobs?status=RECEIVED,DIAGNOSING", tone: diagnose.some(late) ? "crit" : null },
+          { label: "To repair", value: repair.length, href: "/jobs?status=IN_REPAIR", tone: repair.some(late) ? "crit" : null },
           { label: "Waiting", value: waiting.length, href: "/jobs?status=WAITING_FOR_PARTS,AWAITING_APPROVAL", sub: "parts or approval" },
           canPrice
             ? { label: "Needs a price", value: needsPricing, href: "/jobs?pricing=needs&status=AWAITING_APPROVAL,IN_REPAIR,READY_FOR_PICKUP", tone: needsPricing > 0 ? "warn" : null }

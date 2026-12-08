@@ -99,70 +99,6 @@ export async function loadCashCollectionsByChannel(params: {
   return { ...channels, total };
 }
 
-type ChannelTotals = { repairs: number; products: number; merchandise: number; service: number; corporate: number; unallocated: number; total: number };
-
-function bucketchannels(
-  payments: { amount: number; currency: string | null; exchangeRateToBase: number | null; saleId: string | null; receivedAt: Date | null; invoice: { invoiceType: string } | null }[],
-  legacyJobs: { clientBill: number | null; clientPaidAt: Date | null; invoice: { id: string } | null }[],
-  baseCurrency: string,
-  range: { start: Date; end?: Date },
-): ChannelTotals {
-  const channels = { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0 };
-  const end = range.end ?? new Date(8640000000000000);
-  for (const p of payments) {
-    if (!p.receivedAt || p.receivedAt < range.start || p.receivedAt > end) continue;
-    const amount = toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase });
-    if (p.saleId) channels.products += amount;
-    else if (p.invoice?.invoiceType === InvoiceType.REPAIR) channels.repairs += amount;
-    else if (p.invoice?.invoiceType === InvoiceType.MERCHANDISE) channels.merchandise += amount;
-    else if (p.invoice?.invoiceType === InvoiceType.SERVICE) channels.service += amount;
-    else if (p.invoice) channels.corporate += amount;
-    else channels.unallocated += amount;
-  }
-  for (const j of legacyJobs) {
-    if (j.invoice || !j.clientPaidAt || j.clientPaidAt < range.start || j.clientPaidAt > end) continue;
-    channels.repairs += j.clientBill ?? 0;
-  }
-  const total = channels.repairs + channels.products + channels.merchandise + channels.service + channels.corporate + channels.unallocated;
-  return { ...channels, total };
-}
-
-/** Single wide fetch covering chartStart→today, bucketed per period in JS — 2 queries, not 2×N */
-export type CashCollectionRows = {
-  payments: Array<{ amount: number; currency: string | null; exchangeRateToBase: number | null; saleId: string | null; receivedAt: Date | null; invoice: { invoiceType: string } | null }>;
-  legacyJobs: Array<{ clientBill: number | null; clientPaidAt: Date | null; invoice: { id: string } | null }>;
-};
-
-export async function loadCashCollectionRows(params: {
-  orgId: string;
-  start: Date;
-  /** Only this branch (ADR-012); leave out for the whole business. */
-  branchId?: string | null;
-}): Promise<CashCollectionRows> {
-  const branch = params.branchId ? { branchId: params.branchId } : {};
-  const [payments, legacyJobs] = await Promise.all([
-    prisma.payment.findMany({
-      where: { orgId: params.orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: params.start } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
-    }),
-    prisma.job.findMany({
-      where: { orgId: params.orgId, ...branch, clientPaid: true, clientPaidAt: { gte: params.start } },
-      select: { clientBill: true, clientPaidAt: true, invoice: { select: { id: true } } },
-    }),
-  ]);
-  return {
-    payments: payments.map((p) => ({ ...p, invoice: p.invoice ? { invoiceType: p.invoice.invoiceType as string } : null })),
-    legacyJobs: legacyJobs.map((j) => ({ ...j, invoice: j.invoice })),
-  };
-}
-
-export function bucketCashCollections(
-  rows: CashCollectionRows,
-  baseCurrency: string,
-  range: { start: Date; end?: Date },
-): ChannelTotals {
-  return bucketchannels(rows.payments, rows.legacyJobs, baseCurrency, range);
-}
 
 export type ExpenseRow = { amount: number; currency: string | null; exchangeRateToBase: number | null; paidAt: Date | null };
 
@@ -290,12 +226,19 @@ const OWED_ROW_SELECT = {
 } as const;
 
 /**
+ * Owed to you, one rule (owner 2026-12-08). A customer owes on:
+ * - an ISSUED invoice (never a DRAFT, VOID or PAID one), and
+ * - a till sale that is not VOID or RETURNED and has had money taken on it.
+ *   A cart nobody has paid anything on is not debt.
+ * What each owes is documentOwed (lib/commercial/amount-owed.ts). Every
+ * "owed", "receivables" or "outstanding" figure reads these ids.
+ *
  * Ids of invoices that may still owe something. The SQL only drops rows whose
  * base total is already covered by what was paid (credits can only lower what
  * is owed); documentOwed then does the exact sum. The rate rule mirrors
  * documentOwed: base-currency rows use 1, foreign rows their own rate, else 1.
  */
-async function candidateInvoiceIds(params: {
+export async function candidateInvoiceIds(params: {
   orgId: string;
   baseCurrency: string;
   overdueAt?: Date;
@@ -311,7 +254,7 @@ async function candidateInvoiceIds(params: {
                 ELSE 1 END) - i."paidAmount" > 0`
     : await prisma.$queryRaw<{ id: string }[]>`
         SELECT i.id FROM "Invoice" i
-        WHERE i."orgId" = ${orgId} AND i."status" NOT IN ('VOID', 'DRAFT')
+        WHERE i."orgId" = ${orgId} AND i."status" = 'ISSUED'
           AND i."totalAmount" * (CASE
                 WHEN UPPER(COALESCE(NULLIF(TRIM(i.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
                 WHEN i."exchangeRateToBase" > 0 THEN i."exchangeRateToBase"
@@ -319,11 +262,12 @@ async function candidateInvoiceIds(params: {
   return rows.map((r) => r.id);
 }
 
-async function candidateSaleIds(params: { orgId: string; baseCurrency: string }): Promise<string[]> {
+export async function candidateSaleIds(params: { orgId: string; baseCurrency: string }): Promise<string[]> {
   const { orgId, baseCurrency } = params;
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT s.id FROM "Sale" s
-    WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
+    WHERE s."orgId" = ${orgId} AND s."status" NOT IN ('VOID', 'RETURNED')
+      AND EXISTS (SELECT 1 FROM "Payment" p WHERE p."saleId" = s.id AND p."kind" NOT IN ('REFUND', 'ADJUSTMENT'))
       AND s."totalAmount" * (CASE
             WHEN UPPER(COALESCE(NULLIF(TRIM(s.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
             WHEN s."exchangeRateToBase" > 0 THEN s."exchangeRateToBase"
@@ -354,46 +298,8 @@ export async function loadOverdueInvoiceTotals(params: {
   const rows = await loadOwedInvoices({ orgId: params.orgId, baseCurrency: params.baseCurrency, overdueAt: params.now, branchId: params.branchId });
   return sumOwedBase(rows, params.baseCurrency);
 }
-export async function loadCashCollectionsByChannelWide(params: {
-  orgId: string;
-  baseCurrency: string;
-  mtdStart: Date;
-  todayStart: Date;
-  yesterdayStart: Date;
-  yesterdayEnd: Date;
-  /** Only this branch (ADR-012); leave out for the whole business. */
-  branchId?: string | null;
-}): Promise<{ mtd: ChannelTotals; today: ChannelTotals; yesterday: ChannelTotals }> {
-  const { orgId, baseCurrency, mtdStart, todayStart, yesterdayStart, yesterdayEnd } = params;
-  const branch = params.branchId ? { branchId: params.branchId } : {};
-  const todayEnd = new Date(8640000000000000);
 
-  const [payments, legacyJobs] = await Promise.all([
-    prisma.payment.findMany({
-      where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
-    }),
-    prisma.job.findMany({
-      where: { orgId, ...branch, clientPaid: true, clientPaidAt: { gte: mtdStart } },
-      select: { clientBill: true, clientPaidAt: true, invoice: { select: { id: true } } },
-    }),
-  ]);
-
-  // Re-type for bucketchannels signature
-  const pRows = payments.map(p => ({ ...p, receivedAt: p.receivedAt as Date | null, invoice: p.invoice ? { invoiceType: p.invoice.invoiceType as string } : null }));
-  const jRows = legacyJobs.map(j => ({ ...j, clientPaidAt: j.clientPaidAt as Date | null, invoice: j.invoice }));
-
-  return {
-    mtd:       bucketchannels(pRows, jRows, baseCurrency, { start: mtdStart }),
-    today:     bucketchannels(pRows, jRows, baseCurrency, { start: todayStart, end: todayEnd }),
-    yesterday: bucketchannels(pRows, jRows, baseCurrency, { start: yesterdayStart, end: yesterdayEnd }),
-  };
-}
-
-/**
- * What customers owe, in base currency. Invoices count once issued (not DRAFT
- * or VOID); sales unless VOID.
- */
+/** What customers owe, in base currency, by the one rule above. */
 export async function loadReceivablesTotal(orgId: string, baseCurrency: string, branchId?: string | null) {
   const [invoices, sales] = await Promise.all([
     loadOwedInvoices({ orgId, baseCurrency, branchId }),
@@ -408,49 +314,5 @@ export async function loadReceivablesTotal(orgId: string, baseCurrency: string, 
     total: roundMoney(inv.total + sale.total, baseCurrency),
     invoiceCount: inv.count,
     saleCount: sale.count,
-  };
-}
-
-export async function loadBilledTotals(params: {
-  orgId: string;
-  range: DateRange;
-  /** Only this branch (ADR-012); leave out for the whole business. */
-  branchId?: string | null;
-}) {
-  const branch = params.branchId ? { branchId: params.branchId } : {};
-  const [invoices, sales] = await Promise.all([
-    prisma.invoice.findMany({
-      where: {
-        orgId: params.orgId,
-        ...branch,
-        status: { not: "VOID" },
-        issuedAt: dateWhere(params.range),
-      },
-      select: { totalAmount: true, invoiceType: true },
-    }),
-    prisma.sale.findMany({
-      where: {
-        orgId: params.orgId,
-        ...branch,
-        status: { not: "VOID" },
-        createdAt: dateWhere(params.range),
-      },
-      select: { totalAmount: true },
-    }),
-  ]);
-
-  const repairs = invoices
-    .filter((invoice) => invoice.invoiceType === InvoiceType.REPAIR)
-    .reduce((sum, invoice) => sum + invoice.totalAmount, 0);
-  const corporate = invoices
-    .filter((invoice) => invoice.invoiceType !== InvoiceType.REPAIR)
-    .reduce((sum, invoice) => sum + invoice.totalAmount, 0);
-  const products = sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-
-  return {
-    repairs,
-    products,
-    corporate,
-    total: repairs + products + corporate,
   };
 }

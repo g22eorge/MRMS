@@ -95,7 +95,7 @@ export async function OpsDashboard({
 
       <DashboardHero
         title="Operations Overview"
-        summary={`${completedThisMonth._count} completed · ${pendingBilling} pending billing · revenue ${formatMoneyCompact(monthRevenue, currency)} · payouts ${formatMoneyCompact(payoutOutstanding, currency)}`}
+        summary={`${completedThisMonth._count} completed · ${pendingBilling} pending billing · repair value ${formatMoneyCompact(monthRevenue, currency)} · payouts ${formatMoneyCompact(payoutOutstanding, currency)}`}
         primaryHref={keepBranchLink("/jobs", branch)}
         primaryLabel={routeLabel("/jobs")}
         secondaryHref={reportHref}
@@ -121,7 +121,7 @@ export async function OpsDashboard({
           <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Cash Exposure</p>
           <div className="mt-3 space-y-2">
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm">
-              <span>Revenue ({selectedPeriodLabel})</span>
+              <span>Repair value ({selectedPeriodLabel})</span>
               <span className="font-semibold">{formatMoneyCompact(monthRevenue, currency)}</span>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm">
@@ -133,7 +133,7 @@ export async function OpsDashboard({
         </section>
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={revenueTrend} currency={currency} label="Repair Revenue & Margin Trend" emptyMessage="No completed repair jobs yet for this period." />
+      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={revenueTrend} currency={currency} label="Repair value & margin (repairs finished)" emptyMessage="No completed repair jobs yet for this period." />
 
     </div>
   );

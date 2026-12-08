@@ -32,8 +32,22 @@ export async function loadPayables(orgId: string, baseCurrency: string, now: Dat
   return { bills, expenses, technicians, total: bills.total + expenses.total + technicians.total };
 }
 
+/**
+ * What is still due to the outside technician on one job: the cost less what
+ * has been paid out. A job marked paid (`externalPaid`) owes nothing: the old
+ * jobs marked paid before payouts had records were paid in full (owner
+ * 2026-12-08), and this holds on every page, the technician's own included.
+ */
+export function technicianAmountDue(
+  job: { externalPaid: boolean; externalTechFee: number | null; externalTechBill: number | null },
+  paidOut: number,
+): number {
+  if (job.externalPaid) return 0;
+  return Math.max(0, resolveTechCost(job.externalTechFee, job.externalTechBill) - paidOut);
+}
+
 /** External technician costs not yet paid out. Job costs are kept in base currency. */
-async function loadTechnicianCostsDue(orgId: string, branchId?: string | null): Promise<{ total: number; count: number }> {
+export async function loadTechnicianCostsDue(orgId: string, branchId?: string | null): Promise<{ total: number; count: number }> {
   const jobs = await prisma.job.findMany({
     where: { orgId, ...(branchId ? { branchId } : {}), repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] } },
     select: { id: true, externalTechFee: true, externalTechBill: true },
@@ -42,7 +56,7 @@ async function loadTechnicianCostsDue(orgId: string, branchId?: string | null): 
   let total = 0;
   let count = 0;
   for (const job of jobs) {
-    const due = Math.max(0, resolveTechCost(job.externalTechFee, job.externalTechBill) - (paid.get(job.id)?.paidAmount ?? 0));
+    const due = technicianAmountDue({ ...job, externalPaid: false }, paid.get(job.id)?.paidAmount ?? 0);
     if (due > 0) {
       total += due;
       count += 1;

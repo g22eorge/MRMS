@@ -9,9 +9,9 @@ import { mainBranch } from "./helpers";
 const read = (p: string) => readFileSync(p, "utf8");
 
 describe("profitFigures()", () => {
-  it("is money in less external repairs and cost of goods, then expenses and refunds", () => {
+  it("is money in less refunds, external repairs and cost of goods, then expenses", () => {
     expect(profitFigures({ moneyIn: 1000, technicianCost: 200, costOfGoods: 300, expenses: 150, refunds: 50 })).toEqual({
-      grossProfit: 500,
+      grossProfit: 450,
       netProfit: 300,
     });
   });
@@ -81,6 +81,7 @@ describe("loadPeriodFigures()", () => {
     expect(f.costOfGoods).toBe(0);
     expect(f.expenses).toBe(30_000);
     expect(f.refunds).toBe(0);
+    expect(f.moneyReceived).toBe(250_000);
     expect(f.grossProfit).toBe(150_000);
     expect(f.netProfit).toBe(120_000);
   });
@@ -89,7 +90,7 @@ describe("loadPeriodFigures()", () => {
 describe("cost of goods, one rule", () => {
   it("the dashboard buckets the shared events instead of computing its own", () => {
     const src = read("app/(app)/dashboard/sections/data.ts");
-    expect(src).toContain("loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true, branchId: branch.branchId })");
+    expect(src).toContain("loadCostOfGoodsEvents(orgId, range, { salesOnly: true, branchId: branch.branchId })");
     expect(src).not.toContain("costAtSale");
   });
 

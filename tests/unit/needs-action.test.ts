@@ -12,12 +12,13 @@ describe("needs action: one definition for the row and the list it opens", () =>
     expect(parseNeedFilter(undefined)).toBeNull();
   });
 
-  it("does not count jobs waiting for the customer to collect as stuck", () => {
-    const now = new Date("2026-11-29T12:00:00Z");
-    const where = needFilterWhere("stuck", now) as { status: { in: string[] }; receivedAt: { lt: Date } };
-    expect(where.status.in).not.toContain("READY_FOR_PICKUP");
-    expect(where.status.in).toContain("IN_REPAIR");
-    expect(where.receivedAt.lt.toISOString()).toBe("2026-11-22T12:00:00.000Z");
+  it("\"stuck\" is the overdue rule, so it is not a filter of its own here", () => {
+    // Overdue (lib/jobs/overdue.ts, tests/unit/job-overdue.test.ts) never
+    // counts a job waiting for the customer to collect.
+    const data = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
+    expect(data).toContain("const stuck: Prisma.JobWhereInput = jobs ? await overdueJobWhere(prisma, { orgId, ...branch }, now) : {};");
+    expect(data).toContain('href: "/jobs?overdue=1"');
+    expect(readFileSync("lib/dashboard/needs-action-filters.ts", "utf8")).toContain('needFilterWhere(need: Exclude<NeedFilter, "stuck">');
   });
 
   it("counts unassigned work and unpaid completed jobs", () => {
@@ -30,12 +31,11 @@ describe("needs action: one definition for the row and the list it opens", () =>
     // The job list's filter is lib/jobs/list-where: the page and its spreadsheet download call it.
     expect(readFileSync("app/(app)/jobs/page.tsx", "utf8")).toContain("await jobListWhere(prisma, {");
     const jobs = readFileSync("lib/jobs/list-where.ts", "utf8");
-    expect(jobs).toContain("...(need ? { AND: [needFilterWhere(need)] } : {})");
+    expect(jobs).toContain('...(need ? [need === "stuck" ? overdueWhere : needFilterWhere(need)] : []),');
     // The overdue chip has its own rule since 2026-12-06 (lib/jobs/overdue,
     // tests/unit/job-overdue.test.ts): past the promised time, else 7 days.
     expect(jobs).toContain('filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere');
-    const admin = readFileSync("app/(app)/dashboard/sections/admin-data.ts", "utf8");
-    expect(admin).toContain('needFilterWhere("stuck", today)');
+
   });
 
   it("opens overdue invoices with the same rule it counts them by", () => {

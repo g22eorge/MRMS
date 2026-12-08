@@ -1,7 +1,7 @@
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill, resolveTechCost } from "@/lib/billing";
-import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
-import { getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
+import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
+import { loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
 import { formatEATMonthLabel, eatDateKey } from "@/lib/date-eat";
 import { calendarDateIn, monthLabel, monthSequence, recentMonths } from "@/lib/date-ranges";
 import { loadCostOfGoodsEvents } from "@/lib/finance/period-figures";
@@ -65,7 +65,11 @@ export function trendMonthsForYear(year: number, endMonth: number, zone?: string
   return monthSequence(year, safeMonth, count, zone);
 }
 
-/** Repair revenue only — job clientBill on COMPLETED jobs (used by TECH_MANAGER) */
+/**
+ * Repair value by month: the bills of repairs finished in each month, and
+ * that less the technician cost. Not money received: shown as "Repair value"
+ * (Ops, Tech Manager), never as revenue.
+ */
 export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, branch: BranchScope = {}) {
   // Fail closed like the sales path below: without an org this would sum
   // every tenant's completed jobs.
@@ -90,50 +94,35 @@ export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: 
   });
 }
 
-/** Sales revenue only — single wide-range fetch, bucketed in memory (2 queries total, not N×2) */
-export async function loadSalesRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency(), branch: BranchScope = {}) {
+/**
+ * Revenue by month: money received, less refunds (owner 2026-12-08, one rule
+ * for every "Revenue" figure; lib/finance/staff-revenue.ts). Repairs count in
+ * the month they were paid, not the month they finished.
+ *
+ * Margin is that money less the technician cost of repairs finished in the
+ * month and the cost of goods sold in it (ADR-009).
+ */
+export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency(), branch: BranchScope = {}) {
   if (!orgId || trendMonths.length === 0) return trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 }));
-  const rangeStart = trendMonths[0].start;
-  const rangeEnd   = trendMonths[trendMonths.length - 1].end;
+  const range = { start: trendMonths[0].start, end: trendMonths[trendMonths.length - 1].end };
+  const monthOf = (at: Date) => trendMonths.find((m) => at >= m.start && at <= m.end)?.key ?? null;
 
-  const [payments, costEvents] = await Promise.all([
-    prisma.payment.findMany({
-      where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: rangeStart, lte: rangeEnd } },
-      select: { amount: true, currency: true, exchangeRateToBase: true, saleId: true, receivedAt: true, invoice: { select: { invoiceType: true } } },
+  const [money, finished, costEvents] = await Promise.all([
+    loadMoneyReceivedSeries({ orgId, baseCurrency: currency, range, branchId: branch.branchId, bucketOf: monthOf }),
+    prisma.job.findMany({
+      where: { orgId, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: range.start, lte: range.end } },
+      select: { externalTechFee: true, externalTechBill: true, completedAt: true },
     }),
-    // Cost of goods by the same rule as the profit figure (ADR-009), for the
-    // sales channel, bucketed by month below, for the same branch.
-    loadCostOfGoodsEvents(orgId, { start: rangeStart, end: rangeEnd }, { salesOnly: true, branchId: branch.branchId }),
+    loadCostOfGoodsEvents(orgId, range, { salesOnly: true, branchId: branch.branchId }),
   ]);
 
   return trendMonths.map((m) => {
-    let revenue = 0;
-    for (const p of payments) {
-      if (!p.receivedAt || p.receivedAt < m.start || p.receivedAt > m.end) continue;
-      const amt = toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency: currency, exchangeRateToBase: p.exchangeRateToBase });
-      // sales channel = POS sales or non-repair invoices
-      if (p.saleId || (p.invoice && p.invoice.invoiceType !== "REPAIR")) revenue += amt;
-    }
-    let cogs = 0;
-    for (const event of costEvents) {
-      if (event.at >= m.start && event.at <= m.end) cogs += event.cost;
-    }
-    return { key: m.key, revenue, margin: revenue - cogs };
+    const revenue = money.get(m.key)?.total ?? 0;
+    let cost = 0;
+    for (const j of finished) if (j.completedAt && monthOf(j.completedAt) === m.key) cost += resolveTechCost(j.externalTechFee, j.externalTechBill);
+    for (const e of costEvents) if (monthOf(e.at) === m.key) cost += e.cost;
+    return { key: m.key, revenue, margin: revenue - cost };
   });
-}
-
-/** Total revenue — repairs + POS + invoices combined (used by ADMIN) */
-export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency(), branch: BranchScope = {}) {
-  const [repairTrend, salesTrend] = await Promise.all([
-    loadRepairRevenueTrend(trendMonths, orgId, branch),
-    loadSalesRevenueTrend(trendMonths, orgId, currency, branch),
-  ]);
-
-  return trendMonths.map((m, i) => ({
-    key: m.key,
-    revenue: (repairTrend[i]?.revenue ?? 0) + (salesTrend[i]?.revenue ?? 0),
-    margin:  (repairTrend[i]?.margin  ?? 0) + (salesTrend[i]?.margin  ?? 0),
-  }));
 }
 
 export function monthOptions(count: number, zone?: string) {

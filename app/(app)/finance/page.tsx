@@ -8,9 +8,8 @@ import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { loadPayables } from "@/lib/finance/payables";
 import { loadPeriodFigures } from "@/lib/finance/period-figures";
+import { loadMoneyReceivedSeries, type MoneyTotals } from "@/lib/finance/staff-revenue";
 import {
-  loadCashCollectionRows,
-  bucketCashCollections,
   loadExpenseRows,
   bucketExpenses,
   loadReceivablesTotal,
@@ -55,7 +54,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     monthFigures,
     booksCheck,
   ] = await Promise.all([
-    loadCashCollectionRows({ orgId, start: wideStart, branchId }).catch(() => ({ payments: [], legacyJobs: [] })),
+    // Money received, less refunds (owner 2026-12-08), this month and last.
+    loadMoneyReceivedSeries({
+      orgId,
+      baseCurrency: currency,
+      range: { start: wideStart },
+      branchId,
+      bucketOf: (at) => (at >= monthStart ? "this" : at < lastMonthEnd ? "last" : null),
+    }).catch(() => new Map<string, MoneyTotals>()),
     loadExpenseRows({ orgId, start: wideStart, branchId }).catch(() => []),
     loadReceivablesTotal(orgId, currency, branchId).catch(() => ({ total: 0, invoiceBalance: 0, saleBalance: 0, invoiceCount: 0, saleCount: 0 })),
 
@@ -73,13 +79,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   ]);
 
   /* ── derived values ───────────────────────────────────────────────────── */
-  const collectionsMtd = bucketCashCollections(collectionRows, currency, { start: monthStart });
-  const collectionsLastMonth = bucketCashCollections(collectionRows, currency, { start: lastMonthStart, end: lastMonthEnd }).total;
+  const collectionsMtd = collectionRows.get("this") ?? { repairs: 0, pos: 0, otherInvoices: 0, total: 0 };
+  const collectionsLastMonth = collectionRows.get("last")?.total ?? 0;
   const expensesTotal = bucketExpenses(expenseRows, currency, { start: monthStart });
   const revTotal  = collectionsMtd.total;
   const netMtd    = monthFigures.netProfit;
-  // Everything taken off money in to reach the profit: technician cost, cost
-  // of goods sold, expenses and refunds.
+  // Everything taken off money in (already less refunds) to reach the
+  // profit: technician cost, cost of goods sold and expenses.
   const expTotal  = revTotal - netMtd;
   const revPct    = collectionsLastMonth > 0
     ? Math.round(((revTotal - collectionsLastMonth) / collectionsLastMonth) * 100)
@@ -162,14 +168,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             key: "in",
             label: "Money in this month",
             value: formatMoney(revTotal, currency),
-            sub: revPctStr ?? "payments received",
+            sub: revPctStr ?? "money received, less refunds",
             muted: revTotal === 0,
           },
           {
             key: "net",
             label: "Profit this month",
             value: formatMoney(netMtd, currency),
-            sub: "money in less costs, expenses and refunds",
+            sub: "money in less costs",
             muted: netMtd === 0,
           },
           {
@@ -216,7 +222,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <div className={rowClass}>
                 <span className="min-w-0">
                   <span className={rowLabelClass}>Money in</span>
-                  <span className={rowSubClass}>{revPctStr ?? "payments received"}</span>
+                  <span className={rowSubClass}>{revPctStr ?? "money received, less refunds"}</span>
                 </span>
                 <span className={rowValueClass}>{formatMoney(revTotal, currency)}</span>
               </div>
@@ -224,7 +230,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 <span className="min-w-0">
                   <span className={rowLabelClass}>Costs</span>
                   <span className={rowSubClass}>
-                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods
+                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods, {formatMoneyCompact(monthFigures.technicianCost, currency)} technicians
                   </span>
                 </span>
                 <span className={rowValueClass}>{formatMoney(expTotal, currency)}</span>
@@ -232,7 +238,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <div className={`${rowClass} bg-[var(--panel-strong)]/50`}>
                 <span className="min-w-0">
                   <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">Profit</span>
-                  <span className={rowSubClass}>money in less costs, expenses and refunds</span>
+                  <span className={rowSubClass}>money in less costs</span>
                 </span>
                 <span className={`shrink-0 whitespace-nowrap text-[0.9375rem] font-bold tabular-nums ${netMtd < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--ink)]"}`}>
                   {formatMoney(netMtd, currency)}

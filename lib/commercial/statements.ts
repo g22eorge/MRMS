@@ -1,5 +1,6 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { AGE_BUCKETS, AGE_BUCKET_LABEL, ageBucket, type AgeBucket } from "@/lib/finance/aged-receivables";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -98,7 +99,7 @@ async function documentRates(
   return rates;
 }
 
-/** Client receivables statement: their invoices + POS sales (excluding voided). */
+/** Client receivables statement: their issued invoices and paid-on POS sales (never voided ones). */
 /**
  * `branchId` limits the statement to one branch's invoices and sales (ADR-012):
  * set it for staff limited to a branch. The customer's own statement (portal,
@@ -115,14 +116,17 @@ export async function getClientStatement(
   const branch = branchId ? { branchId } : {};
   const [invoices, sales, org] = await Promise.all([
     prisma.invoice.findMany({
-      where: { orgId, clientId, ...branch, status: { not: "VOID" } },
+      // Owed to you, one rule (lib/finance/reconciliation.ts): a draft has not
+      // been sent and owes nothing yet.
+      where: { orgId, clientId, ...branch, status: { notIn: ["VOID", "DRAFT"] } },
       select: {
         id: true, invoiceNumber: true, issuedAt: true, dueDate: true, status: true, totalAmount: true, paidAmount: true,
         currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       },
     }),
     prisma.sale.findMany({
-      where: { orgId, clientId, ...branch, status: { not: "VOID" } },
+      // A cart nobody has paid anything on is not debt.
+      where: { orgId, clientId, ...branch, status: { not: "VOID" }, payments: { some: CASH_IN_PAYMENT } },
       select: {
         id: true, saleNumber: true, createdAt: true, status: true, totalAmount: true, paidAmount: true,
         currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },

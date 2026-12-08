@@ -40,8 +40,8 @@ export default async function PortalDocumentsPage() {
       jobNumber: true,
       invoice: { select: invoiceSelect },
       quotations: {
-        // Internal drafts never reach the client.
-        where: { status: { not: "DRAFT" } },
+        // Internal drafts never reach the client, nor voided ones.
+        where: { status: { notIn: ["DRAFT", "VOID"] } },
         orderBy: { createdAt: "desc" },
         select: { id: true, quoteNumber: true, totalAmount: true, currency: true, status: true, validUntil: true },
       },
@@ -63,7 +63,16 @@ export default async function PortalDocumentsPage() {
       .map((j) => ({ ...j.invoice!, about: j.jobNumber, href: `/api/portal/invoice/${j.id}` })),
     ...directInvoices.map((inv) => ({ ...inv, about: inv.subject ?? "", href: `/api/portal/invoice-pdf/${inv.id}` })),
   ].sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime());
-  const quotations = jobs.flatMap((j) => j.quotations.map((q) => ({ ...q, jobId: j.id, jobNumber: j.jobNumber })));
+  // Quotations made out to the customer with no repair behind them.
+  const directQuotations = await prisma.quotation.findMany({
+    where: { orgId: org.id, clientId: client.id, jobId: null, status: { notIn: ["DRAFT", "VOID"] } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, quoteNumber: true, totalAmount: true, currency: true, status: true, validUntil: true },
+  });
+  const quotations = [
+    ...jobs.flatMap((j) => j.quotations.map((q) => ({ ...q, jobId: j.id as string | null, jobNumber: j.jobNumber as string | null }))),
+    ...directQuotations.map((q) => ({ ...q, jobId: null, jobNumber: null })),
+  ];
   // Things bought over the counter. They are in the billed total as well; the
   // paper for a purchase is its receipt, listed with the others below.
   const purchases = await prisma.sale.findMany({
@@ -170,13 +179,13 @@ export default async function PortalDocumentsPage() {
             <div key={q.id} className={rowClass}>
               <div className="min-w-0">
                 <span className="mono font-semibold text-[var(--ink)]">{q.quoteNumber}</span>
-                <span className="ml-2 text-[var(--ink-muted)]">{q.jobNumber}{q.validUntil ? ` · valid until ${fmtDate(q.validUntil)}` : ""}</span>
+                <span className="ml-2 text-[var(--ink-muted)]">{[q.jobNumber, q.validUntil ? `valid until ${fmtDate(q.validUntil)}` : null].filter(Boolean).join(" · ")}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(q.totalAmount, q.currency)}</span>
                 <span className="rounded-full bg-[var(--panel-strong)] px-2 py-0.5 text-[0.6875rem] font-bold text-[var(--ink-muted)]">{plainStatus(q.status)}</span>
-                <a href={`/api/portal/quotation/${q.jobId}`} target="_blank" rel="noopener" className={dlClass}>↓ PDF</a>
-                <ShareButton url={`/api/portal/quotation/${q.jobId}`} />
+                <a href={`/api/portal/quotation/${q.id}`} target="_blank" rel="noopener" className={dlClass}>↓ PDF</a>
+                <ShareButton url={`/api/portal/quotation/${q.id}`} />
               </div>
             </div>
           ))

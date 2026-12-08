@@ -8,6 +8,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { formatMoneyCompact, getAppCurrency, normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { calendarDateIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
+import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -33,7 +34,7 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
   // fed every total on this card, so anything past fifty invoices read low.
   // VOID invoices are excluded everywhere — a cancelled document is not
   // revenue, collected or outstanding.
-  const [invoices, mtdPayments] = await Promise.all([
+  const [invoices, mtdPayments, received] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId, ...branch, status: { not: "VOID" } },
       select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, dueDate: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
@@ -46,6 +47,9 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
       where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart } },
       select: { amount: true, method: true, currency: true, exchangeRateToBase: true, invoiceId: true, saleId: true },
     }),
+    // The month's money received, less refunds: the same figure as every
+    // other "Revenue" and "Money in" (owner 2026-12-08).
+    loadMoneyReceived({ orgId, baseCurrency: currency, range: { start: mtdStart }, branchId: branch.branchId }),
   ]);
 
   // Owed after credit notes, in base (lib/commercial/amount-owed).
@@ -53,23 +57,26 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
   const totalInvoiced = invoices.reduce((s, i) => s + toBase(i.totalAmount, i.currency, i.exchangeRateToBase), 0);
   // paidAmount is already in base currency; converting it again double-applied the rate.
   const totalCollected = invoices.reduce((s, i) => s + i.paidAmount, 0);
-  const totalOutstanding = invoices.reduce((s, i) => s + balanceOf(i), 0);
+  // Owed to you, one rule (lib/finance/reconciliation.ts): only an issued
+  // invoice owes; a draft has not been sent.
+  const issued = invoices.filter((i) => i.status === "ISSUED");
+  const totalOutstanding = issued.reduce((s, i) => s + balanceOf(i), 0);
   // Overdue: issued, past its due date, and still owing.
-  const overdueCount = invoices.filter(i => i.status === "ISSUED" && i.dueDate != null && i.dueDate < today && balanceOf(i) > 0).length;
-  const ageingCurrent  = invoices.filter(i => i.status !== "PAID" && i.issuedAt >= thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
-  const ageing30to60   = invoices.filter(i => i.status !== "PAID" && i.issuedAt >= sixtyDaysAgo && i.issuedAt < thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
-  const ageing60plus   = invoices.filter(i => i.status !== "PAID" && i.issuedAt < sixtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
+  const overdueCount = issued.filter(i => i.dueDate != null && i.dueDate < today && balanceOf(i) > 0).length;
+  const ageingCurrent  = issued.filter(i => i.issuedAt >= thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
+  const ageing30to60   = issued.filter(i => i.issuedAt >= sixtyDaysAgo && i.issuedAt < thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
+  const ageing60plus   = issued.filter(i => i.issuedAt < sixtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
   // Single-source cash-in: every MTD payment counted once. The old total added
   // POS sale *billings* on top of the payments table that already contained
   // the POS *collections*, double-counting every till sale; and the "invoice
   // payments" row showed billed totals of paid invoices rather than cash.
   const payIn = (p: { amount: number; currency: string | null; exchangeRateToBase: number | null }) =>
     toBase(p.amount, p.currency, p.exchangeRateToBase);
-  const invoiceRevenueMtd = mtdPayments.filter(p => p.invoiceId).reduce((s, p) => s + payIn(p), 0);
-  const posRevenueMtd  = mtdPayments.filter(p => p.saleId).reduce((s, p) => s + payIn(p), 0);
-  const mtdPaymentsTotal = mtdPayments.reduce((s, p) => s + payIn(p), 0);
+  const invoiceRevenueMtd = received.repairs + received.otherInvoices;
+  const posRevenueMtd  = received.pos;
+  const mtdPaymentsTotal = received.total;
   const methodTotals = mtdPayments.reduce((acc, p) => { acc[p.method] = (acc[p.method] ?? 0) + payIn(p); return acc; }, {} as Record<string, number>);
-  const unpaidInvoices = invoices.filter(i => i.status !== "PAID" && balanceOf(i) > 0);
+  const unpaidInvoices = issued.filter(i => balanceOf(i) > 0);
 
   return (
     <div className="space-y-4">
@@ -140,13 +147,16 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
           <p className="mb-3 text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">MTD Cash In, {mtdLabel}</p>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5">
-              <p className="text-xs text-[var(--ink-muted)]">Invoice payments</p>
+              <p className="text-xs text-[var(--ink-muted)]">Invoices and repairs, less refunds</p>
               <p className="text-sm font-bold text-emerald-600">{formatMoneyCompact(invoiceRevenueMtd, currency)}</p>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5">
-              <p className="text-xs text-[var(--ink-muted)]">POS / cash sales</p>
+              <p className="text-xs text-[var(--ink-muted)]">Till sales, less refunds</p>
               <p className="text-sm font-bold text-emerald-600">{formatMoneyCompact(posRevenueMtd, currency)}</p>
             </div>
+            {Object.keys(methodTotals).length > 0 && (
+              <p className="pt-1 text-[0.6875rem] text-[var(--ink-muted)]">Payments by method, before refunds</p>
+            )}
             {Object.entries(methodTotals).map(([method, amount]) => (
               <div key={method} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
                 <p className="text-xs text-[var(--ink-muted)]">{method.replace(/_/g, " ")}</p>

@@ -4,7 +4,8 @@ import type { Role } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { alertUsers } from "@/lib/notifications/staff-alerts";
-import { resolveTechCost } from "@/lib/billing";
+import { branchLimit } from "@/lib/branches/scope";
+import { technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { rowToBase } from "@/lib/currency";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { can } from "@/lib/permissions";
@@ -62,61 +63,82 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
   }
 
   // ── Digest: what needs money in the next 7 days (or is already late) ──────
+  // Each item by the Payables page's rules (lib/finance/payables.ts): bills
+  // and expenses at what is left to pay, technician costs at cost less
+  // payouts. Someone limited to a branch hears about their branch only (ADR-012).
   const weekOut = new Date(now.getTime() + 7 * 86_400_000);
   const [dueBills, openExpenses, techJobs] = await Promise.all([
     prisma.supplierBill.findMany({
       where: { orgId, status: { in: ["POSTED", "PART_PAID"] }, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
-      select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, dueAt: true },
-      take: 500,
+      select: { branchId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, dueAt: true },
     }).catch(() => []),
     prisma.expense.findMany({
       where: { orgId, paidAt: null, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
-      select: { amount: true, currency: true, exchangeRateToBase: true, dueAt: true, createdAt: true },
-      take: 500,
+      select: { branchId: true, amount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
     }).catch(() => []),
     prisma.job.findMany({
-      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] } },
-      select: { id: true, externalTechFee: true, externalTechBill: true },
-      take: 500,
+      where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] } },
+      select: { id: true, branchId: true, externalPaid: true, externalTechFee: true, externalTechBill: true },
     }).catch(() => []),
   ]);
   const toBase = (amount: number, curr?: string | null, rate?: number | null) =>
     rowToBase({ amount, currency: curr ?? baseCurrency, exchangeRateToBase: rate ?? null }, baseCurrency);
-  const billsBase = dueBills.reduce((s, b) => s + toBase(b.totalAmount - b.paidAmount, b.currency, b.exchangeRateToBase), 0);
-  const expensesBase = openExpenses.reduce((s, e) => s + toBase(e.amount, e.currency, e.exchangeRateToBase), 0);
   const payoutTotals = await getTechnicianPayoutTotalsByJobIds(techJobs.map((j) => j.id), orgId).catch(() => new Map());
-  const techBase = techJobs.reduce((s, j) => {
-    const paid = (payoutTotals as Map<string, { paidAmount: number }>).get(j.id)?.paidAmount ?? 0;
-    return s + Math.max(0, resolveTechCost(j.externalTechFee, j.externalTechBill) - paid);
-  }, 0);
-  const overdueBills = dueBills.filter((b) => b.dueAt && b.dueAt.getTime() < now.getTime()).length;
-  const openCount = dueBills.length + openExpenses.length + techJobs.length;
-  if (openCount === 0) return outcome;
+  type Item = { kind: "bill" | "expense" | "tech"; branchId: string; amount: number; overdue: boolean };
+  const items: Item[] = [
+    ...dueBills.map((b) => ({
+      kind: "bill" as const,
+      branchId: b.branchId,
+      amount: toBase(Math.max(0, b.totalAmount - b.paidAmount), b.currency, b.exchangeRateToBase),
+      overdue: Boolean(b.dueAt && b.dueAt.getTime() < now.getTime()),
+    })),
+    ...openExpenses.map((e) => ({
+      kind: "expense" as const,
+      branchId: e.branchId,
+      amount: toBase(Math.max(0, e.amount - e.paidAmount), e.currency, e.exchangeRateToBase),
+      overdue: false,
+    })),
+    ...techJobs.map((j) => ({
+      kind: "tech" as const,
+      branchId: j.branchId,
+      amount: technicianAmountDue(j, (payoutTotals as Map<string, { paidAmount: number }>).get(j.id)?.paidAmount ?? 0),
+      overdue: false,
+    })),
+  ].filter((item) => item.amount > 0);
+  if (items.length === 0) return outcome;
 
-  const parts = [
-    dueBills.length > 0 ? `${dueBills.length} bill${dueBills.length !== 1 ? "s" : ""}` : null,
-    openExpenses.length > 0 ? `${openExpenses.length} open expense${openExpenses.length !== 1 ? "s" : ""}` : null,
-    techJobs.length > 0 ? `${techJobs.length} tech payout${techJobs.length !== 1 ? "s" : ""}` : null,
-  ].filter(Boolean) as string[];
-  const total = billsBase + expensesBase + techBase;
-  const title = overdueBills > 0
-    ? `${overdueBills} overdue payable${overdueBills !== 1 ? "s" : ""} need money`
-    : "Payables due in the next 7 days";
-  const message = `${parts.join(" · ")} ≈ ${baseCurrency} ${Math.round(total).toLocaleString()} open. See Payables.`;
+  const digestFor = (mine: Item[]) => {
+    const count = (kind: Item["kind"]) => mine.filter((i) => i.kind === kind).length;
+    const [bills, expenses, techs] = [count("bill"), count("expense"), count("tech")];
+    const parts = [
+      bills > 0 ? `${bills} bill${bills !== 1 ? "s" : ""}` : null,
+      expenses > 0 ? `${expenses} open expense${expenses !== 1 ? "s" : ""}` : null,
+      techs > 0 ? `${techs} tech payout${techs !== 1 ? "s" : ""}` : null,
+    ].filter(Boolean) as string[];
+    const total = mine.reduce((sum, i) => sum + i.amount, 0);
+    const overdueBills = mine.filter((i) => i.overdue).length;
+    const title = overdueBills > 0
+      ? `${overdueBills} overdue payable${overdueBills !== 1 ? "s" : ""} need money`
+      : "Payables due in the next 7 days";
+    return { title, message: `${parts.join(" · ")} ≈ ${baseCurrency} ${Math.round(total).toLocaleString()} open. See Payables.` };
+  };
 
   const recipients = await prisma.user.findMany({
     where: { orgId, isActive: true, role: { in: FINANCE_ROLES } },
-    select: { id: true, role: true, permissionGrants: { select: { permission: true } } },
+    select: { id: true, role: true, branchId: true, permissionGrants: { select: { permission: true } } },
   });
   const startOfDay = startOfDayIn(now, await loadOrgZone(orgId));
   for (const u of recipients) {
     if (!can.viewFinancials({ role: u.role, permissions: u.permissionGrants.map((g) => g.permission) })) continue;
+    const limit = branchLimit(u);
+    const mine = limit ? items.filter((i) => i.branchId === limit) : items;
+    if (mine.length === 0) continue;
     const already = await prisma.notification.findFirst({
       where: { orgId, userId: u.id, type: "PAYABLE_DUE", isRead: false, createdAt: { gte: startOfDay } },
       select: { id: true },
     }).catch(() => null);
     if (already) continue;
-    await alertUsers(orgId, [u.id], { type: "PAYABLE_DUE", title, message }).catch(() => 0);
+    await alertUsers(orgId, [u.id], { type: "PAYABLE_DUE", ...digestFor(mine) }).catch(() => 0);
     outcome.digestTo += 1;
   }
   outcome.digestSent = outcome.digestTo > 0;

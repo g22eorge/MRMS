@@ -48,7 +48,7 @@ describe("every query is scoped to the organisation", () => {
 describe("the rows", () => {
   it("covers customers waiting, money in, money out and stock, and sales", () => {
     for (const label of [
-      "Stuck over", "No technician", "Client never updated", "Quote not answered", "Warranty claims",
+      "Overdue", "No technician", "Client never updated", "Quote not answered", "Warranty claims",
       "Complaints", "Intake queue", "Completed, unpaid", "Overdue invoices", "Accepted, not invoiced",
       "Ready, not collected", "Supplier bills to pay", "Parts to reorder", "Lead follow-ups due",
     ]) {

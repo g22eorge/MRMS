@@ -164,3 +164,30 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
   copy of the dev data that is 24 of Eagle's jobs (7.3M). Issuing them all as
   owed would queue 17 payment reminders and 7 statements at once, so it is
   not done blind.
+- **Batch 4** (one rule per money figure, owner 2026-12-08):
+  - 13, revenue: every "Revenue" and "Money in" figure is money received
+    less refunds (`lib/finance/staff-revenue.ts`: `loadMoneyReceived`,
+    `loadMoneyReceivedSeries`). Repairs count in the month they were paid.
+    Tiles that sum finished repairs' bills are now "Repair value". The P&L,
+    its export and Reports take refunds off money in before profit. The
+    revenue bar drill-down lists the invoices paid that month.
+  - 14, owed to you: an issued invoice, or a till sale (not void or
+    returned) that has had money taken on it. Drafts and unpaid carts are not
+    debt. One rule in `lib/finance/reconciliation.ts`, read by the finance
+    home, Reports, the Admin tile, the aged receivables report, client
+    statements, reminders, follow-ups and the AI summary. On a job,
+    `jobAmountOwed`: the issued invoice, else the bill.
+  - 15, technician payouts due: due from Ready for pickup, cost less payouts
+    (`technicianAmountDue` in `lib/finance/payables.ts`). The 32 old jobs
+    marked paid with no payout records count as paid in full everywhere,
+    the technician's own pages included. The Admin tiles, sidebar badge, job
+    list filter, daily digest (now per branch, expenses net of part
+    payments) and AI summary use the Payables rule.
+  - 16, overdue jobs: one rule (`lib/jobs/overdue.ts`) on every dashboard,
+    the "Needs action" row (was "Stuck over 7 days"), the job list rows and
+    the AI summary, with no caps on the count.
+  - 37: the portal quotation download is the quotation itself, by its id
+    (old links by repair still open the newest one); quotations with no
+    repair are listed, voided ones are not.
+  - 38: "Won this month" counts by the date won, and approving a quotation
+    in the portal no longer re-dates a lead already won.

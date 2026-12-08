@@ -14,6 +14,7 @@ import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
+import { loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
@@ -143,7 +144,6 @@ export default async function PayoutFollowupsPage({
     // Summary aggregates (unfiltered for header cards)
     repairSummary,
     invoiceSummary,
-    invoiceCreditSummary,
   ] = await Promise.all([
     // Repair client rows
     canSeeRepairs ? prisma.job.findMany({
@@ -192,24 +192,16 @@ export default async function PayoutFollowupsPage({
       _sum: { clientBill: true },
       _count: { id: true },
     }) : Promise.resolve({ _sum: { clientBill: null }, _count: { id: 0 } }),
-    canSeeInvoices ? prisma.invoice.aggregate({
-      where: { orgId, ...branch, status: { in: UNPAID_INV_STATUSES } },
-      _sum: { totalAmount: true, paidAmount: true },
-      _count: { id: true },
-    }) : Promise.resolve({ _sum: { totalAmount: null, paidAmount: null }, _count: { id: 0 } }),
-    // Credit notes reduce what is receivable without being payments.
-    canSeeInvoices ? prisma.creditNote.aggregate({
-      where: { orgId, invoice: { ...branch, status: { in: UNPAID_INV_STATUSES } } },
-      _sum: { totalAmount: true },
-    }) : Promise.resolve({ _sum: { totalAmount: null } }),
+    // Owed on issued invoices by the one rule, in home currency, credit notes
+    // taken off (lib/finance/reconciliation.ts).
+    canSeeInvoices
+      ? loadReceivablesTotal(orgId, currency, branch.branchId).then((r) => ({ owed: r.invoiceBalance, count: r.invoiceCount }))
+      : Promise.resolve({ owed: 0, count: 0 }),
   ]);
 
   // Compute summary values
   const repairReceivable = repairSummary._sum.clientBill ?? 0;
-  const invoiceReceivable = Math.max(
-    0,
-    (invoiceSummary._sum.totalAmount ?? 0) - (invoiceCreditSummary._sum.totalAmount ?? 0) - (invoiceSummary._sum.paidAmount ?? 0),
-  );
+  const invoiceReceivable = invoiceSummary.owed;
 
 
   // Pagination and links keep the active section + filters (not one-off messages).
@@ -340,7 +332,7 @@ export default async function PayoutFollowupsPage({
           ...(canSeeInvoices ? [{
             label: "Unpaid invoices",
             value: formatMoneyCompact(invoiceReceivable, currency),
-            sub: `${invoiceSummary._count.id} invoice${invoiceSummary._count.id !== 1 ? "s" : ""} not paid yet`,
+            sub: `${invoiceSummary.count} invoice${invoiceSummary.count !== 1 ? "s" : ""} not paid yet`,
             muted: invoiceReceivable === 0,
           }] : []),
           ...(canSeeRepairs ? [{

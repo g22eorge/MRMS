@@ -52,7 +52,8 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
     // As when staff record the acceptance: the lead behind the quote is won.
     if (quotation.leadId) {
       await tx.lead.updateMany({
-        where: { id: quotation.leadId, orgId: org.id },
+        // A lead already won keeps the date it was won (targets count wins by convertedAt).
+        where: { id: quotation.leadId, orgId: org.id, status: { not: "WON" } },
         data: { status: "WON", convertedAt: now, closedAt: null, lostReason: null },
       });
     }

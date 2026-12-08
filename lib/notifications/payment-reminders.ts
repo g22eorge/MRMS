@@ -1,5 +1,6 @@
 import { OutboundMessageType } from "@prisma/client";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { REMINDABLE_INVOICE_STATUSES } from "@/lib/commercial/invoice-reminders";
 import { normalizePhoneForStorage } from "@/lib/phone";
 import { getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 
@@ -121,7 +122,9 @@ export async function runPaymentReminders(params: {
     : null;
 
   const invoices = await prisma.invoice.findMany({
-    where: { orgId: params.orgId, status: { not: "VOID" } },
+    // Only an issued invoice owes (lib/finance/reconciliation.ts): a draft has
+    // not been sent and a customer is never reminded about one.
+    where: { orgId: params.orgId, status: { in: [...REMINDABLE_INVOICE_STATUSES] } },
     select: {
       id: true,
       invoiceNumber: true,

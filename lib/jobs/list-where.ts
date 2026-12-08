@@ -6,6 +6,7 @@ import { icontains } from "@/lib/db/search";
 import { eatDayEnd, eatDayStart } from "@/lib/date-eat";
 import { needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
 import { overdueJobWhere } from "@/lib/jobs/overdue";
+import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import type { Db } from "@/lib/prisma";
 import { branchWhere } from "@/lib/branches/scope";
 
@@ -132,6 +133,14 @@ export async function jobListWhere(
       : salesOwnedServiceScopeFilter),
   };
 
+  // "Overdue": past the promised time, or over seven days with no promise
+  // (lib/jobs/overdue). Worked out once, for this person's own jobs or the
+  // whole business as their role allows, and used by the card, the tab count,
+  // the list and the "stuck" need, so the number is the number of jobs it
+  // opens. ANDed on, so it narrows a chosen status or date range instead of
+  // replacing it.
+  const overdueWhere = await overdueJobWhere(db, { orgId, ...roleScopeFilter });
+
   // "Mine" chip: jobs assigned to the current user.
   const mineFilter = filters.mine === "1" ? { assignedToId: user.id } : {};
 
@@ -149,10 +158,10 @@ export async function jobListWhere(
         : {}),
     ...(payoutFilter === "due"
       ? {
+          // Technician cost due, by the Payables rule (lib/finance/payables.ts).
           repairPath: "EXTERNAL" as const,
-          clientBill: { not: null },
           externalPaid: false,
-          status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] },
+          status: { in: [...TECH_COST_DUE_STATUSES] as JobStatus[] },
         }
       : payoutFilter === "paid"
         ? {
@@ -177,8 +186,16 @@ export async function jobListWhere(
     ...assignedScopeFilter,
     ...roleScopeFilter,
     // Last, and as an AND, so it narrows whatever else is set rather than
-    // overwriting a status or assignee condition with its own.
-    ...(need ? { AND: [needFilterWhere(need)] } : {}),
+    // overwriting a status or assignee condition with its own. "stuck" is the
+    // overdue rule (lib/jobs/overdue.ts). A payout is due only where a cost is set.
+    ...(need || payoutFilter === "due"
+      ? {
+          AND: [
+            ...(payoutFilter === "due" ? [{ OR: [{ externalTechFee: { gt: 0 } }, { externalTechBill: { gt: 0 } }] }] : []),
+            ...(need ? [need === "stuck" ? overdueWhere : needFilterWhere(need)] : []),
+          ],
+        }
+      : {}),
   };
 
   const filteredWhere: Prisma.JobWhereInput =
@@ -219,12 +236,6 @@ export async function jobListWhere(
             : {}),
         };
 
-  // "Overdue": past the promised time, or over seven days with no promise
-  // (lib/jobs/overdue). Worked out once, for this person's own jobs or the
-  // whole business as their role allows, and used by the card, the tab count
-  // and the list, so the number is the number of jobs it opens. ANDed on, so
-  // it narrows a chosen status or date range instead of replacing it.
-  const overdueWhere = await overdueJobWhere(db, { orgId, ...roleScopeFilter });
   const where: Prisma.JobWhereInput =
     filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere;
 

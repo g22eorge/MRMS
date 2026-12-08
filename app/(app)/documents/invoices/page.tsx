@@ -19,7 +19,7 @@ import {
   roundMoney,
 } from "@/lib/currency";
 import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
-import { JobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { JobStatus } from "@/lib/job-status";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
@@ -111,9 +111,9 @@ export default async function InvoicesPage({
   const agingFilter = params.aging ?? "all";
   const q = (params.q ?? "").trim();
   // "revenue=2026-09": the invoices behind that month's bar on the dashboard's
-  // revenue chart. The bar counts a repair in the month its job was completed
-  // and any other invoice in the month money was received on it, so the list
-  // is built by the same two rules. ("paid" is the parameter's first name.)
+  // revenue chart. The bar is money received (lib/finance/staff-revenue.ts),
+  // so the list is the invoices a payment was received on that month.
+  // ("paid" is the parameter's first name.)
   const paidMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(params.revenue ?? params.paid ?? "");
   const paidMonth = paidMatch
     ? { year: Number(paidMatch[1]), month: Number(paidMatch[2]), ...monthRange(Number(paidMatch[1]), Number(paidMatch[2]), orgRow?.timezone ?? undefined) }
@@ -401,12 +401,7 @@ export default async function InvoicesPage({
   else if (statusFilter !== "all") where.status = statusFilter as InvoiceStatus;
   if (paidMonth) {
     const inMonth = { gte: paidMonth.start, lte: paidMonth.end };
-    where.AND = [{
-      OR: [
-        { job: { status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: inMonth } },
-        { invoiceType: { not: "REPAIR" }, payments: { some: { ...CASH_IN_PAYMENT, receivedAt: inMonth } } },
-      ],
-    }];
+    where.AND = [{ payments: { some: { ...CASH_IN_PAYMENT, receivedAt: inMonth } } }];
   }
   // Search in the DB, not in-memory over the top-150, so older invoices are findable.
   if (q) {
@@ -659,7 +654,7 @@ export default async function InvoicesPage({
           <p className="font-semibold text-[var(--ink)]">
             Invoices behind the revenue for {new Date(Date.UTC(paidMonth.year, paidMonth.month - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
           </p>
-          <p className="text-[var(--ink-muted)]">Repairs completed that month, and other invoices paid that month. Shop sales paid at the till are not invoices and are listed under Sales.</p>
+          <p className="text-[var(--ink-muted)]">Invoices money was received on that month. Shop sales paid at the till are not invoices and are listed under Sales; refunds and older repairs marked paid without an invoice are in the figure but not in this list.</p>
           <Link href={`/documents/invoices${branchQuery(branchView, "?")}`} className="ml-auto font-semibold text-[var(--accent)] underline underline-offset-2">Show all invoices</Link>
         </div>
       )}

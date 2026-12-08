@@ -85,17 +85,18 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
       period: periodWords(ctx),
       about: [
         ["Earlier period", priorWords(ctx)],
-        ["Profit", "Money in less external repairs, cost of goods sold, expenses and refunds"],
+        ["Profit", "Money in less refunds, external repairs, cost of goods sold and expenses"],
         ["Ledger accounts", "What the ledger accounts add up to. Stock cost counts here when a supplier is paid, so this can differ from Profit."],
       ],
       columns: COMPARED_COLUMNS,
       rows: [
-        line("Profit", "Money in", s.figures.moneyIn),
+        line("Profit", "Payments received", s.figures.moneyIn),
+        line("Profit", "Refunds", s.figures.refunds),
+        line("Profit", "Money in", s.figures.moneyReceived),
         line("Profit", "External repairs", s.figures.technicianCost),
         line("Profit", "Cost of goods sold", s.figures.costOfGoods),
         line("Profit", "Gross profit", s.figures.grossProfit),
         line("Profit", "Expenses", s.figures.expenses),
-        line("Profit", "Refunds", s.figures.refunds),
         line("Profit", "Profit", s.figures.netProfit),
         ...(s.fxDifference !== 0
           ? [line("Profit", `Exchange ${s.fxDifference > 0 ? "gain" : "loss"} (already part of Money in)`, Math.abs(s.fxDifference))]

@@ -15,7 +15,7 @@ import { revalidatePath } from "next/cache";
 import { formatMoneyCompact, normalizeCurrency } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { formatEATDate } from "@/lib/date-eat";
-import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
+import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
 import { prisma } from "@/lib/prisma";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { Prisma } from "@prisma/client";
@@ -114,7 +114,10 @@ export default async function PosPage({
     segCountMonth,
     segCountOpen,
   ] = await Promise.all([
-    loadCashCollectionsByChannel({ orgId, baseCurrency: currency, range: { start: todayStart }, branchId: branchLimit(user) }).catch(() => ({ products: 0 })),
+    // Till money received today, less refunds (owner 2026-12-08).
+    loadMoneyReceived({ orgId, baseCurrency: currency, range: { start: todayStart }, branchId: branchLimit(user) })
+      .then((m) => ({ products: m.pos }))
+      .catch(() => ({ products: 0 })),
     db.sale
       .findMany({ where: { ...branchScope, createdAt: { gte: monthStart }, status: { not: "VOID" } }, select: { createdAt: true, status: true, totalAmount: true, currency: true, exchangeRateToBase: true } })
       .catch(() => []),

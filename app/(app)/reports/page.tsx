@@ -6,7 +6,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { MoreDetail } from "@/components/shared/MoreDetail";
 import { ToneNote, rateTone } from "@/components/insights/severity";
-import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 
@@ -16,10 +15,11 @@ import { DataTable } from "@/components/ui/DataTable";
 import { StatCards, type StatCardTone } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { getClientBill } from "@/lib/billing";
-import { formatMoneyCompact, toBaseAmount } from "@/lib/currency";
+import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATMonthLabel } from "@/lib/date-eat";
 import { calendarDateIn, startOfDayIn, endOfMonthIn, monthLabel, monthRange, recentMonths, startOfMonthIn, yearRange } from "@/lib/date-ranges";
-import { loadBilledTotals, loadReceivablesTotal } from "@/lib/finance/reconciliation";
+import { loadReceivablesTotal } from "@/lib/finance/reconciliation";
+import { loadMoneyReceived, loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
 import { ACTIVE_JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { isPostgresEngine } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
@@ -348,12 +348,13 @@ export default async function ReportsPage({
   // The period before, by the same definition, so "up/down" under Money in
   // compares money in with money in. It used to compare completed-job revenue,
   // which read "Down 100%" under a month that had taken money.
-  const [figures, prevFigures, billedByChannel] = await Promise.all([
+  // Money in is money received less refunds (owner 2026-12-08), split by
+  // channel by the same rule as the staff table and Targets.
+  const [figures, prevFigures, received] = await Promise.all([
     loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: selectedRange, branchId: branch.branchId }),
     loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: prevRange, branchId: branch.branchId }),
-    loadBilledTotals({ orgId, range: selectedRange, branchId: branch.branchId }),
+    loadMoneyReceived({ orgId, baseCurrency: org.baseCurrency, range: selectedRange, branchId: branch.branchId }),
   ]);
-  const collectionsByChannel = figures.collections;
 
   const [receivables, newClientsCount, quotationsByStatus] = await Promise.all([
     loadReceivablesTotal(orgId, org.baseCurrency, branch.branchId),
@@ -367,9 +368,10 @@ export default async function ReportsPage({
   // Last 6 months for sparkline
   const sparklineStart = startOfMonthIn(trendNow, tz, -5);
 
-  const [ytdFigures, sparklinePaymentsRaw] = await Promise.all([
+  const sparklineKey = (at: Date) => `${calendarDateIn(at, tz).year}-${calendarDateIn(at, tz).month}`;
+  const [ytdFigures, sparklineMoney] = await Promise.all([
     loadPeriodFigures({ orgId, baseCurrency: org.baseCurrency, range: { start: ytdStart }, branchId: branch.branchId }),
-    prisma.payment.findMany({ where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: { gte: sparklineStart } }, select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true } }),
+    loadMoneyReceivedSeries({ orgId, baseCurrency: org.baseCurrency, range: { start: sparklineStart }, branchId: branch.branchId, bucketOf: sparklineKey }),
   ]);
 
   // Repeat client rate — needs unique client IDs from period first (sequential)
@@ -395,7 +397,6 @@ export default async function ReportsPage({
 
   // Money in is the same figure the channel breakdown shows (incoming kinds
   // only, plus legacy job payments), so the two never disagree.
-  const cashOutRefunds = figures.refunds;
   const cashOutExternal = figures.technicianCost;
 
   const statusCount = new Map(
@@ -474,12 +475,11 @@ export default async function ReportsPage({
     .sort((a, b) => b.total - a.total);
 
   // Revenue channels
-  const posSalesTotal = collectionsByChannel.products;
-  const invoicesPaidTotal = collectionsByChannel.corporate + collectionsByChannel.merchandise + collectionsByChannel.service + collectionsByChannel.unallocated;
-  const totalAllChannels = collectionsByChannel.total;
-  const moneyInPrev = prevFigures.collections.total;
+  const posSalesTotal = received.pos;
+  const invoicesPaidTotal = received.otherInvoices;
+  const totalAllChannels = figures.moneyReceived;
+  const moneyInPrev = prevFigures.moneyReceived;
   const moneyInChangePct = moneyInPrev > 0 ? Math.round(((totalAllChannels - moneyInPrev) / moneyInPrev) * 100) : null;
-  const totalBilledAllChannels = billedByChannel.total;
   const expensesTotal = figures.expenses;
   const cogsTotal = figures.costOfGoods;
 
@@ -489,10 +489,9 @@ export default async function ReportsPage({
   const netProfit = figures.netProfit;
 
   // YTD P&L
-  const ytdRevenue = ytdFigures.moneyIn;
+  const ytdRevenue = ytdFigures.moneyReceived;
   const ytdExpensesTotal = ytdFigures.expenses;
   const ytdCashOutExternal = ytdFigures.technicianCost;
-  const ytdCashOutRefunds = ytdFigures.refunds;
   const ytdCogsTotal = ytdFigures.costOfGoods;
   const ytdGrossProfit = ytdFigures.grossProfit;
   const ytdNetProfit = ytdFigures.netProfit;
@@ -507,11 +506,7 @@ export default async function ReportsPage({
       revenue: 0,
     };
   });
-  for (const p of sparklinePaymentsRaw) {
-    if (!p.receivedAt) continue;
-    const m = sparklineMonths.find((s) => p.receivedAt! >= s.start && p.receivedAt! <= s.end);
-    if (m) m.revenue += toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency: org.baseCurrency, exchangeRateToBase: p.exchangeRateToBase });
-  }
+  for (const m of sparklineMonths) m.revenue = sparklineMoney.get(sparklineKey(m.start))?.total ?? 0;
 
   // Avg job value + repeat client rate
   const avgJobValue = completedSelected.length > 0 ? Math.round(revenueSelected / completedSelected.length) : 0;
@@ -701,7 +696,7 @@ export default async function ReportsPage({
           <Figures
             items={[
               { label: "Money in", value: formatMoneyCompact(totalAllChannels, currency), href: "/finance", sub: moneyInNote },
-              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: "Costs, running costs and refunds" },
+              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: "Costs and running costs" },
               {
                 label: "Profit",
                 value: formatMoneyCompact(netProfit, currency),
@@ -733,7 +728,7 @@ export default async function ReportsPage({
                 kind: "negative" | "subtotal" | "total";
               };
               const plRows: PlRow[] = [
-                { key: "revenue", label: "Money in", hint: "Repairs, shop sales and invoices", period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
+                { key: "revenue", label: "Money in", hint: "Repairs, shop sales and invoices, less refunds", period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
                 ...(cashOutExternal > 0 || ytdCashOutExternal > 0
                   ? [{ key: "externalCost", label: "Paid to outside technicians", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
                   : []),
@@ -743,9 +738,6 @@ export default async function ReportsPage({
                 { key: "grossProfit", label: "Left after direct costs", hint: `${grossMarginPct}% of money in`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
                 ...(expensesTotal > 0 || ytdExpensesTotal > 0
                   ? [{ key: "expenses", label: "Running costs", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
-                  : []),
-                ...(cashOutRefunds > 0 || ytdCashOutRefunds > 0
-                  ? [{ key: "refunds", label: "Refunds given", period: cashOutRefunds, ytd: ytdCashOutRefunds, kind: "negative" } as PlRow]
                   : []),
                 { key: "netProfit", label: "Profit", hint: "Money in less every cost", period: netProfit, ytd: ytdNetProfit, kind: "total" },
               ];

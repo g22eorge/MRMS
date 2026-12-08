@@ -10,6 +10,9 @@ import { prisma } from "@/lib/prisma";
  * one profit figure:
  *
  *   money in (payments received, and old jobs marked paid with no invoice)
+ *   - refunds
+ *   = money received: the period's revenue, the figure every "Revenue" and
+ *     "Money in" screen shows (owner 2026-12-08)
  *   - cost of external repairs (technician payouts recorded in the period; a
  *     job marked "technician paid" with no payout rows counts its full cost
  *     on the date it was marked)
@@ -17,7 +20,6 @@ import { prisma } from "@/lib/prisma";
  *     returns)
  *   = gross profit
  *   - operating expenses (when paid)
- *   - refunds
  *   = net profit
  *
  * The period is whatever range the caller passes; callers use the
@@ -27,8 +29,11 @@ import { prisma } from "@/lib/prisma";
 export type PeriodFigures = {
   /** Payments received, by channel, before refunds. */
   collections: Awaited<ReturnType<typeof loadCashCollectionsByChannel>>;
+  /** Payments received, before refunds. */
   moneyIn: number;
   refunds: number;
+  /** Money in less refunds: the period's revenue. */
+  moneyReceived: number;
   technicianCost: number;
   costOfGoods: number;
   grossProfit: number;
@@ -44,8 +49,8 @@ export function profitFigures(parts: {
   costOfGoods: number;
   expenses: number;
 }): { grossProfit: number; netProfit: number } {
-  const grossProfit = parts.moneyIn - parts.technicianCost - parts.costOfGoods;
-  return { grossProfit, netProfit: grossProfit - parts.expenses - parts.refunds };
+  const grossProfit = parts.moneyIn - parts.refunds - parts.technicianCost - parts.costOfGoods;
+  return { grossProfit, netProfit: grossProfit - parts.expenses };
 }
 
 function dateWhere(range: DateRange) {
@@ -67,6 +72,7 @@ export async function loadPeriodFigures(params: { orgId: string; baseCurrency: s
     collections,
     moneyIn,
     refunds,
+    moneyReceived: moneyIn - refunds,
     technicianCost,
     costOfGoods,
     expenses,

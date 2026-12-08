@@ -6,6 +6,7 @@ import { formatMoneyCompact } from "@/lib/currency";
 import { calendarDateIn, monthLabel, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
+import { overdueJobWhere } from "@/lib/jobs/overdue";
 import { prisma } from "@/lib/prisma";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency, type BranchScope } from "./data";
@@ -18,7 +19,6 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
   const tz = await loadOrgZone(orgId);
   const mtdStart = startOfMonthIn(today, tz);
   const todayStart = startOfDayIn(today, tz);
-  const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
   const mtdLabel = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
   // Tenant scope for every job query. Empty string fails closed (matches no rows)
   // rather than leaking across orgs if orgId is ever absent.
@@ -31,23 +31,21 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
       _sum: { clientBill: true },
       _count: true,
     }),
-    prisma.job.findMany({
-      where: {
-        orgId: org,
-        ...branch,
-        status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] },
-        receivedAt: { lt: threeDaysAgo },
-      },
-      select: { id: true, jobNumber: true, status: true, receivedAt: true, device: { select: { brand: true, model: true } } },
-      orderBy: { receivedAt: "asc" },
-      take: 8,
-    }).catch(async () => {
-      const fb = await prisma.job.findMany({
-        where: { orgId: org, ...branch, status: { in: ["RECEIVED", "DIAGNOSING", "REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"] as JobStatus[] }, receivedAt: { lt: threeDaysAgo } },
-        select: { id: true, jobNumber: true, status: true, receivedAt: true },
-        orderBy: { receivedAt: "asc" }, take: 8,
-      });
-      return fb.map(j => ({ ...j, device: null }));
+    // Overdue by the one rule (lib/jobs/overdue.ts): past the promised time,
+    // or a week in the shop with no promise. Counted in full; the oldest few
+    // are listed.
+    overdueJobWhere(prisma, { orgId: org, ...branch }, today).then(async (overdue) => {
+      const where = { AND: [{ orgId: org, ...branch }, overdue] };
+      const [count, rows] = await Promise.all([
+        prisma.job.count({ where }),
+        prisma.job.findMany({
+          where,
+          select: { id: true, jobNumber: true, status: true, receivedAt: true, device: { select: { brand: true, model: true } } },
+          orderBy: { receivedAt: "asc" },
+          take: 4,
+        }),
+      ]);
+      return { count, rows };
     }),
     prisma.job.findMany({
       where: {
@@ -72,13 +70,16 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
     loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency, branch),
   ]);
 
-  const revenueMtd = completedMtd._sum.clientBill ?? 0;
+  // Revenue is money received (owner 2026-12-08): this month's point on the
+  // same trend the chart below draws.
+  const revenueMtd = revenueTrend[revenueTrend.length - 1]?.revenue ?? 0;
   const statusCount = new Map<string, number>();
   for (const item of statusGroup) {
     const key = normalizeJobStatus(item.status as JobStatus);
     statusCount.set(key, (statusCount.get(key) ?? 0) + item._count.status);
   }
-  const overdueWithDays = overdueJobs.map(j => ({ ...j, ageDays: Math.floor((today.getTime() - j.receivedAt.getTime()) / 86400000) }));
+  const overdueCount = overdueJobs.count;
+  const overdueWithDays = overdueJobs.rows.map(j => ({ ...j, ageDays: Math.floor((today.getTime() - j.receivedAt.getTime()) / 86400000) }));
   const techMap = new Map<string, { id: string; name: string; role: string; count: number }>();
   for (const j of techWorkloadJobs) {
     if (!j.assignedTo) continue;
@@ -92,7 +93,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
     <div className="space-y-4">
       <DashboardHero
         title="Manager Overview"
-        summary={`${receivedToday} in · ${completedToday} out today · ${overdueWithDays.length} overdue · revenue ${formatMoneyCompact(revenueMtd, currency)} MTD`}
+        summary={`${receivedToday} in · ${completedToday} out today · ${overdueCount} overdue · revenue ${formatMoneyCompact(revenueMtd, currency)} MTD`}
         primaryHref="/reports"
         primaryLabel={routeLabel("/reports")}
         secondaryHref="/jobs"
@@ -100,12 +101,12 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
         icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>}
       />
 
-      {(overdueWithDays.length > 0 || awaitingApprovalCount > 0 || unassignedCount > 0) && (
+      {(overdueCount > 0 || awaitingApprovalCount > 0 || unassignedCount > 0) && (
         <section className="panel-shadow rounded-xl border border-[var(--accent)]/25 bg-[var(--panel)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <span className="text-[0.8125rem] font-bold text-[var(--accent)]">Attention Required</span>
             {awaitingApprovalCount > 0 && <Link href={keepBranchLink("/jobs?status=AWAITING_APPROVAL", branch)} className="rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--accent)]">{awaitingApprovalCount} awaiting approval</Link>}
-            {overdueWithDays.length > 0 && <span className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueWithDays.length} overdue 3+ days</span>}
+            {overdueCount > 0 && <Link href={keepBranchLink("/jobs?overdue=1", branch)} className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueCount} overdue</Link>}
             {unassignedCount > 0 && <Link href={keepBranchLink("/jobs?assignedToId=unassigned", branch)} className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--ink)]">{unassignedCount} unassigned</Link>}
           </div>
         </section>
@@ -125,7 +126,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
         ))}
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonthsSinceStartOfYear(today)} revenueTrend={revenueTrend} currency={currency} label="Total Revenue & Margin (Repairs + Sales)" emptyMessage="No revenue recorded yet for this period." />
+      <RevenueMarginTrendSection trendMonths={trendMonthsSinceStartOfYear(today)} revenueTrend={revenueTrend} currency={currency} label="Money received & margin (repairs + sales)" emptyMessage="No revenue recorded yet for this period." />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="dc-card px-3 py-2.5">

@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { formatEATDate } from "@/lib/date-eat";
+import { technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -113,16 +114,26 @@ export default async function TechnicianPayoutsPage({
   // newest/oldest already come ordered from the database.
   if (sort === "highest") jobs.sort((a, b) => resolveJobFee(b) - resolveJobFee(a));
 
-  function paidForJob(jobId: string) {
-    return payoutTotals.get(jobId)?.paidAmount ?? 0;
+  // A job marked paid was paid in full, payout records or not (owner
+  // 2026-12-08: the old jobs marked paid before payouts had records).
+  function paidForJob(jobId: string, fee = 0) {
+    const recorded = payoutTotals.get(jobId)?.paidAmount ?? 0;
+    return payouts.get(jobId)?.externalPaid ? Math.max(recorded, fee) : recorded;
   }
 
+  // Still owed by the Payables rule (lib/finance/payables.ts): due from Ready
+  // for pickup on; a job still being worked on is not owed yet.
+  const dueStatuses: readonly string[] = TECH_COST_DUE_STATUSES;
   function balanceForJob(job: typeof jobs[number]) {
-    return Math.max(0, resolveJobFee(job) - paidForJob(job.id));
+    if (!dueStatuses.includes(job.status)) return 0;
+    return technicianAmountDue(
+      { externalPaid: Boolean(payouts.get(job.id)?.externalPaid), externalTechFee: resolveJobFee(job), externalTechBill: null },
+      payoutTotals.get(job.id)?.paidAmount ?? 0,
+    );
   }
 
   const total = jobs.reduce((sum, job) => sum + resolveJobFee(job), 0);
-  const paid = jobs.reduce((sum, job) => sum + Math.min(resolveJobFee(job), paidForJob(job.id)), 0);
+  const paid = jobs.reduce((sum, job) => sum + Math.min(resolveJobFee(job), paidForJob(job.id, resolveJobFee(job))), 0);
   const unpaid = jobs.reduce((sum, job) => sum + balanceForJob(job), 0);
   const controlClass =
     "h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
@@ -156,7 +167,7 @@ export default async function TechnicianPayoutsPage({
   function payoutStatus(job: PayoutRow) {
     const payout = payouts.get(job.id);
     const feeAmount = resolveJobFee(job);
-    const paidAmount = paidForJob(job.id);
+    const paidAmount = paidForJob(job.id, feeAmount);
     const balance = Math.max(0, feeAmount - paidAmount);
     const isPaid = (payout?.externalPaid ?? false) || (feeAmount > 0 && balance <= 0);
     const isPartPaid = !isPaid && paidAmount > 0;

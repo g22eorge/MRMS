@@ -28,8 +28,12 @@ describe("portal API routes", () => {
   });
 
   test("document downloads follow the page: nothing for a draft or voided document", () => {
-    const quotation = readFileSync(join(root, "app/api/portal/quotation/[jobId]/route.ts"), "utf8");
+    const quotation = readFileSync(join(root, "app/api/portal/quotation/[ref]/route.ts"), "utf8");
     expect(quotation).toContain('notIn: ["DRAFT", "VOID"]');
+    // The quotation itself, not the job's bill, and only this customer's.
+    expect(quotation).toContain("renderQuotationPdf(session.org.id, quotation.id)");
+    expect(quotation).not.toContain("generateQuotationBuffer");
+    expect(quotation).toContain("{ clientId: session.client.id }, { job: { clientId: session.client.id } }");
     const invoice = readFileSync(join(root, "app/api/portal/invoice/[jobId]/route.ts"), "utf8");
     expect(invoice).toContain('job.invoice.status === "DRAFT" || job.invoice.status === "VOID"');
   });

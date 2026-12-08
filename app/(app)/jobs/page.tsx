@@ -7,6 +7,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 import { JobTable, JobRow } from "@/components/jobs/JobTable";
+import { isJobOverdue } from "@/lib/jobs/overdue";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
 import { UI_JOB_STATUSES, normalizeJobStatus } from "@/lib/job-status";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
@@ -56,6 +57,7 @@ const jobListSelect = {
   deviceType: true, brand: true, model: true, serialOrImei: true,
   clientId: true, deviceId: true, assignedToId: true,
   issueDescription: true, diagnosisNotes: true,
+  timelineMinMinutes: true, timelineMaxMinutes: true,
   client:     { select: { id: true, fullName: true, phone: true, organization: true } },
   assignedTo: { select: { id: true, name: true } },
   device:     { select: { id: true, deviceType: true, brand: true, model: true } },
@@ -72,6 +74,7 @@ const jobListSelectExternalTech = {
   deviceType: true, brand: true, model: true, serialOrImei: true,
   clientId: true, deviceId: true, assignedToId: true,
   issueDescription: true, diagnosisNotes: true,
+  timelineMinMinutes: true, timelineMaxMinutes: true,
   assignedTo: { select: { id: true, name: true } },
   device:     { select: { id: true, deviceType: true, brand: true, model: true } },
 } as const;
@@ -296,6 +299,7 @@ export default async function JobsPage({
       assignedTo: job.assignedTo?.name ?? job.oneTimeExternalAssignment?.technicianName,
       receivedAt: job.receivedAt,
       updatedAt: job.updatedAt,
+      overdue: isJobOverdue(job),
       externalTechBill: getExternalTechBill(job),
       clientBill: externalTechRole ? null : getClientBill(job),
       clientPaid: (job as { clientPaid?: boolean | null }).clientPaid ?? null,

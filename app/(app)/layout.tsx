@@ -44,7 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 import { ConnectionGuard } from "@/components/layout/ConnectionGuard";
 import { PageTranslator } from "@/components/layout/PageTranslator";
-import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { branchWhere } from "@/lib/branches/scope";
 
 export default async function AppLayout({
@@ -75,10 +75,12 @@ export default async function AppLayout({
   const paymentWhere: Prisma.JobWhereInput = {
     orgId,
     ...branch,
+    // Technician cost due, by the Payables rule (lib/finance/payables.ts):
+    // from Ready for pickup on, with a cost set, not yet paid in full.
     repairPath: "EXTERNAL" as const,
-    clientBill: { not: null },
     externalPaid: false,
-    status: { in: [...COMPLETED_JOB_STATUSES] },
+    status: { in: [...TECH_COST_DUE_STATUSES] },
+    OR: [{ externalTechFee: { gt: 0 } }, { externalTechBill: { gt: 0 } }],
   };
 
   const receivedWhere: Prisma.JobWhereInput =

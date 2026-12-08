@@ -1,11 +1,12 @@
-import { getClientBill, resolveTechCost } from "@/lib/billing";
+import { getClientBill } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency, sumGroupsToBase } from "@/lib/currency";
-import { loadCashCollectionsByChannelWide, loadReceivablesTotal } from "@/lib/finance/reconciliation";
+import { loadPayables, technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
+import { loadReceivablesTotal } from "@/lib/finance/reconciliation";
+import { loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
 import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { getOrgModules } from "@/lib/module-access";
-import { needFilterWhere } from "@/lib/dashboard/needs-action-filters";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
 import { statusLabel } from "./shared";
@@ -71,9 +72,7 @@ export async function loadAdminDashboardData(
     completedToday,
     receivedMtdCount,
     expensesToday,
-    overdueJobsCount,
     completedUnpaidCount,
-    payoutDueJobs,
     // Sales funnel
     leadFunnel,
     // Stock alerts
@@ -92,7 +91,7 @@ export async function loadAdminDashboardData(
     intakePendingCount,
     // Inventory: out-of-stock
     outOfStockCount,
-    // Cash collections — single wide MTD fetch, sliced in memory (2 queries not 6)
+    // Money received: today, yesterday and earlier this month
     collectionsWide,
     receivables,
     // YTD revenue trend — merged from former serial await
@@ -123,10 +122,9 @@ export async function loadAdminDashboardData(
       _sum: { amount: true },
     }).catch(() => [] as ExpenseSumGroup[]),
 
-    prisma.supplierBill.aggregate({
-      where: { ...scoped, status: { in: ["POSTED", "PART_PAID"] } },
-      _sum: { totalAmount: true, paidAmount: true },
-    }).catch(() => ({ _sum: { totalAmount: null, paidAmount: null } })),
+    // Supplier bills and technician costs due, converted, by the one rule
+    // the Payables page uses (lib/finance/payables.ts).
+    orgId ? loadPayables(orgId, currency, today, branch.branchId).catch(() => null) : Promise.resolve(null),
 
     prisma.job.count({ where: { ...scoped, status: "AWAITING_APPROVAL" } }).catch(() => 0),
 
@@ -135,11 +133,8 @@ export async function loadAdminDashboardData(
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: mtdStart, lte: today } } }),
 
     prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
-    // Same definition as the Needs action "Stuck" row and the job list's overdue chip.
-    prisma.job.count({ where: { ...scoped, ...needFilterWhere("stuck", today) } }).catch(() => 0),
     prisma.job.count({ where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
 
-    prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] }, externalPaid: false }, select: { id: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; externalTechFee: number | null; externalTechBill: number | null }[]),
 
     prisma.lead.groupBy({ by: ["status"], where: scoped, _count: { status: true } }).catch(() => [] as { status: string; _count: { status: number } }[]),
 
@@ -165,15 +160,22 @@ export async function loadAdminDashboardData(
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
     prisma.job.count({ where: { ...scoped, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
     prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
-    prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...COMPLETED_JOB_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalTechFee: true, externalTechBill: true }, take: 200 }).catch(() => [] as { id: string; assignedToId: string | null; externalTechFee: number | null; externalTechBill: number | null }[]),
+    prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...TECH_COST_DUE_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalPaid: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; assignedToId: string | null; externalPaid: boolean; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
     prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
     // Out-of-stock active parts
     prisma.part.count({ where: { ...orgFilter, isActive: true, qtyOnHand: { lte: 0 } } }).catch(() => 0),
-    // Cash collections — single wide MTD fetch, sliced into today/yesterday/MTD in memory (2 queries not 6)
+    // Money received this month (owner 2026-12-08: one rule for revenue), net
+    // of refunds, split into today / yesterday / the rest of the month.
     orgId
-      ? loadCashCollectionsByChannelWide({ orgId, baseCurrency: currency, mtdStart, todayStart, yesterdayStart, yesterdayEnd, branchId: branch.branchId })
-      : Promise.resolve({ mtd: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 }, today: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 }, yesterday: { repairs: 0, products: 0, merchandise: 0, service: 0, corporate: 0, unallocated: 0, total: 0 } }),
+      ? loadMoneyReceivedSeries({
+          orgId,
+          baseCurrency: currency,
+          range: { start: yesterdayStart < mtdStart ? yesterdayStart : mtdStart },
+          branchId: branch.branchId,
+          bucketOf: (at) => (at >= todayStart ? "today" : at >= yesterdayStart && at <= yesterdayEnd ? "yesterday" : "earlier"),
+        })
+      : Promise.resolve(null),
     orgId
       ? loadReceivablesTotal(orgId, currency, branch.branchId)
       : Promise.resolve({ invoiceBalance: 0, saleBalance: 0, total: 0, invoiceCount: 0, saleCount: 0 }),
@@ -191,15 +193,24 @@ export async function loadAdminDashboardData(
       : Promise.resolve(null as string | null),
   ]);
 
-  // Unpack wide collections result
-  const collectionsMtd       = collectionsWide.mtd;
-  const collectionsToday     = collectionsWide.today;
-  const collectionsYesterday = collectionsWide.yesterday;
+  // Unpack money received: this month is today, yesterday (when in this
+  // month) and earlier this month.
+  const none = { repairs: 0, pos: 0, otherInvoices: 0, total: 0 };
+  const bucket = (key: string) => collectionsWide?.get(key) ?? none;
+  const collectionsToday = bucket("today");
+  const collectionsYesterday = bucket("yesterday");
+  const yesterdayInMonth = yesterdayStart >= mtdStart;
+  const collectionsMtd = {
+    repairs: collectionsToday.repairs + bucket("earlier").repairs + (yesterdayInMonth ? collectionsYesterday.repairs : 0),
+    pos: collectionsToday.pos + bucket("earlier").pos + (yesterdayInMonth ? collectionsYesterday.pos : 0),
+    otherInvoices: collectionsToday.otherInvoices + bucket("earlier").otherInvoices + (yesterdayInMonth ? collectionsYesterday.otherInvoices : 0),
+    total: collectionsToday.total + bucket("earlier").total + (yesterdayInMonth ? collectionsYesterday.total : 0),
+  };
 
   // Revenue stream totals
   const repairsMtd   = collectionsMtd.repairs;
-  const productsMtd  = collectionsMtd.products;
-  const corporateMtd = collectionsMtd.corporate + collectionsMtd.merchandise + collectionsMtd.service + collectionsMtd.unallocated;
+  const productsMtd  = collectionsMtd.pos;
+  const corporateMtd = collectionsMtd.otherInvoices;
   const totalMtd     = collectionsMtd.total;
   const conversionRate = receivedMtdCount > 0 ? Math.round(completedMtdJobs / receivedMtdCount * 100) : 0;
 
@@ -210,15 +221,11 @@ export async function loadAdminDashboardData(
   const expensesValue     = sumGroupsToBase(expensesMtd, currency);
   // Shown as "Repairs" beside "Products", so repairs only.
   const cashTodayValue    = collectionsToday.repairs;
-  const salesTodayValue   = collectionsToday.products;
+  const salesTodayValue   = collectionsToday.pos;
   const revenueTodayValue = collectionsToday.total;
   const expensesTodayValue = sumGroupsToBase(expensesToday, currency);
-  const payablesValue     = (payablesAgg._sum.totalAmount ?? 0) - (payablesAgg._sum.paidAmount ?? 0);
-  const payoutDueTotals = await getTechnicianPayoutTotalsByJobIds(payoutDueJobs.map((job) => job.id), orgId ?? undefined);
-  const technicianPayoutsDue = payoutDueJobs.reduce((sum, job) => {
-    const paid = payoutDueTotals.get(job.id)?.paidAmount ?? 0;
-    return sum + Math.max(0, resolveTechCost(job.externalTechFee, job.externalTechBill) - paid);
-  }, 0);
+  const payablesValue     = payablesAgg?.bills.total ?? 0;
+  const technicianPayoutsDue = payablesAgg?.technicians.total ?? 0;
 
   // Yesterday comparison values
   const cashYesterdayValue = collectionsYesterday.total;
@@ -230,7 +237,7 @@ export async function loadAdminDashboardData(
   for (const j of techPayoutByTech) {
     if (!j.assignedToId) continue;
     const paid = techPayoutByTechTotals.get(j.id)?.paidAmount ?? 0;
-    techPayoutDueMap.set(j.assignedToId, (techPayoutDueMap.get(j.assignedToId) ?? 0) + Math.max(0, resolveTechCost(j.externalTechFee, j.externalTechBill) - paid));
+    techPayoutDueMap.set(j.assignedToId, (techPayoutDueMap.get(j.assignedToId) ?? 0) + technicianAmountDue(j, paid));
   }
 
   // Low stock
@@ -318,7 +325,6 @@ export async function loadAdminDashboardData(
     expensesYesterdayValue,
     // Needs action
     awaitingApprovalCount,
-    overdueJobsCount,
     completedUnpaidCount,
     // Pipeline
     statusCount,

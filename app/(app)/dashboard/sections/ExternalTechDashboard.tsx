@@ -7,6 +7,7 @@ import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { calendarDateIn, monthLabel, monthRange, yearRange } from "@/lib/date-ranges";
 import { isOpenJobStatus } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
+import { technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 
@@ -77,12 +78,19 @@ export async function ExternalTechDashboard({
     const cost = resolveTechCost(payouts.get(job.id)?.externalTechFee ?? job.externalTechFee, job.externalTechBill);
     return sum + Math.min(cost, paidForJob(job));
   }, 0);
+  // Due by the Payables rule (lib/finance/payables.ts): from Ready for pickup
+  // on, cost less payouts, and nothing on a job marked paid.
+  const dueStatuses: readonly string[] = TECH_COST_DUE_STATUSES;
   const outstandingTotal = jobs
-    .filter((job) => job.status === "COMPLETED")
-    .reduce((sum, job) => {
-      const cost = resolveTechCost(payouts.get(job.id)?.externalTechFee ?? job.externalTechFee, job.externalTechBill);
-      return sum + Math.max(0, cost - paidForJob(job));
-    }, 0);
+    .filter((job) => job.repairPath === "EXTERNAL" && dueStatuses.includes(job.status))
+    .reduce((sum, job) => sum + technicianAmountDue(
+      {
+        externalPaid: Boolean(payouts.get(job.id)?.externalPaid),
+        externalTechFee: payouts.get(job.id)?.externalTechFee ?? job.externalTechFee,
+        externalTechBill: job.externalTechBill,
+      },
+      payoutTotals.get(job.id)?.paidAmount ?? 0,
+    ), 0);
 
   return (
     <div className="space-y-4">

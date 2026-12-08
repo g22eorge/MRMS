@@ -3,7 +3,20 @@ import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill, resolveTechCost } from "@/lib/billing";
 import { getAppCurrency, sumGroupsToBase } from "@/lib/currency";
 import { dayRange, daysBetween, monthRangeFromDate, previousDayRange, previousMonthRange } from "@/lib/date-ranges";
-import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
+import { loadPayables } from "@/lib/finance/payables";
+import { isJobOverdue } from "@/lib/jobs/overdue";
+import { loadOverdueInvoiceTotals, loadReceivablesTotal, type DateRange } from "@/lib/finance/reconciliation";
+import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
+
+/**
+ * Money received less refunds (owner 2026-12-08: the one revenue rule), in
+ * the channel shape the assistant has always read. Invoices that are not for
+ * a repair are reported under corporate.
+ */
+async function receivedByChannel(params: { orgId: string; baseCurrency: string; range: DateRange; branchId?: string | null }) {
+  const m = await loadMoneyReceived(params);
+  return { repairs: m.repairs, products: m.pos, corporate: m.otherInvoices, merchandise: 0, service: 0, unallocated: 0, total: m.total };
+}
 import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
 import { revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 import { Prisma } from "@prisma/client";
@@ -108,26 +121,19 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     }),
     db.job.findMany({
       where: { ...branch, status: { in: [...OPEN_JOB_STATUSES] } },
-      select: { jobNumber: true, status: true, receivedAt: true, updatedAt: true, repairPath: true },
+      select: { jobNumber: true, status: true, receivedAt: true, updatedAt: true, repairPath: true, timelineMinMinutes: true, timelineMaxMinutes: true },
       orderBy: { receivedAt: "asc" },
-      take: 500,
     }),
     db.job.groupBy({ by: ["status"], where: { ...branch }, _count: { status: true } }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: current, branchId: branch.branchId }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: previous, branchId: branch.branchId }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: today, branchId: branch.branchId }),
-    loadCashCollectionsByChannel({ orgId, baseCurrency, range: yesterday, branchId: branch.branchId }),
-    // Receivables total (DB SUM) + overdue count — not a truncated take:500 slice.
+    receivedByChannel({ orgId, baseCurrency, range: current, branchId: branch.branchId }),
+    receivedByChannel({ orgId, baseCurrency, range: previous, branchId: branch.branchId }),
+    receivedByChannel({ orgId, baseCurrency, range: today, branchId: branch.branchId }),
+    receivedByChannel({ orgId, baseCurrency, range: yesterday, branchId: branch.branchId }),
+    // Owed to you and overdue invoices, by the one rule (lib/finance/reconciliation.ts),
+    // converted to home currency.
     Promise.all([
-      prisma.$queryRaw<{ balance: number | null }[]>`
-        SELECT COALESCE(SUM(CASE WHEN bal > 0 THEN bal ELSE 0 END), 0) AS balance
-        FROM (
-          -- total - credited - net paid (lib/commercial/amount-owed)
-          SELECT i."totalAmount" - i."paidAmount"
-            - COALESCE((SELECT SUM(cn."totalAmount") FROM "CreditNote" cn WHERE cn."invoiceId" = i.id), 0) AS bal
-          FROM "Invoice" i WHERE i."orgId" = ${orgId} ${branchSql("i.")} AND i."status" IN ('DRAFT','ISSUED')
-        ) t`,
-      db.invoice.count({ where: { ...branch, status: { in: ["DRAFT", "ISSUED"] }, dueDate: { lt: asOf } } }),
+      loadReceivablesTotal(orgId, baseCurrency, branch.branchId).then((r) => [{ balance: r.total }]),
+      loadOverdueInvoiceTotals({ orgId, baseCurrency, now: asOf, branchId: branch.branchId }).then((r) => r.count),
     ]),
     // Grouped by currency and rate so an expense in another currency is
     // converted, not added at face value.
@@ -140,13 +146,10 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { baseAmountSent: true, amount: true } }),
     db.part.findMany({ where: { isActive: true }, select: { sku: true, name: true, qtyOnHand: true, reorderLevel: true, unitCost: true } }),
     db.purchaseOrder.count({ where: { ...branch, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } } }),
-    // Payables total (DB SUM) + overdue count — not a truncated take:500 slice.
-    Promise.all([
-      prisma.$queryRaw<{ balance: number | null }[]>`
-        SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS balance
-        FROM "SupplierBill" WHERE "orgId" = ${orgId} ${branchSql("")} AND "status" IN ('POSTED','PART_PAID')`,
-      db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] }, dueAt: { lt: asOf } } }),
-    ]),
+    // What the business owes, converted, by the Payables page's rule
+    // (lib/finance/payables.ts): supplier bills, open expenses and technician
+    // costs due; and the overdue supplier bills.
+    loadPayables(orgId, baseCurrency, asOf, branch.branchId).then((p) => [[{ balance: p.total }], p.bills.overdueCount] as const),
     db.lead.groupBy({ by: ["status"], where: { ...branch }, _count: { status: true }, _sum: { estimatedValue: true } }),
     // This month's revenue targets, stored either way (lib/targets/target-math.ts).
     db.salesTarget.findMany({
@@ -183,7 +186,8 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
   const cashMarginSignal = cashReceived - externalRepairCost - expenses - supplierPaid;
   const lowStockParts = parts.filter((part) => part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel);
   const inventoryValue = sum(parts.map((part) => part.qtyOnHand * (part.unitCost ?? 0)));
-  const overdueJobs = openJobs.filter((job) => daysBetween(job.receivedAt, asOf) >= 7);
+  // Overdue by the one rule (lib/jobs/overdue.ts).
+  const overdueJobs = openJobs.filter((job) => isJobOverdue(job, asOf));
   const staleJobs = openJobs.filter((job) => daysBetween(job.updatedAt, asOf) >= 3);
   const awaitingApproval = openJobs.filter((job) => job.status === "AWAITING_APPROVAL");
   const waitingForParts = openJobs.filter((job) => job.status === "WAITING_FOR_PARTS");

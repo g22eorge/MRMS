@@ -6,7 +6,8 @@ import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount
 import { NextRequest, NextResponse } from "next/server";
 
 import { getCurrentUserRoleOptional } from "@/lib/session";
-import { getClientBill, getExternalTechBill } from "@/lib/billing";
+import { getClientBill, getExternalTechBill, resolveTechCost } from "@/lib/billing";
+import { technicianAmountDue } from "@/lib/finance/payables";
 import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { getJobPayoutsByIds, getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -238,7 +239,7 @@ export async function GET(req: NextRequest) {
         repairPath: "EXTERNAL",
         assignedTo: { is: { role: "TECHNICIAN_EXTERNAL" } },
       },
-      select: { id: true, jobNumber: true, status: true, completedAt: true, assignedTo: { select: { name: true, phone: true } } },
+      select: { id: true, jobNumber: true, status: true, completedAt: true, externalTechBill: true, assignedTo: { select: { name: true, phone: true } } },
       orderBy: { receivedAt: "asc" },
     });
     const jobIds = jobs.map((job) => job.id);
@@ -254,12 +255,13 @@ export async function GET(req: NextRequest) {
     let leftOut = 0;
     const rows = jobs.flatMap((job) => {
       const payout = payouts.get(job.id);
-      const fee = payout?.externalTechFee ?? 0;
+      // The technician's cost: the fee set on the job, else their bill.
+      const fee = resolveTechCost(payout?.externalTechFee, job.externalTechBill);
       const recorded = paidTotals.get(job.id)?.paidAmount ?? 0;
       // A job marked paid before part payments were recorded has no payment
-      // rows: the whole fee was paid.
+      // rows: the whole fee was paid (owner 2026-12-08).
       const paid = payout?.externalPaid && recorded === 0 ? fee : recorded;
-      const remaining = payout?.externalPaid ? 0 : Math.max(0, fee - paid);
+      const remaining = technicianAmountDue({ externalPaid: Boolean(payout?.externalPaid), externalTechFee: fee, externalTechBill: null }, recorded);
       // Still on the bench, no fee agreed, nothing paid: there is nothing to
       // pay or to have paid, so the row says nothing.
       if (fee === 0 && paid === 0 && isOpenJobStatus(job.status)) {

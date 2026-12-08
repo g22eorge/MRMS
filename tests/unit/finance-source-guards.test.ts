@@ -105,12 +105,10 @@ describe("money in excludes refunds", () => {
   });
   it("reports cash in agrees with the channel breakdown", () => {
     const src = read("app/(app)/reports/page.tsx");
-    // "Money in" on the page is this total; the old separate cashIn figure
-    // went with the six-figure strip.
-    expect(src).toContain("const totalAllChannels = collectionsByChannel.total;");
-    // Refund documents and refund-kind payments are both money out; the
-    // union lives with the profit rule now (#26).
-    expect(src).toContain("const cashOutRefunds = figures.refunds;");
+    // "Money in" on the page is money received less refunds, the one rule
+    // for revenue (owner 2026-12-08); refunds are already taken off it.
+    expect(src).toContain("const totalAllChannels = figures.moneyReceived;");
+    expect(src).not.toContain("cashOutRefunds");
     expect(read("lib/finance/period-figures.ts")).toContain("[...refunds, ...refundPayments]");
   });
 });
@@ -122,7 +120,11 @@ describe("finance dashboard", () => {
     expect(src).toContain("...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart }");
   });
   it("overdue is ISSUED, past due and still owing", () => {
-    expect(src).toContain(`i.status === "ISSUED" && i.dueDate != null && i.dueDate < today && balanceOf(i) > 0`);
+    expect(src).toContain(`const issued = invoices.filter((i) => i.status === "ISSUED");`);
+    expect(src).toContain(`issued.filter(i => i.dueDate != null && i.dueDate < today && balanceOf(i) > 0)`);
+  });
+  it("outstanding counts issued invoices only, never drafts", () => {
+    expect(src).toContain("const totalOutstanding = issued.reduce((s, i) => s + balanceOf(i), 0);");
   });
 });
 

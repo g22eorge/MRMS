@@ -1,6 +1,7 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type OwedDocument } from "@/lib/commercial/amount-owed";
 import { clientDisplayName } from "@/lib/client-name";
 import { roundMoney } from "@/lib/currency";
+import { candidateInvoiceIds, candidateSaleIds } from "@/lib/finance/reconciliation";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_ZONE, zonedDateKey } from "@/lib/zoned-time";
 
@@ -138,15 +139,15 @@ export async function loadReceivableDocuments(params: {
 }): Promise<ReceivableDocument[]> {
   const { orgId, baseCurrency } = params;
   const branch = params.branchId ? { branchId: params.branchId } : {};
+  // The one rule for what is owed (lib/finance/reconciliation.ts).
+  const [invoiceIds, saleIds] = await Promise.all([candidateInvoiceIds({ orgId, baseCurrency }), candidateSaleIds({ orgId, baseCurrency })]);
   const [invoices, sales] = await Promise.all([
-    prisma.invoice.findMany({
-      where: { orgId, ...branch, status: "ISSUED" },
-      select: { ...OWED_SELECT, dueDate: true, issuedAt: true },
-    }),
-    prisma.sale.findMany({
-      where: { orgId, ...branch, status: { notIn: ["VOID", "RETURNED"] } },
-      select: { ...OWED_SELECT, createdAt: true },
-    }),
+    invoiceIds.length
+      ? prisma.invoice.findMany({ where: { orgId, ...branch, id: { in: invoiceIds } }, select: { ...OWED_SELECT, dueDate: true, issuedAt: true } })
+      : Promise.resolve([]),
+    saleIds.length
+      ? prisma.sale.findMany({ where: { orgId, ...branch, id: { in: saleIds } }, select: { ...OWED_SELECT, createdAt: true } })
+      : Promise.resolve([]),
   ]);
   const owedOn = (doc: OwedDocument) => documentOwed(doc, baseCurrency).base.owed;
   const nameOf = (client: { fullName: string; organization: string | null } | null) =>

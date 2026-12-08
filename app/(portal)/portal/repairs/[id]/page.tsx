@@ -227,8 +227,8 @@ export default async function PortalRepairDetail({
               <div className="flex items-center gap-2">
                 <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(q.totalAmount, q.currency)}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${q.status === "ACCEPTED" ? "bg-emerald-500/15 text-emerald-600" : q.status === "REJECTED" ? "bg-red-500/15 text-red-500" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>{q.status}</span>
-                <a href={`/api/portal/quotation/${job.id}`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">↓ PDF</a>
-                <ShareButton url={`/api/portal/quotation/${job.id}`} />
+                <a href={`/api/portal/quotation/${q.id}`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">↓ PDF</a>
+                <ShareButton url={`/api/portal/quotation/${q.id}`} />
                 {q.status === "SENT" && quotationHasExpired(q, new Date(), zone) ? (
                   <span className="text-[0.75rem] text-[var(--ink-muted)]">Expired. Ask the shop for an updated quotation.</span>
                 ) : q.status === "SENT" ? (

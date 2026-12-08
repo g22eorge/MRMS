@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/currency";
 import { loadOrgBaseCurrency, type BranchScope } from "./data";
 import { monthRangeFromDate } from "@/lib/date-ranges";
 import { routeLabel } from "@/lib/nav/registry";
+import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
 import { prisma } from "@/lib/prisma";
 
 import { DashboardHero } from "./shared";
@@ -24,18 +25,13 @@ export async function SalesManagerDashboard({ orgId, branch = {} }: { orgId: str
     prisma.quotation.count({
       where: { ...orgFilter, ...branch, status: { in: ["DRAFT", "SENT"] } },
     }).catch(() => 0),
-    prisma.sale.aggregate({
-      _sum: { totalAmount: true },
-      where: {
-        ...orgFilter,
-        ...branch,
-        status: "PAID",
-        createdAt: { gte: monthStart, lte: monthEnd },
-      },
-    }).catch(() => ({ _sum: { totalAmount: null } })),
+    // Money received this month, less refunds (owner 2026-12-08).
+    orgId
+      ? loadMoneyReceived({ orgId, baseCurrency: currency, range: { start: monthStart, end: monthEnd }, branchId: branch.branchId }).catch(() => null)
+      : Promise.resolve(null),
   ]);
 
-  const salesThisMonth = salesThisMonthAgg._sum.totalAmount ?? 0;
+  const salesThisMonth = salesThisMonthAgg?.total ?? 0;
 
   return (
     <div className="space-y-4">
@@ -76,7 +72,7 @@ export async function SalesManagerDashboard({ orgId, branch = {} }: { orgId: str
         <div className="dc-card px-3 py-2.5 sm:p-5">
           <p className="text-[0.75rem] text-[var(--ink-muted)]">Revenue This Month</p>
           <p className="mt-1 text-xl font-semibold text-[var(--ink)]">{formatMoney(salesThisMonth, currency)}</p>
-          <p className="mt-2 text-xs text-[var(--ink-muted)]">Paid sales</p>
+          <p className="mt-2 text-xs text-[var(--ink-muted)]">Money received, less refunds</p>
         </div>
       </div>
     </div>

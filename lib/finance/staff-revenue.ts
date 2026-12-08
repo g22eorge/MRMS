@@ -77,14 +77,32 @@ function creditFor(t: Target): { who: Person; channel: Channel } {
   return { who, channel: inv?.jobId || inv?.invoiceType === InvoiceType.REPAIR ? "repairs" : "otherInvoices" };
 }
 
-/** `branchId` limits the money to one branch (ADR-012); leave it out for the whole business. */
-export async function loadMoneyReceivedByStaff(params: {
+/** One piece of money in (or back out, negative) in base currency, with whom and what it is for. */
+export type MoneyEvent = {
+  at: Date;
+  channel: Channel;
+  amount: number;
+  who: Person;
+  jobId: string | null;
+  saleId: string | null;
+  invoiceId: string | null;
+};
+
+type MoneyParams = {
   orgId: string;
   baseCurrency: string;
   range: DateRange;
+  /** Only this branch (ADR-012); leave out for the whole business. */
   branchId?: string | null;
   db?: Db;
-}): Promise<MoneyReceived> {
+};
+
+/**
+ * Every payment, refund and old paid job in the range, as money events: the
+ * one reading of "money received" that the totals, the per-person rows and
+ * the day or month series below are all added up from.
+ */
+export async function loadMoneyEvents(params: MoneyParams): Promise<MoneyEvent[]> {
   const { orgId, baseCurrency, range } = params;
   const db = params.db ?? prisma;
   const branch = params.branchId ? { branchId: params.branchId } : {};
@@ -93,53 +111,103 @@ export async function loadMoneyReceivedByStaff(params: {
   const [payments, oldRefundPayments, refunds, paidJobsWithoutInvoice] = await Promise.all([
     db.payment.findMany({
       where: { orgId, ...branch, ...CASH_IN_PAYMENT, receivedAt: within },
-      select: { amount: true, currency: true, exchangeRateToBase: true, ...target },
+      select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true, ...target },
     }),
     // Refunds recorded as a payment of kind REFUND, before refunds had records of their own.
     db.payment.findMany({
       where: { orgId, ...branch, ...OUTGOING_PAYMENT, receivedAt: within },
-      select: { amount: true, currency: true, exchangeRateToBase: true, ...target },
+      select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true, ...target },
     }),
     db.refund.findMany({
       where: { orgId, ...branch, refundedAt: within },
-      select: { amount: true, currency: true, exchangeRateToBase: true, ...target },
+      select: { amount: true, currency: true, exchangeRateToBase: true, refundedAt: true, ...target },
     }),
     // Jobs marked paid before invoices were issued for every repair.
     db.job.findMany({
       where: { orgId, ...branch, clientPaid: true, clientPaidAt: within, invoice: null },
-      select: { id: true, clientBill: true, createdBy: person },
+      select: { id: true, clientBill: true, clientPaidAt: true, createdBy: person },
     }),
   ]);
+
+  const base = (r: { amount: number; currency: string; exchangeRateToBase: number | null }) =>
+    toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency, exchangeRateToBase: r.exchangeRateToBase });
+  const event = (t: Target, at: Date, amount: number): MoneyEvent => {
+    const { who, channel } = creditFor(t);
+    return { at, channel, amount, who, jobId: t.invoice?.jobId ?? null, saleId: t.saleId, invoiceId: t.saleId ? null : t.invoiceId };
+  };
+
+  return [
+    ...payments.map((p) => event(p, p.receivedAt, base(p))),
+    ...oldRefundPayments.map((r) => event(r, r.receivedAt, -base(r))),
+    ...refunds.map((r) => event(r, r.refundedAt, -base(r))),
+    ...paidJobsWithoutInvoice.map((job) => ({
+      at: job.clientPaidAt ?? range.start,
+      channel: "repairs" as const,
+      amount: job.clientBill ?? 0,
+      who: job.createdBy,
+      jobId: job.id,
+      saleId: null,
+      invoiceId: null,
+    })),
+  ];
+}
+
+export type MoneyTotals = { repairs: number; pos: number; otherInvoices: number; total: number };
+
+/** Add money events up by channel, rounded to the currency. */
+export function sumMoney(events: MoneyEvent[], baseCurrency: string): MoneyTotals {
+  const t = { repairs: 0, pos: 0, otherInvoices: 0 };
+  for (const e of events) t[e.channel] += e.amount;
+  const money = (n: number) => roundMoney(n, baseCurrency);
+  return { repairs: money(t.repairs), pos: money(t.pos), otherInvoices: money(t.otherInvoices), total: money(t.repairs + t.pos + t.otherInvoices) };
+}
+
+/**
+ * Money received in a range, split into buckets: by day, by month, or any
+ * other key. `bucketOf` returns null for an event that belongs to no bucket.
+ */
+export async function loadMoneyReceivedSeries(
+  params: MoneyParams & { bucketOf: (at: Date) => string | null },
+): Promise<Map<string, MoneyTotals>> {
+  const events = await loadMoneyEvents(params);
+  const grouped = new Map<string, MoneyEvent[]>();
+  for (const e of events) {
+    const key = params.bucketOf(e.at);
+    if (key === null) continue;
+    grouped.set(key, [...(grouped.get(key) ?? []), e]);
+  }
+  return new Map([...grouped].map(([key, list]) => [key, sumMoney(list, params.baseCurrency)]));
+}
+
+/**
+ * The business's money received in a range: the figure behind every
+ * "Revenue" and "Money in" on the dashboards, Reports, Finance and the
+ * assistant (owner 2026-12-08: one rule everywhere).
+ */
+export async function loadMoneyReceived(params: MoneyParams): Promise<MoneyTotals> {
+  return sumMoney(await loadMoneyEvents(params), params.baseCurrency);
+}
+
+/** `branchId` limits the money to one branch (ADR-012); leave it out for the whole business. */
+export async function loadMoneyReceivedByStaff(params: MoneyParams): Promise<MoneyReceived> {
+  const { baseCurrency } = params;
+  const events = await loadMoneyEvents(params);
 
   const result: MoneyReceived = { repairs: 0, pos: 0, otherInvoices: 0, total: 0, salesPaidOn: 0, invoicesPaidOn: 0, staff: [] };
   const rows = new Map<string, StaffRevenueRow & { jobIds: Set<string>; saleIds: Set<string> }>();
   const sales = new Set<string>();
   const invoices = new Set<string>();
 
-  const credit = (who: Person, channel: Channel, amount: number, on: { jobId?: string | null; saleId?: string | null }) => {
-    result[channel] += amount;
-    if (!who) return;
-    const row = rows.get(who.id) ?? { userId: who.id, name: who.name, repairs: 0, pos: 0, otherInvoices: 0, total: 0, jobs: 0, sales: 0, jobIds: new Set<string>(), saleIds: new Set<string>() };
-    row[channel] += amount;
-    if (amount > 0 && on.jobId) row.jobIds.add(on.jobId);
-    if (amount > 0 && on.saleId) row.saleIds.add(on.saleId);
-    rows.set(who.id, row);
-  };
-  const base = (r: { amount: number; currency: string; exchangeRateToBase: number | null }) =>
-    toBaseAmount({ amount: r.amount, currency: r.currency, baseCurrency, exchangeRateToBase: r.exchangeRateToBase });
-
-  for (const p of payments) {
-    if (p.saleId) sales.add(p.saleId);
-    else if (p.invoiceId) invoices.add(p.invoiceId);
-    const { who, channel } = creditFor(p);
-    credit(who, channel, base(p), { jobId: p.invoice?.jobId, saleId: p.saleId });
-  }
-  for (const r of [...oldRefundPayments, ...refunds]) {
-    const { who, channel } = creditFor(r);
-    credit(who, channel, -base(r), {});
-  }
-  for (const job of paidJobsWithoutInvoice) {
-    credit(job.createdBy, "repairs", job.clientBill ?? 0, { jobId: job.id });
+  for (const e of events) {
+    if (e.amount > 0 && e.saleId) sales.add(e.saleId);
+    else if (e.amount > 0 && e.invoiceId) invoices.add(e.invoiceId);
+    result[e.channel] += e.amount;
+    if (!e.who) continue;
+    const row = rows.get(e.who.id) ?? { userId: e.who.id, name: e.who.name, repairs: 0, pos: 0, otherInvoices: 0, total: 0, jobs: 0, sales: 0, jobIds: new Set<string>(), saleIds: new Set<string>() };
+    row[e.channel] += e.amount;
+    if (e.amount > 0 && e.jobId) row.jobIds.add(e.jobId);
+    if (e.amount > 0 && e.saleId) row.saleIds.add(e.saleId);
+    rows.set(e.who.id, row);
   }
 
   const money = (n: number) => roundMoney(n, baseCurrency);

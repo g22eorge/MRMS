@@ -1,12 +1,13 @@
-import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, jobAmountOwed } from "@/lib/commercial/amount-owed";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
 import {
   LONG_STUCK_DAYS,
-  STUCK_AFTER_DAYS,
   longStuckBefore,
   needFilterWhere,
 } from "@/lib/dashboard/needs-action-filters";
+import type { Prisma } from "@prisma/client";
+import { overdueJobWhere } from "@/lib/jobs/overdue";
 import { prisma } from "@/lib/prisma";
 
 import { alertStaysClosed, type MessagingAlert } from "./messaging-alert";
@@ -93,7 +94,9 @@ export async function loadNeedsActionData(params: {
   const sales = has("SALES");
   const complaints = has("COMPLAINTS");
 
-  const stuck = needFilterWhere("stuck", now);
+  // "Overdue" (lib/jobs/overdue.ts): the same rule as the job list's overdue
+  // filter, which this row opens.
+  const stuck: Prisma.JobWhereInput = jobs ? await overdueJobWhere(prisma, { orgId, ...branch }, now) : {};
   const unassigned = needFilterWhere("unassigned", now);
   const uncontacted = needFilterWhere("uncontacted", now);
   const unpaid = needFilterWhere("unpaid", now);
@@ -227,16 +230,15 @@ export async function loadNeedsActionData(params: {
     ? await prisma.invoice.findMany({
         where: { orgId, jobId: { in: owedJobIds }, status: { not: "VOID" } },
         select: {
-          jobId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
+          jobId: true, status: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
           creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
         },
       })
     : [];
-  const owedByJob = new Map<string, number>();
-  for (const inv of jobInvoices) {
-    if (inv.jobId) owedByJob.set(inv.jobId, documentOwed(inv, baseCurrency).base.owed);
-  }
-  const jobOwed = (job: { id: string; clientBill: number | null }) => owedByJob.get(job.id) ?? Math.max(0, job.clientBill ?? 0);
+  // One rule (lib/commercial/amount-owed.ts): the issued invoice, else the bill.
+  const invoiceByJob = new Map(jobInvoices.flatMap((inv) => (inv.jobId ? [[inv.jobId, inv] as const] : [])));
+  const jobOwed = (job: { id: string; clientBill: number | null; clientPaid?: boolean }) =>
+    jobAmountOwed({ clientBill: job.clientBill, clientPaid: job.clientPaid ?? false }, invoiceByJob.get(job.id), baseCurrency);
   const unpaidAmount = roundMoney(unpaidJobs.reduce((s, j) => s + jobOwed(j), 0), baseCurrency);
   const readyAmount = roundMoney(
     readyJobs.filter((j) => !j.clientPaid).reduce((s, j) => s + jobOwed(j), 0),
@@ -302,13 +304,13 @@ export async function loadNeedsActionData(params: {
       rows.push(
         {
           key: "stuck",
-          label: `Stuck over ${STUCK_AFTER_DAYS} days`,
+          label: "Overdue",
           sub: stuckLong > 0
             ? `Oldest ${stuckOldestDays} days · ${stuckLong} over ${LONG_STUCK_DAYS}, close or chase`
             : `Oldest ${stuckOldestDays} days`,
           count: stuckCount,
           sev: "crit",
-          href: "/jobs?need=stuck",
+          href: "/jobs?overdue=1",
         },
         { key: "unassigned", label: "No technician", sub: "Active, not assigned", count: unassignedCount, sev: "warn", href: "/jobs?need=unassigned" },
         { key: "uncontacted", label: "Client never updated", sub: "Active, no update sent", count: uncontactedCount, sev: "warn", href: "/jobs?need=uncontacted" },

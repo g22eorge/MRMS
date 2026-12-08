@@ -11,7 +11,6 @@ import { ACTIVE_JOB_STATUSES, ACTIVE_STATUSES_EXPECTING_CONTACT, type JobStatus,
  * row and the list's overdue filter disagreed on which statuses counted.
  */
 
-export const STUCK_AFTER_DAYS = 7;
 export const LONG_STUCK_DAYS = 90;
 
 const DAY_MS = 86_400_000;
@@ -28,19 +27,20 @@ export function parseNeedFilter(value: string | null | undefined): NeedFilter | 
 }
 
 export const NEED_FILTER_LABEL: Record<NeedFilter, string> = {
-  stuck: `Stuck over ${STUCK_AFTER_DAYS} days`,
+  stuck: "Overdue",
   unassigned: "No technician",
   uncontacted: "Client never updated",
   unpaid: "Completed, unpaid",
 };
 
-export function needFilterWhere(need: NeedFilter, now: Date = new Date()): Prisma.JobWhereInput {
+/**
+ * "stuck" is the overdue rule (lib/jobs/overdue.ts, owner 2026-12-08): past
+ * the promised time, or a week in the shop with no promise. It needs a read,
+ * so it is `overdueJobWhere`, not this function.
+ */
+export function needFilterWhere(need: Exclude<NeedFilter, "stuck">, now: Date = new Date()): Prisma.JobWhereInput {
+  void now;
   switch (need) {
-    case "stuck":
-      return {
-        status: { in: WORK_STATUSES as JobStatus[] },
-        receivedAt: { lt: new Date(now.getTime() - STUCK_AFTER_DAYS * DAY_MS) },
-      };
     case "unassigned":
       return {
         status: { in: WORK_STATUSES as JobStatus[] },

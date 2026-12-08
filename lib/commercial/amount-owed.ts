@@ -133,3 +133,18 @@ export const CREDIT_NOTE_AMOUNT_SELECT = {
   currency: true,
   exchangeRateToBase: true,
 } as const;
+
+/**
+ * What a customer owes on a repair job (owner 2026-12-08, one rule): its
+ * invoice once issued, after credits and payments; before that (no invoice,
+ * or only a draft) the bill on the job unless the job is marked paid. A voided
+ * invoice is ignored.
+ */
+export function jobAmountOwed(
+  job: { clientBill: number | null; clientPaid: boolean },
+  invoice: (OwedDocument & { status: string }) | null | undefined,
+  baseCurrency: string,
+): number {
+  if (invoice && invoice.status !== "VOID" && invoice.status !== "DRAFT") return documentOwed(invoice, baseCurrency).base.owed;
+  return !job.clientPaid && (job.clientBill ?? 0) > 0 ? job.clientBill ?? 0 : 0;
+}

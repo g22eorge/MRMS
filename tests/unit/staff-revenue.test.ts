@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { loadCashCollectionsByChannel } from "@/lib/finance/reconciliation";
-import { loadMoneyReceivedByStaff } from "@/lib/finance/staff-revenue";
+import { loadMoneyReceived, loadMoneyReceivedByStaff, loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
 import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
@@ -91,4 +91,22 @@ test("another organisation's money is not counted", async () => {
   const other = (await createOrg(db, "staff-revenue-other")).id;
   const received = await loadMoneyReceivedByStaff({ orgId: other, baseCurrency: "UGX", range: { start, end } });
   expect([received.total, received.staff.length]).toEqual([0, 0]);
+});
+
+test("the series buckets money by when it came in, and a refund record comes off its month", async () => {
+  const sale = await db.sale.create({ data: { orgId, branchId: await mainBranch(db, orgId), saleNumber: `S-${uniq()}`, status: "PAID", totalAmount: 40, createdById: ann } as never });
+  await pay({ saleId: sale.id, amount: 40, receivedAt: inFebruary });
+  await db.refund.create({ data: { orgId, branchId: await mainBranch(db, orgId), saleId: sale.id, amount: 15, refundedAt: inMarch, createdById: ann } as never });
+
+  const range = { start: new Date("2031-02-01T00:00:00Z"), end };
+  const series = await loadMoneyReceivedSeries({
+    orgId, baseCurrency: "UGX", range,
+    bucketOf: (at) => (at < start ? "feb" : "mar"),
+  });
+  const march = await loadMoneyReceived({ orgId, baseCurrency: "UGX", range: { start, end } });
+
+  expect(series.get("mar")).toEqual(march);
+  expect(march.pos).toBe(25 - 15);
+  expect(series.get("feb")?.pos).toBe(40);
+  expect(series.get("feb")?.repairs).toBe(500);
 });

@@ -52,6 +52,8 @@ export type JobRow = {
   assignedTo?: string;
   receivedAt: Date;
   updatedAt?: Date;
+  /** Past its promised time, or a week in with no promise (lib/jobs/overdue.ts). */
+  overdue?: boolean;
   externalTechBill?: number | null;
   clientBill?: number | null;
   clientPaid?: boolean | null;
@@ -523,8 +525,8 @@ export function JobTable({
             job.jobNumber,
           ].filter(Boolean);
 
-          // Enhancement 2: red left border for overdue (≥7 days active)
-          const isOverdue = isActive && ageDays >= 7;
+          // Overdue by the one rule, worked out on the server (lib/jobs/overdue.ts).
+          const isOverdue = Boolean(job.overdue);
           // Enhancement 6: last-updated staleness (show when not updated in 48h+)
           const updatedAgo = job.updatedAt
             ? Math.floor((Date.now() - new Date(job.updatedAt).getTime()) / 3600000)

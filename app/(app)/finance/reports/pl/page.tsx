@@ -213,16 +213,16 @@ export default async function PLPage({
               {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
             </p>
             <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
-              Money in less external repairs, cost of goods sold, expenses and refunds
+              Money in (less refunds) less external repairs, cost of goods sold and expenses
             </p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {([
-              ["Money in", figures.moneyIn],
+              ["Money in", figures.moneyReceived],
+              ["Refunds taken off", figures.refunds],
               ["External repairs", figures.technicianCost],
               ["Cost of goods sold", figures.costOfGoods],
               ["Expenses", figures.expenses],
-              ["Refunds", figures.refunds],
             ] as const).map(([label, amount]) => (
               <div key={label}>
                 <p className="text-[0.75rem] text-[var(--ink-muted)]">{label}</p>

@@ -1,7 +1,7 @@
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn } from "@/lib/date-ranges";
-import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { CREDIT_NOTE_AMOUNT_SELECT, jobAmountOwed } from "@/lib/commercial/amount-owed";
 import { formatMoney, toBaseAmount } from "@/lib/currency";
 import { formatEATTime } from "@/lib/date-eat";
 import { getOrgModules } from "@/lib/module-access";
@@ -135,10 +135,7 @@ export async function FrontDeskDashboard({
       : Promise.resolve([]),
   ]);
 
-  const owedOn = (job: (typeof readyJobs)[number]): number => {
-    if (job.invoice && job.invoice.status !== "VOID") return documentOwed(job.invoice, baseCurrency).base.owed;
-    return !job.clientPaid && (job.clientBill ?? 0) > 0 ? job.clientBill ?? 0 : 0;
-  };
+  const owedOn = (job: (typeof readyJobs)[number]): number => jobAmountOwed(job, job.invoice, baseCurrency);
 
   const readyRows: WorkRow[] = readyJobs.map((job) => {
     const owed = owedOn(job);

@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { getClientStatement } from "@/lib/commercial/statements";
-import { AGE_BUCKETS, AGE_BUCKET_LABEL } from "@/lib/finance/aged-receivables";
+import { AGE_BUCKETS, AGE_BUCKET_LABEL, loadAgedReceivables } from "@/lib/finance/aged-receivables";
+import { loadReceivablesTotal } from "@/lib/finance/reconciliation";
 import { prisma } from "@/lib/prisma";
 import { ensureMainBranch } from "@/lib/branches/scope";
 
@@ -62,13 +63,20 @@ beforeAll(async () => {
       { orgId, branchId: northId, clientId: creditClientId, invoiceNumber: n("OWE"), totalAmount: 500, issuedAt: daysAgo(60), dueDate: daysAgo(45) },
     ],
   });
+  // A sale owes only once money has been taken on it (owner 2026-12-08): 100
+  // of 700 paid leaves 600. A cart nobody has paid on is not debt.
+  const sale = await prisma.sale.create({
+    data: { orgId, branchId: northId, clientId, saleNumber: n("SALE20"), totalAmount: 700, paidAmount: 100, createdAt: daysAgo(20) },
+  });
+  await prisma.payment.create({ data: { orgId, branchId: northId, saleId: sale.id, amount: 100, receivedAt: daysAgo(20) } as never });
   await prisma.sale.create({
-    data: { orgId, branchId: northId, clientId, saleNumber: n("SALE20"), totalAmount: 600, createdAt: daysAgo(20) },
+    data: { orgId, branchId: northId, clientId, saleNumber: n("CART"), totalAmount: 999, createdAt: daysAgo(3) },
   });
 });
 
 afterAll(async () => {
   for (const id of [orgId, otherOrgId]) {
+    await prisma.payment.deleteMany({ where: { orgId: id } });
     await prisma.sale.deleteMany({ where: { orgId: id } });
     await prisma.invoice.deleteMany({ where: { orgId: id } });
     await prisma.client.deleteMany({ where: { orgId: id } });
@@ -104,6 +112,23 @@ describe("statement ageing", () => {
     expect(statement.totals.outstanding).toBe(10_900);
     expect(statement.ageing.total).toBe(statement.totals.outstanding);
     expect(statement.ageing.bands.reduce((s, b) => s + b.amount, 0)).toBe(statement.totals.outstanding);
+  });
+
+  test("owed to you is one figure: the receivables total, the aged report and the statements agree", async () => {
+    const [total, aged, one, two] = await Promise.all([
+      loadReceivablesTotal(orgId, "UGX"),
+      loadAgedReceivables({ orgId, baseCurrency: "UGX", zone: ZONE, asAt: TODAY }),
+      getClientStatement(orgId, clientId, "UGX", null, AS_AT),
+      getClientStatement(orgId, creditClientId, "UGX", null, AS_AT),
+    ]);
+    expect(total.total).toBe(11_400);
+    expect(aged.totals.total).toBe(total.total);
+    expect(one.ageing.total + two.ageing.total).toBe(total.total);
+  });
+
+  test("a cart nobody has paid on is not on the statement", async () => {
+    const statement = await getClientStatement(orgId, clientId, "UGX", null, AS_AT);
+    expect(statement.lines.some((l) => l.number === n("CART"))).toBe(false);
   });
 
   test("the lines carry the invoice due date, and none for a sale", async () => {

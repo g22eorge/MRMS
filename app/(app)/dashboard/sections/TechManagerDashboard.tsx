@@ -7,6 +7,8 @@ import { StatCards } from "@/components/ui/StatCards";
 
 import { JobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { routeLabel } from "@/lib/nav/registry";
+import { overdueJobWhere } from "@/lib/jobs/overdue";
+import { keepBranchLink } from "@/lib/reports/branch-view";
 import { prisma } from "@/lib/prisma";
 
 import { loadOrgBaseCurrency, loadRepairRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
@@ -17,9 +19,10 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
   const tz = await loadOrgZone(orgId);
   const mtdStart = startOfMonthIn(today, tz);
   const todayStart = startOfDayIn(today, tz);
-  const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
 
   const orgFilter = orgId ? { orgId } : {};
+  // Fails closed: with no org it matches nothing rather than every tenant.
+  const overdueScope = { orgId: orgId ?? "__no_org__", ...branch };
 
   const [
     completedMtd,
@@ -48,16 +51,15 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
       },
       select: { assignedTo: { select: { id: true, name: true, role: true } } },
     }),
-    prisma.job.findMany({
-      where: {
-        ...orgFilter,
-        ...branch,
-        status: { in: ["RECEIVED","DIAGNOSING","REFERRED","AWAITING_APPROVAL","IN_REPAIR"] as JobStatus[] },
-        receivedAt: { lt: threeDaysAgo },
-      },
-      select: { id: true, jobNumber: true, status: true, receivedAt: true },
-      orderBy: { receivedAt: "asc" },
-      take: 8,
+    // Overdue by the one rule (lib/jobs/overdue.ts), counted in full; the
+    // oldest few are listed.
+    overdueJobWhere(prisma, overdueScope, today).then(async (overdue) => {
+      const where = { AND: [overdueScope, overdue] };
+      const [count, rows] = await Promise.all([
+        prisma.job.count({ where }),
+        prisma.job.findMany({ where, select: { id: true, jobNumber: true, status: true, receivedAt: true }, orderBy: { receivedAt: "asc" }, take: 4 }),
+      ]);
+      return { count, rows };
     }),
     prisma.job.count({
       where: { ...orgFilter, ...branch, status: { in: ["RECEIVED","DIAGNOSING","REFERRED","IN_REPAIR"] as JobStatus[] }, assignedToId: null },
@@ -103,7 +105,8 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
     : 0;
 
   const partsConsumed = partsActivity.filter(p => p.type === "OUT").reduce((s, p) => s + p.quantity, 0);
-  const overdueWithDays = overdueJobs.map(j => ({ ...j, ageDays: Math.floor((today.getTime() - new Date(j.receivedAt).getTime()) / 86400000) }));
+  const overdueCount = overdueJobs.count;
+  const overdueWithDays = overdueJobs.rows.map(j => ({ ...j, ageDays: Math.floor((today.getTime() - new Date(j.receivedAt).getTime()) / 86400000) }));
 
   const trendMonths = trendMonthsSinceStartOfYear(today);
   const currency = await loadOrgBaseCurrency(orgId);
@@ -113,7 +116,7 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
     <div className="space-y-4">
       <DashboardHero
         title="Tech Operations"
-        summary={`${receivedToday} in · ${completedToday} out today · ${overdueWithDays.length} overdue · avg ${avgTurnaround.toFixed(1)}d turnaround`}
+        summary={`${receivedToday} in · ${completedToday} out today · ${overdueCount} overdue · avg ${avgTurnaround.toFixed(1)}d turnaround`}
         primaryHref="/jobs"
         primaryLabel={routeLabel("/jobs")}
         secondaryHref="/technicians"
@@ -134,24 +137,24 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
           { label: "Completed MTD", value: String(completedMtd.length), sub: `avg ${avgTurnaround.toFixed(1)}d turnaround`, href: "/jobs?status=COMPLETED" },
           { label: "Open Jobs", value: String(openJobs), sub: `${diagnosingCount} diagnosing`, href: "/jobs" },
           {
-            label: "Overdue (3d+)",
-            value: String(overdueWithDays.length),
+            label: "Overdue",
+            value: String(overdueCount),
             sub: `${unassignedCount} unassigned`,
-            href: "/jobs",
-            tone: overdueWithDays.length > 0 ? "crit" : "good",
-            muted: overdueWithDays.length === 0,
+            href: keepBranchLink("/jobs?overdue=1", branch),
+            tone: overdueCount > 0 ? "crit" : "good",
+            muted: overdueCount === 0,
           },
           { label: "Parts Used MTD", value: String(partsConsumed), sub: "units consumed", href: "/inventory" },
         ]}
       />
 
       {/* Attention banner */}
-      {(overdueWithDays.length > 0 || unassignedCount > 0) && (
+      {(overdueCount > 0 || unassignedCount > 0) && (
         <section className="panel-shadow rounded-xl border border-[var(--accent)]/25 bg-[var(--panel)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <span className="text-[0.8125rem] font-bold text-[var(--accent)]">Attention Required</span>
             {unassignedCount > 0 && <Link href="/jobs?assignedToId=unassigned" className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1 text-[0.8125rem] font-medium text-[var(--ink)]">{unassignedCount} unassigned</Link>}
-            {overdueWithDays.length > 0 && <span className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueWithDays.length} overdue 3+ days</span>}
+            {overdueCount > 0 && <Link href={keepBranchLink("/jobs?overdue=1", branch)} className="rounded-full border border-white/10 bg-[#0b0b0b] px-2.5 py-1 text-[0.8125rem] font-medium text-white/90">{overdueCount} overdue</Link>}
           </div>
         </section>
       )}
@@ -215,7 +218,7 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
         </section>
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={repairTrend} currency={currency} label="Repair Revenue & Margin Trend" emptyMessage="No completed repair jobs yet for this period." />
+      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={repairTrend} currency={currency} label="Repair value & margin (repairs finished)" emptyMessage="No completed repair jobs yet for this period." />
     </div>
   );
 }

@@ -164,9 +164,10 @@ describe("finance home figures", () => {
     const start = new Date("2026-11-01T00:00:00Z");
     const range = { start, end: new Date("2026-11-30T23:59:59Z") };
 
-    const northIn = r.bucketCashCollections(await r.loadCashCollectionRows({ orgId, start, branchId: northId }), "UGX", range);
+    const { loadMoneyReceived } = await import("@/lib/finance/staff-revenue");
+    const northIn = await loadMoneyReceived({ orgId, baseCurrency: "UGX", range, branchId: northId });
     expect(northIn.total).toBe(NORTH.paid);
-    const allIn = r.bucketCashCollections(await r.loadCashCollectionRows({ orgId, start }), "UGX", range);
+    const allIn = await loadMoneyReceived({ orgId, baseCurrency: "UGX", range });
     expect(allIn.total).toBe(NORTH.paid + SOUTH.paid);
 
     expect(r.bucketExpenses(await r.loadExpenseRows({ orgId, start, branchId: northId }), "UGX", range)).toBe(NORTH.expense);
