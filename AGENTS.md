@@ -309,6 +309,21 @@ Troubleshooting document issues:
 
 Use the in-app browser for local UI checks when the user is already viewing localhost.
 
+Links and the pages they open share one rule (link audit, 2026-12-08):
+
+- A page that turns some roles away takes its rule from `PAGE_RULES` in
+  `lib/nav/page-guards.ts` and checks it with `pageAdmits("<href>", user)`.
+- Any link to such a page, in a menu, hub, checklist, help guide, tile or
+  related-links row, asks `canFollow(href, user)` first and is left out (or
+  shown as plain text) when it is false. Never write a separate role list
+  for a link.
+- `tests/unit/page-rules.test.ts` checks the rules and the pages agree;
+  `tests/e2e/every-link-opens.spec.ts` signs in as every seeded role and fails
+  on a link that crashes, is missing, or sends the person back.
+- Raw SQL compares an enum column as text (`"status"::text IN (...)`);
+  `tests/unit/raw-sql-enum-cast.test.ts` enforces it. Reports was down on
+  2026-12-08 for want of that cast.
+
 Recent known UI behavior:
 
 - Notification bell popover is expected to stay anchored inside the viewport, not open far off-screen.

@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { SettingsShell, type SettingsNavGroup, type SettingsNavItem } from "@/components/settings/SettingsShell";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
-import { checkIsPlatformAdmin } from "@/lib/platform-admin";
+import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin";
+import { pageAdmits } from "@/lib/nav/page-guards";
 
 export default async function SettingsLayout({ children }: { children: ReactNode }) {
   const { user } = await requireOrgSession();
@@ -16,6 +17,8 @@ export default async function SettingsLayout({ children }: { children: ReactNode
   const permUser = { role: user.role, permissions: user.permissions };
   const isAdmin = user.role === "ADMIN";
   const isOps = user.role === "ADMIN" || user.role === "OPS";
+  // Data repair opens only for the platform operator, or any admin on the care site.
+  const opensDataHeal = pageAdmits("/settings/data-heal", { ...permUser, opsTools: await checkCanRunOpsTools(user) });
 
   const items = {
     profile: {
@@ -218,7 +221,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
       title: "System",
       items: [
         isAdmin ? items.ai : null,
-        isAdmin ? items.dataHeal : null,
+        opensDataHeal ? items.dataHeal : null,
         isAdmin && checkIsPlatformAdmin(user.email ?? "") ? items.backups : null,
         isAdmin ? items.audit : null,
       ].filter(Boolean) as SettingsNavItem[],

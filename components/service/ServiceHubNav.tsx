@@ -6,6 +6,7 @@ import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { usePathname } from "next/navigation";
 
 import { SERVICE_ROUTES, SERVICE_NAV } from "@/lib/service/routes";
+import { canFollow, type LinkUser } from "@/lib/nav/page-guards";
 
 function isActive(pathname: string, href: string) {
   // Overview must not stay lit on the sub-module routes.
@@ -19,11 +20,14 @@ function isActive(pathname: string, href: string) {
  * reads as one hub (like the Finance/Documents shells). The sub-modules are
  * top-level routes, so this is dropped inline per page rather than via layout.
  */
-export function ServiceHubNav() {
+export function ServiceHubNav({ viewer }: { viewer: LinkUser }) {
   const pathname = usePathname();
+  // Only the sections this person can open; a single tab is no hub at all.
+  const tabs = SERVICE_NAV.filter((item) => canFollow(item.href, viewer));
+  if (tabs.length < 2) return null;
   return (
     <ScrollStrip label="Service sections" className="flex gap-1.5 border-b border-[var(--line)] pb-3">
-      {SERVICE_NAV.map((item) => {
+      {tabs.map((item) => {
         const selected = isActive(pathname, item.href);
         return (
           <Link

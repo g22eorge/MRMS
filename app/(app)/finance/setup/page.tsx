@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
@@ -83,7 +84,7 @@ export default async function FinanceSetupPage() {
   const { user } = await requireOrgSession();
   await assertModule(user.orgId, "INVOICING");
   if (!user.orgId) redirect("/dashboard");
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!pageAdmits("/finance/setup", user)) redirect("/finance");
   const orgId = user.orgId;
 
   const [position, stockSuggestion, org, zone] = await Promise.all([

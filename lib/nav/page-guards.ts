@@ -1,6 +1,7 @@
 import type { Role } from "@prisma/client";
 
 import { can } from "@/lib/permissions";
+import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
 
 /**
  * Each page's own rule: who gets in. The menu (lib/nav/sidebar-model) shows a
@@ -25,6 +26,64 @@ export const PAGE_GUARDS: Record<string, (user: AccessUser) => boolean> = {
   "/payables": (user) => seesRepairPayables(user) || can.runFinancialReports(user) || can.viewFinancials(user),
   "/payout-followups": (user) => seesRepairPayables(user),
 };
+
+/**
+ * Who a page lets in, for pages the menu does not build itself from. Each page
+ * calls its own rule here (`pageAdmits`), and every link to it elsewhere in
+ * the app asks `canFollow` first, so a link is shown exactly to the people the
+ * page will open for. Before this, each checklist, hub and help page kept its
+ * own idea of who could go where, and about thirty links sent people back to
+ * the dashboard (link audit, 2026-12-08). tests/e2e/every-link-opens.spec.ts
+ * fails on any link that does that again.
+ *
+ * Kept apart from PAGE_GUARDS on purpose: the sidebar adds a link for every
+ * PAGE_GUARDS entry, and these pages are not all sidebar items.
+ *
+ * Two facts cannot be worked out here, because this file also runs in the
+ * browser: whether someone is the platform operator, and whether this
+ * deployment lets an organisation admin run the operations tools. A server
+ * caller that links to those pages passes them in.
+ */
+export type LinkUser = AccessUser & { platformAdmin?: boolean; opsTools?: boolean };
+
+export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
+  "/reports": (user) => can.viewAccountsSummary(user),
+  "/service": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK"].includes(user.role),
+  "/complaints": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS"].includes(user.role),
+  "/field": (user) => can.manageFieldVisits(user) || can.recordFieldSignoffs(user),
+  "/jobs/new": (user) => can.createJob(user),
+  "/pos/till": (user) => can.openPosSession(user),
+  "/documents/job-cards": (user) => can.generateJobCards(user),
+  "/inventory/supplier-bills": (user) => can.manageInventory(user),
+  "/finance/expenses": (user) => can.viewFinancials(user) && canAccessFinanceHub(user.role),
+  "/finance/setup": (user) => canAccessAccountantFinance(user.role),
+  "/finance/accounts": (user) => can.viewFinancials(user) && canAccessAccountantFinance(user.role),
+  "/finance/tax-rates": (user) => ["ADMIN", "MANAGER"].includes(user.role) && canAccessFinanceHub(user.role),
+  "/settings/branding": (user) => can.manageUsers(user),
+  "/settings/users": (user) => user.role === "ADMIN",
+  "/settings/notifications": (user) => can.viewNotifications(user),
+  "/settings/notifications/whatsapp": (user) => user.role === "ADMIN",
+  "/settings/backups": (user) => user.role === "ADMIN" && Boolean(user.platformAdmin),
+  "/settings/data-heal": (user) => user.role === "ADMIN" && Boolean(user.opsTools),
+};
+
+/** A page's own rule. Throws for a page that has none, so a typo cannot open a page. */
+export function pageAdmits(href: keyof typeof PAGE_RULES, user: LinkUser): boolean {
+  const rule = PAGE_RULES[href];
+  if (!rule) throw new Error(`No page rule for ${href}`);
+  return rule(user);
+}
+
+/**
+ * Whether a link should be shown to this person: false when the page it
+ * points at would turn them away. Addresses with no rule here are left to the
+ * page (true); PAGE_GUARDS pages are judged by lib/nav/page-access.
+ */
+export function canFollow(href: string, user: LinkUser): boolean {
+  const path = href.split(/[?#]/)[0];
+  const rule = PAGE_RULES[path];
+  return rule ? rule(user) : true;
+}
 
 /**
  * Sales staff and technicians work their own quotations and receipts; the whole

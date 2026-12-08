@@ -1,3 +1,5 @@
+import { canFollow } from "@/lib/nav/page-guards";
+import { wholeBusinessBooksClosed } from "@/lib/finance/branch-books";
 import { StatCards } from "@/components/ui/StatCards";
 import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
@@ -40,6 +42,7 @@ export default async function PLPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  const booksClosed = wholeBusinessBooksClosed(user);
   if (!can.viewFinancials(user)) redirect("/dashboard");
 
   const sp = await searchParams;
@@ -580,7 +583,11 @@ export default async function PLPage({
           { label: "Accounts", href: "/finance/accounts" },
           { label: "Expenses", href: "/finance/expenses" },
           { label: "Bank accounts", href: "/finance/bank" },
-        ].map((link) => (
+        ]
+          // Only pages this person can open: Accounts is for accountants, and
+          // the two ledger statements are closed to someone limited to a branch.
+          .filter((link) => canFollow(link.href, user) && !(booksClosed && /balance-sheet|trial-balance/.test(link.href)))
+          .map((link) => (
           <Link
             key={link.href}
             href={link.href}

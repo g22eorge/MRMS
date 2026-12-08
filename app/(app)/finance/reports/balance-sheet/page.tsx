@@ -1,4 +1,5 @@
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { StatCards } from "@/components/ui/StatCards";
 import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
@@ -326,7 +327,7 @@ export default async function BalanceSheetPage({
           { label: "Aged receivables", href: "/finance/reports/aged-receivables" },
           { label: "Accounts", href: "/finance/accounts" },
           { label: "Bank accounts", href: "/finance/bank" },
-        ].map((link) => (
+        ].filter((link) => canFollow(link.href, user)).map((link) => (
           <Link
             key={link.href}
             href={link.href}

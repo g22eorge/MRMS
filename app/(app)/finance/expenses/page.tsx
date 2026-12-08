@@ -1,4 +1,5 @@
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import Link from "next/link";
 import { parseSupportedCurrencies, readCurrencyAndRate, rowToBase } from "@/lib/currency";
 import { redirect } from "next/navigation";
@@ -81,7 +82,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const { user, orgId } = await requireOrgSession();
   await assertModule(orgId, "INVOICING");
   const db = orgDb(orgId);
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
 
   const sp = await searchParams;
   const catFilter = CATEGORIES.includes(sp.category as ExpenseCategory)
@@ -817,7 +818,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
     <>
       <Link href="/finance/recurring-expenses" className={quietLink}>Repeating expenses</Link>
       <Link href="/finance/reports/pl" className={quietLink}>Profit and loss</Link>
-      <a href={`/api/reports/export?type=expenses&month=${exportPeriod.month}${branchQuery(branchView)}`} className={quietLink} title={`Download ${exportPeriod.words} expenses as a spreadsheet file`}>Export</a>
+      {/* Same rule as /api/reports/export for expenses: operations staff see the list but not the file. */}
+      {can.runFinancialReports(user) ? (
+  <a href={`/api/reports/export?type=expenses&month=${exportPeriod.month}${branchQuery(branchView)}`} className={quietLink} title={`Download ${exportPeriod.words} expenses as a spreadsheet file`}>Export</a>
+      ) : null}
     </>
   );
   const dialogProps = {

@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 
@@ -302,7 +303,7 @@ export default async function TechniciansPage({
     { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: "Awaiting approval", count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
   ];
   return (
-    <ListPageLayout topBar={<ServiceHubNav />}>
+    <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />}>
       {/* ── Mobile KPI strip ── */}
       <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
         {([
@@ -334,7 +335,7 @@ export default async function TechniciansPage({
         <div className={cardClass}>
           <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
             <h2>Technician workload</h2>
-            <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage technicians</Link>
+            {canFollow("/settings/users", user) ? <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage technicians</Link> : null}
           </div>
           <div className="divide-y divide-[var(--line)]">
             {techWorkload.map((tech) => (

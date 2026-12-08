@@ -6,6 +6,7 @@
  */
 
 import { getOrgModules } from "@/lib/module-access";
+import { canFollow, type LinkUser } from "@/lib/nav/page-guards";
 import { prisma } from "@/lib/prisma";
 
 export type ChecklistStep = {
@@ -24,7 +25,13 @@ export type OnboardingStatus = {
   totalCount: number;
 };
 
-export async function getOnboardingStatus(orgId: string): Promise<OnboardingStatus> {
+/**
+ * `viewer` is the person looking: a step whose page would turn them away is
+ * left out, and the list is hidden when nothing left on it is theirs to do.
+ * Without this, front desk and technicians were offered Branding and Set up
+ * books, and both sent them back to the dashboard (link audit, 2026-12-08).
+ */
+export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Promise<OnboardingStatus> {
   const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules, openingEntry] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: orgId },
@@ -95,14 +102,15 @@ export async function getOnboardingStatus(orgId: string): Promise<OnboardingStat
     ...firstWorkStep(modules, { jobCount, saleCount, invoiceCount }),
   ];
 
-  const doneCount = steps.filter((s) => s.done).length;
-  const allDone = doneCount === steps.length;
+  const theirs = viewer ? steps.filter((step) => canFollow(step.href, viewer)) : steps;
+  const doneCount = theirs.filter((s) => s.done).length;
+  const allDone = doneCount === theirs.length;
 
   return {
     show: !allDone && ageDays <= 30,
-    steps,
+    steps: theirs,
     doneCount,
-    totalCount: steps.length,
+    totalCount: theirs.length,
   };
 }
 

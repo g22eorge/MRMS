@@ -3,6 +3,7 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { checkPlanLimit } from "@/lib/plan-limits";
 import { posSalesTotals } from "@/lib/pos/sales-totals";
@@ -441,7 +442,7 @@ export default async function PosPage({
         extra={sortForm}
         primary={
           <div className="flex items-center gap-2">
-            <Link href="/pos/till" className="rounded-[10px] border border-[var(--line)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ink)] hover:border-[var(--accent)]/50">Till count</Link>
+            {canFollow("/pos/till", user) ? <Link href="/pos/till" className="rounded-[10px] border border-[var(--line)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ink)] hover:border-[var(--accent)]/50">Till count</Link> : null}
             <form action={createSaleAction}>
               <SubmitButton size="sm" pendingLabel="Creating…" className="rounded-[10px] px-3.5 font-semibold">New sale</SubmitButton>
             </form>
@@ -454,7 +455,7 @@ export default async function PosPage({
         }
       />
       {/* The toolbar shows the sort on a laptop only; a phone gets it here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}<Link href="/pos/till" className="text-sm font-semibold text-[var(--accent)]">Till count</Link></div>
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}{canFollow("/pos/till", user) ? <Link href="/pos/till" className="text-sm font-semibold text-[var(--accent)]">Till count</Link> : null}</div>
 
       <DataTable stickyHeader
         rows={sales}

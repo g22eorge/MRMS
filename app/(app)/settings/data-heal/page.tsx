@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -43,7 +44,7 @@ export default async function DataHealPage({
   const { user } = await getCurrentUserRole();
   // Platform operators everywhere; org ADMINs additionally on the
   // single-tenant care deployment (no second tenant exists to leak into).
-  if (!(await checkCanRunOpsTools(user))) {
+  if (!pageAdmits("/settings/data-heal", { ...user, opsTools: await checkCanRunOpsTools(user) })) {
     redirect("/dashboard");
   }
   // The device-details fix runs over every organisation in the database, and

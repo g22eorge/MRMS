@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -26,7 +27,7 @@ export default async function TaxRatesPage({
   const q = sp.q?.toLowerCase().trim() ?? "";
   const { user, orgId } = await requireOrgSession();
   await assertModule(orgId, "INVOICING");
-  if (!["ADMIN", "MANAGER"].includes(user.role)) redirect("/dashboard");
+  if (!pageAdmits("/finance/tax-rates", user)) redirect("/dashboard");
 
   const taxRates = await prisma.taxRate.findMany({
     where: { orgId },

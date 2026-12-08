@@ -38,7 +38,8 @@ export const FINANCE_NAV: Array<{ key: FinanceNavKey; href: string; label: strin
   { key: "expenses", href: FINANCE_ROUTES.expenses, label: "Expenses", roles: EVERYDAY_FINANCE_ROLES },
   { key: "bank", href: FINANCE_ROUTES.bank, label: "Bank", roles: EVERYDAY_FINANCE_ROLES },
   { key: "recurring", href: FINANCE_ROUTES.recurring, label: "Recurring", roles: EVERYDAY_FINANCE_ROLES },
-  { key: "tax_rates", href: FINANCE_ROUTES.taxRates, label: "Tax Rates", roles: EVERYDAY_FINANCE_ROLES },
+  // Matches the page's rule (PAGE_RULES in lib/nav/page-guards): admins and managers only.
+  { key: "tax_rates", href: FINANCE_ROUTES.taxRates, label: "Tax Rates", roles: ["ADMIN", "MANAGER"] },
   { key: "accounts", href: FINANCE_ROUTES.accounts, label: "Accounts", roles: ACCOUNTANT_ROLES },
   { key: "journal", href: FINANCE_ROUTES.journal, label: "Journal", roles: ACCOUNTANT_ROLES },
   { key: "check", href: FINANCE_ROUTES.check, label: "Books check", roles: ACCOUNTANT_ROLES },

@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,7 +8,6 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
-import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
@@ -46,7 +46,7 @@ export default async function SupplierBillsPage({
   // The currency the books are kept in. The payment form asks for the transfer
   // figures in this, since that is what the bank statement shows.
   const baseCurrency = org.baseCurrency ?? "UGX";
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!pageAdmits("/inventory/supplier-bills", user)) redirect("/inventory");
 
   const params = await searchParams;
   const page = parsePage(params.page);

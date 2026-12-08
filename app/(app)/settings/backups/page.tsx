@@ -3,13 +3,14 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { redirect } from "next/navigation";
 
 import { getCurrentUserRole } from "@/lib/session";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { checkCanManageBackups } from "@/lib/platform-admin";
+import { checkCanManageBackups, checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { DataTable } from "@/components/ui/DataTable";
 import { formatEATDateTime } from "@/lib/date-eat";
@@ -61,7 +62,7 @@ export default async function BackupsPage({
 }) {
   const { user } = await getCurrentUserRole();
   // Platform admin only: a backup is the whole database, every organisation's.
-  if (!checkCanManageBackups(user)) {
+  if (!pageAdmits("/settings/backups", { ...user, platformAdmin: checkIsPlatformAdmin(user.email ?? "") })) {
     redirect("/dashboard");
   }
   const feedback = await searchParams;

@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -535,7 +536,7 @@ export default async function PayoutFollowupsPage({
           ...(canSeeInvoices ? [{ label: "All invoices", href: "/documents/invoices" }] : []),
           ...(canSeeRepairs ? [{ label: "All jobs", href: "/jobs" }] : []),
           { label: "Accounts", href: "/finance/accounts" },
-        ]}
+        ].filter((link) => canFollow(link.href, user))}
       />
     </section>
   );

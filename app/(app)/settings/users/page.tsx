@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { hashPassword } from "better-auth/crypto";
 import { Role } from "@prisma/client";
@@ -480,7 +481,7 @@ export default async function UsersPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId } = await requireOrgSession();
-  if (user.role !== "ADMIN") {
+  if (!pageAdmits("/settings/users", user)) {
     redirect("/dashboard");
   }
 

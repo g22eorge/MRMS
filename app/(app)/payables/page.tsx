@@ -3,6 +3,8 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import type { ReactNode } from "react";
+import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -487,7 +489,7 @@ export default async function PayablesPage({
       ) : null}
       {r.kind === "BILL" ? (
         <>
-          <MenuActionLink href={`/inventory/supplier-bills/${r.id}`} icon="open">Open</MenuActionLink>
+          {canFollow("/inventory/supplier-bills", user) ? <MenuActionLink href={`/inventory/supplier-bills/${r.id}`} icon="open">Open</MenuActionLink> : null}
           {canBillPdf ? <MenuActionLink href={`/api/procurement/documents/supplier-bill/${r.id}`} external icon="download">Print</MenuActionLink> : null}
         </>
       ) : r.kind === "TECH" ? (
@@ -495,9 +497,9 @@ export default async function PayablesPage({
           <MenuActionLink href={`/jobs/${r.id}?tab=financials&returnTo=/payables&returnLabel=Payables`} icon="open">Open</MenuActionLink>
           {canJobCard ? <MenuActionLink href={`/api/jobs/${r.id}/job-card?download=1`} external icon="job">Download job card</MenuActionLink> : null}
         </>
-      ) : (
+      ) : canFollow("/finance/expenses", user) ? (
         <MenuActionLink href="/finance/expenses?status=unpaid" icon="open">Open expenses</MenuActionLink>
-      )}
+      ) : null}
     </RowActionsMenu>
   );
 
@@ -881,7 +883,7 @@ export default async function PayablesPage({
             pagination={pagination}
             renderMobileCard={(r) => (
               <div className="relative">
-                <Link href={rowHref(r)} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                <MaybeLink href={rowHref(r)} open={canFollow(rowHref(r), user)} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{r.creditor}</p>
                     <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(r.balance, r.currency)}</p>
@@ -890,7 +892,7 @@ export default async function PayablesPage({
                     <p className="truncate text-[var(--ink-muted)]">{kindLabel(r)}, <span className="mono">{r.ref}</span></p>
                     <StatusBadge tone={maturityTone(r)}>{r.ageLabel}</StatusBadge>
                   </div>
-                </Link>
+                </MaybeLink>
                 <div className="absolute right-2 top-1/2 -translate-y-1/2">{payablesMenu(r, true)}</div>
               </div>
             )}
@@ -899,10 +901,10 @@ export default async function PayablesPage({
                 key: "creditor",
                 header: "Owed to",
                 cell: (r) => (
-                  <Link href={rowHref(r)} className="block min-w-0">
+                  <MaybeLink href={rowHref(r)} open={canFollow(rowHref(r), user)} className="block min-w-0">
                     <span className="block max-w-[16rem] truncate whitespace-nowrap font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{r.creditor}</span>
                     <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{r.ref}</span>
-                  </Link>
+                  </MaybeLink>
                 ),
               },
               { key: "type", header: "What it is", className: "whitespace-nowrap text-[var(--ink-muted)]", cell: (r) => kindLabel(r) },
@@ -965,8 +967,13 @@ export default async function PayablesPage({
           ...(canSeeBills ? [{ label: "Supplier bills", href: "/inventory/supplier-bills" }] : []),
           { label: "Unpaid expenses", href: "/finance/expenses?status=unpaid" },
           { label: "Accounts", href: "/finance/accounts" },
-        ]}
+        ].filter((link) => canFollow(link.href, user))}
       />
     </section>
   );
+}
+
+/** A row that opens its record only for people that record's page lets in. */
+function MaybeLink({ href, open, className, children }: { href: string; open: boolean; className?: string; children: ReactNode }) {
+  return open ? <Link href={href} className={className}>{children}</Link> : <div className={className}>{children}</div>;
 }

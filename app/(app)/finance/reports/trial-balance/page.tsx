@@ -1,3 +1,4 @@
+import { canFollow } from "@/lib/nav/page-guards";
 import { StatCards } from "@/components/ui/StatCards";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -181,7 +182,7 @@ export default async function TrialBalancePage({
           { label: "Profit and loss", href: `/finance/reports/pl?year=${year}&month=${month}` },
           { label: "Balance sheet", href: `/finance/reports/balance-sheet?year=${year}&month=${month}` },
           { label: "Accounts", href: "/finance/accounts" },
-        ].map((link) => (
+        ].filter((link) => canFollow(link.href, user)).map((link) => (
           <Link
             key={link.href}
             href={link.href}

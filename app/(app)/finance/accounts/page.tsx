@@ -1,4 +1,5 @@
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
@@ -71,7 +72,7 @@ export default async function ChartOfAccountsPage({
   if (!can.viewFinancials(user)) redirect("/dashboard");
   // Accountant-only surface — keep non-accountant finance roles (e.g. OPS) out,
   // matching the hidden nav tab.
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!pageAdmits("/finance/accounts", user)) redirect("/finance");
 
   async function createAccount(fd: FormData) {
     "use server";

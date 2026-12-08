@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 
 import { requireOrgSession } from "@/lib/org-context";
@@ -19,7 +20,7 @@ const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] fon
 
 export default async function WhatsAppSettingsPage() {
   const { user, orgId } = await requireOrgSession();
-  if (user.role !== "ADMIN") redirect(COMMUNICATIONS_ROUTES.outbox);
+  if (!pageAdmits("/settings/notifications/whatsapp", user)) redirect(COMMUNICATIONS_ROUTES.outbox);
 
   const [currentConfig, summary, renewal, orgFlags] = await Promise.all([
     getOrgWhatsAppConfig(orgId),

@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { planIncludes } from "@/lib/plan-limits";
 import { access, stat } from "node:fs/promises";
 import path from "node:path";
@@ -20,7 +21,6 @@ import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { uploadOrgLogo, deleteBlobObject } from "@/lib/blob-storage";
-import { can } from "@/lib/permissions";
 import { planLabel, resolveTemplateKey, splitTemplatesByPlan } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 
@@ -144,7 +144,7 @@ export default async function BrandingPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId } = await requireOrgSession();
-  if (!can.manageUsers(user)) {
+  if (!pageAdmits("/settings/branding", user)) {
     redirect("/dashboard");
   }
 

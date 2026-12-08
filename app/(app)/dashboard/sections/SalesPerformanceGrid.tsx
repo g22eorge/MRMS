@@ -18,6 +18,7 @@ export type SalesStaffRow = {
 
 /** SALES dashboard lower grid: staff performance, revenue by channel, pending approvals. */
 export function SalesPerformanceGrid({
+  showReportLink = true,
   currency,
   periodKey,
   today,
@@ -33,6 +34,8 @@ export function SalesPerformanceGrid({
   quotedJobs,
   readyPickup,
 }: {
+  /** Reports opens only for those who see the accounts summary. */
+  showReportLink?: boolean;
   currency: string;
   periodKey: string;
   today: Date;
@@ -54,7 +57,7 @@ export function SalesPerformanceGrid({
       <section className="dc-card px-3 py-2.5">
         <div className="mb-3 flex items-center justify-between">
           <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Staff Performance, {periodKey}</p>
-          <Link href="/reports" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full report</Link>
+          {showReportLink ? <Link href="/reports" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full report</Link> : null}
         </div>
         {staffRows.length === 0 ? (
           <p className="text-sm text-[var(--ink-muted)]">No sales activity this month yet.</p>

@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 import { loadSalesPeople } from "@/lib/sales/sales-person";
 import { can } from "@/lib/permissions";
@@ -88,6 +89,7 @@ export default async function NewQuotationPage({
         currency={currency}
         currencies={org.supportedCurrencies}
         canOverrideDiscount={canOverrideDiscount}
+        canEditTaxRates={canFollow("/finance/tax-rates", user)}
         clients={toClientSafe(clients)}
         leads={toClientSafe(leads)}
         parts={toClientSafe(parts)}

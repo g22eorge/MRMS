@@ -1,3 +1,4 @@
+import { canFollow } from "@/lib/nav/page-guards";
 import { revalidatePath } from "next/cache";
 
 import { Button } from "@/components/ui/Button";
@@ -130,7 +131,7 @@ export default async function DocumentTemplatesPage() {
       <PageHeader
         title="Document Templates"
         description={`Default template per document type · your plan: ${planLabel(plan)}`}
-        actions={<Button href="/settings/branding" variant="secondary" size="sm">Branding settings</Button>}
+        actions={canFollow("/settings/branding", user) ? <Button href="/settings/branding" variant="secondary" size="sm">Branding settings</Button> : undefined}
       />
 
       {KINDS.map((kind) => {

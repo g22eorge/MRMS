@@ -106,7 +106,7 @@ export default async function DashboardPage({
         return <FinanceDashboard orgId={orgId} branch={branch} />;
 
       case "SALES":
-        return <SalesDashboard userId={user.id} orgId={orgId} branch={branch} />;
+        return <SalesDashboard userId={user.id} orgId={orgId} branch={branch} viewer={{ role: user.role, permissions: user.permissions ?? [] }} />;
 
       case "SALES_MANAGER":
         return <SalesManagerDashboard orgId={orgId} branch={branch} />;
@@ -131,7 +131,7 @@ export default async function DashboardPage({
   // First-run guidance. Derived from real data and self-retiring (all steps done,
   // or org older than 30 days), so it never needs dismissing and costs an
   // established workspace nothing.
-  const onboarding = orgId ? await getOnboardingStatus(orgId).catch(() => null) : null;
+  const onboarding = orgId ? await getOnboardingStatus(orgId, { role: user.role, permissions: user.permissions ?? [] }).catch(() => null) : null;
 
   return (
     <div className="calm-scope">

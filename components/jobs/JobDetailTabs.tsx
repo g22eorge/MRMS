@@ -1,5 +1,6 @@
 "use client";
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import type { Role } from "@prisma/client";
 import Link from "next/link";
@@ -1664,7 +1665,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 {technicians.length === 0 ? (
                   <p className="text-[0.75rem] text-[var(--ink-muted)]">
                     No technicians added yet. Use <span className="font-medium">One-Time External…</span> below for a one-off, or add internal/external technicians under{" "}
-                    <Link href="/settings/users" className="text-[var(--accent)] underline">Settings → Users</Link> to pick from a list.
+                    {canFollow("/settings/users", { role, permissions }) ? <Link href="/settings/users" className="text-[var(--accent)] underline">Settings → Users</Link> : <span className="font-medium">Settings → Users</span>} to pick from a list.
                   </p>
                 ) : null}
                 {showOneTimeForm ? (

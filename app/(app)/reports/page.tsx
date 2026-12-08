@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadRevenueByPerson } from "@/lib/targets/person-revenue";
 import Link from "next/link";
@@ -201,7 +203,7 @@ export default async function ReportsPage({
   await requireModule(OrgModule.REPORTS);
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.viewAccountsSummary(user)) redirect("/dashboard");
+  if (!pageAdmits("/reports", user)) redirect("/dashboard");
   // ADR-012: a person limited to a branch gets that branch's figures; anyone
   // else every branch, or the one picked with ?branch=<id> (checked here).
   // Spread beside orgId on every model that has a branchId.
@@ -901,7 +903,7 @@ export default async function ReportsPage({
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
                 <p className="text-[1.125rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(payablesOutstanding, currency)}</p>
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem] font-semibold">
-                  <Link href="/inventory/supplier-bills" className="text-[var(--accent)] hover:underline">Supplier bills</Link>
+                  {canFollow("/inventory/supplier-bills", user) ? <Link href="/inventory/supplier-bills" className="text-[var(--accent)] hover:underline">Supplier bills</Link> : null}
                   <Link href="/finance/reports/balance-sheet" className="text-[var(--accent)] hover:underline">Balance sheet</Link>
                   <Link href="/finance/bank" className="text-[var(--accent)] hover:underline">Bank accounts</Link>
                 </div>

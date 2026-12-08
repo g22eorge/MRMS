@@ -3,6 +3,8 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
@@ -16,7 +18,6 @@ import { RowActionsMenu, MenuSection, MenuActionLink } from "@/components/shared
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable } from "@/components/ui/DataTable";
-import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
@@ -74,7 +75,7 @@ export default async function JobCardsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId } = await requireOrgSession();
-  if (!can.generateJobCards(user)) redirect("/dashboard");
+  if (!pageAdmits("/documents/job-cards", user)) redirect("/dashboard");
   await requireModule(OrgModule.JOBS);
 
   const { q, status: statusFilter, period: periodFilter = "all", page: pageParam, size: sizeParam } = await searchParams;
@@ -209,7 +210,7 @@ export default async function JobCardsPage({
       {/* Action row */}
       <PageHeader
         description={`${total} job card${total === 1 ? "" : "s"}`}
-        actions={
+        actions={canFollow("/jobs/new", user) ? (
           <Link
             href="/jobs/new"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-bold text-black transition hover:brightness-105"
@@ -217,6 +218,7 @@ export default async function JobCardsPage({
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-3.5 w-3.5"><path d="M12 5v14M5 12h14" /></svg>
             New Repair Job
           </Link>
+          ) : undefined
         }
         kpis={[
           { label: "Showing", value: total, sub: "job cards" },

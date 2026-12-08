@@ -1,4 +1,5 @@
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { loadOrgZone } from "@/lib/org-zone";
 import { calendarDateIn, endOfMonthIn, startOfMonthIn, yearRange } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -615,7 +616,7 @@ export default async function JournalPage({
       {/* The pages an entry is usually checked against. */}
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--line)] px-1 pt-3 text-[0.8125rem]">
         <span className="text-[var(--ink-muted)]">See also</span>
-        <Link href="/finance/accounts" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Accounts</Link>
+        {canFollow("/finance/accounts", user) ? <Link href="/finance/accounts" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Accounts</Link> : null}
         <Link href="/finance/reports/pl" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Profit and loss</Link>
         <Link href="/finance/reports/balance-sheet" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Balance sheet</Link>
         <Link href="/finance/bank" className="font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Bank accounts</Link>

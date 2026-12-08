@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -34,7 +35,7 @@ const label = "mb-1 block text-xs font-semibold text-[var(--ink-muted)]";
 async function tillActor(chosenBranch: string | null, write: boolean) {
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "POS");
-  if (!can.openPosSession(user)) redirect("/dashboard");
+  if (!pageAdmits("/pos/till", user)) redirect("/dashboard");
   if (write) assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   const branchId = await branchForNewRecord(prisma, orgId, { branchId: branchChoiceFor(user, chosenBranch) });
   return { user, orgId, baseCurrency: org.baseCurrency, branchId };

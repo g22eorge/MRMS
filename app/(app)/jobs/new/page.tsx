@@ -3,10 +3,10 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 
 import { NewJobStepper } from "@/components/jobs/NewJobStepper";
-import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 
@@ -16,7 +16,7 @@ export default async function NewJobPage({
   searchParams: Promise<{ clientId?: string }>;
 }) {
   const { user } = await getCurrentUserRole();
-  if (!can.createJob(user)) {
+  if (!pageAdmits("/jobs/new", user)) {
     redirect("/jobs");
   }
 

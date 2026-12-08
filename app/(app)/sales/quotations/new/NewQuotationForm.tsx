@@ -50,6 +50,8 @@ type Props = {
   /** Currencies the business has switched on, home currency included. */
   currencies?: readonly string[];
   canOverrideDiscount: boolean;
+  /** Whether the Tax rates page opens for this person (ADMIN and MANAGER). */
+  canEditTaxRates?: boolean;
   clients: ClientOption[];
   leads: LeadOption[];
   parts: PartOption[];
@@ -84,6 +86,7 @@ export function NewQuotationForm({
   currency,
   currencies,
   canOverrideDiscount,
+  canEditTaxRates = false,
   clients,
   leads,
   parts,
@@ -519,7 +522,7 @@ export function NewQuotationForm({
                 </select>
               </div>
             ) : null}
-            <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Tax rates</Link>
+            {canEditTaxRates ? <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Tax rates</Link> : null}
           </div>
           <FormTextarea
             label="Notes"

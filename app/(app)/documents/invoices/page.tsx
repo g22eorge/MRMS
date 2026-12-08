@@ -1,3 +1,4 @@
+import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
 import { monthRange } from "@/lib/date-ranges";
@@ -669,9 +670,11 @@ export default async function InvoicesPage({
           <p className="text-[0.8125rem] font-semibold text-amber-500">{reminderStatus.headline}</p>
           <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
             These invoices still need chasing by hand until preview is cleared.{" "}
-            <a href="/settings/notifications" className="font-semibold text-[var(--accent)] underline underline-offset-2">
-              Reminder settings
-            </a>
+            {canFollow("/settings/notifications", user) ? (
+              <a href="/settings/notifications" className="font-semibold text-[var(--accent)] underline underline-offset-2">
+                Reminder settings
+              </a>
+            ) : "Ask an administrator to check the reminder settings."}
           </p>
         </div>
       )}

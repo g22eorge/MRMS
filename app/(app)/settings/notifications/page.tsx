@@ -1,10 +1,10 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { getUserPreferences } from "@/lib/notifications";
 import { getCurrentUserRole } from "@/lib/session";
-import { can } from "@/lib/permissions";
 
 import { NotificationPrefsForm } from "@/components/settings/NotificationPrefsForm";
 import { PaymentReminderSettingsCard } from "@/components/settings/PaymentReminderSettingsCard";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NotificationSettingsPage() {
   const { user } = await getCurrentUserRole();
-  if (!can.viewNotifications(user)) {
+  if (!pageAdmits("/settings/notifications", user)) {
     redirect("/dashboard");
   }
   const prefs = await getUserPreferences(user.id);

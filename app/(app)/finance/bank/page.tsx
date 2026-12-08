@@ -1,4 +1,5 @@
 
+import { canFollow } from "@/lib/nav/page-guards";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -308,7 +309,7 @@ export default async function BankPage({
       >
         Export
       </a>
-      <Link href="/finance/accounts" className={quietButton}>Ledger accounts</Link>
+      {canFollow("/finance/accounts", user) ? <Link href="/finance/accounts" className={quietButton}>Ledger accounts</Link> : null}
       <AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={quietButton} />
       {activeAccount.ledgerCode ? null : <RowActionsMenu label="Account actions">
         <MenuDestructiveRow>

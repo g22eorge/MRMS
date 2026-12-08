@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { shortId } from "@/lib/routing/short-ref";
 import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -27,7 +29,10 @@ const cardHeadClass =
 
 export default async function ServiceHubPage() {
   const { user, orgId, org } = await requireOrgSession();
-  if (!["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK"].includes(user.role)) {
+  // Front desk opens this overview but not Field visits or Complaints: those
+  // figures show without a link for them (link audit, 2026-12-08).
+  const opens = (href: string) => canFollow(href, user);
+  if (!pageAdmits("/service", user)) {
     redirect("/dashboard");
   }
 
@@ -121,7 +126,7 @@ export default async function ServiceHubPage() {
   return (
     <div className="space-y-4 pb-24 lg:pb-6">
 
-      <ServiceHubNav />
+      <ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />
 
       {/* Phone: StatCards render from lg up, so a compact linked number strip. */}
       <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
@@ -131,10 +136,17 @@ export default async function ServiceHubPage() {
           { label: "Visits today", value: visitsTodayCount, href: "/field", warn: false },
           { label: "Complaints", value: openComplaintsCount, href: "/complaints", warn: (openComplaintsCount ?? 0) > 0 },
         ]).map(({ label, value, href, warn }) => (
-          <Link key={label} href={href} className="flex flex-col items-center px-1 py-3 text-center active:bg-[var(--panel-strong)]/50">
-            <p className={`text-[1.375rem] font-bold leading-none tabular-nums ${warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>{value ?? "—"}</p>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
-          </Link>
+          opens(href) ? (
+            <Link key={label} href={href} className="flex flex-col items-center px-1 py-3 text-center active:bg-[var(--panel-strong)]/50">
+              <p className={`text-[1.375rem] font-bold leading-none tabular-nums ${warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>{value ?? "—"}</p>
+              <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
+            </Link>
+          ) : (
+            <div key={label} className="flex flex-col items-center px-1 py-3 text-center">
+              <p className={`text-[1.375rem] font-bold leading-none tabular-nums ${warn ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink)]"}`}>{value ?? "—"}</p>
+              <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{label}</p>
+            </div>
+          )
         ))}
       </div>
 
@@ -144,8 +156,8 @@ export default async function ServiceHubPage() {
         cards={[
           { label: "Open jobs", value: openJobs ?? "—", href: "/jobs" },
           { label: "Requests waiting", value: pendingIntake ?? "—", sub: "Not yet reviewed", tone: (pendingIntake ?? 0) > 0 ? "warn" : "neutral", muted: pendingIntake === 0, href: "/intake" },
-          { label: "Visits today", value: visitsTodayCount ?? "—", muted: visitsTodayCount === 0, href: "/field" },
-          { label: "Open complaints", value: openComplaintsCount ?? "—", tone: (openComplaintsCount ?? 0) > 0 ? "warn" : "neutral", muted: openComplaintsCount === 0, href: "/complaints" },
+          { label: "Visits today", value: visitsTodayCount ?? "—", muted: visitsTodayCount === 0, href: opens("/field") ? "/field" : undefined },
+          { label: "Open complaints", value: openComplaintsCount ?? "—", tone: (openComplaintsCount ?? 0) > 0 ? "warn" : "neutral", muted: openComplaintsCount === 0, href: opens("/complaints") ? "/complaints" : undefined },
         ]}
       />
 
@@ -171,10 +183,11 @@ export default async function ServiceHubPage() {
         <div className={cardClass}>
           <div className={cardHeadClass}>
             <p>Today&apos;s field visits</p>
-            <Link href="/field" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">All visits</Link>
+            {opens("/field") ? <Link href="/field" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">All visits</Link> : null}
           </div>
           <div className="divide-y divide-[var(--line)]">
             {todaysVisits.map((visit) => (
+              opens("/field") ? (
               <Link key={visit.id} href={`/field/${shortId(visit.id)}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">
@@ -190,6 +203,23 @@ export default async function ServiceHubPage() {
                   <p className="text-[0.6875rem] text-[var(--ink-muted)]">{enumLabel(visit.status)}</p>
                 </div>
               </Link>
+              ) : (
+              <div key={visit.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                    {visit.contactName ?? visit.address}
+                  </p>
+                  <p className="flex min-w-0 gap-x-2 text-xs text-[var(--ink-muted)]">
+                    <span className="shrink-0">{enumLabel(visit.type)}</span>
+                    {visit.assignedTo?.name ? <span className="truncate">{visit.assignedTo.name}</span> : null}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-semibold tabular-nums text-[var(--ink)]">{formatEATTime(visit.scheduledAt)}</p>
+                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{enumLabel(visit.status)}</p>
+                </div>
+              </div>
+              )
             ))}
             {todaysVisits.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">No field visits scheduled for today.</p>
@@ -200,10 +230,11 @@ export default async function ServiceHubPage() {
         <div className={cardClass}>
           <div className={cardHeadClass}>
             <p>Open complaints</p>
-            <Link href="/complaints" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">All complaints</Link>
+            {opens("/complaints") ? <Link href="/complaints" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">All complaints</Link> : null}
           </div>
           <div className="divide-y divide-[var(--line)]">
             {openComplaints.map((complaint) => (
+              opens("/complaints") ? (
               <Link key={complaint.id} href={`/complaints?edit=${complaint.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{complaint.clientName}</p>
@@ -217,6 +248,21 @@ export default async function ServiceHubPage() {
                   <p className="text-[0.6875rem] text-[var(--ink-muted)]">{formatEATShortDate(complaint.createdAt)}</p>
                 </div>
               </Link>
+              ) : (
+              <div key={complaint.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[var(--ink)]">{complaint.clientName}</p>
+                  <p className="flex min-w-0 gap-x-2 text-xs text-[var(--ink-muted)]">
+                    <span className="mono shrink-0">{complaint.complaintNumber}</span>
+                    <span className="truncate">{enumLabel(complaint.category)}</span>
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">{enumLabel(complaint.status)}</p>
+                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">{formatEATShortDate(complaint.createdAt)}</p>
+                </div>
+              </div>
+              )
             ))}
             {openComplaints.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-[var(--ink-muted)]">No open complaints.</p>

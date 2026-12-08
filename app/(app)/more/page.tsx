@@ -10,6 +10,8 @@
  */
 export const dynamic = "force-dynamic";
 
+import { canFollow } from "@/lib/nav/page-guards";
+import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { canAccessFinanceHub } from "@/lib/finance/routes";
@@ -107,8 +109,11 @@ export default async function MorePage() {
     { href: "/help", section: "You", description: "How-to guides and installing the app", keywords: "guide how to install iphone android", show: true },
   ];
 
+  // Each link also passes its page's own rule, so nothing here sends someone
+  // back to the dashboard (lib/nav/page-guards, link audit 2026-12-08).
+  const viewer = { ...perm, platformAdmin: checkIsPlatformAdmin(user.email ?? ""), opsTools: await checkCanRunOpsTools(user) };
   const items: MoreItem[] = all
-    .filter((i) => i.show)
+    .filter((i) => i.show && canFollow(i.href, viewer))
     .map(({ show: _show, ...i }) => ({ ...i, label: i.label ?? routeLabel(i.href) }));
   const allowed = new Set(items.map((i) => i.href));
 

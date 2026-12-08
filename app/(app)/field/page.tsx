@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfDayIn, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
@@ -66,9 +67,8 @@ export default async function FieldPage({
   const db = orgDb(orgId);
 
   const isManager    = can.manageFieldVisits(user);
-  const isFieldTech  = can.recordFieldSignoffs(user);
 
-  if (!isManager && !isFieldTech) redirect("/");
+  if (!pageAdmits("/field", user)) redirect("/");
 
   const { status: statusParam, q: qParam, page: pageParam, size: sizeParam, branch: branchParam } = await searchParams;
   const activeTab = statusParam ?? "upcoming";
@@ -232,7 +232,7 @@ export default async function FieldPage({
   const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 
   return (
-    <ListPageLayout topBar={<ServiceHubNav />}>
+    <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />}>
       {branchView.showPicker ? (
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />

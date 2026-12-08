@@ -1,4 +1,5 @@
 import { canOpenPage, PAGE_GUARDS, type AccessUser } from "@/lib/nav/page-access";
+import { canFollow } from "@/lib/nav/page-guards";
 import { can } from "@/lib/permissions";
 
 /**
@@ -300,6 +301,7 @@ export function guidesFor(user: AccessUser): Guide[] {
     if (guide.section === "Admin setup" && !setup) return false;
     if (guide.section === "Daily work" && !office) return false;
     if (guide.link && guide.link.href in PAGE_GUARDS && !canOpenPage(guide.link.href, user)) return false;
+    if (guide.link && !canFollow(guide.link.href, user)) return false;
     return EXTRA_RULES[guide.id]?.(user) ?? true;
   });
 }

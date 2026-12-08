@@ -8,7 +8,8 @@ import { expect, test, type BrowserContext } from "@playwright/test";
  * This one signs in as each seeded role, starts at the dashboard, and follows
  * every link it finds, two clicks deep, opening at most a few addresses of
  * each shape (/jobs/<one job>, not every job). A page fails when it shows the
- * error screen, the not-found screen, or answers 500.
+ * error screen, the not-found screen, answers 500, or sends the person back
+ * (to the dashboard, or to the section above the page they asked for).
  *
  * The accounts are the ones `bun run seed` creates, as CI runs it.
  */
@@ -32,6 +33,20 @@ function shape(path: string): string {
     .join("/");
 }
 
+/**
+ * A link that turned the person away: they landed on the dashboard, the home
+ * page, or a page above the one asked for (/finance/setup -> /finance). Moving
+ * deeper or sideways inside one record is not a bounce: /settings opens on its
+ * first tab, and /jobs/<id> settles on /jobs/<job number>.
+ */
+function bounced(asked: string, landed: string): boolean {
+  const a = asked.replace(/\/$/, "") || "/";
+  const l = landed.replace(/\/$/, "") || "/";
+  if (a === l || a === "/") return false;
+  if (l === "/dashboard" || l === "/" || l === "/login") return true;
+  return a.startsWith(`${l}/`);
+}
+
 async function signIn(context: BrowserContext, email: string) {
   const res = await context.request.post(`${baseUrl}/api/login`, {
     data: { email, password },
@@ -44,6 +59,12 @@ for (const role of ROLES) {
   test(`every link opens for ${role}`, async ({ browser }) => {
     test.setTimeout(15 * 60_000);
     const context = await browser.newContext({ baseURL: baseUrl });
+    // The notification bell asks the server on every page, and two hundred
+    // pages a minute would trip the API's 100-a-minute limit (proxy.ts). This
+    // test is about pages, so the bell gets an empty list from here.
+    await context.route("**/api/notifications?**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ notifications: [], unreadCount: 0 }) }),
+    );
     await signIn(context, `${role}@eagle.test`);
     const page = await context.newPage();
 
@@ -55,11 +76,23 @@ for (const role of ROLES) {
     for (let depth = 0; depth <= DEPTH && frontier.length; depth++) {
       const next: typeof frontier = [];
       for (const { path, from } of frontier) {
-        const res = await page.goto(path, { waitUntil: "domcontentloaded" });
+        // A page that settles on its canonical address (/jobs/<id> to
+        // /jobs/<job number>) can abort the first navigation; what counts is
+        // where it lands.
+        const res = await page.goto(path, { waitUntil: "domcontentloaded" }).catch(async (error: Error) => {
+          if (!/ERR_ABORTED/.test(error.message)) throw error;
+          await page.waitForLoadState("domcontentloaded");
+          return null;
+        });
         const text = await page.locator("body").innerText().catch(() => "");
-        const status = res?.status() ?? 0;
+        const status = res?.status() ?? 200;
         if (status >= 500 || ERROR_SCREEN.test(text) || NOT_FOUND.test(text)) {
           failures.push(`${path} (linked from ${from}): ${status} ${(text.match(ERROR_SCREEN) ?? text.match(NOT_FOUND) ?? [""])[0]}`);
+          continue;
+        }
+        const landed = new URL(page.url()).pathname;
+        if (bounced(new URL(path, baseUrl).pathname, landed)) {
+          failures.push(`${path} (linked from ${from}): sent back to ${landed}`);
           continue;
         }
         if (depth === DEPTH) continue;

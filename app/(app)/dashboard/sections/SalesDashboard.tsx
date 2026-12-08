@@ -1,3 +1,4 @@
+import { canFollow, type LinkUser } from "@/lib/nav/page-guards";
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { loadOrgZone } from "@/lib/org-zone";
 import { calendarDateIn, endOfMonthIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
@@ -13,7 +14,7 @@ import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency
 import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 import { SalesPerformanceGrid, type SalesStaffRow } from "./SalesPerformanceGrid";
 
-export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: string | undefined; orgId: string | null; branch?: BranchScope }) {
+export async function SalesDashboard({ userId, orgId, branch = {}, viewer }: { userId: string | undefined; orgId: string | null; branch?: BranchScope; viewer: LinkUser }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const today    = new Date();
   const tz = await loadOrgZone(orgId);
@@ -124,16 +125,23 @@ export async function SalesDashboard({ userId, orgId, branch = {} }: { userId: s
           { label: "Repair Revenue",     val: formatMoneyCompact(repairRevenueMtd, currency),  sub: `paid on repairs · ${wonMtd} jobs completed`,                                                                                                    href: "/jobs?status=COMPLETED",                        color: "text-sky-600" },
           { label: "POS + Other Invoices", val: formatMoneyCompact(posRevenueMtd + invoiceRevenueMtd, currency), sub: `${received.salesPaidOn} sales paid`,                                          href: "/documents/invoices",                           color: "text-[var(--accent)]" },
           { label: "Jobs finished",      val: `${conversionRate}%`,                            sub: `${wonMtd} finished, ${allJobsMtd} received this month (${prevMonthJobCount} last month)`,                                                                             href: "/jobs?status=COMPLETED,READY_FOR_PICKUP",       color: conversionRate >= 50 ? "text-emerald-600" : "text-amber-600" },
-        ].map(t => (
-          <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label}</p>
-            <p className={`mt-1 text-[0.875rem] font-black leading-tight ${t.color}`}>{t.val}</p>
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{t.sub}</p>
-          </Link>
-        ))}
+        ].map(t => {
+          const body = (
+            <>
+              <p className="text-[0.75rem] text-[var(--ink-muted)]">{t.label}</p>
+              <p className={`mt-1 text-[0.875rem] font-black leading-tight ${t.color}`}>{t.val}</p>
+              <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{t.sub}</p>
+            </>
+          );
+          // A tile only links where the viewer can go (Reports is closed to sales staff).
+          return canFollow(t.href, viewer)
+            ? <Link key={t.label} href={t.href} className="dc-card px-3 py-2.5 transition hover:-translate-y-[2px]">{body}</Link>
+            : <div key={t.label} className="dc-card px-3 py-2.5">{body}</div>;
+        })}
       </div>
 
       <SalesPerformanceGrid
+        showReportLink={canFollow("/reports", viewer)}
         currency={currency}
         periodKey={period}
         today={today}

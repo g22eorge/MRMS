@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { serviceFeedbackSummary } from "@/lib/feedback/summary";
 import { complaintResolved } from "@/lib/complaint-loop";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -55,7 +56,7 @@ export default async function ComplaintsPage({
   await requireModule(OrgModule.COMPLAINTS);
   const { user, orgId } = await requireOrgSession();
   await assertModule(orgId, "COMPLAINTS");
-  if (!(ALLOWED_ROLES as readonly string[]).includes(user.role)) {
+  if (!pageAdmits("/complaints", user)) {
     redirect("/dashboard");
   }
 
@@ -223,7 +224,7 @@ export default async function ComplaintsPage({
 
   return (
     <ListPageLayout
-      topBar={<ServiceHubNav />}
+      topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />}
       filters={
         <>
           {branchView.showPicker ? (
