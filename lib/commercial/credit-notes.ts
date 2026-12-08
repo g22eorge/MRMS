@@ -199,7 +199,7 @@ export async function receiveReturnedItems(
   const { orgId, userId, creditNoteId } = input;
   const creditNote = await tx.creditNote.findFirst({
     where: { id: creditNoteId, orgId, ...(input.saleId ? { saleId: input.saleId } : {}) },
-    select: { id: true, creditNoteNumber: true, saleId: true },
+    select: { id: true, creditNoteNumber: true, saleId: true, invoiceId: true },
   });
   if (!creditNote) return { status: "NOT_FOUND" };
 
@@ -221,10 +221,18 @@ export async function receiveReturnedItems(
     ? await tx.part.findMany({ where: { id: { in: partIds }, orgId, isActive: true }, select: { id: true, name: true } })
     : [];
   const partById = new Map(parts.map((part) => [part.id, part]));
+  // An invoice puts back only what it took from stock: a service line that
+  // names a part took none, and an earlier return already put some back
+  // (finding 48).
+  const stillOut = creditNote.invoiceId ? await invoiceStockStillOut(tx, orgId, creditNote.invoiceId, creditNote.id) : null;
   for (const item of items) {
     const part = item.partId ? partById.get(item.partId) : undefined;
-    const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-    if (!part || baseQty <= 0) continue;
+    let baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
+    if (part && stillOut) {
+      baseQty = Math.min(baseQty, Math.max(0, stillOut.get(part.id) ?? 0));
+      stillOut.set(part.id, (stillOut.get(part.id) ?? 0) - baseQty);
+    }
+    if (!part || baseQty <= 1e-9) continue;
     await moveStock(tx, {
       orgId,
       partId: part.id,
@@ -235,4 +243,25 @@ export async function receiveReturnedItems(
     });
   }
   return { status: "RECEIVED", creditNoteNumber: creditNote.creditNoteNumber };
+}
+
+/**
+ * Per product, the base quantity an invoice took from stock that has not yet
+ * come back on another credit note received back.
+ */
+async function invoiceStockStillOut(tx: TxClient, orgId: string, invoiceId: string, exceptCreditNoteId: string): Promise<Map<string, number>> {
+  const [lines, earlier] = await Promise.all([
+    tx.invoiceLine.findMany({ where: { orgId, invoiceId, sourceType: "Part", sourceId: { not: null } }, select: { sourceId: true, stockTakenQty: true } }),
+    tx.creditNoteItem.findMany({
+      where: { partId: { not: null }, creditNote: { orgId, invoiceId, id: { not: exceptCreditNoteId }, itemsReceivedBackAt: { not: null } } },
+      select: { partId: true, quantity: true, saleUomFactor: true },
+    }),
+  ]);
+  const out = new Map<string, number>();
+  for (const line of lines) out.set(line.sourceId as string, (out.get(line.sourceId as string) ?? 0) + line.stockTakenQty);
+  for (const item of earlier) {
+    const id = item.partId as string;
+    out.set(id, (out.get(id) ?? 0) - Math.abs(item.quantity) * (item.saleUomFactor ?? 1));
+  }
+  return out;
 }

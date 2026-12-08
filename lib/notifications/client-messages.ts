@@ -72,7 +72,9 @@ function isOutboundMessageType(value: string): value is OutboundMessageType {
 function defaultTemplateKeyForStatus(status: JobStatus): OutboundMessageType {
   // READY_FOR_PICKUP nudges are scheduled separately; the status-change notice should be a single message.
   if (status === JobStatus.READY_FOR_PICKUP) return OutboundMessageType.JOB_STATUS_UPDATE;
-  if (status === JobStatus.COMPLETED) return OutboundMessageType.JOB_COMPLETED;
+  // Handed back or finished: the completed template, which carries the rating
+  // link (finding 70).
+  if (status === JobStatus.COMPLETED || status === JobStatus.DELIVERED) return OutboundMessageType.JOB_COMPLETED;
   return OutboundMessageType.JOB_STATUS_UPDATE;
 }
 
@@ -93,8 +95,25 @@ const EIS_GOOGLE_REVIEW_URL = "https://g.page/EagleInfoSolutions/review?rc";
  * - complaintUrl: the public complaint form, job number pre-filled (no login).
  *   Built from NEXT_PUBLIC_APP_URL; omitted when that isn't configured.
  * - ratingUrl: the page where the client rates the finished job, ONLY on
- *   completion (COMPLETED/CLOSED), for every business.
+ *   completion (DELIVERED/COMPLETED/CLOSED), for every business.
+ *
+ * An approved Meta template sends only its own fields, so a template that is
+ * to carry these links names them in its body ({trackingUrl}, {ratingUrl},
+ * {complaintUrl}); text added to the body here never reaches Meta (finding 70).
  */
+const SERVICE_DONE_STATUSES: ReadonlySet<JobStatus> = new Set([JobStatus.DELIVERED, JobStatus.COMPLETED, JobStatus.CLOSED]);
+
+/**
+ * The repair is with an outside technician. The client is told nothing: the
+ * outsourcing is the business's own arrangement (owner 2026-12-08, finding 74).
+ */
+export const OUTSOURCING_STATUSES: ReadonlySet<JobStatus> = new Set([
+  JobStatus.REFERRED,
+  JobStatus.PENDING_EXTERNAL_ASSIGNMENT,
+  JobStatus.ASSIGNED_ONE_TIME_EXTERNAL,
+  JobStatus.IN_EXTERNAL_REPAIR,
+  JobStatus.RETURNED_FROM_EXTERNAL,
+]);
 function statusMessageLinks(orgId: string, job: { id: string; jobNumber: string }, newStatus: JobStatus) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || process.env.APP_URL?.replace(/\/$/, "");
   // Keep the ref human-readable in the link: encode the genuinely unsafe
@@ -103,7 +122,7 @@ function statusMessageLinks(orgId: string, job: { id: string; jobNumber: string 
   // /feedback reads params.ref back verbatim, so the DB lookup still matches.
   const ref = encodeURIComponent(job.jobNumber).replace(/%2F/gi, "/");
   const complaintUrl = appUrl ? `${appUrl}/feedback?ref=${ref}` : "";
-  const isServiceDone = newStatus === JobStatus.COMPLETED || newStatus === JobStatus.CLOSED;
+  const isServiceDone = SERVICE_DONE_STATUSES.has(newStatus);
   // Once the work is done the client is asked to rate it. The public review
   // link is no longer in the message: the rating page offers it after a 4 or 5.
   const ratingUrl = isServiceDone ? jobRatingUrl(appUrl, job) : "";

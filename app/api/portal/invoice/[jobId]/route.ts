@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { getPortalApiSession } from "@/lib/portal-auth";
-import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
+import { renderInvoicePdf } from "@/lib/pdf/document-renderers";
 import { pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 
 export const runtime = "nodejs";
@@ -22,8 +22,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ jobId: stri
   if (!job) return new Response("Not found", { status: 404 });
   if (!job.invoice || job.invoice.status === "DRAFT" || job.invoice.status === "VOID") return pdfGenerationErrorResponse("No invoice has been issued for this repair yet.", 404);
 
-  // Read-only: never persist an invoice record from the portal.
-  const result = await generateInvoiceBuffer(jobId, session.org.name, "Portal", session.org.id);
-  if (!result.ok) return pdfGenerationErrorResponse(result.error, 404);
+  // The issued invoice itself, as it was issued: a deposit invoice raised
+  // before the repair is ready is listed here, so it must also open
+  // (finding 65). Read-only; nothing is written.
+  const result = await renderInvoicePdf(session.org.id, job.invoice.id);
+  if (!result.ok) return pdfGenerationErrorResponse(result.error, result.status);
   return pdfAttachmentResponse(result.buffer, result.filename, inline);
 }

@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     // The same void as the single action (lib/commercial/invoice-stock.ts):
     // locked, refused while money is collected, stock put back once.
     const result = await prisma.$transaction((tx) => voidInvoice(tx, { orgId, invoiceId: target.id, userId: user.id }));
-    if (result.status === "HAS_PAYMENTS") skippedPaid += 1;
+    if (result.status === "HAS_PAYMENTS" || result.status === "HAS_CREDIT_NOTES") skippedPaid += 1;
     if (result.status !== "VOIDED") continue;
     voidedCount += 1;
     await writeSystemAuditEvent({

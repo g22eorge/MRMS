@@ -2,6 +2,7 @@ import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
 import { prisma } from "@/lib/prisma";
+import { orgsWithModule } from "@/lib/module-where";
 import { messageProviders } from "@/lib/notifications/providers";
 import {
   WHATSAPP_PDF_DOCUMENT_KEY,
@@ -498,7 +499,12 @@ export async function retryDueOutboundMessages(limit = 25, opts?: { orgId?: stri
       ...(opts?.orgId ? { orgId: opts.orgId } : {}),
       status: { in: ["PENDING", "FAILED"] },
       nextAttemptAt: { lte: new Date() },
-      OR: [{ lockedAt: null }, { lockedAt: { lt: lockCutoff } }],
+      AND: [
+        { OR: [{ lockedAt: null }, { lockedAt: { lt: lockCutoff } }] },
+        // A repair message waits while the business has repairs switched off,
+        // as every other scheduled job does (finding 79).
+        { OR: [{ jobId: null }, { org: orgsWithModule("JOBS") }] },
+      ],
     },
     orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }],
     take: limit,
@@ -560,6 +566,19 @@ export async function discardMessage(orgId: string, id: string): Promise<boolean
  * moved on. Sent and already-closed messages are left alone. Returns how many
  * were cancelled.
  */
+/**
+ * Stop every message still waiting for a job, whatever its type: the job was
+ * deleted, or moved to another client, so what was queued is for the wrong
+ * person or for nothing (finding 78).
+ */
+export async function cancelPendingJobMessages(orgId: string, jobId: string, why: string): Promise<number> {
+  const result = await prisma.outboundMessage.updateMany({
+    where: { orgId, jobId, status: { in: ["PENDING", "FAILED"] } },
+    data: { status: "DEAD", nextAttemptAt: new Date(0), lockedAt: null, lastError: why },
+  });
+  return result.count;
+}
+
 export async function cancelScheduledMessages(filter: {
   orgId: string;
   jobId: string;

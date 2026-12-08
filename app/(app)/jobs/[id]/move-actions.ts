@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
+import { cancelPendingJobMessages } from "@/lib/notifications/whatsapp-outbox";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
@@ -56,6 +57,10 @@ export async function moveJobToClientAction(input: {
   } catch (e) {
     return { success: false, error: `Move failed (nothing changed): ${(e instanceof Error ? e.message : String(e)).slice(0, 180)}` };
   }
+
+  // Messages queued for the old client were addressed when they were queued:
+  // stop them rather than send them to the wrong person (finding 78).
+  await cancelPendingJobMessages(orgId, jobId, "Job moved to another client").catch(() => 0);
 
   await writeSystemAuditEvent({
     orgId,

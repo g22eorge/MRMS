@@ -108,6 +108,20 @@ test("an invoice with money collected is not voided", async () => {
   expect((await db.$transaction((tx) => voidInvoice(tx, { orgId: other, invoiceId, userId }))).status).toBe("NOT_FOUND");
 });
 
+test("an invoice with a credit note, or whose cost has counted, is not voided (finding 48)", async () => {
+  const partId = await partWith(10);
+  const credited = await goodsInvoice([line(partId, 1)]);
+  await db.creditNote.create({
+    data: { orgId, branchId: await mainBranch(db, orgId), creditNoteNumber: `IS-CN-${Date.now()}-${n++}`, invoiceId: credited.invoiceId, totalAmount: 25, createdById: userId } as never,
+  });
+  expect((await voidIt(credited.invoiceId)).status).toBe("HAS_CREDIT_NOTES");
+
+  const counted = await goodsInvoice([line(partId, 1)]);
+  await db.invoice.update({ where: { id: counted.invoiceId }, data: { costOfGoodsAt: new Date() } });
+  expect((await voidIt(counted.invoiceId)).status).toBe("HAS_CREDIT_NOTES");
+  expect(await onHand(partId)).toBe(8);
+});
+
 test("editing returns the old lines' stock and takes the new lines'", async () => {
   const a = await partWith(10);
   const b = await partWith(10);

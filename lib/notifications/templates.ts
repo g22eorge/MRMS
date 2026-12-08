@@ -79,9 +79,13 @@ export async function renderCommunicationTemplate(input: {
     } catch {
       varOrder = [];
     }
+    // Meta refuses a template whose field is empty, so a link that is off
+    // for this business or this status (no rating link mid-repair) is sent
+    // as a dash rather than failing the whole message (finding 70).
     metaParamValues = varOrder.map((k) => {
       const v = input.variables[k];
-      return v == null ? "" : String(v);
+      const text = v == null ? "" : String(v).trim();
+      return text === "" ? "-" : text;
     });
   }
 

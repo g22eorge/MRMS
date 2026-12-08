@@ -147,15 +147,15 @@ counts from the development data. ✔ marks a claim re-checked by hand.
 ### Stock, purchasing and the till
 
 47. ~~✔ **Decision.** The till count misses cash that leaves the drawer: expenses paid in cash when entered (no payment row; 14 at Eagle, 4,001,000), technician payouts in cash (26, 3,670,000) and supplier payments. The books already post them to the till account (1010), so the count and the Bank page disagree. Count them in the till, or keep a separate cash box?~~ **Done, Batch 8.**
-48. A credit note puts back stock the invoice line never took (`stockTakenQty` ignored), and voiding an invoice after a credit note puts the same stock back twice (`lib/commercial/invoice-stock.ts:141`, `credit-notes.ts:224-235`). 21 service lines hold parts with nothing taken. The money audit adds that such a void also takes the cost out of a closed month, makes cost of goods negative and changes that month's VAT. **Decision:** may an invoice that was paid and refunded be voided at all, or does it stay paid with a credit note?
-49. Deleting a credit note leaves its stock and cost effect behind; the write-off note made by a sale void can be deleted (EIS/CN/2026/12/0001).
-50. Reversing a goods received note does not undo its effect on the average cost (`lib/inventory/stock.ts:110-113`).
-51. A goods received note can be reversed after the order was billed (EIS/GRN/2026/11/0001 against EIS/BILL/2026/11/0001, 85,000).
+48. ~~A credit note puts back stock the invoice line never took (`stockTakenQty` ignored), and voiding an invoice after a credit note puts the same stock back twice (`lib/commercial/invoice-stock.ts:141`, `credit-notes.ts:224-235`). 21 service lines hold parts with nothing taken. The money audit adds that such a void also takes the cost out of a closed month, makes cost of goods negative and changes that month's VAT. **Decision:** may an invoice that was paid and refunded be voided at all, or does it stay paid with a credit note?~~ **Done, Batch 9.**
+49. ~~Deleting a credit note leaves its stock and cost effect behind; the write-off note made by a sale void can be deleted (EIS/CN/2026/12/0001).~~ **Done, Batch 9.**
+50. ~~Reversing a goods received note does not undo its effect on the average cost (`lib/inventory/stock.ts:110-113`).~~ **Done, Batch 9.**
+51. ~~A goods received note can be reversed after the order was billed (EIS/GRN/2026/11/0001 against EIS/BILL/2026/11/0001, 85,000).~~ **Done, Batch 9.**
 52. **Decision.** Parts fitted on a repair count as cost only if the invoice has a line for them, and at today's cost (`job-invoice-lines.ts:150-171, 245-258`; EIS/JOB/2026/11/0004, 17,000 missing). Cost on the day fitted, or the day paid?
-53. A part-paid till sale can be edited down below what was paid (S-202609-0002 holds 20,000 paid on 10,000).
+53. ~~A part-paid till sale can be edited down below what was paid (S-202609-0002 holds 20,000 paid on 10,000).~~ **Done, Batch 9.**
 54. ~~**Decision.** Any cashier can set a till aside, with no audit entry, and the page shows the expected cash before the count. Should the count be blind?~~ **Done, Batch 8.**
 55. **Decision.** Stock always moves at the default location whatever the branch. One store per branch?
-56. Editing till sale lines does not lock the sale, so two edits at once can both pass.
+56. ~~Editing till sale lines does not lock the sale, so two edits at once can both pass.~~ **Done, Batch 9.**
 57. **Decision.** A supplier bill against an order is capped loosely (`supplier-bills/actions.ts:91-129`). Cap at the order value or at what was received?
 58. **Decision.** Old stock adjustments are unsigned: 17 of 82 parts' ledgers disagree with the quantity on hand (+40,673). Approve a checked data correction?
 
@@ -165,26 +165,26 @@ counts from the development data. ✔ marks a claim re-checked by hand.
 60. **Decision.** The portal never shows repair quotations (22 jobs have one, stored only as a number), so its Approve button cannot be reached; and a portal approval leaves the job Awaiting approval and records it differently from staff. Should clients approve repairs in the portal, and does that start the repair?
 61. **Decision.** A quotation raised from a job sends the job's bill as its PDF, and the assessment PDF prints the newest quotation even when it is a draft or void. None exist yet. Keep "job" as a quotation source, or remove it?
 62. ~~A void invoice or quotation can still be sent as "ready" (single and bulk sends; 15 void invoices at Eagle).~~ **Done, Batch 8.**
-63. Quotation follow-ups chase quotations past their valid-until date.
+63. ~~Quotation follow-ups chase quotations past their valid-until date.~~ **Done, Batch 9.**
 64. **Decision.** The portal ignores the module switches (repair requests still accepted with Jobs off, invoices still shown with Invoicing off) and the organisation's active flag. Should the portal follow the switches?
-65. A repair invoice issued before the job is ready is listed in the portal, but its PDF is refused.
+65. ~~A repair invoice issued before the job is ready is listed in the portal, but its PDF is refused.~~ **Done, Batch 9.**
 66. **Decision.** Five quotations converted to invoices still read Expired, so the acceptance rate under-reports wins. Correct them; is the lead's win date the invoice date or today?
-67. A manual overdue reminder is not seen by the automatic schedule, so a client can get both on one day; the manual-review ceiling compares amounts in different currencies.
+67. ~~A manual overdue reminder is not seen by the automatic schedule, so a client can get both on one day; the manual-review ceiling compares amounts in different currencies.~~ **Done, Batch 9.**
 68. **Decision.** A repair quotation's amount is never stored, so re-sending prints today's bill under the original number. Store the quoted amount, or number a new quote when the bill changes?
 69. **Decision.** Recurring invoices and expenses have no branch (all land on the main branch; anyone can see and change every branch's templates) and recurring invoices carry no VAT. Templates per branch? VAT on recurring invoices?
 
 ### Repair jobs, messaging and the scheduler
 
-70. ✔ **Decision.** Completion and status messages sent as Meta templates drop the rating, tracking and complaint links (only the body carries them), and Eagle's completed template says "ready for pickup, come and collect" (42 sent). Delivered jobs never get a rating link. New templates with link fields, or a second message with the links?
-71. ✔ Deleting a job removes its technician payouts but keeps their ledger entries, and leaves reserved parts reserved. Two Eagle jobs with payouts can be deleted today.
+70. ~~✔ **Decision.** Completion and status messages sent as Meta templates drop the rating, tracking and complaint links (only the body carries them), and Eagle's completed template says "ready for pickup, come and collect" (42 sent). Delivered jobs never get a rating link. New templates with link fields, or a second message with the links?~~ **Done, Batch 9.**
+71. ~~✔ Deleting a job removes its technician payouts but keeps their ledger entries, and leaves reserved parts reserved. Two Eagle jobs with payouts can be deleted today.~~ **Done, Batch 9.**
 72. ~~✔ **Decision.** Client WhatsApp replies are matched by phone without the `07…` spelling (61 of Eagle's clients), and nobody is alerted to a reply. Who gets the alert?~~ **Done, Batch 8.**
 73. **Decision.** Client messages go out at any hour and on every status flip (8 in four minutes past midnight to one client). A send window for all client messages or automated ones only, and how long to merge quick flips?
-74. **Decision.** Clients are told when a repair is outsourced ("status is now REFERRED"). True status, a neutral "In repair", or nothing?
-75. Two saves at once can both change a job's status and both message the client.
+74. ~~**Decision.** Clients are told when a repair is outsourced ("status is now REFERRED"). True status, a neutral "In repair", or nothing?~~ **Done, Batch 9.**
+75. ~~Two saves at once can both change a job's status and both message the client.~~ **Done, Batch 9.**
 76. ~~Staff bell alerts ignore the branch limit, with client names and amounts.~~ **Done, Batch 8.**
 77. **Decision.** Intake approve and reject messages skip the outbox; payment confirmations and warranty messages ignore the client-updates switch. Which messages should the switch cover?
-78. Queued messages still go to the old client after a job is moved, and to nobody's job after it is deleted.
-79. A daily scheduled job missed during a deploy restart waits a whole day; the message retry sweep ignores the module switches.
+78. ~~Queued messages still go to the old client after a job is moved, and to nobody's job after it is deleted.~~ **Done, Batch 9.**
+79. ~~A daily scheduled job missed during a deploy restart waits a whole day; the message retry sweep ignores the module switches.~~ **Done, Batch 9.**
 80. ~~Web intake and walk-in jobs miss clients stored as `07…` and make duplicates (none yet).~~ **Done, Batch 8.**
 
 ### Tenancy, roles and branches
@@ -197,7 +197,7 @@ counts from the development data. ✔ marks a claim re-checked by hand.
 86. ~~✔ The technician payouts download covers every branch.~~ **Done, Batch 8.**
 87. **Decision.** A lead given to someone on another branch stays on the maker's branch, and the assignee cannot open it. Lead follows the assignee, the administrator picks, or refuse?
 88. ~~The AI assistant and the quotation row send skip the module switches.~~ **Done, Batch 8.**
-89. Three exported server actions take an organisation from the caller or skip guards; none is reachable today.
+89. ~~Three exported server actions take an organisation from the caller or skip guards; none is reachable today.~~ **Done, Batch 9.**
 90. **Decision.** Downloads fail during impersonation (closed, no leak); the outbox shows every branch's messages to branch-limited staff. Should the outbox follow the branch limit?
 
 ### Money figures
@@ -206,7 +206,7 @@ counts from the development data. ✔ marks a claim re-checked by hand.
 92. ~~✔ The invoice CSV from Reports shows void invoices as still owing their full total (July's file: about 13.76M "balance" against 460,000 really owed).~~ **Done, Batch 8.**
 93. ~~✔ Write-offs (Adjustment payments) still count as money received in the refund ceiling, the void-sale refund, the front desk "Taken today" (which also adds refunds as money in) and the receipts totals, so a refund can pay out cash that never came in. None at Eagle yet.~~ **Done, Batch 8.**
 94. ~~Payments and refunds on a voided till sale can still be deleted, which leaves the sale and the till account wrong.~~ **Done, Batch 8.**
-95. ✔ **Decision.** A return comes off cost of goods when the credit note is issued, even if the goods never come back (EIS/CN/2026/12/0001: December's profit 48,500 too high), and a write-off of a finished repair takes used parts off cost. Off cost when issued, or when the goods come back?
+95. ~~✔ **Decision.** A return comes off cost of goods when the credit note is issued, even if the goods never come back (EIS/CN/2026/12/0001: December's profit 48,500 too high), and a write-off of a finished repair takes used parts off cost. Off cost when issued, or when the goods come back?~~ **Done, Batch 9.**
 96. ~~Technician cost has two rules: profit uses payouts when paid, while the assistant and the Manager and Sales margin use jobs finished (September: 1,470,000 against 3,290,000).~~ **Done, Batch 8.**
 97. ~~Cash flow, the Admin dashboard's expense figures and the assistant still count an expense whole on its paid date, not its payments as they were made.~~ **Done, Batch 8.**
 98. **Decision.** The P&L, VAT return, trial balance and balance sheet show the whole business to a branch-limited finance user, against ADR-012. Close the books pages to them, or put the P&L and VAT on their branch?
@@ -257,6 +257,17 @@ counts from the development data. ✔ marks a claim re-checked by hand.
   impersonation may do neither.
 - Sending to customers counts as a change under read-only, as bulk sends and
   invoice email already did.
+
+### 2026-12-08, second pass (batch 9)
+
+- An invoice with a credit note, or whose cost has counted, cannot be voided:
+  it stays paid with its credit note, which already undoes it.
+- A return comes off cost of goods only when the goods come back; a write-off
+  never does.
+- Rating, tracking and complaint links travel as template fields; the owner
+  submits the new templates to Meta, and the old ones go on without links
+  until then.
+- Clients get no message for the outsourcing statuses.
 
 ## Progress
 
@@ -388,3 +399,18 @@ counts from the development data. ✔ marks a claim re-checked by hand.
   desk, assistant, cash flow and Admin dashboard follow the one rule for owed,
   write-offs, technician cost and expenses; organisation logos on all PDFs;
   void documents not sent; client replies matched and alerted.
+- **Batch 9** (second pass): findings 48, 49, 50, 51, 53, 56, 63, 65, 67,
+  70, 71, 74, 75, 78, 79, 89, 95. An invoice with a credit note or a counted
+  cost is not voided; a credit note restocks only what the invoice took, and a
+  return comes off cost when the goods come back; a received or void-sale
+  credit note is not deleted; reversing a goods received note takes its cost
+  back out of the average and is refused once billed; till sale edits lock the
+  sale and cannot drop below what was paid; expired quotations are not chased;
+  the portal opens the issued invoice; manual reminders count against the
+  daily limit and the ceiling is compared in the business's currency; a job
+  with payouts or held parts is not deleted, and deleting or moving a job
+  cancels its queued messages; two status saves cannot both land; daily jobs
+  missed in a restart run at start-up and retries follow the module switches;
+  nothing goes to the client while a repair is outsourced; delivered jobs get
+  the rating link, and the link templates for Meta are drafted in
+  `docs/whatsapp-link-templates.md` for the owner to submit.

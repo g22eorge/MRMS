@@ -134,7 +134,36 @@ function scheduleNextTick() {
   }, msToNextMinute + 250);
 }
 
-// Run any job due in the current minute at start-up too, then align to the clock.
+/**
+ * A once-a-day job whose time passed while this process was down (a deploy
+ * restarts it, and takes about six minutes) runs at start-up instead of
+ * waiting a whole day (finding 79). Only a slot missed in the last two hours
+ * is caught up; the daily jobs are each safe to run twice in a day.
+ */
+const CATCH_UP_MS = 2 * 60 * 60 * 1000;
+
+function dailySlotToday(schedule, now) {
+  const [minute, hour, dom, month, dow] = schedule.split(/\s+/);
+  if (!/^\d+$/.test(minute) || !/^\d+$/.test(hour) || dom !== "*" || month !== "*" || dow !== "*") return null;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), Number(hour), Number(minute)));
+}
+
+async function catchUp() {
+  const now = new Date();
+  for (const job of JOBS) {
+    const slot = dailySlotToday(job.schedule, now);
+    if (!slot) continue;
+    const missedBy = now.getTime() - slot.getTime();
+    if (missedBy > 60_000 && missedBy <= CATCH_UP_MS) {
+      console.log(`[scheduler] ${job.name} was due at ${slot.toISOString()} while stopped — running it now`);
+      void invoke(job);
+    }
+  }
+}
+
+// Catch up a daily job missed while stopped, run any job due in the current
+// minute, then align to the clock.
+await catchUp();
 await tick();
 scheduleNextTick();
 

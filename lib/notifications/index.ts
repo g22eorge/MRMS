@@ -19,6 +19,7 @@ import {
   sendClientEmailForStatusChange,
   sendClientPaymentConfirmation,
   sendClientWhatsAppForStatusChange,
+  OUTSOURCING_STATUSES,
 } from "@/lib/notifications/client-messages";
 
 export {
@@ -65,6 +66,9 @@ export async function notifyStatusChange(
   // policy that enables WhatsApp for this status picks the template and the
   // ready-for-pickup nudges; otherwise the built-in update goes out. Either
   // way it goes through the outbox, so the job's Messages tab shows it.
+  // Nothing goes to the client while the repair is outsourced (finding 74).
+  if (OUTSOURCING_STATUSES.has(newStatus)) return;
+
   const clientWhatsApp = await clientStatusWhatsAppEnabled(orgId);
   if (clientWhatsApp && policy?.whatsappEnabled) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus, newStatus, templateKey: policy.templateKey ?? null });

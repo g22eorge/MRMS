@@ -9,6 +9,8 @@ import {
 } from "@/lib/notifications/share-document";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
+import { startOfDayIn } from "@/lib/date-ranges";
+import { loadOrgZone } from "@/lib/org-zone";
 
 export const DEFAULT_DRAFT_STALE_DAYS = 30;
 
@@ -228,7 +230,7 @@ export async function sendQuoteFollowUpForQuotation(params: {
   actorUserId?: string;
 }): Promise<QuoteFollowUpResult> {
   const quotation = await prisma.quotation.findFirst({
-    where: { id: params.quotationId, orgId: params.orgId, status: "SENT", convertedToInvoiceId: null },
+    where: { id: params.quotationId, orgId: params.orgId, status: "SENT", convertedToInvoiceId: null, ...(await stillValid(params.orgId)) },
     select: {
       id: true,
       quoteNumber: true,
@@ -247,7 +249,7 @@ export async function sendQuoteFollowUpForQuotation(params: {
       ok: false,
       targetType: "quotation",
       targetId: params.quotationId,
-      error: "Sent quotation not found",
+      error: "Sent quotation not found, or its price has run out. Renew it before following up.",
     };
   }
 
@@ -297,6 +299,15 @@ export type BulkQuoteScope = {
   createdById?: string | null;
 };
 
+/**
+ * A quotation whose valid-until day has passed is not chased: the client would
+ * be asked to proceed on a price the till then refuses (finding 63).
+ */
+async function stillValid(orgId: string) {
+  const today = startOfDayIn(new Date(), await loadOrgZone(orgId));
+  return { OR: [{ validUntil: null }, { validUntil: { gte: today } }] };
+}
+
 function scopeWhere(scope: BulkQuoteScope) {
   return {
     orgId: scope.orgId,
@@ -319,7 +330,7 @@ async function followUpTargets(scope: BulkQuoteScope) {
     }),
     prisma.quotation.findMany({
       // A quotation already invoiced is settled, whatever its status says.
-      where: { ...scopeWhere(scope), status: "SENT", convertedToInvoiceId: null },
+      where: { ...scopeWhere(scope), status: "SENT", convertedToInvoiceId: null, ...(await stillValid(scope.orgId)) },
       select: { id: true, jobId: true },
       take: 50,
     }),

@@ -55,6 +55,12 @@ export type StockMove = {
    * ledger row and folded into the part's weighted-average cost.
    */
   receiptCost?: number | null;
+  /**
+   * Taking a receipt back out (a reversed goods received note): the cost per
+   * base unit it came in at, so the average cost it blended in is taken out
+   * again (finding 50).
+   */
+  reversedReceiptCost?: number | null;
 };
 
 export type StockMoved = { partName: string; locationId: string; before: number; after: number };
@@ -103,6 +109,14 @@ export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMov
         `Not enough stock at ${location?.name ?? "this location"} — only ${row?.qtyOnHand ?? 0} of ${part.name} there (${part.qtyOnHand} in all locations). Transfer it first.`,
         "INSUFFICIENT_STOCK",
       );
+    }
+    const back = move.reversedReceiptCost;
+    const remaining = part.qtyOnHand - need;
+    if (back != null && back > 0 && remaining > 1e-9) {
+      const unblended = (part.qtyOnHand * (part.unitCost ?? 0) - need * back) / remaining;
+      if (Number.isFinite(unblended) && unblended > 0) {
+        await tx.part.updateMany({ where: { id: partId, orgId }, data: { unitCost: unblended } });
+      }
     }
   } else {
     const cost = move.receiptCost != null && move.receiptCost > 0 ? move.receiptCost : null;

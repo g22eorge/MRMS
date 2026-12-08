@@ -101,6 +101,16 @@ test("a priced receipt blends into the weighted-average cost; an unpriced one le
   expect((await stock(id)).cost).toBe(150);
 });
 
+test("reversing a priced receipt takes its cost back out of the average (finding 50)", async () => {
+  const id = await newPart(100);
+  await move(id, 10);
+  await move(id, 10, { receiptCost: 200 });
+  expect((await stock(id)).cost).toBe(150);
+  await move(id, -10, { reversedReceiptCost: 200 });
+  expect((await stock(id)).cost).toBe(100);
+  expect((await stock(id)).total).toBe(10);
+});
+
 test("another organisation's part or location is refused", async () => {
   const other = (await createOrg(db, "stock-moves-other")).id;
   const theirs = await newPart(null, other);

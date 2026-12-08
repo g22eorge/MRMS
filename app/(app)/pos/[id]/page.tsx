@@ -147,6 +147,18 @@ async function recalcSaleTotals(
   await syncSalePaymentState(tx, { orgId, saleId });
 }
 
+/**
+ * A part-paid sale cannot be edited down below what was already paid: the
+ * money would be owed back with nothing to say so (finding 53). Throws the
+ * page's refusal, which rolls the edit back.
+ */
+async function refuseBelowPaid(tx: TxClient, saleId: string, orgId: string, baseCurrency: string): Promise<void> {
+  const sale = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { totalAmount: true, paidAmount: true, currency: true } });
+  if (sale && sale.paidAmount > sale.totalAmount + 0.005) {
+    posReject(saleId, `${formatMoney(sale.paidAmount, normalizeCurrency(sale.currency, baseCurrency))} has been paid on this sale, so its total cannot go below that. Refund the difference first.`);
+  }
+}
+
 export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "POS");
@@ -410,6 +422,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!Number.isFinite(unitPrice) || unitPrice < 0) posReject(saleId, "Enter a price of zero or more.");
 
     await prisma.$transaction(async (tx) => {
+      // One edit at a time on a sale: the row is locked before it is read (finding 56).
+      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
       const sale = await tx.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
       if (!sale || sale.status !== "OPEN") return;
 
@@ -441,6 +455,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
       await tx.saleItem.update({ where: { id: item.id }, data: { description, quantity, unitPrice, lineTotal: quantity * unitPrice } });
       await recalcSaleTotals(tx, saleId, orgId);
+      await refuseBelowPaid(tx, saleId, orgId, org.baseCurrency);
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "SaleItem", entityId: itemId, action: "POS_ITEM_UPDATED", summary: "POS sale item updated" });
 
@@ -459,6 +474,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!saleId || !itemId) return;
 
     await prisma.$transaction(async (tx) => {
+      // One edit at a time on a sale: the row is locked before it is read (finding 56).
+      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
       const sale = await tx.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
       if (!sale || sale.status !== "OPEN") return;
 
@@ -475,6 +492,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
       await tx.saleItem.delete({ where: { id: item.id } });
       await recalcSaleTotals(tx, saleId, orgId);
+      await refuseBelowPaid(tx, saleId, orgId, org.baseCurrency);
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "SaleItem", entityId: itemId, action: "POS_ITEM_DELETED", summary: "POS sale item deleted" });
 
@@ -573,7 +591,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!existingSale || existingSale.status !== "OPEN") return;
 
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
       await recalcSaleTotals(tx, saleId, orgId, next);
+      await refuseBelowPaid(tx, saleId, orgId, org.baseCurrency);
     });
 
     revalidatePath(`/pos/${saleId}`);

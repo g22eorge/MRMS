@@ -138,14 +138,15 @@ describe("a status change from the one-time external assignment", () => {
     return updateOneTimeExternalAssignmentAction(fd);
   }
 
-  it("now records history and messages the client", async () => {
+  // Outsourcing is not the client's business (owner 2026-12-08, finding 74).
+  it("now records history and tells the client nothing", async () => {
     const j = await job("DIAGNOSING");
     const res = await outsourcing(j.id, j.updatedAt);
     expect("error" in res ? res.error : "(no error)").toBe("(no error)");
 
     expect((await prisma.job.findUniqueOrThrow({ where: { id: j.id }, select: { status: true } })).status).toBe("REFERRED");
     expect(await history(j.id)).toEqual([{ fromStatus: "DIAGNOSING", toStatus: "REFERRED" }]);
-    expect(sent.filter((m) => m.jobId === j.id)).toHaveLength(1);
+    expect(sent.filter((m) => m.jobId === j.id)).toHaveLength(0);
   });
 
   it("refuses a move the lifecycle does not allow, and saves nothing", async () => {

@@ -513,8 +513,14 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
   });
   if (!grn) return { error: "Goods-received note not found or already reversed" };
 
+  // Billed against this note, or against its order with no note named: the
+  // bill paid for what this note received (finding 51).
   const billed = await prisma.supplierBill.findFirst({
-    where: { orgId, grnId, status: { not: "CANCELLED" } },
+    where: {
+      orgId,
+      status: { not: "CANCELLED" },
+      OR: [{ grnId }, ...(grn.poId ? [{ poId: grn.poId, grnId: null }] : [])],
+    },
     select: { billNumber: true },
   });
   if (billed) return { error: `Cannot reverse — this GRN is billed on ${billed.billNumber}. Cancel the bill first.` };
@@ -537,6 +543,17 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
         where: { orgId, sourceType: "GRN", sourceId: grn.id, type: "IN" },
         _sum: { quantity: true },
       });
+      // The cost each part came in at, quantity-weighted, to take its share
+      // of the average cost back out (finding 50).
+      const inRows = await tx.partStockTransaction.findMany({
+        where: { orgId, sourceType: "GRN", sourceId: grn.id, type: "IN", unitCost: { not: null } },
+        select: { partId: true, quantity: true, unitCost: true },
+      });
+      const costIn = new Map<string, { qty: number; value: number }>();
+      for (const row of inRows) {
+        const c = costIn.get(row.partId) ?? { qty: 0, value: 0 };
+        costIn.set(row.partId, { qty: c.qty + row.quantity, value: c.value + row.quantity * (row.unitCost ?? 0) });
+      }
       const parts = await tx.part.findMany({
         where: { orgId, id: { in: grn.items.flatMap((item) => (item.partId ? [item.partId] : [])) } },
         select: { id: true, purchaseUomFactor: true },
@@ -562,6 +579,10 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
             source: { type: "GRN", id: grn.id },
             reason: `Reversal of ${grn.grnNumber}`,
             userId: session.user.id,
+            reversedReceiptCost: (() => {
+              const c = costIn.get(item.partId!);
+              return c && c.qty > 0 ? c.value / c.qty : null;
+            })(),
           }).catch((err) => {
             if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
               throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out of the receiving location.");

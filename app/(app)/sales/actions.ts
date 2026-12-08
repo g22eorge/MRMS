@@ -2,7 +2,6 @@
 
 import { acceptQuotation } from "@/lib/sales/quotation-acceptance";
 
-import { linkRef } from "@/lib/routing/short-ref";
 import { revalidatePath } from "next/cache";
 
 import { findRecentDuplicate } from "@/lib/dedup";
@@ -19,7 +18,6 @@ import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyLeadStatus, notifyQuotationStatus } from "@/lib/notifications";
-import { createQuotationRecord, type CreateQuotationInput } from "@/lib/sales/quotation-service";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { quotationApprovalRefusal, renewedQuotation } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
@@ -445,11 +443,6 @@ async function assertEditableQuotation(quotationId: string, orgId: string, user:
   });
   if (!quote) throw new Error("Draft quotation not found");
   return quote;
-}
-
-export async function createQuotation(data: CreateQuotationInput) {
-  const quotation = await createQuotationRecord(data);
-  redirect(`/sales/quotations/${linkRef(quotation.quoteNumber, quotation.id)}`);
 }
 
 export async function updateQuotationStatus(quotationId: string, status: QuotationStatus) {

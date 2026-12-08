@@ -217,16 +217,17 @@ export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, opt
       select: { quantity: true, saleUomFactor: true, costAtSale: true, sourceId: true, invoice: { select: { costOfGoodsAt: true } } },
     }),
     // Returned goods went back into stock, so their cost is no longer a cost
-    // of goods sold.
+    // of goods sold: counted when they came back, never for a credit note
+    // whose goods did not (owner 2026-12-08, finding 95).
     prisma.creditNoteItem.findMany({
       where: {
         partId: { not: null },
-        creditNote: { orgId, ...branch, issuedAt: window, ...(options.salesOnly ? { OR: [{ saleId: { not: null } }, { invoice: notRepair }] } : {}) },
+        creditNote: { orgId, ...branch, itemsReceivedBackAt: window, ...(options.salesOnly ? { OR: [{ saleId: { not: null } }, { invoice: notRepair }] } : {}) },
       },
       select: {
         partId: true, quantity: true, saleUomFactor: true,
         part: { select: { unitCost: true, saleUomFactor: true } },
-        creditNote: { select: { issuedAt: true, saleId: true, invoiceId: true } },
+        creditNote: { select: { itemsReceivedBackAt: true, saleId: true, invoiceId: true } },
       },
     }),
   ]);
@@ -261,7 +262,8 @@ export async function loadCostOfGoodsEvents(orgId: string, range: DateRange, opt
     const factor = r.saleUomFactor ?? r.part?.saleUomFactor ?? 1;
     const parent = r.creditNote.saleId ? `sale:${r.creditNote.saleId}` : r.creditNote.invoiceId ? `invoice:${r.creditNote.invoiceId}` : "";
     const unitCost = (r.partId ? soldCost.get(`${parent}|${r.partId}`) : undefined) ?? r.part?.unitCost ?? 0;
-    events.push({ at: r.creditNote.issuedAt, cost: -(r.quantity * factor * unitCost) });
+    if (!r.creditNote.itemsReceivedBackAt) continue;
+    events.push({ at: r.creditNote.itemsReceivedBackAt, cost: -(r.quantity * factor * unitCost) });
   }
   return events;
 }

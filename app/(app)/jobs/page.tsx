@@ -14,6 +14,7 @@ import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
+import { cancelPendingJobMessages } from "@/lib/notifications/whatsapp-outbox";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -245,6 +246,23 @@ export default async function JobsPage({
       );
     }
 
+    // Technician payouts are money paid out with ledger entries of their own,
+    // and held parts are stock set aside: deleting the job would erase the
+    // first and strand the second (finding 71).
+    const [payouts, held] = await Promise.all([
+      prisma.technicianPayout.count({ where: { orgId: deleteOrgId, jobId: id } }),
+      prisma.partReservation.count({ where: { jobId: id, status: "RESERVED" } }),
+    ]);
+    if (payouts > 0 || held > 0) {
+      redirect(
+        `/jobs?error=${encodeURIComponent(
+          payouts > 0
+            ? "This job has technician payouts recorded, so deleting it would erase them. Close the job instead."
+            : "This job is holding parts. Release them first, or close the job instead.",
+        )}`,
+      );
+    }
+
     // The job's history is kept (its link to the job is cleared by the
     // database), and the deletion itself is written down.
     const doomed = await prisma.job.findFirst({
@@ -252,6 +270,8 @@ export default async function JobsPage({
       select: { jobNumber: true, status: true },
     });
     if (!doomed) return;
+    // Nothing queued for it goes out after it is gone (finding 78).
+    await cancelPendingJobMessages(deleteOrgId, id, "Job deleted");
     await prisma.job.delete({ where: { id, orgId: deleteOrgId } });
     await writeSystemAuditEvent({
       orgId: deleteOrgId,

@@ -564,6 +564,18 @@ export async function updateJobAction(formData: FormData) {
     );
   }
 
+  // A status move is written only if the status is still the one this save
+  // started from: of two saves at once, the second finds it moved and stops,
+  // so the client is not told twice (finding 75).
+  if (moving) {
+    const claimed = await prisma.job.updateMany({
+      where: { id: payload.jobId, orgId, status: existing.status },
+      data: { status: payload.nextStatus! },
+    });
+    if (!claimed.count) {
+      return { error: "This job's status changed since you opened it. Refresh and review latest updates before saving." };
+    }
+  }
   const updated = await prisma.job.update({
     where: { id: payload.jobId, orgId },
     data,

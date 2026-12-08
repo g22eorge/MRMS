@@ -185,7 +185,9 @@ export async function runPaymentReminders(params: {
 
       if (!stage) continue;
 
-      if (balance > settings.manualReviewAbove) {
+      // The ceiling is set in the business's own currency, so a foreign
+      // invoice is compared on its base value (finding 67).
+      if (documentOwed(invoice, org.baseCurrency).base.owed > settings.manualReviewAbove) {
         push("manual-review", `balance ${formatMoney(balance, currency)} is above the automatic ceiling`);
         continue;
       }

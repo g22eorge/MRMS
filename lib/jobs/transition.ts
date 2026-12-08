@@ -197,7 +197,10 @@ export async function transitionJob(input: {
   if (refusal === "FORBIDDEN") return { ok: false, error: "You do not have permission for this status change" };
 
   const data = await jobTransitionFields(orgId, job, to, input.facts);
-  await prisma.job.updateMany({ where: { id: jobId, orgId }, data });
+  // Only from the status read above: a second move at the same moment finds
+  // it changed and stops, so the client hears once (finding 75).
+  const claimed = await prisma.job.updateMany({ where: { id: jobId, orgId, status: job.status }, data });
+  if (!claimed.count) return { ok: false, error: "This job's status changed just now. Refresh and try again." };
   await jobHistoryWrite(prisma, {
       orgId,
       jobId,

@@ -37,7 +37,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
 import { clientDisplayName } from "@/lib/client-name";
-import { flash } from "@/lib/flash";
+import { flash, flashError } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 export const dynamic = "force-dynamic";
 
@@ -413,9 +413,14 @@ export default async function CreditNotesPage({
 
     const cn = await prisma.creditNote.findFirst({
       where: { id, orgId, ...branchWhere(user) },
-      select: { id: true, creditNoteNumber: true, totalAmount: true, currency: true, saleId: true, invoiceId: true, refunds: { select: { id: true } } },
+      select: { id: true, creditNoteNumber: true, totalAmount: true, currency: true, saleId: true, invoiceId: true, itemsReceivedBackAt: true, sale: { select: { status: true } }, refunds: { select: { id: true } } },
     });
     if (!cn || cn.refunds.length > 0) return;
+    // Its goods are back in stock and their cost is off the books, or it is
+    // what voided a sale: deleting it would leave both behind (finding 49).
+    if (cn.itemsReceivedBackAt || cn.sale?.status === "VOID") {
+      redirect(flashError("/documents/credit-notes", `${cn.creditNoteNumber} has its goods back in stock${cn.sale?.status === "VOID" ? " and voided a sale" : ""}, so it stays.`));
+    }
 
     // The parent's paid/returned state counts this credit, so it is recomputed
     // in the same transaction rather than left settled by a credit that is gone.

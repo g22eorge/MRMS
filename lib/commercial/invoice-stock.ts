@@ -116,7 +116,14 @@ export type VoidInvoiceResult =
   /** No such invoice in this organisation. */
   | { status: "NOT_FOUND" }
   /** Money has been collected: refund or delete the payments first. */
-  | { status: "HAS_PAYMENTS" };
+  | { status: "HAS_PAYMENTS" }
+  /**
+   * A credit note was issued against it, or its cost has counted: it stays
+   * paid with its credit note, which already undoes it (owner 2026-12-08,
+   * finding 48). Voiding would put the goods back twice and take the cost
+   * out of a closed month.
+   */
+  | { status: "HAS_CREDIT_NOTES"; invoiceNumber: string };
 
 /**
  * Void an invoice and put back the stock it took. The invoice row is locked,
@@ -131,7 +138,7 @@ export async function voidInvoice(
   await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "orgId" = ${orgId} FOR UPDATE`;
   const invoice = await tx.invoice.findFirst({
     where: { id: invoiceId, orgId },
-    select: { id: true, invoiceNumber: true, status: true, paidAmount: true },
+    select: { id: true, invoiceNumber: true, status: true, paidAmount: true, costOfGoodsAt: true, _count: { select: { creditNotes: true } } },
   });
   if (!invoice) return { status: "NOT_FOUND" };
   if (invoice.status === "VOID") await releaseVoidedInvoice(tx, { orgId, invoiceId, userId });
@@ -139,6 +146,7 @@ export async function voidInvoice(
   // Voiding leaves payments and their ledger entries in place, so a paid void
   // invoice would strand received cash against a cancelled document.
   if ((invoice.paidAmount ?? 0) > 0.005) return { status: "HAS_PAYMENTS" };
+  if (invoice._count.creditNotes > 0 || invoice.costOfGoodsAt) return { status: "HAS_CREDIT_NOTES", invoiceNumber: invoice.invoiceNumber };
 
   await tx.invoice.updateMany({ where: { id: invoice.id, orgId }, data: { status: "VOID" } });
   await returnStockTaken(tx, { orgId, invoiceId, invoiceNumber: invoice.invoiceNumber, userId }, `Invoice ${invoice.invoiceNumber} voided`);

@@ -126,7 +126,7 @@ describe("loadCostOfGoodsEvents()", () => {
     // One unit came back on the repair invoice.
     await prisma.creditNote.create({
       data: {
-        orgId, branchId: await mainBranch(prisma, orgId), invoiceId: repair.id, creditNoteNumber: `${orgId}-CN1`, totalAmount: 2_000, issuedAt: paidAt, createdById: user.id,
+        orgId, branchId: await mainBranch(prisma, orgId), invoiceId: repair.id, creditNoteNumber: `${orgId}-CN1`, totalAmount: 2_000, issuedAt: paidAt, itemsReceivedBackAt: paidAt, createdById: user.id,
         items: { create: [{ partId: part.id, description: "Cable", quantity: 1, unitPrice: 2_000, lineTotal: 2_000 }] },
       } as never,
     });

@@ -112,6 +112,12 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
     // took put back once: lib/commercial/invoice-stock.ts.
     const result = await prisma.$transaction((tx) => voidInvoice(tx, { orgId, invoiceId: invoice.id, userId: user.id }));
     if (result.status === "NOT_FOUND") return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (result.status === "HAS_CREDIT_NOTES") {
+      return NextResponse.json(
+        { error: `${result.invoiceNumber} has a credit note or was paid in full before, so it is not voided. Issue a credit note for what is left instead.` },
+        { status: 400 },
+      );
+    }
     if (result.status === "HAS_PAYMENTS") {
       return NextResponse.json(
         { error: "This invoice has payments recorded. Refund or delete the payments first, then void it." },

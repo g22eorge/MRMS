@@ -82,13 +82,28 @@ test("returned goods come off at the cost they were sold at, not today's cost", 
   await db.part.update({ where: { id: partId }, data: { unitCost: 1_500 } });
   await db.creditNote.create({
     data: {
-      orgId, branchId, saleId, creditNoteNumber: num("CN"), totalAmount: 2_000, issuedAt: inJune, createdById: userId,
+      orgId, branchId, saleId, creditNoteNumber: num("CN"), totalAmount: 2_000, issuedAt: inJune, itemsReceivedBackAt: inJune, createdById: userId,
       items: { create: [{ partId, description: "Charger", quantity: 1, unitPrice: 2_000, lineTotal: 2_000 }] },
     } as never,
   });
   const june = await loadCostOfGoodsEvents(orgId, JUNE);
   expect(june.map((e) => e.cost)).toContain(-700);
   expect(june.map((e) => e.cost)).not.toContain(-1_500);
+});
+
+test("a return comes off cost only once the goods are back, in that month (finding 95)", async () => {
+  const { id: partId } = await part(1_000);
+  const saleId = await paidSale(partId, 2, 600, inMay);
+  const cn = await db.creditNote.create({
+    data: {
+      orgId, branchId, saleId, creditNoteNumber: num("CN"), totalAmount: 2_000, issuedAt: inMay, createdById: userId,
+      items: { create: [{ partId, description: "Charger", quantity: 1, unitPrice: 2_000, lineTotal: 2_000 }] },
+    } as never,
+  });
+  expect((await loadCostOfGoodsEvents(orgId, MAY)).map((e) => e.cost)).not.toContain(-600);
+  await db.creditNote.update({ where: { id: cn.id }, data: { itemsReceivedBackAt: inJune } });
+  expect((await loadCostOfGoodsEvents(orgId, MAY)).map((e) => e.cost)).not.toContain(-600);
+  expect((await loadCostOfGoodsEvents(orgId, JUNE)).map((e) => e.cost)).toContain(-600);
 });
 
 test("expense payments count when paid, and transfer charges come off profit as their own line", async () => {

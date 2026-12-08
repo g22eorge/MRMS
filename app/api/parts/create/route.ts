@@ -6,7 +6,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { can } from "@/lib/permissions";
 import { checkPartLimit } from "@/lib/plan-limits";
 import { moveStock } from "@/lib/inventory/stock";
-import { generatePartSku } from "@/app/(app)/inventory/actions";
+import { generatePartSku } from "@/lib/inventory/part-sku";
 
 /**
  * Create an inventory item inline while composing a document.

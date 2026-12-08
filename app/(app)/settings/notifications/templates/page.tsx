@@ -733,7 +733,10 @@ export default async function NotificationTemplatesPage({
               <textarea id="new-template-body" aria-label="Message body" name="body" required className={`${field} min-h-[140px]`} />
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
                 Write <span className="mono text-[var(--ink)]">{"{customerName}"}</span> where the client&apos;s name goes and{" "}
-                <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span> where the job number goes.
+                <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span> where the job number goes. Status messages can also carry{" "}
+                <span className="mono text-[var(--ink)]">{"{trackingUrl}"}</span>,{" "}
+                <span className="mono text-[var(--ink)]">{"{complaintUrl}"}</span> and, once the repair is done,{" "}
+                <span className="mono text-[var(--ink)]">{"{ratingUrl}"}</span>. An approved WhatsApp template sends only what it names, so name the links there too.
               </p>
             </div>
           </div>

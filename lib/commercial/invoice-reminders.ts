@@ -7,6 +7,7 @@ import {
   customerPortalLink,
   resolveLinkedDocumentRecipient,
 } from "@/lib/notifications/share-document";
+import { startOfDay } from "@/lib/notifications/payment-reminder-schedule";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
 
@@ -152,6 +153,21 @@ export async function dispatchOverdueInvoiceReminder(
     };
   }
 
+  // One reminder an invoice a day, by hand or by the schedule (finding 67).
+  const remindedToday = await prisma.outboundMessage.findFirst({
+    where: {
+      orgId,
+      invoiceId: invoice.id,
+      type: OutboundMessageType.INVOICE_REMINDER,
+      status: { not: "PREVIEW" },
+      createdAt: { gte: startOfDay(new Date()) },
+    },
+    select: { id: true },
+  });
+  if (remindedToday) {
+    return { ok: false, invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, error: "Already reminded today" };
+  }
+
   const recipient = resolveLinkedDocumentRecipient({
     jobClient: invoice.job?.client ?? null,
     invoiceClient: invoice.client ?? null,
@@ -177,14 +193,18 @@ export async function dispatchOverdueInvoiceReminder(
     portalUrl,
   });
 
+  // Logged as an invoice reminder on the invoice, with no ladder rung, so the
+  // automatic schedule's once-a-day check sees it and does not chase the same
+  // client again that day (finding 67).
   let channel: "whatsapp" | "email" | null = null;
   if (recipient.phone) {
     await sendMessage({
       channel: "WHATSAPP",
       orgId,
       jobId: invoice.job?.id,
+      invoiceId: invoice.id,
       to: recipient.phone,
-      type: OutboundMessageType.JOB_STATUS_UPDATE,
+      type: OutboundMessageType.INVOICE_REMINDER,
       body: copy.whatsappBody,
     });
     channel = "whatsapp";
@@ -193,10 +213,11 @@ export async function dispatchOverdueInvoiceReminder(
       channel: "EMAIL",
       orgId,
       jobId: invoice.job?.id,
+      invoiceId: invoice.id,
       to: recipient.email,
       subject: copy.emailSubject,
       body: copy.emailBody,
-      type: OutboundMessageType.JOB_STATUS_UPDATE,
+      type: OutboundMessageType.INVOICE_REMINDER,
     });
     channel = "email";
   } else {
