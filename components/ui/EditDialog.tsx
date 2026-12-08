@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+
+const noSubscribe = () => () => {};
 
 /**
  * Shared edit-dialog shell (Documents-style): portaled modal, title bar with
@@ -11,6 +14,11 @@ import { createPortal } from "react-dom";
  * Portaled to document.body: <main> carries `fade-in`, whose `fill-mode: both`
  * leaves a transform applied permanently, making <main> the containing block
  * for position:fixed descendants.
+ *
+ * Nothing is drawn until the page has hydrated: the server cannot portal into
+ * document.body, so drawing the dialog during hydration (a page opened with
+ * ?edit=...) made the two disagree and React logged a hydration error. The
+ * same rule as components/ui/Modal.tsx.
  */
 export function EditDialog({
   title,
@@ -23,7 +31,8 @@ export function EditDialog({
   wide?: boolean;
   children: React.ReactNode;
 }) {
-  if (typeof document === "undefined") return null;
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  if (!hydrated) return null;
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 overflow-y-auto">
       <Link href={closeHref} aria-label="Close" className="fixed inset-0 bg-black/55 backdrop-blur-sm" />

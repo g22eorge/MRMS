@@ -13,12 +13,12 @@ All 46 findings are fixed in code. What is left:
 
 | What | Who | Where it stands |
 | --- | --- | --- |
-| Deploy batch 6 | Owner says when | Committed (bc72b759), not pushed. |
-| Commit and deploy batch 7 | Owner says when | Working tree, checked: typecheck, lint, 2731 unit tests, build, audit. Three migrations, rehearsed on a copy of the data. |
+| ~~Deploy batch 6~~ | Done | Deployed 2026-12-08 with batch 7. |
+| ~~Commit and deploy batch 7~~ | Done | Commit 65d7d3aa, deployed 2026-12-08. Three migrations, rehearsed on a copy of the data first. |
 | Finding 5: Meta webhook URL and app secret | Owner | Eagle's number is linked in code; the Meta app settings are yours to check. |
 | Finding 14: 24 finished repairs never invoiced (about 7.3M) | Owner | Listed in Settings > Data health, "Jobs waiting for an invoice", to mark paid, owed or written off one by one. Issuing them all blind would queue 17 reminders and 7 statements at once. |
 | Eagle's two old till shifts (opened June and July, never counted) | Owner | The new Till count page offers "Set it aside without a count". |
-| Edit windows log a React hydration error | Not yet in a batch | `components/ui/EditDialog.tsx` (the Expenses page and others) renders through a portal the server cannot match. Harmless to the data, noisy in the console. |
+| ~~Edit windows log a React hydration error~~ | Done | `components/ui/EditDialog.tsx` now draws nothing until the page has hydrated, as `Modal` does. |
 
 ## The goal, and the chain that serves it
 
