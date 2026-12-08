@@ -47,12 +47,25 @@ function bounced(asked: string, landed: string): boolean {
   return a.startsWith(`${l}/`);
 }
 
+/**
+ * Sign-in allows ten a minute from one address (app/api/login), and this file
+ * signs in eight times after the other suites have signed in too. When the
+ * limit answers 429, wait out the window it names and try again.
+ */
 async function signIn(context: BrowserContext, email: string) {
-  const res = await context.request.post(`${baseUrl}/api/login`, {
-    data: { email, password },
-    headers: { origin: baseUrl },
-  });
-  expect(res.ok(), `sign in as ${email}`).toBeTruthy();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await context.request.post(`${baseUrl}/api/login`, {
+      data: { email, password },
+      headers: { origin: baseUrl },
+    });
+    if (res.status() !== 429) {
+      expect(res.ok(), `sign in as ${email}`).toBeTruthy();
+      return;
+    }
+    const wait = Number(res.headers()["retry-after"]) || 20;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(wait, 65) * 1000));
+  }
+  throw new Error(`sign in as ${email}: still rate limited`);
 }
 
 for (const role of ROLES) {
