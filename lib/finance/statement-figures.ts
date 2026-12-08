@@ -1,3 +1,4 @@
+import { JOURNAL_IN_BOOKS } from "@/lib/accounting/post";
 import { normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import { periodExchangeDifference } from "@/lib/currency/settings";
 import { CASH_IN_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
@@ -22,7 +23,7 @@ async function postedAccountSums(orgId: string, date: { gte?: Date; lte: Date })
   const [lineSums, accounts] = await Promise.all([
     prisma.journalLine.groupBy({
       by: ["accountId"],
-      where: { journalEntry: { orgId, status: "POSTED", date } },
+      where: { journalEntry: { orgId, status: JOURNAL_IN_BOOKS, date } },
       _sum: { debit: true, credit: true },
     }),
     prisma.chartOfAccount.findMany({
@@ -36,6 +37,21 @@ async function postedAccountSums(orgId: string, date: { gte?: Date; lte: Date })
     if (!account) return [];
     return [{ accountId: s.accountId, debit: s._sum.debit ?? 0, credit: s._sum.credit ?? 0, account }];
   });
+}
+
+/**
+ * What the books say is in each cash account (till 1010, mobile money 1020,
+ * bank 1030), keyed by code: the balance an automatic bank account shows, so
+ * the bank page and the balance sheet agree (finding 26).
+ */
+export async function loadCashLedgerBalances(orgId: string, asOf: Date = new Date()): Promise<Map<string, number>> {
+  const lines = await postedAccountSums(orgId, { lte: asOf });
+  const balances = new Map<string, number>();
+  for (const l of lines) {
+    if (!["1010", "1020", "1030"].includes(l.account.code)) continue;
+    balances.set(l.account.code, (balances.get(l.account.code) ?? 0) + l.debit - l.credit);
+  }
+  return balances;
 }
 
 // ── Profit and loss ──────────────────────────────────────────────────────────

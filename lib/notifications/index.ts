@@ -9,7 +9,6 @@ import { prisma } from "@/lib/prisma";
 import { JobStatus, NotificationType } from "@prisma/client";
 
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
-import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { alertStaff, alertUsers } from "@/lib/notifications/staff-alerts";
 import {
   cancelReadyForPickupNudges,
@@ -109,6 +108,10 @@ async function orgHomeCurrency(orgId: string) {
   return normalizeCurrency(org?.baseCurrency, "UGX");
 }
 
+/**
+ * Staff hear that a job is waiting on the client's answer (finding 7). The
+ * client hears through the status-change message; this does not message them.
+ */
 export async function notifyApprovalNeeded(
   orgId: string,
   jobId: string,
@@ -118,27 +121,10 @@ export async function notifyApprovalNeeded(
 ) {
   const title = "Approval Needed";
   const currency = await orgHomeCurrency(orgId);
-  const message = `Job ${jobNumber} (${clientName}) requires approval. Estimated cost: ${formatMoney(costEstimate, currency)}`;
+  const cost = costEstimate > 0 ? ` Estimated cost: ${formatMoney(costEstimate, currency)}` : "";
+  const message = `Job ${jobNumber} (${clientName}) is waiting for the client's approval.${cost}`;
 
   await alertStaff(orgId, { type: NotificationType.APPROVAL_NEEDED, title, message, jobId }, { preference: "notifyApprovalNeeded" });
-
-  const client = await prisma.client.findFirst({
-    where: { orgId, jobs: { some: { id: jobId } } },
-    select: { phone: true, fullName: true },
-  });
-
-  if (client?.phone && (await clientStatusWhatsAppEnabled(orgId))) {
-    // Routed through the outbox (not a direct send) so the attempt is
-    // linked to the job and visible in its Messages tab either way.
-    await sendMessage({
-      channel: "WHATSAPP",
-      orgId,
-      to: client.phone,
-      body: `Hi ${client.fullName}, your repair for job ${jobNumber} is ready. Estimated cost: ${formatMoney(costEstimate, currency)}. Please confirm to proceed. - Your Repair Team`,
-      type: "JOB_STATUS_UPDATE",
-      jobId,
-    }).catch(() => null);
-  }
 }
 
 export async function notifyJobAssigned(
@@ -151,6 +137,9 @@ export async function notifyJobAssigned(
   const title = "Job Assigned";
   const message = `You've been assigned job ${jobNumber} - ${deviceInfo}`;
 
+  // The technician's own "Job given to you" switch (finding 7).
+  const prefs = await prisma.notificationPreferences.findUnique({ where: { userId: technicianId }, select: { notifyJobAssigned: true } });
+  if (prefs?.notifyJobAssigned === false) return;
   await alertUsers(orgId, [technicianId], { type: NotificationType.JOB_ASSIGNED, title, message, jobId });
 }
 

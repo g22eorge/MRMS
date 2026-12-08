@@ -22,6 +22,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { jobIsVisibleTo } from "@/lib/jobs/branch-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import {
+  notifyEstimateSubmitted,
   notifyJobAssigned,
   notifyTimelineUpdate,
   notifyDelayNote,
@@ -647,6 +648,16 @@ export async function updateJobAction(formData: FormData) {
   try {
     if (existing.assignedToId !== job.assignedToId && job.assignedToId) {
       await notifyJobAssigned(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, job.assignedToId);
+    }
+
+    // An outside technician's price for the work (finding 7).
+    if (
+      user.role === "TECHNICIAN_EXTERNAL" &&
+      typeof payload.externalTechBill === "number" &&
+      payload.externalTechBill > 0 &&
+      payload.externalTechBill !== existing.externalTechBill
+    ) {
+      await notifyEstimateSubmitted(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, payload.externalTechBill);
     }
 
     if (existing.repairTimeline !== job.repairTimeline && job.repairTimeline) {

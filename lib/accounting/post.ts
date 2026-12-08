@@ -62,6 +62,25 @@ export function cashAccountFor(method?: string | null): CoreAccountCode {
   }
 }
 
+/**
+ * Whether an account may be created with this code and type (finding 27).
+ * The app posts to the core accounts and to the expense category accounts by
+ * code, so one of those codes may only be created with its standard type, and
+ * it is then locked like the accounts the app creates itself.
+ */
+export function checkNewAccountCode(code: string, type: string): { ok: true; locked: boolean } | { ok: false; error: string } {
+  const core = CORE_ACCOUNTS.find((a) => a.code === code);
+  const category = Object.values(EXPENSE_CATEGORY_ACCOUNT).includes(code) ? DEFAULT_COA.find((a) => a.code === code) : undefined;
+  const standard = core ?? category;
+  if (!standard) return { ok: true, locked: false };
+  if (standard.type !== type) {
+    const kind = standard.type.toLowerCase();
+    const article = /^[aeiou]/.test(kind) ? "an" : "a";
+    return { ok: false, error: `${code} is ${standard.name}, which the app posts to automatically, so it can only be ${article} ${kind} account.` };
+  }
+  return { ok: true, locked: true };
+}
+
 /** Ensure the org has the core system accounts; returns a code -> accountId map. */
 export async function ensureCoreAccounts(tx: Tx, orgId: string): Promise<Record<string, string>> {
   const existing = await tx.chartOfAccount.findMany({ where: { orgId }, select: { id: true, code: true } });
@@ -346,6 +365,45 @@ export async function amendPosting(
 // ---------------------------------------------------------------------------
 // Manual entries (issue #32)
 // ---------------------------------------------------------------------------
+
+/**
+ * The entries that make up the books. A voided entry stays in them, beside
+ * the reversing entry voiding wrote, so the two net to nothing and the month
+ * the entry was in keeps it. Leaving the voided entry out as well undid it twice.
+ */
+export const JOURNAL_IN_BOOKS = { in: ["POSTED", "VOID"] as ("POSTED" | "VOID")[] };
+
+/**
+ * A manual entry that moves till, mobile money or bank moves the matching
+ * automatic bank account too, as a payment's posting does (finding 26).
+ * `reverse` undoes it when the entry is voided. Idempotent per entry and code.
+ */
+export async function mirrorManualEntryCash(
+  tx: Tx,
+  params: { orgId: string; entryId: string; reverse?: boolean; date?: Date },
+): Promise<void> {
+  const entry = await tx.journalEntry.findFirst({
+    where: { id: params.entryId, orgId: params.orgId },
+    select: { entryNumber: true, date: true, description: true, lines: { select: { debit: true, credit: true, account: { select: { code: true } } } } },
+  });
+  if (!entry) return;
+  const byCode = new Map<string, number>();
+  for (const line of entry.lines) {
+    if (!CHANNEL_ACCOUNT_NAMES[line.account.code]) continue;
+    byCode.set(line.account.code, (byCode.get(line.account.code) ?? 0) + line.debit - line.credit);
+  }
+  for (const [code, net] of byCode) {
+    if (!net) continue;
+    await recordCashAccountMovement(tx, {
+      orgId: params.orgId,
+      code,
+      amount: params.reverse ? -net : net,
+      date: params.reverse ? params.date ?? new Date() : entry.date,
+      description: `${params.reverse ? "Void of " : ""}${entry.entryNumber} ${entry.description}`.slice(0, 200),
+      reference: `journal:${params.entryId}:${code}${params.reverse ? ":void" : ""}`,
+    });
+  }
+}
 
 /**
  * References the system writes when it posts a money event. An entry carrying

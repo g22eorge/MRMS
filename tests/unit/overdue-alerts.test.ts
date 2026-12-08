@@ -50,6 +50,16 @@ beforeAll(async () => {
   await po({ status: "ORDERED", reference: "PO-LATE", expectedAt: daysAgo(3) });
   await po({ status: "RECEIVED", reference: "PO-DONE", expectedAt: daysAgo(3) });
   await po({ status: "ORDERED", reference: "PO-SOON", expectedAt: new Date(now.getTime() + 3 * 86_400_000) });
+
+  // Stock: one low after a sale, one out, one fine, one with no reorder level.
+  const part = (name: string, qtyOnHand: number, reorderLevel: number) =>
+    db.part.create({ data: { orgId, name, sku: `${name}-${Date.now()}`, qtyOnHand, reorderLevel } as never });
+  await part("Charger", 2, 5);
+  await part("Screen", 0, 1);
+  await part("Cable", 20, 5);
+  await part("Sticker", 0, 0);
+  // The branch manager has stock alerts off.
+  await db.notificationPreferences.create({ data: { userId: branchManager, notifyStockAlert: false } });
 });
 afterAll(teardownTestDb);
 
@@ -60,9 +70,13 @@ test("managers, the branch manager and the technician each get their own notes",
   const outcome = await runOverdueChecksForOrg(orgId, now);
   expect(outcome.overdueJobs).toBe(2);
   expect(outcome.latePurchaseOrders).toBe(1);
+  expect(outcome.lowStock).toBe(2);
 
   const forAdmin = await notes(admin);
-  expect(forAdmin.map((n) => n.type).sort()).toEqual(["JOB_OVERDUE", "PO_OVERDUE"]);
+  expect(forAdmin.map((n) => n.type).sort()).toEqual(["JOB_OVERDUE", "PO_OVERDUE", "STOCK_LOW"]);
+  expect(forAdmin.find((n) => n.type === "STOCK_LOW")?.message).toBe(
+    "2 items at or below their reorder level: Screen (out of stock); Charger (2 left, reorder at 5).",
+  );
   expect(forAdmin.find((n) => n.type === "JOB_OVERDUE")?.message).toStartWith("2 repairs past their promised time:");
   expect(forAdmin.find((n) => n.type === "PO_OVERDUE")?.message).toBe("1 order past its expected date: PO-LATE from Kampala Parts.");
 
@@ -83,5 +97,5 @@ test("managers, the branch manager and the technician each get their own notes",
 test("running again the same day sends nothing more", async () => {
   const again = await runOverdueChecksForOrg(orgId, now);
   expect(again.alerted).toBe(0);
-  expect((await notes(admin)).length).toBe(2);
+  expect((await notes(admin)).length).toBe(3);
 });

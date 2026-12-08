@@ -14,6 +14,12 @@ import { isSupportedCurrency, ratePremiumPct } from "@/lib/currency";
  * another 9%. That comparison is what identifies an expensive channel. It is a
  * management number, not an accounting one.
  *
+ * One exception, decided by the owner on 2026-12-08: an invoice raised from a
+ * recurring invoice in another currency takes the day's rate when it is
+ * raised (lib/commercial/recurring-invoices.ts), as a hand-made invoice takes
+ * the rate the person types that day. Payments still settle at what the bank
+ * statement shows.
+ *
  * Everything here fails soft. A missing, stale or unreachable rate means the
  * comparison is not shown — never a blocked save, never a wrong number.
  */

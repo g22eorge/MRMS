@@ -5,6 +5,8 @@ import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { advanceRecurringDate, type RecurringFrequency } from "@/lib/commercial/recurring-schedule";
+import { normalizeCurrency } from "@/lib/currency";
+import { getReferenceRate } from "@/lib/currency/reference-rate";
 import { findRecentDuplicate } from "@/lib/dedup";
 
 /** Recurring invoices do not offer MONTH_END; anything else repeats monthly. */
@@ -22,6 +24,26 @@ export function nextScheduledDate(from: Date, frequency: RecurringFrequency, now
     next = advanceRecurringDate(next, frequency);
   }
   return next;
+}
+
+/**
+ * The rate an invoice raised from a recurring invoice carries (owner
+ * 2026-12-08, finding 28): the day's published rate when the daily job has a
+ * fresh one, else the rate saved on the recurring invoice. In the home
+ * currency there is no rate. With neither, the invoice waits in Settings >
+ * Currencies for one, like any other record missing its rate.
+ */
+export async function recurringInvoiceRate(
+  tx: TxClient,
+  orgId: string,
+  rec: { currency: string; exchangeRateToBase: number | null },
+): Promise<number | null> {
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
+  const home = normalizeCurrency(org?.baseCurrency, "UGX");
+  if (normalizeCurrency(rec.currency, home) === home) return null;
+  const published = await getReferenceRate(rec.currency, home);
+  if (published && !published.stale) return published.rate;
+  return rec.exchangeRateToBase ?? null;
 }
 
 export type RaiseRecurringInvoiceResult =
@@ -84,6 +106,7 @@ export async function raiseRecurringInvoice(input: {
       if (dup) return { raised: false, reason: "duplicate" };
     }
 
+    const exchangeRateToBase = await recurringInvoiceRate(tx, orgId, rec);
     const invoiceNumber = await nextDocumentNumber(tx, "INV", "invoice", orgId);
     const branchId = await branchForNewRecord(tx, orgId, input.actor ?? null);
     const invoice = await tx.invoice.create({
@@ -97,6 +120,7 @@ export async function raiseRecurringInvoice(input: {
         subject: rec.subject,
         invoiceNumber,
         currency: rec.currency,
+        exchangeRateToBase,
         status: "ISSUED" as InvoiceStatus,
         totalAmount,
         notes: rec.notes ?? undefined,

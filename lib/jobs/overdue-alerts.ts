@@ -7,6 +7,10 @@
  *   listing their own.
  * - Purchase orders ordered and still not fully received after their expected
  *   date: each manager gets one note listing them.
+ * - Items at or below their reorder level, however the stock went out (sales,
+ *   invoices, job parts, transfers): each manager whose stock alerts are on
+ *   gets one list (owner 2026-12-08, finding 8). Stock is the whole
+ *   business's, so the list is not split by branch.
  *
  * One note of each kind per person per day, however often it runs. Someone
  * limited to a branch hears about their branch only (ADR-012). Notes carry the
@@ -27,7 +31,7 @@ const MANAGER_ROLES = ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"] as const;
 /** How many items a note names before it says "and N more". */
 const LISTED = 8;
 
-export type OverdueOutcome = { overdueJobs: number; latePurchaseOrders: number; alerted: number };
+export type OverdueOutcome = { overdueJobs: number; latePurchaseOrders: number; lowStock: number; alerted: number };
 
 type Recipient = { id: string; role: string; branchId: string | null };
 
@@ -44,7 +48,7 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
   const startOfDay = startOfDayIn(now, zone);
 
   const scope: Prisma.JobWhereInput = { orgId };
-  const [jobs, orders, managers] = await Promise.all([
+  const [jobs, orders, managers, stocked] = await Promise.all([
     overdueJobWhere(prisma, scope, now).then((where) =>
       prisma.job.findMany({
         where: { AND: [scope, where] },
@@ -61,9 +65,15 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
     }),
     prisma.user.findMany({
       where: { orgId, isActive: true, role: { in: [...MANAGER_ROLES] } },
-      select: { id: true, role: true, branchId: true },
+      select: { id: true, role: true, branchId: true, notificationPreferences: { select: { notifyStockAlert: true } } },
+    }),
+    prisma.part.findMany({
+      where: { orgId, isActive: true, reorderLevel: { gt: 0 } },
+      select: { name: true, qtyOnHand: true, reorderLevel: true },
+      orderBy: { name: "asc" },
     }),
   ]);
+  const lowStock = stocked.filter((p) => p.qtyOnHand <= p.reorderLevel).sort((a, b) => a.qtyOnHand - b.qtyOnHand);
 
   const inReach = <T extends { branchId: string }>(user: Recipient, rows: T[]) => {
     const limit = branchLimit(user);
@@ -72,6 +82,8 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
   const jobLine = (j: (typeof jobs)[number]) => `${j.jobNumber} (${[j.brand, j.model].filter(Boolean).join(" ")})`;
   const orderLine = (o: (typeof orders)[number]) =>
     `${o.reference ?? "an order"} from ${o.supplier?.name ?? "a supplier"}`;
+  const stockLine = (p: (typeof lowStock)[number]) =>
+    p.qtyOnHand <= 0 ? `${p.name} (out of stock)` : `${p.name} (${p.qtyOnHand} left, reorder at ${p.reorderLevel})`;
 
   // Everyone's notes, gathered first so each person gets one of each kind.
   const notes = new Map<string, { type: NotificationType; title: string; message: string }[]>();
@@ -83,6 +95,9 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
     if (mine.length) add(manager.id, "JOB_OVERDUE", "Repairs overdue", digest(mine.map(jobLine), "repair past its promised time", "repairs past their promised time"));
     const late = inReach(manager, orders);
     if (late.length) add(manager.id, "PO_OVERDUE", "Orders not delivered", digest(late.map(orderLine), "order past its expected date", "orders past their expected date"));
+    if (lowStock.length && manager.notificationPreferences?.notifyStockAlert !== false) {
+      add(manager.id, "STOCK_LOW", "Stock to reorder", digest(lowStock.map(stockLine), "item at or below its reorder level", "items at or below their reorder level"));
+    }
   }
   const managerIds = new Set(managers.map((m) => m.id));
   const byTechnician = new Map<string, typeof jobs>();
@@ -104,12 +119,13 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
   for (const [userId, list] of notes) {
     for (const note of list) {
       const already = await prisma.notification.findFirst({
-        where: { orgId, userId, type: note.type, createdAt: { gte: startOfDay } },
+        // By title too: a hand adjustment's own low-stock alert is not this list.
+        where: { orgId, userId, type: note.type, title: note.title, createdAt: { gte: startOfDay } },
         select: { id: true },
       });
       if (already) continue;
       alerted += await alertUsers(orgId, [userId], note).catch(() => 0);
     }
   }
-  return { overdueJobs: jobs.length, latePurchaseOrders: orders.length, alerted };
+  return { overdueJobs: jobs.length, latePurchaseOrders: orders.length, lowStock: lowStock.length, alerted };
 }

@@ -16,7 +16,7 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { can } from "@/lib/permissions";
 import { DEFAULT_COA } from "@/lib/default-coa";
-import { ensureCoreAccounts } from "@/lib/accounting/post";
+import { checkNewAccountCode, ensureCoreAccounts, JOURNAL_IN_BOOKS } from "@/lib/accounting/post";
 import { DataTable } from "@/components/ui/DataTable";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { AddAccountDialog } from "./AddAccountDialog";
@@ -89,8 +89,13 @@ export default async function ChartOfAccountsPage({
     if (!code || !name || !type) {
       redirect(`/finance/accounts?error=${encodeURIComponent("An account needs a code, a name and a type.")}`);
     }
+    const trimmedCode = code.trim();
+    const allowed = checkNewAccountCode(trimmedCode, type);
+    if (!allowed.ok) redirect(`/finance/accounts?error=${encodeURIComponent(allowed.error)}`);
+    const taken = await db.chartOfAccount.findFirst({ where: { code: trimmedCode }, select: { name: true } });
+    if (taken) redirect(`/finance/accounts?error=${encodeURIComponent(`${trimmedCode} is already ${taken.name}. Give the new account a code of its own.`)}`);
     await db.chartOfAccount.create({
-      data: { code: code.trim(), name: name.trim(), type, parentId, description, orgId },
+      data: { code: trimmedCode, name: name.trim(), type, parentId, description, orgId, isSystem: allowed.ok && allowed.locked },
     });
     revalidatePath("/finance/accounts");
   }
@@ -179,7 +184,7 @@ export default async function ChartOfAccountsPage({
     // used to load every journal line the organisation has ever posted.
     prisma.journalLine.groupBy({
       by: ["accountId"],
-      where: { journalEntry: { orgId, status: "POSTED" } },
+      where: { journalEntry: { orgId, status: JOURNAL_IN_BOOKS } },
       _sum: { debit: true, credit: true },
     }),
     // The same for this month's activity.
@@ -188,7 +193,7 @@ export default async function ChartOfAccountsPage({
       where: {
         journalEntry: {
           orgId,
-          status: "POSTED",
+          status: JOURNAL_IN_BOOKS,
           date: { gte: thisMonthStart, lte: thisMonthEnd },
         },
       },

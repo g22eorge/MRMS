@@ -27,6 +27,10 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
+import { loadCashLedgerBalances } from "@/lib/finance/statement-figures";
+
+const AUTOMATIC_ACCOUNT_NOTE =
+  "This account is kept automatically from payments, expenses and journal entries. Record money in or out there, or on the journal, so the books move with it.";
 
 // A line the system wrote carries its own marker ("bank:pay:<id>") as the
 // reference, which means nothing to a person; only a typed one is shown.
@@ -104,6 +108,13 @@ export default async function BankPage({
     const type = fd.get("type") as BankTransactionType;
     const reference = (fd.get("reference") as string) || null;
     if (!bankAccountId) return;
+    // An automatic account (till, mobile money, bank) is kept from the books:
+    // a line typed here would move it without a ledger entry (finding 26).
+    const account = await db.bankAccount.findFirst({ where: { id: bankAccountId }, select: { ledgerCode: true } });
+    if (!account) return;
+    if (account.ledgerCode) {
+      redirect(`/finance/bank?account=${bankAccountId}&error=${encodeURIComponent(AUTOMATIC_ACCOUNT_NOTE)}`);
+    }
     if (!date || !description || amount <= 0) {
       redirect(`/finance/bank?error=${encodeURIComponent("A transaction needs a date, a description and an amount greater than zero.")}`);
     }
@@ -149,11 +160,16 @@ export default async function BankPage({
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const id = fd.get("id") as string;
+    const account = await db.bankAccount.findFirst({ where: { id }, select: { ledgerCode: true } });
+    if (!account) return;
+    if (account.ledgerCode) {
+      redirect(`/finance/bank?account=${id}&error=${encodeURIComponent("This account is kept automatically from the books and cannot be deleted.")}`);
+    }
     await db.bankAccount.delete({ where: { id } });
     revalidatePath("/finance/bank");
   }
 
-  const [bankAccounts, globalMonthStats] = await Promise.all([
+  const [storedAccounts, globalMonthStats, ledgerCash] = await Promise.all([
     db.bankAccount.findMany({
       where: {},
       orderBy: { createdAt: "asc" },
@@ -169,7 +185,13 @@ export default async function BankPage({
         _sum: { amount: true },
       }).catch(() => ({ _sum: { amount: null } })),
     ]),
+    loadCashLedgerBalances(orgId),
   ]);
+  // An automatic account shows what the books hold for its channel, so this
+  // page and the balance sheet give one figure (finding 26).
+  const bankAccounts = storedAccounts.map((a) =>
+    a.ledgerCode ? { ...a, currentBalance: ledgerCash.get(a.ledgerCode) ?? 0 } : a,
+  );
   const [globalCreditsAgg, globalDebitsAgg] = globalMonthStats;
   const globalCreditsThisMonth = globalCreditsAgg._sum.amount ?? 0;
   const globalDebitsThisMonth = globalDebitsAgg._sum.amount ?? 0;
@@ -194,7 +216,11 @@ export default async function BankPage({
   });
 
   // Compute running balance for each transaction (from oldest to newest)
-  const openingBalance = activeAccount?.openingBalance ?? 0;
+  // An automatic account's lines end at the books' balance; a manual one
+  // starts from the opening balance it was given.
+  const openingBalance = activeAccount?.ledgerCode
+    ? activeAccount.currentBalance - allTransactions.reduce((s, t) => s + (t.type === "CREDIT" ? t.amount : -t.amount), 0)
+    : activeAccount?.openingBalance ?? 0;
   const txWithBalance = allTransactions.reduce<Array<(typeof allTransactions)[number] & { runningBalance: number }>>((acc, tx) => {
     const previous = acc.at(-1)?.runningBalance ?? openingBalance;
     const delta = tx.type === "CREDIT" ? tx.amount : -tx.amount;
@@ -279,7 +305,7 @@ export default async function BankPage({
       </a>
       <Link href="/finance/accounts" className={quietButton}>Ledger accounts</Link>
       <AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={quietButton} />
-      <RowActionsMenu label="Account actions">
+      {activeAccount.ledgerCode ? null : <RowActionsMenu label="Account actions">
         <MenuDestructiveRow>
           <form action={deleteBankAccount}>
             <input type="hidden" name="id" value={activeAccount.id} />
@@ -291,7 +317,7 @@ export default async function BankPage({
             </ConfirmSubmitButton>
           </form>
         </MenuDestructiveRow>
-      </RowActionsMenu>
+      </RowActionsMenu>}
     </>
   ) : null;
 
@@ -432,7 +458,7 @@ export default async function BankPage({
                   }))}
                   extra={otherActions}
                   primary={
-                    <AddBankTransactionDialog
+                    activeAccount.ledgerCode ? undefined : <AddBankTransactionDialog
                       action={addTransaction}
                       bankAccountId={activeAccount.id}
                       accountName={activeAccount.name}
@@ -442,7 +468,7 @@ export default async function BankPage({
                     />
                   }
                   phonePrimary={
-                    <AddBankTransactionDialog
+                    activeAccount.ledgerCode ? undefined : <AddBankTransactionDialog
                       action={addTransaction}
                       bankAccountId={activeAccount.id}
                       accountName={activeAccount.name}
@@ -452,6 +478,9 @@ export default async function BankPage({
                     />
                   }
                 />
+                {activeAccount.ledgerCode ? (
+                  <p className="text-[0.8125rem] text-[var(--ink-muted)]">{AUTOMATIC_ACCOUNT_NOTE}</p>
+                ) : null}
                 {/* The toolbar shows these on a laptop only; a phone gets them here. */}
                 <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherActions}</div>
 

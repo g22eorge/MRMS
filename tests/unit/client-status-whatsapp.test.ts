@@ -57,13 +57,9 @@ test("with the org switch off, the client gets no status update", async () => {
   expect(sent).toHaveLength(0);
 });
 
-test("the approval request follows the same switch", async () => {
+test("the approval-needed note is for staff only: the status update already tells the client", async () => {
   await setOrgSwitch(true);
-  await notifyApprovalNeeded(orgId, jobId, "TEST-1", "Client", 120_000);
-  expect(sent.filter((m) => m.to === clientPhone)).toHaveLength(1);
-
   sent.length = 0;
-  await setOrgSwitch(false);
   await notifyApprovalNeeded(orgId, jobId, "TEST-1", "Client", 120_000);
   expect(sent).toHaveLength(0);
 });

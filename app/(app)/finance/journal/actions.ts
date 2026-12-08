@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
-import { voidManualEntry } from "@/lib/accounting/post";
+import { mirrorManualEntryCash, voidManualEntry } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
@@ -24,9 +24,12 @@ export async function voidJournalEntryAction(fd: FormData) {
   // A posted entry is voided with a reversing entry, and an entry written
   // by a payment, refund, expense or payout is refused: voiding it would
   // leave that record with no ledger entry (lib/accounting/post.ts).
-  const result = await prisma.$transaction((tx) =>
-    voidManualEntry(tx, { orgId: _u.orgId as string, userId: _u.id, entryId: id }),
-  );
+  const result = await prisma.$transaction(async (tx) => {
+    const voided = await voidManualEntry(tx, { orgId: _u.orgId as string, userId: _u.id, entryId: id });
+    // Till, mobile money and bank move back with it (finding 26).
+    if (voided.status === "VOIDED") await mirrorManualEntryCash(tx, { orgId: _u.orgId as string, entryId: id, reverse: true });
+    return voided;
+  });
   const voidedNumber = result.status === "VOIDED" ? result.entryNumber : null;
   if (voidedNumber) {
     await writeSystemAuditEvent({
@@ -52,7 +55,11 @@ export async function postJournalEntryAction(fd: FormData) {
   const id = fd.get("id") as string;
   const entry = await _db.journalEntry.findFirst({ where: { id, status: "DRAFT" } });
   if (!entry) return;
-  await _db.journalEntry.update({ where: { id }, data: { status: "POSTED", postedAt: new Date() } });
+  await prisma.$transaction(async (tx) => {
+    const posted = await tx.journalEntry.updateMany({ where: { id, orgId: _u.orgId as string, status: "DRAFT" }, data: { status: "POSTED", postedAt: new Date() } });
+    // Money it moves on till, mobile money or bank shows on the bank page (finding 26).
+    if (posted.count) await mirrorManualEntryCash(tx, { orgId: _u.orgId as string, entryId: id });
+  });
   await writeSystemAuditEvent({
     orgId: _u.orgId,
     actorUserId: _u.id,

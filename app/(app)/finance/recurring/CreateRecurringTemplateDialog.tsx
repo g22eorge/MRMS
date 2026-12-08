@@ -135,6 +135,13 @@ export function CreateRecurringTemplateDialog({
                   <input name="currency" defaultValue={currency} className={`mt-1 ${field}`} />
                 </label>
               </div>
+              <label className={label}>
+                Exchange rate, for another currency ({currency} for 1)
+                <input name="exchangeRate" inputMode="decimal" className={`mt-1 ${field}`} />
+                <span className="mt-1 block text-[0.75rem] font-normal text-[var(--ink-muted)]">
+                  Each invoice takes the day&apos;s published rate when it is raised; this one is used when there is none.
+                </span>
+              </label>
               <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                 <input type="checkbox" name="autoIssue" className="h-4 w-4 rounded" />
                 Raise the invoice by itself when it is due (checked once a day)

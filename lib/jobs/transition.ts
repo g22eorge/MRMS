@@ -6,7 +6,7 @@ import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { issueJobInvoice } from "@/lib/commercial/job-invoice";
 import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
 import { releaseHeldPartsForFinishedJob } from "@/lib/inventory/job-parts";
-import { notifyStatusChange } from "@/lib/notifications";
+import { notifyApprovalNeeded, notifyStatusChange } from "@/lib/notifications";
 import { clientDisplayName } from "@/lib/client-name";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { jobHistoryWrite } from "@/lib/audit/record";
@@ -158,6 +158,10 @@ export async function afterJobTransition(input: {
         )
       : "Client";
     await notifyStatusChange(orgId, jobId, from, to, input.jobNumber, clientName);
+    if (to === "AWAITING_APPROVAL") {
+      const bill = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { clientBill: true } });
+      await notifyApprovalNeeded(orgId, jobId, input.jobNumber, clientName, bill?.clientBill ?? 0);
+    }
   } catch (error) {
     console.error("[jobs] status change notifications failed (the move is committed)", { jobId, error });
   }

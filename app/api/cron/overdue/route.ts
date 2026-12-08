@@ -21,12 +21,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const orgs = await prisma.organization.findMany({ select: { id: true } });
-    const summary = { overdueJobs: 0, latePurchaseOrders: 0, alerted: 0, organisations: orgs.length };
+    const summary = { overdueJobs: 0, latePurchaseOrders: 0, lowStock: 0, alerted: 0, organisations: orgs.length };
     for (const { id } of orgs) {
       try {
         const outcome = await runOverdueChecksForOrg(id);
         summary.overdueJobs += outcome.overdueJobs;
         summary.latePurchaseOrders += outcome.latePurchaseOrders;
+        summary.lowStock += outcome.lowStock;
         summary.alerted += outcome.alerted;
       } catch (err) {
         console.error(`[cron/overdue] org ${id} failed:`, err);

@@ -7,6 +7,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { readCurrencyAndRate } from "@/lib/currency";
 import { raiseRecurringInvoice } from "@/lib/commercial/recurring-invoices";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -129,7 +130,14 @@ export default async function RecurringInvoicesPage({
     const subject = String(formData.get("subject") ?? "").trim();
     const freqRaw = String(formData.get("frequency") ?? "MONTHLY").trim();
     const invoiceTypeRaw = String(formData.get("invoiceType") ?? "SERVICE").trim();
-    const cur = String(formData.get("currency") ?? org.baseCurrency ?? "UGX").trim();
+    // Another currency needs a rate to fall back on (finding 28).
+    const money = readCurrencyAndRate({
+      currency: String(formData.get("currency") ?? "").trim().toUpperCase() || org.baseCurrency,
+      exchangeRate: formData.get("exchangeRate"),
+      baseCurrency: org.baseCurrency ?? "UGX",
+    });
+    if (money.error) return { error: money.error };
+    const cur = money.currency;
     const autoIssue = formData.get("autoIssue") === "on";
     const notes = String(formData.get("notes") ?? "").trim() || null;
     const startDateRaw = String(formData.get("startDate") ?? "").trim();
@@ -168,6 +176,7 @@ export default async function RecurringInvoicesPage({
         frequency,
         invoiceType,
         currency: cur,
+        exchangeRateToBase: money.exchangeRateToBase,
         autoIssue,
         notes,
         nextDueAt,

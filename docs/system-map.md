@@ -210,3 +210,23 @@ read-only and impersonation (`assertOrgCanMutate`), audit (`recordAudit`).
     the business's months). "Still to pay" is what is left on each expense.
     A part-paid expense can be lowered to no less than what is paid; lowered
     to exactly that, it is paid, dated by its last payment.
+- **Batch 6** (switches, stock, bank, accounts, rates, owner 2026-12-08):
+  - 7: staff get "Approval needed" when a job moves to Awaiting approval
+    (the client hears through the status update) and "Estimate sent in" when
+    an external technician enters or changes their price. "Job given to you"
+    follows the technician's own switch.
+  - 8: the daily check (`/api/cron/overdue`) also sends each manager whose
+    stock alerts are on one list of items at or below their reorder level,
+    however the stock went out. Hand adjustments still alert at once.
+  - 26: automatic bank accounts (till, mobile money, bank) show the books'
+    balance, take no typed transactions and cannot be deleted. Posting or
+    voiding a manual journal on 1010, 1020 or 1030 moves them too. Found on
+    the way: voiding a journal entry undid it twice (the entry left the
+    books and a reversal was posted as well). A voided entry now stays in
+    the books beside its reversal (`JOURNAL_IN_BOOKS`); Eagle had none.
+  - 27: a code the app posts to (core accounts, expense category accounts)
+    can only be created with its standard type, and is locked; a duplicate
+    code is refused with a message instead of an error page.
+  - 28: an invoice raised from a recurring invoice in another currency takes
+    the day's published rate, else the rate saved on the recurring invoice,
+    which is now required for another currency.

@@ -14,7 +14,7 @@ import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { parsePeriodInt } from "@/lib/date-eat";
-import { isSystemEntryReference } from "@/lib/accounting/post";
+import { isSystemEntryReference, JOURNAL_IN_BOOKS } from "@/lib/accounting/post";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +85,7 @@ export default async function AccountLedgerPage({
     where: {
       accountId: id,
       journalEntry: {
-        status: "POSTED",
+        status: JOURNAL_IN_BOOKS,
         ...(dateFilter ? { date: dateFilter } : {}),
       },
     },
@@ -115,16 +115,16 @@ export default async function AccountLedgerPage({
   const [openingAgg, allTimeAgg, allTimeCount] = await Promise.all([
     dateFilter?.gte
       ? prisma.journalLine.aggregate({
-          where: { accountId: id, journalEntry: { status: "POSTED", date: { lt: dateFilter.gte } } },
+          where: { accountId: id, journalEntry: { status: JOURNAL_IN_BOOKS, date: { lt: dateFilter.gte } } },
           _sum: { debit: true, credit: true },
         })
       : null,
     prisma.journalLine.aggregate({
-      where: { accountId: id, journalEntry: { status: "POSTED" } },
+      where: { accountId: id, journalEntry: { status: JOURNAL_IN_BOOKS } },
       _sum: { debit: true, credit: true },
     }),
     prisma.journalLine.count({
-      where: { accountId: id, journalEntry: { status: "POSTED" } },
+      where: { accountId: id, journalEntry: { status: JOURNAL_IN_BOOKS } },
     }),
   ]);
 
