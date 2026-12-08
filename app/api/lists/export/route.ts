@@ -733,10 +733,12 @@ const EXPORTS: Record<string, ListExport> = {
     module: OrgModule.JOBS,
     // The same people as Payouts and payments (lib/nav/page-guards).
     allowed: seesRepairPayables,
-    async build({ orgId, params, zone, currency }) {
+    // A payout has no branch of its own; it follows its job's (finding 86).
+    byBranch: "records",
+    async build({ orgId, params, zone, currency, branch }) {
       const period = periodFromParam(params.get("month"), zone);
       const payouts = await prisma.technicianPayout.findMany({
-        where: { orgId, paidAt: { gte: period.start, lte: period.end } },
+        where: { orgId, paidAt: { gte: period.start, lte: period.end }, ...(Object.keys(branch).length ? { job: branch } : {}) },
         orderBy: { paidAt: "desc" },
         take: MAX_ROWS + 1,
         select: {

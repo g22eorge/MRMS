@@ -846,11 +846,13 @@ export async function shareInvoiceDocument(params: {
       invoiceNumber: true,
       totalAmount: true,
       currency: true,
+      status: true,
       client: { select: invoiceClientSelect },
       job: { select: { id: true, client: { select: invoiceClientSelect } } },
     },
   });
-  if (!invoice) return false;
+  // A void invoice is cancelled: telling the client it is "ready" is wrong (finding 62).
+  if (!invoice || invoice.status === "VOID") return false;
 
   // Job-linked or standalone: prefer the job's client, else the invoice's own.
   const recipient = resolveLinkedDocumentRecipient({
@@ -915,7 +917,8 @@ export async function shareQuotationDocument(params: {
       lead: { select: invoiceClientSelect },
     },
   });
-  if (!quotation) return false;
+  // A void or rejected quotation is not offered again (finding 62).
+  if (!quotation || quotation.status === "VOID" || quotation.status === "REJECTED") return false;
 
   // A quotation for a lead goes to the lead until they become a client.
   const recipient = resolveLinkedDocumentRecipient({

@@ -11,6 +11,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { assertAccountCanWrite } from "@/lib/org-write";
 import { PLAN_LIMITS, PLAN_LABELS, getLimitsForOrg } from "@/lib/plan-limits";
 import { PlanBanner } from "@/components/shared/PlanBanner";
 import { TRIAL_DAYS } from "@/lib/billing-access";
@@ -129,6 +130,7 @@ async function startGrowthTrial() {
 
   const { user, orgId } = await requireOrgSession();
   if (!can.manageUsers(user)) redirect("/settings/billing");
+  assertAccountCanWrite(user.accessMode);
 
   // Only for an organisation still on the free plan; the subscription module
   // refuses any other, and records the trial when it starts.
@@ -144,6 +146,7 @@ async function subscribeToPlan(formData: FormData) {
 
   const { user, orgId } = await requireOrgSession();
   if (!can.manageUsers(user)) redirect("/settings/billing");
+  assertAccountCanWrite(user.accessMode);
 
   const targetPlan = formData.get("plan") as "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE";
   if (!["STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"].includes(targetPlan)) redirect("/settings/billing");
@@ -191,6 +194,7 @@ async function cancelPlan() {
 
   const { user, orgId } = await requireOrgSession();
   if (!can.manageUsers(user)) redirect("/settings/billing");
+  assertAccountCanWrite(user.accessMode);
 
   await transitionSubscription(orgId, { type: "CANCELLED" }, { actorUserId: user.id });
 

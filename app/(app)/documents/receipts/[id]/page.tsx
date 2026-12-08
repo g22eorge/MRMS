@@ -109,8 +109,9 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
 
   async function sendReceiptWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/receipts", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "payment", id))) return;
@@ -119,8 +120,9 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   }
   async function sendReceiptEmailAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/receipts", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.payment.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "payment", id))) return;

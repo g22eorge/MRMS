@@ -172,6 +172,11 @@ describe("the document renderer prefers the organisation's own logo", () => {
       "app/api/payments/[id]/receipt/route.ts",
       "app/api/portal/receipt/[paymentId]/route.ts",
       "lib/pdf/generate-invoice.ts",
+      // Second review, finding 59: these four printed Eagle Info's logo for everyone.
+      "lib/pdf/generate-statement.ts",
+      "lib/pdf/generate-quotation.ts",
+      "lib/pdf/generate-assessment.ts",
+      "lib/pdf/generate-job-card.ts",
     ];
     for (const f of routes) {
       const src = readFileSync(f, "utf8");

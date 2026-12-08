@@ -8,7 +8,7 @@ import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { methodWords } from "@/lib/pdf/pdf-text";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
-import { resolvePdfLogo } from "@/lib/pdf/pdf-utils";
+import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { StatementDocument, type StatementDocLine, type StatementPaymentLine } from "@/lib/pdf/StatementDocument";
 import { prisma } from "@/lib/prisma";
 
@@ -38,7 +38,7 @@ export async function generateStatementBuffer(
 
   // NB: never call this inside a $transaction — the query escapes it.
   const branding = await getDocumentBrandingSettings(orgId);
-  const logoUrl = await resolvePdfLogo();
+  const logoUrl = await resolveInvoiceLogo(orgId);
   const statement = await getClientStatement(orgId, clientId, normalizeCurrency(baseCurrency, "UGX"), branchId);
   const currency = statement.currency;
   const money = (n: number) => formatMoney(n, currency);

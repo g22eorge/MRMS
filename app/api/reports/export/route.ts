@@ -560,8 +560,12 @@ export async function GET(req: NextRequest) {
       // VAT is what the lines carry; the subtotal is the rest of the total, so
       // the three always add up.
       const vat = sum(inv.lines.map((line) => line.taxAmount));
-      return { subtotal: inv.totalAmount - vat, vat, total: inv.totalAmount, paid: owed.netPaid, credited: owed.credited, balance: owed.doc.owed };
+      // A void or draft invoice owes nothing and adds nothing to the totals
+      // (finding 92); its row still shows what it was.
+      const counts = inv.status !== "VOID" && inv.status !== "DRAFT";
+      return { counts, subtotal: inv.totalAmount - vat, vat, total: inv.totalAmount, paid: owed.netPaid, credited: owed.credited, balance: counts ? owed.doc.owed : 0 };
     });
+    const counted = figures.filter((f) => f.counts);
     const rows = invoices.map((inv, i) => {
       const f = figures[i];
       return {
@@ -616,12 +620,12 @@ export async function GET(req: NextRequest) {
         about: [...about("Invoices", { period: month.label }), ...mixedNote(single, rows.length)],
         ...(single ? {
           totals: {
-            subtotal: csvMoney(sum(figures.map((f) => f.subtotal))),
-            vat: csvMoney(sum(figures.map((f) => f.vat))),
-            totalAmount: csvMoney(sum(figures.map((f) => f.total))),
-            paidAmount: csvMoney(sum(figures.map((f) => f.paid))),
-            credited: csvMoney(sum(figures.map((f) => f.credited))),
-            balance: csvMoney(sum(figures.map((f) => f.balance))),
+            subtotal: csvMoney(sum(counted.map((f) => f.subtotal))),
+            vat: csvMoney(sum(counted.map((f) => f.vat))),
+            totalAmount: csvMoney(sum(counted.map((f) => f.total))),
+            paidAmount: csvMoney(sum(counted.map((f) => f.paid))),
+            credited: csvMoney(sum(counted.map((f) => f.credited))),
+            balance: csvMoney(sum(counted.map((f) => f.balance))),
           },
         } : {}),
       }),

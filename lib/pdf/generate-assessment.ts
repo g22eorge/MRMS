@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
-import { resolvePdfLogo, compactText, prettyEnum } from "@/lib/pdf/pdf-utils";
+import { resolveInvoiceLogo, compactText, prettyEnum } from "@/lib/pdf/pdf-utils";
 import { AssessmentReportDocument, type ScopeRow, type CostRow } from "@/lib/pdf/AssessmentReportDocument";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
@@ -115,7 +115,7 @@ export async function generateAssessmentBuffer(params: {
   const branding = await getDocumentBrandingSettings(orgId);
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);
   const currency = normalizeCurrency(org?.baseCurrency, "UGX");
-  const logoUrl = await resolvePdfLogo();
+  const logoUrl = await resolveInvoiceLogo(orgId);
 
   // Component count drives length: the report is held to a single page for a
   // single-component estimate, and only allowed to run longer when the estimate

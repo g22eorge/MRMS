@@ -8,7 +8,7 @@ import { formatEATDocDate } from "@/lib/date-eat";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { canGenerateQuotationForStatus, deriveDocNumberFromJob } from "@/lib/documents";
-import { compactText, compactListText, prettyEnum, resolvePdfLogo } from "@/lib/pdf/pdf-utils";
+import { compactText, compactListText, prettyEnum, resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { QuotationTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
@@ -63,7 +63,7 @@ export async function generateQuotationBuffer(
   const issuedAtDate = job.quotedAt ?? new Date();
   const dueDate = new Date(issuedAtDate);
   dueDate.setDate(dueDate.getDate() + branding.quoteValidityDays);
-  const logoUrl = await resolvePdfLogo();
+  const logoUrl = await resolveInvoiceLogo(orgId);
   // Read only (issue #30). The number and the quoted date are stored by
   // issueJobQuotation when the quotation is sent or downloaded by staff; a
   // quotation not issued yet (a portal view, a preview) prints the number

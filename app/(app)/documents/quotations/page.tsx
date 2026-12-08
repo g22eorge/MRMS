@@ -215,10 +215,11 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   // /api/quotations/[id]/send /whatsapp, which were never real routes (404).
   async function sendQuotationRowShareAction(formData: FormData) {
     "use server";
-    const { user } = await getCurrentUserRole();
-    const orgId = user.orgId;
-    if (!orgId) return;
+    const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "INVOICING");
     if (!canOpenPage("/documents/quotations", user)) return;
+    // Sending moves the quotation and its lead on: a change (findings 84, 88).
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const quotationId = String(formData.get("quotationId") ?? "").trim();
     const channel = String(formData.get("channel") ?? "") === "email" ? "email" : "whatsapp";
     if (!quotationId) return;

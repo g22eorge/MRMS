@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireOrgSession } from "@/lib/org-context";
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
 import { getUploadsRoot } from "@/lib/storage";
 
 const contentTypeByExt: Record<string, string> = {
@@ -37,7 +38,7 @@ export async function GET(
   const fileName = segments[2];
 
   const job = await prisma.job.findFirst({
-    where: { id: jobId, orgId },
+    where: { id: jobId, orgId, ...branchWhere(user) },
     select: { id: true, assignedToId: true },
   });
   if (!job) {

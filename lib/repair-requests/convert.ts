@@ -1,3 +1,4 @@
+import { phoneLookupVariants } from "@/lib/phone";
 import { Prisma } from "@prisma/client";
 
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
@@ -65,7 +66,8 @@ export async function convertRepairRequest(input: {
         const canonicalPhone = normalizePhoneForStorage(requestPhone);
         // "0772…" on the form and "+256772…" on file are the same person.
         const existing = await tx.client.findFirst({
-          where: { orgId, OR: [{ phone: canonicalPhone }, { phone: requestPhone }] },
+          // Every spelling, 07... included, either way round (finding 80).
+          where: { orgId, phone: { in: [...new Set([canonicalPhone, ...phoneLookupVariants(requestPhone)])] } },
           select: { id: true, fullName: true, email: true },
         });
         if (existing && ((!existing.fullName?.trim() && submittedName) || (!existing.email?.trim() && submittedEmail))) {

@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   const db = orgDb(orgId);
 
   const invoices = await db.invoice.findMany({
-    where: { id: { in: ids.slice(0, 100) }, orgId: orgId, ...branchWhere(user) },
+    where: { id: { in: ids.slice(0, 100) }, orgId: orgId, ...branchWhere(user), status: { not: "VOID" } },
     select: { id: true, invoiceNumber: true },
   });
 

@@ -135,7 +135,7 @@ export async function loadExpensePaymentEvents(
   ];
 }
 
-async function loadExpensesPaid(orgId: string, baseCurrency: string, range: DateRange, branchId?: string | null): Promise<number> {
+export async function loadExpensesPaid(orgId: string, baseCurrency: string, range: DateRange, branchId?: string | null): Promise<number> {
   const events = await loadExpensePaymentEvents(orgId, baseCurrency, range, branchId);
   return events.reduce((sum, e) => sum + e.amount, 0);
 }

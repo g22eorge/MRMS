@@ -244,6 +244,32 @@ async function loadRefundsOut(orgId: string, from: Date, to: Date, branch: { bra
   return [...refunds, ...refundPayments];
 }
 
+/**
+ * Cash paid on expenses in a period, as it was paid: each part payment on its
+ * own date, or the whole expense when it was recorded as paid with no payment
+ * rows. Profit's rule (finding 97). Rows are already in base currency.
+ */
+async function expenseOutflows(orgId: string, baseCurrency: string, range: Range, branchId?: string | null) {
+  const branch = branchId ? { branchId } : {};
+  const when = { gte: range.start, lte: range.end };
+  const [payments, paidOnRecord] = await Promise.all([
+    prisma.expensePayment.findMany({
+      where: { orgId, ...branch, paidAt: when },
+      select: { amount: true, expense: { select: { currency: true, exchangeRateToBase: true, category: true } } },
+    }),
+    prisma.expense.findMany({
+      where: { orgId, ...branch, paidAt: when, payments: { none: {} } },
+      select: { ...MONEY, category: true },
+    }),
+  ]);
+  const base = (row: { amount: number; currency: string; exchangeRateToBase: number | null }) =>
+    toBaseAmount({ amount: row.amount, currency: normalizeCurrency(row.currency, baseCurrency), baseCurrency, exchangeRateToBase: row.exchangeRateToBase });
+  return [
+    ...payments.map((p) => ({ amount: base({ amount: p.amount, currency: p.expense.currency, exchangeRateToBase: p.expense.exchangeRateToBase }), currency: baseCurrency, exchangeRateToBase: null, category: p.expense.category })),
+    ...paidOnRecord.map((e) => ({ amount: base(e), currency: baseCurrency, exchangeRateToBase: null, category: e.category })),
+  ];
+}
+
 export async function loadCashFlow(params: {
   orgId: string;
   /** The org's own base currency: every line is converted into it. */
@@ -301,10 +327,7 @@ export async function loadCashFlow(params: {
       where: { orgId, ...branch, ...CASH_IN_PAYMENT, saleId: { not: null }, receivedAt: { gte: from, lte: to } },
       select: MONEY,
     }),
-    prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: { gte: from, lte: to } },
-      select: { ...MONEY, category: true },
-    }),
+    expenseOutflows(orgId, baseCurrency, { start: from, end: to }, branchId),
     prisma.supplierPayment.findMany({
       where: { orgId, ...branch, paidAt: { gte: from, lte: to } },
       select: SUPPLIER_PAYMENT_MONEY,
@@ -325,10 +348,7 @@ export async function loadCashFlow(params: {
       where: { orgId, ...branch, ...CASH_IN_PAYMENT, saleId: { not: null }, receivedAt: { gte: priorFrom, lte: priorTo } },
       select: MONEY,
     }),
-    prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: { gte: priorFrom, lte: priorTo } },
-      select: MONEY,
-    }),
+    expenseOutflows(orgId, baseCurrency, { start: priorFrom, end: priorTo }, branchId),
     prisma.supplierPayment.findMany({
       where: { orgId, ...branch, paidAt: { gte: priorFrom, lte: priorTo } },
       select: SUPPLIER_PAYMENT_MONEY,

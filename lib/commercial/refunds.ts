@@ -156,7 +156,17 @@ export async function issueRefund(
     refundableBase = ceiling.refundableBase;
     reason = ceiling.limitedByBalance ? "BALANCE" : ceiling.limitedByCash ? "CASH" : "LIMIT";
   } else {
-    refundableBase = Math.max(0, parent?.paidAmount ?? 0);
+    // paidAmount counts write-offs (Adjustment payments), which brought no
+    // money in; only money that came in can go back out (finding 93).
+    const adjustments = await tx.payment.findMany({
+      where: { orgId, ...(invoiceId ? { invoiceId } : { saleId }), kind: "ADJUSTMENT" },
+      select: { amount: true, currency: true, exchangeRateToBase: true },
+    });
+    const writtenOff = adjustments.reduce(
+      (total, p) => total + toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase }),
+      0,
+    );
+    refundableBase = Math.max(0, (parent?.paidAmount ?? 0) - writtenOff);
     if (refundableBase <= 0) reason = "CASH";
   }
 

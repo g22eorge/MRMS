@@ -1,3 +1,4 @@
+import { VOID_SALE_MONEY_LOCKED, saleIsVoid } from "@/lib/commercial/void-sale";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { refundDisplayNumber, refundIdStartFromSearch } from "@/lib/commercial/legacy-references";
 import Link from "next/link";
@@ -149,6 +150,9 @@ export default async function RefundsPage({
 
     const refund = await prisma.refund.findFirst({ where: { id: refundId, orgId, ...branchWhere(user) }, select: { id: true, amount: true, currency: true, invoiceId: true, saleId: true } });
     if (!refund) return;
+    if (await saleIsVoid(prisma, orgId, refund.saleId)) {
+      redirect(`/documents/refunds?error=${encodeURIComponent(VOID_SALE_MONEY_LOCKED)}`);
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.refund.deleteMany({ where: { id: refundId, orgId } });
@@ -177,8 +181,9 @@ export default async function RefundsPage({
 
   async function shareRefundWhatsAppAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org: sendOrg } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role))) return;
 
     const refundId = String(formData.get("refundId") ?? "").trim();
@@ -190,8 +195,9 @@ export default async function RefundsPage({
 
   async function shareRefundEmailAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org: sendOrg } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role))) return;
 
     const refundId = String(formData.get("refundId") ?? "").trim();

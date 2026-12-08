@@ -168,16 +168,18 @@ export default async function OutboxPage({
 
   async function retryNowAction() {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org } = await requireOrgSession();
     if (!(user.role === "ADMIN" || user.role === "OPS")) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     await retryDueOutboundMessages(getOutboxRetryLimit(25), { orgId });
     revalidateCommunicationsOutbox();
   }
 
   async function retryOneAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org } = await requireOrgSession();
     if (!(user.role === "ADMIN" || user.role === "OPS")) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const id = String(formData.get("id") ?? "");
     if (!id) return;
     await deliverOutboundMessageForOrg(id, orgId);

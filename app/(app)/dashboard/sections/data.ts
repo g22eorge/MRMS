@@ -4,7 +4,7 @@ import { getAppCurrency, normalizeCurrency } from "@/lib/currency";
 import { loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
 import { formatEATMonthLabel, eatDateKey } from "@/lib/date-eat";
 import { calendarDateIn, monthLabel, monthSequence, recentMonths } from "@/lib/date-ranges";
-import { loadCostOfGoodsEvents } from "@/lib/finance/period-figures";
+import { loadCostOfGoodsEvents, loadTechnicianCost } from "@/lib/finance/period-figures";
 import { prisma } from "@/lib/prisma";
 
 /** The branch condition (ADR-012): `{ branchId }` or `{}`, spread beside orgId. */
@@ -99,27 +99,24 @@ export async function loadRepairRevenueTrend(trendMonths: TrendMonth[], orgId?: 
  * for every "Revenue" figure; lib/finance/staff-revenue.ts). Repairs count in
  * the month they were paid, not the month they finished.
  *
- * Margin is that money less the technician cost of repairs finished in the
- * month and the cost of goods sold in it (ADR-009).
+ * Margin is that money less the technician cost paid in the month and the
+ * cost of goods sold in it (ADR-009).
  */
 export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: string | null, currency = getAppCurrency(), branch: BranchScope = {}) {
   if (!orgId || trendMonths.length === 0) return trendMonths.map((m) => ({ key: m.key, revenue: 0, margin: 0 }));
   const range = { start: trendMonths[0].start, end: trendMonths[trendMonths.length - 1].end };
   const monthOf = (at: Date) => trendMonths.find((m) => at >= m.start && at <= m.end)?.key ?? null;
 
-  const [money, finished, costEvents] = await Promise.all([
+  const [money, technicianCost, costEvents] = await Promise.all([
     loadMoneyReceivedSeries({ orgId, baseCurrency: currency, range, branchId: branch.branchId, bucketOf: monthOf }),
-    prisma.job.findMany({
-      where: { orgId, ...branch, status: { in: [...COMPLETED_JOB_STATUSES] }, completedAt: { gte: range.start, lte: range.end } },
-      select: { externalTechFee: true, externalTechBill: true, completedAt: true },
-    }),
+    // Technician cost in the month it was paid, as profit counts it (ADR-009, finding 96).
+    Promise.all(trendMonths.map((m) => loadTechnicianCost(orgId, { start: m.start, end: m.end }, branch.branchId))),
     loadCostOfGoodsEvents(orgId, range, { salesOnly: true, branchId: branch.branchId }),
   ]);
 
-  return trendMonths.map((m) => {
+  return trendMonths.map((m, index) => {
     const revenue = money.get(m.key)?.total ?? 0;
-    let cost = 0;
-    for (const j of finished) if (j.completedAt && monthOf(j.completedAt) === m.key) cost += resolveTechCost(j.externalTechFee, j.externalTechBill);
+    let cost = technicianCost[index] ?? 0;
     for (const e of costEvents) if (monthOf(e.at) === m.key) cost += e.cost;
     return { key: m.key, revenue, margin: revenue - cost };
   });

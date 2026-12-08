@@ -7,6 +7,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/permissions";
@@ -79,8 +80,9 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
 
   async function sendCreditNoteWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "creditNote", id))) return;
     const ok = await shareCreditNoteDocument({ orgId: actorOrg, creditNoteId: id, channel: "whatsapp" });
@@ -88,8 +90,9 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
   }
   async function sendCreditNoteEmailAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "creditNote", id))) return;
     const ok = await shareCreditNoteDocument({ orgId: actorOrg, creditNoteId: id, channel: "email" });

@@ -8,6 +8,7 @@ import { assistantDownNote, fallbackAnswer } from "@/lib/ai/copilot-fallback";
 import { askCopilot, copilotConfigured, copilotModel, copilotTrouble } from "@/lib/ai/copilot-model";
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
 import { can } from "@/lib/permissions";
+import { apiModuleDenied } from "@/lib/module-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
   if (!user) return new Response("Unauthorized", { status: 401 });
   if (!can.viewAccountsSummary(user)) return new Response("Forbidden", { status: 403 });
   if (!user.orgId) return new Response("Forbidden", { status: 403 });
+  // Its page sits under Reports, so the switch covers the assistant too (finding 88).
+  const moduleDenied = await apiModuleDenied(user.orgId, "REPORTS");
+  if (moduleDenied) return moduleDenied;
   const settings = await getAiSettings(user.orgId);
   if (!settings.aiEnabled || !settings.insightsEnabled) return new Response("AI Insights is switched off for this business.", { status: 403 });
 

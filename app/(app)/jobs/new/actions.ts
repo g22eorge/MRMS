@@ -1,4 +1,5 @@
 "use server";
+import { phoneLookupVariants } from "@/lib/phone";
 
 import { redirect } from "next/navigation";
 import { JobStatus, Prisma, type SoftwareInstallerSource } from "@prisma/client";
@@ -143,7 +144,8 @@ export async function createJobAction(
     const rawPhone = sanitizeText(parsed.data.phone);
     const canonicalPhone = normalizePhoneForStorage(rawPhone);
     const existingClient = await prisma.client.findFirst({
-      where: { orgId, OR: [{ phone: canonicalPhone }, { phone: rawPhone }] },
+      // Every spelling, 07... included, either way round (finding 80).
+      where: { orgId, phone: { in: [...new Set([canonicalPhone, ...phoneLookupVariants(rawPhone)])] } },
       select: { id: true },
     });
 

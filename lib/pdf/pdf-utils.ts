@@ -86,27 +86,6 @@ const DOC_LOGO_FIRST: LogoCandidate[] = [
   { file: path.join(process.cwd(), "public", "eagle-info-logo-doc.png"), type: "image/png" },
 ];
 
-/** Resolve logo for job-card and quotation PDFs (eagle-info-logo variants only). */
-export async function resolvePdfLogo(): Promise<string | undefined> {
-  const local = await firstExistingLogo([
-    ...DOC_LOGO_FIRST,
-    { file: path.join(process.cwd(), "public", "eagle-info-logo.png"), type: "image/png" },
-    { file: path.join(process.cwd(), "public", "eagle-info-logo.jpg"), type: "image/jpeg" },
-    { file: path.join(process.cwd(), "public", "eagle-info-logo.jpeg"), type: "image/jpeg" },
-    { file: path.join(process.cwd(), "public", "eagle-info-logo.webp"), type: "image/webp" },
-  ]);
-  if (local) return local;
-
-  const baseUrl = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "";
-  if (baseUrl) {
-    for (const url of [`${baseUrl}/eagle-info-logo.png`, `${baseUrl}/eagle-info-logo.jpg`]) {
-      const remote = await toDataUriFromRemote(url);
-      if (remote) return remote;
-    }
-  }
-  return undefined;
-}
-
 /**
  * Resolve the logo for a document PDF.
  *

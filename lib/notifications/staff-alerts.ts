@@ -8,8 +8,9 @@
  *
  * Messages to clients are lib/notifications/client-messages.ts.
  */
+import { branchLimit } from "@/lib/branches/scope";
 import { prisma } from "@/lib/prisma";
-import { NotificationChannel, type NotificationType, type Prisma } from "@prisma/client";
+import { NotificationChannel, type NotificationType, type Prisma, type Role } from "@prisma/client";
 
 /**
  * Staff who receive operational alerts (status changes, approvals, payments,
@@ -35,22 +36,31 @@ export type StaffAlertPreference = {
 /**
  * Alert the org's operational staff. With a preference, a user who has
  * turned that switch off is skipped; a user with no preferences saved gets
- * everything. Returns how many alerts were written.
+ * everything. Staff limited to one branch get only that branch's alerts
+ * (ADR-012, finding 76): the branch is the one given, else the job's.
+ * Returns how many alerts were written.
  */
 export async function alertStaff(
   orgId: string,
   alert: StaffAlert,
-  opts: { preference?: StaffAlertPreference } = {},
+  opts: { preference?: StaffAlertPreference; branchId?: string | null; roles?: readonly Role[] } = {},
 ): Promise<number> {
   const users = await prisma.user.findMany({
-    where: { orgId, role: { in: [...ALERT_STAFF_ROLES] }, isActive: true },
-    select: { id: true, notificationPreferences: true },
+    where: { orgId, role: { in: [...(opts.roles ?? ALERT_STAFF_ROLES)] }, isActive: true },
+    select: { id: true, role: true, branchId: true, notificationPreferences: true },
   });
+  const branchId = opts.branchId !== undefined ? opts.branchId : await jobBranch(orgId, alert.jobId);
   const preference = opts.preference;
-  const eligible = preference
-    ? users.filter((u) => (u.notificationPreferences as Record<string, unknown> | null)?.[preference] !== false)
-    : users;
+  const eligible = users
+    .filter((u) => !branchId || !branchLimit(u) || branchLimit(u) === branchId)
+    .filter((u) => !preference || (u.notificationPreferences as Record<string, unknown> | null)?.[preference] !== false);
   return writeAlerts(orgId, eligible.map((u) => u.id), alert);
+}
+
+async function jobBranch(orgId: string, jobId: string | undefined): Promise<string | null> {
+  if (!jobId) return null;
+  const job = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { branchId: true } });
+  return job?.branchId ?? null;
 }
 
 /**

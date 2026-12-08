@@ -10,6 +10,8 @@ import { redirect } from "next/navigation";
 import { runDataHeal } from "@/lib/data-heal";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
+import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { DataTable } from "@/components/ui/DataTable";
 
@@ -61,8 +63,11 @@ export default async function DataHealPage({
 
   async function resolveAwaitingInvoice(formData: FormData) {
     "use server";
-    const { user: actor } = await getCurrentUserRole();
+    const { user: actor, org: actorOrgRec } = await requireOrgSession();
     if (!(await checkCanRunOpsTools(actor)) || !actor.orgId) return;
+    // It issues invoices and records payments: refused to a read-only account,
+    // a suspended workspace and impersonation (finding 81).
+    assertOrgCanMutate({ access: actorOrgRec.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "PAYMENT" });
     const actorOrgId = actor.orgId;
     const jobId = String(formData.get("jobId") ?? "").trim();
     const decisionRaw = String(formData.get("decision") ?? "").trim();

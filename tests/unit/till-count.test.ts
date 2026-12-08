@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { countTill, openTill, setTillAside, startTill } from "@/lib/pos/till-count";
 import { prisma } from "@/lib/prisma";
 
-import { createOrg, createUser, mainBranch, setupTestDb, teardownTestDb } from "./helpers";
+import { createOrg, createTestJob, createUser, mainBranch, setupTestDb, teardownTestDb } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -57,4 +57,25 @@ test("a till left open is set aside without a count", async () => {
   await startTill(prisma, { orgId, branchId: otherBranch, userId, openingCash: 0 });
   expect((await setTillAside(prisma, { orgId, branchId: otherBranch, userId })).ok).toBe(true);
   expect(await openTill(prisma, orgId, otherBranch)).toBeNull();
+});
+
+test("cash paid out for technicians and expenses recorded as paid leaves the till too (finding 47)", async () => {
+  // A branch of its own, so the first test's records do not count here.
+  const store = (await db.branch.create({ data: { orgId, name: `Store-${tag}` } as never })).id;
+  await startTill(prisma, { orgId, branchId: store, userId, openingCash: 100_000 });
+  const shift = await openTill(prisma, orgId, store);
+  if (!shift) throw new Error("not open");
+  const at = new Date(shift.openedAt.getTime() + 1_000);
+
+  const job = await createTestJob(db, orgId, userId);
+  if (!job) throw new Error("no job");
+  await db.job.update({ where: { id: job.id }, data: { branchId: store } });
+  await db.technicianPayout.create({ data: { orgId, jobId: job.id, amount: 20_000, method: "CASH", paidAt: at } as never });
+  await db.technicianPayout.create({ data: { orgId, jobId: job.id, amount: 7_000, method: "MOBILE_MONEY", paidAt: at } as never }); // not cash
+  // Recorded as paid when entered: no payment rows.
+  await db.expense.create({ data: { orgId, branchId: store, expenseNumber: `E2-${tag}`, description: "Fuel", amount: 3_000, paidAmount: 3_000, method: "CASH", paidAt: at, category: "OTHER", createdById: userId } as never });
+
+  // 100,000 - 20,000 - 3,000 = 77,000.
+  const counted = await countTill(prisma, { orgId, branchId: store, userId, baseCurrency: "UGX", counted: 77_000, notes: null, now: new Date(at.getTime() + 1_000) });
+  expect(counted).toMatchObject({ ok: true, difference: 0, expected: 77_000 });
 });

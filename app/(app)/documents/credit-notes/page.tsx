@@ -183,8 +183,9 @@ export default async function CreditNotesPage({
 
   async function shareCreditNoteWhatsAppAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org: sendOrg } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER"].includes(user.role))) return;
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
@@ -197,8 +198,9 @@ export default async function CreditNotesPage({
 
   async function shareCreditNoteEmailAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org: sendOrg } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER"].includes(user.role))) return;
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();

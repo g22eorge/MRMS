@@ -135,16 +135,18 @@ export default async function QuotationDetailPage({
   // someone signed in here, so the customer got a sign-in page.
   async function shareWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "SALES");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
     redirect(flash(`/sales/quotations/${id}`, ok ? "Quotation sent by WhatsApp" : "WhatsApp send failed. Check the WhatsApp settings."));
   }
   async function shareEmailAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "SALES");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
     redirect(flash(`/sales/quotations/${id}`, ok ? "Quotation emailed" : "Email send failed. Check the email settings."));

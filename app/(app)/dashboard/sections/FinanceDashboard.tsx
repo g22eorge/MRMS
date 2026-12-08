@@ -9,6 +9,8 @@ import { formatMoneyCompact, getAppCurrency, normalizeCurrency, toBaseAmount } f
 import { calendarDateIn, monthLabel, startOfMonthIn } from "@/lib/date-ranges";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
+import { loadOverdueInvoiceTotals, loadReceivablesTotal } from "@/lib/finance/reconciliation";
+import { loadAgedReceivables } from "@/lib/finance/aged-receivables";
 import { routeLabel } from "@/lib/nav/registry";
 import { prisma } from "@/lib/prisma";
 
@@ -27,14 +29,12 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
   const tz = await loadOrgZone(orgId);
   const mtdStart = startOfMonthIn(today, tz);
   const mtdLabel = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
-  const thirtyDaysAgo = new Date(today.getTime() - 30 * 86400000);
-  const sixtyDaysAgo  = new Date(today.getTime() - 60 * 86400000);
 
   // Whole-ledger figures, not a display slice: the old take:50/take:20 rows
   // fed every total on this card, so anything past fifty invoices read low.
   // VOID invoices are excluded everywhere — a cancelled document is not
   // revenue, collected or outstanding.
-  const [invoices, mtdPayments, received] = await Promise.all([
+  const [invoices, mtdPayments, received, receivables, overdue, aged] = await Promise.all([
     prisma.invoice.findMany({
       where: { orgId, ...branch, status: { not: "VOID" } },
       select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, dueDate: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
@@ -50,6 +50,12 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
     // The month's money received, less refunds: the same figure as every
     // other "Revenue" and "Money in" (owner 2026-12-08).
     loadMoneyReceived({ orgId, baseCurrency: currency, range: { start: mtdStart }, branchId: branch.branchId }),
+    // Owed, overdue and their ages by the one rule every other screen uses
+    // (lib/finance/reconciliation.ts): till sales with money owing count too,
+    // and age runs from the due date (finding 91).
+    loadReceivablesTotal(orgId, currency, branch.branchId),
+    loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now: today, branchId: branch.branchId }),
+    loadAgedReceivables({ orgId, baseCurrency: currency, zone: tz, asAt: today, branchId: branch.branchId }),
   ]);
 
   // Owed after credit notes, in base (lib/commercial/amount-owed).
@@ -60,12 +66,11 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
   // Owed to you, one rule (lib/finance/reconciliation.ts): only an issued
   // invoice owes; a draft has not been sent.
   const issued = invoices.filter((i) => i.status === "ISSUED");
-  const totalOutstanding = issued.reduce((s, i) => s + balanceOf(i), 0);
-  // Overdue: issued, past its due date, and still owing.
-  const overdueCount = issued.filter(i => i.dueDate != null && i.dueDate < today && balanceOf(i) > 0).length;
-  const ageingCurrent  = issued.filter(i => i.issuedAt >= thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
-  const ageing30to60   = issued.filter(i => i.issuedAt >= sixtyDaysAgo && i.issuedAt < thirtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
-  const ageing60plus   = issued.filter(i => i.issuedAt < sixtyDaysAgo).reduce((s, i) => s + balanceOf(i), 0);
+  const totalOutstanding = receivables.total;
+  const overdueCount = overdue.count;
+  const ageingCurrent  = aged.totals.notDue + aged.totals.d1to30;
+  const ageing30to60   = aged.totals.d31to60;
+  const ageing60plus   = aged.totals.d61to90 + aged.totals.over90;
   // Single-source cash-in: every MTD payment counted once. The old total added
   // POS sale *billings* on top of the payments table that already contained
   // the POS *collections*, double-counting every till sale; and the "invoice
@@ -112,7 +117,7 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
             muted: totalOutstanding === 0,
           },
           {
-            label: "Overdue (30d+)",
+            label: "Overdue",
             value: String(overdueCount),
             href: "/documents/invoices",
             sub: "past due",
@@ -127,9 +132,9 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
           <p className="mb-3 text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Invoice Ageing</p>
           <div className="space-y-2">
             {[
-              { label: "Current (0–30 days)", amount: ageingCurrent, color: "bg-[var(--accent)]/10 border-[var(--accent)]/20 text-[var(--accent)]" },
-              { label: "30–60 days",          amount: ageing30to60, color: "bg-amber-500/10 border-amber-500/25 text-amber-600" },
-              { label: "60+ days (overdue)",  amount: ageing60plus, color: "bg-red-500/10 border-red-500/20 text-red-400" },
+              { label: "Not due, or up to 30 days late", amount: ageingCurrent, color: "bg-[var(--accent)]/10 border-[var(--accent)]/20 text-[var(--accent)]" },
+              { label: "31–60 days late",     amount: ageing30to60, color: "bg-amber-500/10 border-amber-500/25 text-amber-600" },
+              { label: "Over 60 days late",   amount: ageing60plus, color: "bg-red-500/10 border-red-500/20 text-red-400" },
             ].map(row => (
               <div key={row.label} className={`flex items-center justify-between rounded-lg border px-3 py-2.5 ${row.color}`}>
                 <p className="text-xs font-medium">{row.label}</p>

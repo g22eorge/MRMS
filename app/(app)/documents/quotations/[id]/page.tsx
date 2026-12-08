@@ -139,8 +139,9 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
 
   async function sendQuotationWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
@@ -149,8 +150,9 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   }
   async function sendQuotationEmailAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;

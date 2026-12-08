@@ -14,6 +14,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { loadOrgZone } from "@/lib/org-zone";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { countTill, expectedCash, openTill, setTillAside, startTill, tillFigures } from "@/lib/pos/till-count";
 
 export const dynamic = "force-dynamic";
@@ -54,18 +55,29 @@ async function countTillAction(fd: FormData) {
   "use server";
   const { user, orgId, baseCurrency, branchId } = await tillActor(String(fd.get("branch") ?? "") || null, true);
   const notes = String(fd.get("notes") ?? "").trim().slice(0, 500) || null;
-  const result = await countTill(prisma, { orgId, branchId, userId: user.id, baseCurrency, counted: amountFrom(fd, "counted"), notes });
+  const counted = amountFrom(fd, "counted");
+  const result = await countTill(prisma, { orgId, branchId, userId: user.id, baseCurrency, counted, notes });
   revalidatePath("/pos/till");
   if (!result.ok) redirect(flashError(here(branchId), result.error));
   const d = result.difference ?? 0;
   const words = d === 0 ? "it matches" : d > 0 ? `${formatMoney(d, baseCurrency)} over` : `${formatMoney(-d, baseCurrency)} short`;
-  redirect(flash(here(branchId), `Till counted: ${words}`));
+  await writeSystemAuditEvent({
+    orgId, actorUserId: user.id, entityType: "CashierShift", entityId: result.shiftId ?? "", action: "TILL_COUNTED",
+    summary: `Till counted: ${formatMoney(counted, baseCurrency)} counted, ${formatMoney(result.expected ?? 0, baseCurrency)} expected, ${words}`,
+  });
+  // The expected figure is shown only now, after the count (blind count, owner 2026-12-08).
+  redirect(flash(here(branchId), `Till counted. It should have held ${formatMoney(result.expected ?? 0, baseCurrency)}: ${words}`));
 }
 
 async function setAsideAction(fd: FormData) {
   "use server";
   const { user, orgId, branchId } = await tillActor(String(fd.get("branch") ?? "") || null, true);
+  // A manager's call, not the cashier's (owner 2026-12-08, finding 54).
+  if (!can.processRefunds(user)) redirect(flashError(here(branchId), "Only a manager can set a till aside."));
   const result = await setTillAside(prisma, { orgId, branchId, userId: user.id });
+  if (result.ok) {
+    await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "CashierShift", entityId: result.shiftId ?? "", action: "TILL_SET_ASIDE", summary: "Till set aside without a count" });
+  }
   revalidatePath("/pos/till");
   redirect(result.ok ? flash(here(branchId), result.message) : flashError(here(branchId), result.error));
 }
@@ -83,7 +95,7 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
     seesBranches ? prisma.branch.findMany({ where: { orgId, isActive: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     openTill(prisma, orgId, branchId),
   ]);
-  const figures = shift ? await tillFigures(prisma, { orgId, branchId, baseCurrency, since: shift.openedAt, until: now }) : null;
+  const figures = shift && seesHistory ? await tillFigures(prisma, { orgId, branchId, baseCurrency, since: shift.openedAt, until: now }) : null;
   const expected = shift && figures ? expectedCash(shift.openingCash, figures, baseCurrency) : null;
   const fromEarlierDay = shift ? shift.openedAt < startOfDayIn(now, zone) : false;
 
@@ -106,7 +118,8 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
         title="Till count"
         description={`Open the till with the cash in it, count it at the end of the day. Cash in ${baseCurrency} only.`}
         kpis={
-          shift && figures && expected !== null
+          // Blind count: a cashier sees what should be there only after counting.
+          seesHistory && shift && figures && expected !== null
             ? [
                 { label: "Opening cash", value: money(shift.openingCash) },
                 { label: "Cash taken", value: money(figures.cashTaken) },
@@ -148,11 +161,13 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
           </h2>
           {fromEarlierDay && (
             <div className="border-b border-[var(--line)] px-4 py-3 text-sm text-[var(--ink)]">
-              This till was opened on an earlier day and never counted. Count it now, or set it aside if nobody can say what was in it.
-              <form action={setAsideAction} className="mt-2">
-                <input type="hidden" name="branch" value={branchId} />
-                <SubmitButton size="sm" variant="secondary">Set it aside without a count</SubmitButton>
-              </form>
+              This till was opened on an earlier day and never counted. Count it now{seesHistory ? ", or set it aside if nobody can say what was in it" : ", or ask a manager to set it aside"}.
+              {seesHistory && (
+                <form action={setAsideAction} className="mt-2">
+                  <input type="hidden" name="branch" value={branchId} />
+                  <SubmitButton size="sm" variant="secondary">Set it aside without a count</SubmitButton>
+                </form>
+              )}
             </div>
           )}
           <form action={countTillAction} className="grid gap-3 p-4 sm:grid-cols-[220px_minmax(0,1fr)_auto] sm:items-end">

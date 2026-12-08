@@ -121,8 +121,9 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
 
   async function sendDeliveryNoteWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/delivery-notes", actor)) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "deliveryNote", id))) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "whatsapp" });
@@ -130,8 +131,9 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
   }
   async function sendDeliveryNoteEmailAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/delivery-notes", actor)) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "deliveryNote", id))) return;
     const ok = await shareDeliveryNoteDocument({ orgId: actorOrg, deliveryNoteId: id, channel: "email" });

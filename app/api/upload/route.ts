@@ -4,6 +4,7 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { branchWhere } from "@/lib/branches/scope";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { sanitizeText } from "@/lib/sanitize";
 import { getUploadsRoot } from "@/lib/storage";
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   }
 
   const job = await prisma.job.findFirst({
-    where: { id: jobId, orgId },
+    where: { id: jobId, orgId, ...branchWhere(user) },
     select: { id: true, assignedToId: true },
   });
   if (!job) {
@@ -135,7 +136,7 @@ export async function PATCH(req: NextRequest) {
   const photo = await prisma.photo.findUnique({ where: { id }, select: { id: true, jobId: true } });
   if (!photo) return NextResponse.json({ error: "Not found" }, { status: 404 });
   // Tenant isolation: the photo's job must be in this org.
-  const job = await prisma.job.findFirst({ where: { id: photo.jobId, orgId }, select: { id: true } });
+  const job = await prisma.job.findFirst({ where: { id: photo.jobId, orgId, ...branchWhere(user) }, select: { id: true } });
   if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   await prisma.photo.update({ where: { id }, data: { visibility } });
@@ -169,7 +170,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   // Tenant isolation: ensure the photo belongs to a job in this org.
-  const job = await prisma.job.findFirst({ where: { id: photo.jobId, orgId }, select: { id: true } });
+  const job = await prisma.job.findFirst({ where: { id: photo.jobId, orgId, ...branchWhere(user) }, select: { id: true } });
   if (!job) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

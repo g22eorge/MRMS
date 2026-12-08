@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   const actorUserId = user.id;
 
   const invoices = await db.invoice.findMany({
-    where: { id: { in: batch }, orgId: orgId, ...branchWhere(user) },
+    where: { id: { in: batch }, orgId: orgId, ...branchWhere(user), status: { not: "VOID" } },
     select: { id: true, invoiceNumber: true },
   });
 

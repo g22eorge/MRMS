@@ -105,7 +105,7 @@ export async function FrontDeskDashboard({
       orderBy: { receivedAt: "desc" },
       take: 300,
       select: {
-        id: true, amount: true, currency: true, exchangeRateToBase: true, method: true, receivedAt: true,
+        id: true, amount: true, currency: true, exchangeRateToBase: true, method: true, receivedAt: true, kind: true,
         invoice: { select: { id: true, invoiceNumber: true, customerName: true, client: { select: { fullName: true } } } },
         sale: { select: { id: true, saleNumber: true, client: { select: { fullName: true } } } },
       },
@@ -176,7 +176,11 @@ export async function FrontDeskDashboard({
 
   const paymentBase = (p: (typeof payments)[number]) =>
     toBaseAmount({ amount: p.amount, currency: p.currency, baseCurrency, exchangeRateToBase: p.exchangeRateToBase });
-  const takenToday = payments.reduce((sum, p) => sum + paymentBase(p), 0);
+  // Money in less money paid back; a write-off brought nothing in (finding 93).
+  const takenToday = payments.reduce(
+    (sum, p) => (p.kind === "ADJUSTMENT" ? sum : p.kind === "REFUND" ? sum - paymentBase(p) : sum + paymentBase(p)),
+    0,
+  );
   const paymentRows: WorkRow[] = payments.slice(0, 6).map((p) => {
     const who = p.invoice?.client?.fullName || p.invoice?.customerName || p.sale?.client?.fullName || "Walk-in";
     const doc = p.invoice?.invoiceNumber || p.sale?.saleNumber || null;

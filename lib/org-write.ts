@@ -17,3 +17,14 @@ export function assertOrgCanMutate(params: {
   const msg = suspensionMessage(params.access) ?? "Workspace is read-only.";
   throw readOnlyRefusal(params.access.reason ?? "INACTIVE", msg);
 }
+
+/**
+ * For actions a suspended workspace must still reach (paying for its plan,
+ * cancelling it): refuses only a read-only account, which includes a platform
+ * administrator looking at the workspace (owner 2026-12-08, finding 82).
+ */
+export function assertAccountCanWrite(userAccessMode: "FULL" | "READ_ONLY") {
+  if (userAccessMode === "READ_ONLY") {
+    throw readOnlyRefusal("ACCOUNT", "This account is read-only.");
+  }
+}

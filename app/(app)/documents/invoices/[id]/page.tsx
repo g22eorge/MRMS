@@ -226,8 +226,9 @@ export default async function InvoiceDetailPage({
   // invoices, log to the outbox, and give the user feedback via ?sent=. ----
   async function sendInvoiceWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "FRONT_DESK"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "invoice", id))) return;
     const ok = await shareInvoiceDocument({ orgId: actorOrg, invoiceId: id, channel: "whatsapp" });

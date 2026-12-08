@@ -221,8 +221,9 @@ export default async function DeliveryNotesPage({
 
   async function shareDeliveryNoteWhatsAppAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org: sendOrg } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/delivery-notes", user)) return;
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();
@@ -235,8 +236,9 @@ export default async function DeliveryNotesPage({
 
   async function shareDeliveryNoteEmailAction(formData: FormData) {
     "use server";
-    const { user, orgId } = await requireOrgSession();
+    const { user, orgId, org: sendOrg } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/delivery-notes", user)) return;
 
     const deliveryNoteId = String(formData.get("deliveryNoteId") ?? "").trim();

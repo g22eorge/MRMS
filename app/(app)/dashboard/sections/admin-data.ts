@@ -6,6 +6,7 @@ import { loadMoneyReceivedSeries } from "@/lib/finance/staff-revenue";
 import { UI_JOB_STATUSES, ACTIVE_JOB_STATUSES, JobStatus, normalizeJobStatus, COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
+import { loadExpensesPaid } from "@/lib/finance/period-figures";
 import { getOrgModules } from "@/lib/module-access";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
@@ -13,6 +14,16 @@ import { statusLabel } from "./shared";
 import { DEFAULT_ZONE, zonedStartOfDay, zonedStartOfMonth } from "@/lib/zoned-time";
 
 type ExpenseSumGroup = { currency: string; exchangeRateToBase: number | null; _sum: { amount: number | null } };
+
+/**
+ * Expenses as they were paid, part payments included, by profit's rule
+ * (finding 97), in the shape the sums below take (already in base currency).
+ */
+async function expensesPaidAsGroups(orgId: string | null | undefined, currency: string, range: { start: Date; end: Date }, branchId?: string | null): Promise<ExpenseSumGroup[]> {
+  if (!orgId) return [];
+  const amount = await loadExpensesPaid(orgId, currency, range, branchId);
+  return [{ currency, exchangeRateToBase: null, _sum: { amount } }];
+}
 
 /** Compact relative time for the mobile recent-activity feed: now / 5m / 3h / 2d. */
 function relTimeAgo(ms: number): string {
@@ -116,11 +127,7 @@ export async function loadAdminDashboardData(
 
     // Expense sums are grouped by currency and rate and converted below, so
     // an expense in another currency is not added at face value.
-    prisma.expense.groupBy({
-      by: ["currency", "exchangeRateToBase"],
-      where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: mtdStart, lte: today } },
-      _sum: { amount: true },
-    }).catch(() => [] as ExpenseSumGroup[]),
+    expensesPaidAsGroups(orgId, currency, { start: mtdStart, end: today }, branch.branchId).catch(() => [] as ExpenseSumGroup[]),
 
     // Supplier bills and technician costs due, converted, by the one rule
     // the Payables page uses (lib/finance/payables.ts).
@@ -132,7 +139,7 @@ export async function loadAdminDashboardData(
     prisma.job.count({ where: { ...scoped, completedAt: { gte: todayStart } } }),
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: mtdStart, lte: today } } }),
 
-    prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: todayStart } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
+    expensesPaidAsGroups(orgId, currency, { start: todayStart, end: today }, branch.branchId).catch(() => [] as ExpenseSumGroup[]),
     prisma.job.count({ where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
 
 
@@ -159,7 +166,7 @@ export async function loadAdminDashboardData(
 
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
     prisma.job.count({ where: { ...scoped, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
-    prisma.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { orgId: orgFilter.orgId ?? undefined, ...branch, paidAt: { gte: yesterdayStart, lte: yesterdayEnd } }, _sum: { amount: true } }).catch(() => [] as ExpenseSumGroup[]),
+    expensesPaidAsGroups(orgId, currency, { start: yesterdayStart, end: yesterdayEnd }, branch.branchId).catch(() => [] as ExpenseSumGroup[]),
     prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...TECH_COST_DUE_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalPaid: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; assignedToId: string | null; externalPaid: boolean; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
     prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),

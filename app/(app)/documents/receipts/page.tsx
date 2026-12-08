@@ -1,3 +1,4 @@
+import { VOID_SALE_MONEY_LOCKED, saleIsVoid } from "@/lib/commercial/void-sale";
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
@@ -213,6 +214,9 @@ export default async function ReceiptsPage({
       select: { amount: true, kind: true, method: true, invoiceId: true, saleId: true, currency: true, exchangeRateToBase: true },
     });
     if (!source) return;
+    if (await saleIsVoid(prisma, orgId, source.saleId)) {
+      redirect(`/documents/receipts?error=${encodeURIComponent(VOID_SALE_MONEY_LOCKED)}`);
+    }
     // Governance: a voided receipt is a closed record — never edit it.
     const existingReceipt = await prisma.receipt.findFirst({ where: { orgId, paymentId }, select: { voidedAt: true } });
     if (existingReceipt?.voidedAt) {
@@ -306,6 +310,9 @@ export default async function ReceiptsPage({
       select: { invoiceId: true, saleId: true },
     });
     if (!source) return;
+    if (await saleIsVoid(prisma, orgId, source.saleId)) {
+      redirect(`/documents/receipts?error=${encodeURIComponent(VOID_SALE_MONEY_LOCKED)}`);
+    }
 
     await prisma.$transaction(async (tx) => {
       // Void (rather than delete) the linked Receipt document so the numbered
@@ -411,7 +418,7 @@ export default async function ReceiptsPage({
     prisma.payment.count({ where: paymentsWhere }),
     prisma.payment.findMany({
       where: paymentsWhere,
-      select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true, method: true },
+      select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true, method: true, kind: true },
     }),
     prisma.payment.findMany({
       where: paymentsWhere,
@@ -452,7 +459,10 @@ export default async function ReceiptsPage({
   const now = new Date();
   const tz = org.timezone;
   const monthStart = startOfMonthIn(now, tz);
-  const totalAmountBase = statsRows.reduce(
+  // Money in only: a refund is money out and a write-off (Adjustment) brought
+  // none in, so neither adds to the takings (finding 93).
+  const moneyIn = statsRows.filter((p) => p.kind !== "REFUND" && p.kind !== "ADJUSTMENT");
+  const totalAmountBase = moneyIn.reduce(
     (sum, p) =>
       sum +
         toBaseAmount({
@@ -463,7 +473,7 @@ export default async function ReceiptsPage({
         }),
     0,
   );
-  const thisMonth = statsRows.filter((p) => p.receivedAt >= monthStart);
+  const thisMonth = moneyIn.filter((p) => p.receivedAt >= monthStart);
   const thisMonthAmountBase = thisMonth.reduce(
     (sum, p) =>
       sum +

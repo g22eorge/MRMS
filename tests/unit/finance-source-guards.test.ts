@@ -119,12 +119,16 @@ describe("finance dashboard", () => {
     expect(src).toContain("invoices.reduce((s, i) => s + i.paidAmount, 0)");
     expect(src).toContain("...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart }");
   });
-  it("overdue is ISSUED, past due and still owing", () => {
-    expect(src).toContain(`const issued = invoices.filter((i) => i.status === "ISSUED");`);
-    expect(src).toContain(`issued.filter(i => i.dueDate != null && i.dueDate < today && balanceOf(i) > 0)`);
+  // Second review, finding 91: owed, overdue and their ages come from the
+  // one rule (lib/finance/reconciliation.ts), which counts issued invoices
+  // (never drafts) and till sales with money owing.
+  it("overdue is the shared overdue rule", () => {
+    expect(src).toContain("loadOverdueInvoiceTotals(");
+    expect(src).toContain("const overdueCount = overdue.count;");
   });
-  it("outstanding counts issued invoices only, never drafts", () => {
-    expect(src).toContain("const totalOutstanding = issued.reduce((s, i) => s + balanceOf(i), 0);");
+  it("outstanding is the shared owed-to-you total, never drafts", () => {
+    expect(src).toContain("const totalOutstanding = receivables.total;");
+    expect(src).toContain("loadReceivablesTotal(orgId, currency, branch.branchId)");
   });
 });
 

@@ -7,6 +7,10 @@ import { findOrgIdByWhatsAppPhoneNumberId } from "@/lib/org-whatsapp-config";
 import { recordProviderDeliveryStatus } from "@/lib/notifications/whatsapp-outbox";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { campaignReplyReceived } from "@/lib/campaigns/replies";
+import { phoneSpellings } from "@/lib/campaigns/rules";
+import { branchLimit } from "@/lib/branches/scope";
+import { alertUsers } from "@/lib/notifications/staff-alerts";
+import { NotificationType, type Role } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +74,36 @@ type MetaWebhookPayload = {
   }>;
 };
 
+/**
+ * A client's reply alerts the job's assignee and the front desk on the job's
+ * branch; a reply that matches no job alerts the front desk and managers
+ * (owner 2026-12-08, finding 72).
+ */
+async function alertReply(input: {
+  orgId: string;
+  clientId: string | null;
+  job: { id: string; branchId: string | null; assignedToId: string | null } | null;
+  from: string;
+  body: string;
+}): Promise<void> {
+  const { orgId, job } = input;
+  const roles: Role[] = job ? ["FRONT_DESK"] : ["FRONT_DESK", "MANAGER", "ADMIN"];
+  const staff = await prisma.user.findMany({
+    where: { orgId, isActive: true, role: { in: roles } },
+    select: { id: true, role: true, branchId: true },
+  });
+  const onBranch = staff.filter((u) => !job?.branchId || !branchLimit(u) || branchLimit(u) === job.branchId).map((u) => u.id);
+  const ids = [...new Set([...(job?.assignedToId ? [job.assignedToId] : []), ...onBranch])];
+  const client = input.clientId ? await prisma.client.findFirst({ where: { id: input.clientId, orgId }, select: { fullName: true } }) : null;
+  const preview = input.body.length > 120 ? `${input.body.slice(0, 117)}...` : input.body;
+  await alertUsers(orgId, ids, {
+    type: NotificationType.PORTAL_MESSAGE,
+    title: `WhatsApp reply from ${client?.fullName ?? `+${input.from}`}`,
+    message: preview || "A message with no text.",
+    ...(job ? { jobId: job.id } : {}),
+  });
+}
+
 async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<void> {
   const wamid = typeof msg.id === "string" ? msg.id : null;
   const rawFrom = typeof msg.from === "string" ? msg.from : null;
@@ -106,17 +140,16 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
   const client = await prisma.client.findFirst({
     where: {
       orgId,
-      OR: [
-        { phone: from },
-        { phone: `+${from}` },
-        { phone: rawFrom },
-      ],
+      // Every way a number is stored: 2567..., +2567... and the local 07...
+      // (half of Eagle's clients; finding 72).
+      OR: [...new Set([...phoneSpellings(from), rawFrom])].map((phone) => ({ phone })),
     },
     select: { id: true },
   });
 
   // Find the most recent non-terminal job for this client
   let jobId: string | null = null;
+  let job: { id: string; branchId: string | null; assignedToId: string | null } | null = null;
   if (client) {
     const activeJob = await prisma.job.findFirst({
       where: {
@@ -125,14 +158,15 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
         status: { notIn: [...FINISHED_JOB_STATUSES] },
       },
       orderBy: { updatedAt: "desc" },
-      select: { id: true },
+      select: { id: true, branchId: true, assignedToId: true },
     });
     // Fall back to the very latest job if all are terminal
     const latestJob = activeJob ?? await prisma.job.findFirst({
       where: { orgId, clientId: client.id },
       orderBy: { receivedAt: "desc" },
-      select: { id: true },
+      select: { id: true, branchId: true, assignedToId: true },
     });
+    job = latestJob;
     jobId = latestJob?.id ?? null;
   }
 
@@ -163,6 +197,12 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
     await campaignReplyReceived({ orgId, from, body, at: timestamp }).catch((err) => {
       console.error("[whatsapp webhook] campaign reply handling failed:", err);
     });
+    const word = (body ?? "").trim().toUpperCase();
+    if (word !== "STOP" && word !== "START") {
+      await alertReply({ orgId, clientId: client?.id ?? null, job, from, body: body ?? mediaCaption ?? (mediaType ? `(${mediaType})` : "") }).catch((err) => {
+        console.error("[whatsapp webhook] reply alert failed:", err);
+      });
+    }
   }
 }
 

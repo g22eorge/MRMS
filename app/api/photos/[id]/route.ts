@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { branchLimit } from "@/lib/branches/scope";
+import { getOrgModules } from "@/lib/module-access";
 import { getOrgSessionOptional } from "@/lib/org-context";
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { streamPrivateBlob } from "@/lib/blob-storage";
@@ -25,7 +27,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     where: { id },
     select: {
       url: true, storageKey: true, mimeType: true, visibility: true,
-      job: { select: { orgId: true, clientId: true, assignedToId: true } },
+      job: { select: { orgId: true, clientId: true, assignedToId: true, branchId: true } },
     },
   });
   if (!photo || !photo.job) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -40,7 +42,12 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   const staff = await getOrgSessionOptional();
   if (staff.user && staff.orgId && staff.orgId === photo.job.orgId && STAFF_VIEW_ROLES.has(staff.user.role)) {
     const isTechnician = staff.user.role === "TECHNICIAN_EXTERNAL" || staff.user.role === "TECHNICIAN_INTERNAL";
-    authorised = !isTechnician || photo.job.assignedToId === staff.user.id;
+    // Staff limited to a branch see that branch's jobs only (finding 85), and
+    // only while repairs are switched on.
+    const limit = branchLimit(staff.user);
+    const onBranch = !limit || photo.job.branchId === limit;
+    const jobsOn = (await getOrgModules(staff.orgId)).has("JOBS");
+    authorised = onBranch && jobsOn && (!isTechnician || photo.job.assignedToId === staff.user.id);
   }
 
   // Portal path — client-visible photos on one of the login's own accounts only.

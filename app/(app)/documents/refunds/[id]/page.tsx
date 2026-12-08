@@ -7,6 +7,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/permissions";
@@ -74,8 +75,9 @@ export default async function RefundDetailPage({ params, searchParams }: { param
 
   async function sendRefundWhatsAppAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "refund", id))) return;
     const ok = await shareRefundDocument({ orgId: actorOrg, refundId: id, channel: "whatsapp" });
@@ -83,8 +85,9 @@ export default async function RefundDetailPage({ params, searchParams }: { param
   }
   async function sendRefundEmailAction() {
     "use server";
-    const { user: actor, orgId: actorOrg } = await requireOrgSession();
+    const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
     await assertModule(actorOrg, "INVOICING");
+    assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(can.viewFinancials(actor) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(actor.role))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "refund", id))) return;
     const ok = await shareRefundDocument({ orgId: actorOrg, refundId: id, channel: "email" });

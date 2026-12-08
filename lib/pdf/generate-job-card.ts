@@ -7,7 +7,7 @@ import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
 import { promisedAt } from "@/lib/jobs/overdue";
 import { can } from "@/lib/permissions";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
-import { compactText, compactListText, prettyEnum, resolvePdfLogo } from "@/lib/pdf/pdf-utils";
+import { compactText, compactListText, prettyEnum, resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { collectionTerms } from "@/lib/pdf/pdf-text";
 import { JobCardTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
@@ -69,7 +69,7 @@ export async function generateJobCardBuffer(
     plan: org?.plan ?? "STARTER",
   });
   const JobCardDoc = JobCardTemplateComponent(templateKey);
-  const logoUrl = await resolvePdfLogo();
+  const logoUrl = await resolveInvoiceLogo(orgId);
   const documentNumber = `JC-${job.jobNumber}`;
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "").replace(/\/$/, "");
   // The same public page the status messages link to (/status/<job number>),

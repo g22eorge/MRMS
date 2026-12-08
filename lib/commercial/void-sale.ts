@@ -95,7 +95,11 @@ export async function voidSale(
   ]);
   const held = new Map<PaymentMethod, number>();
   const add = (method: PaymentMethod, amount: number) => held.set(method, (held.get(method) ?? 0) + amount);
-  for (const p of payments) add(p.method, (p.kind === "REFUND" ? -1 : 1) * settlementBase(p, sale, baseCurrency));
+  // A write-off (Adjustment) brought no money in, so none goes back (finding 93).
+  for (const p of payments) {
+    if (p.kind === "ADJUSTMENT") continue;
+    add(p.method, (p.kind === "REFUND" ? -1 : 1) * settlementBase(p, sale, baseCurrency));
+  }
   for (const r of refundRows) add(r.method, -settlementBase(r, sale, baseCurrency));
 
   const refunds: { method: PaymentMethod; amount: number }[] = [];
@@ -131,3 +135,15 @@ export async function voidSale(
 
   return { status: "VOIDED", saleNumber: sale.saleNumber, creditNoteNumber, refunds, currency: baseCurrency };
 }
+
+/**
+ * A void sale is closed: the void already paid back what was held, so its
+ * payments and refunds are not edited or deleted after it (finding 94).
+ */
+export async function saleIsVoid(db: Pick<TxClient, "sale">, orgId: string, saleId: string | null | undefined): Promise<boolean> {
+  if (!saleId) return false;
+  const sale = await db.sale.findFirst({ where: { id: saleId, orgId }, select: { status: true } });
+  return sale?.status === "VOID";
+}
+
+export const VOID_SALE_MONEY_LOCKED = "That sale was voided, so its payments and refunds stay as they are.";

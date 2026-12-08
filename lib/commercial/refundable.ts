@@ -1,6 +1,6 @@
 import { documentOwed } from "@/lib/commercial/amount-owed";
 import { toBaseAmount } from "@/lib/currency";
-import { INCOMING_PAYMENT } from "@/lib/finance/payment-kinds";
+import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma as globalPrisma, type Db, type TxClient } from "@/lib/prisma";
 
 /**
@@ -111,7 +111,8 @@ export async function refundableCeiling(params: {
       // and a credit note would let you refund another 100,000. The guard that
       // exists to stop paying back money never received was inverted by the very
       // rows that record paying it back.
-      where: { orgId, ...parentWhere, ...INCOMING_PAYMENT },
+      // Money that came in: a write-off (Adjustment) brought none (finding 93).
+      where: { orgId, ...parentWhere, ...CASH_IN_PAYMENT },
       select: { amount: true, currency: true, exchangeRateToBase: true },
     }),
     prisma.refund.findMany({

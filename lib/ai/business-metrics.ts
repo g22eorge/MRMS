@@ -1,12 +1,13 @@
 // orgDb is loosely typed; keep this module aligned with AI surfaces until scoper types land.
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
-import { getClientBill, resolveTechCost } from "@/lib/billing";
-import { getAppCurrency, sumGroupsToBase } from "@/lib/currency";
+import { getClientBill } from "@/lib/billing";
+import { getAppCurrency } from "@/lib/currency";
 import { dayRange, daysBetween, monthRangeFromDate, previousDayRange, previousMonthRange } from "@/lib/date-ranges";
 import { loadPayables } from "@/lib/finance/payables";
 import { isJobOverdue } from "@/lib/jobs/overdue";
 import { loadOverdueInvoiceTotals, loadReceivablesTotal, type DateRange } from "@/lib/finance/reconciliation";
 import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
+import { loadExpensesPaid, loadTechnicianCost } from "@/lib/finance/period-figures";
 
 /**
  * Money received less refunds (owner 2026-12-08: the one revenue rule), in
@@ -101,6 +102,7 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     expensesThisMonth,
     expensesPrevMonth,
     expensesToday,
+    technicianCostPaid,
     supplierPaidThisMonth,
     supplierPaidToday,
     parts,
@@ -137,9 +139,12 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     ]),
     // Grouped by currency and rate so an expense in another currency is
     // converted, not added at face value.
-    db.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { amount: true } }),
-    db.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { ...branch, paidAt: { gte: previous.start, lte: previous.end } }, _sum: { amount: true } }),
-    db.expense.groupBy({ by: ["currency", "exchangeRateToBase"], where: { ...branch, paidAt: { gte: today.start, lte: today.end } }, _sum: { amount: true } }),
+    // Expenses as they were paid, part payments included: profit's rule (finding 97).
+    loadExpensesPaid(orgId, baseCurrency, current, branch.branchId),
+    loadExpensesPaid(orgId, baseCurrency, previous, branch.branchId),
+    loadExpensesPaid(orgId, baseCurrency, today, branch.branchId),
+    // Technician cost when paid, as profit counts it (ADR-009, finding 96).
+    loadTechnicianCost(orgId, current, branch.branchId),
     // Cash actually paid to suppliers. baseAmountSent is what left the bank
     // including the transfer fee; amount is the sum the supplier received.
     db.supplierPayment.aggregate({ where: { ...branch, paidAt: { gte: current.start, lte: current.end } }, _sum: { baseAmountSent: true, amount: true } }),
@@ -165,12 +170,12 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
 
   const completedRepairValue = sum(completedThisMonth.map((job) => getClientBill(job) ?? 0));
   const completedRepairValuePrev = sum(completedPrevMonth.map((job) => getClientBill(job) ?? 0));
-  const externalRepairCost = sum(completedThisMonth.map((job) => resolveTechCost(job.externalTechFee, job.externalTechBill)));
+  const externalRepairCost = technicianCostPaid;
   const cashReceived = cashCurrent.total;
   const cashReceivedPrev = cashPrevious.total;
-  const expenses = sumGroupsToBase(expensesThisMonth, baseCurrency);
-  const expensesPrev = sumGroupsToBase(expensesPrevMonth, baseCurrency);
-  const expensesPaidToday = sumGroupsToBase(expensesToday, baseCurrency);
+  const expenses = expensesThisMonth;
+  const expensesPrev = expensesPrevMonth;
+  const expensesPaidToday = expensesToday;
   // Cash actually paid to suppliers this month. baseAmountSent is what left the
   // bank including the transfer fee; where it was not recorded, fall back to the
   // sum the supplier received.
