@@ -45,3 +45,30 @@ export function phoneTailMatches(phoneOnFile: string | null | undefined, typed: 
   const tail = Buffer.from(onFile.slice(-4));
   return timingSafeEqual(tail, Buffer.from(given));
 }
+
+/**
+ * A job number as a client types it on the "Track your repair" form. Job
+ * numbers are stored in capitals with slashes (EIS/JOB/2026/11/0005); people
+ * type them in lower case, with spaces, or paste the whole tracking link.
+ */
+export function normalizeJobNumberInput(typed: string): string {
+  let value = typed.trim();
+  const fromLink = value.match(/\/status\/(.+)$/i);
+  if (fromLink) value = fromLink[1];
+  try {
+    value = decodeURIComponent(value);
+  } catch {
+    // Not URL-encoded; use it as typed.
+  }
+  return value
+    .replace(/[?#].*$/, "")
+    .replace(/\s+/g, "")
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "")
+    .toUpperCase();
+}
+
+/** The public page for one job: slash-form numbers stay as path segments. */
+export function statusPathFor(jobNumber: string): string {
+  return `/status/${jobNumber.split("/").map(encodeURIComponent).join("/")}`;
+}

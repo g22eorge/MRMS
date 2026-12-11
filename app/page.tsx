@@ -569,6 +569,7 @@ export default async function Page() {
           <span>Mon–Sat <b className="font-semibold text-[var(--sf-bone-2)]">9:00–19:00</b></span>
           <span className="hidden sm:inline">Shop L28, Nalubega Complex, Bombo Road</span>
           <span className="ml-auto flex gap-5">
+            <Link href="/status" className="text-[var(--sf-bone-2)] transition-colors hover:text-[var(--sf-bone)]">Track your repair</Link>
             <Link href="/feedback" className="transition-colors hover:text-[var(--sf-bone)]">Complaint</Link>
             <Link href="/login" className="transition-colors hover:text-[var(--sf-bone)]">Staff login</Link>
           </span>

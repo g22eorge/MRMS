@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 process.env.BETTER_AUTH_SECRET ||= "test-secret-for-status-pass";
-const { phoneTailMatches, statusPassIsValid, statusPassValue } = await import("@/lib/public-status-access");
+const { normalizeJobNumberInput, phoneTailMatches, statusPassIsValid, statusPassValue, statusPathFor } =
+  await import("@/lib/public-status-access");
 
 describe("the last four digits", () => {
   test("match the end of the number on file, however it is written", () => {
@@ -40,8 +41,42 @@ describe("the status page", () => {
     expect(details).toBeGreaterThan(gate);
   });
 
-  test("limits guesses per address and per job", () => {
+  test("unlocks through the shared check", () => {
+    expect(source).toContain("unlockJobStatus(jobNumber, digits)");
+  });
+});
+
+describe("the shared check", () => {
+  const source = readFileSync(join(import.meta.dir, "..", "..", "lib/public-status-unlock.ts"), "utf8");
+
+  test("limits guesses per address and per job before reading the job", () => {
+    const limit = source.indexOf("status-unlock-job:");
     expect(source).toContain("status-unlock:");
-    expect(source).toContain("status-unlock-job:");
+    expect(limit).toBeGreaterThan(0);
+    expect(source.indexOf("prisma.job.findUnique")).toBeGreaterThan(limit);
+  });
+});
+
+describe("the Track your repair form", () => {
+  const source = readFileSync(join(import.meta.dir, "..", "..", "app/status/page.tsx"), "utf8");
+
+  test("asks for the same four digits through the same check", () => {
+    expect(source).toContain("unlockJobStatus(jobNumber, digits)");
+    expect(source).not.toContain("prisma.");
+    expect(source).not.toContain("cookies()");
+  });
+
+  test("takes a job number however it is typed or pasted", () => {
+    expect(normalizeJobNumberInput("  eis/job/2026/11/0005 ")).toBe("EIS/JOB/2026/11/0005");
+    expect(normalizeJobNumberInput("EIS / JOB / 2026 / 11 / 0005")).toBe("EIS/JOB/2026/11/0005");
+    expect(normalizeJobNumberInput("https://care.eagleinfosolutions.com/status/EIS/JOB/2026/11/0005"))
+      .toBe("EIS/JOB/2026/11/0005");
+    expect(normalizeJobNumberInput("https://care.eagleinfosolutions.com/status/EIS%2FJOB%2F2026%2F11%2F0005?locked=wrong"))
+      .toBe("EIS/JOB/2026/11/0005");
+    expect(normalizeJobNumberInput("")).toBe("");
+  });
+
+  test("sends the client to the job's own page", () => {
+    expect(statusPathFor("EIS/JOB/2026/11/0005")).toBe("/status/EIS/JOB/2026/11/0005");
   });
 });

@@ -1,15 +1,8 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { clientIpFrom } from "@/lib/client-ip";
 import { prisma } from "@/lib/prisma";
-import {
-  phoneTailMatches,
-  STATUS_PASS_MAX_AGE_SECONDS,
-  statusPassCookieName,
-  statusPassIsValid,
-  statusPassValue,
-} from "@/lib/public-status-access";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { statusPassCookieName, statusPassIsValid, statusPathFor } from "@/lib/public-status-access";
+import { unlockJobStatus } from "@/lib/public-status-unlock";
 import type { Metadata } from "next";
 import { formatEATMediumDate } from "@/lib/date-eat";
 
@@ -85,30 +78,9 @@ async function unlockStatusAction(formData: FormData) {
   "use server";
   const jobNumber = String(formData.get("jobNumber") ?? "").trim();
   const digits = String(formData.get("digits") ?? "").trim();
-  const path = `/status/${jobNumber.split("/").map(encodeURIComponent).join("/")}`;
-
-  // Four digits is ten thousand guesses: a handful per address, and per job
-  // whatever address they come from.
-  const ip = clientIpFrom(await headers());
-  const byIp = await checkRateLimit(`status-unlock:${ip}`, { limit: 10, windowMs: 15 * 60_000 });
-  const byJob = await checkRateLimit(`status-unlock-job:${jobNumber.toLowerCase()}`, { limit: 10, windowMs: 60 * 60_000 });
-  if (!byIp.allowed || !byJob.allowed) redirect(`${path}?locked=wait`);
-
-  const job = await prisma.job.findUnique({
-    where: { jobNumber },
-    select: { id: true, client: { select: { phone: true } } },
-  });
-  // The same answer for a job that does not exist as for wrong digits.
-  if (!job || !phoneTailMatches(job.client?.phone, digits)) redirect(`${path}?locked=wrong`);
-
-  (await cookies()).set(statusPassCookieName(job.id), statusPassValue(job.id), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/status",
-    maxAge: STATUS_PASS_MAX_AGE_SECONDS,
-  });
-  redirect(path);
+  const path = statusPathFor(jobNumber);
+  const result = await unlockJobStatus(jobNumber, digits);
+  redirect(result === "ok" ? path : `${path}?locked=${result}`);
 }
 
 function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) {
