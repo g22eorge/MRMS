@@ -561,7 +561,7 @@ export default async function Page() {
     "https://wa.me/256772006344?text=Hi%20Eagle%20Info%2C%20I%20have%20a%20device%20I%20need%20repaired.";
 
   return (
-    <main className="landing-shopfront min-h-screen overflow-x-hidden bg-[var(--sf-ground)] font-body text-[var(--sf-bone)]">
+    <main className="landing-shopfront min-h-screen overflow-x-clip bg-[var(--sf-ground)] font-body text-[var(--sf-bone)]">
 
       {/* ── Utility bar: the three things people phone to ask ── */}
       <div className="border-b border-[var(--sf-bone)]/14 text-[13.5px] text-[var(--sf-muted)]">
@@ -605,9 +605,14 @@ export default async function Page() {
           </a>
         </div>
 
-        {/* ── Hero: the promise takes the room, the slip stays small ── */}
-        <div className="grid items-start gap-11 py-12 lg:grid-cols-[1.28fr_0.72fr] lg:gap-15 lg:py-14">
-          <div>
+        {/* ── Hero: the promise takes the room, the slip stays small ──
+            Three blocks. A phone reads them in order: the promise, the slip,
+            then the picture and the guarantees, so the form is no longer
+            1,700px down behind the photo. A laptop keeps the promise and the
+            picture on the left and the slip on the right, held in view while
+            the left column scrolls past. */}
+        <div className="grid items-start gap-x-15 gap-y-11 py-12 lg:grid-cols-[1.28fr_0.72fr] lg:py-14">
+          <div className="lg:col-start-1 lg:row-start-1">
             <h1 className="text-[clamp(46px,7.4vw,88px)] font-bold uppercase leading-[0.92] text-balance">
               You&apos;ll know the price <span className="text-[var(--sf-brass)]">before</span> we open it.
             </h1>
@@ -618,11 +623,22 @@ export default async function Page() {
               start until you say so.
             </p>
             <p className="mt-3 text-[15.5px] text-[var(--sf-muted)]">Phones, laptops, tablets and desktops.</p>
+          </div>
 
+          {/* The slip. Bone stock, set down a half-degree askew on a laptop;
+              square on a phone, where the tilt reads as misaligned edges. */}
+          <div
+            id="book"
+            className="scroll-mt-6 bg-[var(--sf-bone)] p-6 text-[var(--sf-slip-ink)] [box-shadow:var(--sf-slip-shadow)] lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-rotate-[0.5deg]"
+          >
+            <RepairRequestForm />
+          </div>
+
+          <div className="lg:col-start-1 lg:row-start-2">
             {/* The main site's hero picture (eagleinfosolutions.com), framed the
                 way it frames it: 4:5, rounded, a brass hairline and a deep
                 shadow, with its two tags on opposite corners. */}
-            <div className="relative mt-7 max-w-[420px] px-1.5 py-3">
+            <div className="relative max-w-[420px] px-1.5 py-3">
               <figure className="aspect-[4/5] overflow-hidden rounded-[20px] border border-[var(--sf-brass)]/22 bg-white/[0.03] shadow-[0_30px_70px_rgba(0,0,0,0.5)]">
                 <Image
                   src="/landing/eis-hero-repair.jpg"
@@ -668,11 +684,6 @@ export default async function Page() {
                 </div>
               ))}
             </dl>
-          </div>
-
-          {/* The slip. Bone stock, set down a half-degree askew. */}
-          <div id="book" className="scroll-mt-6 -rotate-[0.5deg] bg-[var(--sf-bone)] p-6 text-[var(--sf-slip-ink)] [box-shadow:var(--sf-slip-shadow)]">
-            <RepairRequestForm />
           </div>
         </div>
       </div>

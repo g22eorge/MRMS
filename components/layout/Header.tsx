@@ -112,7 +112,10 @@ export function Header({
           ) : (
             <Link
               href="/dashboard"
-              className="flex shrink-0 items-center lg:hidden transition-opacity hover:opacity-75"
+              // Shrinks to the room the icons leave: at full size the logo plus
+              // search, alerts, help and the account button came to ~450px,
+              // and a phone has 375, so the account button fell off the edge.
+              className="flex min-w-0 shrink items-center lg:hidden transition-opacity hover:opacity-75"
             >
               <AppLogo variant="lockup" height={24} priority />
             </Link>

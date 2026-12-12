@@ -68,7 +68,7 @@ function LogoImage({ tone, height = 40, variant = "stack", className = "", prior
       width={width}
       height={height}
       className={className}
-      style={{ width, height }}
+      style={{ width, height, maxWidth: "100%", objectFit: "contain", objectPosition: "left center" }}
       priority={priority}
     />
   );
