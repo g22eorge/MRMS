@@ -184,6 +184,8 @@ export const can = {
   manageInventory: (user: PermissionUser) =>
     ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_manage_inventory"),
+  // Switching many items off or on at once, and deleting never-used items.
+  retireInventory: (user: PermissionUser) => user.role === "ADMIN",
 
   // Targets
   setTargets: (user: PermissionUser) =>

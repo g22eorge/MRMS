@@ -15,6 +15,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { flash } from "@/lib/flash";
 import { moveStock } from "@/lib/inventory/stock";
 import { generatePartSku } from "@/lib/inventory/part-sku";
+import { whyNotDeletable } from "@/lib/inventory/retire";
 type StockTxnType = "IN" | "OUT" | "ADJUST";
 
 export async function createPartAction(formData: FormData) {
@@ -234,10 +235,121 @@ export async function togglePartActiveAction(formData: FormData) {
   const next = String(formData.get("next") ?? "").trim();
   if (!partId) redirect("/inventory?error=Item+is+required");
 
-  await prisma.part.updateMany({ where: { id: partId, orgId }, data: { isActive: next === "1" } });
+  const turnOn = next === "1";
+  const part = await prisma.part.findFirst({ where: { id: partId, orgId }, select: { name: true, isActive: true } });
+  if (!part) redirect("/inventory?error=Item+not+found");
+  await prisma.part.updateMany({ where: { id: partId, orgId }, data: { isActive: turnOn } });
+  if (part.isActive !== turnOn) {
+    await writeSystemAuditEvent({
+      orgId,
+      actorUserId: user.id,
+      entityType: "Part",
+      entityId: partId,
+      action: turnOn ? "PART_SWITCHED_ON" : "PART_SWITCHED_OFF",
+      summary: `${part.name} switched ${turnOn ? "back on" : "off"}`,
+    });
+  }
   revalidatePath(`/inventory/${partId}`);
   revalidatePath("/inventory");
-  redirect(flash(`/inventory/${partId}`, "Saved"));
+  // From the list's row menu the person stays on the list they were looking at.
+  const back = String(formData.get("back") ?? "");
+  const listBack = back.startsWith("/inventory") && !back.startsWith("//") ? back : null;
+  redirect(flash(listBack ?? `/inventory/${partId}`, turnOn ? `${part.name} switched back on` : `${part.name} switched off`));
+}
+
+/** The ids sent by the tick boxes, capped so one request stays small. */
+function readIds(formData: FormData): string[] {
+  try {
+    const parsed = JSON.parse(String(formData.get("ids") ?? "[]"));
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.map(String).filter(Boolean))].slice(0, 200);
+  } catch {
+    return [];
+  }
+}
+
+export type BulkPartResult = { ok: true; done: number; skipped: Array<{ name: string; reason: string }> } | { ok: false; error: string };
+
+async function requireRetireRights() {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.retireInventory(user)) return null;
+  return { user, orgId };
+}
+
+/**
+ * Switch the ticked items off, or back on (administrators). An item switched
+ * off keeps its history and leaves the pickers; nothing else changes.
+ */
+export async function setPartsActiveAction(formData: FormData): Promise<BulkPartResult> {
+  const who = await requireRetireRights();
+  if (!who) return { ok: false, error: "Only an administrator can change many items at once." };
+  const { user, orgId } = who;
+  const turnOn = String(formData.get("next") ?? "") === "1";
+  const ids = readIds(formData);
+  if (ids.length === 0) return { ok: false, error: "Tick at least one item." };
+
+  const parts = await prisma.part.findMany({ where: { id: { in: ids }, orgId, isActive: !turnOn }, select: { id: true, name: true } });
+  if (parts.length) {
+    await prisma.part.updateMany({ where: { id: { in: parts.map((p) => p.id) }, orgId }, data: { isActive: turnOn } });
+    for (const p of parts) {
+      await writeSystemAuditEvent({
+        orgId,
+        actorUserId: user.id,
+        entityType: "Part",
+        entityId: p.id,
+        action: turnOn ? "PART_SWITCHED_ON" : "PART_SWITCHED_OFF",
+        summary: `${p.name} switched ${turnOn ? "back on" : "off"} (with ${parts.length} ticked)`,
+      });
+    }
+  }
+  revalidatePath("/inventory");
+  return { ok: true, done: parts.length, skipped: [] };
+}
+
+/**
+ * Delete ticked items for good (administrators). Only an item never used on
+ * any record and holding no stock goes; every other one is left as it is and
+ * reported with the reason, so no sale, job or count loses a line.
+ */
+export async function deletePartsAction(formData: FormData): Promise<BulkPartResult> {
+  const who = await requireRetireRights();
+  if (!who) return { ok: false, error: "Only an administrator can delete items." };
+  const { user, orgId } = who;
+  const ids = readIds(formData);
+  if (ids.length === 0) return { ok: false, error: "Tick at least one item." };
+
+  const parts = await prisma.part.findMany({ where: { id: { in: ids }, orgId }, select: { id: true, name: true, sku: true, qtyOnHand: true, qtyReserved: true } });
+  let done = 0;
+  const skipped: Array<{ name: string; reason: string }> = [];
+  for (const part of parts) {
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Checked again inside the transaction, so a sale made meanwhile wins.
+      const fresh = await tx.part.findFirst({ where: { id: part.id, orgId }, select: { id: true, qtyOnHand: true, qtyReserved: true } });
+      if (!fresh) return "it was already gone";
+      const why = await whyNotDeletable(tx, fresh);
+      if (why) return why;
+      await tx.part.deleteMany({ where: { id: part.id, orgId } });
+      return null;
+    });
+    if (outcome) {
+      skipped.push({ name: part.name, reason: outcome });
+      continue;
+    }
+    done += 1;
+    await writeSystemAuditEvent({
+      orgId,
+      actorUserId: user.id,
+      entityType: "Part",
+      entityId: part.id,
+      action: "PART_DELETED",
+      summary: `${part.name} (${part.sku}) deleted; it had never been used`,
+      before: { name: part.name, sku: part.sku },
+    });
+  }
+  revalidatePath("/inventory");
+  return { ok: true, done, skipped };
 }
 
 export async function updatePartAction(formData: FormData) {

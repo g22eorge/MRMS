@@ -23,10 +23,14 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
-import { createPartAction } from "./actions";
-import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { createPartAction, deletePartsAction, setPartsActiveAction, togglePartActiveAction } from "./actions";
+import { RowActionsMenu, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
+import { BulkSelectionProvider } from "@/app/(app)/documents/quotations/BulkSelectionProvider";
+import { InventoryBulkBar, RowTick } from "./InventoryBulk";
+import { STALE_DAYS, staleCutoff, staleSql } from "@/lib/inventory/retire";
 
 type StockStatusFilter = "active" | "inactive" | "all";
+type StockFilter = "all" | "low" | "out" | "stale";
 
 type InventoryRow = {
   id: string;
@@ -58,7 +62,8 @@ export default async function InventoryPage({
   const params = (((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>);
   const created = String(params.created ?? "") === "1";
   const error = typeof params.error === "string" ? params.error : "";
-  const stockFilter = (params.stock ?? "all") as "all" | "low" | "out";
+  const requestedStock = String(params.stock ?? "all");
+  const stockFilter: StockFilter = requestedStock === "low" || requestedStock === "out" || requestedStock === "stale" ? requestedStock : "all";
   const requestedStatus = String(params.status ?? "active");
   const statusFilter: StockStatusFilter = requestedStatus === "inactive" || requestedStatus === "all" ? requestedStatus : "active";
   const q = typeof params.q === "string" ? params.q.trim() : "";
@@ -66,6 +71,9 @@ export default async function InventoryPage({
   const pageSize = parsePageSize(params.size);
 
   const canManage = can.manageInventory(user);
+  // Administrators also switch many items off or on at once, and delete never-used ones.
+  const canRetire = can.retireInventory(user);
+  const cutoff = staleCutoff();
   // Costs and stock value are buying information. Technicians who only look
   // stock up see quantities; the procurement tabs redirect them anyway.
   const canSeeCost = canManage || can.viewFinancials(user);
@@ -84,6 +92,7 @@ export default async function InventoryPage({
   const stockConds: Prisma.Sql[] = [...baseConds];
   if (statusFilter === "active" && stockFilter === "low") stockConds.push(Prisma.sql`("qtyOnHand" <= "reorderLevel" AND "reorderLevel" > 0)`);
   if (statusFilter === "active" && stockFilter === "out") stockConds.push(Prisma.sql`"qtyOnHand" = 0`);
+  if (statusFilter === "active" && stockFilter === "stale") stockConds.push(staleSql(cutoff));
   const rowWhere = Prisma.sql`WHERE ${Prisma.join(stockConds, " AND ")}`;
 
   const coerceRow = (r: Record<string, unknown>): InventoryRow => ({
@@ -100,7 +109,7 @@ export default async function InventoryPage({
     isActive: Boolean(r.isActive),
   });
 
-  const [kpiRows, filteredCountRows, partStatusCounts] = await Promise.all([
+  const [kpiRows, filteredCountRows, partStatusCounts, staleCountRows] = await Promise.all([
     prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT
         SUM(CASE WHEN "qtyOnHand" <= "reorderLevel" AND "reorderLevel" > 0 THEN 1 ELSE 0 END) AS "lowStock",
@@ -119,7 +128,9 @@ export default async function InventoryPage({
     prisma.part
       .groupBy({ by: ["isActive"], where: { orgId }, _count: { _all: true } })
       .catch(() => [] as Array<{ isActive: boolean; _count: { _all: number } }>),
+    prisma.$queryRaw<Array<{ c: number | bigint }>>`SELECT COUNT(*) AS c FROM "Part" WHERE "orgId" = ${orgId} AND ${staleSql(cutoff)}`,
   ]);
+  const staleCount = Number(staleCountRows[0]?.c ?? 0);
 
   const kpi = kpiRows[0] ?? {};
   const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -158,13 +169,34 @@ export default async function InventoryPage({
   });
   const categories = categoryRows.map((r) => r.category).filter((c): c is string => Boolean(c));
 
-  function tabHref(status: StockStatusFilter, stock: "all" | "low" | "out") {
+  function tabHref(status: StockStatusFilter, stock: StockFilter) {
     const p = new URLSearchParams();
     p.set("status", status);
     if (status === "active" && stock !== "all") p.set("stock", stock);
     if (q) p.set("q", q);
     return `/inventory?${p.toString()}`;
   }
+  // What a storekeeper does to one item from the list: look at it, correct
+  // its count, order more, or switch it off. The table and the phone row share it.
+  const renderPartActions = (part: InventoryRow) => (
+            <RowActionsMenu label={`Actions for ${part.name}`} size="compact">
+              <div className="py-1 text-left">
+                <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}`} icon="open">Open item</MenuActionLink>
+                <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}?adjust=1`} icon="edit">Adjust stock</MenuActionLink>
+                {part.isActive ? (
+                  <MenuActionLink href={`/inventory/purchase-requests/new?item=${part.id}`} icon="delivery" tone="accent">Order more</MenuActionLink>
+                ) : null}
+              </div>
+              {/* No longer stocked: off the pickers, history kept. The list stays where it was. */}
+              <form action={togglePartActiveAction} className="border-t border-[var(--line)] py-1">
+                <input type="hidden" name="partId" value={part.id} />
+                <input type="hidden" name="next" value={part.isActive ? "0" : "1"} />
+                <input type="hidden" name="back" value={hrefForPage(pageView.page)} />
+                <MenuActionButton icon={part.isActive ? "close" : "save"}>{part.isActive ? "Switch off" : "Switch back on"}</MenuActionButton>
+              </form>
+            </RowActionsMenu>
+          );
+
   return (
     <div className="space-y-4">
 
@@ -214,6 +246,7 @@ export default async function InventoryPage({
           { key: "all", label: "All", href: tabHref("active", "all"), active: statusFilter === "active" && stockFilter === "all", count: activePartCount },
           { key: "low", label: "Running low", href: tabHref("active", "low"), active: statusFilter === "active" && stockFilter === "low", count: lowStockCount },
           { key: "out", label: "Out of stock", href: tabHref("active", "out"), active: statusFilter === "active" && stockFilter === "out", count: outOfStockCount, danger: true },
+          { key: "stale", label: "Not stocked lately", href: tabHref("active", "stale"), active: statusFilter === "active" && stockFilter === "stale", count: staleCount },
           { key: "inactive", label: "Switched off", href: tabHref("inactive", "all"), active: statusFilter === "inactive", count: inactivePartCount },
           { key: "everything", label: "Everything", href: tabHref("all", "all"), active: statusFilter === "all", count: totalPartCount },
         ]}
@@ -235,8 +268,24 @@ export default async function InventoryPage({
       ) : null}
 
 
+      {statusFilter === "active" && stockFilter === "stale" ? (
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          Switched on, with none on hand or kept for a job, and nothing sold, bought, used or counted in the last {STALE_DAYS} days.
+          {canRetire ? " Switch off the ones you no longer stock: they leave the item pickers and keep their history." : ""}
+        </p>
+      ) : null}
+
       {/* Items table */}
+      <BulkSelectionProvider pageIds={canRetire ? pageRows.map((p) => p.id) : []}>
       <div>
+        {canRetire ? (
+          <InventoryBulkBar
+            showing={statusFilter === "inactive" ? "off" : "on"}
+            offerWholePage={statusFilter === "inactive" || stockFilter === "stale"}
+            setActive={setPartsActiveAction}
+            deleteParts={deletePartsAction}
+          />
+        ) : null}
 
         <DataTable stickyHeader
           rows={pageRows}
@@ -250,6 +299,7 @@ export default async function InventoryPage({
               : statusFilter === "inactive" ? "No inactive items."
               : stockFilter === "low" ? "No items at or below reorder level."
               : stockFilter === "out" ? "No items out of stock."
+              : stockFilter === "stale" ? `Nothing here: every item has stock or moved in the last ${STALE_DAYS} days.`
               : "No inventory items yet."
           }
           // Phone: one two-line row per item. The automatic card stacked all
@@ -260,7 +310,9 @@ export default async function InventoryPage({
             const available = part.qtyOnHand - part.qtyReserved;
             const stockText = !part.isActive ? "Inactive" : isOut ? "Out of stock" : isLow ? "Low stock" : available < part.qtyOnHand ? `${part.qtyReserved} kept for jobs` : "";
             return (
-              <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
+              <div className="relative flex items-start">
+              {canRetire && statusFilter !== "all" ? <div className="py-3.5 pl-3"><RowTick id={part.id} name={part.name} /></div> : null}
+              <Link href={`/inventory/${linkRef(part.sku, part.id)}`} className={`block min-w-0 flex-1 px-4 py-3 active:bg-[var(--panel-strong)]/60 ${canManage ? "pr-14" : ""}`}>
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="line-clamp-2 min-w-0 text-[0.9375rem] font-semibold leading-snug text-[var(--ink)]">{part.name}</p>
                   <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{part.qtyOnHand} <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">in stock</span></p>
@@ -272,9 +324,17 @@ export default async function InventoryPage({
                   <p className={`shrink-0 font-semibold ${!part.isActive ? "text-[var(--ink-muted)]" : isOut ? "text-red-500" : isLow ? "text-amber-600 dark:text-amber-400" : "text-[var(--ink-muted)]"}`}>{stockText}</p>
                 </div>
               </Link>
+              {canManage ? <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderPartActions(part)}</div> : null}
+              </div>
             );
           }}
           columns={[
+            ...(canRetire && statusFilter !== "all" ? [{
+              key: "tick",
+              header: "",
+              className: "w-8",
+              cell: (part: InventoryRow) => <RowTick id={part.id} name={part.name} />,
+            }] : []),
             {
               key: "item",
               header: "Item",
@@ -344,17 +404,7 @@ export default async function InventoryPage({
           ]}
           // What a storekeeper does to one item from the list: look at it,
           // correct its count, or ask for more of it.
-          actions={canManage ? (part) => (
-            <RowActionsMenu label={`Actions for ${part.name}`} size="compact">
-              <div className="py-1 text-left">
-                <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}`} icon="open">Open item</MenuActionLink>
-                <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}?adjust=1`} icon="edit">Adjust stock</MenuActionLink>
-                {part.isActive ? (
-                  <MenuActionLink href={`/inventory/purchase-requests/new?item=${part.id}`} icon="delivery" tone="accent">Order more</MenuActionLink>
-                ) : null}
-              </div>
-            </RowActionsMenu>
-          ) : undefined}
+          actions={canManage ? renderPartActions : undefined}
         />
       </div>
 
@@ -369,6 +419,7 @@ export default async function InventoryPage({
         pageSize={pageSize}
         hrefForSize={hrefForSize}
       />
+      </BulkSelectionProvider>
     </div>
   );
 }
