@@ -299,6 +299,12 @@ html:has(.duuka-landing) body {
 .dl-plan__amount { font-family: var(--dl-display); font-size: clamp(1.5rem, 1.1vw + 0.75rem, 1.875rem); line-height: 1; font-variant-numeric: tabular-nums; }
 .dl-plan__yearly { margin-top: 6px; font-size: 0.8125rem; color: var(--dl-ink-2); }
 .dl-plan__unit { font-size: 0.875rem; color: var(--dl-ink-2); }
+/* Five across leaves a card about 135px of text: a six-figure price has to fit. */
+@media (min-width: 72rem) {
+  .dl-plan__price { gap: 3px; }
+  .dl-plan__amount { font-size: 1.375rem; }
+  .dl-plan__price .dl-plan__unit { font-size: 0.75rem; }
+}
 .dl-plan__rule { height: 1px; margin-block: 20px; background: var(--dl-rule); }
 .dl-plan__inherits { margin-bottom: 12px; font-size: 0.875rem; color: var(--dl-ink-2); }
 .dl-plan__inherits b { color: var(--dl-ink); font-weight: 700; }

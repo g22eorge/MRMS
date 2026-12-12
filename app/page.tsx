@@ -173,7 +173,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
   price: string | null;
   /** The yearly charge, formatted; absent for the free plan. */
   yearly?: string | null;
-  /** Quoted rather than fixed: shown as "From UGX ...". */
+  /** Quoted rather than fixed: shown as "From ...". */
   priceFrom?: boolean;
   tagline: string;
   inherits?: string;
@@ -285,8 +285,8 @@ async function PricingPlans() {
                   <span className="dl-plan__amount">Free</span>
                 ) : (
                   <>
-                    {p.priceFrom && <span className="dl-plan__unit">From</span>}
-                    <span className="dl-plan__unit">UGX</span>
+                    {/* "From" takes UGX's place: both do not fit a card in the five-across layout. */}
+                    <span className="dl-plan__unit">{p.priceFrom ? "From" : "UGX"}</span>
                     <span className="dl-plan__amount">{p.price}</span>
                     <span className="dl-plan__unit">/mo</span>
                   </>
