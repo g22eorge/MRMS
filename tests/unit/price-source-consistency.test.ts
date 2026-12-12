@@ -37,7 +37,8 @@ describe("every path that charges or verifies reads the effective price", () => 
     const src = readFileSync(file, "utf8");
 
     it(`${file} uses the override-aware reader`, () => {
-      expect(src).toMatch(/getEffectivePlanPrices?\(/);
+      // getEffectivePlanCharge is the same reader, multiplied for a yearly cycle.
+      expect(src).toMatch(/getEffectivePlan(Prices?|Charge)\(/);
     });
 
     it(`${file} does not read the raw table`, () => {
@@ -52,7 +53,7 @@ describe("the checkout charge specifically", () => {
   const SRC = readFileSync("app/(app)/settings/billing/page.tsx", "utf8");
 
   it("submits the effective amount, not a constant", () => {
-    expect(SRC).toContain("const amount = await getEffectivePlanPrice(targetPlan)");
+    expect(SRC).toContain("const amount = await getEffectivePlanCharge(targetPlan, cycle)");
     expect(SRC).toContain("amount,");
   });
 

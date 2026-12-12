@@ -30,7 +30,7 @@ describe("both paths verify through one implementation", () => {
     // price made the customer's own browser refuse a payment the server had
     // already accepted.
     expect(CALLBACK).not.toContain("PLAN_PRICES");
-    expect(SHARED).toContain("getEffectivePlanPrice(plan)");
+    expect(SHARED).toContain("getEffectivePlanCharge(plan, params.cycle");
   });
 
   it("and neither applies the payment itself", () => {

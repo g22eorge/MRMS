@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { assertPlatformAdmin } from "@/lib/platform-admin";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { prisma } from "@/lib/prisma";
-import { getEffectivePlanPrices } from "@/lib/plan-prices";
+import { getEffectivePlanPrices, priceForCycle } from "@/lib/plan-prices";
 
 export const dynamic = "force-dynamic";
 
@@ -136,7 +136,12 @@ export async function GET() {
 
   // ── 4. A recorded amount that is not a price we charge ───────────────────
   const amountMismatches = events
-    .filter((e) => e.plan && e.amount != null && prices[e.plan] != null && e.amount !== prices[e.plan])
+    // A monthly or a yearly charge is a price we charge; anything else is not.
+    .filter(
+      (e) =>
+        e.plan && e.amount != null && prices[e.plan] != null &&
+        e.amount !== prices[e.plan] && e.amount !== priceForCycle(prices[e.plan], "YEARLY"),
+    )
     .map((e) => ({
       org: orgById.get(e.orgId)?.name ?? e.orgId,
       plan: e.plan,
