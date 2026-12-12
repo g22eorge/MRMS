@@ -8,6 +8,7 @@ import { normalizeJobStatus } from "@/lib/job-status";
 import type { Role } from "@prisma/client";
 
 import { asDateInputValue, type TrendMonth } from "./data";
+import { MyProgressSlot } from "./my-progress-slot";
 
 /** Shared dashboard building blocks — extracted from page.tsx unchanged. */
 
@@ -193,6 +194,7 @@ export function DashboardHero({
   icon?: React.ReactNode;
 }) {
   return (
+    <>
     <div className="flex flex-wrap items-center gap-4">
       <div className="min-w-0">
         <h2 className="text-[1.25rem] font-bold tracking-[-0.02em] text-[var(--dc-ink)]">{title}</h2>
@@ -214,6 +216,9 @@ export function DashboardHero({
         ))}
       </div>
     </div>
+    {/* The person's own leads and targets, under the title (my-progress-slot.tsx). */}
+    <MyProgressSlot />
+    </>
   );
 }
 

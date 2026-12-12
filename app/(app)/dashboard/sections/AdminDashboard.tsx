@@ -19,6 +19,7 @@ import { Card, CardHead, SectionHead, type PermissionUser } from "./shared";
 import { prisma } from "@/lib/prisma";
 import { zoneOrDefault, zonedParts } from "@/lib/zoned-time";
 import { keepBranchLink } from "@/lib/reports/branch-view";
+import { MyProgressSlot } from "./my-progress-slot";
 
 /** Channel colours for the cash split: one hue, three strengths. */
 const CHANNEL_SWATCH = ["bg-[var(--dc-accent)]", "bg-[var(--dc-accent)]/55", "bg-[var(--dc-accent)]/25"];
@@ -184,6 +185,7 @@ export async function AdminDashboard({
         recentJobs={recentJobs}
         showRepairs={hasJobs}
       />
+      <div className="lg:hidden"><MyProgressSlot /></div>
 
       {/* ════════ Desktop dashboard — calm layout (hidden on mobile) ════════ */}
       <div className="dash-cal hidden lg:flex lg:flex-col lg:gap-6">
@@ -200,6 +202,7 @@ export async function AdminDashboard({
             </Link>
           ) : null}
         </div>
+        <MyProgressSlot />
 
         {/* ── Today: ONE hero number + three live counts ──────────────
             Mirrors the mobile home screen. The old four-equal-KPI row read

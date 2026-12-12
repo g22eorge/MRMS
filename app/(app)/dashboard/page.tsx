@@ -27,6 +27,7 @@ import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
 import { resolveBranchView } from "@/lib/reports/branch-view";
+import { fillMyProgressSlot } from "./sections/my-progress-slot";
 
 type SearchParams = PeriodFilters;
 
@@ -133,6 +134,12 @@ export default async function DashboardPage({
   // established workspace nothing.
   const onboarding = orgId ? await getOnboardingStatus(orgId, { role: user.role, permissions: user.permissions ?? [] }).catch(() => null) : null;
 
+  // Everyone but an outside technician sees their own leads and targets,
+  // under their dashboard's title (sections/my-progress-slot.tsx).
+  if (user.role !== "TECHNICIAN_EXTERNAL") {
+    fillMyProgressSlot(<MyProgress orgId={orgId} userId={user.id} baseCurrency={org.baseCurrency} zone={org.timezone} />);
+  }
+
   return (
     <div className="calm-scope">
       {onboarding ? <OnboardingChecklist status={onboarding} /> : null}
@@ -142,10 +149,6 @@ export default async function DashboardPage({
         </div>
       ) : branchView.showLimitNote && branchView.branchName ? (
         <BranchNote name={branchView.branchName} className="mb-3 text-right max-sm:text-left" />
-      ) : null}
-      {/* Everyone but an outside technician sees their own leads and targets. */}
-      {user.role !== "TECHNICIAN_EXTERNAL" ? (
-        <MyProgress orgId={orgId} userId={user.id} baseCurrency={org.baseCurrency} zone={org.timezone} />
       ) : null}
       {content}
     </div>

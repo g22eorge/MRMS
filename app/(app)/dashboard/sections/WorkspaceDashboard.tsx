@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 
 import type { BranchScope } from "./data";
 import { SalesPosDashboard } from "./SalesPosDashboard";
+import { MyProgressSlot } from "./my-progress-slot";
 
 /**
  * The dashboard for a staff role in a business that has not chosen the repair
@@ -80,6 +81,7 @@ export async function WorkspaceDashboard({
         <h2 className="text-[1.25rem] font-bold tracking-[-0.02em] text-[var(--ink)]">Welcome, {firstName}</h2>
         <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)]">Here is what you can work on.</p>
       </div>
+      <MyProgressSlot />
 
       {counts.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

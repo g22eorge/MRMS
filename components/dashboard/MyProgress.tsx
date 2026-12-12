@@ -105,7 +105,7 @@ export async function MyProgress({
   };
 
   return (
-    <section className="dc-card mb-4 p-4 sm:p-5" aria-labelledby="my-progress-heading">
+    <section className="dc-card p-4 sm:p-5" aria-labelledby="my-progress-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="my-progress-heading" className="text-[0.9375rem] font-semibold text-[var(--ink)]">My leads and targets</h2>
         <Link href="/targets/team" className="text-[0.75rem] font-semibold text-[var(--accent)]">How the team is doing</Link>
@@ -141,29 +141,28 @@ export async function MyProgress({
       ) : null}
 
       {targets.length > 0 ? (
-        <ul className="mt-4 space-y-3">
+        <ul className={`grid gap-3 sm:grid-cols-2 xl:grid-cols-3 ${mine ? "mt-4" : "mt-3"}`}>
           {targets.map((t) => {
             const actual = actuals.get(t.id) ?? t.actualValue;
-            const pct = percentOfTarget(actual, t.targetValue);
+            const pct = percentOfTarget(actual, t.targetValue) ?? 0;
+            const reached = pct >= 100;
+            const tip = advice(t.metric, t.periodLabel ?? "", actual, t.targetValue);
             return (
-              <li key={t.id}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[0.8125rem]">
-                  <span className="text-[var(--ink)]">
+              <li key={t.id} className="flex flex-col rounded-xl border border-[var(--line)] px-3.5 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 text-[0.8125rem] font-semibold text-[var(--ink)]">
                     {METRIC_LABELS[t.metric] ?? t.metric}
-                    <span className="text-[var(--ink-muted)]"> · {plainTargetPeriod(t.periodLabel ?? "")}</span>
-                  </span>
-                  <span className="tabular-nums text-[var(--ink-muted)]">
-                    {show(t.metric, actual)} of {show(t.metric, t.targetValue)}
-                    <span className="ml-2 font-semibold text-[var(--ink)]">{pct ?? 0}%</span>
-                  </span>
+                    <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">{plainTargetPeriod(t.periodLabel ?? "")}</span>
+                  </p>
+                  <span className={`shrink-0 text-[1.25rem] font-bold leading-none tabular-nums ${reached ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--ink)]"}`}>{pct}%</span>
                 </div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-[var(--panel-strong)]" role="progressbar" aria-valuenow={pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
-                  <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${barWidthPct(pct)}%` }} />
+                <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-[var(--panel-strong)]" role="progressbar" aria-label={`${METRIC_LABELS[t.metric] ?? t.metric}, ${pct}% of target`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className={`h-full rounded-full ${reached ? "bg-emerald-500" : "bg-[var(--accent)]"}`} style={{ width: `${barWidthPct(pct)}%` }} />
                 </div>
-                {(() => {
-                  const tip = advice(t.metric, t.periodLabel ?? "", actual, t.targetValue);
-                  return tip ? <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{tip}</p> : null;
-                })()}
+                <p className="mt-1.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                  {show(t.metric, actual)} of {show(t.metric, t.targetValue)}
+                </p>
+                {tip ? <p className="mt-1.5 text-[0.75rem] leading-snug text-[var(--ink-muted)]">{tip}</p> : null}
               </li>
             );
           })}

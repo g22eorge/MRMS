@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { formatMoneyCompact } from "@/lib/currency";
 import { clientDisplayName } from "@/lib/client-name";
+import { plainTargetPeriod } from "@/lib/targets/target-math";
 
 export type SalesStaffRow = {
   name: string;
@@ -56,7 +57,7 @@ export function SalesPerformanceGrid({
       {/* ── Individual staff performance ── */}
       <section className="dc-card px-3 py-2.5">
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Staff Performance, {periodKey}</p>
+          <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Staff performance, {plainTargetPeriod(periodKey)}</p>
           {showReportLink ? <Link href="/reports" className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Full report</Link> : null}
         </div>
         {staffRows.length === 0 ? (
