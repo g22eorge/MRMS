@@ -446,7 +446,7 @@ Service Hub | Kituo cha huduma | Service
 Service hub | Kituo cha huduma | Service
 Sales CRM | Mauzo | Ventes
 My Payouts | Malipo yangu | Mes paiements
-AI Insights | Maarifa ya AI | Analyses IA
+Ask Duukar | Uliza Duukar | Demander à Duukar
 Home | Nyumbani | Accueil
 More | Zaidi | Plus
 Quotes | Nukuu | Devis

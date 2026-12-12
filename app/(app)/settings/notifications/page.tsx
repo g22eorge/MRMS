@@ -67,7 +67,7 @@ export default async function NotificationSettingsPage() {
         />
       ) : null}
 
-      <NotificationPrefsForm prefs={prefs} />
+      <NotificationPrefsForm prefs={prefs} morningSummary={user.role === "ADMIN"} />
     </section>
   );
 }

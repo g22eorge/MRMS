@@ -21,12 +21,12 @@ import "./landing.css";
 export const dynamic = "force-dynamic";
 
 const COMMERCIAL_DESCRIPTION =
-  "Sell, stock, invoice and get paid: sales, Point of Sale, inventory, finance, documents, customers, service jobs and messages in one place.";
+  "Know what you sold, what you are owed and what is stuck. Sales, stock, repairs, invoices and expenses in one place, on your phone. Made in Kampala.";
 
 export async function generateMetadata(): Promise<Metadata> {
   if (isCommercialHost((await headers()).get("host"))) {
     return {
-      title: "Duukar — Business Management Software",
+      title: "Duukar: shop, stock and repair software made in Uganda",
       description: COMMERCIAL_DESCRIPTION,
       // The app-wide base is the repair shop's address, which made a shared
       // Duukar link point at the shop's site and show the shop's picture.
@@ -240,6 +240,26 @@ const pricingFor = (prices: Record<string, number>): Array<{
   },
 ];
 
+/** What a shop owner already worries about, and what Duukar does about it. */
+const PROBLEMS = [
+  {
+    problem: "Stock goes missing and nobody knows when",
+    answer: "Every item in and out is recorded with the person and the time. Count the shelf and Duukar shows the difference.",
+  },
+  {
+    problem: "You are owed money but not sure how much",
+    answer: "See every unpaid invoice, how late it is and the total, so you know which to chase first.",
+  },
+  {
+    problem: "Clients keep calling: is it ready yet?",
+    answer: "Give them a link. They check their repair themselves, and you get on with the work.",
+  },
+  {
+    problem: "The day ends and the cash does not add up",
+    answer: "Each sale, payment and expense is recorded as it happens, so the till has something to be checked against.",
+  },
+];
+
 // WhatsApp SVG path shared across multiple links
 const WA_PATH = "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
 
@@ -254,9 +274,9 @@ function Check() {
 
 function TalkToSales({ onNight = false }: { onNight?: boolean }) {
   return (
-    <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20Duukar.%20Please%20send%20pricing%20and%20setup%20details." target="_blank" rel="noreferrer" className={`dl-btn ${onNight ? "dl-btn--onnight" : "dl-btn--quiet"}`}>
+    <a href="https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20Duukar%20for%20my%20business." target="_blank" rel="noreferrer" className={`dl-btn ${onNight ? "dl-btn--onnight" : "dl-btn--quiet"}`}>
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={WA_PATH}/></svg>
-      Talk to Sales
+      Chat on WhatsApp
     </a>
   );
 }
@@ -368,9 +388,9 @@ function DuukarSaasLanding() {
 
       <section className="dl-container dl-hero">
         <div>
-          <h1>Run everything from one workspace.</h1>
+          <h1>Know where your shop&apos;s money is.</h1>
           <p className="dl-hero__lead">
-            Sell, stock, invoice, and get paid — everything your business does, in one place.
+            What you sold, what you are owed, what is running low and which jobs are stuck. All in one place, on your phone.
           </p>
           <div className="dl-actions">
             <Link href="/register" className="dl-btn">
@@ -399,6 +419,55 @@ function DuukarSaasLanding() {
           <p className="dl-small dl-muted">
             Built for retail shops, service centres, wholesalers, clinics, workshops — any team that sells, stocks, or serves.
           </p>
+        </div>
+      </section>
+
+      {/* ── The problems it solves, in a shop owner's words ── */}
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div>
+            <h2>Four things that cost a shop money</h2>
+            <div className="dl-section__body dl-problems">
+              {PROBLEMS.map((p) => (
+                <div key={p.problem} className="dl-problem">
+                  <h3>{p.problem}</h3>
+                  <p>{p.answer}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="dl-section__name">Why Duukar</p>
+        </div>
+      </section>
+
+      {/* ── Ask Duukar: the figures here are an example and say so ── */}
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div className="dl-show">
+            <div>
+              <h2>Ask your business a question</h2>
+              <p className="dl-section__intro">
+                Type it the way you would say it. Duukar answers from your own records and tells you what to do first. Each
+                morning it can also email you yesterday&apos;s money and what to chase.
+              </p>
+              <ul className="dl-ticks">
+                {["How much have I collected today?", "How much am I owed?", "Which repairs are overdue?", "What stock is running low?"].map((q) => (
+                  <li key={q}>
+                    <Check />
+                    <span>{q}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="dl-small dl-muted dl-ask__note">Uses AI. Your clients&apos; details are left out.</p>
+            </div>
+            <figure className="dl-ask">
+              <figcaption className="dl-small dl-muted">An example, not a real shop&apos;s figures</figcaption>
+              <p className="dl-ask__question">What should I focus on today?</p>
+              <p>Start with the money. Three invoices are overdue, UGX 640,000 in all. Call the oldest one first.</p>
+              <p>Then order phone screens. You have 2 left and your reorder level is 5.</p>
+            </figure>
+          </div>
+          <p className="dl-section__name">Ask Duukar</p>
         </div>
       </section>
 
@@ -525,6 +594,24 @@ function DuukarSaasLanding() {
             </div>
           </div>
           <p className="dl-section__name">Client Portal</p>
+        </div>
+      </section>
+
+      {/* ── Who makes it ── */}
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div>
+            <h2>We run our own repair shop on it</h2>
+            <p className="dl-section__intro">
+              Duukar is made in Kampala by people who run a device repair shop here. We book in repairs, sell at the counter
+              and send invoices on it every day, so it is built around how a shop really works.
+            </p>
+            <div className="dl-actions">
+              <TalkToSales />
+              <span className="dl-small dl-muted">Ask us anything. We will help you set it up.</span>
+            </div>
+          </div>
+          <p className="dl-section__name">Who we are</p>
         </div>
       </section>
 

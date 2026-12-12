@@ -11,6 +11,7 @@ import { sendWelcomeEmail } from "@/lib/email";
 import { ALL_MODULES, recommendPlanForModules } from "@/lib/module-access";
 import { initialSubscription } from "@/lib/billing/subscription";
 import { documentCodesInUse, shortDocumentCode } from "@/lib/commercial/org-number";
+import { heardFromOrNull } from "@/lib/heard-from";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { updateBranding } from "@/lib/document-branding";
 
@@ -90,6 +91,7 @@ export async function createOrganization(
         // The browser's own zone, sent by the form. Anything unrecognised
         // falls back to the default in zoneOrDefault.
         timezone: zoneOrDefault(String(formData.get("timezone") ?? "")),
+        heardFrom: heardFromOrNull(formData.get("heardFrom")),
       },
     });
 
@@ -128,7 +130,7 @@ export async function createOrganization(
     return true;
   });
 
-  if (created) void sendWelcomeEmail(session.user.email, session.user.name, businessName);
+  if (created) void sendWelcomeEmail(session.user.email, session.user.name, businessName, modules.includes("REPORTS"));
 
   redirect("/dashboard");
 }

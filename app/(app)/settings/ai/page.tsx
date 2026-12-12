@@ -171,7 +171,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             {[
               ["aiEnabled", "Use AI in this workspace"],
               ["guideEnabled", "AI helper that answers staff questions"],
-              ["insightsEnabled", "AI insights on your figures"],
+              ["insightsEnabled", "Ask Duukar: answers from your own figures"],
               ["allowOrgKnowledge", "Let the AI read your own help articles"],
               ["allowPromptLogging", "Keep the questions asked, with private details removed"],
             ].map(([name, label]) => (

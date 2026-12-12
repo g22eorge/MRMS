@@ -11,16 +11,6 @@ type Message = {
   feedbackState?: "saving" | "saved" | "failed";
 };
 
-const SUGGESTED = [
-  "What should I focus on today?",
-  "Give me a summary of today: risks and actions.",
-  "Which repairs are blocked or overdue?",
-  "What stock problems need fixing first?",
-  "Why might income be down?",
-  "Which unpaid invoices should I collect first?",
-  "How are sales and open leads doing?",
-];
-
 /** Render AI text with basic formatting: bold **…**, section headers, numbered lists */
 function FormattedText({ text }: { text: string }) {
   const lines = text.split("\n");
@@ -84,7 +74,8 @@ function FormattedText({ text }: { text: string }) {
   return <div className="space-y-0.5">{elements}</div>;
 }
 
-export function BusinessCopilot() {
+/** `starters` come from lib/ai/starter-questions, for the modules the business has. */
+export function BusinessCopilot({ starters }: { starters: string[] }) {
   // The card is drawn twice (stacked and split layouts), so the id is per copy.
   const questionId = useId();
   const [question, setQuestion] = useState("");
@@ -155,7 +146,7 @@ export function BusinessCopilot() {
   }
 
   return (
-    <section className="flex h-full flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+    <section className="flex flex-col overflow-hidden xl:h-full rounded-xl border border-[var(--line)] bg-[var(--panel)]">
       <h2 className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">
         Ask a question about your business
       </h2>
@@ -175,7 +166,7 @@ export function BusinessCopilot() {
       >
         {messages.length === 0 && !isPending ? (
           <p className="text-[0.8125rem] leading-5 text-[var(--ink-muted)]">
-            Answers come from your own figures. Client details are left out and no figure is made up.
+            Type a question in plain words. Duukar uses AI to answer from your own figures, and client details are left out.
           </p>
         ) : null}
 
@@ -261,7 +252,7 @@ export function BusinessCopilot() {
         <div className="border-t border-[var(--line)] px-4 py-3">
           <p className="mb-2 text-[0.75rem] font-medium text-[var(--ink-muted)]">Questions you can ask</p>
           <div className="flex flex-wrap gap-1.5">
-            {SUGGESTED.map((q) => (
+            {starters.map((q) => (
               <button
                 key={q}
                 type="button"

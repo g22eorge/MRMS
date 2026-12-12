@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   const moduleDenied = await apiModuleDenied(user.orgId, "REPORTS");
   if (moduleDenied) return moduleDenied;
   const settings = await getAiSettings(user.orgId);
-  if (!settings.aiEnabled || !settings.insightsEnabled) return new Response("AI Insights is switched off for this business.", { status: 403 });
+  if (!settings.aiEnabled || !settings.insightsEnabled) return new Response("Ask Duukar is switched off for this business.", { status: 403 });
 
   let body: { question?: string };
   try {

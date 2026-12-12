@@ -71,7 +71,7 @@ function cachedSystem(): string {
     "- If nothing covers it, say so plainly and name the closest area of the system. Do not invent a screen, a button or a menu item.",
     "- Never invent a control label. If the procedure says 'use the row's actions menu', say that rather than guessing a button name.",
     "- Be brief. Someone is standing at a counter with a customer waiting.",
-    "- Answer how to use the system. For questions about what is happening in the business — figures, what is overdue, what to prioritise — point the user at AI Insights and the Business Copilot instead.",
+    "- Answer how to use the system. For questions about what is happening in the business — figures, what is overdue, what to prioritise — point the user at Ask Duukar instead.",
     "",
     "PROCEDURES",
     "",

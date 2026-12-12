@@ -7,16 +7,21 @@ import { duukarSender } from "@/lib/notifications/sender";
 // verified with Resend) wins over the older EMAIL_FROM.
 const FROM = duukarSender() ?? process.env.EMAIL_FROM ?? "Duukar <noreply@app.eagleinfosolutions.com>";
 
-async function send(to: string, subject: string, html: string) {
+/** True when the mail service took it. */
+async function send(to: string, subject: string, html: string): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) {
     console.warn("[email] RESEND_API_KEY not set — skipping email to", to);
-    return;
+    return false;
   }
   try {
     const resend = new Resend(process.env.RESEND_API_KEY);
-    await resend.emails.send({ from: FROM, to, subject, html });
+    // It reports a refusal in the result, not by throwing.
+    const { error } = await resend.emails.send({ from: FROM, to, subject, html });
+    if (error) console.error("[email] send refused", error.message);
+    return !error;
   } catch (err) {
     console.error("[email] send failed", err);
+    return false;
   }
 }
 
@@ -51,11 +56,12 @@ function esc(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-export async function sendWelcomeEmail(to: string, name: string, orgName: string) {
+export async function sendWelcomeEmail(to: string, name: string, orgName: string, canAsk: boolean) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   await send(to, `Welcome to Duukar — ${esc(orgName)}`, base(`
     <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Welcome, ${esc(name)}!</h2>
     <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your workspace <strong style="color:#fff">${esc(orgName)}</strong> is live. You're on a free ${TRIAL_DAYS}-day trial — no credit card needed.</p>
+    ${canAsk ? `<p style="color:#aaa;line-height:1.6;margin:0 0 24px">Once you have recorded a few sales or jobs, ask Duukar a question in plain words, like "How much have I collected today?", and it answers from your own records.</p>` : ""}
     <a href="${appUrl}/dashboard" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Open your workspace →</a>
   `));
 }
@@ -105,4 +111,47 @@ export async function sendPasswordResetEmail(to: string, name: string, url: stri
       <p style="font-size:12px;color:#888;margin:0">If you did not ask for this, ignore this email and your password stays as it is.</p>
     `),
   );
+}
+
+export type MorningSummaryEmail = {
+  to: string;
+  name: string;
+  orgName: string;
+  /** "Friday 11 Dec": the day the figures are for. */
+  day: string;
+  collected: string;
+  spent: string;
+  owed: string;
+  findings: Array<{ text: string; todo: string }>;
+  /** Where this business signs in: Duukar, or Eagle Info's own site. */
+  origin: string;
+};
+
+/** Subject and body, apart from the sending so both can be tested. */
+export function morningSummaryContent(m: MorningSummaryEmail): { subject: string; html: string } {
+  const figure = (label: string, value: string) =>
+    `<td style="padding:12px 8px;background:#1a1a1a"><p style="margin:0;font-size:12px;color:#aaa">${esc(label)}</p><p style="margin:4px 0 0;font-size:16px;font-weight:700;color:#fff">${esc(value)}</p></td>`;
+  const list = m.findings.length
+    ? `<p style="font-size:14px;font-weight:700;color:#fff;margin:24px 0 8px">What to chase today</p>
+       <ol style="margin:0;padding-left:20px;color:#e5e5e5;font-size:14px;line-height:1.6">${m.findings
+         .map((f) => `<li style="margin-bottom:10px">${esc(f.text)} <span style="color:#aaa">${esc(f.todo)}</span></li>`)
+         .join("")}</ol>`
+    : `<p style="font-size:14px;color:#aaa;margin:24px 0 0">Nothing urgent in your figures today.</p>`;
+  return {
+    // A subject is plain text: escaping it would show "&amp;" to the reader.
+    subject: `${m.orgName.replace(/\s+/g, " ").trim()}: ${m.collected} collected ${m.day}`,
+    html: base(`
+      <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 4px">Good morning, ${esc(m.name)}</h2>
+      <p style="font-size:14px;color:#aaa;margin:0 0 16px">${esc(m.orgName)}, ${esc(m.day)}</p>
+      <table role="presentation" width="100%" cellspacing="4" cellpadding="0"><tr>${figure("Collected", m.collected)}${figure("Spent", m.spent)}${figure("Owed to you now", m.owed)}</tr></table>
+      ${list}
+      <p style="margin:24px 0 0"><a href="${esc(m.origin)}/ai-insights" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Ask Duukar about it</a></p>
+      <p style="font-size:12px;color:#999;margin:24px 0 0">You get this each morning as an administrator. <a href="${esc(m.origin)}/settings/notifications" style="color:#C9A227">Turn it off in Notifications</a>.</p>
+    `),
+  };
+}
+
+export async function sendMorningSummary(m: MorningSummaryEmail): Promise<boolean> {
+  const { subject, html } = morningSummaryContent(m);
+  return send(m.to, subject, html);
 }

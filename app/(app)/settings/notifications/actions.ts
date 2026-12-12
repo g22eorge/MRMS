@@ -25,6 +25,7 @@ const schema = z.object({
   notifyStockMovement: z.enum(["on"]).optional(),
   notifyFieldVisit: z.enum(["on"]).optional(),
   notifyCreditNote: z.enum(["on"]).optional(),
+  notifyMorningSummary: z.enum(["on"]).optional(),
 });
 
 export type UpdateNotificationPrefsState = {
@@ -66,6 +67,9 @@ export async function updateNotificationPrefsAction(
       notifyStockMovement: asBool(parsed.data.notifyStockMovement),
       notifyFieldVisit: asBool(parsed.data.notifyFieldVisit),
       notifyCreditNote: asBool(parsed.data.notifyCreditNote),
+      // Only administrators get the email, so only their form has the switch. An
+      // absent tick box from anyone else must not read as "off".
+      ...(user.role === "ADMIN" ? { notifyMorningSummary: asBool(parsed.data.notifyMorningSummary) } : {}),
     });
   } catch {
     return { error: "Could not save notification preferences" };

@@ -7,6 +7,7 @@
 
 import { getOrgModules } from "@/lib/module-access";
 import { canFollow, type LinkUser } from "@/lib/nav/page-guards";
+import { getAiSettings } from "@/lib/ai-governance";
 import { prisma } from "@/lib/prisma";
 
 export type ChecklistStep = {
@@ -32,7 +33,7 @@ export type OnboardingStatus = {
  * books, and both sent them back to the dashboard (link audit, 2026-12-08).
  */
 export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Promise<OnboardingStatus> {
-  const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules, openingEntry] = await Promise.all([
+  const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules, openingEntry, asked, ai] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: orgId },
       select: { createdAt: true },
@@ -52,6 +53,8 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
       where: { orgId, status: "POSTED", reference: { startsWith: "opening:" } },
       select: { id: true },
     }),
+    prisma.aiPromptLog.findFirst({ where: { orgId, feature: "AI_BUSINESS_COPILOT" }, select: { id: true } }),
+    getAiSettings(orgId),
   ]);
 
   if (!org) return { show: false, steps: [], doneCount: 0, totalCount: 0 };
@@ -100,6 +103,17 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
       done: openingEntry !== null,
     },
     ...firstWorkStep(modules, { jobCount, saleCount, invoiceCount }),
+    // Last, because it answers from what the steps above recorded.
+    // Left out where it could never be ticked off: switched off, or no record
+    // kept of the questions asked.
+    ...(modules.has("REPORTS") && ai.aiEnabled && ai.insightsEnabled && ai.allowPromptLogging ? [{
+      id: "ask",
+      title: "Ask Duukar a question",
+      description: "Ask in plain words, like \u201cHow much have I collected today?\u201d",
+      href: "/ai-insights",
+      cta: "Ask a question",
+      done: asked !== null,
+    }] : []),
   ];
 
   const theirs = viewer ? steps.filter((step) => canFollow(step.href, viewer)) : steps;

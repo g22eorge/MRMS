@@ -34,7 +34,7 @@ const SW: Record<string, string> = {
   Quotations: "Nukuu za Bei", Quotes: "Nukuu", Invoices: "Ankara", Receipts: "Risiti", "Delivery Notes": "Hati za Uwasilishaji",
   Delivery: "Uwasilishaji", "Credit Notes": "Hati za Mkopo", Refunds: "Marejesho", "Finance Hub": "Fedha", Finance: "Fedha",
   Expenses: "Matumizi", Payables: "Madeni", Collections: "Makusanyo", Collect: "Kusanya", Reports: "Ripoti",
-  "AI Insights": "Maarifa ya AI", Insights: "Maarifa", Inventory: "Bidhaa", Suppliers: "Wasambazaji",
+  "Ask Duukar": "Uliza Duukar", Insights: "Maarifa", Inventory: "Bidhaa", Suppliers: "Wasambazaji",
   "Purchase Orders": "Oda za Ununuzi", Settings: "Mipangilio", Service: "Huduma", Workspace: "Eneo la Kazi", More: "Zaidi",
 };
 
@@ -46,7 +46,7 @@ const FR: Record<string, string> = {
   Quotations: "Devis", Quotes: "Devis", Invoices: "Factures", Receipts: "Reçus", "Delivery Notes": "Bons de livraison",
   Delivery: "Livraison", "Credit Notes": "Avoirs", Refunds: "Remboursements", "Finance Hub": "Finances", Finance: "Finances",
   Expenses: "Dépenses", Payables: "Dettes fournisseurs", Collections: "Encaissements", Collect: "Encaisser", Reports: "Rapports",
-  "AI Insights": "Analyses IA", Insights: "Analyses", Inventory: "Stock", Suppliers: "Fournisseurs",
+  "Ask Duukar": "Demander à Duukar", Insights: "Analyses", Inventory: "Stock", Suppliers: "Fournisseurs",
   "Purchase Orders": "Bons de commande", Settings: "Paramètres", Service: "Service", Workspace: "Espace de travail", More: "Plus",
 };
 

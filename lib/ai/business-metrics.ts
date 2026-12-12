@@ -83,6 +83,12 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     branch.branchId ? Prisma.sql`AND ${Prisma.raw(`${alias}"branchId"`)} = ${branch.branchId}` : Prisma.empty;
   const current = monthRangeFromDate(asOf);
   const previous = previousMonthRange(asOf);
+  // Last month up to this moment of the month, to compare like with like. A
+  // short month ends before the 31st, so it never runs past its own end.
+  const previousToDate = {
+    start: previous.start,
+    end: new Date(Math.min(previous.start.getTime() + (asOf.getTime() - current.start.getTime()), previous.end.getTime())),
+  };
   // "How much have I collected today?" is the shortest question an owner asks
   // and the system could not answer it: every figure was a calendar month, so
   // the smallest window was "this month so far".
@@ -106,9 +112,10 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     jobsByStatus,
     cashCurrent,
     cashPrevious,
+    cashPreviousToDate,
     cashToday,
     cashYesterday,
-    [invoiceReceivableRows, overdueInvoicesCount],
+    [invoiceReceivableRows, overdueInvoices],
     expensesThisMonth,
     expensesPrevMonth,
     expensesToday,
@@ -139,13 +146,14 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     db.job.groupBy({ by: ["status"], where: { ...branch }, _count: { status: true } }),
     receivedByChannel({ orgId, baseCurrency, range: current, branchId: branch.branchId }),
     receivedByChannel({ orgId, baseCurrency, range: previous, branchId: branch.branchId }),
+    receivedByChannel({ orgId, baseCurrency, range: previousToDate, branchId: branch.branchId }),
     receivedByChannel({ orgId, baseCurrency, range: today, branchId: branch.branchId }),
     receivedByChannel({ orgId, baseCurrency, range: yesterday, branchId: branch.branchId }),
     // Owed to you and overdue invoices, by the one rule (lib/finance/reconciliation.ts),
     // converted to home currency.
     Promise.all([
       loadReceivablesTotal(orgId, baseCurrency, branch.branchId).then((r) => [{ balance: r.total }]),
-      loadOverdueInvoiceTotals({ orgId, baseCurrency, now: asOf, branchId: branch.branchId }).then((r) => r.count),
+      loadOverdueInvoiceTotals({ orgId, baseCurrency, now: asOf, branchId: branch.branchId }),
     ]),
     // Grouped by currency and rate so an expense in another currency is
     // converted, not added at face value.
@@ -216,7 +224,8 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
   return {
     generatedAt: asOf.toISOString(),
     period: monthKey,
-    currency,
+    // The business's own: every amount here is already converted to it.
+    currency: baseCurrency,
     repairs: {
       jobsThisMonth,
       jobsPrevMonth,
@@ -269,7 +278,8 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
     finance: {
       cashReceived,
       cashReceivedPrev,
-      cashReceivedChangePct: pctChange(cashReceived, cashReceivedPrev),
+      cashReceivedPrevToDate: cashPreviousToDate.total,
+      cashReceivedChangePct: pctChange(cashReceived, cashPreviousToDate.total),
       cashReceivedByChannel: {
         repairs: cashCurrent.repairs,
         products: cashCurrent.products,
@@ -292,7 +302,8 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
       totalCashOut: expenses + supplierPaid + externalRepairCost,
       cashMarginSignal,
       receivables,
-      overdueInvoices: overdueInvoicesCount,
+      overdueInvoices: overdueInvoices.count,
+      overdueInvoicesTotal: overdueInvoices.total,
       payables,
       overdueSupplierBills: overdueSupplierBillsCount,
     },
@@ -309,11 +320,11 @@ export async function buildBusinessDataPack(orgId: string, asOf: Date = new Date
       })),
     },
     riskSignals: {
-      revenueDown: cashReceived < cashReceivedPrev,
+      revenueDown: cashReceived < cashPreviousToDate.total,
       negativeCashMargin: cashMarginSignal < 0,
       hasOverdueJobs: overdueJobs.length > 0,
       hasLowStock: lowStockParts.length > 0,
-      hasOverdueReceivables: overdueInvoicesCount > 0,
+      hasOverdueReceivables: overdueInvoices.count > 0,
       hasOverduePayables: overdueSupplierBillsCount > 0,
     },
   };

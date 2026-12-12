@@ -48,13 +48,16 @@ export type LinkUser = AccessUser & { platformAdmin?: boolean; opsTools?: boolea
 
 export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
   "/reports": (user) => can.viewAccountsSummary(user),
+  "/ai-insights": (user) => can.viewAccountsSummary(user),
   "/service": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK"].includes(user.role),
   "/complaints": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS"].includes(user.role),
   "/field": (user) => can.manageFieldVisits(user) || can.recordFieldSignoffs(user),
   "/jobs/new": (user) => can.createJob(user),
   "/pos/till": (user) => can.openPosSession(user),
   "/documents/job-cards": (user) => can.generateJobCards(user),
+  "/inventory": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "TECHNICIAN_INTERNAL"].includes(user.role),
   "/inventory/supplier-bills": (user) => can.manageInventory(user),
+  "/finance": (user) => can.viewFinancials(user) && canAccessFinanceHub(user.role),
   "/finance/expenses": (user) => can.viewFinancials(user) && canAccessFinanceHub(user.role),
   "/finance/setup": (user) => canAccessAccountantFinance(user.role),
   "/finance/accounts": (user) => can.viewFinancials(user) && canAccessAccountantFinance(user.role),

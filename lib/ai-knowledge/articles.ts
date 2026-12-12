@@ -32,7 +32,7 @@ export const DEFAULT_AI_KNOWLEDGE = [
   {
     title: "AI Guide and AI Insights",
     module: "AI",
-    content: "The Duukar AI Guide helps staff learn how to use the system. AI Insights and Business Copilot help managers understand aggregate operational risks such as stuck repairs, low stock, overdue invoices, supplier payables, expenses, and target progress. AI should not receive client PII or private notes unless explicitly designed and approved.",
+    content: "The Duukar AI Guide helps staff learn how to use the system. Ask Duukar helps managers understand aggregate operational risks such as stuck repairs, low stock, overdue invoices, supplier payables, expenses, and target progress. AI should not receive client PII or private notes unless explicitly designed and approved.",
   },
   {
     title: "Roles and security rules",

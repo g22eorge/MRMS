@@ -55,6 +55,9 @@ model Organization {
   timezone             String                @default("Africa/Kampala")
   /// Language of the menus for everyone in the business. See lib/i18n.ts.
   locale               String                @default("en")
+  /// How they heard about Duukar, asked at sign-up (lib/heard-from.ts). Null
+  /// when not answered, or from before the question was asked.
+  heardFrom            String?
 
   // Flutterwave subscription tracking
   billingStatus     OrgBillingStatus @default(TRIALING)
@@ -1567,6 +1570,10 @@ model NotificationPreferences {
   notifyStockMovement     Boolean @default(true)
   notifyFieldVisit        Boolean @default(true)
   notifyCreditNote        Boolean @default(true)
+  /// The morning summary email (lib/morning-summary). Administrators only.
+  notifyMorningSummary    Boolean @default(true)
+  /// Day key (YYYY-MM-DD, Kampala) it was last sent, so one a day goes out.
+  morningSummarySentOn    String?
 
   emailEnabled Boolean @default(false)
 

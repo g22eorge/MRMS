@@ -12,6 +12,7 @@ import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { pageAdmits } from "@/lib/nav/page-guards";
 
 import { Prisma } from "@prisma/client";
 
@@ -55,7 +56,7 @@ export default async function InventoryPage({
   const { user, orgId, org } = await requireOrgSession();
   // The business's own currency, not a fixed one.
   const homeCurrency = org.baseCurrency;
-  if (!["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "TECHNICIAN_INTERNAL"].includes(user.role)) {
+  if (!pageAdmits("/inventory", user)) {
     redirect("/dashboard");
   }
 

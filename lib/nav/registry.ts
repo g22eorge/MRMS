@@ -87,7 +87,7 @@ const defs = [
 
   // Analytics
   { href: "/reports", label: "Reports" },
-  { href: "/ai-insights", label: "AI Insights" },
+  { href: "/ai-insights", label: "Ask Duukar" },
 
   // Communications
   { href: "/communications", label: "Communications" },

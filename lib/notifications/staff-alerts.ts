@@ -193,6 +193,7 @@ export async function updateUserPreferences(
     notifyStockMovement?: boolean;
     notifyFieldVisit?: boolean;
     notifyCreditNote?: boolean;
+    notifyMorningSummary?: boolean;
   }
 ) {
   return prisma.notificationPreferences.upsert({

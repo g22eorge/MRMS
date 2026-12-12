@@ -9,14 +9,16 @@ const busy: FallbackData = {
   inventory: { lowStockParts: 2, topLowStockParts: [{ name: "iPhone 12 screen", qtyOnHand: 1, reorderLevel: 3 }] },
   finance: {
     overdueInvoices: 4,
+    overdueInvoicesTotal: 900_000,
     receivables: 1_250_000,
     overdueSupplierBills: 1,
     payables: 300_000,
     cashReceived: 800_000,
-    cashReceivedPrev: 1_000_000,
+    cashReceivedPrevToDate: 1_000_000,
     cashMarginSignal: -150_000,
     externalRepairCost: 200_000,
   },
+  today: { collected: 120_000, collectedYesterday: 90_000, spent: 15_000 },
   sales: { openLeads: 5, pipelineValue: 2_000_000, targetProgressPct: 42.5 },
 };
 
@@ -25,9 +27,10 @@ const quiet: FallbackData = {
   repairs: { overdueJobs: 0, staleJobs: 0, awaitingApproval: 0, waitingForParts: 0 },
   inventory: { lowStockParts: 0, topLowStockParts: [] },
   finance: {
-    overdueInvoices: 0, receivables: 0, overdueSupplierBills: 0, payables: 0,
-    cashReceived: 10, cashReceivedPrev: 10, cashMarginSignal: 10, externalRepairCost: 0,
+    overdueInvoices: 0, overdueInvoicesTotal: 0, receivables: 0, overdueSupplierBills: 0, payables: 0,
+    cashReceived: 10, cashReceivedPrevToDate: 10, cashMarginSignal: 10, externalRepairCost: 0,
   },
+  today: { collected: 0, collectedYesterday: 0, spent: 0 },
   sales: { openLeads: 0, pipelineValue: 0, targetProgressPct: null },
 };
 
@@ -47,12 +50,21 @@ describe("the answer given from the figures when the assistant cannot answer", (
     }
   });
 
+  test("tells what is owed to you from what you owe, and money from stock", () => {
+    expect(fallbackAnswer("How much do I owe suppliers?", busy)).toStartWith("Money you owe");
+    expect(fallbackAnswer("Which supplier invoices are unpaid?", busy)).toStartWith("Money you owe");
+    expect(fallbackAnswer("How much am I owed?", busy)).toStartWith("Money owed to you");
+    expect(fallbackAnswer("How much did I spend today?", busy)).toStartWith("Today so far");
+    expect(fallbackAnswer("Today, how much have I collected?", busy)).toStartWith("Today so far");
+    expect(fallbackAnswer("What stock was received today?", busy)).toStartWith("Stock running low");
+  });
+
   test("keeps the real figures", () => {
     const answer = fallbackAnswer("How is cash this month?", busy);
     expect(answer).toContain("UGX 200,000"); // outside technicians
     expect(answer).toContain("4 invoices are past the due date");
-    expect(answer).toContain("UGX 1,250,000");
-    expect(answer).toContain("down 20.0% on last month");
+    expect(answer).toContain("worth UGX 900,000");
+    expect(answer).toContain("down 20% on the same days last month");
     expect(answer).toContain("by UGX 150,000");
     expect(fallbackAnswer("stock", busy)).toContain("iPhone 12 screen (1 left, reorder at 3)");
     expect(fallbackAnswer("sales target", busy)).toContain("42.5%");

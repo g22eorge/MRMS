@@ -24,6 +24,7 @@ import { enumLabel } from "@/lib/labels";
 import { ALL_MODULES } from "@/lib/module-access";
 import { getSmsUsage, SMS_PLAN_QUOTAS } from "@/lib/notifications/sms-quota";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
+import { heardFromLabel } from "@/lib/heard-from";
 import { planLabel } from "@/lib/plan-labels";
 import { plural } from "@/lib/plural";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
@@ -71,7 +72,7 @@ function readOrg(ref: string) {
       id: true, name: true, slug: true, plan: true, billingStatus: true, isActive: true,
       deletionRequestedAt: true, timezone: true, baseCurrency: true,
       trialEndsAt: true, planRenewsAt: true, planCancelledAt: true,
-      flwSubscriptionId: true, createdAt: true,
+      flwSubscriptionId: true, createdAt: true, heardFrom: true,
       _count: { select: { users: true, jobs: true } },
     },
   });
@@ -148,6 +149,7 @@ async function OverviewPart({ org }: { org: Org }) {
           <Fact label="Plan">{planLabel(org.plan)}</Fact>
           <Fact label="Trial ends">{fmt(org.trialEndsAt)}</Fact>
           <Fact label="Renews">{fmt(org.planRenewsAt)}</Fact>
+          <Fact label="Heard about Duukar from">{heardFromLabel(org.heardFrom)}</Fact>
           <Fact label="Modules">{granted === 0 ? "All" : `${granted} of ${ALL_MODULES.length}`}</Fact>
         </dl>
       </Panel>

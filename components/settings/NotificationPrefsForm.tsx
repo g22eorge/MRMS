@@ -26,6 +26,7 @@ type Prefs = {
   notifyStockMovement: boolean;
   notifyFieldVisit: boolean;
   notifyCreditNote: boolean;
+  notifyMorningSummary: boolean;
 };
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
@@ -60,12 +61,21 @@ function SaveButton() {
   );
 }
 
-export function NotificationPrefsForm({ prefs }: { prefs: Prefs }) {
+export function NotificationPrefsForm({ prefs, morningSummary }: { prefs: Prefs; morningSummary: boolean }) {
   const initialState: UpdateNotificationPrefsState = {};
   const [state, formAction] = useActionState(updateNotificationPrefsAction, initialState);
 
   return (
     <form action={formAction} className="space-y-4">
+      {morningSummary ? (
+        <div className={cardClass}>
+          <p className={cardHead}>Email</p>
+          <div className="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-2">
+            <Toggle name="notifyMorningSummary" label="Morning summary" hint="Yesterday's money and what to chase, at about 7:30 each morning." defaultChecked={prefs.notifyMorningSummary} />
+          </div>
+        </div>
+      ) : null}
+
       <div className={cardClass}>
         <p className={cardHead}>Jobs and repairs</p>
         <div className="space-y-3 px-4 py-3">

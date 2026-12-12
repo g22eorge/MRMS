@@ -79,7 +79,7 @@ export const INVENTORY_PROCEDURES: Procedure[] = [
       "When the goods arrive, receive them against this order so ordered and received can be compared.",
     ],
     notes: [
-      "Open purchase orders are counted on the AI Insights page next to low stock, because 'we are out of it' and 'it is already on order' are very different problems.",
+      "Open purchase orders are counted on the Ask Duukar page next to low stock, because 'we are out of it' and 'it is already on order' are very different problems.",
     ],
     next: ["inv-goods-received"],
   },
@@ -91,7 +91,7 @@ export const INVENTORY_PROCEDURES: Procedure[] = [
     route: "/inventory",
     steps: [
       "Open Inventory and filter for low stock. An item is low when its quantity is at or below its reorder level.",
-      "The AI Insights page shows the count and the top items, alongside jobs that are waiting for parts.",
+      "The Ask Duukar page shows the count and the top items, alongside jobs that are waiting for parts.",
       "Cross-reference those two lists. A part that is out of stock and blocking three repairs is more urgent than one that is merely low.",
       "Raise a purchase request or order for what you need.",
     ],
@@ -163,7 +163,7 @@ export const INVENTORY_PROCEDURES: Procedure[] = [
       "Supplier bills feed the payables figures in finance.",
     ],
     notes: [
-      "Overdue supplier bills appear on the AI Insights page next to overdue customer invoices — what you owe and what you are owed, side by side.",
+      "Overdue supplier bills appear on the Ask Duukar page next to overdue customer invoices — what you owe and what you are owed, side by side.",
     ],
     next: ["fin-payables"],
   },

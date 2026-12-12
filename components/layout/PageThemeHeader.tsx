@@ -28,7 +28,7 @@ function pageMeta(pathname: string) {
     return { title: "Client details" };
   }
   if (pathname === "/reports") return { title: "Reports" };
-  if (pathname === "/ai-insights") return { title: "AI Insights" };
+  if (pathname === "/ai-insights") return { title: "Ask Duukar" };
   if (pathname === "/inventory") return { title: "Inventory" };
   if (pathname === "/payout-followups") return { title: "Collections & Payouts", description: "Collect client payments, pay external techs, track supplier bills." };
   if (pathname === "/technicians") return { title: "Technician portal" };

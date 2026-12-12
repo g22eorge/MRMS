@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { can } from "@/lib/permissions";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { loadPayables } from "@/lib/finance/payables";
@@ -21,7 +21,7 @@ import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!pageAdmits("/finance", user)) redirect("/dashboard");
 
   // ADR-012: someone limited to a branch sees that branch's figures; anyone
   // else every branch, or the one picked with ?branch=<id> (checked). Every

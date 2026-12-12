@@ -114,7 +114,7 @@ export async function GET() {
   const blockers: string[] = [];
   if (verdict === "NO CREDENTIALS") {
     blockers.push(
-      "No Anthropic API key resolves, so the AI Guide and Business Copilot will not call the model.",
+      "No Anthropic API key resolves, so the AI Guide and Ask Duukar will not call the model.",
     );
   }
   if (verdict === "CREDENTIALS REJECTED") {

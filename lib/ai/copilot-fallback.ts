@@ -15,14 +15,16 @@ export type FallbackData = {
   finance: Pick<
     BusinessDataPack["finance"],
     | "overdueInvoices"
+    | "overdueInvoicesTotal"
     | "receivables"
     | "overdueSupplierBills"
     | "payables"
     | "cashReceived"
-    | "cashReceivedPrev"
+    | "cashReceivedPrevToDate"
     | "cashMarginSignal"
     | "externalRepairCost"
   >;
+  today: Pick<BusinessDataPack["today"], "collected" | "collectedYesterday" | "spent">;
   sales: Pick<BusinessDataPack["sales"], "openLeads" | "pipelineValue" | "targetProgressPct">;
 };
 
@@ -45,10 +47,10 @@ function hasHave(n: number) {
 
 function watchList(data: FallbackData) {
   const { repairs, inventory, finance, sales, currency } = data;
-  const drop = pctChange(finance.cashReceived, finance.cashReceivedPrev);
+  const drop = pctChange(finance.cashReceived, finance.cashReceivedPrevToDate);
   return [
     repairs.overdueJobs > 0
-      ? `${count(repairs.overdueJobs, "open job")} ${hasHave(repairs.overdueJobs)} been here more than 7 days. The client is waiting and you have not been paid.`
+      ? `${count(repairs.overdueJobs, "open job")} ${isAre(repairs.overdueJobs)} overdue. The client is waiting and you have not been paid.`
       : null,
     repairs.staleJobs > 0
       ? `${count(repairs.staleJobs, "open job")} ${hasHave(repairs.staleJobs)} had no update for 3 days or more.`
@@ -63,13 +65,13 @@ function watchList(data: FallbackData) {
       ? `${count(inventory.lowStockParts, "item")} ${isAre(inventory.lowStockParts)} running low. Running out can hold up repairs and sales.`
       : null,
     finance.overdueInvoices > 0
-      ? `${count(finance.overdueInvoices, "invoice")} ${isAre(finance.overdueInvoices)} past the due date. Clients owe you ${money(finance.receivables, currency)} in all.`
+      ? `${count(finance.overdueInvoices, "invoice")} ${isAre(finance.overdueInvoices)} past the due date, worth ${money(finance.overdueInvoicesTotal, currency)}.`
       : null,
     finance.overdueSupplierBills > 0
       ? `${count(finance.overdueSupplierBills, "supplier bill")} ${isAre(finance.overdueSupplierBills)} past the due date. You owe suppliers ${money(finance.payables, currency)} in all.`
       : null,
-    finance.cashReceived < finance.cashReceivedPrev
-      ? `Money received this month is down ${Math.abs(drop).toFixed(1)}% on last month.`
+    finance.cashReceivedPrevToDate > 0 && drop <= -5
+      ? `Money received this month is down ${Math.abs(drop).toFixed(0)}% on the same days last month.`
       : null,
     finance.cashMarginSignal < 0
       ? `More money has gone out than come in this month, by ${money(Math.abs(finance.cashMarginSignal), currency)}.`
@@ -117,7 +119,34 @@ function nextSteps(data: FallbackData) {
 /** The part of the answer that speaks to what was asked about. */
 function aboutTheQuestion(question: string, data: FallbackData): string[] {
   const focus = question.toLowerCase();
-  const { repairs, inventory, finance, sales, currency } = data;
+  const { repairs, inventory, finance, sales, today, currency } = data;
+
+  // "What stock was received today?" is not about money.
+  if (/\btoday\b/.test(focus) && /\b(collect(ed)?|spen[dt]|takings|money)\b/.test(focus)) {
+    return [
+      "Today so far",
+      `You have collected ${money(today.collected, currency)} today and spent ${money(today.spent, currency)}. Yesterday you collected ${money(today.collectedYesterday, currency)}.`,
+    ];
+  }
+
+  // Which way the debt runs: "do I owe", suppliers and bills are the other way.
+  if (/\b(suppliers?|bills?|payables?)\b|\b(do|must|should) (i|we) (still )?owe\b|\b(i|we) owe\b/.test(focus)) {
+    if (finance.payables <= 0) return ["You do not owe anyone anything right now."];
+    return [
+      "Money you owe",
+      `You owe ${money(finance.payables, currency)} in all.${finance.overdueSupplierBills > 0 ? ` ${count(finance.overdueSupplierBills, "supplier bill")} ${isAre(finance.overdueSupplierBills)} past the due date.` : ""}`,
+    ];
+  }
+
+  if (/\b(owe|owed|owes|owing|unpaid|invoices?)\b/.test(focus)) {
+    if (finance.receivables <= 0) return ["Nobody owes you anything right now."];
+    return [
+      "Money owed to you",
+      finance.overdueInvoices > 0
+        ? `Clients owe you ${money(finance.receivables, currency)} in all. ${money(finance.overdueInvoicesTotal, currency)} of that is past the due date, on ${count(finance.overdueInvoices, "invoice")}. Invoices lists them, oldest first.`
+        : `Clients owe you ${money(finance.receivables, currency)} in all. None of it is past the due date.`,
+    ];
+  }
 
   if (focus.includes("inventory") || focus.includes("stock") || focus.includes("part")) {
     if (inventory.lowStockParts === 0) return ["Stock is fine. Nothing is running low."];
@@ -136,7 +165,7 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
 
   if (focus.includes("repair") || focus.includes("job") || focus.includes("technician")) {
     const held = [
-      repairs.overdueJobs > 0 ? `${repairs.overdueJobs} here more than 7 days` : null,
+      repairs.overdueJobs > 0 ? `${repairs.overdueJobs} overdue` : null,
       repairs.staleJobs > 0 ? `${repairs.staleJobs} with no update for 3 days or more` : null,
       repairs.awaitingApproval > 0 ? `${repairs.awaitingApproval} waiting for the client's answer` : null,
     ].filter(Boolean);

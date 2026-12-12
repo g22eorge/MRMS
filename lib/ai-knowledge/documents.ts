@@ -111,7 +111,7 @@ export const DOCUMENT_PROCEDURES: Procedure[] = [
       "There is also an automatic reminder ladder in notification settings. Check whether it is enabled and not in preview mode, or it will look on while sending nothing.",
     ],
     notes: [
-      "The AI Insights page counts overdue invoices and receivables at risk. This is the screen where you act on that number.",
+      "The Ask Duukar page counts overdue invoices and receivables at risk. This is the screen where you act on that number.",
       "A reminder that reports as sent still needs WhatsApp to be configured for the workspace. The outbox shows the real outcome.",
     ],
     next: ["comms-outbox", "pay-collect"],

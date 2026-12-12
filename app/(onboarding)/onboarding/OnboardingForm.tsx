@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { HEARD_FROM } from "@/lib/heard-from";
 import { planLabel } from "@/lib/plan-labels";
 import { useFormStatus } from "react-dom";
 import type { OrgModule } from "@prisma/client";
@@ -131,7 +132,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
               {s.label}
             </span>
             {i < steps.length - 1 && (
-              <div className={`mx-3 h-px w-8 ${step > s.n ? "bg-emerald-400" : "bg-[var(--line)]"}`} />
+              <div className={`mx-1.5 h-px w-4 sm:mx-3 sm:w-8 ${step > s.n ? "bg-emerald-400" : "bg-[var(--line)]"}`} />
             )}
           </div>
         ))}
@@ -295,6 +296,30 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
               ))}
             </div>
           </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="heardFrom" className="block text-sm font-medium text-[var(--ink)]">
+              How did you hear about Duukar? <span className="font-normal text-[var(--ink-muted)]">(optional)</span>
+            </label>
+            <select
+              id="heardFrom"
+              name="heardFrom"
+              defaultValue=""
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            >
+              <option value="">Choose one</option>
+              {HEARD_FROM.map((h) => (
+                <option key={h.value} value={h.value}>{h.label}</option>
+              ))}
+            </select>
+          </div>
+
+          {selected.has("REPORTS") ? (
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+              Once you have recorded a few sales or jobs, ask Duukar a question like &ldquo;How much have I collected today?&rdquo;
+              and it answers from your own records.
+            </p>
+          ) : null}
 
           {state.error && (
             <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">

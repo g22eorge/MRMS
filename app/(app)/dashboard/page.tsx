@@ -1,6 +1,9 @@
 export const dynamic = "force-dynamic";
 
 
+import { Suspense } from "react";
+
+import { AskDuukarLine, AskDuukarLineLoading } from "@/components/dashboard/AskDuukarLine";
 import { MyProgress } from "@/components/dashboard/MyProgress";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getOnboardingStatus } from "@/lib/onboarding-checklist";
@@ -25,6 +28,7 @@ import { WorkspaceDashboard } from "./sections/WorkspaceDashboard";
 import type { PeriodFilters } from "./sections/data";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { getOrgModules } from "@/lib/module-access";
+import { canFollow } from "@/lib/nav/page-guards";
 import { requireOrgSession } from "@/lib/org-context";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { fillMyProgressSlot } from "./sections/my-progress-slot";
@@ -149,6 +153,11 @@ export default async function DashboardPage({
         </div>
       ) : branchView.showLimitNote && branchView.branchName ? (
         <BranchNote name={branchView.branchName} className="mb-3 text-right max-sm:text-left" />
+      ) : null}
+      {enabledModules.has("REPORTS") && canFollow("/ai-insights", permissionUser) ? (
+        <Suspense fallback={<AskDuukarLineLoading />}>
+          <AskDuukarLine orgId={orgId} modules={enabledModules as Set<string>} branch={branch} viewer={permissionUser} />
+        </Suspense>
       ) : null}
       {content}
     </div>

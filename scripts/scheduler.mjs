@@ -36,6 +36,10 @@ const JOBS = [
   { name: "campaigns",              path: "/api/cron/campaigns",              schedule: "*/15 * * * *" },
   // 05:00 UTC, 08:00 Kampala: follow-up reminders, and quiet leads go stale.
   { name: "leads",                  path: "/api/cron/leads",                  schedule: "0 5 * * *" },
+  // 04:30 UTC, 07:30 Kampala: yesterday's money and what to chase, by email to
+  // each administrator who has not turned it off. Run again an hour later for
+  // any the mail service refused; nobody gets two.
+  { name: "morning-summary",        path: "/api/cron/morning-summary",        schedule: "30 4,5 * * *" },
   // 05:30 UTC, 08:30 Kampala: repairs past their promised time and purchase
   // orders past their expected date, one note a day to whoever handles them.
   { name: "overdue",                path: "/api/cron/overdue",                schedule: "30 5 * * *" },

@@ -262,13 +262,13 @@ export const ADMIN_PROCEDURES: Procedure[] = [
   {
     id: "ai-insights-read",
     module: "ai",
-    question: "How do I read the AI Insights page?",
-    asks: ["ai insights", "what should I focus on", "business overview", "management dashboard", "insights page"],
+    question: "How do I read the Ask Duukar page?",
+    asks: ["ask duukar", "ai insights", "what should I focus on", "business overview", "management dashboard", "insights page"],
     roles: ["ADMIN", "OPS", "FINANCE", "MANAGER"],
     route: "/ai-insights",
     steps: [
-      "Open AI Insights at /ai-insights.",
-      "Read the figures across the top first: cash received, cash after costs, open pipeline and low stock.",
+      "Open Ask Duukar at /ai-insights.",
+      "Read today's figures at the top first: collected, spent and what is left over.",
       "'Needs your attention' lists what is genuinely stuck — overdue and stale repairs, jobs awaiting client approval, low stock, overdue invoices and supplier bills.",
       "'What to do next' turns those into actions for today.",
       "Each item points at a screen where you can act. Overdue invoices lead to the invoices list; low stock leads to inventory.",
@@ -281,12 +281,12 @@ export const ADMIN_PROCEDURES: Procedure[] = [
   {
     id: "ai-copilot",
     module: "ai",
-    question: "What can I ask the Business Copilot?",
-    asks: ["business copilot", "ask the ai", "ai chat", "what can the ai do", "ai questions"],
+    question: "What can I ask in Ask Duukar?",
+    asks: ["ask duukar", "business copilot", "ask the ai", "ai chat", "what can the ai do", "ai questions"],
     roles: ["ADMIN", "OPS", "FINANCE", "MANAGER"],
     route: "/ai-insights",
     steps: [
-      "The copilot sits below the insights on /ai-insights.",
+      "The question box is on /ai-insights, beside what needs attention.",
       "Ask about the state of the business: what is stuck, why cash is under pressure, which stock risks matter first.",
       "It reads aggregate figures from your workspace only — totals and counts, not individual customer records.",
       "It does not invent numbers. If something is not in the data, it will not answer it.",
@@ -308,7 +308,7 @@ export const ADMIN_PROCEDURES: Procedure[] = [
       "If it does not know something, that is a gap in the knowledge base and worth reporting — an administrator can add an article under Settings then AI Knowledge.",
     ],
     notes: [
-      "Guide answers how to use the system. Copilot answers what is happening in your business. Insights shows the numbers behind the copilot.",
+      "Guide answers how to use the system. Ask Duukar answers what is happening in your business, and shows the numbers beside the answer.",
     ],
     next: ["ai-copilot", "ai-add-knowledge"],
   },

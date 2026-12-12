@@ -165,7 +165,7 @@ export const FINANCE_PROCEDURES: Procedure[] = [
     route: "/payables",
     steps: [
       "Open Payables: supplier bills, open expenses and technician payouts in one maturity-ordered list.",
-      "Overdue supplier bills are also surfaced on the AI Insights page.",
+      "Overdue supplier bills are also surfaced on the Ask Duukar page.",
       "Compare payables against receivables before promising anyone money.",
     ],
     next: ["fin-reports", "inv-suppliers"],

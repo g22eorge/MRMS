@@ -92,7 +92,7 @@ export const JOB_PROCEDURES: Procedure[] = [
       "On approval, move to IN_REPAIR — or WAITING_FOR_PARTS if something has to be ordered first.",
     ],
     notes: [
-      "Jobs sitting in AWAITING_APPROVAL are the most common silent stall in the system. The AI Insights page counts them, and the invoices page has the equivalent for unpaid work.",
+      "Jobs sitting in AWAITING_APPROVAL are the most common silent stall in the system. The Ask Duukar page counts them, and the invoices page has the equivalent for unpaid work.",
     ],
     next: ["job-assessment-ai", "job-parts"],
   },
