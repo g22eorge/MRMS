@@ -4,12 +4,14 @@ import { getTotalRevenue, getMonthlyRevenue } from "@/lib/billing-events";
 import { formatMoney } from "@/lib/currency";
 import type { OrgModule } from "@prisma/client";
 
+import { plural } from "@/lib/plural";
+import { planLabel } from "@/lib/plan-labels";
 import { MODULE_LABELS, MODULE_MIN_PLAN, recommendPlanForModules } from "@/lib/module-catalog";
 import { EIS_ORG_ID } from "@/lib/org";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { OrgTable } from "./OrgTable";
 import type { OrgRow } from "./OrgTable";
-import { PlatformOverview } from "./PlatformOverview";
+import { PlanMix, PlatformOverview } from "./PlatformOverview";
 import type { AttentionItem } from "./PlatformOverview";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +64,6 @@ export default async function PlatformPage() {
   // counted among paying customers. The table below still receives every
   // organisation and lists the deactivated ones under their own tab.
   const liveOrgs = orgs.filter((o) => o.isActive);
-  const deactivatedOrgs = orgs.length - liveOrgs.length;
   const totalUsers  = liveOrgs.reduce((s, o) => s + o._count.users, 0);
 
   const now = Date.now();
@@ -91,16 +92,16 @@ export default async function PlatformPage() {
 
   const attention: AttentionItem[] = [
     ...pastDueOrgs.map((o) => ({
-      id: o.id, name: o.name, rank: 0 as const, reason: "Past due",
-      detail: `${o.plan.charAt(0)}${o.plan.slice(1).toLowerCase()} plan · ${formatMoney(priceOf(o.plan))} a month`,
+      id: o.id, name: o.name, tab: "billing" as const, rank: 0 as const, reason: "Payment overdue",
+      detail: `${planLabel(o.plan)}, ${formatMoney(priceOf(o.plan))} a month`,
     })),
     ...trialsExpired.map((o) => ({
-      id: o.id, name: o.name, rank: 1 as const, reason: "Trial ended",
-      detail: `${daysBetween(trialEnd(o) as number, now)} days ago, not converted or closed`,
+      id: o.id, name: o.name, tab: "billing" as const, rank: 1 as const, reason: "Trial ended",
+      detail: `${plural(daysBetween(trialEnd(o) as number, now), "day")} ago, not converted or closed`,
     })),
     ...trialsEndingSoon.map((o) => ({
-      id: o.id, name: o.name, rank: 2 as const, reason: "Trial ending",
-      detail: `in ${daysBetween(now, trialEnd(o) as number)} days`,
+      id: o.id, name: o.name, tab: "billing" as const, rank: 2 as const, reason: "Trial ending",
+      detail: `in ${plural(daysBetween(now, trialEnd(o) as number), "day")}`,
     })),
   ];
 
@@ -110,14 +111,13 @@ export default async function PlatformPage() {
   const PLAN_RANK = ["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"];
   const modulesByOrg = new Map<string, OrgModule[]>();
   for (const grant of grants) modulesByOrg.set(grant.orgId, [...(modulesByOrg.get(grant.orgId) ?? []), grant.module]);
-  const planLabel = (plan: string) => `${plan.charAt(0)}${plan.slice(1).toLowerCase()}`;
   for (const o of customers) {
     const modules = modulesByOrg.get(o.id) ?? [];
     const needed = recommendPlanForModules(modules);
     if (PLAN_RANK.indexOf(needed) <= PLAN_RANK.indexOf(o.plan)) continue;
     const above = modules.filter((m) => PLAN_RANK.indexOf(MODULE_MIN_PLAN[m]) > PLAN_RANK.indexOf(o.plan));
     attention.push({
-      id: o.id, name: o.name, rank: 2, reason: "Plan below modules",
+      id: o.id, name: o.name, tab: "billing", rank: 2, minor: true, reason: "Plan below modules",
       detail: `On ${planLabel(o.plan)}; ${above.map((m) => MODULE_LABELS[m]).join(", ")} ${above.length === 1 ? "needs" : "need"} ${planLabel(needed)}`,
     });
   }
@@ -130,7 +130,7 @@ export default async function PlatformPage() {
     if (!requested) continue;
     const daysLeft = 30 - Math.floor((now - new Date(requested).getTime()) / DAY);
     attention.push({
-      id: raw.id, name: raw.name, rank: daysLeft <= 7 ? 0 : 1, reason: "Deletion requested",
+      id: raw.id, name: raw.name, tab: "settings", rank: daysLeft <= 7 ? 0 : 1, reason: "Deletion requested",
       detail: daysLeft > 0 ? `Delete within ${daysLeft} ${daysLeft === 1 ? "day" : "days"}, or reactivate to cancel` : "The 30 days have passed",
     });
   }
@@ -145,16 +145,7 @@ export default async function PlatformPage() {
   }));
 
   return (
-    <div className="space-y-6">
-
-      {/* ── Page header ── */}
-      <div>
-        <h1 className="text-xl font-bold text-[var(--ink)]">Platform</h1>
-        <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
-          {liveOrgs.length} active {liveOrgs.length === 1 ? "organisation" : "organisations"}
-          {deactivatedOrgs > 0 ? ` · ${deactivatedOrgs} deactivated` : ""}
-        </p>
-      </div>
+    <div className="space-y-4">
 
       <PlatformOverview
         attention={attention}
@@ -170,12 +161,13 @@ export default async function PlatformPage() {
         activeOrgCount={liveOrgs.length}
         totalUsers={totalUsers}
         newThisMonth={newThisMonth}
-        planMix={planMix}
         errorsToday={errorsToday}
       />
 
-      {/* ── Org table (client component — search, filter, inline actions) ── */}
+      {/* ── Business list (client component: search and filter) ── */}
       <OrgTable orgs={orgs} />
+
+      <PlanMix planMix={planMix} />
 
     </div>
   );

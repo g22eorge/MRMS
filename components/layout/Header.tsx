@@ -20,6 +20,8 @@ type HeaderProps = {
   permissions?: string[];
   isPlatformAdmin?: boolean;
   orgName?: string | null;
+  /** A platform admin with no organisation: nothing that opens a workspace is shown. */
+  platformOnly?: boolean;
 };
 
 function roleDisplay(role: string) {
@@ -76,6 +78,7 @@ export function Header({
   role,
   permissions = [],
   isPlatformAdmin = false,
+  platformOnly = false,
 }: HeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -84,8 +87,8 @@ export function Header({
   const [menuOpen, setMenuOpen] = useState(false);
   // The gear is the business; the profile menu is you. Someone with no
   // business settings to change gets no gear.
-  const settingsHome = businessSettingsHome({ role, permissions });
-  const showNotifications = can.viewNotifications({ role: role as never, permissions });
+  const settingsHome = platformOnly ? null : businessSettingsHome({ role, permissions });
+  const showNotifications = !platformOnly && can.viewNotifications({ role: role as never, permissions });
 
   const closeMenu = () => setMenuOpen(false);
   const go = (href: string) => { closeMenu(); router.push(href); };
@@ -122,7 +125,7 @@ export function Header({
           )}
 
           {/* Desktop search — thin, flat, anchors the left side */}
-          <button
+          {platformOnly ? null : <button
             type="button"
             onClick={() => window.dispatchEvent(new Event("open-command-palette"))}
             className="hidden h-9 w-64 items-center gap-2 rounded-[10px] border border-[var(--dc-line)] bg-[var(--dc-panel)] px-2.5 text-[0.8125rem] text-[var(--dc-ink-3)] transition hover:border-[var(--dc-ink-3)]/50 hover:text-[var(--dc-ink)] md:flex lg:w-72"
@@ -133,7 +136,7 @@ export function Header({
             </svg>
             Search
             <kbd className="ml-auto rounded-[5px] border border-[var(--dc-line)] px-1.5 py-0.5 text-[0.65625rem] font-semibold tracking-wide text-[var(--dc-ink-3)]">⌘K</kbd>
-          </button>
+          </button>}
 
           {/* Spacer pushes the action group to the right edge */}
           <div className="flex-1" />
@@ -141,7 +144,7 @@ export function Header({
           {/* ── Action group — flat ghost icons, one visual rhythm ── */}
           <div className="flex items-center gap-1">
             {/* Mobile search */}
-            <button
+            {platformOnly ? null : <button
               type="button"
               onClick={() => window.dispatchEvent(new Event("open-command-palette"))}
               className="flex h-10 w-10 items-center justify-center rounded-[10px] p-0 text-[var(--dc-ink-2)] transition hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)] md:hidden"
@@ -150,15 +153,15 @@ export function Header({
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
               </svg>
-            </button>
+            </button>}
 
             {/* Notifications */}
-            {can.viewNotifications({ role: role as never, permissions }) ? (
+            {showNotifications ? (
               <NotificationBell />
             ) : null}
 
             {/* Help: one tap from every page, phone and laptop. */}
-            <Link
+            {platformOnly ? null : <Link
               href="/help"
               title="Help"
               aria-label="Help"
@@ -169,7 +172,7 @@ export function Header({
                 <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
                 <path d="M12 17h.01" />
               </svg>
-            </Link>
+            </Link>}
 
             {/* Settings gear: the business's settings — desktop only */}
             {settingsHome ? (
@@ -251,7 +254,7 @@ export function Header({
                   <ThemeChoice />
 
                   {/* Admin section */}
-                  {role === "ADMIN" && (
+                  {role === "ADMIN" && !platformOnly && (
                     <div className="border-t border-[var(--dc-line)] py-1">
                       <MenuItem icon={
                         <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path d="M2.046 15.253c-.18.01-.34-.092-.382-.266a6.5 6.5 0 0 1 11.672 0c-.042.174-.202.276-.382.266a34.816 34.816 0 0 0-10.908 0Z"/><path d="M16.75 9.5a.75.75 0 0 0-1.5 0v1.25H14a.75.75 0 0 0 0 1.5h1.25V13.5a.75.75 0 0 0 1.5 0v-1.25H18a.75.75 0 0 0 0-1.5h-1.25V9.5Z"/></svg>
@@ -271,7 +274,7 @@ export function Header({
                         <svg className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                           <path fillRule="evenodd" d="M9.661 2.237a.531.531 0 0 1 .678 0 11.947 11.947 0 0 0 7.078 2.749.5.5 0 0 1 .479.425c.069.52.104 1.05.104 1.589 0 5.162-3.26 9.563-7.834 11.256a.48.48 0 0 1-.332 0C5.26 16.563 2 12.162 2 7c0-.538.035-1.069.104-1.589a.5.5 0 0 1 .48-.425 11.947 11.947 0 0 0 7.077-2.749Z" clipRule="evenodd" />
                         </svg>
-                        Platform Admin
+                        Platform
                       </Link>
                     </div>
                   )}

@@ -10,6 +10,7 @@ type SidebarProps = {
   enabledModules?: Set<string>;
   locale?: string;
   orgName?: string | null;
+  platformOnly?: boolean;
   badges?: {
     receivedJobs?: number;
     inventory?: number;

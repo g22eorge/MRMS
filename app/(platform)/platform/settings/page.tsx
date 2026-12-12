@@ -4,7 +4,10 @@ import { PesapalSettingsForm } from "@/components/platform/PesapalSettingsForm";
 import { ATSmsPlatformSettingsForm } from "@/components/platform/ATSmsPlatformSettingsForm";
 import { AnthropicSettingsForm } from "@/components/platform/AnthropicSettingsForm";
 import { getStoredIpnId, ipnSettingKey } from "@/lib/pesapal";
-import { getEffectivePlanPrices } from "@/lib/plan-prices";
+import { getEffectivePlanPrices, priceForCycle } from "@/lib/plan-prices";
+import { Panel } from "@/components/platform/Panel";
+import { Button } from "@/components/ui/Button";
+import { DataTable } from "@/components/ui/DataTable";
 import { planLabel } from "@/lib/plan-labels";
 import { formatMoney } from "@/lib/currency";
 
@@ -83,52 +86,29 @@ export default async function PlatformSettingsPage() {
   const webhookUrl = `${baseUrl}/api/webhooks/pesapal`;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--ink)]">Platform Settings</h1>
-        <p className="mt-1 text-sm text-[var(--ink-muted)]">
-          Payment, SMS and AI accounts used by every business. What is saved here is used ahead of the server&apos;s own settings.
-        </p>
-      </div>
-
-      <PesapalSettingsForm configured={configured} webhookUrl={webhookUrl} ipnId={ipnId} ipnKey={ipnKey} />
+    <div className="space-y-4">
+      <PesapalSettingsForm configured={configured} webhookUrl={webhookUrl} ipnId={ipnId} ipnKey={ipnKey} live={process.env.PESAPAL_ENV === "production"} />
 
       <ATSmsPlatformSettingsForm configured={atConfigured} />
 
       <AnthropicSettingsForm configured={aiFormConfigured} />
 
-      {/* Pricing reference */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-        <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Subscription Pricing (UGX)</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {Object.keys(planPrices).map((plan) => (
-            <div key={plan} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3">
-              <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{planLabel(plan)}</p>
-              <p className="mt-0.5 mono text-sm font-semibold text-[var(--ink)]">{formatMoney(planPrices[plan])} / month</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-3 text-xs text-[var(--ink-muted)]">
-          These are the prices quoted and charged everywhere. A price changes with a release of the system.
-        </p>
-      </div>
+      <Panel title="Plan prices" description="Quoted and charged everywhere. A price changes with a release of the system." flush>
+        <DataTable
+          frameless
+          rows={Object.keys(planPrices)}
+          getRowKey={(plan) => plan}
+          columns={[
+            { key: "plan", header: "Plan", className: "font-semibold text-[var(--ink)]", cell: (plan) => planLabel(plan) },
+            { key: "month", header: "A month", align: "right", className: "whitespace-nowrap tabular-nums", cell: (plan) => formatMoney(planPrices[plan]) },
+            { key: "year", header: "A year", align: "right", className: "whitespace-nowrap tabular-nums", cell: (plan) => formatMoney(priceForCycle(planPrices[plan], "YEARLY")) },
+          ]}
+        />
+      </Panel>
 
-      {/* Environment */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-        <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Live or test payments</p>
-        <div className="flex items-center gap-2">
-          <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-            process.env.PESAPAL_ENV === "production"
-              ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "border-amber-400/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-          }`}>
-            {process.env.PESAPAL_ENV === "production" ? "Live" : "Test"}
-          </span>
-          <p className="text-xs text-[var(--ink-muted)]">
-            Live payments are switched on in the server&apos;s own settings (<code className="mono">PESAPAL_ENV=production</code>), not on this page.
-          </p>
-        </div>
-      </div>
+      <Panel title="Database" description="Whether the database matches this release, and which updates it has had.">
+        <Button href="/api/admin/db-health" external target="_blank" rel="noopener" variant="secondary" size="sm">Check the database</Button>
+      </Panel>
     </div>
   );
 }

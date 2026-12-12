@@ -226,11 +226,11 @@ const GUIDE_INTENTS: GuideIntent[] = [
     answer: [
       "To create a company/tenant:",
       "1. Sign in as platform admin.",
-      "2. Open Platform Admin -> Organisations.",
+      "2. Open Platform > Businesses to see the ones that exist.",
       "3. Use the create-company/onboarding flow if enabled, or direct the company to /company signup.",
       "4. Enter company name, slug, admin contact, plan, phone/email, and default settings.",
       "5. Create the first admin user for that company.",
-      "6. Confirm the company appears in Platform Admin and the admin can log into their tenant workspace.",
+      "6. Confirm the company appears under Platform > Businesses and the admin can log into their tenant workspace.",
     ],
   },
   {
@@ -414,9 +414,9 @@ function _fallbackAnswer(message: string) {
   if (text.includes("platform") || text.includes("organisation") || text.includes("organization") || text.includes("company") || text.includes("tenant")) {
     return [
       "Platform administration manages the multi-tenant side of Duukar:",
-      "1. Platform Admin -> Organisations lists all companies/tenants.",
-      "2. Open an organisation to review users, jobs, plan, SMS usage, billing history, and company details.",
-      "3. Platform admin can activate/deactivate organisations and adjust plans.",
+      "1. Platform > Businesses lists every business.",
+      "2. Open a business to see its Overview, Billing, Modules, Users and Settings.",
+      "3. Plans are changed on its Billing tab; it is deactivated or reactivated on its Settings tab.",
       "4. Tenant admins manage users/settings only inside their own organisation.",
       "5. If a user gets org_inactive, check the user's orgId and whether that organisation is active.",
     ].join("\n");
@@ -437,7 +437,7 @@ function _fallbackAnswer(message: string) {
       "10. Finance: expenses, bank, recurring billing, accounts, and financial reports.",
       "11. Reports: operational and technician performance reporting.",
       "12. Settings: users, profile, branding, notifications, audit logs, and maintenance tools.",
-      "13. Platform Admin: organisations, plans, activation, billing, audit, and platform settings.",
+      "13. Platform (platform admins only): businesses, plans, activation, billing, audit, and platform settings.",
       "Pages shown depend on the user's role and permissions.",
     ].join("\n");
   }

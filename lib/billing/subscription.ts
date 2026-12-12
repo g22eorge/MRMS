@@ -97,7 +97,7 @@ function next(state: SubscriptionState, event: SubscriptionEvent, now: Date): Su
     case "TRIAL_EXTENDED": {
       if (!(event.days > 0)) return { refused: "Give a number of days." };
       if (state.billingStatus === "ACTIVE" && state.planRenewsAt !== null && state.planRenewsAt > now) {
-        return { refused: "This organisation is in a paid period; it has no trial to extend." };
+        return { refused: "This business is in a paid period, so there is no trial to extend." };
       }
       const from = state.trialEndsAt && state.trialEndsAt > now ? state.trialEndsAt : now;
       return { ...state, billingStatus: "TRIALING", trialEndsAt: new Date(from.getTime() + event.days * DAY_MS) };
@@ -131,6 +131,11 @@ function next(state: SubscriptionState, event: SubscriptionEvent, now: Date): Su
       }
       return { ...state, billingStatus: event.status };
   }
+}
+
+/** What an event would do to a subscription, without doing it: for saying so before it is confirmed. */
+export function previewTransition(state: SubscriptionState, event: SubscriptionEvent, now = new Date()) {
+  return next(state, event, now);
 }
 
 /** The audit action for each event; the names older entries already carry. */

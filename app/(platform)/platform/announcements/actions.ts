@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { ANNOUNCEMENTS_TAG } from "@/lib/announcements";
+import { flash, flashError } from "@/lib/flash";
+import { PLATFORM_ROUTES } from "@/lib/platform/routes";
 
 const LEVELS = Object.values(AnnouncementLevel);
 
@@ -21,7 +23,7 @@ export async function createAnnouncementAction(formData: FormData) {
   const startsAtRaw = String(formData.get("startsAt") ?? "").trim();
   const endsAtRaw = String(formData.get("endsAt") ?? "").trim();
   if (!title || !body) {
-    redirect(`/platform/announcements?error=${encodeURIComponent("An announcement needs a title and a message.")}`);
+    redirect(flashError(PLATFORM_ROUTES.announcements, "An announcement needs a title and a message."));
   }
 
   const created = await prisma.systemAnnouncement.create({
@@ -45,7 +47,8 @@ export async function createAnnouncementAction(formData: FormData) {
   });
 
   revalidateTag(ANNOUNCEMENTS_TAG, "max");
-  revalidatePath("/platform/announcements");
+  revalidatePath(PLATFORM_ROUTES.announcements);
+  redirect(flash(PLATFORM_ROUTES.announcements, "Announcement published"));
 }
 
 export async function toggleAnnouncementAction(formData: FormData) {
@@ -62,7 +65,8 @@ export async function toggleAnnouncementAction(formData: FormData) {
     summary: `Announcement ${isActive ? "hidden" : "shown"}`,
   });
   revalidateTag(ANNOUNCEMENTS_TAG, "max");
-  revalidatePath("/platform/announcements");
+  revalidatePath(PLATFORM_ROUTES.announcements);
+  redirect(flash(PLATFORM_ROUTES.announcements, isActive ? "Announcement hidden" : "Announcement shown"));
 }
 
 export async function deleteAnnouncementAction(formData: FormData) {
@@ -78,5 +82,6 @@ export async function deleteAnnouncementAction(formData: FormData) {
     summary: `Announcement ${id} deleted`,
   });
   revalidateTag(ANNOUNCEMENTS_TAG, "max");
-  revalidatePath("/platform/announcements");
+  revalidatePath(PLATFORM_ROUTES.announcements);
+  redirect(flash(PLATFORM_ROUTES.announcements, "Announcement deleted"));
 }

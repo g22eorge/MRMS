@@ -112,17 +112,28 @@ async function withOrgNames(rows: BillingEventRow[]): Promise<BillingEvent[]> {
   }));
 }
 
-export async function getRecentBillingEvents(limit = 100): Promise<BillingEvent[]> {
-  try {
-    const prisma = await getPrisma();
-    const rows = await prisma.billingEvent.findMany({
-      orderBy: { createdAt: "desc" },
-      take: limit,
-    });
-    return withOrgNames(rows);
-  } catch {
-    return [];
-  }
+/** A charge that was made, against a notice that was turned away. */
+const KIND_WHERE = {
+  payments: { event: { not: "charge.rejected" } },
+  notices: { event: "charge.rejected" },
+} as const;
+
+/** How many of each kind there are, and how many payments went through. */
+export async function countBillingEvents(): Promise<{ payments: number; notices: number; paid: number }> {
+  const prisma = await getPrisma();
+  const [payments, notices, paid] = await Promise.all([
+    prisma.billingEvent.count({ where: KIND_WHERE.payments }),
+    prisma.billingEvent.count({ where: KIND_WHERE.notices }),
+    prisma.billingEvent.count({ where: REVENUE_WHERE }),
+  ]);
+  return { payments, notices, paid };
+}
+
+/** One page of one kind, newest first. */
+export async function billingEventsPage(kind: keyof typeof KIND_WHERE, skip: number, take: number): Promise<BillingEvent[]> {
+  const prisma = await getPrisma();
+  const rows = await prisma.billingEvent.findMany({ where: KIND_WHERE[kind], orderBy: { createdAt: "desc" }, skip, take });
+  return withOrgNames(rows);
 }
 
 export async function getBillingEventsByOrg(orgId: string): Promise<BillingEvent[]> {

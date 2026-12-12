@@ -1,6 +1,7 @@
 "use client";
 
 import { useReloadIfStaleDeploy } from "@/components/page-state/stale-deploy";
+import { Button } from "@/components/ui/Button";
 
 export default function PlatformError({
   error,
@@ -12,18 +13,11 @@ export default function PlatformError({
   // A page from before a deploy reloads onto the new build instead of erroring.
   useReloadIfStaleDeploy(error);
   return (
-    <div className="rounded-xl border border-red-400/30 bg-red-500/10 p-6 space-y-3">
-      <p className="font-semibold text-red-700 dark:text-red-400">Platform error</p>
-      <p className="mono text-xs text-red-600 dark:text-red-400 break-all">{error.message}</p>
-      {error.digest && (
-        <p className="text-xs text-red-500 dark:text-red-400">Digest: {error.digest}</p>
-      )}
-      <button
-        onClick={reset}
-        className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-500/20 dark:text-red-400"
-      >
-        Try again
-      </button>
+    <div role="alert" className="space-y-3 rounded-xl border border-red-400/30 bg-red-500/10 p-4">
+      <p className="text-[0.875rem] font-semibold text-red-700 dark:text-red-400">This page could not be opened.</p>
+      <p className="mono break-all text-[0.75rem] text-red-700 dark:text-red-400">{error.message}</p>
+      {error.digest ? <p className="text-[0.75rem] text-red-700 dark:text-red-400">Reference: {error.digest}</p> : null}
+      <Button variant="secondary" size="sm" onClick={reset}>Try again</Button>
     </div>
   );
 }

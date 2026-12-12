@@ -5,6 +5,7 @@ import { PAGE_GUARDS } from "@/lib/nav/page-guards";
 import { can } from "@/lib/permissions";
 import { hrefModuleAllowed } from "@/lib/nav/href-module";
 import { routeLabel } from "@/lib/nav/registry";
+import { PLATFORM_ROUTES } from "@/lib/platform/routes";
 
 // ── nav groups (source taxonomy) ───────────────────────────────────────────────
 // The eight fine-grained groups still describe each item's home. For a calmer
@@ -20,9 +21,10 @@ export type NavGroup =
   | "communications"
   | "finance"
   | "analytics"
-  | "personal";
+  | "personal"
+  | "platform";
 
-export type SuperGroup = "service" | "sales" | "documents" | "finance" | "analytics" | "inventory" | "workspace";
+export type SuperGroup = "service" | "sales" | "documents" | "finance" | "analytics" | "inventory" | "workspace" | "platform";
 
 export type NavItem = {
   href: string;
@@ -107,6 +109,7 @@ const SUPER_GROUP: Record<NavGroup, SuperGroup> = {
   stock: "inventory",
   communications: "workspace",
   personal: "workspace",
+  platform: "platform",
 };
 
 export const SUPER_GROUP_LABEL: Record<SuperGroup, string> = {
@@ -117,6 +120,7 @@ export const SUPER_GROUP_LABEL: Record<SuperGroup, string> = {
   analytics: "Insights",
   inventory: "Inventory",
   workspace: "Workspace",
+  platform: "Platform",
 };
 
 export const SUPER_GROUP_ORDER: readonly SuperGroup[] = ["service", "sales", "documents", "finance", "analytics", "inventory", "workspace"] as const;
@@ -306,6 +310,23 @@ export function buildSidebarModel(role: Role, permissions: string[], enabledModu
 
   return { pinned, sections };
 }
+
+/**
+ * The platform console, for the people who run Duukar. Kept out of NAV, which
+ * is decided by role: an organisation's own ADMIN must never be offered these.
+ */
+export const PLATFORM_SECTION: SidebarSection = {
+  group: "platform",
+  label: SUPER_GROUP_LABEL.platform,
+  items: [
+    PLATFORM_ROUTES.home,
+    PLATFORM_ROUTES.payments,
+    PLATFORM_ROUTES.announcements,
+    PLATFORM_ROUTES.audit,
+    PLATFORM_ROUTES.errors,
+    PLATFORM_ROUTES.settings,
+  ].map((href) => ({ href, label: routeLabel(href), group: "platform" as const, roles: [Role.ADMIN] })),
+};
 
 /** Which super-group (if any) owns the currently active path. */
 export function activeSuperGroup(model: SidebarModel, activeHref: string | null): SuperGroup | null {

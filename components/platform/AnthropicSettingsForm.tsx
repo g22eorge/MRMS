@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { saveAnthropicSettingsAction, clearAnthropicKeyAction } from "@/app/(platform)/platform/settings/actions";
 
+import { Panel, platformSelectClass } from "@/components/platform/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
 type Configured = {
@@ -52,16 +53,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
   };
 
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-5">
-      <div>
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-          Anthropic AI (platform-wide)
-        </p>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Platform-wide Anthropic key for the AI Guide and Copilot. Overrides environment variables.
-        </p>
-      </div>
-
+    <Panel title="AI (Anthropic)" description="The account behind the AI guide and the business assistant.">
       <form action={saveAction} className="space-y-4">
         {FIELDS.map((f) => {
           const key = f.name as "ANTHROPIC_API_KEY" | "ANTHROPIC_GUIDE_MODEL" | "ANTHROPIC_COPILOT_MODEL";
@@ -71,9 +63,9 @@ export function AnthropicSettingsForm({ configured }: Props) {
           return (
             <div key={f.name}>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[var(--ink-muted)]">{f.label}</label>
+                <span className="text-[0.8125rem] font-medium text-[var(--ink)]">{f.label}</span>
                 <span
-                  className={`text-[0.75rem] font-semibold ${configuredValue ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}
+                  className={`text-[0.75rem] font-semibold ${configuredValue ? "text-emerald-700 dark:text-emerald-400" : "text-[var(--ink-muted)]"}`}
                 >
                   {configuredValue ? (storedValue ? "Saved here" : "Set on the server") : "Not set"}
                 </span>
@@ -86,8 +78,8 @@ export function AnthropicSettingsForm({ configured }: Props) {
                   type={f.type ?? "text"}
                   autoComplete="off"
                   defaultValue={getValue(f.name)}
-                  placeholder={configuredValue ? "Leave blank to keep existing value" : f.placeholder}
-                  className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+                  placeholder={configuredValue ? "Saved. Type here only to replace it" : f.placeholder}
+                  className={`${platformSelectClass} flex-1`}
                 />
 
                 {storedValue && (
@@ -104,7 +96,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
                         setCleared({ key, ok: res.ok, error: res.error });
                       });
                     }}
-                    className="rounded-md px-2.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                    className="rounded-md px-2.5 py-2 text-[0.75rem] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors disabled:opacity-50"
                   >
                     {clearing === key ? "Clearing…" : "Clear"}
                   </button>
@@ -114,7 +106,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{f.hint}</p>
 
               {cleared?.key === key && (
-                <p className={`mt-1 text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-600" : "text-red-600"}`}>
+                <p className={`mt-1 text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>
                   {cleared.ok ? "Cleared." : cleared.error ?? "Could not clear."}
                 </p>
               )}
@@ -122,25 +114,21 @@ export function AnthropicSettingsForm({ configured }: Props) {
           );
         })}
 
-        {saveState && !saveState.ok && <p className="text-xs text-red-600">{saveState.error ?? "Save failed"}</p>}
-        {saveState?.ok && <p className="text-xs text-emerald-600">Settings saved successfully.</p>}
+        {saveState && !saveState.ok && <p className="text-[0.75rem] text-red-600">{saveState.error ?? "Save failed"}</p>}
+        {saveState?.ok && <p className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">Saved.</p>}
 
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
           Saved is not the same as working.{" "}
           <a href="/api/admin/ai-health" className="font-semibold text-[var(--accent)] underline underline-offset-2">
             Check these credentials against Anthropic
-          </a>{" "}
-         , it calls the API with a tiny request, sends nothing, and costs nothing.
+          </a>
+          . It calls the API with a tiny request, sends nothing, and costs nothing.
         </p>
 
-        <SubmitButton
-          bare
-          disabled={saving}
-          className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
-        >
-          {saving ? "Saving…" : "Save AI Settings"}
+        <SubmitButton disabled={saving}>
+          {saving ? "Saving…" : "Save AI settings"}
         </SubmitButton>
       </form>
-    </div>
+    </Panel>
   );
 }

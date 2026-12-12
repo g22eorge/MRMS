@@ -40,8 +40,7 @@ export default async function PlatformErrorsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-bold text-[var(--ink)]">Errors</h1>
-        <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
+        <p className="px-1 text-[0.8125rem] text-[var(--ink-muted)]">
           {rows.length === 0 ? "Nothing has failed in the last 7 days." : `${total} in the last 7 days, across ${rows.length} distinct ${rows.length === 1 ? "error" : "errors"}.`}
         </p>
       </div>
@@ -54,11 +53,11 @@ export default async function PlatformErrorsPage() {
               <li key={row.fingerprint}>
                 <details>
                   <summary className="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-[var(--panel-strong)]">
-                    <span className="mt-0.5 w-12 shrink-0 text-right text-sm font-bold tabular-nums text-[var(--ink)]">{row._sum.count ?? 0}×</span>
+                    <span className="mt-0.5 w-12 shrink-0 text-right text-[0.8125rem] font-bold tabular-nums text-[var(--ink)]">{row._sum.count ?? 0}×</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block break-words text-sm font-semibold text-[var(--ink)]">{event?.message ?? "Unknown error"}</span>
+                      <span className="block break-words text-[0.8125rem] font-semibold text-[var(--ink)]">{event?.message ?? "Unknown error"}</span>
                       <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">
-                        {[event?.method, event?.route ?? event?.path, event?.kind].filter(Boolean).join(" · ") || "No route recorded"}
+                        {[event?.method, event?.route ?? event?.path, event?.kind].filter(Boolean).join(", ") || "No route recorded"}
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-[0.75rem] text-[var(--ink-muted)]">
@@ -66,8 +65,8 @@ export default async function PlatformErrorsPage() {
                     </span>
                   </summary>
                   <div className="space-y-2 border-t border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3 text-[0.75rem] text-[var(--ink-muted)]">
-                    <p>First seen {row._min.firstSeenAt ? formatEATDateTime(row._min.firstSeenAt) : "—"}{event?.path ? ` · ${event.path}` : ""}</p>
-                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[0.6875rem] leading-relaxed text-[var(--ink)]">{event?.stack ?? "No stack trace recorded."}</pre>
+                    <p>First seen {row._min.firstSeenAt ? formatEATDateTime(row._min.firstSeenAt) : "—"}{event?.path ? `, ${event.path}` : ""}</p>
+                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[0.6875rem] leading-relaxed text-[var(--ink)]">{event?.stack ?? "No technical details were recorded."}</pre>
                   </div>
                 </details>
               </li>

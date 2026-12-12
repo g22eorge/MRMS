@@ -70,6 +70,28 @@ export async function requireOrgSession() {
   return buildOrgSession(session, user!, user!.orgId as string);
 }
 
+/** Whether this address can open an organisation's workspace: care serves Eagle Info only. */
+export async function canViewWorkspace(orgId: string): Promise<boolean> {
+  return orgId === EIS_ORG_ID || (await getDeploymentContext()).mode !== "CARE_SINGLE_TENANT";
+}
+
+/**
+ * The organisation a platform admin works in, for the frame around the console.
+ * Their own, even while they are viewing a customer's: the console is not part
+ * of that customer's workspace. Where requireOrgSession sends an admin with no
+ * organisation to the console, this returns null: they are already on it.
+ * Grants nothing; the console checks requirePlatformAdmin first.
+ */
+export async function consoleOrgSession(): Promise<OrgSession | null> {
+  const { session, user: current } = await getCurrentUserRole();
+  const prisma = await getPrisma();
+  const own = await prisma.user.findUnique({ where: { id: current!.id }, select: { orgId: true, branchId: true } });
+  if (!own?.orgId || !(await canViewWorkspace(own.orgId))) return null;
+  return buildOrgSession(session, { ...current!, ...own }, own.orgId);
+}
+
+export type OrgSession = Awaited<ReturnType<typeof buildOrgSession>>;
+
 async function buildOrgSession(
   session: Awaited<ReturnType<typeof getCurrentUserRole>>["session"],
   user: NonNullable<Awaited<ReturnType<typeof getCurrentUserRole>>["user"]>,

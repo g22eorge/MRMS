@@ -3,6 +3,8 @@
 import { useActionState, useState, useTransition } from "react";
 import { savePesapalSettingsAction, clearPesapalKeyAction, registerIpnAction } from "@/app/(platform)/platform/settings/actions";
 
+import { Panel, platformSelectClass } from "@/components/platform/Panel";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 type Configured = {
   PESAPAL_CONSUMER_KEY: boolean;
@@ -13,24 +15,24 @@ type Configured = {
   PESAPAL_IPN_ID_inDb: boolean;
 };
 
-type Props = { configured: Configured; webhookUrl: string; ipnId: string | null; ipnKey: string };
+type Props = { configured: Configured; webhookUrl: string; ipnId: string | null; ipnKey: string; live: boolean };
 
 const FIELDS: { key: "PESAPAL_CONSUMER_KEY" | "PESAPAL_CONSUMER_SECRET"; label: string; placeholder: string; hint: string }[] = [
   {
     key: "PESAPAL_CONSUMER_KEY",
-    label: "Consumer Key",
+    label: "Consumer key",
     placeholder: "Your Pesapal consumer key",
     hint: "Found in your Pesapal dashboard under API settings.",
   },
   {
     key: "PESAPAL_CONSUMER_SECRET",
-    label: "Consumer Secret",
+    label: "Consumer secret",
     placeholder: "Your Pesapal consumer secret",
     hint: "Keep this secret.",
   },
 ];
 
-export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: Props) {
+export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey, live }: Props) {
   const [saveState, saveAction, saving] = useActionState<{ ok: boolean; error?: string } | null, FormData>(savePesapalSettingsAction, null);
   // The row Clear buttons call the action directly and keep the result.
   // Discarding it is what made a broken Clear indistinguishable from a working
@@ -43,14 +45,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
   const [ipnState, ipnAction, registering] = useActionState<{ ok: boolean; ipnId?: string; error?: string } | null, FormData>(registerIpnAction, null);
 
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-5">
-      <div>
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Pesapal Configuration</p>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Your Pesapal credentials. Leave a field blank to keep it.
-        </p>
-      </div>
-
+    <Panel title="Pesapal payments" description="The account subscriptions are paid into. Leave a box blank to keep what is saved." aside={<StatusBadge tone={live ? "success" : "warning"}>{live ? "Live payments" : "Test payments"}</StatusBadge>}>
       <form action={saveAction} className="space-y-4">
         {FIELDS.map((f) => {
           const isSet = configured[f.key];
@@ -58,8 +53,8 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
           return (
             <div key={f.key}>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[var(--ink-muted)]">{f.label}</label>
-                <span className={`text-[0.75rem] font-semibold ${isSet ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}>
+                <span className="text-[0.8125rem] font-medium text-[var(--ink)]">{f.label}</span>
+                <span className={`text-[0.75rem] font-semibold ${isSet ? "text-emerald-700 dark:text-emerald-400" : "text-[var(--ink-muted)]"}`}>
                   {isSet ? (isInDb ? "Saved here" : "Set on the server") : "Not set"}
                 </span>
               </div>
@@ -69,8 +64,8 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
                   aria-label={f.label}
                   type="password"
                   autoComplete="off"
-                  placeholder={isSet ? "Leave blank to keep existing value" : f.placeholder}
-                  className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+                  placeholder={isSet ? "Saved. Type here only to replace it" : f.placeholder}
+                  className={`${platformSelectClass} flex-1`}
                 />
                 {isInDb && (
                   // type="button" with a direct call, deliberately using no
@@ -101,7 +96,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
                         setCleared({ key: f.key, ok: res.ok, error: res.error });
                       });
                     }}
-                    className="rounded-md px-2.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                    className="rounded-md px-2.5 py-2 text-[0.75rem] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors disabled:opacity-50"
                   >
                     {clearing === f.key ? "Clearing…" : "Clear"}
                   </button>
@@ -109,7 +104,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
               </div>
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{f.hint}</p>
               {cleared?.key === f.key && (
-                <p className={`mt-1 text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-600" : "text-red-600"}`}>
+                <p className={`mt-1 text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>
                   {cleared.ok ? "Cleared." : cleared.error ?? "Could not clear."}
                 </p>
               )}
@@ -117,12 +112,11 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
           );
         })}
 
-        {saveState && !saveState.ok && <p className="text-xs text-red-600">{saveState.error ?? "Save failed"}</p>}
-        {saveState?.ok && <p className="text-xs text-emerald-600">Settings saved successfully.</p>}
+        {saveState && !saveState.ok && <p className="text-[0.75rem] text-red-600">{saveState.error ?? "Save failed"}</p>}
+        {saveState?.ok && <p className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">Saved.</p>}
 
-        <SubmitButton bare disabled={saving}
- className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">
-          {saving ? "Saving…" : "Save Pesapal Settings"}
+        <SubmitButton disabled={saving}>
+          {saving ? "Saving…" : "Save Pesapal settings"}
         </SubmitButton>
       </form>
 
@@ -131,7 +125,7 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Address Pesapal reports payments to</p>
-            <p className="mt-0.5 mono text-xs text-[var(--ink)] break-all">{webhookUrl}</p>
+            <p className="mt-0.5 mono text-[0.75rem] text-[var(--ink)] break-all">{webhookUrl}</p>
           </div>
         </div>
 
@@ -139,14 +133,13 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
           <div>
             <p className="text-[0.75rem] text-[var(--ink-muted)]">
               Registration number:{" "}
-              <span className={`mono font-semibold ${(ipnState?.ipnId ?? ipnId) ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}>
+              <span className={`mono font-semibold ${(ipnState?.ipnId ?? ipnId) ? "text-emerald-700 dark:text-emerald-400" : "text-[var(--ink-muted)]"}`}>
                 {ipnState?.ipnId ?? ipnId ?? "Not registered"}
               </span>
             </p>
           </div>
           <form action={ipnAction}>
-            <SubmitButton bare disabled={registering}
- className="rounded-md bg-[var(--accent)]/15 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25 transition-colors disabled:opacity-50">
+            <SubmitButton variant="secondary" size="sm" disabled={registering}>
               {registering ? "Registering…" : (ipnState?.ipnId ?? ipnId) ? "Register again" : "Register with Pesapal"}
             </SubmitButton>
           </form>
@@ -175,14 +168,14 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
             </button>
           )}
           {cleared?.key === ipnKey && (
-            <span className={`text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-600" : "text-red-600"}`}>
+            <span className={`text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>
               {cleared.ok ? "Cleared." : cleared.error ?? "Could not clear."}
             </span>
           )}
         </div>
 
-        {ipnState && !ipnState.ok && <p className="text-xs text-red-600">{ipnState.error}</p>}
-        {ipnState?.ok && <p className="text-xs text-emerald-600">Registered. Number: {ipnState.ipnId}</p>}
+        {ipnState && !ipnState.ok && <p className="text-[0.75rem] text-red-600">{ipnState.error}</p>}
+        {ipnState?.ok && <p className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">Registered. Number: {ipnState.ipnId}</p>}
 
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
           Pesapal must know this address to report a payment. Register it with the button above, or enter it in your Pesapal account.
@@ -192,13 +185,13 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey }: P
             Nothing re-checks that after the first registration, so the check is
             offered rather than implied. */}
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
-          An ID above only means one was stored. To confirm Pesapal actually sends notifications to
+          A number above only means one was stored. To confirm Pesapal actually sends notifications to
           that URL, and that this deployment can take real money,{" "}
           <a href="/api/admin/pesapal-health" className="underline underline-offset-2 text-[var(--accent)]">
             run the payment readiness check
           </a>.
         </p>
       </div>
-    </div>
+    </Panel>
   );
 }

@@ -105,7 +105,7 @@ describe("getOrgAccess(): billing states", () => {
 describe("the app shell", () => {
   it("does not decide read-only for itself or rewrite the plan while rendering", async () => {
     const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL("../../app/(app)/layout.tsx", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../../components/layout/AppFrame.tsx", import.meta.url), "utf8");
     expect(source).toContain("org.access.isSuspended");
     expect(source).not.toContain("organization\n      .update");
     expect(source).not.toMatch(/organization\s*\.update\(/);

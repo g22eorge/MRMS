@@ -70,6 +70,7 @@ mock.module("@/lib/platform/impersonation", () => ({
   readImpersonation: async () => null,
   IMPERSONATION_MAX_AGE_MS: 0,
 }));
+mock.module("@/lib/org-context", () => ({ canViewWorkspace: async () => true }));
 mock.module("@/lib/org-whatsapp-config", () => ({ setOrgAtSenderId: async () => undefined }));
 mock.module("@/lib/module-access", () => ({ orgModulesTag: (id: string) => `org-modules:${id}` }));
 mock.module("next/cache", () => ({ revalidateTag: () => undefined, revalidatePath: () => undefined }));

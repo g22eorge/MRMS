@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { saveAtSettingsAction, clearPlatformKeyAction } from "@/app/(platform)/platform/settings/actions";
 
+import { Panel, platformSelectClass } from "@/components/platform/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 type Configured = {
   AT_API_KEY: boolean;
@@ -39,7 +40,7 @@ const FIELDS: {
   {
     key: "AT_SENDER_ID",
     label: "Sender ID (optional)",
-    placeholder: "e.g. EAGLEINFO",
+    placeholder: "e.g. DUUKAR",
     hint: "Optional sender ID. Leave blank to use the default short code.",
     type: "text",
   },
@@ -56,14 +57,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
   const startClear = (fn: () => Promise<void>) => startClearTransition(fn);
 
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-5">
-      <div>
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Africa&apos;s Talking (SMS)</p>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Platform-wide SMS credentials. These override environment variables.
-        </p>
-      </div>
-
+    <Panel title="SMS (Africa's Talking)" description="The account every business's texts are sent from.">
       <form action={saveAction} className="space-y-4">
         {FIELDS.map((f) => {
           const isSet = configured[f.key];
@@ -71,8 +65,8 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
           return (
             <div key={f.key}>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[var(--ink-muted)]">{f.label}</label>
-                <span className={`text-[0.75rem] font-semibold ${isSet ? "text-emerald-600" : "text-[var(--ink-muted)]"}`}>
+                <span className="text-[0.8125rem] font-medium text-[var(--ink)]">{f.label}</span>
+                <span className={`text-[0.75rem] font-semibold ${isSet ? "text-emerald-700 dark:text-emerald-400" : "text-[var(--ink-muted)]"}`}>
                   {isSet ? (isInDb ? "Saved here" : "Set on the server") : "Not set"}
                 </span>
               </div>
@@ -82,8 +76,8 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
                   aria-label={f.label}
                   type={f.type ?? "text"}
                   autoComplete="off"
-                  placeholder={isSet ? "Leave blank to keep existing value" : f.placeholder}
-                  className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono text-[var(--ink)] placeholder:text-[var(--ink-muted)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+                  placeholder={isSet ? "Saved. Type here only to replace it" : f.placeholder}
+                  className={`${platformSelectClass} flex-1`}
                 />
                 {isInDb && (
                   // type="button" with a direct call, deliberately using no
@@ -114,7 +108,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
                         setCleared({ key: f.key, ok: res.ok, error: res.error });
                       });
                     }}
-                    className="rounded-md px-2.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                    className="rounded-md px-2.5 py-2 text-[0.75rem] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors disabled:opacity-50"
                   >
                     {clearing === f.key ? "Clearing…" : "Clear"}
                   </button>
@@ -122,7 +116,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
               </div>
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{f.hint}</p>
               {cleared?.key === f.key && (
-                <p className={`mt-1 text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-600" : "text-red-600"}`}>
+                <p className={`mt-1 text-[0.75rem] font-semibold ${cleared.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>
                   {cleared.ok ? "Cleared." : cleared.error ?? "Could not clear."}
                 </p>
               )}
@@ -130,8 +124,8 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
           );
         })}
 
-        {saveState && !saveState.ok && <p className="text-xs text-red-600">{saveState.error ?? "Save failed"}</p>}
-        {saveState?.ok && <p className="text-xs text-emerald-600">Settings saved successfully.</p>}
+        {saveState && !saveState.ok && <p className="text-[0.75rem] text-red-600">{saveState.error ?? "Save failed"}</p>}
+        {saveState?.ok && <p className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">Saved.</p>}
 
         {/* A tick above means a value was stored, not that it works — the page
             reads the same table the form wrote to. Only the provider knows. */}
@@ -143,11 +137,10 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
          , it reads your account balance, sends nothing, and costs nothing.
         </p>
 
-        <SubmitButton bare disabled={saving}
- className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">
-          {saving ? "Saving…" : "Save SMS Settings"}
+        <SubmitButton disabled={saving}>
+          {saving ? "Saving…" : "Save SMS settings"}
         </SubmitButton>
       </form>
-    </div>
+    </Panel>
   );
 }

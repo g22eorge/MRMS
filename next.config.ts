@@ -97,6 +97,8 @@ const nextConfig: NextConfig = {
     // page-level redirect stubs into Settings, so no config redirects for them.
     return [
       { source: "/outbox", destination: "/settings/notifications/outbox", permanent: false },
+      // Module access is managed on each business's own page in the console.
+      { source: "/admin/orgs", destination: "/platform", permanent: false },
       // Sales targets consolidated into the single /targets editor.
       { source: "/settings/targets", destination: "/targets", permanent: false },
       // Legacy public intake URL — the form lives at /repair.

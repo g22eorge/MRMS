@@ -4,15 +4,19 @@ import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
-import { OrgPlan, OrgModule, type OrgBillingStatus } from "@prisma/client";
+import type { OrgPlan, OrgBillingStatus } from "@prisma/client";
 import { transitionSubscription, type SubscriptionTransition } from "@/lib/billing/subscription";
 import { orgModulesTag } from "@/lib/module-access";
+import { ALL_MODULES, MODULE_LABELS } from "@/lib/module-catalog";
+import { canViewWorkspace } from "@/lib/org-context";
+import { flash, flashError } from "@/lib/flash";
+import { planLabel } from "@/lib/plan-labels";
 import { hashPassword } from "better-auth/crypto";
 import { setOrgAtSenderId } from "@/lib/org-whatsapp-config";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { getCurrentUserRole } from "@/lib/session";
-import { PLATFORM_ROUTES } from "@/lib/platform/routes";
+import { PLATFORM_ROUTES, PLATFORM_STATUS_LABEL } from "@/lib/platform/routes";
 import {
   setImpersonationCookie,
   clearImpersonationCookie,
@@ -106,6 +110,7 @@ export async function setOrgTimezoneAction(formData: FormData) {
     after: { timezone },
   });
   revalidatePlatformOrg(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "settings"), "Time zone saved"));
 }
 
 /**
@@ -126,15 +131,15 @@ export async function changeOrgHomeCurrencyAction(formData: FormData) {
   });
   if (result.status === "NOT_FOUND") redirect(PLATFORM_ROUTES.home);
   if (result.status !== "CHANGED") {
-    redirect(`${PLATFORM_ROUTES.org(orgId)}?currencyError=${encodeURIComponent(result.message)}#home-currency`);
+    redirect(`${PLATFORM_ROUTES.org(orgId, "settings")}&currencyError=${encodeURIComponent(result.message)}#home-currency`);
   }
   revalidatePlatformOrg(orgId);
-  redirect(`${PLATFORM_ROUTES.org(orgId)}?currencyChanged=${encodeURIComponent(`${result.from},${result.to}`)}#home-currency`);
+  redirect(`${PLATFORM_ROUTES.org(orgId, "settings")}&currencyChanged=${encodeURIComponent(`${result.from},${result.to}`)}#home-currency`);
 }
 
 /** A change the subscription module refused is shown on the organisation's page, with its reason. */
 function showRefusal(orgId: string, result: SubscriptionTransition) {
-  if (result.status === "REFUSED") redirect(`/platform/orgs/${orgId}?error=${encodeURIComponent(result.reason)}`);
+  if (result.status === "REFUSED") redirect(flashError(PLATFORM_ROUTES.org(orgId, "billing"), result.reason));
 }
 
 export async function setPlanAction(formData: FormData) {
@@ -145,7 +150,8 @@ export async function setPlanAction(formData: FormData) {
   // The subscription module sets the status that goes with the plan and
   // records what the plan was and what it became.
   showRefusal(orgId, await transitionSubscription(orgId, { type: "PLAN_SET", plan }, { actorUserId: admin.id }));
-  revalidatePlatformHome();
+  revalidatePlatformOrgAndHome(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "billing"), `Plan changed to ${planLabel(plan)}`));
 }
 
 export async function toggleOrgActive(formData: FormData) {
@@ -172,7 +178,8 @@ export async function toggleOrgActive(formData: FormData) {
     before: { isActive },
     after: { isActive: !isActive },
   });
-  revalidatePlatformHome();
+  revalidatePlatformOrgAndHome(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "settings"), `${org?.name ?? "Business"} ${isActive ? "deactivated" : "reactivated"}`));
 }
 
 export async function extendTrialAction(formData: FormData) {
@@ -185,7 +192,8 @@ export async function extendTrialAction(formData: FormData) {
   // records it with the number of days and the new end date. It refuses an
   // organisation in a paid period, which has no trial to extend.
   showRefusal(orgId, await transitionSubscription(orgId, { type: "TRIAL_EXTENDED", days }, { actorUserId: admin.id }));
-  revalidatePlatformHome();
+  revalidatePlatformOrgAndHome(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "billing"), `Trial extended by ${days} days`));
 }
 
 export async function setOrgSmsSenderAction(formData: FormData) {
@@ -197,7 +205,7 @@ export async function setOrgSmsSenderAction(formData: FormData) {
   if (senderId && (senderId.length > 11 || !/^[A-Za-z0-9]+$/.test(senderId))) {
     // Africa's Talking caps alphanumeric sender IDs at 11 characters, letters and
     // digits only. Silently ignoring a bad one looked like the save had worked.
-    redirect(`/platform/orgs/${orgId}?error=${encodeURIComponent("A sender ID must be 11 characters or fewer, letters and digits only.")}`);
+    redirect(flashError(PLATFORM_ROUTES.org(orgId, "settings"), "A sender name must be 11 characters or fewer, letters and numbers only."));
   }
   const beforeSender = await prisma.organization
     .findUnique({ where: { id: orgId }, select: { name: true } })
@@ -215,47 +223,51 @@ export async function setOrgSmsSenderAction(formData: FormData) {
     after: { senderId },
   });
   revalidatePlatformOrg(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "settings"), senderId ? `SMS sender name set to ${senderId}` : "SMS sender name cleared"));
 }
 
-export async function toggleOrgModuleAction(formData: FormData) {
+/** Set which modules a business has, all at once. */
+export async function setOrgModulesAction(formData: FormData) {
   const admin = await requirePlatformAdmin();
-  const orgId = formData.get("orgId") as string;
-  const orgModule = formData.get("module") as string;
-  const currentlyEnabled = formData.get("currentlyEnabled") === "true";
-  if (!orgId || !orgModule) return;
+  const orgId = String(formData.get("orgId") ?? "");
+  if (!orgId) return;
+  const chosen = new Set(formData.getAll("modules").map(String));
+  const granted = ALL_MODULES.filter((module) => chosen.has(module));
   // No grants at all reads as "every module" (organisations from before
-  // modules were chosen), so switching off the last one would switch them all
-  // on. The last one stays.
-  if (currentlyEnabled) {
-    const remaining = await prisma.orgModuleGrant.count({ where: { orgId } });
-    if (remaining <= 1) return;
+  // modules were chosen), so clearing them all would switch them all on.
+  if (granted.length === 0) redirect(flashError(PLATFORM_ROUTES.org(orgId, "modules"), "A business needs at least one module."));
+
+  const existing = await prisma.orgModuleGrant.findMany({ where: { orgId }, select: { module: true } });
+  const before = existing.length === 0 ? ALL_MODULES : ALL_MODULES.filter((module) => existing.some((row) => row.module === module));
+  // The business's own administrator can change modules too. Saving the whole
+  // set over theirs would switch off one they have just turned on.
+  const seen = new Set(String(formData.get("before") ?? "").split(","));
+  if (seen.size !== before.length || before.some((module) => !seen.has(module))) {
+    redirect(flashError(PLATFORM_ROUTES.org(orgId, "modules"), "The modules changed since you opened this page. Check them and save again."));
   }
-  // A failed write is not audited as a change: the error surfaces instead.
-  {
-    if (currentlyEnabled) {
-      await prisma.orgModuleGrant.deleteMany({ where: { orgId, module: orgModule as OrgModule } });
-    } else {
-      await prisma.orgModuleGrant.upsert({
-        where: { orgId_module: { orgId, module: orgModule as OrgModule } },
-        create: { orgId, module: orgModule as OrgModule },
-        update: {},
-      });
-    }
-  }
+  const added = granted.filter((module) => !before.includes(module));
+  const removed = before.filter((module) => !granted.includes(module));
+
+  await prisma.$transaction([
+    prisma.orgModuleGrant.deleteMany({ where: { orgId } }),
+    prisma.orgModuleGrant.createMany({ data: granted.map((module) => ({ orgId, module })) }),
+  ]);
   // Modules decide which features a customer sees. Turning one off looks to
   // them like the product broke, so the record needs to name which one.
+  const names = (modules: typeof granted) => modules.map((module) => MODULE_LABELS[module]).join(", ");
   await writeSystemAuditEvent({
     orgId,
     actorUserId: admin.id,
     entityType: "Organization",
     entityId: orgId,
-    action: currentlyEnabled ? "ORG_MODULE_DISABLED" : "ORG_MODULE_ENABLED",
-    summary: `Module ${orgModule} ${currentlyEnabled ? "disabled" : "enabled"}`,
-    before: { module: orgModule, enabled: currentlyEnabled },
-    after: { module: orgModule, enabled: !currentlyEnabled },
+    action: "ORG_MODULES_CHANGED",
+    summary: [added.length ? `Turned on ${names(added)}` : "", removed.length ? `Turned off ${names(removed)}` : ""].filter(Boolean).join(". ") || "Modules saved with no change",
+    before: { modules: before },
+    after: { modules: granted },
   });
   revalidateTag(orgModulesTag(orgId), "max");
-  revalidatePlatformOrg(orgId);
+  revalidatePlatformOrgAndHome(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "modules"), "Modules saved"));
 }
 
 export async function setBillingStatusAction(formData: FormData) {
@@ -269,6 +281,7 @@ export async function setBillingStatusAction(formData: FormData) {
   // status so the nightly check does not undo it.
   showRefusal(orgId, await transitionSubscription(orgId, { type: "STATUS_SET", status: status as OrgBillingStatus }, { actorUserId: admin.id }));
   revalidatePlatformOrgAndHome(orgId);
+  redirect(flash(PLATFORM_ROUTES.org(orgId, "billing"), `Status changed to ${PLATFORM_STATUS_LABEL[status]}`));
 }
 
 export async function updateOrgDetailsAction(formData: FormData) {
@@ -324,6 +337,10 @@ export async function startImpersonationAction(formData: FormData) {
     .catch(() => null);
   if (!org) return;
 
+  if (!(await canViewWorkspace(orgId))) {
+    redirect(flashError(PLATFORM_ROUTES.org(orgId), "Open Platform on duukar.com to view this business. This address serves Eagle Info only."));
+  }
+
   await setImpersonationCookie(orgId);
   await writeSystemAuditEvent({
     orgId,
@@ -371,7 +388,7 @@ export async function purgeOrganisationAction(formData: FormData) {
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, slug: true } });
   if (!org) redirect(PLATFORM_ROUTES.home);
   if (typed !== org.name.trim().toLowerCase()) {
-    redirect(`${PLATFORM_ROUTES.org(orgId)}?purgeError=${encodeURIComponent("Type the organisation's name exactly to confirm.")}`);
+    redirect(`${PLATFORM_ROUTES.org(orgId, "settings")}&purgeError=${encodeURIComponent("Type the business's name exactly to confirm.")}`);
   }
 
   const { purgeOrganisation } = await import("@/lib/workspace/purge");
@@ -380,7 +397,7 @@ export async function purgeOrganisationAction(formData: FormData) {
     ({ removed } = await purgeOrganisation(orgId));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not delete the workspace.";
-    redirect(`${PLATFORM_ROUTES.org(orgId)}?purgeError=${encodeURIComponent(message)}`);
+    redirect(`${PLATFORM_ROUTES.org(orgId, "settings")}&purgeError=${encodeURIComponent(message)}`);
   }
 
   await writeSystemAuditEvent({

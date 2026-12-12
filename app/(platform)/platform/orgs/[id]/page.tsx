@@ -1,55 +1,80 @@
-import { plainCode } from "@/lib/ui/plain-words";
-import { planLabel } from "@/lib/plan-labels";
-import { SwapAddress } from "@/components/routing/SwapAddress";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+
+import { ChoiceForm, type Choice } from "@/components/platform/ChoiceForm";
+import { ConfirmForm } from "@/components/platform/ConfirmForm";
+import { ModuleAccessForm } from "@/components/platform/ModuleAccessForm";
+import { Fact, Panel, platformLabelClass, platformSelectClass } from "@/components/platform/Panel";
+import { PartTabs } from "@/components/platform/PartTabs";
+import { SwapAddress } from "@/components/routing/SwapAddress";
+import { UserPasswordResetForm } from "@/components/settings/UserPasswordResetForm";
+import { FoldSection } from "@/components/shared/FoldSection";
+import { Button } from "@/components/ui/Button";
+import { DataTable } from "@/components/ui/DataTable";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCards } from "@/components/ui/StatCards";
+import { StatusBadge, toneFor } from "@/components/ui/StatusBadge";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { getOrgAccess } from "@/lib/billing-access";
 import { getBillingEventsByOrg } from "@/lib/billing-events";
 import { SUPPORTED_CURRENCIES, currencyLabel, formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/currency";
 import { homeCurrencyChangeImpact } from "@/lib/currency/home-currency-change";
 import { formatEATMediumDate } from "@/lib/date-eat";
-import { PLATFORM_PLAN_CHIP, PLATFORM_ROUTES, PLATFORM_STATUS_CHIP } from "@/lib/platform/routes";
-import { requirePlatformAdmin } from "@/lib/platform-admin";
-import {
-  setBillingStatusAction,
-  setPlanAction,
-  startImpersonationAction,
-  extendTrialAction,
-  toggleOrgActive,
-  purgeOrganisationAction,
-  setOrgTimezoneAction,
-  setOrgSmsSenderAction,
-  toggleOrgModuleAction,
-  resetOrgAdminPasswordAction,
-  changeOrgHomeCurrencyAction,
-} from "../../actions";
-import { UserPasswordResetForm } from "@/components/settings/UserPasswordResetForm";
+import { enumLabel } from "@/lib/labels";
+import { ALL_MODULES } from "@/lib/module-access";
 import { getSmsUsage, SMS_PLAN_QUOTAS } from "@/lib/notifications/sms-quota";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
-import { ALL_MODULES, MODULE_LABELS } from "@/lib/module-access";
-import { ModuleIcon } from "@/components/shared/ModuleIcon";
-import { DataTable } from "@/components/ui/DataTable";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
+import { planLabel } from "@/lib/plan-labels";
+import { plural } from "@/lib/plural";
+import { requirePlatformAdmin } from "@/lib/platform-admin";
+import { accessWords, planChangeWords, statusChangeWords, trialExtensionWords } from "@/lib/platform/change-words";
+import { paymentResult } from "@/lib/platform/payment-words";
+import {
+  PLATFORM_ORG_TABS,
+  PLATFORM_PLAN_TONE,
+  PLATFORM_ROUTES,
+  PLATFORM_STATUS_LABEL,
+  PLATFORM_STATUS_TONE,
+  platformOrgTab,
+} from "@/lib/platform/routes";
+import { canViewWorkspace } from "@/lib/org-context";
+import { prisma } from "@/lib/prisma";
+import { COMMON_ZONES } from "@/lib/zoned-time";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
-import { COMMON_ZONES, DEFAULT_ZONE } from "@/lib/zoned-time";
+import {
+  changeOrgHomeCurrencyAction,
+  extendTrialAction,
+  purgeOrganisationAction,
+  resetOrgAdminPasswordAction,
+  setBillingStatusAction,
+  setOrgModulesAction,
+  setOrgSmsSenderAction,
+  setOrgTimezoneAction,
+  setPlanAction,
+  startImpersonationAction,
+  toggleOrgActive,
+} from "../../actions";
+
 export const dynamic = "force-dynamic";
 
-const STATUS_CHIP = PLATFORM_STATUS_CHIP;
-const PLAN_CHIP = PLATFORM_PLAN_CHIP;
+const PLANS = ["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"] as const;
+const STATUSES = ["TRIALING", "ACTIVE", "PAST_DUE", "CANCELLED"] as const;
+const fmt = (date: Date | null) => (date ? formatEATMediumDate(date) : "—");
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{children}</p>;
-}
+type Org = NonNullable<Awaited<ReturnType<typeof readOrg>>>;
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-[var(--ink)]">{value}</p>
-    </div>
-  );
+/** The address may carry the business's short name in place of its id. */
+function readOrg(ref: string) {
+  return prisma.organization.findFirst({
+    where: { OR: [{ slug: ref }, { id: ref }] },
+    select: {
+      id: true, name: true, slug: true, plan: true, billingStatus: true, isActive: true,
+      deletionRequestedAt: true, timezone: true, baseCurrency: true,
+      trialEndsAt: true, planRenewsAt: true, planCancelledAt: true,
+      flwSubscriptionId: true, createdAt: true,
+      _count: { select: { users: true, jobs: true } },
+    },
+  });
 }
 
 export default async function OrgDetailPage({
@@ -57,557 +82,379 @@ export default async function OrgDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ error?: string; purgeError?: string; currencyError?: string; currencyChanged?: string }>;
+  searchParams: Promise<{ tab?: string; purgeError?: string; currencyError?: string; currencyChanged?: string }>;
 }) {
-  const { id: ref } = await params;
-  const sp = searchParams ? await searchParams : {};
   await requirePlatformAdmin();
-  // The address may carry the organisation's short name in place of its id.
-  const bySlug = await prisma.organization.findUnique({ where: { slug: ref }, select: { id: true } }).catch(() => null);
-  const id = bySlug?.id ?? ref;
-
-  const org = await prisma.organization.findUnique({
-    where: { id },
-    select: {
-      id: true, name: true, slug: true, plan: true, billingStatus: true,
-      isActive: true, deletionRequestedAt: true, timezone: true, trialEndsAt: true, planRenewsAt: true, planCancelledAt: true,
-      flwSubscriptionId: true, flwCustomerId: true,
-      createdAt: true, updatedAt: true,
-      _count: { select: { users: true, jobs: true } },
-    },
-  }).catch(() =>
-    prisma.organization.findUnique({
-      where: { id },
-      select: { id: true, name: true, slug: true, isActive: true, createdAt: true, updatedAt: true, _count: { select: { users: true, jobs: true } } },
-    }).then((r) => r ? { ...r, plan: "STARTER" as const, billingStatus: "TRIALING" as const, isActive: r.isActive, trialEndsAt: null, planRenewsAt: null, planCancelledAt: null, flwSubscriptionId: null, flwCustomerId: null } : null)
-  );
-
+  const { id: ref } = await params;
+  const sp = await searchParams;
+  const org = await readOrg(ref);
   if (!org) notFound();
-  // Absent on the fallback read for a database that predates the column.
-  const orgZone = "timezone" in org && typeof org.timezone === "string" ? org.timezone : DEFAULT_ZONE;
-  // The organisation's current zone is always offered, even one outside the short list.
-  const zoneOptions = COMMON_ZONES.some((option) => option.zone === orgZone)
-    ? COMMON_ZONES
-    : [{ zone: orgZone, label: orgZone }, ...COMMON_ZONES];
-  const deletionRequestedAt: Date | null = "deletionRequestedAt" in org ? (org.deletionRequestedAt as Date | null) : null;
 
-  const [orgUsers, billingHistory, smsUsed, orgWaCfg, moduleGrants] = await Promise.all([
-    prisma.user.findMany({
-      where: { orgId: id, deletedAt: null },
-      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
-      orderBy: { createdAt: "asc" },
-    }).catch(() => []),
-    getBillingEventsByOrg(id).catch(() => []),
-    getSmsUsage(id),
-    getOrgWhatsAppConfig(id).catch(() => null),
-    prisma.orgModuleGrant.findMany({ where: { orgId: id }, select: { module: true } }).catch(() => []),
-  ]);
-
-  // Read on its own so the page still opens on a database that predates the column.
-  const homeCurrency = await prisma.organization
-    .findUnique({ where: { id }, select: { baseCurrency: true } })
-    .then((row) => normalizeCurrency(row?.baseCurrency, "UGX"))
-    .catch(() => null);
-  const currencyImpact = homeCurrency ? await homeCurrencyChangeImpact(prisma, id, homeCurrency).catch(() => null) : null;
-  const [changedFrom, changedTo] = String(sp.currencyChanged ?? "").split(",");
-  const currencyChanged = isSupportedCurrency(changedTo ?? "") && changedTo === homeCurrency ? { from: changedFrom, to: changedTo } : null;
-
-  const enabledModuleSet = new Set(moduleGrants.map((g) => g.module as string));
-  const smsLimit  = SMS_PLAN_QUOTAS[org.plan] ?? 200;
-  const smsPct    = Math.min(100, Math.round((smsUsed / smsLimit) * 100));
-  const totalPaid = billingHistory
-    .filter((e) => e.status === "successful" && e.event === "charge.completed")
-    .reduce((s, e) => s + e.amount, 0);
-
-  const fmt = (d: Date | null) => (d ? formatEATMediumDate(d) : "—");
+  const tab = platformOrgTab(sp.tab);
 
   return (
-    <div className="space-y-6">
-      {org.slug && org.slug !== id ? <SwapAddress from={id} to={org.slug} /> : null}
-      <FormErrorBanner message={sp.error} />
+    <div className="space-y-4">
+      {org.slug && org.slug !== ref ? <SwapAddress from={ref} to={org.slug} /> : null}
 
-      {/* Back + breadcrumb */}
-      <Link href={PLATFORM_ROUTES.home} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
-        Organisations
-      </Link>
-
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-[var(--ink)]">{org.name}</h1>
-            <span className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold ${PLAN_CHIP[org.plan] ?? ""}`}>
-              {planLabel(org.plan)}
+      <PageHeader
+        title={org.name}
+        description={`/${org.slug}, joined ${fmt(org.createdAt)}`}
+        actions={
+          <>
+            <span className="flex flex-wrap items-center gap-2 self-center">
+              <StatusBadge tone={toneFor(PLATFORM_PLAN_TONE, org.plan)}>{planLabel(org.plan)}</StatusBadge>
+              <StatusBadge tone={toneFor(PLATFORM_STATUS_TONE, org.billingStatus)}>{PLATFORM_STATUS_LABEL[org.billingStatus]}</StatusBadge>
+              {org.isActive ? null : <StatusBadge tone="danger">Deactivated</StatusBadge>}
             </span>
-            <span className={`rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold ${STATUS_CHIP[org.billingStatus] ?? ""}`}>
-              {org.billingStatus}
-            </span>
-            {!org.isActive && (
-              <span className="rounded-full border border-red-400/30 bg-red-500/10 px-2.5 py-0.5 text-[0.8125rem] font-semibold text-red-700 dark:text-red-400">
-                INACTIVE
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">/{org.slug} · created {fmt(org.createdAt)}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <a
-            href="/api/admin/db-health"
-            target="_blank"
-            className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:border-amber-400/60 hover:text-amber-600"
-          >
-            DB Health
-          </a>
-        </div>
-      </div>
+            <Button href={PLATFORM_ROUTES.home} variant="secondary" size="sm">All businesses</Button>
+          </>
+        }
+      />
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: "Users",            value: org._count.users },
-          { label: "Jobs",             value: org._count.jobs },
-          { label: "Total Paid",       value: formatMoney(totalPaid) },
-          { label: `SMS ${smsUsed}/${smsLimit}`, value: `${smsPct}%` },
-        ].map((m) => (
-          <div key={m.label} className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{m.label}</p>
-            <p className="mt-1 text-xl font-bold text-[var(--ink)]">{m.value}</p>
-          </div>
-        ))}
-      </div>
+      <PartTabs
+        label={`Parts of ${org.name}`}
+        tabs={PLATFORM_ORG_TABS.map(({ key, label }) => ({ href: PLATFORM_ROUTES.org(org.slug || org.id, key), label, active: tab === key }))}
+      />
 
-      {/* Billing info */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
-        <SectionTitle>Billing Info</SectionTitle>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Plan" value={planLabel(org.plan)} />
-          <Field label="Trial ends" value={fmt(org.trialEndsAt)} />
-          <Field label="Renews" value={fmt(org.planRenewsAt)} />
-          <Field label="Pesapal subscription number" value={<span className="mono text-xs">{org.flwSubscriptionId ?? "—"}</span>} />
-        </div>
-      </div>
+      {tab === "overview" ? <OverviewPart org={org} /> : null}
+      {tab === "billing" ? <BillingPart org={org} /> : null}
+      {tab === "modules" ? <ModulesPart org={org} /> : null}
+      {tab === "users" ? <UsersPart org={org} /> : null}
+      {tab === "settings" ? <SettingsPart org={org} sp={sp} /> : null}
+    </div>
+  );
+}
 
-      {/* Support: view the workspace as the customer sees it */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
-        <SectionTitle>Support Access</SectionTitle>
-        <p className="text-xs leading-5 text-[var(--ink-muted)]">
-          Opens this organisation&rsquo;s workspace as they see it, read-only, for 30 minutes.
-          Nothing can be changed while viewing, a banner stays on screen throughout, and both
-          starting and stopping are written to the audit log.
+async function OverviewPart({ org }: { org: Org }) {
+  const [payments, smsUsed, granted, canView] = await Promise.all([
+    getBillingEventsByOrg(org.id),
+    getSmsUsage(org.id),
+    prisma.orgModuleGrant.count({ where: { orgId: org.id } }),
+    canViewWorkspace(org.id),
+  ]);
+  const smsLimit = SMS_PLAN_QUOTAS[org.plan] ?? 200;
+  const paid = payments
+    .filter((e) => e.status === "successful" && e.event === "charge.completed")
+    .reduce((sum, e) => sum + e.amount, 0);
+  const access = getOrgAccess(org);
+
+  return (
+    <>
+      <Panel
+        title="Where they stand"
+        aside={<StatusBadge tone={access.isSuspended ? "danger" : "success"}>{access.isSuspended ? "Read-only" : "Full use"}</StatusBadge>}
+      >
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Fact label="Plan">{planLabel(org.plan)}</Fact>
+          <Fact label="Trial ends">{fmt(org.trialEndsAt)}</Fact>
+          <Fact label="Renews">{fmt(org.planRenewsAt)}</Fact>
+          <Fact label="Modules">{granted === 0 ? "All" : `${granted} of ${ALL_MODULES.length}`}</Fact>
+        </dl>
+      </Panel>
+
+      <StatCards
+        phone="compact"
+        cards={[
+          { label: "Users", value: org._count.users, href: PLATFORM_ROUTES.org(org.slug, "users") },
+          { label: "Jobs", value: org._count.jobs },
+          { label: "Paid in total", value: formatMoney(paid), href: PLATFORM_ROUTES.org(org.slug, "billing") },
+          { label: "SMS this month", value: `${smsUsed} of ${smsLimit}`, tone: smsUsed >= smsLimit ? "warn" : "neutral" },
+        ]}
+      />
+
+      <Panel title="See what they see">
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          Opens their workspace for 30 minutes. You can look at everything and change nothing. Starting and stopping are both recorded in the audit log.
         </p>
-        <form action={startImpersonationAction}>
-          <input type="hidden" name="orgId" value={org.id} />
-          <SubmitButton variant="secondary" size="sm">View as this organisation</SubmitButton>
-        </form>
-      </div>
-
-      {/* Billing controls */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-4">
-        <SectionTitle>Billing Controls</SectionTitle>
-        <div className="flex flex-wrap gap-3">
-
-          {/* Set plan */}
-          <form action={setPlanAction} className="flex items-center gap-2">
+        {canView ? (
+          <form action={startImpersonationAction}>
             <input type="hidden" name="orgId" value={org.id} />
-            <label className="text-xs font-semibold text-[var(--ink-muted)]">Plan</label>
-            <select name="plan" defaultValue={org.plan} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]">
-              <option value="STARTER">{planLabel("STARTER")}</option>
-              <option value="STANDARD">{planLabel("STANDARD")}</option>
-              <option value="GROWTH">{planLabel("GROWTH")}</option>
-              <option value="PREMIUM">{planLabel("PREMIUM")}</option>
-              <option value="ENTERPRISE">{planLabel("ENTERPRISE")}</option>
-            </select>
-            <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
-              Set Plan
-            </SubmitButton>
+            <SubmitButton variant="secondary">View as {org.name}</SubmitButton>
           </form>
+        ) : (
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Open Platform on duukar.com to do this. This address serves Eagle Info only.</p>
+        )}
+      </Panel>
+    </>
+  );
+}
 
-          <div className="w-px bg-[var(--line)] self-stretch" />
+async function BillingPart({ org }: { org: Org }) {
+  const events = await getBillingEventsByOrg(org.id);
+  const payments = events.filter((e) => e.event !== "charge.rejected");
+  const notices = events.length - payments.length;
+  const { name } = org;
+  const plans: Choice[] = PLANS.map((plan) => ({ value: plan, label: planLabel(plan), ...planChangeWords(name, org, plan) }));
+  const statuses: Choice[] = STATUSES.map((status) => ({
+    value: status,
+    label: PLATFORM_STATUS_LABEL[status],
+    danger: status === "PAST_DUE" || status === "CANCELLED",
+    ...statusChangeWords(name, org, status),
+  }));
+  const extensions: Choice[] = [7, 14, 30, 60, 90].map((days) => ({ value: String(days), label: `${days} days`, ...trialExtensionWords(name, org, days) }));
 
-          {/* Set billing status */}
-          <form action={setBillingStatusAction} className="flex items-center gap-2">
-            <input type="hidden" name="orgId" value={org.id} />
-            <label className="text-xs font-semibold text-[var(--ink-muted)]">Status</label>
-            <select name="status" defaultValue={org.billingStatus} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]">
-              <option value="TRIALING">Trialing</option>
-              <option value="ACTIVE">Active</option>
-              <option value="PAST_DUE">Payment overdue</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
-            <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
-              Set Status
-            </SubmitButton>
-          </form>
+  return (
+    <>
+      <Panel title="Subscription">
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Fact label="Plan">{planLabel(org.plan)}</Fact>
+          <Fact label="Status">{PLATFORM_STATUS_LABEL[org.billingStatus]}</Fact>
+          <Fact label="Trial ends">{fmt(org.trialEndsAt)}</Fact>
+          <Fact label="Renews">{fmt(org.planRenewsAt)}</Fact>
+          {org.flwSubscriptionId ? <Fact label="Pesapal subscription number"><span className="mono">{org.flwSubscriptionId}</span></Fact> : null}
+        </dl>
+      </Panel>
 
-          <div className="w-px bg-[var(--line)] self-stretch" />
-
-          {/* Extend trial */}
-          <form action={extendTrialAction} className="flex items-center gap-2">
-            <input type="hidden" name="orgId" value={org.id} />
-            <label className="text-xs font-semibold text-[var(--ink-muted)]">Trial</label>
-            <select name="days" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]">
-              <option value="7">+7 days</option>
-              <option value="14">+14 days</option>
-              <option value="30">+30 days</option>
-              <option value="60">+60 days</option>
-              <option value="90">+90 days</option>
-            </select>
-            <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
-              Extend Trial
-            </SubmitButton>
-          </form>
-        </div>
-      </div>
-
-      {/* Integrations */}
-      <div className="grid gap-4 lg:grid-cols-2">
-
-        {/* SMS Sender */}
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
-          <div>
-            <SectionTitle>SMS Sender Name</SectionTitle>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Letters and numbers, 11 at most. Africa&apos;s Talking must approve the name first. Leave blank for platform default.</p>
-          </div>
-          <form action={setOrgSmsSenderAction} className="flex items-center gap-2">
-            <input type="hidden" name="orgId" value={org.id} />
-            <input
-              type="text" name="senderId"
-              defaultValue={orgWaCfg?.atSenderId ?? ""}
-              maxLength={11} pattern="[A-Za-z0-9]*"
-              className="w-40 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 mono text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            />
-            <SubmitButton bare className="rounded-lg bg-[var(--accent)]/20 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30">
-              Save
-            </SubmitButton>
-            {orgWaCfg?.atSenderId && (
-              <span className="text-xs text-[var(--ink-muted)]">Current: <span className="mono font-semibold text-[var(--ink)]">{orgWaCfg.atSenderId}</span></span>
-            )}
-          </form>
-        </div>
-      </div>
-
-      {/* Users */}
-      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-        <div className="border-b border-[var(--line)] px-5 py-3">
-          <SectionTitle>Users ({orgUsers.length})</SectionTitle>
-        </div>
+      <Panel title="Payments" aside={<span className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{payments.length}</span>} flush>
         <DataTable
           frameless
-          rows={orgUsers}
-          getRowKey={(u) => u.id}
-          empty="No users."
-          columns={[
-            {
-              key: "name",
-              header: "Name",
-              className: "font-medium text-[var(--ink)]",
-              cell: (u) => u.name,
-            },
-            {
-              key: "email",
-              header: "Email",
-              className: "text-[var(--ink-muted)]",
-              cell: (u) => u.email,
-            },
-            {
-              key: "role",
-              header: "Role",
-              cell: (u) => <StatusBadge tone="neutral">{plainCode(u.role)}</StatusBadge>,
-            },
-            {
-              key: "status",
-              header: "Status",
-              cell: (u) => (
-                <StatusBadge tone={u.isActive ? "success" : "neutral"}>
-                  {u.isActive ? "Active" : "Inactive"}
-                </StatusBadge>
-              ),
-            },
-            {
-              key: "joined",
-              header: "Joined",
-              headerClassName: "hidden sm:table-cell",
-              className: "hidden text-[var(--ink-muted)] sm:table-cell",
-              cell: (u) => fmt(u.createdAt),
-            },
-          ]}
-        />
-      </div>
-
-      {/* Admin access — reset a locked-out org administrator */}
-      {orgUsers.some((u) => u.role === "ADMIN") && (
-        <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-          <div className="border-b border-[var(--line)] px-5 py-3">
-            <SectionTitle>Admin Access</SectionTitle>
-          </div>
-          <div className="space-y-3 px-5 py-4">
-            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-              Sets a new password and signs them out everywhere.
-            </p>
-            {orgUsers.filter((u) => u.role === "ADMIN").map((u) => (
-              <div key={u.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/40 px-3 py-2.5">
-                <p className="mb-2 text-[0.8125rem] font-medium text-[var(--ink)]">
-                  {u.name} <span className="text-[var(--ink-muted)]">· {u.email}</span>
-                </p>
-                <UserPasswordResetForm userId={u.id} action={resetOrgAdminPasswordAction} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Payment history */}
-      <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-        <div className="border-b border-[var(--line)] px-5 py-3">
-          <SectionTitle>Payment History ({billingHistory.length})</SectionTitle>
-        </div>
-        <DataTable
-          frameless
-          rows={billingHistory}
+          rows={payments}
           getRowKey={(e) => e.id}
-          empty="No payment records yet."
+          empty="No payments yet."
           columns={[
-            {
-              key: "date",
-              header: "Date",
-              className: "text-[var(--ink-muted)]",
-              cell: (e) => fmt(e.createdAt),
-            },
-            {
-              key: "event",
-              header: "Event",
-              className: "text-[var(--ink)]",
-              cell: (e) => e.event,
-            },
+            { key: "date", header: "Date", className: "whitespace-nowrap text-[var(--ink-muted)]", cell: (e) => fmt(e.createdAt) },
+            { key: "plan", header: "Plan", cell: (e) => (e.plan ? planLabel(e.plan) : "—") },
             {
               key: "status",
-              header: "Status",
-              cell: (e) => (
-                <StatusBadge tone={e.status === "successful" ? "success" : "danger"}>{plainCode(e.status)}</StatusBadge>
-              ),
+              header: "Result",
+              cell: (e) => {
+                const result = paymentResult(e.status);
+                return <StatusBadge tone={result.tone}>{result.label}</StatusBadge>;
+              },
             },
             {
               key: "amount",
               header: "Amount",
               align: "right",
-              className: "mono text-[var(--ink)]",
+              className: "whitespace-nowrap font-semibold tabular-nums",
               cell: (e) => (e.amount > 0 ? formatMoney(e.amount, normalizeCurrency(e.currency, "UGX")) : "—"),
             },
-            {
-              key: "reference",
-              header: "Reference",
-              headerClassName: "hidden md:table-cell",
-              className: "hidden mono text-[0.75rem] text-[var(--ink-muted)] md:table-cell",
-              cell: (e) => e.txRef ?? "—",
-            },
+            { key: "reference", header: "Reference", className: "mono max-w-[180px] truncate text-[var(--ink-muted)]", cell: (e) => (e.txRef ? <span title={e.txRef}>{e.txRef}</span> : "—") },
           ]}
         />
-      </div>
+        {notices > 0 ? (
+          <p className="border-t border-[var(--line)] px-4 py-2.5 text-[0.75rem] text-[var(--ink-muted)]">
+            {plural(notices, "notice")} from Pesapal about this business changed nothing. <Link href={`${PLATFORM_ROUTES.payments}?show=notices`} className="font-semibold text-[var(--accent)] hover:underline">See notices</Link>
+          </p>
+        ) : null}
+      </Panel>
 
-      {/* Time zone */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
-        <div>
-          <SectionTitle>Time Zone</SectionTitle>
-          <p className="mt-1 text-xs text-[var(--ink-muted)]">When this business&apos;s day starts on its dashboard.</p>
+      <Panel title="Change by hand" description="For an arrangement made outside the system. A payment through Pesapal changes these by itself.">
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          <ChoiceForm key={`plan-${org.plan}`} action={setPlanAction} orgId={org.id} name="plan" label="Plan" choices={plans} current={org.plan} submitLabel="Change plan" />
+          <ChoiceForm key={`status-${org.billingStatus}`} action={setBillingStatusAction} orgId={org.id} name="status" label="Status" choices={statuses} current={org.billingStatus} submitLabel="Change status" />
+          <ChoiceForm
+            action={extendTrialAction}
+            orgId={org.id}
+            name="days"
+            label="More trial time"
+            choices={extensions}
+            submitLabel="Extend trial"
+          />
         </div>
-        <form action={setOrgTimezoneAction} className="flex flex-wrap items-center gap-2">
-          <input type="hidden" name="orgId" value={org.id} />
-          <select
-            name="timezone"
-            defaultValue={orgZone}
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm text-[var(--ink)]"
-          >
-            {zoneOptions.map((option) => (
-              <option key={option.zone} value={option.zone}>{option.label}</option>
-            ))}
-          </select>
-          <SubmitButton bare className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)]">
-            Save
-          </SubmitButton>
-        </form>
-      </div>
+      </Panel>
+    </>
+  );
+}
 
-      {/* Home currency: only the platform owner can change it once records exist */}
-      {homeCurrency ? (
-        <div id="home-currency" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-3">
-          <div>
-            <SectionTitle>Home currency</SectionTitle>
-            <p className="mt-1 text-sm font-semibold text-[var(--ink)]">{currencyLabel(homeCurrency)}</p>
-          </div>
-          {currencyChanged ? (
-            <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              Home currency changed from {currencyChanged.from} to {currencyChanged.to}. Nothing was converted.
-            </p>
-          ) : null}
-          {sp.currencyError ? <p role="alert" className="text-xs font-semibold text-red-600">{sp.currencyError}</p> : null}
-          <div className="space-y-1.5 text-xs leading-5 text-[var(--ink-muted)]">
-            <p>
-              The business&rsquo;s own administrators cannot change this once they have records. You can, from here.
-            </p>
-            <p>
-              Nothing is converted. Invoices, quotations, purchase orders and supplier bills keep the currency and the
-              figures they have. From then on they are records in another currency: they count as nothing in totals
-              until the business gives each one an exchange rate on Settings, Currencies.
-            </p>
-            <p>
-              Product costs and prices, sales targets and lead values have no currency of their own. They keep their
-              numbers and are read in the new currency, so the business must check them.
-            </p>
-            <p>
-              A business with money already recorded cannot be changed: its ledger, payments, expenses, job prices and
-              stock costs have no currency of their own and would be read in the new currency with the old figures.
-            </p>
-          </div>
-          {!currencyImpact ? (
-            <p className="text-xs font-semibold text-red-600">This business&rsquo;s records could not be checked, so the home currency cannot be changed now.</p>
-          ) : currencyImpact.blockers.length > 0 ? (
-            <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-              <p className="font-semibold">The home currency cannot be changed for this business. It has:</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                {currencyImpact.blockers.map((blocker) => (
-                  <li key={blocker.key}>{blocker.label}: {blocker.count.toLocaleString("en-US")}</li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <>
-              <p className="text-xs text-[var(--ink)]">
-                If you change it now: {currencyImpact.keptInOldCurrency.toLocaleString("en-US")} record(s) stay in {homeCurrency} and
-                will need an exchange rate; {currencyImpact.relabelled.products.toLocaleString("en-US")} product(s),{" "}
-                {currencyImpact.relabelled.salesTargets.toLocaleString("en-US")} sales target(s) and{" "}
-                {currencyImpact.relabelled.leads.toLocaleString("en-US")} lead value(s) will be read in the new currency.
-              </p>
-              <form action={changeOrgHomeCurrencyAction} className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="orgId" value={org.id} />
-                <label htmlFor="newCurrency" className="text-xs font-semibold text-[var(--ink-muted)]">New home currency</label>
-                <select
-                  id="newCurrency"
-                  name="newCurrency"
-                  required
-                  defaultValue=""
-                  className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                >
-                  <option value="" disabled>Choose a currency</option>
-                  {SUPPORTED_CURRENCIES.filter((code) => code !== homeCurrency).map((code) => (
-                    <option key={code} value={code}>{currencyLabel(code)}</option>
-                  ))}
-                </select>
-                <input
-                  name="confirmName"
-                  required
-                  autoComplete="off"
-                  aria-label="Type the business's name to confirm"
-                  placeholder={`Type "${org.name}" to confirm`}
-                  className="min-w-[16rem] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-xs text-[var(--ink)] outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-                <SubmitButton bare className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-500/20 dark:text-red-400">
-                  Change home currency
-                </SubmitButton>
-              </form>
-            </>
-          )}
-        </div>
+async function ModulesPart({ org }: { org: Org }) {
+  const grants = await prisma.orgModuleGrant.findMany({ where: { orgId: org.id }, select: { module: true } });
+  const granted = grants.map((grant) => grant.module);
+  return (
+    <Panel title="Modules" description={`What ${org.name} sees in its menu. Changing these does not change its plan or price.`} flush>
+      <ModuleAccessForm key={[...granted].sort().join()} action={setOrgModulesAction} orgId={org.id} orgName={org.name} granted={granted} />
+    </Panel>
+  );
+}
+
+async function UsersPart({ org }: { org: Org }) {
+  const users = await prisma.user.findMany({
+    where: { orgId: org.id, deletedAt: null },
+    select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const admins = users.filter((user) => user.role === "ADMIN");
+
+  return (
+    <>
+      <Panel title="Users" aside={<span className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{users.length}</span>} flush>
+        <DataTable
+          frameless
+          rows={users}
+          getRowKey={(user) => user.id}
+          empty="No users."
+          columns={[
+            { key: "name", header: "Name", className: "font-semibold text-[var(--ink)]", cell: (user) => user.name },
+            { key: "email", header: "Email", className: "text-[var(--ink-muted)] [overflow-wrap:anywhere]", cell: (user) => user.email },
+            { key: "role", header: "Role", cell: (user) => enumLabel(user.role) },
+            { key: "status", header: "Status", cell: (user) => <StatusBadge tone={user.isActive ? "success" : "neutral"}>{user.isActive ? "Active" : "Deactivated"}</StatusBadge> },
+            { key: "joined", header: "Joined", className: "whitespace-nowrap text-[var(--ink-muted)]", cell: (user) => fmt(user.createdAt) },
+          ]}
+        />
+      </Panel>
+
+      {admins.length > 0 ? (
+        <Panel title="An administrator is locked out" description="Sets a new password, turns off two-step sign-in and signs them out everywhere. They choose their own password when they next sign in.">
+          {admins.map((user) => (
+            <FoldSection key={user.id} always title={user.name} hint={user.email}>
+              <div className="rounded-b-xl border border-[var(--line)] px-4 py-3">
+                <UserPasswordResetForm userId={user.id} action={resetOrgAdminPasswordAction} />
+              </div>
+            </FoldSection>
+          ))}
+        </Panel>
       ) : null}
+    </>
+  );
+}
 
-      {/* Module access */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5 space-y-4">
-        <div>
-          <SectionTitle>Module Access</SectionTitle>
-          <p className="mt-1 text-xs text-[var(--ink-muted)]">
-            {enabledModuleSet.size === 0
-              ? "No modules explicitly granted — org sees all modules (default). Toggle any module to start managing access."
-              : `${enabledModuleSet.size} of ${ALL_MODULES.length} modules enabled.`}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {ALL_MODULES.map((mod) => {
-            const enabled = enabledModuleSet.size === 0 || enabledModuleSet.has(mod);
-            const isGranted = enabledModuleSet.has(mod);
-            return (
-              <form key={mod} action={toggleOrgModuleAction}>
-                <input type="hidden" name="orgId" value={org.id} />
-                <input type="hidden" name="module" value={mod} />
-                <input type="hidden" name="currentlyEnabled" value={String(isGranted)} />
-                <SubmitButton bare className={`w-full rounded-xl border px-3 py-3 text-left transition-colors hover:opacity-80 ${
- enabled && isGranted
- ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
- : isGranted
- ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
- : enabledModuleSet.size === 0
- ? "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"
- : "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)] opacity-60"
- }`}>
-                  <div className="flex items-center justify-between gap-1">
-                    <ModuleIcon module={mod} className="h-4 w-4 text-[var(--accent)]" />
-                    <span className={`h-2 w-2 rounded-full ${isGranted ? "bg-emerald-500" : enabledModuleSet.size === 0 ? "bg-[var(--ink-muted)]/30" : "bg-red-400"}`} />
-                  </div>
-                  <p className="mt-1.5 text-[0.8125rem] font-bold leading-tight">{MODULE_LABELS[mod]}</p>
-                  <p className="mt-0.5 text-[0.75rem] font-semibold opacity-60">
-                    {isGranted ? "ON — click to disable" : enabledModuleSet.size === 0 ? "default on" : "OFF — click to enable"}
-                  </p>
-                </SubmitButton>
-              </form>
-            );
-          })}
-        </div>
-        {enabledModuleSet.size === 0 && (
-          <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-            <strong>Tip:</strong> Enabling any module switches this org from &ldquo;all access&rdquo; to explicit grant mode. Only enabled modules will appear in the sidebar.
-          </p>
-        )}
+async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; currencyError?: string; currencyChanged?: string } }) {
+  const homeCurrency = normalizeCurrency(org.baseCurrency, "UGX");
+  const [messaging, currencyImpact] = await Promise.all([
+    getOrgWhatsAppConfig(org.id).catch(() => null),
+    homeCurrencyChangeImpact(prisma, org.id, homeCurrency).catch(() => null),
+  ]);
+  const [changedFrom, changedTo] = String(sp.currencyChanged ?? "").split(",");
+  const currencyChanged = isSupportedCurrency(changedTo ?? "") && changedTo === homeCurrency ? { from: changedFrom, to: changedTo } : null;
+  // The current zone is always offered, even one outside the short list.
+  const zones = COMMON_ZONES.some((option) => option.zone === org.timezone)
+    ? COMMON_ZONES
+    : [{ zone: org.timezone, label: org.timezone }, ...COMMON_ZONES];
+  const { deletionRequestedAt } = org;
+
+  return (
+    <>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="SMS sender name" description="What their clients see as the sender. Africa's Talking must approve the name first. Leave it blank to use the default.">
+          <form action={setOrgSmsSenderAction} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="orgId" value={org.id} />
+            <div className="min-w-0 flex-1 sm:max-w-xs">
+              <label htmlFor="senderId" className={platformLabelClass}>Sender name, 11 letters or numbers at most</label>
+              <input id="senderId" type="text" name="senderId" defaultValue={messaging?.atSenderId ?? ""} maxLength={11} pattern="[A-Za-z0-9]*" className={`${platformSelectClass} w-full`} />
+            </div>
+            <SubmitButton variant="secondary">Save</SubmitButton>
+          </form>
+        </Panel>
+        <Panel title="Time zone" description="When their day starts on the dashboard.">
+          <ChoiceForm key={org.timezone} action={setOrgTimezoneAction} orgId={org.id} name="timezone" label="Time zone" choices={zones.map((option) => ({ value: option.zone, label: option.label }))} current={org.timezone} submitLabel="Save" />
+        </Panel>
       </div>
 
-      {/* Danger zone */}
-      <div className="rounded-xl border border-red-400/30 bg-red-500/5 p-5 space-y-3">
-        <SectionTitle>Danger Zone</SectionTitle>
-        <div className="flex flex-wrap items-center gap-4">
-          <form action={toggleOrgActive}>
-            <input type="hidden" name="orgId" value={org.id} />
-            <input type="hidden" name="isActive" value={String(org.isActive)} />
-            <SubmitButton bare className={`rounded-lg border px-4 py-2 text-xs font-semibold transition-colors ${
- org.isActive
- ? "border-red-400/30 bg-red-500/10 text-red-700 hover:bg-red-500/20 dark:text-red-400"
- : "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
- }`}>
-              {org.isActive ? "Deactivate Organisation" : "Reactivate Organisation"}
-            </SubmitButton>
-          </form>
-          <p className="text-xs text-red-600/70">
-            {org.isActive
-              ? "Deactivating blocks all org members from logging in."
-              : "Organisation is currently deactivated — members cannot log in."}
+      {/* Only the platform owner can change it once records exist. */}
+      <Panel id="home-currency" title="Home currency" aside={<span className="text-[0.8125rem] font-semibold text-[var(--ink)]">{currencyLabel(homeCurrency)}</span>}>
+        {currencyChanged ? (
+          <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[0.8125rem] font-semibold text-emerald-700 dark:text-emerald-400">
+            Home currency changed from {currencyChanged.from} to {currencyChanged.to}. Nothing was converted.
+          </p>
+        ) : null}
+        {sp.currencyError ? <p role="alert" className="text-[0.8125rem] font-semibold text-red-600 dark:text-red-400">{sp.currencyError}</p> : null}
+        <div className="space-y-1.5 text-[0.8125rem] leading-5 text-[var(--ink-muted)]">
+          <p>
+            The business&rsquo;s own administrators cannot change this once they have records. You can, from here.
+          </p>
+          <p>
+            Nothing is converted. Invoices, quotations, purchase orders and supplier bills keep the currency and the
+            figures they have. From then on they are records in another currency: they count as nothing in totals
+            until the business gives each one an exchange rate on Settings, Currencies.
+          </p>
+          <p>
+            Product costs and prices, sales targets and lead values have no currency of their own. They keep their
+            numbers and are read in the new currency, so the business must check them.
+          </p>
+          <p>
+            A business with money already recorded cannot be changed: its ledger, payments, expenses, job prices and
+            stock costs have no currency of their own and would be read in the new currency with the old figures.
           </p>
         </div>
-
-        {/* Only once the workspace's own administrator has asked for deletion.
-            Reactivating above cancels the request instead. */}
-        {deletionRequestedAt ? (
-          <div className="space-y-2 border-t border-red-400/20 pt-3">
-            <p className="text-sm font-semibold text-red-700 dark:text-red-400">
-              Deletion requested {fmt(deletionRequestedAt)} — due by {fmt(new Date(new Date(deletionRequestedAt).getTime() + 30 * 86_400_000))}
+        {!currencyImpact ? (
+          <p className="text-[0.8125rem] font-semibold text-red-600">This business&rsquo;s records could not be checked, so the home currency cannot be changed now.</p>
+        ) : currencyImpact.blockers.length > 0 ? (
+          <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[0.8125rem] text-amber-700 dark:text-amber-400">
+            <p className="font-semibold">The home currency cannot be changed for this business. It has:</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {currencyImpact.blockers.map((blocker) => (
+                <li key={blocker.key}>{blocker.label}: {blocker.count.toLocaleString("en-US")}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <>
+            <p className="text-[0.8125rem] text-[var(--ink)]">
+              If you change it now: {plural(currencyImpact.keptInOldCurrency, "record")} in {homeCurrency} will need an exchange rate;{" "}
+              {plural(currencyImpact.relabelled.products, "product")}, {plural(currencyImpact.relabelled.salesTargets, "sales target")} and{" "}
+              {plural(currencyImpact.relabelled.leads, "lead value")} will be read in the new currency.
             </p>
-            <p className="text-xs text-red-600/70">
-              Permanently removes the organisation and every record it owns. Reactivate instead to cancel the request.
-            </p>
-            {sp.purgeError ? <p role="alert" className="text-xs font-semibold text-red-600">{sp.purgeError}</p> : null}
-            <form action={purgeOrganisationAction} className="flex flex-wrap items-center gap-2">
+            <form action={changeOrgHomeCurrencyAction} className="flex flex-wrap items-center gap-2">
               <input type="hidden" name="orgId" value={org.id} />
+              <label htmlFor="newCurrency" className="text-[0.8125rem] font-medium text-[var(--ink)]">New home currency</label>
+              <select
+                id="newCurrency"
+                name="newCurrency"
+                required
+                defaultValue=""
+                className={platformSelectClass}
+              >
+                <option value="" disabled>Choose a currency</option>
+                {SUPPORTED_CURRENCIES.filter((code) => code !== homeCurrency).map((code) => (
+                  <option key={code} value={code}>{currencyLabel(code)}</option>
+                ))}
+              </select>
               <input
                 name="confirmName"
                 required
                 autoComplete="off"
+                aria-label="Type the business's name to confirm"
                 placeholder={`Type "${org.name}" to confirm`}
-                className="min-w-[16rem] rounded-lg border border-red-400/30 bg-[var(--panel)] px-3 py-2 text-xs text-[var(--ink)] outline-none"
+                className={`${platformSelectClass} w-full sm:w-72`}
               />
-              <SubmitButton bare className="rounded-lg border border-red-500/50 bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700">
-                Delete permanently
+              <SubmitButton variant="danger">
+                Change home currency
               </SubmitButton>
             </form>
-          </div>
-        ) : null}
-      </div>
+          </>
+        )}
+      </Panel>
 
-    </div>
+      <Panel title={org.isActive ? "Deactivate this business" : "Reactivate this business"}>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+          {org.isActive
+            ? "Their staff can still sign in and see their records, but nothing can be added or changed, except that an administrator can still record payments. Nothing is deleted."
+            : "Their workspace is read-only now. Reactivating gives back full use, if their plan is in order, and cancels any request to delete it."}
+        </p>
+        <ConfirmForm
+          action={toggleOrgActive}
+          fields={{ orgId: org.id, isActive: String(org.isActive) }}
+          label={org.isActive ? "Deactivate" : "Reactivate"}
+          variant={org.isActive ? "danger" : "secondary"}
+          confirm={
+            org.isActive
+              ? { title: `Deactivate ${org.name}?`, description: "Their staff can no longer add or change anything, starting now, until you reactivate it. An administrator can still record payments.", confirmLabel: "Deactivate" }
+              : { title: `Reactivate ${org.name}?`, description: `${accessWords(org)}${deletionRequestedAt ? " Their request to delete the business is cancelled." : ""}`, confirmLabel: "Reactivate" }
+          }
+        />
+      </Panel>
+
+      {/* Only once the workspace's own administrator has asked for deletion. */}
+      {deletionRequestedAt ? (
+        <Panel title="Deletion requested" aside={<StatusBadge tone="danger">Due by {fmt(new Date(deletionRequestedAt.getTime() + 30 * 86_400_000))}</StatusBadge>}>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+            Their administrator asked on {fmt(deletionRequestedAt)}. This permanently removes the business and every record it owns. Reactivate it instead to cancel the request.
+          </p>
+          {sp.purgeError ? <p role="alert" className="text-[0.8125rem] font-semibold text-red-600 dark:text-red-400">{sp.purgeError}</p> : null}
+          <form action={purgeOrganisationAction} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="orgId" value={org.id} />
+            <input
+              name="confirmName"
+              required
+              autoComplete="off"
+              aria-label="Type the business's name to confirm"
+              placeholder={`Type "${org.name}" to confirm`}
+              className={`${platformSelectClass} w-full sm:w-72`}
+            />
+            <SubmitButton variant="danger">Delete permanently</SubmitButton>
+          </form>
+        </Panel>
+      ) : null}
+    </>
   );
 }

@@ -35,7 +35,7 @@ describe("menus in another language", () => {
   it("is applied where the menus render, from the business's own setting", () => {
     expect(read("components/layout/AppSidebar.tsx")).toContain("translate(item.label, locale)");
     expect(read("components/layout/BottomNav.tsx")).toContain("translate(item.label, locale)");
-    expect(read("app/(app)/layout.tsx")).toContain("locale={org?.locale}");
+    expect(read("components/layout/AppFrame.tsx")).toContain("locale={org?.locale}");
   });
 });
 
@@ -134,6 +134,6 @@ describe("page text in another language", () => {
   });
 
   it("is mounted for the whole signed-in app, from the business's setting", () => {
-    expect(readFileSync("app/(app)/layout.tsx", "utf8")).toContain("<PageTranslator locale={org?.locale} />");
+    expect(readFileSync("components/layout/AppFrame.tsx", "utf8")).toContain("<PageTranslator locale={org?.locale} />");
   });
 });

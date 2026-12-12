@@ -1,149 +1,110 @@
-import { plainStatus } from "@/lib/portal/status-label";
 import Link from "next/link";
-import { getRecentBillingEvents, getTotalRevenue, getMonthlyRevenue } from "@/lib/billing-events";
+
+import { Button } from "@/components/ui/Button";
+import { DataTable, TablePagination } from "@/components/ui/DataTable";
+import { StatCards } from "@/components/ui/StatCards";
+import { Panel } from "@/components/platform/Panel";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { PartTabs } from "@/components/platform/PartTabs";
+import { billingEventsPage, countBillingEvents, getMonthlyRevenue, getTotalRevenue } from "@/lib/billing-events";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATMediumDate } from "@/lib/date-eat";
-import { PLATFORM_ROUTES } from "@/lib/platform/routes";
-import { requirePlatformAdmin } from "@/lib/platform-admin";
+import { PAGE_SIZE, pageHrefBuilder, paginationView, parsePage, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { planLabel } from "@/lib/plan-labels";
-import { DataTable, TablePagination } from "@/components/ui/DataTable";
-import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
-import { StatusBadge } from "@/components/ui/StatusBadge";
+import { requirePlatformAdmin } from "@/lib/platform-admin";
+import { paymentResult, type PaymentKind } from "@/lib/platform/payment-words";
+import { PLATFORM_ROUTES } from "@/lib/platform/routes";
 
 export const dynamic = "force-dynamic";
 
 export default async function PaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; size?: string; }>;
+  searchParams: Promise<{ page?: string; size?: string; show?: string }>;
 }) {
   await requirePlatformAdmin();
 
   const params = await searchParams;
-  const page = parsePage(params.page);
+  const kind: PaymentKind = params.show === "notices" ? "notices" : "payments";
   const pageSize = parsePageSize(params.size);
 
-  const [events, totalRevenue, monthRevenue] = await Promise.all([
-    getRecentBillingEvents(100),
+  const [counts, totalRevenue, monthRevenue] = await Promise.all([
+    countBillingEvents(),
     getTotalRevenue(),
     getMonthlyRevenue(),
   ]);
+  const pageView = paginationView(parsePage(params.page), counts[kind], pageSize);
+  const rows = await billingEventsPage(kind, pageView.skip, pageView.take);
 
-  // KPI is computed from the whole fetched dataset before slicing for display.
-  const successfulCount = events.filter(
-    (e) => e.status === "successful" && e.event === "charge.completed",
-  ).length;
-
-  const pageView = paginationView(page, events.length, pageSize);
-  const pageRows = events.slice(pageView.skip, pageView.skip + pageView.take);
-  const paymentsHrefFilters = {
-    size: pageSize !== PAGE_SIZE ? pageSize : "",
-  };
-  const paymentsHref = pageHrefBuilder("/platform/payments", paymentsHrefFilters);
-  const paymentsHrefSize = sizeHrefBuilder("/platform/payments", paymentsHrefFilters);
-
-  const fmt = (d: Date) => formatEATMediumDate(d);
+  const filters = { show: kind === "notices" ? "notices" : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--ink)]">Payments</h1>
-        <p className="mt-1 text-sm text-[var(--ink-muted)]">Subscription payments, as Pesapal reported them</p>
-      </div>
+    <div className="space-y-4">
+      <StatCards
+        phone="compact"
+        cards={[
+          { label: "Collected this month", value: formatMoney(monthRevenue) },
+          { label: "Collected in total", value: formatMoney(totalRevenue) },
+          { label: "Payments received", value: counts.paid },
+        ]}
+      />
 
-      {/* These three answer the questions this table cannot: whether the
-          deployment can take money at all, what the organisations look like
-          against their subscriptions, and whether a specific Pesapal
-          transaction was actually honoured. They were reachable only by typing
-          the URL, which is the same as not existing. */}
-      <div className="flex flex-wrap gap-2">
-        <a href="/api/admin/pesapal-health"
-           className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)] transition-colors">
-          Payment readiness check
-          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Can the system take a real payment right now?</span>
-        </a>
-        <a href="/api/admin/billing-reconcile"
-           className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)] transition-colors">
-          Billing reconciliation
-          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Each subscription against the payments recorded for it</span>
-        </a>
-        <a href="/api/admin/verify-payments"
-           className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] hover:border-[var(--accent)] transition-colors">
-          Verify Pesapal transactions
-          <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">Paste Pesapal payment numbers to see whether each was applied</span>
-        </a>
-      </div>
+      <PartTabs
+        label="Payments or notices"
+        tabs={[
+          { href: PLATFORM_ROUTES.payments, label: "Payments", count: counts.payments, active: kind === "payments" },
+          { href: `${PLATFORM_ROUTES.payments}?show=notices`, label: "Notices not applied", count: counts.notices, active: kind === "notices" },
+        ]}
+      />
+      {kind === "notices" ? (
+        <p className="px-1 text-[0.8125rem] text-[var(--ink-muted)]">
+          Messages from Pesapal that did not change any subscription. One with a business&rsquo;s name is worth checking; one without carried nothing to match it to.
+        </p>
+      ) : null}
 
-      {/* Summary */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Revenue This Month</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--ink)]">{formatMoney(monthRevenue)}</p>
-        </div>
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Total Revenue</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--ink)]">{formatMoney(totalRevenue)}</p>
-        </div>
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Successful Transactions</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--ink)]">{successfulCount}</p>
-        </div>
-      </div>
-
-      {/* Event log */}
-      <DataTable stickyHeader
-        rows={pageRows}
+      <DataTable
+        stickyHeader
+        rows={rows}
         getRowKey={(e) => e.id}
-        empty="No payments yet."
+        empty={kind === "notices" ? "No notices." : "No payments yet."}
         columns={[
           {
             key: "date",
             header: "Date",
-            className: "text-[var(--ink-muted)] whitespace-nowrap",
-            cell: (e) => fmt(e.createdAt),
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
+            cell: (e) => formatEATMediumDate(e.createdAt),
           },
           {
             key: "org",
-            header: "Organisation",
-            cell: (e) => (
-              <Link href={PLATFORM_ROUTES.org(e.orgId)} className="font-medium text-[var(--ink)] hover:underline">
-                {e.orgName ?? e.orgId}
-              </Link>
-            ),
+            header: "Business",
+            cell: (e) =>
+              e.orgName ? (
+                <Link href={PLATFORM_ROUTES.org(e.orgId, "billing")} className="font-medium text-[var(--ink)] hover:underline">{e.orgName}</Link>
+              ) : (
+                <span className="text-[var(--ink-muted)]">Not known</span>
+              ),
           },
-          {
-            key: "event",
-            header: "Event",
-            className: "text-[var(--ink)]",
-            cell: (e) => e.event,
-          },
+          { key: "plan", header: "Plan", className: "text-[var(--ink-muted)]", cell: (e) => (e.plan ? planLabel(e.plan) : "—") },
           {
             key: "status",
-            header: "Status",
-            cell: (e) => (
-              <StatusBadge tone={e.status === "successful" ? "success" : e.status === "cancelled" ? "neutral" : "danger"}>
-                {plainStatus(e.status)}
-              </StatusBadge>
-            ),
+            header: "Result",
+            cell: (e) => {
+              const result = paymentResult(e.status);
+              return <StatusBadge tone={result.tone}>{result.label}</StatusBadge>;
+            },
           },
           {
             key: "amount",
             header: "Amount",
             align: "right",
-            className: "mono",
+            className: "whitespace-nowrap font-semibold tabular-nums",
             cell: (e) => (e.amount > 0 ? formatMoney(e.amount, normalizeCurrency(e.currency, "UGX")) : "—"),
-          },
-          {
-            key: "plan",
-            header: "Plan",
-            className: "text-[var(--ink-muted)]",
-            cell: (e) => (e.plan ? planLabel(e.plan) : "—"),
           },
           {
             key: "reference",
             header: "Reference",
-            className: "mono text-[0.75rem] text-[var(--ink-muted)] max-w-[160px] truncate",
-            cell: (e) => e.txRef ?? "—",
+            className: "mono max-w-[160px] truncate text-[var(--ink-muted)]",
+            cell: (e) => (e.txRef ? <span title={e.txRef}>{e.txRef}</span> : "—"),
           },
         ]}
       />
@@ -154,11 +115,22 @@ export default async function PaymentsPage({
         rangeStart={pageView.rangeStart}
         rangeEnd={pageView.rangeEnd}
         total={pageView.total}
-        unit="events"
-        hrefForPage={paymentsHref}
-          pageSize={pageSize}
-          hrefForSize={paymentsHrefSize}
+        unit={kind}
+        hrefForPage={pageHrefBuilder(PLATFORM_ROUTES.payments, filters)}
+        pageSize={pageSize}
+        hrefForSize={sizeHrefBuilder(PLATFORM_ROUTES.payments, filters)}
       />
+
+      {/* These answer what the list cannot: whether money can be taken at all,
+          each business against its subscription, and whether one Pesapal
+          payment was applied. */}
+      <Panel title="Checks" description="For when a payment looks wrong. Each opens a technical report in a new tab.">
+        <div className="flex flex-wrap gap-2">
+          <Button href="/api/admin/pesapal-health" external target="_blank" rel="noopener" variant="secondary" size="sm">Can payments be taken?</Button>
+          <Button href="/api/admin/billing-reconcile" external target="_blank" rel="noopener" variant="secondary" size="sm">Payments against subscriptions</Button>
+          <Button href="/api/admin/verify-payments" external target="_blank" rel="noopener" variant="secondary" size="sm">Look up a payment</Button>
+        </div>
+      </Panel>
     </div>
   );
 }

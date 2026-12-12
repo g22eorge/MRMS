@@ -13,10 +13,12 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
  * the organisation, and carries the way out. Not dismissible: a banner you can
  * close is a banner that will be closed.
  */
-export function ImpersonationBanner({ orgName, startedAt, maxAgeMs }: {
+export function ImpersonationBanner({ orgName, startedAt, maxAgeMs, onConsole = false }: {
   orgName: string | null;
   startedAt: number;
   maxAgeMs: number;
+  /** On the platform console, where changes are real: saying otherwise would be false. */
+  onConsole?: boolean;
 }) {
   const minutesLeft = Math.max(0, Math.round((startedAt + maxAgeMs - Date.now()) / 60000));
 
@@ -31,8 +33,14 @@ export function ImpersonationBanner({ orgName, startedAt, maxAgeMs }: {
           <circle cx="12" cy="12" r="3" />
         </svg>
         <span className="truncate">
-          Viewing <b className="font-semibold">{orgName ?? "another organisation"}</b>, read-only,
-          {" "}{minutesLeft} min left. Nothing you do here can change their data.
+          {onConsole ? (
+            <>You are still viewing <b className="font-semibold">{orgName ?? "another business"}</b>, {minutesLeft} min left. Changes made here in Platform are real.</>
+          ) : (
+            <>
+              Viewing <b className="font-semibold">{orgName ?? "another business"}</b>, read-only,
+              {" "}{minutesLeft} min left. Nothing you do here can change their data.
+            </>
+          )}
         </span>
       </span>
       <form action={stopImpersonationAction}>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { PlatformOverview } from "@/app/(platform)/platform/PlatformOverview";
+import { PlanMix, PlatformOverview } from "@/app/(platform)/platform/PlatformOverview";
 
 /**
  * The console's summary answers three questions in order: does anything need
@@ -23,20 +23,13 @@ const base = {
   activeOrgCount: 0,
   totalUsers: 0,
   newThisMonth: 0,
-  planMix: [
-    { plan: "STARTER", count: 0 },
-    { plan: "STANDARD", count: 0 },
-    { plan: "GROWTH", count: 0 },
-    { plan: "PREMIUM", count: 0 },
-    { plan: "ENTERPRISE", count: 0 },
-  ],
 };
 
 describe("PlatformOverview", () => {
   it("says so plainly when nothing needs attention", () => {
     const html = renderToStaticMarkup(<PlatformOverview {...base} />);
     expect(html).toContain("All clear");
-    expect(html).toContain("Nothing is past due");
+    expect(html).toContain("No payment is overdue");
   });
 
   it("lists what needs attention worst first, each linking to its organisation", () => {
@@ -45,7 +38,7 @@ describe("PlatformOverview", () => {
         {...base}
         attention={[
           { id: "org-trial", name: "Trial Co", rank: 2, reason: "Trial ending", detail: "in 3 days" },
-          { id: "org-due", name: "Late Co", rank: 0, reason: "Past due", detail: "Growth plan" },
+          { id: "org-due", name: "Late Co", rank: 0, reason: "Payment overdue", detail: "Duukar Pro" },
           { id: "org-lapsed", name: "Lapsed Co", rank: 1, reason: "Trial ended", detail: "12 days ago" },
         ]}
       />,
@@ -54,6 +47,19 @@ describe("PlatformOverview", () => {
     expect(html.indexOf("Late Co")).toBeLessThan(html.indexOf("Lapsed Co"));
     expect(html.indexOf("Lapsed Co")).toBeLessThan(html.indexOf("Trial Co"));
     expect(html).toContain('href="/platform/orgs/org-due"');
+  });
+
+  it("folds the notes that are not urgent and leaves them out of the count", () => {
+    const html = renderToStaticMarkup(
+      <PlatformOverview
+        {...base}
+        attention={[{ id: "org-low", name: "Low Co", rank: 2, minor: true, reason: "Plan below modules", detail: "On Duukar" }]}
+      />,
+    );
+    expect(html).toContain("All clear");
+    expect(html).toContain("1 business uses modules above what the plan covers");
+    expect(html).toContain("<details");
+    expect(html).toContain("Low Co");
   });
 
   it("shows recurring revenue with what is at risk, and trials with what has lapsed", () => {
@@ -73,11 +79,11 @@ describe("PlatformOverview", () => {
       />,
     );
     expect(html).toContain("3 paying customers");
-    expect(html).toContain("more is past due");
+    expect(html).toContain("more is overdue");
     expect(html).toContain("1 end within 7 days");
     expect(html).toContain("2 ended without converting");
     expect(html).toContain("5 of 9");
-    expect(html).toContain("no new organisations this month");
+    expect(html).toContain("no new businesses this month");
   });
 
   it("shows an unknown sign-in count as unknown, not as zero", () => {
@@ -88,8 +94,7 @@ describe("PlatformOverview", () => {
 
   it("draws one plan bar with a labelled count per plan", () => {
     const html = renderToStaticMarkup(
-      <PlatformOverview
-        {...base}
+      <PlanMix
         planMix={[
           { plan: "STARTER", count: 2 },
           { plan: "STANDARD", count: 2 },
@@ -101,6 +106,6 @@ describe("PlatformOverview", () => {
     );
     expect(html).toContain("9 active");
     expect(html).toContain("width:44.4");
-    for (const label of ["Starter", "Standard", "Growth", "Premium", "Enterprise"]) expect(html).toContain(label);
+    for (const label of ["Duukar", "Duukar Plus", "Duukar Pro", "Duukar Max", "Duukar ProMax"]) expect(html).toContain(label);
   });
 });

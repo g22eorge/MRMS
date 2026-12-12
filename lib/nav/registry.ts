@@ -110,7 +110,12 @@ const defs = [
   { href: "/settings/data-heal", label: "Fix data problems" },
   { href: "/settings/backups", label: "Backups" },
   { href: "/settings/data", label: "Your Data" },
-  { href: "/platform", label: "Platform Admin" },
+  { href: "/platform", label: "Businesses" },
+  { href: "/platform/payments", label: "Payments" },
+  { href: "/platform/announcements", label: "Announcements" },
+  { href: "/platform/audit", label: "Audit log" },
+  { href: "/platform/errors", label: "Errors" },
+  { href: "/platform/settings", label: "Platform settings" },
   { href: "/more", label: "More" },
   { href: "/help", label: "Help" },
 ] as const satisfies readonly RouteDef[];

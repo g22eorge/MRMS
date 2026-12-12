@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppLogo } from "@/components/ui/AppLogo";
 import {
   NAV,
+  PLATFORM_SECTION,
   type NavItem,
   type SuperGroup,
   activeHrefForPath,
@@ -16,6 +17,7 @@ import {
   isVisible,
 } from "@/lib/nav/sidebar-model";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
+import { PLATFORM_ROUTES } from "@/lib/platform/routes";
 import { translate } from "@/lib/i18n";
 import { SiteCredit } from "@/components/layout/SiteBrand";
 
@@ -90,7 +92,23 @@ function navIcon(href: string) {
     case "/technicians/payouts":
       return <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10.75 10.818v2.614A3.13 3.13 0 0 0 11.888 13c.482-.315.612-.648.612-.875 0-.227-.13-.56-.612-.875a3.13 3.13 0 0 0-1.138-.432ZM8.33 8.62c.053.055.115.11.184.164.208.16.46.284.736.363V6.603a2.45 2.45 0 0 0-.35.13c-.14.065-.27.143-.386.233-.377.292-.514.627-.514.909 0 .184.058.39.33.576Z" /><path fillRule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-6a.75.75 0 0 1 .75.75v.316a3.78 3.78 0 0 1 1.653.713c.426.33.744.74.925 1.2a.75.75 0 0 1-1.395.55 1.35 1.35 0 0 0-.428-.507 2.276 2.276 0 0 0-.755-.36V8.5c.558.157 1.072.443 1.482.8.542.47.87 1.096.87 1.7 0 .604-.328 1.23-.87 1.7a4.841 4.841 0 0 1-1.482.8V14a.75.75 0 0 1-1.5 0v-.311a4.5 4.5 0 0 1-1.681-.845.75.75 0 1 1 .914-1.198c.382.29.813.487 1.267.551V9.5a3.702 3.702 0 0 1-1.29-.645 2.193 2.193 0 0 1-.798-1.678c0-.845.467-1.58 1.129-2.066A3.947 3.947 0 0 1 9.25 4.81V4.75A.75.75 0 0 1 10 4Z" clipRule="evenodd" /></svg>;
 
+    case PLATFORM_ROUTES.home:
+      return <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M4 16.5v-13h-.25a.75.75 0 0 1 0-1.5h12.5a.75.75 0 0 1 0 1.5H16v13h.25a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75v-2.5a.75.75 0 0 0-.75-.75h-2.5a.75.75 0 0 0-.75.75v2.5a.75.75 0 0 1-.75.75h-3.5a.75.75 0 0 1 0-1.5H4Zm3-11a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5v-1ZM7.5 9a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5h-1ZM11 5.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5v-1Zm.5 3.5a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5h-1Z" clipRule="evenodd" /></svg>;
+
+    case PLATFORM_ROUTES.payments:
+      return <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M2.5 4A1.5 1.5 0 0 0 1 5.5V6h18v-.5A1.5 1.5 0 0 0 17.5 4h-15ZM19 8.5H1v6A1.5 1.5 0 0 0 2.5 16h15a1.5 1.5 0 0 0 1.5-1.5v-6ZM3 13.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 0 1.5h-1.5a.75.75 0 0 1-.75-.75Z" clipRule="evenodd" /></svg>;
+
+    case PLATFORM_ROUTES.announcements:
+      return navIcon("/sales/campaigns");
+
+    case PLATFORM_ROUTES.audit:
+      return navIcon("/jobs");
+
+    case PLATFORM_ROUTES.errors:
+      return navIcon("/complaints");
+
     case "/settings":
+    case PLATFORM_ROUTES.settings:
       return <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M7.84 1.804A1 1 0 0 1 8.82 1h2.36a1 1 0 0 1 .98.804l.331 1.652a6.993 6.993 0 0 1 1.929 1.115l1.598-.54a1 1 0 0 1 1.186.447l1.18 2.044a1 1 0 0 1-.205 1.251l-1.267 1.113a7.047 7.047 0 0 1 0 2.228l1.267 1.113a1 1 0 0 1 .206 1.25l-1.18 2.045a1 1 0 0 1-1.187.447l-1.598-.54a6.993 6.993 0 0 1-1.929 1.115l-.33 1.652a1 1 0 0 1-.98.804H8.82a1 1 0 0 1-.98-.804l-.331-1.652a6.993 6.993 0 0 1-1.929-1.115l-1.598.54a1 1 0 0 1-1.186-.447l-1.18-2.044a1 1 0 0 1 .205-1.251l1.267-1.114a7.05 7.05 0 0 1 0-2.227L1.821 7.773a1 1 0 0 1-.206-1.25l1.18-2.045a1 1 0 0 1 1.187-.447l1.598.54A6.993 6.993 0 0 1 7.51 3.456l.33-1.652ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" /></svg>;
 
     // Hub pages — grid/squares icon
@@ -113,6 +131,7 @@ export function AppSidebar({
   enabledModules,
   locale,
   orgName,
+  platformOnly = false,
 }: {
   role: Role;
   permissions?: string[];
@@ -121,6 +140,8 @@ export function AppSidebar({
   /** Language of the menu labels. English when absent. */
   locale?: string;
   orgName?: string | null;
+  /** A platform admin with no organisation: only the Platform links lead anywhere. */
+  platformOnly?: boolean;
   badges?: {
     receivedJobs?: number;
     inventory?: number;
@@ -135,12 +156,18 @@ export function AppSidebar({
   const pathname = usePathname();
 
   const model = useMemo(
-    () => buildSidebarModel(role, permissions, enabledModules),
-    [role, permissions, enabledModules],
+    () => {
+      const own = platformOnly ? { pinned: [], sections: [] } : buildSidebarModel(role, permissions, enabledModules);
+      return isPlatformAdmin ? { ...own, sections: [...own.sections, PLATFORM_SECTION] } : own;
+    },
+    [role, permissions, enabledModules, isPlatformAdmin, platformOnly],
   );
   const visibleHrefs = useMemo(
-    () => NAV.filter((item) => isVisible(role, item.roles)).map((item) => item.href),
-    [role],
+    () => [
+      ...NAV.filter((item) => isVisible(role, item.roles)),
+      ...(isPlatformAdmin ? PLATFORM_SECTION.items : []),
+    ].map((item) => item.href),
+    [role, isPlatformAdmin],
   );
   const activeHref = activeHrefForPath(pathname, visibleHrefs);
   const activeGroup = activeSuperGroup(model, activeHref);
@@ -298,30 +325,6 @@ export function AppSidebar({
           );
         })}
       </nav>
-
-      {/* ── Platform admin section ── */}
-      {isPlatformAdmin && (
-        <div className="border-t border-[var(--dc-line-soft)] px-3 py-2">
-          <p className="mb-1 px-2 text-[0.8125rem] font-bold text-amber-500/70">
-            Platform Admin
-          </p>
-          <Link
-            href="/admin/orgs"
-            className={`flex items-center gap-2 rounded-[9px] px-2 py-1.5 text-[0.75rem] font-medium transition-colors ${
-              pathname.startsWith("/admin/orgs")
-                ? "bg-amber-500/15 text-amber-600"
-                : "text-[var(--dc-ink-2)] hover:bg-[var(--dc-panel-2)] hover:text-[var(--dc-ink)]"
-            }`}
-          >
-            <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-amber-500 [&_svg]:h-[18px] [&_svg]:w-[18px]">
-              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path fillRule="evenodd" d="M8 7a5 5 0 1 1 10 0A5 5 0 0 1 8 7ZM2.293 9.707a1 1 0 0 1 1.414-1.414l4.586 4.586a1 1 0 0 1-1.414 1.414L2.293 9.707Z" clipRule="evenodd" />
-              </svg>
-            </span>
-            Module Access
-          </Link>
-        </div>
-      )}
 
       {/* ── Footer ── */}
       <div className="border-t border-[var(--dc-line-soft)] px-5 py-3 text-left">

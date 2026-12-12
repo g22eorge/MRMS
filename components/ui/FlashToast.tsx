@@ -29,6 +29,8 @@ function FlashToastInner() {
 
   useEffect(() => {
     const key = saved ? `s:${saved}` : failed ? `f:${failed}` : null;
+    // Cleared from the address: the same message may be raised again.
+    if (!key) shown.current = null;
     if (!key || shown.current === key) return;
     shown.current = key;
 
