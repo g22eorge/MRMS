@@ -1,7 +1,7 @@
 "use server";
 
 import { setPlatformSetting, deletePlatformSetting } from "@/lib/platform-settings";
-import { registerIpn, getRegisteredIpns, ipnCallbackUrl, ipnSettingKey } from "@/lib/pesapal";
+import { registerIpn, getRegisteredIpns, ipnCallbackUrl, ipnSettingKey, isActiveIpn } from "@/lib/pesapal";
 import { senderIdProblem } from "@/lib/notifications/sms-format";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { revalidatePlatformSettings } from "@/lib/platform/revalidate";
@@ -132,7 +132,7 @@ export async function registerIpnAction(
 
     // Check if already registered
     const existing = await getRegisteredIpns().catch(() => []);
-    const found = existing.find((i) => i.url === ipnUrl && i.status === "Active");
+    const found = existing.find((i) => i.url === ipnUrl && isActiveIpn(i.status));
     if (found) {
       await setPlatformSetting(ipnSettingKey(), found.ipn_id);
       await auditSettings(admin.id, "PLATFORM_SETTINGS_SAVED", [ipnSettingKey()]);

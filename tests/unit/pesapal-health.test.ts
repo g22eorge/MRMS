@@ -124,7 +124,7 @@ describe("registering an IPN refuses to pin production to localhost", () => {
     const actions = readFileSync("app/(platform)/platform/settings/actions.ts", "utf8");
     expect(actions).toContain("ipnCallbackUrl()");
     expect(actions).not.toContain('"http://localhost:3000"');
-    expect(SRC).toContain("registerIpn(ipnCallbackUrl())");
+    expect(SRC).toContain("wantUrl: ipnCallbackUrl()");
   });
 });
 

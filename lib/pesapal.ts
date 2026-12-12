@@ -141,14 +141,60 @@ export async function getStoredIpnId(): Promise<string | null> {
   return IS_LIVE ? null : getPlatformSetting("PESAPAL_IPN_ID");
 }
 
-/** Get the stored IPN ID for this environment, or register one if absent. */
+/** Pesapal reports an active IPN as "1" or "Active"; anything else is not. */
+export function isActiveIpn(status: unknown): boolean {
+  const s = String(status ?? "").trim().toLowerCase();
+  return s === "1" || s === "active";
+}
+
+/**
+ * Which IPN id a payment should use, given what is stored and what Pesapal has.
+ *
+ * A stored id is kept only while Pesapal still lists it, active, at the address
+ * this deployment serves. Duukar moved from app.eagleinfosolutions.com to
+ * duukar.com on 2026-12-12 with a live id already stored for the old address;
+ * without this check that id would be used for ever, and the day the old
+ * address went away every payment would stop being confirmed, silently.
+ *
+ * If the list cannot be fetched, the stored id is used rather than blocking the
+ * payment: a working old address is better than no payment.
+ */
+export async function resolveIpnId(deps: {
+  stored: string | null;
+  wantUrl: string;
+  list: () => Promise<IpnEntry[]>;
+  register: (url: string) => Promise<string>;
+}): Promise<{ ipnId: string; changed: boolean }> {
+  let entries: IpnEntry[];
+  try {
+    entries = await deps.list();
+  } catch {
+    if (deps.stored) return { ipnId: deps.stored, changed: false };
+    return { ipnId: await deps.register(deps.wantUrl), changed: true };
+  }
+
+  const pointsHere = (e: IpnEntry) => e.url === deps.wantUrl && isActiveIpn(e.status);
+  if (deps.stored && entries.some((e) => e.ipn_id === deps.stored && pointsHere(e))) {
+    return { ipnId: deps.stored, changed: false };
+  }
+  const existing = entries.find(pointsHere);
+  if (existing) return { ipnId: existing.ipn_id, changed: true };
+  return { ipnId: await deps.register(deps.wantUrl), changed: true };
+}
+
+/**
+ * The IPN id for this environment, registered or re-pointed at this
+ * deployment's address when the stored one is missing or points elsewhere.
+ */
 export async function getOrCreateIpnId(): Promise<string> {
   const { setPlatformSetting } = await import("@/lib/platform-settings");
-  const stored = await getStoredIpnId();
-  if (stored) return stored;
-
-  const ipnId = await registerIpn(ipnCallbackUrl());
-  await setPlatformSetting(ipnSettingKey(), ipnId);
+  const { ipnId, changed } = await resolveIpnId({
+    stored: await getStoredIpnId(),
+    wantUrl: ipnCallbackUrl(),
+    list: getRegisteredIpns,
+    register: registerIpn,
+  });
+  if (changed) await setPlatformSetting(ipnSettingKey(), ipnId);
   return ipnId;
 }
 
