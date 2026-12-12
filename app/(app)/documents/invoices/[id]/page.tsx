@@ -549,8 +549,9 @@ export default async function InvoiceDetailPage({
                       header: "Receipt",
                       cell: (row) => {
                         const receipt = invoice.receipts.find((r) => r.paymentId === row.id);
+                        // The receipt page is keyed by the payment, as the receipts list links it.
                         return receipt ? (
-                          <Link href={`/documents/receipts/${receipt.id}`} className="mono text-[var(--accent)] hover:underline">
+                          <Link href={`/documents/receipts/${linkRef(receipt.receiptNumber, row.id)}`} className="mono text-[var(--accent)] hover:underline">
                             {receipt.receiptNumber}
                           </Link>
                         ) : (
