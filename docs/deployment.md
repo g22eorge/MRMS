@@ -248,9 +248,11 @@ landing page choice, `/repair`, the login page link, the auth trusted origins,
 and the repair-request CORS list.
 
 1. Point the new domain's DNS (A record) at the server.
-2. In the server's `.env`, set `COMMERCIAL_APP_URL=https://<new domain>`. To
-   keep a `www.` name as well, add it to `COMMERCIAL_APP_ALIASES`
-   (comma-separated). `app.eagleinfosolutions.com` always keeps working.
+2. Set the GitHub repository variables `COMMERCIAL_APP_URL=https://<new domain>`
+   and, to keep a `www.` name as well, `COMMERCIAL_APP_ALIASES` (comma-separated)
+   (`gh variable set ...`). The deploy writes them into the server's `.env` in
+   place of any value `ENV_CI` has. `app.eagleinfosolutions.com` always keeps
+   working. Duukar moved to `duukar.com` this way on 2026-12-12.
 3. Deploy (`workflow_dispatch` is enough; no code change is needed).
    - `app-commercial` picks up the new `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`.
    - `scripts/edge/install-nginx-conf.sh` installs `deploy/edge/app.conf` with

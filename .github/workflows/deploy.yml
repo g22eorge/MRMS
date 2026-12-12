@@ -192,9 +192,20 @@ jobs:
           ENV_CI: ${{ secrets.ENV_CI }}
           IMAGE_PREFIX: ${{ steps.names.outputs.prefix }}
           IMAGE_TAG: ${{ github.sha }}
+          # Duukar's own domain (docs/deployment.md, "Moving the commercial
+          # product to its own domain"). Repository variables, not part of
+          # ENV_CI: they are not secret, and a secret cannot be read back to
+          # change one line of it. When set, they replace any value ENV_CI has.
+          COMMERCIAL_APP_URL_VAR: ${{ vars.COMMERCIAL_APP_URL }}
+          COMMERCIAL_APP_ALIASES_VAR: ${{ vars.COMMERCIAL_APP_ALIASES }}
         run: |
           {
-            printf '%s\n' "$ENV_CI"
+            if [ -n "$COMMERCIAL_APP_URL_VAR" ]; then
+              printf '%s\n' "$ENV_CI" | grep -vE '^(COMMERCIAL_APP_URL|COMMERCIAL_APP_ALIASES)=' || true
+              printf 'COMMERCIAL_APP_URL=%s\nCOMMERCIAL_APP_ALIASES=%s\n' "$COMMERCIAL_APP_URL_VAR" "$COMMERCIAL_APP_ALIASES_VAR"
+            else
+              printf '%s\n' "$ENV_CI"
+            fi
             printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\n' "$IMAGE_PREFIX" "$IMAGE_TAG"
             # Server-only services: `certbot` (edge) and `app-commercial`, the
             # app.eagleinfosolutions.com process (commercial).
