@@ -31,6 +31,8 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { RowActionsMenu, MenuSection, MenuDestructiveRow, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { dateFilterForDocumentPeriod } from "@/lib/documents/period-filters";
@@ -441,6 +443,12 @@ export default async function DeliveryNotesPage({
     },
   ].filter((g) => g.options.length > 0);
 
+  // Who received it: the repair's client, the invoice's, or the sale's.
+  const noteContact = (n: (typeof pageRows)[number]) => {
+    const client = n.invoice?.job?.client ?? n.invoice?.client ?? n.sale?.client ?? null;
+    return { phone: client?.phone ?? null, email: client?.email ?? null };
+  };
+
   return (
     <Disclosure>
     <section className="space-y-4">
@@ -555,6 +563,9 @@ export default async function DeliveryNotesPage({
                 <p className="mt-0.5 font-medium text-[var(--ink)] lg:hidden">
                   {clientDisplayName(n.invoice?.job?.client ?? n.invoice?.client ?? n.sale?.client, "")}
                 </p>
+                {noteContact(n).phone ? (
+                  <div className="lg:hidden"><PhoneLinks phone={noteContact(n).phone} /></div>
+                ) : null}
               </>
             ),
           },
@@ -579,7 +590,12 @@ export default async function DeliveryNotesPage({
             header: "Client",
             headerClassName: "hidden lg:table-cell",
             className: "hidden text-[var(--ink-muted)] lg:table-cell",
-            cell: (n) => clientDisplayName(n.invoice?.job?.client ?? n.invoice?.client ?? n.sale?.client, "-"),
+            cell: (n) => (
+              <>
+                <p>{clientDisplayName(n.invoice?.job?.client ?? n.invoice?.client ?? n.sale?.client, "-")}</p>
+                {noteContact(n).phone ? <PhoneLinks phone={noteContact(n).phone} /> : null}
+              </>
+            ),
           },
           {
             key: "delivered",
@@ -605,11 +621,12 @@ export default async function DeliveryNotesPage({
           },
         ]}
         actions={(n) => {
-          const recipientPhone = n.invoice?.job?.client.phone ?? n.invoice?.client?.phone ?? n.sale?.client?.phone ?? null;
-          const recipientEmail = n.invoice?.job?.client.email ?? n.invoice?.client?.email ?? n.sale?.client?.email ?? null;
+          const { phone: recipientPhone, email: recipientEmail } = noteContact(n);
           return (
             <>
               <RowActionsMenu label="Delivery note actions">
+                <ContactMenuItems phone={recipientPhone} email={recipientEmail} />
+                {recipientPhone || recipientEmail ? <MenuSection label="This delivery note" /> : null}
                 <div className="py-1 text-left">
                   <MenuActionLink href={`/documents/delivery-notes/${linkRef(n.deliveryNoteNumber, n.id)}`} icon="open">Open delivery note</MenuActionLink>
                   {n.invoice?.job || n.sale ? (

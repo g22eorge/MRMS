@@ -16,6 +16,8 @@ import { can } from "@/lib/permissions";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { orgDb } from "@/lib/db";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
@@ -111,7 +113,9 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         totalAmount: true,
         validUntil: true,
         createdAt: true,
-        client: { select: { id: true, fullName: true, organization: true } },
+        client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
+        // A quotation for a lead has no client yet: the lead is who to call.
+        lead: { select: { phone: true, email: true } },
       },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,
@@ -148,6 +152,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       id: q.id,
       quoteNumber: q.quoteNumber,
       client: clientName,
+      phone: q.client?.phone ?? q.lead?.phone ?? null,
+      email: q.client?.email ?? q.lead?.email ?? null,
       status: q.status,
       statusLabel: q.status === "SENT" ? "Pending" : enumLabel(q.status),
       statusBadge: <StatusBadge tone={toneFor(QUOTATION_STATUS_TONES, q.status)}>{q.status === "SENT" ? "Pending" : enumLabel(q.status)}</StatusBadge>,
@@ -344,10 +350,13 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         { key: "select", header: "", className: "w-8", cell: (row: QuotationRow) => <RowCheckbox quotationId={row.id} /> },
         // Customer first and bold; the quote number quiet under it.
         { key: "client", header: "Customer", className: "min-w-[220px]", cell: (row: QuotationRow) => (
-          <Link href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} className="group/link block min-w-0">
-            <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
-            <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.quoteNumber}</span>
-          </Link>
+          <div className="min-w-0">
+            <Link href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} className="group/link block min-w-0">
+              <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
+              <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.quoteNumber}</span>
+            </Link>
+            {row.phone ? <PhoneLinks phone={row.phone} /> : null}
+          </div>
         )},
         { key: "status", header: "Status", className: "w-[100px]", cell: (row: QuotationRow) => row.statusBadge },
         { key: "amount", header: "Amount", align: "right", className: "w-[120px]", cell: (row: QuotationRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}{row.rateNote}</span> },
@@ -356,6 +365,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
       ];
       const actions = (row: QuotationRow) => (
         <RowActionsMenu label={`Quotation ${row.quoteNumber}`}>
+          <ContactMenuItems phone={row.phone} email={row.email} />
+          {row.phone || row.email ? <MenuSection label="This quotation" /> : null}
           <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} icon="open">Open</MenuActionLink>
           <PreviewButton quotationId={row.id} />
           <MenuActionLink href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
@@ -426,6 +437,12 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
                   }`}>{row.statusLabel}</p>
                 </div>
               </Link>
+              {/* Outside the row link, so a tap dials instead of opening the quotation. */}
+              {row.phone ? (
+                <div className="-mt-2 px-4 pb-2 pr-14">
+                  <PhoneLinks phone={row.phone} />
+                </div>
+              ) : null}
               <div className="absolute right-2 top-1/2 -translate-y-1/2">{actions(row)}</div>
             </div>
           )}

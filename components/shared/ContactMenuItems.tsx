@@ -5,9 +5,18 @@ import { callableNumbers, phoneWhatsAppHref } from "@/lib/phone";
  * The "Get in touch" part of a row menu: call each number, WhatsApp the first,
  * email. Nothing at all when there is no way to reach the person.
  */
-export function ContactMenuItems({ phone, email }: { phone?: string | null; email?: string | null }) {
+export function ContactMenuItems({
+  phone,
+  email,
+  whatsapp: offerWhatsApp = true,
+}: {
+  phone?: string | null;
+  email?: string | null;
+  /** False where the menu already sends a WhatsApp of its own. */
+  whatsapp?: boolean;
+}) {
   const numbers = callableNumbers(phone);
-  const whatsapp = numbers[0] ? phoneWhatsAppHref(numbers[0].href.slice("tel:".length)) : null;
+  const whatsapp = offerWhatsApp && numbers[0] ? phoneWhatsAppHref(numbers[0].href.slice("tel:".length)) : null;
   if (numbers.length === 0 && !email) return null;
   return (
     <>

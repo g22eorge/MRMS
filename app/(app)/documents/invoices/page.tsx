@@ -32,6 +32,8 @@ import { orgDb } from "@/lib/db";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { computeVat } from "@/lib/commercial/vat";
 import { nextAvailableInvoiceNumber } from "@/lib/commercial/document-workflow";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -436,8 +438,8 @@ export default async function InvoicesPage({
     creditNotes: Array<{ totalAmount: number; currency: string; exchangeRateToBase: number | null }>;
     status: string;
     notes: string | null;
-    job: { id: string; jobNumber: string; status: JobStatus; client: { fullName: string } } | null;
-    client: { id: string; fullName: string } | null;
+    job: { id: string; jobNumber: string; status: JobStatus; client: { fullName: string; organization: string | null; phone: string; email: string | null } } | null;
+    client: { id: string; fullName: string; organization: string | null; phone: string; email: string | null } | null;
     payments: Array<{ id: string }>;
     deliveryNotes: Array<{ id: string }>;
   };
@@ -468,10 +470,10 @@ export default async function InvoicesPage({
           id: true,
           jobNumber: true,
           status: true,
-          client: { select: { fullName: true, organization: true } },
+          client: { select: { fullName: true, organization: true, phone: true, email: true } },
         },
       },
-      client: { select: { id: true, fullName: true, organization: true } },
+      client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
       payments: { select: { id: true }, take: 1 },
       deliveryNotes: { select: { id: true }, take: 1 },
     },
@@ -847,10 +849,13 @@ export default async function InvoicesPage({
                   : isOverdue
                   ? "Overdue"
                   : "Outstanding";
+                const customer = inv.job?.client ?? inv.client;
                 return {
                   id: inv.id,
                   invoiceNumber: inv.invoiceNumber,
                   client: clientName,
+                  phone: customer?.phone ?? null,
+                  email: customer?.email ?? null,
                   // Carried onto the row because the actions menu below branches
                   // on them. They were read there while this object never
                   // produced them, so both guards saw `undefined`: every row —
@@ -885,6 +890,8 @@ export default async function InvoicesPage({
               // a compile error rather than a silently falsy branch.
               const actions = (row: InvoiceRow) => (
                 <RowActionsMenu label={`Invoice ${row.invoiceNumber}`}>
+                  <ContactMenuItems phone={row.phone} email={row.email} />
+                  {row.phone || row.email ? <MenuSection label="This invoice" /> : null}
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} icon="open">Open</MenuActionLink>
                   <PreviewButton invoiceId={row.id} />
                   <MenuActionLink href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}?edit=1`} icon="save">Edit</MenuActionLink>
@@ -938,10 +945,13 @@ export default async function InvoicesPage({
                     { key: "select", header: "", className: "w-8", cell: (row: InvoiceRow) => <RowCheckbox invoiceId={row.id} /> },
                     // Customer first and bold; the invoice number quiet under it.
                     { key: "client", header: "Customer", className: "min-w-[220px]", cell: (row: InvoiceRow) => (
-                      <Link href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} className="block min-w-0 group/link">
-                        <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
-                        <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.invoiceNumber}</span>
-                      </Link>
+                      <div className="min-w-0">
+                        <Link href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} className="block min-w-0 group/link">
+                          <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
+                          <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.invoiceNumber}</span>
+                        </Link>
+                        {row.phone ? <PhoneLinks phone={row.phone} /> : null}
+                      </div>
                     )},
                     { key: "status", header: "Status", className: "w-[100px]", cell: (row: InvoiceRow) => row.statusBadge },
                     { key: "amount", header: "Amount", align: "right", className: "w-[110px]", cell: (row: InvoiceRow) => <span className="tabular-nums whitespace-nowrap">{row.amount}{row.rateNote}</span> },
@@ -975,6 +985,12 @@ export default async function InvoicesPage({
                           </p>
                         </div>
                       </Link>
+                      {/* Outside the row link, so a tap dials instead of opening the invoice. */}
+                      {row.phone ? (
+                        <div className="-mt-2 px-4 pb-2 pr-14">
+                          <PhoneLinks phone={row.phone} />
+                        </div>
+                      ) : null}
                       <div className="absolute right-2 top-1/2 -translate-y-1/2">{actions(row)}</div>
                     </div>
                   )}

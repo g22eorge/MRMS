@@ -25,7 +25,9 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { RowActionsMenu, MenuDestructiveRow, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuDestructiveRow, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { EditDialog } from "@/components/ui/EditDialog";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
@@ -568,6 +570,12 @@ export default async function ReceiptsPage({
     return p.invoice?.job?.id ? `/jobs/${linkRef(p.invoice.job.jobNumber, p.invoice.job.id)}` : p.sale?.id ? `/pos/${linkRef(p.sale.saleNumber, p.sale.id)}` : null;
   }
 
+  /** The payer's number and email: the repair's client, the invoice's, or the sale's. */
+  function payerContact(p: PaymentRow) {
+    const client = p.invoice?.job?.client ?? p.invoice?.client ?? p.sale?.client ?? null;
+    return { phone: client?.phone ?? null, email: client?.email ?? null };
+  }
+
   function payerName(p: PaymentRow) {
     if (p.sale) return saleCustomerName(p.sale, "Walk-in");
     return clientDisplayName(p.invoice?.job?.client ?? p.invoice?.client, "No customer");
@@ -607,10 +615,11 @@ export default async function ReceiptsPage({
   // One quiet menu per row; opening the source and the PDF live inside it.
   const rowMenu = (p: PaymentRow) => {
     const linkHref = paymentLinkHref(p);
-    const recipientPhone = p.invoice?.job?.client?.phone ?? p.invoice?.client?.phone ?? p.sale?.client?.phone ?? null;
-    const recipientEmail = p.invoice?.job?.client?.email ?? p.invoice?.client?.email ?? p.sale?.client?.email ?? null;
+    const { phone: recipientPhone, email: recipientEmail } = payerContact(p);
     return (
       <RowActionsMenu label="Receipt actions">
+        <ContactMenuItems phone={recipientPhone} email={recipientEmail} />
+        {recipientPhone || recipientEmail ? <MenuSection label="This receipt" /> : null}
         <div className="py-1 text-left">
           <MenuActionLink href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} icon="open">
             Open receipt
@@ -719,6 +728,12 @@ export default async function ReceiptsPage({
                   {paymentLabel(p)} · {enumLabel(p.method)} · {formatEATDate(p.receivedAt)}
                 </p>
               </Link>
+              {/* Outside the row link, so a tap dials instead of opening the receipt. */}
+              {payerContact(p).phone ? (
+                <div className="-mt-2 px-4 pb-2 pr-14">
+                  <PhoneLinks phone={payerContact(p).phone} />
+                </div>
+              ) : null}
               <div className="absolute right-2 top-1/2 -translate-y-1/2">{rowMenu(p)}</div>
             </div>
           );
@@ -738,12 +753,15 @@ export default async function ReceiptsPage({
               header: "Customer",
               className: "min-w-[200px]",
               cell: (p) => (
-                <Link href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} className="group/link block min-w-0">
-                  <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{payerName(p)}</span>
-                  {p.receipts[0]?.receiptNumber ? (
-                    <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{p.receipts[0].receiptNumber}</span>
-                  ) : null}
-                </Link>
+                <div className="min-w-0">
+                  <Link href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} className="group/link block min-w-0">
+                    <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{payerName(p)}</span>
+                    {p.receipts[0]?.receiptNumber ? (
+                      <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{p.receipts[0].receiptNumber}</span>
+                    ) : null}
+                  </Link>
+                  {payerContact(p).phone ? <PhoneLinks phone={payerContact(p).phone} /> : null}
+                </div>
               ),
             },
             {

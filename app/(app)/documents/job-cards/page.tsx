@@ -15,6 +15,8 @@ import { redirect } from "next/navigation";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { RowActionsMenu, MenuSection, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable } from "@/components/ui/DataTable";
@@ -120,7 +122,7 @@ export default async function JobCardsPage({
         deviceType: true,
         issueDescription: true,
         receivedAt: true,
-        client: { select: { fullName: true, phone: true, organization: true } },
+        client: { select: { fullName: true, phone: true, email: true, organization: true } },
       },
     }),
     prisma.job.count({ where }),
@@ -175,7 +177,9 @@ export default async function JobCardsPage({
     return (
       <>
         <RowActionsMenu label="Job card actions">
-          <MenuSection label="Actions" />
+          <ContactMenuItems phone={job.client.phone} email={job.client.email} whatsapp={false} />
+          <MenuSection label="This job card" />
+          <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}`} icon="open">Open job</MenuActionLink>
           <DocumentPreviewButton pdfUrl={`/api/jobs/${job.id}/job-card`} title={`Job card ${job.jobNumber}`} />
           <MenuActionLink href={`/api/jobs/${job.id}/job-card?download=1`} external icon="job" tone="accent">
             Download PDF
@@ -304,7 +308,7 @@ export default async function JobCardsPage({
             cell: (job) => (
               <>
                 <p className="font-medium text-[var(--ink)]">{clientDisplayName(job.client)}</p>
-                <p className="text-[0.75rem] text-[var(--ink-muted)]">{job.client.phone}</p>
+                <PhoneLinks phone={job.client.phone} />
               </>
             ),
           },
@@ -336,7 +340,8 @@ export default async function JobCardsPage({
         actions={rowActions}
         renderMobileCard={(job) => (
           <div className="flex items-center gap-2 px-4 py-2.5">
-            <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="block min-w-0 flex-1 py-1 active:opacity-70">
+            <div className="min-w-0 flex-1">
+            <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="block min-w-0 py-1 active:opacity-70">
               <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <span className="mono font-semibold text-[var(--accent)] [overflow-wrap:anywhere]">{job.jobNumber}</span>
                 <JobStatusBadge status={normalizeJobStatus(job.status as never)} />
@@ -346,6 +351,9 @@ export default async function JobCardsPage({
                 {job.brand} {job.model}, received {formatEATDate(job.receivedAt)}
               </span>
             </Link>
+            {/* Outside the row link, so a tap dials instead of opening the job. */}
+            <PhoneLinks phone={job.client.phone} />
+            </div>
             <div className="flex shrink-0 items-center gap-1">{rowActions(job)}</div>
           </div>
         )}

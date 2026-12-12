@@ -655,6 +655,21 @@ pre,
   }
 }
 
+/* The care home page's photo tags drift a few pixels, as on the main site. */
+.sf-badge-float {
+  animation: sf-badge-float 4s ease-in-out infinite;
+}
+.sf-badge-float--late {
+  animation-delay: 1.5s;
+}
+@keyframes sf-badge-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-badge-float { animation: none; }
+}
+
 /* ── Mobile Shell ────────────────────────────────────────────────────────── */
 
 .mobile-page-shell {

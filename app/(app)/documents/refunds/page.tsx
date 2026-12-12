@@ -19,6 +19,8 @@ import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { shareRefundDocument } from "@/lib/notifications/share-document";
 import { issueRefund, refundLimitMessage, RefundOverLimit, type RefundSource } from "@/lib/commercial/refunds";
@@ -473,6 +475,8 @@ export default async function RefundsPage({
     const { sourceLabel, recipientPhone, recipientEmail } = refundDerived(r);
     return (
       <RowActionsMenu label={`Refund actions for ${sourceLabel}`}>
+        <ContactMenuItems phone={recipientPhone} email={recipientEmail} />
+        {recipientPhone || recipientEmail ? <MenuSection label="This refund" /> : null}
         <div className="py-1 text-left">
           <MenuActionLink href={`/documents/refunds/${linkRef(r.refundNumber, shortId(r.id))}`} icon="open">
             Open refund
@@ -718,7 +722,7 @@ export default async function RefundsPage({
         getRowKey={(r) => r.id}
         empty="No refunds found"
         renderMobileCard={(r) => {
-          const { refundCurrency, sourceLabel, sourceHref, clientName } = refundDerived(r);
+          const { refundCurrency, sourceLabel, sourceHref, clientName, recipientPhone } = refundDerived(r);
           return (
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-2">
@@ -740,6 +744,7 @@ export default async function RefundsPage({
                 <span className="font-bold tabular-nums text-[var(--ink)]">{formatMoney(r.amount, refundCurrency)}</span>
                 <span className="text-[var(--ink-muted)]">{formatEATDate(r.refundedAt)}</span>
               </div>
+              {recipientPhone ? <PhoneLinks phone={recipientPhone} /> : null}
               {(r.reference || r.note) && (
                 <div className="mt-0.5 flex flex-wrap gap-x-3 text-[var(--ink-muted)]">
                   {r.reference && <span>Ref: <span className="mono">{r.reference}</span></span>}
@@ -800,7 +805,15 @@ export default async function RefundsPage({
             key: "client",
             header: "Client",
             className: "font-medium text-[var(--ink)]",
-            cell: (r) => refundDerived(r).clientName,
+            cell: (r) => {
+              const { clientName, recipientPhone } = refundDerived(r);
+              return (
+                <>
+                  <p>{clientName}</p>
+                  {recipientPhone ? <PhoneLinks phone={recipientPhone} /> : null}
+                </>
+              );
+            },
           },
           {
             key: "method",

@@ -97,3 +97,18 @@ describe("the people lists call and reach people the way leads do", () => {
     expect(read("app/(app)/inventory/suppliers/page.tsx")).toContain("<NameTidySection");
   });
 });
+
+describe("the document lists call and reach the customer the same way", () => {
+  const lists = ["invoices", "quotations", "receipts", "delivery-notes", "credit-notes", "refunds", "job-cards"];
+  for (const name of lists) {
+    test(name, () => {
+      const source = read(`app/(app)/documents/${name}/page.tsx`);
+      expect(source).toContain("<PhoneLinks phone=");
+      expect(source).toContain("<ContactMenuItems");
+    });
+  }
+
+  test("job cards keep their own WhatsApp message, not a second plain one", () => {
+    expect(read("app/(app)/documents/job-cards/page.tsx")).toContain("whatsapp={false}");
+  });
+});

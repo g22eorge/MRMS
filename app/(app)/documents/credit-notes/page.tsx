@@ -17,6 +17,8 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { issueRefund, refundLimitMessage, RefundOverLimit } from "@/lib/commercial/refunds";
 import { creditNoteRefusalMessage, issueCreditNote, receiveReturnedItems } from "@/lib/commercial/credit-notes";
@@ -571,6 +573,8 @@ export default async function CreditNotesPage({
     const { outstanding, recipientPhone, recipientEmail } = creditNoteDerived(cn);
     return (
       <RowActionsMenu label={`Credit note actions for ${cn.creditNoteNumber}`}>
+        <ContactMenuItems phone={recipientPhone} email={recipientEmail} />
+        {recipientPhone || recipientEmail ? <MenuSection label="This credit note" /> : null}
         <div className="py-1 text-left">
           <MenuActionLink href={`/documents/credit-notes/${linkRef(cn.creditNoteNumber, cn.id)}`} icon="open">
             Open credit note
@@ -770,7 +774,7 @@ export default async function CreditNotesPage({
         getRowKey={(cn) => cn.id}
         empty={q || filter !== "all" ? "No credit notes match the filter." : "No credit notes yet. Create one from a paid sale or invoice."}
         renderMobileCard={(cn) => {
-          const { refundedTotal } = creditNoteDerived(cn);
+          const { refundedTotal, recipientPhone } = creditNoteDerived(cn);
           const parent = creditNoteParent(cn);
           return (
             <div className="px-4 py-3">
@@ -791,6 +795,7 @@ export default async function CreditNotesPage({
                 )}
                 <span>Client: <span className="text-[var(--ink)]">{parent.clientName}</span></span>
               </div>
+              {recipientPhone ? <PhoneLinks phone={recipientPhone} /> : null}
               <p className="mt-1 line-clamp-2 text-[var(--ink-muted)]">{cn.reason}</p>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(cn.totalAmount, cn.currency)}</span>
@@ -823,7 +828,12 @@ export default async function CreditNotesPage({
             className: "text-[var(--ink)]",
             cell: (cn) => {
               const p = creditNoteParent(cn);
-              return p.client ? clientDisplayName(p.client) : <span className="text-[var(--ink-muted)]">{p.clientName}</span>;
+              return (
+                <>
+                  {p.client ? <p>{clientDisplayName(p.client)}</p> : <p className="text-[var(--ink-muted)]">{p.clientName}</p>}
+                  {p.client?.phone ? <PhoneLinks phone={p.client.phone} /> : null}
+                </>
+              );
             },
           },
           {

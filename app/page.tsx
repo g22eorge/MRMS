@@ -619,6 +619,40 @@ export default async function Page() {
             </p>
             <p className="mt-3 text-[15.5px] text-[var(--sf-muted)]">Phones, laptops, tablets and desktops.</p>
 
+            {/* The main site's hero picture (eagleinfosolutions.com), framed the
+                way it frames it: 4:5, rounded, a brass hairline and a deep
+                shadow, with its two tags on opposite corners. */}
+            <div className="relative mt-7 max-w-[420px] px-1.5 py-3">
+              <figure className="aspect-[4/5] overflow-hidden rounded-[20px] border border-[var(--sf-brass)]/22 bg-white/[0.03] shadow-[0_30px_70px_rgba(0,0,0,0.5)]">
+                <Image
+                  src="/landing/eis-hero-repair.jpg"
+                  alt="An Eagle Info Solutions technician working on an opened MacBook at the shop counter"
+                  width={1080}
+                  height={1350}
+                  sizes="(min-width: 640px) 420px, 100vw"
+                  className="h-full w-full object-cover"
+                  priority
+                />
+              </figure>
+              <span className="sf-badge-float absolute left-0 top-0 inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--sf-brass)]/32 bg-[var(--sf-brass)]/13 px-[13px] py-[7px] text-[10.5px] font-bold text-[var(--sf-brass)] backdrop-blur-sm">
+                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />
+                </svg>
+                ACMT Certified
+              </span>
+              <a
+                href="https://g.page/r/CWWQ5YM1JfUsEAE"
+                target="_blank"
+                rel="noreferrer"
+                className="sf-badge-float sf-badge-float--late absolute bottom-0 right-0 inline-flex items-center gap-1.5 rounded-[9px] border border-white/12 bg-white/[0.07] px-[13px] py-[7px] text-[10.5px] font-bold text-white/88 backdrop-blur-sm hover:bg-white/[0.12]"
+              >
+                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="var(--sf-brass)" stroke="none">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                4.9 Google Reviews
+              </a>
+            </div>
+
             <dl className="mt-8 border-t border-[var(--sf-bone)]/16">
               {[
                 ["No fix, no fee", "If we can’t repair it, you pay nothing. Not a diagnostic charge, nothing."],
