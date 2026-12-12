@@ -27,9 +27,9 @@ const ONBOARDING = readFileSync("app/(onboarding)/onboarding/actions.ts", "utf8"
 const PDF_UTILS = readFileSync("lib/pdf/pdf-utils.ts", "utf8");
 
 describe("the logo is not handed out to whoever asks", () => {
-  it("resolves nothing unless the deployment is care or the organisation is the one it belongs to", () => {
+  it("resolves nothing unless the organisation is the one it belongs to, or none is named on care", () => {
     expect(PDF_UTILS).toContain('const isCare = deployment?.mode === "CARE_SINGLE_TENANT";');
-    expect(PDF_UTILS).toContain("if (!isCare && orgId !== EIS_ORG_ID) return undefined;");
+    expect(PDF_UTILS).toContain("if (orgId ? orgId !== EIS_ORG_ID : !isCare) return undefined;");
   });
 
   it("fails closed when the deployment cannot be identified", () => {
@@ -152,8 +152,8 @@ describe("the document renderer prefers the organisation's own logo", () => {
     expect(PDF_UTILS).toContain("select: { companyLogoUrl: true }");
   });
 
-  it("gives the bundled logo to Eagle Info on any site, and to no other organisation off care", () => {
-    expect(PDF_UTILS).toContain('if (!isCare && orgId !== EIS_ORG_ID) return undefined;');
+  it("gives the bundled logo to Eagle Info on any site, and to no other organisation anywhere", () => {
+    expect(PDF_UTILS).toContain('if (orgId ? orgId !== EIS_ORG_ID : !isCare) return undefined;');
   });
 
   it("prints nothing rather than a bundled logo when the org's cannot be fetched", () => {
