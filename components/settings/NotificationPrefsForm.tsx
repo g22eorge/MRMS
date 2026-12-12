@@ -79,7 +79,7 @@ export function NotificationPrefsForm({ prefs, morningSummary }: { prefs: Prefs;
       <div className={cardClass}>
         <p className={cardHead}>Jobs and repairs</p>
         <div className="space-y-3 px-4 py-3">
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Tick what you want to be told about. These choices are yours alone.</p>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Only changes what you are told.</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Toggle name="notifyJobCreated" label="New job" hint="When a new job is opened." defaultChecked={prefs.notifyJobCreated} />
             <Toggle name="notifyRepairRequest" label="Repair request" hint="When a new online repair request arrives." defaultChecked={prefs.notifyRepairRequest} />

@@ -314,12 +314,6 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
             </select>
           </div>
 
-          {selected.has("REPORTS") ? (
-            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-              Once you have recorded a few sales or jobs, ask Duukar a question like &ldquo;How much have I collected today?&rdquo;
-              and it answers from your own records.
-            </p>
-          ) : null}
 
           {state.error && (
             <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">

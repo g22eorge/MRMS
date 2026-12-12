@@ -663,7 +663,7 @@ export default async function InvoicesPage({
           <p className="font-semibold text-[var(--ink)]">
             Invoices behind the revenue for {new Date(Date.UTC(paidMonth.year, paidMonth.month - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
           </p>
-          <p className="text-[var(--ink-muted)]">Invoices money was received on that month. Shop sales paid at the till are not invoices and are listed under Sales; refunds and older repairs marked paid without an invoice are in the figure but not in this list.</p>
+          <p className="text-[var(--ink-muted)]">Not listed here: till sales, refunds and older repairs paid without an invoice.</p>
           <Link href={`/documents/invoices${branchQuery(branchView, "?")}`} className="ml-auto font-semibold text-[var(--accent)] underline underline-offset-2">Show all invoices</Link>
         </div>
       )}
@@ -674,7 +674,7 @@ export default async function InvoicesPage({
         <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
           <p className="text-[0.8125rem] font-semibold text-amber-500">{reminderStatus.headline}</p>
           <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
-            These invoices still need chasing by hand until preview is cleared.{" "}
+            Chase these by hand until preview is off.{" "}
             {canFollow("/settings/notifications", user) ? (
               <a href="/settings/notifications" className="font-semibold text-[var(--accent)] underline underline-offset-2">
                 Reminder settings

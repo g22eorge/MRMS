@@ -21,12 +21,7 @@ export function CampaignTemplateForm({ name, language }: { name: string | null; 
     <form action={action} className={cardClass}>
       <p className={cardHead}>Approved message for campaigns</p>
       <div className="space-y-3 px-4 py-3">
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          WhatsApp only lets a business send its own words to someone who wrote in the last 24 hours. For everyone else a
-          campaign uses a marketing template you have had approved in Meta. Give it two blanks: the first takes the
-          person&apos;s name, the second your message, for example &quot;Hello {"{{1}}"}, {"{{2}}"}&quot;. Until a template is set here,
-          those people are not sent the campaign and are listed with the reason.
-        </p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">Needed to reach anyone who has not written to you in the last 24 hours. Use two blanks, name then message: &quot;Hello {"{{1}}"}, {"{{2}}"}&quot;.</p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_10rem]">
           <div>

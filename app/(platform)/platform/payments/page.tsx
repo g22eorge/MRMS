@@ -58,7 +58,7 @@ export default async function PaymentsPage({
       />
       {kind === "notices" ? (
         <p className="px-1 text-[0.8125rem] text-[var(--ink-muted)]">
-          Messages from Pesapal that did not change any subscription. One with a business&rsquo;s name is worth checking; one without carried nothing to match it to.
+          Messages from Pesapal that changed no subscription. Check any with a business&rsquo;s name.
         </p>
       ) : null}
 

@@ -6,12 +6,9 @@ import { ScrollStrip } from "@/components/shared/ScrollStrip";
 import { useMemo } from "react";
 import { usePathname } from "next/navigation";
 
-import { PageHeader } from "@/components/ui/PageHeader";
-
 export type SettingsNavItem = {
   href: string;
   label: string;
-  description?: string;
   badge?: string;
   icon?: React.ReactNode;
 };
@@ -41,21 +38,8 @@ export function SettingsShell({
 
   const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
-  const activeItem = useMemo(() => {
-    let best: SettingsNavItem | null = null;
-    for (const item of flatItems) {
-      if (!isActive(pathname, item.href)) continue;
-      if (!best || item.href.length > best.href.length) best = item;
-    }
-    return best;
-  }, [flatItems, pathname]);
-
   return (
     <section className="space-y-4">
-      {/* The strip above and the highlighted section already name the page;
-          this adds only the one line saying what the section is for. */}
-      {activeItem?.description ? <PageHeader description={activeItem.description} /> : null}
-
       {/* Mobile: a single compact horizontally-scrollable pill row (grouping
           collapses to the flat pill list). */}
       <ScrollStrip label="Settings sections" className="-mx-1 flex gap-1.5 px-1 pb-1 lg:hidden">

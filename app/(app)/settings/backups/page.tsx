@@ -137,9 +137,7 @@ export default async function BackupsPage({
 
       <section className={cardClass}>
         <p className={cardHead}>Backups kept ({entries.length})</p>
-        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-          Each one is a copy of the whole database. They are kept for {BACKUP_KEEP_DAYS} days in <code>{resolveBackupDir()}</code>.
-        </p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">Kept for {BACKUP_KEEP_DAYS} days in <code>{resolveBackupDir()}</code>.</p>
         <DataTable
           frameless
           rows={entries}
@@ -181,23 +179,12 @@ export default async function BackupsPage({
 
       <section className={cardClass}>
         <p className={cardHead}>Taking a backup</p>
-        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-          The <code>backup</code> service takes one automatically every{" "}
-          <code>BACKUP_INTERVAL</code> (daily by default) and removes anything older than {BACKUP_KEEP_DAYS} days.
-          To take one now, on the server: <code>./scripts/backup-db.sh</code>. There is no button here:
-          backups are made by <code>pg_dump</code>, which runs beside the database, not in the app.
-        </p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">Runs by itself, daily by default. To take one now, on the server: <code>./scripts/backup-db.sh</code></p>
       </section>
 
       <section className={cardClass}>
         <p className={cardHead}>Putting a backup back</p>
-        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-          Run <code>scripts/restore-db.sh &lt;file&gt; --force</code> on the server. Putting a backup back
-          drops and recreates the live database, which cannot happen from a request the app itself is
-          serving, so there is deliberately no button for it. The script checks the file is a
-          <code> pg_dump</code> archive, takes a backup of the current database first, stops the app,
-          restores, and starts it again. Migrations then bring an older backup up to date.
-        </p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">On the server: <code>scripts/restore-db.sh &lt;file&gt; --force</code>. This replaces all live data and stops the app while it runs. The current data is backed up first.</p>
       </section>
     </div>
   );

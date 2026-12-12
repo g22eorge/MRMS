@@ -30,13 +30,11 @@ export function NameTidySection({
       always
       id="tidy-names"
       title={`Tidy ${singular} names`}
-      hint={`${changes.length} ${changes.length === 1 ? singular : noun} written in capitals, lower case or with the name repeated`}
+      hint={`${changes.length} ${changes.length === 1 ? singular : noun} to tidy`}
     >
       <form action={action} className="rounded-b-xl border border-t-0 border-[var(--line)] bg-[var(--panel)] p-4">
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Each word starts with a capital and initials such as UNDP stay in capitals
-          {dropsRepeatedCompany ? ", and a company that only repeats the name is dropped" : ""}. Untick any you want to
-          keep as they are. New and edited {noun} are tidied as they are saved.
+          Untick any you want to keep as they are{dropsRepeatedCompany ? ". A company that only repeats the name is dropped" : ""}.
         </p>
         <div className="mt-3 max-h-[28rem] overflow-auto">
           <table className="w-full text-[0.8125rem]">

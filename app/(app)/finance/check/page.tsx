@@ -60,9 +60,6 @@ export default async function BooksCheckPage() {
               {actions.length} {actions.length === 1 ? "thing needs" : "things need"} your attention.
             </p>
           )}
-          <p className="mt-1">
-            The trial balance only proves the sums add up. This page checks that the money is actually in the books.
-          </p>
         </div>
       </div>
 

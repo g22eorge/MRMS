@@ -437,11 +437,7 @@ export default async function BrandingPage({
               <label htmlFor="brand-quotePrefix" className={labelClass}>Document code <Star /></label>
               <input id="brand-quotePrefix" name="quotePrefix" defaultValue={settings.quotePrefix} className={field} />
             </div>
-            <p className="text-[0.8125rem] text-[var(--ink-muted)] sm:col-span-2">
-              The document code starts every quote, invoice, receipt and credit note you
-              issue. It has to be different from every other workspace&rsquo;s, so your
-              numbers stay yours.
-            </p>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)] sm:col-span-2">Starts every document number. Must not be used by another business.</p>
             <div>
               <label htmlFor="brand-quoteValidityDays" className={labelClass}>Days a quotation stays valid <Star /></label>
               <input id="brand-quoteValidityDays" type="number" name="quoteValidityDays" defaultValue={settings.quoteValidityDays} className={`${field} tabular-nums`} />
@@ -511,9 +507,7 @@ export default async function BrandingPage({
               <label htmlFor="brand-termsText" className={labelClass}>Terms and conditions printed on documents</label>
               <textarea id="brand-termsText" name="termsText" defaultValue={settings.termsText} className={`${field} min-h-28`} />
               {isShippedDefaultTerms(settings.termsText) ? (
-                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                  Leave as is to print the standard terms for each document. Write your own to use them everywhere.
-                </p>
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Leave as is for the standard terms.</p>
               ) : null}
             </div>
             <div>
@@ -529,9 +523,7 @@ export default async function BrandingPage({
       <div className={cardClass}>
         <p className={cardHead}>Logo</p>
         <div className="space-y-3 px-4 py-3">
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            Shown on your quotations, invoices and receipts. PNG, JPEG or WebP, up to 2 MB. Wide logos print best.
-          </p>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">PNG, JPEG or WebP, up to 2 MB. Wide logos print best.</p>
 
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element

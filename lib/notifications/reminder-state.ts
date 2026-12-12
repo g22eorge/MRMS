@@ -38,10 +38,7 @@ export function reminderState(settings: { enabled: boolean; dryRun: boolean } | 
     return {
       mode: "preview",
       headline: "Reminders are on, but in preview — nothing is reaching customers",
-      detail:
-        "Every reminder that would have gone out is written to the outbox and marked PREVIEW, so the " +
-        "ladder can be read before it speaks for the business. Clear “Preview only” when you are " +
-        "satisfied with it. Until then, overdue invoices still need chasing by hand.",
+      detail: "Read them in the outbox, then untick “Preview only”. Until then, chase overdue invoices by hand.",
       looksOnButSendsNothing: true,
     };
   }

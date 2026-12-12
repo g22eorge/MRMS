@@ -50,7 +50,7 @@ export function UserDetailsForm({ id, name, email, phone, branchId, branches, ac
               <option key={branch.id} value={branch.id}>{branch.name}{branch.isDefault ? " (main)" : ""}</option>
             ))}
           </select>
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">Jobs, sales and other records this person makes go on this branch. With no branch they go on the main one.</p>
+          <p className="text-[0.75rem] text-[var(--ink-muted)]">Their jobs and sales go on this branch, or the main one if empty.</p>
         </div>
       </div>
       {state.error ? <p className="text-[0.8125rem] text-red-600 dark:text-red-400">{state.error}</p> : null}

@@ -271,8 +271,8 @@ export default async function InventoryPage({
 
       {statusFilter === "active" && stockFilter === "stale" ? (
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Switched on, with none on hand or kept for a job, and nothing sold, bought, used or counted in the last {STALE_DAYS} days.
-          {canRetire ? " Switch off the ones you no longer stock: they leave the item pickers and keep their history." : ""}
+          None on hand and no movement in the last {STALE_DAYS} days.
+          {canRetire ? "  Switch off the ones you no longer stock." : ""}
         </p>
       ) : null}
 

@@ -30,7 +30,7 @@ export function WhatsAppTestPanel({ from, verifiedName }: Props) {
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
           Sends the approved <span className="mono font-semibold text-[var(--ink)]">hello_world</span> message from{" "}
           <span className="font-semibold text-[var(--ink)]">{from}</span>
-          {verifiedName ? ` (${verifiedName})` : ""} to a real WhatsApp number, to check the connection works.
+          {verifiedName ? ` (${verifiedName})` : ""} to a real number.
         </p>
 
         <form ref={formRef} action={action} className="space-y-3">

@@ -131,16 +131,10 @@ export default async function CurrenciesPage() {
         <div className={cardClass}>
           <p className={cardHead}>Home currency</p>
           <div className="space-y-2 px-4 py-3">
-            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-              Your books, totals and reports are kept in this currency.
-            </p>
             {homeLocked ? (
               <>
                 <p className="text-[0.9375rem] font-semibold text-[var(--ink)]">{currencyLabel(home)}</p>
-                <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  You cannot change this now that invoices, sales, payments or expenses exist. Ask the
-                  platform owner if it must change.
-                </p>
+                <p className="text-[0.8125rem] text-[var(--ink-muted)]">Locked, because records already use it.</p>
               </>
             ) : (
               <>
@@ -150,11 +144,7 @@ export default async function CurrenciesPage() {
                     <option key={code} value={code}>{currencyLabel(code)}</option>
                   ))}
                 </select>
-                <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                  Choose it before you start. After the first invoice, sale, payment or expense you cannot change it
-                  yourself, and the platform owner can only while no money has been recorded.
-                  Prices already typed in keep their numbers and are read in the new currency.
-                </p>
+                <p className="text-[0.8125rem] text-[var(--ink-muted)]">Locks after your first quotation, sale, purchase, payment or expense. Prices already entered are not converted.</p>
               </>
             )}
           </div>
@@ -163,9 +153,6 @@ export default async function CurrenciesPage() {
         <div className={cardClass}>
           <p className={cardHead}>Other currencies you use</p>
           <div className="space-y-3 px-4 py-3">
-            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-              These are offered when you make a quotation, an invoice, a supplier bill or an expense. Each one asks for the exchange rate on the day.
-            </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {SUPPORTED_CURRENCIES.filter((code) => !homeLocked || code !== home).map((code) => (
                 <label key={code} className="flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]">
@@ -190,7 +177,7 @@ export default async function CurrenciesPage() {
           <>
             <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
               {needing.total === 1 ? "1 record is" : `${needing.total.toLocaleString()} records are`} in another currency with no rate, so{" "}
-              {needing.total === 1 ? "it counts" : "they count"} as zero in your totals and reports. Type the rate that applied on the day.
+              {needing.total === 1 ? "it counts" : "they count"} as zero in your totals. Enter the rate for that day.
               {needing.total > needing.records.length ? ` Showing the newest ${needing.records.length}.` : ""}
             </p>
             <DataTable

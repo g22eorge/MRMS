@@ -141,7 +141,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                   {settledRate
                     ? `Paid at ${settledRate.toLocaleString()} ${baseCurrency} per ${bill.currency}, worked out from what left the account.`
                     : `Charges are shared across the lines by value.`}
-                  {" "}The books record charges as a finance cost, so this figure is higher than cost of sales on purpose.
+                  {landed.feesBase > 0 ? " Higher than cost of sales, because the books record charges separately." : null}
                 </p>
                 {premium ? (
                   <p className="mt-1.5 text-[0.75rem]">
@@ -150,7 +150,6 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                     </span>
                     <span className="text-[var(--ink-muted)]">
                       {" "}({premium.reference.rate.toLocaleString()} {baseCurrency}/{bill.currency}, {premium.reference.source}).
-                      {" "}For comparison only. Nothing is recorded from it.
                     </span>
                   </p>
                 ) : null}

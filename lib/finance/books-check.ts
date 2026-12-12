@@ -122,7 +122,7 @@ export async function loadBooksCheck(params: {
       id: "no-opening",
       tone: "action",
       title: "No starting position",
-      body: "The books do not know the cash, bank, mobile money or stock the business started with, so the balance sheet starts from nothing.",
+      body: "Enter the cash, mobile money, bank balance and stock you started with.",
       href: "/finance/setup",
       cta: "Set up your books",
     });
@@ -149,7 +149,7 @@ export async function loadBooksCheck(params: {
       id: "outside-books",
       tone: "action",
       title: "Money recorded but not in the books",
-      body: `${parts.join(", ")} have no books entry. Usually these were recorded before the books were switched on, or are waiting for an exchange rate. Your starting position should account for money received before that date.`,
+      body: `${parts.join(", ")} not in the books. They are from before the books started, or need an exchange rate.`,
       href: "/finance/setup",
       cta: "Check starting position",
     });
@@ -161,7 +161,7 @@ export async function loadBooksCheck(params: {
       id: "unchecked",
       tone: "action",
       title: "Till, mobile money or bank not checked",
-      body: `${plural(uncheckedLines, "line is", "lines are")} more than ${CHECK_AFTER_DAYS} days old and not ticked as matching your real statement or till count.`,
+      body: `${plural(uncheckedLines, "line is", "lines are")} more than ${CHECK_AFTER_DAYS} days old and not ticked.`,
       href: "/finance/bank",
       cta: "Check balances",
     });
@@ -172,7 +172,7 @@ export async function loadBooksCheck(params: {
       id: "manual-accounts",
       tone: "info",
       title: "Accounts outside the books",
-      body: `${manualAccounts.map((a) => a.name).join(", ")} ${manualAccounts.length === 1 ? "was" : "were"} added by hand. Payments do not move ${manualAccounts.length === 1 ? "it" : "them"}, and ${manualAccounts.length === 1 ? "its" : "their"} movements are not in the books.`,
+      body: `${manualAccounts.map((a) => a.name).join(", ")} ${manualAccounts.length === 1 ? "was" : "were"} added by hand. Payments do not move ${manualAccounts.length === 1 ? "it" : "them"}.`,
       href: "/finance/bank",
       cta: "Open bank",
     });

@@ -205,14 +205,14 @@ export default async function AiInsightsPage() {
   const findings = findingsFor(data, modules, user);
 
   const recommendations = [
-    inventory.lowStockParts ? "Order the low-stock parts you need most before taking jobs that depend on them." : null,
-    repairs.overdueJobs ? "Go through every overdue job each morning: who has it, what is holding it up, what happens next and when the client will hear from you." : null,
-    repairs.awaitingApproval ? "Have the front desk contact clients who have not approved yet and record each answer on the job." : null,
-    finance.receivables > 0 ? "Collect the oldest and largest unpaid invoices first, and give a receipt as soon as each is paid." : null,
-    inventory.openPurchaseOrders ? "Go through the orders not yet received and confirm delivery dates with suppliers." : null,
-    sales.openLeads ? "Follow up open leads in order of their next follow-up date, starting with the most valuable." : null,
-    targetProgress !== null && targetProgress < 80 ? "Sales are below 80% of the target. Do more follow-ups and campaigns this week, and look at quotes that have not become sales." : null,
-    repairs.completedThisMonth ? "Compare how long each technician takes and what outside repairs cost before giving out the next jobs." : null,
+    inventory.lowStockParts ? "Order the low-stock parts you need most." : null,
+    repairs.overdueJobs ? "Go through every overdue job: who has it and what is holding it up." : null,
+    repairs.awaitingApproval ? "Call the clients who have not approved yet." : null,
+    finance.receivables > 0 ? "Collect the oldest and largest unpaid invoices first." : null,
+    inventory.openPurchaseOrders ? "Confirm delivery dates for orders not yet received." : null,
+    sales.openLeads ? "Follow up open leads, most valuable first." : null,
+    targetProgress !== null && targetProgress < 80 ? "Sales are below 80% of target. Follow up quotes that have not become sales." : null,
+    repairs.completedThisMonth ? "Compare how long each technician takes and what outside repairs cost." : null,
   ].filter((item): item is string => Boolean(item));
 
   return (

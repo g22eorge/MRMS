@@ -197,7 +197,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                 </label>
               ) : null}
               <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">
-                &ldquo;Return &amp; refund now&rdquo; creates the credit note, puts the selected items back in stock, and refunds them in full — all at once.
+                &ldquo;Return &amp; refund now&rdquo; also restocks the items and refunds them in full.
               </p>
             </div>
 

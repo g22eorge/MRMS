@@ -130,9 +130,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
                 autoComplete="off"
                 className={field}
               />
-              <p className={hint}>
-                If you do not know it yet, leave it empty. The expense is then listed under Settings, Currencies for a rate, and is left out of totals until it has one.
-              </p>
+              <p className={hint}>Not known yet? Leave empty. It stays out of totals until you add a rate.</p>
             </div>
           ) : null}
 
@@ -169,9 +167,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
           <div>
             <label htmlFor="f-paidAt" className={label}>Date paid</label>
             <input ref={paidAtRef} id="f-paidAt" name="paidAt" type="date" className={field} />
-            <p className={hint}>
-              Starts as today when you choose how it was paid. If it is not paid yet, leave this and How it was paid empty. It is then kept as money you owe.
-            </p>
+            <p className={hint}>Not paid yet? Leave both empty and it is kept as money you owe.</p>
           </div>
 
           {/* Rarely-needed fields stay in the form (native <details> keeps them

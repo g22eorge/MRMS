@@ -205,9 +205,7 @@ export default async function DataHealPage({
               <dd className="mt-0.5 text-[0.9375rem] font-semibold text-[var(--ink)]">{lastHealedAt ? formatEATDateTime(lastHealedAt.createdAt) : "Never"}</dd>
             </div>
           </dl>
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            Check only shows what would change. Fix now makes the changes listed below.
-          </p>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Fix now makes every change listed below. Check only changes nothing.</p>
           <div className="flex flex-wrap gap-2">
             <form action={runApply}>
               <SubmitButton pendingLabel="Fixing">Fix now</SubmitButton>
@@ -224,10 +222,7 @@ export default async function DataHealPage({
         <section className={cardClass}>
           <p className={cardHead}>Jobs waiting for an invoice ({awaitingInvoice.length})</p>
           <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-            Each has a bill but no invoice: it was finished without one, or given an invoice number that never became an invoice. So it is in no list of money owed and no client statement. Choose one for each:
-            <strong> Paid</strong> issues the invoice and records the payment in full on the date given (the day the job was finished if left empty);
-            <strong> Owed</strong> issues it unpaid, and payment reminders will then go to the client;
-            <strong> Write off</strong> issues it and cancels it with a credit note.
+            Each choice issues the invoice. <strong>Paid</strong> records full payment; with no date, the day the job was finished, or today. <strong>Owed</strong> may send the client reminders. <strong>Write off</strong> cancels it with a credit note.
           </p>
           <DataTable
             frameless
@@ -275,9 +270,7 @@ export default async function DataHealPage({
       {preview ? (
       <section className={cardClass}>
         <p className={cardHead}>What a fix would change</p>
-        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-          This list looks at the {PREVIEW_LIMIT} most recent records of each kind. Fix now and Check only go through up to {RUN_LIMIT} of each at a time. If some are still to fix afterwards, press Fix now again.
-        </p>
+        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">Shows up to {PREVIEW_LIMIT} of each kind. Each run fixes up to {RUN_LIMIT}.</p>
         {(preview.resyncedInvoiceNumbers ?? []).length > 0 ? (
           <div className="border-t border-[var(--line)] px-4 py-3">
             <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">
@@ -286,7 +279,7 @@ export default async function DataHealPage({
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">
               {(preview.resyncedInvoiceNumbers ?? []).join(", ")}
             </p>
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Fix now marks these paid and takes them off the list of money to collect.</p>
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Will be marked paid.</p>
           </div>
         ) : null}
         {(preview.noChargeJobsInvoiced ?? []).length > 0 ? (
@@ -295,7 +288,7 @@ export default async function DataHealPage({
               No-charge jobs without an invoice ({preview.noChargeJobsInvoiced.length})
             </p>
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{preview.noChargeJobsInvoiced.join(", ")}</p>
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Fix now gives each a paid invoice for zero, as new no-charge jobs get. Nothing is sent to the client.</p>
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Each gets a zero invoice. Nothing is sent to the client.</p>
           </div>
         ) : null}
         {(preview.paidJobsRecorded ?? []).length > 0 ? (
@@ -304,7 +297,7 @@ export default async function DataHealPage({
               Jobs marked paid by hand, with no invoice ({preview.paidJobsRecorded.length})
             </p>
             <p className="mt-1 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{preview.paidJobsRecorded.join(", ")}</p>
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Fix now issues each invoice and records the payment on the date it was marked paid, with its receipt and ledger entry.</p>
+            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Each gets an invoice, a payment on the date it was marked paid, and a receipt.</p>
           </div>
         ) : null}
         <div className="border-t border-[var(--line)]">

@@ -177,16 +177,11 @@ export function PesapalSettingsForm({ configured, webhookUrl, ipnId, ipnKey, liv
         {ipnState && !ipnState.ok && <p className="text-[0.75rem] text-red-600">{ipnState.error}</p>}
         {ipnState?.ok && <p className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">Registered. Number: {ipnState.ipnId}</p>}
 
-        <p className="text-[0.75rem] text-[var(--ink-muted)]">
-          Pesapal must know this address to report a payment. Register it with the button above, or enter it in your Pesapal account.
-          
-        </p>
         {/* An ID here means one was stored, not that it points at the URL above.
             Nothing re-checks that after the first registration, so the check is
             offered rather than implied. */}
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
-          A number above only means one was stored. To confirm Pesapal actually sends notifications to
-          that URL, and that this deployment can take real money,{" "}
+          Registered is not the same as working:{" "}
           <a href="/api/admin/pesapal-health" className="underline underline-offset-2 text-[var(--accent)]">
             run the payment readiness check
           </a>.

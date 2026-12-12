@@ -223,9 +223,6 @@ export default async function PLPage({
             <p className={`text-[1.5rem] font-bold leading-none tabular-nums ${figures.netProfit >= 0 ? goodText : badText}`}>
               {figures.netProfit < 0 ? "−" : ""}{formatMoney(Math.abs(figures.netProfit), currency)}
             </p>
-            <p className="mt-1.5 text-[0.8125rem] text-[var(--ink-muted)]">
-              Money in (less refunds) less the VAT in it, external repairs, cost of goods sold, expenses and bank charges
-            </p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {([
@@ -248,7 +245,7 @@ export default async function PLPage({
           <p className="border-t border-[var(--line)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
             Exchange {fxDifference > 0 ? "gain" : "loss"}:{" "}
             <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(Math.abs(fxDifference), currency)}</span>.
-            {" "}Money in another currency came in at a {fxDifference > 0 ? "better" : "worse"} rate than its invoices were raised at. It is already part of Money in.
+            {" "}Already part of Money in.
           </p>
         ) : null}
       </section>
@@ -297,9 +294,7 @@ export default async function PLPage({
       {/* ── EMPTY STATE ──────────────────────────────────────────────────── */}
       {!statement.ledgerShown ? (
         <div className={`${cardClass} px-4 py-6 text-center`}>
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            The ledger accounts are kept for the whole business, not per branch, so they are not shown here.
-          </p>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Ledger accounts cover the whole business, not one branch.</p>
         </div>
       ) : !hasData ? (
         <div className={`${cardClass} px-4 py-12 text-center`}>
@@ -312,9 +307,7 @@ export default async function PLPage({
           {/* ── P&L TABLE ──────────────────────────────────────────────────── */}
           <section className={cardClass}>
             <div className={cardHeadClass}>Ledger accounts, {periodLabel}</div>
-            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">
-              What the ledger accounts add up to. Stock cost counts here when a supplier is paid, so this can differ from the profit above.
-            </p>
+            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">Can differ from the profit above: stock counts here when the supplier is paid.</p>
             {/* The figure cards show from a laptop up; a phone and paper read the same figures here. */}
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-[var(--line)] px-4 py-3 lg:hidden">
               <div>

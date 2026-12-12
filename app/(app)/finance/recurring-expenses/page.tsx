@@ -295,7 +295,7 @@ export default async function RecurringExpensesPage({
           q || statusFilter !== "all" ? (
             <>No recurring expenses match. <a href="/finance/recurring-expenses" className="text-[var(--accent)] hover:underline">Show all of them</a></>
           ) : (
-            "No recurring expenses yet. Add rent or a subscription and it is recorded each time it falls due."
+            "No recurring expenses yet."
           )
         }
         columns={[

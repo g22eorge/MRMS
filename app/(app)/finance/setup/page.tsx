@@ -33,8 +33,7 @@ const HINTS: Record<string, string> = {
   till: "Count the notes and coins in the till.",
   mobile: "The balance on the business mobile money line.",
   bank: "The balance on your bank statement or app.",
-  stock: "What you paid for the stock you have now, not what you will sell it for.",
-  loan: "What the business still has to repay. Leave at 0 if none.",
+  loan: "What is left to repay.",
 };
 
 async function saveStartingPosition(formData: FormData) {
@@ -106,14 +105,10 @@ export default async function FinanceSetupPage() {
       <div className={cardClass}>
         <p className={cardHead}>Set up your books</p>
         <div className="space-y-2 px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+          <p>Enter what the business had on the day you start. You can correct it at any time.</p>
           <p>
-            The books only record money when it moves. Tell them where the business stood on the day you start, and
-            every payment after that builds on it. You can come back and correct these figures at any time.
-          </p>
-          <p>
-            Do not include money customers owe you or money you owe suppliers. Those are counted when they are paid, and
-            stay on <Link href="/finance/reports/aged-receivables" className="text-[var(--accent)] hover:underline">Aged receivables</Link>{" "}
-            and Payables until then.
+            Leave out money customers owe you and money you owe suppliers. See <Link href="/finance/reports/aged-receivables" className="text-[var(--accent)] hover:underline">Aged receivables</Link>{" "}
+            and Payables.
           </p>
           {position.entered ? (
             <p className="font-semibold text-[var(--ink)]">
@@ -145,18 +140,15 @@ export default async function FinanceSetupPage() {
                 className={inputClass}
               />
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                {HINTS[f.key]}
+                {HINTS[f.key] ?? null}
                 {f.key === "stock" && !position.entered && stockSuggestion > 0
-                  ? ` Suggested from your stock items: ${formatMoney(stockSuggestion, currency)}.`
+                  ? `Suggested from your stock items: ${formatMoney(stockSuggestion, currency)}.`
                   : null}
               </p>
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-3">
-          <p className="text-[0.75rem] text-[var(--ink-muted)]">
-            What the business owns less what it owes is recorded as Owner&apos;s Equity.
-          </p>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] px-4 py-3">
           <SubmitButton pendingLabel="Saving">Save starting position</SubmitButton>
         </div>
       </form>

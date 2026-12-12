@@ -313,7 +313,7 @@ export default async function ComplaintsPage({
             "No complaints match this view."
           ) : (
             <div className="space-y-2">
-              <p>No complaints yet. Customers raise them from your feedback form, and you can log one there for a customer who calls in.</p>
+              <p>No complaints yet.</p>
               <a href="/feedback" target="_blank" rel="noreferrer" className="inline-block text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
                 Open the feedback form
               </a>

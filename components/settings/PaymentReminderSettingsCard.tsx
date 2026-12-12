@@ -1,7 +1,6 @@
 import { revalidatePath } from "next/cache";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { formatMoney } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -111,16 +110,14 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
       </div>
 
       <div className="space-y-3 px-4 py-3">
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          A client is reminded a week before the due date, on the day, then twice after. Nothing is sent in the first three weeks of a 30-day term, and a bill three weeks late is left to a person.
-        </p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">Sent 7 days and 1 day before the due date, on the day, then 3 and 10 days after.</p>
 
         <label className={tick}>
           <input type="checkbox" name="enabled" defaultChecked={s.enabled} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
           <span className="min-w-0">
             <span className="block text-[0.8125rem] font-medium text-[var(--ink)]">Send automatic reminders</span>
             <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-              Runs every day. What is owed is checked at the moment of sending, so a paid invoice is not chased.
+              Checked daily. Paid invoices are never chased.
             </span>
           </span>
         </label>
@@ -130,8 +127,7 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
           <span className="min-w-0">
             <span className="block text-[0.8125rem] font-medium text-[var(--ink)]">Preview only: list the reminders, send nothing</span>
             <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-              Leave this on for two weeks and read the list of messages sent. Turning reminders on always starts
-              in preview. Clearing this is a separate save, made on purpose.
+              Reminders start in preview. Save, then untick this and save again to send for real.
             </span>
           </span>
         </label>
@@ -146,7 +142,7 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
           <span className="min-w-0">
             <span className="block text-[0.8125rem] font-medium text-[var(--ink)]">One statement for a client with several unpaid invoices</span>
             <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-              Otherwise a client with ten invoices gets ten messages in one morning.
+              Instead of one message for each invoice.
             </span>
           </span>
         </label>
@@ -170,12 +166,6 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
           </div>
         </div>
 
-        <p className="text-[0.75rem] text-[var(--ink-muted)]">
-          Amounts above {formatMoney(s.manualReviewAbove, "UGX")} are never chased automatically: a
-          large debt needs a conversation. Reminders are sent only
-          between {String(s.quietHourStart).padStart(2, "0")}:00 and{" "}
-          {String(s.quietHourEnd).padStart(2, "0")}:00.
-        </p>
       </div>
 
       <div className="flex justify-end border-t border-[var(--line)] px-4 py-3">

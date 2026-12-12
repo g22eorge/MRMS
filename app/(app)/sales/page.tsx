@@ -1106,7 +1106,7 @@ export default async function SalesPage({
         <FoldSection always title="Import leads from a spreadsheet">
           <ImportForm
             title="Import leads"
-            columns="Name and Phone are needed. Email, Company, Interest, Source, Value and Notes are optional. A phone number that is already a lead is skipped and listed."
+            columns="Name and Phone are needed. Email, Company, Interest, Source, Value and Notes are optional. Existing leads are skipped."
             templateHref={LEAD_TEMPLATE}
             action={importLeadsAction}
           />

@@ -84,7 +84,7 @@ export function JobVisitsPanel({
         </ul>
       ) : (
         <p className="mb-3 text-[0.75rem] text-[var(--ink-muted)]">
-          No collection or delivery booked. Use these when someone fetches the device from the client or takes it back.
+          No collection or delivery booked.
         </p>
       )}
 

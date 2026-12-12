@@ -202,9 +202,6 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             {booksCheck.actionCount === 0
               ? "Books check: nothing missing."
               : `Books check: ${booksCheck.actionCount} thing${booksCheck.actionCount === 1 ? "" : "s"} to do before the books are complete.`}
-            <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-              Balanced is not the same as complete. This lists what has not reached the books.
-            </span>
           </span>
           <span className="shrink-0 font-semibold text-[var(--ink)]">Open</span>
         </Link>

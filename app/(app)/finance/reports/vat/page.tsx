@@ -245,10 +245,6 @@ export default async function VatReportPage({
               </div>
             </dl>
           </section>
-
-          <p className="px-1 text-[0.75rem] text-[var(--ink-muted)]">
-            Output VAT: sales and invoices paid in the period. Input VAT: supplier bills issued in it. Read from documents, not the ledger.
-          </p>
         </>
       )}
 

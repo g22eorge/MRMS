@@ -96,7 +96,7 @@ export function WhatsAppConfigForm({ orgId, current }: Props) {
                 className={field}
               />
               {current && (
-                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">The saved token is never shown. Leave this empty to keep it, or type a new one to replace it.</p>
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Leave empty to keep the saved token.</p>
               )}
             </div>
 

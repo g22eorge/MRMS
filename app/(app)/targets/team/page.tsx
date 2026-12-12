@@ -124,9 +124,7 @@ export default async function TeamProgressPage({ searchParams }: { searchParams:
         />
       </div>
 
-      <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-        Open leads are as of today. Won, lost and sales are for {plainTargetPeriod(month)}: sales are shop sales rung up and invoice payments received for the salesperson. Repairs are not on this page&apos;s chart; a revenue target still counts them.
-      </p>
+      <p className="text-[0.8125rem] text-[var(--ink-muted)]">Open leads are as of today. Won, lost and sales are for {plainTargetPeriod(month)}. Sales leave out repairs; a revenue target includes them.</p>
 
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <DataTable

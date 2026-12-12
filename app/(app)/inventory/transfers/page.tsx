@@ -276,7 +276,7 @@ export default async function StockTransfersPage({
           q || statusFilter !== "all" ? (
             <>No transfers match. <Link href={`/inventory/transfers${branchQuery(branchView, "?")}`} className="text-[var(--accent)] hover:underline">Show all transfers</Link></>
           ) : locations.length < 2 ? (
-            "No transfers yet. Stock moves between two locations, so add a second location first. Move stock will ask for it."
+            "No transfers yet. You need two locations first."
           ) : (
             "No transfers yet. Use Move stock to send items from one location to another."
           )

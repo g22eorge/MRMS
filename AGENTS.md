@@ -308,6 +308,12 @@ Troubleshooting document issues:
 
 ## UI And Browser Troubleshooting
 
+Screens show things; they do not explain themselves (owner's rule, 2026-12-13).
+No paragraph that repeats a label or describes how the system works inside. At
+most one short line, and only where a person needs it to fill in a box
+correctly. Keep warnings about money, deleting and what clients receive, kept
+short. A shortened line must still be true: check it against the code.
+
 Use the in-app browser for local UI checks when the user is already viewing localhost.
 
 Links and the pages they open share one rule (link audit, 2026-12-08):

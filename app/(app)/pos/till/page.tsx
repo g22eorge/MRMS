@@ -117,7 +117,7 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
     <div className="space-y-4">
       <PageHeader
         title="Till count"
-        description={`Open the till with the cash in it, count it at the end of the day. Cash in ${baseCurrency} only.`}
+        description={`Cash in ${baseCurrency} only.`}
         kpis={
           // Blind count: a cashier sees what should be there only after counting.
           seesHistory && shift && figures && expected !== null
@@ -162,7 +162,7 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
           </h2>
           {fromEarlierDay && (
             <div className="border-b border-[var(--line)] px-4 py-3 text-sm text-[var(--ink)]">
-              This till was opened on an earlier day and never counted. Count it now{seesHistory ? ", or set it aside if nobody can say what was in it" : ", or ask a manager to set it aside"}.
+              This till was never counted. Count it now{seesHistory ? ", or set it aside if nobody can say what was in it" : ", or ask a manager to set it aside"}.
               {seesHistory && (
                 <form action={setAsideAction} className="mt-2">
                   <input type="hidden" name="branch" value={branchId} />

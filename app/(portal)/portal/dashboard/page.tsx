@@ -122,7 +122,7 @@ export default async function PortalDashboardPage() {
       ) : null}
 
       <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">
-        You are viewing repairs for {companyName} only. Internal workshop details are not shown here.
+        You are viewing repairs for {companyName} only.
       </p>
     </div>
   );

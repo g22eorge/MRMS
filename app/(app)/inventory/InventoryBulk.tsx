@@ -91,7 +91,7 @@ export function InventoryBulkBar({ showing, offerWholePage, setActive, deletePar
   const switchOff = async () => {
     const yes = await ask({
       title: `Switch off ${plural(count)}?`,
-      description: "They stop showing when you pick items for a sale, job or order. Their history stays, and you can switch them back on from the Switched off list.",
+      description: "They can no longer be picked for a sale, job or order. Their history stays, and you can switch them back on.",
       confirmLabel: "Switch off",
     });
     if (yes) await run(setActive, { next: "0" }, (n) => `${plural(n)} switched off.`);
@@ -105,7 +105,7 @@ export function InventoryBulkBar({ showing, offerWholePage, setActive, deletePar
   const remove = async () => {
     const yes = await ask({
       title: `Delete ${plural(count)} for good?`,
-      description: "Only items never used on a sale, job, quotation, order, count or stock movement, and holding no stock, are deleted. This cannot be undone. Any other ticked item is left switched off, with the reason shown.",
+      description: "Only items never used and with no stock are deleted. This cannot be undone. The rest stay switched off.",
       confirmLabel: "Delete",
       variant: "danger",
     });

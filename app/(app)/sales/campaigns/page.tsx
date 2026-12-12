@@ -640,13 +640,10 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                       <option key={b.id} value={b.id}>{b.name}</option>
                     ))}
                   </select>
-                  <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Lead groups take that branch&apos;s leads. Clients are one list for the business.</p>
+                  <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Applies to leads, not clients.</p>
                 </div>
               )}
-              <p className="mt-3 text-[0.75rem] text-[var(--ink-muted)]">
-                With a send time, the campaign goes out by itself then, to everyone added to it by that time. Without one, press Send
-                when you are ready. A phone-call campaign is a list to work through by hand.
-              </p>
+              <p className="mt-3 text-[0.75rem] text-[var(--ink-muted)]">Phone calls are not sent: you get a list to call.</p>
               <div className="mt-3 flex items-center gap-3">
                 <SubmitButton size="sm" className="px-4 font-bold">Create campaign</SubmitButton>
                 <DisclosureClose className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</DisclosureClose>

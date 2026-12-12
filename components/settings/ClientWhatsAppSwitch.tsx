@@ -19,9 +19,6 @@ export function ClientWhatsAppSwitch({ enabled }: { enabled: boolean }) {
     <form action={action} className={cardClass}>
       <p className={cardHead}>Updates to clients</p>
       <div className="space-y-3 px-4 py-3">
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          This is for the whole business. What each staff member chooses to be told about does not change what clients receive.
-        </p>
 
         <label className="flex items-start gap-2.5 rounded-lg border border-[var(--line)] px-3 py-2">
           <input
@@ -34,7 +31,7 @@ export function ClientWhatsAppSwitch({ enabled }: { enabled: boolean }) {
           <span className="min-w-0">
             <span className="block text-[0.8125rem] font-medium text-[var(--ink)]">Send clients WhatsApp updates</span>
             <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-              When their job moves to a new stage, and when a quote needs their approval. Off sends none of these. A client who complains is still told it arrived and how it ended.
+              When a job moves to a new stage or a quote needs approval. Replies to complaints are always sent.
             </span>
           </span>
         </label>

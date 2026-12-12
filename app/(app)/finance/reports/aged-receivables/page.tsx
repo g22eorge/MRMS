@@ -86,9 +86,7 @@ export default async function AgedReceivablesPage({ searchParams }: { searchPara
           {/* ── The table: scrolls inside its own card on a narrow screen ── */}
           <section className={cardClass}>
             <div className={cardHeadClass}>What each client owes, {asAtWords}</div>
-            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">
-              Issued invoices and sales that still owe something, after credit notes and part payments, in {currency}. Aged by due date; a document with no due date ages from the day it was issued.
-            </p>
+            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">In {currency}. Aged from the due date, or the issue date if there is none.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-[0.8125rem]">
                 <thead>

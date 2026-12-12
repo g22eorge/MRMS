@@ -38,8 +38,8 @@ export default async function PortalChangePasswordPage({
           </h1>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">
             {forced
-              ? "You're signed in with the password you were given. Choose your own before you continue — whoever set it up knows the current one."
-              : "Pick something only you know. You'll stay signed in here; anywhere else will be signed out."}
+              ? "You're signed in with the password you were given. Choose your own to continue."
+              : "You'll be signed out everywhere else."}
           </p>
         </div>
 

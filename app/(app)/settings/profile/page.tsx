@@ -28,7 +28,7 @@ export default async function ProfilePage() {
         <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
           <h2 className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Language</h2>
           <div className="space-y-3 px-4 py-3">
-            <p className="text-[0.8125rem] text-[var(--ink-muted)]">For everyone in your business. Menus and common page text change. Longer sentences, documents and messages stay in English.</p>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">For everyone in your business. Documents and messages stay in English.</p>
             <LanguageForm current={orgLocale} options={LOCALES} action={setOrgLocaleAction} />
           </div>
         </section>

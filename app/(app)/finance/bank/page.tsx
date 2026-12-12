@@ -32,7 +32,7 @@ import { eatDateKey } from "@/lib/date-eat";
 import { loadCashLedgerBalances } from "@/lib/finance/statement-figures";
 
 const AUTOMATIC_ACCOUNT_NOTE =
-  "This account is kept automatically from payments, expenses and journal entries. Record money in or out there, or on the journal, so the books move with it.";
+  "Updated automatically from payments, expenses and the journal.";
 
 // A line the system wrote carries its own marker ("bank:pay:<id>") as the
 // reference, which means nothing to a person; only a typed one is shown.

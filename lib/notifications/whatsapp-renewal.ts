@@ -111,9 +111,8 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
   if (!summary.configured) {
     return {
       status: "attention",
-      headline: "WhatsApp is not set up — messages are queuing but nothing is being sent",
-      detail:
-        "Add your Meta WhatsApp Business API credentials in the form below. Until then every WhatsApp message is written to the outbox and marked failed rather than delivered.",
+      headline: "WhatsApp is not set up, so nothing is being sent",
+      detail: "Add your Meta details below. Until then every WhatsApp message fails.",
       metaCodes: [],
       sampleError: null,
       latestFailureAt: null,

@@ -654,10 +654,7 @@ export default async function NotificationTemplatesPage({
 
                 {t.channel === "WHATSAPP" ? (
                   <div className="space-y-2 border-t border-[var(--line)] pt-3">
-                    <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-                      Once this message is approved in Meta Business Manager, type its name here. The blanks listed above fill{" "}
-                      <span className="mono">{"{{1}}"}</span>, <span className="mono">{"{{2}}"}</span> and so on in the approved message, in that order.
-                    </p>
+                    {vars.length > 0 ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">The blanks above fill <span className="mono">{"{{1}}"}</span>, <span className="mono">{"{{2}}"}</span> and so on, in that order.</p> : null}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_10rem]">
                       <div>
                         <label htmlFor={fid("meta")} className={labelClass}>Approved WhatsApp template name (optional)</label>
@@ -673,9 +670,7 @@ export default async function NotificationTemplatesPage({
                         Using the approved template <span className="mono">{t.metaTemplateName}</span>, language {t.metaLanguageCode ?? "en"}.
                       </p>
                     ) : (
-                      <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                        Not set. This message goes as plain text, and only to a client who wrote in the last 24 hours.
-                      </p>
+                      <p className="text-[0.75rem] text-[var(--ink-muted)]">Not set: only reaches a client who wrote in the last 24 hours.</p>
                     )}
                   </div>
                 ) : null}
@@ -730,11 +725,9 @@ export default async function NotificationTemplatesPage({
               <label htmlFor="new-template-body" className={labelClass}>Message <span className="text-red-500">*</span></label>
               <textarea id="new-template-body" aria-label="Message body" name="body" required className={`${field} min-h-[140px]`} />
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                Write <span className="mono text-[var(--ink)]">{"{customerName}"}</span> where the client&apos;s name goes and{" "}
-                <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span> where the job number goes. Status messages can also carry{" "}
-                <span className="mono text-[var(--ink)]">{"{trackingUrl}"}</span>,{" "}
-                <span className="mono text-[var(--ink)]">{"{complaintUrl}"}</span> and, once the repair is done,{" "}
-                <span className="mono text-[var(--ink)]">{"{ratingUrl}"}</span>. An approved WhatsApp template sends only what it names, so name the links there too.
+                <span className="mono text-[var(--ink)]">{"{customerName}"}</span> works in any message. Only job status messages also fill <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span>,{" "}
+                <span className="mono text-[var(--ink)]">{"{trackingUrl}"}</span>, <span className="mono text-[var(--ink)]">{"{complaintUrl}"}</span> and{" "}
+                <span className="mono text-[var(--ink)]">{"{ratingUrl}"}</span>.
               </p>
             </div>
           </div>
@@ -765,9 +758,6 @@ export default async function NotificationTemplatesPage({
       <FoldSection id="policies" title="When to message customers" hint="for each job stage">
         <div className={cardClass}>
           <p className={cardHead}>When to message customers</p>
-          <p className="border-b border-[var(--line)] px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-            Open a stage to choose where its update shows, which message is sent, and when to remind. The message is used for both WhatsApp and email.
-          </p>
           {UI_JOB_STATUSES.map((status, si) => {
             const p = policyByStatus.get(status) ?? {
               status: status as unknown as JobStatus,

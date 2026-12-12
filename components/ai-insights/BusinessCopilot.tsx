@@ -166,7 +166,7 @@ export function BusinessCopilot({ starters }: { starters: string[] }) {
       >
         {messages.length === 0 && !isPending ? (
           <p className="text-[0.8125rem] leading-5 text-[var(--ink-muted)]">
-            Type a question in plain words. Duukar uses AI to answer from your own figures, and client details are left out.
+            Uses AI and your own figures. Client details are left out.
           </p>
         ) : null}
 

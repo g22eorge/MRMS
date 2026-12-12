@@ -165,16 +165,14 @@ async function OverviewPart({ org }: { org: Org }) {
       />
 
       <Panel title="See what they see">
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Opens their workspace for 30 minutes. You can look at everything and change nothing. Starting and stopping are both recorded in the audit log.
-        </p>
+        <p className="text-[0.8125rem] text-[var(--ink-muted)]">30 minutes, look only. Recorded in the audit log.</p>
         {canView ? (
           <form action={startImpersonationAction}>
             <input type="hidden" name="orgId" value={org.id} />
             <SubmitButton variant="secondary">View as {org.name}</SubmitButton>
           </form>
         ) : (
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Open Platform on duukar.com to do this. This address serves Eagle Info only.</p>
+          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Only available on duukar.com.</p>
         )}
       </Panel>
     </>
@@ -241,7 +239,7 @@ async function BillingPart({ org }: { org: Org }) {
         ) : null}
       </Panel>
 
-      <Panel title="Change by hand" description="For an arrangement made outside the system. A payment through Pesapal changes these by itself.">
+      <Panel title="Change by hand" description="Pesapal payments change these by themselves.">
         <div className="grid items-start gap-4 lg:grid-cols-3">
           <ChoiceForm key={`plan-${org.plan}`} action={setPlanAction} orgId={org.id} name="plan" label="Plan" choices={plans} current={org.plan} submitLabel="Change plan" />
           <ChoiceForm key={`status-${org.billingStatus}`} action={setBillingStatusAction} orgId={org.id} name="status" label="Status" choices={statuses} current={org.billingStatus} submitLabel="Change status" />
@@ -263,7 +261,7 @@ async function ModulesPart({ org }: { org: Org }) {
   const grants = await prisma.orgModuleGrant.findMany({ where: { orgId: org.id }, select: { module: true } });
   const granted = grants.map((grant) => grant.module);
   return (
-    <Panel title="Modules" description={`What ${org.name} sees in its menu. Changing these does not change its plan or price.`} flush>
+    <Panel title="Modules" description={"Does not change the plan or price."} flush>
       <ModuleAccessForm key={[...granted].sort().join()} action={setOrgModulesAction} orgId={org.id} orgName={org.name} granted={granted} />
     </Panel>
   );
@@ -296,7 +294,7 @@ async function UsersPart({ org }: { org: Org }) {
       </Panel>
 
       {admins.length > 0 ? (
-        <Panel title="An administrator is locked out" description="Sets a new password, turns off two-step sign-in and signs them out everywhere. They choose their own password when they next sign in.">
+        <Panel title="An administrator is locked out" description="Sets a temporary password, turns off two-step sign-in and signs them out.">
           {admins.map((user) => (
             <FoldSection key={user.id} always title={user.name} hint={user.email}>
               <div className="rounded-b-xl border border-[var(--line)] px-4 py-3">
@@ -327,7 +325,7 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
   return (
     <>
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Panel title="SMS sender name" description="What their clients see as the sender. Africa's Talking must approve the name first. Leave it blank to use the default.">
+        <Panel title="SMS sender name" description="Africa's Talking must approve it first. Blank uses the default.">
           <form action={setOrgSmsSenderAction} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="orgId" value={org.id} />
             <div className="min-w-0 flex-1 sm:max-w-xs">
@@ -351,22 +349,7 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
         ) : null}
         {sp.currencyError ? <p role="alert" className="text-[0.8125rem] font-semibold text-red-600 dark:text-red-400">{sp.currencyError}</p> : null}
         <div className="space-y-1.5 text-[0.8125rem] leading-5 text-[var(--ink-muted)]">
-          <p>
-            The business&rsquo;s own administrators cannot change this once they have records. You can, from here.
-          </p>
-          <p>
-            Nothing is converted. Invoices, quotations, purchase orders and supplier bills keep the currency and the
-            figures they have. From then on they are records in another currency: they count as nothing in totals
-            until the business gives each one an exchange rate on Settings, Currencies.
-          </p>
-          <p>
-            Product costs and prices, sales targets and lead values have no currency of their own. They keep their
-            numbers and are read in the new currency, so the business must check them.
-          </p>
-          <p>
-            A business with money already recorded cannot be changed: its ledger, payments, expenses, job prices and
-            stock costs have no currency of their own and would be read in the new currency with the old figures.
-          </p>
+          <p>Nothing is converted. Old documents count as zero in totals until each has an exchange rate. Prices and targets keep their numbers.</p>
         </div>
         {!currencyImpact ? (
           <p className="text-[0.8125rem] font-semibold text-red-600">This business&rsquo;s records could not be checked, so the home currency cannot be changed now.</p>
@@ -420,8 +403,8 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
       <Panel title={org.isActive ? "Deactivate this business" : "Reactivate this business"}>
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
           {org.isActive
-            ? "Their staff can still sign in and see their records, but nothing can be added or changed, except that an administrator can still record payments. Nothing is deleted."
-            : "Their workspace is read-only now. Reactivating gives back full use, if their plan is in order, and cancels any request to delete it."}
+            ? "Staff can only look, but an administrator can still record payments. Nothing is deleted."
+            : "Gives back full use if their plan is in order, and cancels any request to delete it."}
         </p>
         <ConfirmForm
           action={toggleOrgActive}
@@ -440,7 +423,7 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
       {deletionRequestedAt ? (
         <Panel title="Deletion requested" aside={<StatusBadge tone="danger">Due by {fmt(new Date(deletionRequestedAt.getTime() + 30 * 86_400_000))}</StatusBadge>}>
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            Their administrator asked on {fmt(deletionRequestedAt)}. This permanently removes the business and every record it owns. Reactivate it instead to cancel the request.
+            Their administrator asked on {fmt(deletionRequestedAt)}. This permanently removes the business and all its records. Reactivate to cancel.
           </p>
           {sp.purgeError ? <p role="alert" className="text-[0.8125rem] font-semibold text-red-600 dark:text-red-400">{sp.purgeError}</p> : null}
           <form action={purgeOrganisationAction} className="flex flex-wrap items-center gap-2">
