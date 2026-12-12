@@ -30,6 +30,7 @@ import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatEATDate } from "@/lib/date-eat";
+import { planChoice } from "@/lib/billing/plan-choice";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -165,12 +166,15 @@ async function startGrowthTrial() {
 async function subscribeToPlan(formData: FormData) {
   "use server";
 
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
   if (!can.manageUsers(user)) redirect("/settings/billing");
   assertAccountCanWrite(user.accessMode);
 
   const targetPlan = formData.get("plan") as "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE";
   if (!["STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"].includes(targetPlan)) redirect("/settings/billing");
+
+  // The page does not offer this; a page left open since before a payment could.
+  if (planChoice(org, targetPlan) === "WAIT") redirect("/settings/billing?payment=lower-plan");
 
   const cycle: BillingCycle = formData.get("cycle") === "YEARLY" ? "YEARLY" : "MONTHLY";
 
@@ -310,6 +314,7 @@ export default async function BillingPage({
     if (params.payment === "success") return { tone: "success" as const, title: "Payment received", body: "Your subscription is active." };
     if (params.payment === "unavailable") return { tone: "warn" as const, title: "Payments are not available right now", body: "You have not been charged. This is a problem on our side, not with your details. Please try again shortly, or contact support if it continues." };
     if (params.payment === "failed") return { tone: "error" as const, title: "Payment failed", body: "Nothing was taken. Try again or pay another way." };
+    if (params.payment === "lower-plan") return { tone: "warn" as const, title: "That plan is below yours", body: "You have not been charged. You can choose it when your paid time ends." };
     if (params.payment === "cancelled") return { tone: "warn" as const, title: "Payment cancelled", body: "You can pay at any time." };
     return null;
   })();
@@ -509,16 +514,17 @@ export default async function BillingPage({
       <div id="plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {plans.map(({ key, price }) => {
           const isCurrent = org.plan === key;
-          const isDowngrade = key === "STARTER";
+          const choice = planChoice(org, key, now);
+          const isDowngrade = key === "STARTER" || choice === "WAIT";
           // The current plan can be paid for too: a trial is turned into a paid
           // month, and a paid plan is renewed for another month from the day it
           // runs out. Without this there was no way to keep the plan you were on.
           const canSubscribe = isAdmin && !isDowngrade;
-          const subscribeLabel = !isCurrent
-            ? `Upgrade to ${PLAN_LABELS[key]}`
-            : org.billingStatus === "ACTIVE"
-              ? `Renew ${PLAN_LABELS[key]}`
-              : `Pay for ${PLAN_LABELS[key]}`;
+          const subscribeLabel =
+            choice === "UPGRADE" ? `Upgrade to ${PLAN_LABELS[key]}` :
+            choice === "CHOOSE"  ? `Choose ${PLAN_LABELS[key]}` :
+            choice === "RENEW"   ? `Renew ${PLAN_LABELS[key]}` :
+                                   `Pay for ${PLAN_LABELS[key]}`;
 
           return (
             <div key={key} className={`${cardClass} flex flex-col`}>
@@ -559,7 +565,11 @@ export default async function BillingPage({
 
                 {isDowngrade && !isCurrent && (
                   <p className="mt-auto text-[0.75rem] text-[var(--ink-muted)]">
-                    To move down to this plan, cancel your subscription first.
+                    {key === "STARTER"
+                      ? "To move down to this plan, cancel your subscription first."
+                      : org.billingStatus === "CANCELLED" && org.planRenewsAt
+                        ? `You can choose this plan when your paid time ends on ${formatEATDate(org.planRenewsAt)}.`
+                        : "To move down to this plan, cancel your subscription, then choose it when your paid time ends."}
                   </p>
                 )}
               </div>
