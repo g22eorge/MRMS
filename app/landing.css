@@ -316,6 +316,9 @@ html:has(.duuka-landing) body {
 }
 .duuka-landing .dl-close h2 { margin-inline: auto; color: var(--dl-night-ink); }
 .dl-close__lead { margin: 16px auto 0; max-width: 44ch; color: var(--dl-night-muted); }
+.dl-close__mail { margin: 20px auto 0; color: var(--dl-night-muted); font-size: 0.95rem; }
+.dl-close__mail a { color: var(--dl-night-ink); text-decoration: underline; text-underline-offset: 3px; }
+.dl-close__mail a:hover { text-decoration-thickness: 2px; }
 .dl-close .dl-actions { justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) {

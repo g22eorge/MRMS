@@ -1,0 +1,31 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+
+import { duukarSender, senderForOrg } from "@/lib/notifications/sender";
+import { EIS_ORG_ID } from "@/lib/org";
+
+const set = { DUUKAR_EMAIL_FROM: "Duukar <hello@duukar.com>" };
+
+describe("who an email comes from", () => {
+  test("Eagle Info's own shop keeps its sender", () => {
+    expect(senderForOrg(EIS_ORG_ID, set)).toBeUndefined();
+  });
+
+  test("a Duukar business sends from duukar.com once it is set", () => {
+    expect(senderForOrg("org_shop_2", set)).toBe("Duukar <hello@duukar.com>");
+  });
+
+  test("nothing changes until the domain is verified and the setting exists", () => {
+    expect(senderForOrg("org_shop_2", {})).toBeUndefined();
+    expect(senderForOrg("org_shop_2", { DUUKAR_EMAIL_FROM: "  " })).toBeUndefined();
+    expect(duukarSender({})).toBeUndefined();
+  });
+
+  test("every outbox email path asks for the business's sender", () => {
+    const outbox = readFileSync("lib/notifications/whatsapp-outbox.ts", "utf8");
+    expect(outbox).toContain("senderForOrg(row.orgId)");
+    expect(outbox).toContain("from: senderForOrg(input.orgId)");
+    const docs = readFileSync("lib/notifications/whatsapp-document-outbox.ts", "utf8");
+    expect(docs).toContain("from: senderForOrg(row.orgId)");
+  });
+});

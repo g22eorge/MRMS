@@ -198,6 +198,9 @@ jobs:
           # change one line of it. When set, they replace any value ENV_CI has.
           COMMERCIAL_APP_URL_VAR: ${{ vars.COMMERCIAL_APP_URL }}
           COMMERCIAL_APP_ALIASES_VAR: ${{ vars.COMMERCIAL_APP_ALIASES }}
+          # Sender for Duukar businesses' email (lib/notifications/sender.ts),
+          # set once duukar.com is verified with Resend.
+          DUUKAR_EMAIL_FROM_VAR: ${{ vars.DUUKAR_EMAIL_FROM }}
         run: |
           {
             if [ -n "$COMMERCIAL_APP_URL_VAR" ]; then
@@ -205,6 +208,9 @@ jobs:
               printf 'COMMERCIAL_APP_URL=%s\nCOMMERCIAL_APP_ALIASES=%s\n' "$COMMERCIAL_APP_URL_VAR" "$COMMERCIAL_APP_ALIASES_VAR"
             else
               printf '%s\n' "$ENV_CI"
+            fi
+            if [ -n "$DUUKAR_EMAIL_FROM_VAR" ]; then
+              printf 'DUUKAR_EMAIL_FROM="%s"\n' "$DUUKAR_EMAIL_FROM_VAR"
             fi
             printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\n' "$IMAGE_PREFIX" "$IMAGE_TAG"
             # Server-only services: `certbot` (edge) and `app-commercial`, the

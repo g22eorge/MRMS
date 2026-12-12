@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SiteName } from "@/components/layout/SiteBrand";
+import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Duukar",
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
 
 const EFFECTIVE_DATE = "1 May 2025";
 const COMPANY = "Duukar";
-const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "info@eagleinfosolutions.com";
+const CONTACT_EMAIL = DUUKAR_CONTACT_EMAIL;
 
 export default function PrivacyPage() {
   return (

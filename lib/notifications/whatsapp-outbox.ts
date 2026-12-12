@@ -1,3 +1,4 @@
+import { senderForOrg } from "@/lib/notifications/sender";
 import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
@@ -192,6 +193,7 @@ async function sendFileNow(
       subject: input.subject,
       text: input.body,
       attachments: [{ filename, content: file.content }],
+      from: senderForOrg(input.orgId),
     });
   } else {
     const cfg = await messageProviders().whatsappConfigFor(input.orgId);
@@ -413,6 +415,7 @@ export async function deliverOutboundMessageForOrg(id: string, orgId: string) {
 
 async function deliverEmail(row: {
   id: string;
+  orgId: string | null;
   to: string;
   subject: string | null;
   body: string;
@@ -424,6 +427,7 @@ async function deliverEmail(row: {
   // Use a dedicated alerts sender domain (Resend verifies sender domains).
   // Set RESEND_ALERTS_FROM to configure the sender address.
   const from =
+    senderForOrg(row.orgId) ||
     process.env.RESEND_ALERTS_FROM ||
     "Duukar Alerts <alerts@app.eagleinfosolutions.com>";
 

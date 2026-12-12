@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { planLabel } from "@/lib/plan-labels";
 import Image from "next/image";
@@ -530,6 +531,9 @@ function DuukarSaasLanding() {
             </Link>
             <TalkToSales onNight />
           </div>
+          <p className="dl-close__mail">
+            Or email us at <a href={`mailto:${DUUKAR_CONTACT_EMAIL}`}>{DUUKAR_CONTACT_EMAIL}</a>
+          </p>
         </div>
       </section>
     </main>

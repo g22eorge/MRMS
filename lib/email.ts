@@ -1,8 +1,11 @@
 import { Resend } from "resend";
 
 import { TRIAL_DAYS } from "@/lib/billing-access";
+import { duukarSender } from "@/lib/notifications/sender";
 
-const FROM = process.env.EMAIL_FROM ?? "Duukar <noreply@app.eagleinfosolutions.com>";
+// Duukar's own account emails. DUUKAR_EMAIL_FROM (hello@duukar.com, once
+// verified with Resend) wins over the older EMAIL_FROM.
+const FROM = duukarSender() ?? process.env.EMAIL_FROM ?? "Duukar <noreply@app.eagleinfosolutions.com>";
 
 async function send(to: string, subject: string, html: string) {
   if (!process.env.RESEND_API_KEY) {
