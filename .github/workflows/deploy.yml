@@ -201,13 +201,22 @@ jobs:
           # Sender for Duukar businesses' email (lib/notifications/sender.ts),
           # set once duukar.com is verified with Resend.
           DUUKAR_EMAIL_FROM_VAR: ${{ vars.DUUKAR_EMAIL_FROM }}
+          # Pesapal live or test ("production" is live, anything else the
+          # sandbox; lib/pesapal.ts). Switched to live on 2026-12-12.
+          PESAPAL_ENV_VAR: ${{ vars.PESAPAL_ENV }}
         run: |
           {
+            # Keys a repository variable sets are dropped from ENV_CI first, so
+            # the variable is the only value the server sees.
+            drop='^$'
+            [ -n "$COMMERCIAL_APP_URL_VAR" ] && drop="$drop|^(COMMERCIAL_APP_URL|COMMERCIAL_APP_ALIASES)="
+            [ -n "$PESAPAL_ENV_VAR" ] && drop="$drop|^PESAPAL_ENV="
+            printf '%s\n' "$ENV_CI" | grep -vE "$drop" || true
             if [ -n "$COMMERCIAL_APP_URL_VAR" ]; then
-              printf '%s\n' "$ENV_CI" | grep -vE '^(COMMERCIAL_APP_URL|COMMERCIAL_APP_ALIASES)=' || true
               printf 'COMMERCIAL_APP_URL=%s\nCOMMERCIAL_APP_ALIASES=%s\n' "$COMMERCIAL_APP_URL_VAR" "$COMMERCIAL_APP_ALIASES_VAR"
-            else
-              printf '%s\n' "$ENV_CI"
+            fi
+            if [ -n "$PESAPAL_ENV_VAR" ]; then
+              printf 'PESAPAL_ENV=%s\n' "$PESAPAL_ENV_VAR"
             fi
             if [ -n "$DUUKAR_EMAIL_FROM_VAR" ]; then
               printf 'DUUKAR_EMAIL_FROM="%s"\n' "$DUUKAR_EMAIL_FROM_VAR"
