@@ -1,7 +1,13 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, mock } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { fingerprintOf, hourBucket, pathOnly } from "@/lib/error-events";
+const written: string[] = [];
+mock.module("@/lib/prisma", () => ({
+  prisma: { $executeRaw: async (_sql: TemplateStringsArray, ...values: unknown[]) => { written.push(String(values[3])); return 1; } },
+}));
+
+import { fingerprintOf, hourBucket, pathOnly, recordErrorEvent } from "@/lib/error-events";
+import { moduleOffRefusal, readOnlyRefusal } from "@/lib/read-only-refusal";
 
 describe("grouping server errors", () => {
   it("treats the same failure with different ids and numbers as one error", () => {
@@ -26,6 +32,15 @@ describe("grouping server errors", () => {
 
 describe("recording an error", () => {
   const source = readFileSync("lib/error-events.ts", "utf8");
+
+  it("leaves out a refusal, which is the system working, and keeps a real fault", async () => {
+    for (const refusal of [readOnlyRefusal("INACTIVE", "deactivated"), readOnlyRefusal("ACCOUNT", "read-only"), moduleOffRefusal("POS")]) {
+      await recordErrorEvent(refusal, { route: "/x", digest: (refusal as Error & { digest: string }).digest });
+    }
+    expect(written).toEqual([]);
+    await recordErrorEvent(new Error("boom"), { route: "/x", digest: "12345" });
+    expect(written).toEqual(["boom"]);
+  });
 
   it("can never break the request that failed", () => {
     expect(source).toContain("// Recording an error must never raise a second one.");

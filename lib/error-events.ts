@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import { readOnlyMessage } from "@/lib/read-only-refusal";
+
 /**
  * The server's own error log.
  *
@@ -47,6 +49,10 @@ export function hourBucket(at: Date): Date {
 }
 
 export async function recordErrorEvent(error: unknown, context: ErrorContext = {}, at: Date = new Date()): Promise<void> {
+  // A change refused because the workspace is read-only or a module is off is
+  // the system working. Logged, it raised an alert on the console that could
+  // hide a real fault.
+  if (readOnlyMessage(context.digest)) return;
   try {
     const err = error instanceof Error ? error : new Error(typeof error === "string" ? error : "Unknown error");
     const message = (err.message || err.name || "Unknown error").slice(0, MAX_MESSAGE);
