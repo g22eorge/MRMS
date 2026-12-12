@@ -17,7 +17,7 @@ import { PlanBanner } from "@/components/shared/PlanBanner";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { transitionSubscription } from "@/lib/billing/subscription";
 import { submitOrder, getOrCreateIpnId, buildMerchantRef, CURRENCY } from "@/lib/pesapal";
-import { getEffectivePlanPrice, getEffectivePlanPrices } from "@/lib/plan-prices";
+import { getEffectivePlanCharge, getEffectivePlanPrices, priceForCycle, YEARLY_MONTHS_CHARGED, type BillingCycle } from "@/lib/plan-prices";
 import { getOrgModules } from "@/lib/module-access";
 import { OrgModuleControls } from "@/components/settings/OrgModuleControls";
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
@@ -123,6 +123,27 @@ function PaymentProviderCard({ testMode, connected, reference }: { testMode: boo
   );
 }
 
+/**
+ * Pay for a year at once: YEARLY_MONTHS_CHARGED months' price for twelve.
+ * A second, quieter form beside each plan's monthly button, posting the same
+ * action with cycle=YEARLY.
+ */
+function PayYearly({ plan, monthly }: { plan: string; monthly: number }) {
+  const free = 12 - YEARLY_MONTHS_CHARGED;
+  return (
+    <form action={subscribeToPlan}>
+      <input type="hidden" name="plan" value={plan} />
+      <input type="hidden" name="cycle" value="YEARLY" />
+      <SubmitButton fullWidth variant="secondary" pendingLabel="Opening payment">
+        Pay a year: {formatMoney(priceForCycle(monthly, "YEARLY"))}
+      </SubmitButton>
+      <p className="mt-1 text-center text-[0.75rem] text-[var(--ink-muted)]">
+        12 months for the price of {YEARLY_MONTHS_CHARGED}, {free} months free
+      </p>
+    </form>
+  );
+}
+
 // ── Server actions ────────────────────────────────────────────────────────────
 
 async function startGrowthTrial() {
@@ -151,8 +172,10 @@ async function subscribeToPlan(formData: FormData) {
   const targetPlan = formData.get("plan") as "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE";
   if (!["STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"].includes(targetPlan)) redirect("/settings/billing");
 
+  const cycle: BillingCycle = formData.get("cycle") === "YEARLY" ? "YEARLY" : "MONTHLY";
+
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const merchantRef = buildMerchantRef(orgId, targetPlan);
+  const merchantRef = buildMerchantRef(orgId, targetPlan, cycle);
 
   let redirectUrl: string;
   try {
@@ -163,14 +186,14 @@ async function subscribeToPlan(formData: FormData) {
     // platform override is set would have every payment rejected for an amount
     // mismatch — one price to charge and another to verify, which is the exact
     // defect this system already had once.
-    const amount = await getEffectivePlanPrice(targetPlan);
+    const amount = await getEffectivePlanCharge(targetPlan, cycle);
     if (amount == null) throw new Error(`No price configured for ${targetPlan}`);
 
     const result = await submitOrder({
       merchantReference: merchantRef,
       amount,
       currency: CURRENCY,
-      description: `Duukar ${targetPlan} plan`,
+      description: `${PLAN_LABELS[targetPlan]} plan, ${cycle === "YEARLY" ? "12 months" : "1 month"}`,
       callbackUrl: `${baseUrl}/api/billing/callback`,
       ipnId,
       email: user.email,
@@ -365,6 +388,7 @@ export default async function BillingPage({
                         Subscribe to {PLAN_LABELS[key]}
                       </SubmitButton>
                     </form>
+                    <PayYearly plan={key} monthly={prices[key] ?? 0} />
                     {key === "GROWTH" && canStartGrowthTrial && (
                       <form action={startGrowthTrial}>
                         <SubmitButton fullWidth variant="secondary" pendingLabel="Starting">
@@ -523,12 +547,15 @@ export default async function BillingPage({
                 <PlanFeatures features={PLAN_FEATURES[key]} />
 
                 {canSubscribe && (
-                  <form action={subscribeToPlan} className="mt-auto">
-                    <input type="hidden" name="plan" value={key} />
-                    <SubmitButton fullWidth variant={key === mainPlan ? "primary" : "secondary"} pendingLabel="Opening payment">
-                      {subscribeLabel}
-                    </SubmitButton>
-                  </form>
+                  <div className="mt-auto space-y-2">
+                    <form action={subscribeToPlan}>
+                      <input type="hidden" name="plan" value={key} />
+                      <SubmitButton fullWidth variant={key === mainPlan ? "primary" : "secondary"} pendingLabel="Opening payment">
+                        {subscribeLabel}
+                      </SubmitButton>
+                    </form>
+                    {price !== null ? <PayYearly plan={key} monthly={price} /> : null}
+                  </div>
                 )}
 
                 {isDowngrade && !isCurrent && (

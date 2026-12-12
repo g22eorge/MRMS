@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
-import { getEffectivePlanPrices } from "@/lib/plan-prices";
+import { getEffectivePlanPrices, priceForCycle, YEARLY_MONTHS_CHARGED } from "@/lib/plan-prices";
 import { planLabel } from "@/lib/plan-labels";
 import Image from "next/image";
 // Imported, not named by path: the address then changes with the picture, so a
@@ -171,6 +171,10 @@ const MODULES = [
 const pricingFor = (prices: Record<string, number>): Array<{
   name: string;
   price: string | null;
+  /** The yearly charge, formatted; absent for the free plan. */
+  yearly?: string | null;
+  /** Quoted rather than fixed: shown as "From UGX ...". */
+  priceFrom?: boolean;
   tagline: string;
   inherits?: string;
   features: string[];
@@ -194,6 +198,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
   {
     name: planLabel("STANDARD"),
     price: prices.STANDARD?.toLocaleString("en-US") ?? null,
+    yearly: prices.STANDARD ? priceForCycle(prices.STANDARD, "YEARLY").toLocaleString("en-US") : null,
     tagline: "For a growing shop",
     inherits: planLabel("STARTER"),
     cta: "Get started",
@@ -203,6 +208,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
   {
     name: planLabel("GROWTH"),
     price: prices.GROWTH?.toLocaleString("en-US") ?? null,
+    yearly: prices.GROWTH ? priceForCycle(prices.GROWTH, "YEARLY").toLocaleString("en-US") : null,
     tagline: "Best for most teams",
     inherits: planLabel("STANDARD"),
     popular: true,
@@ -213,6 +219,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
   {
     name: planLabel("PREMIUM"),
     price: prices.PREMIUM?.toLocaleString("en-US") ?? null,
+    yearly: prices.PREMIUM ? priceForCycle(prices.PREMIUM, "YEARLY").toLocaleString("en-US") : null,
     tagline: "For busy operations",
     inherits: planLabel("GROWTH"),
     cta: "Get started",
@@ -222,6 +229,8 @@ const pricingFor = (prices: Record<string, number>): Array<{
   {
     name: planLabel("ENTERPRISE"),
     price: prices.ENTERPRISE?.toLocaleString("en-US") ?? null,
+    yearly: prices.ENTERPRISE ? priceForCycle(prices.ENTERPRISE, "YEARLY").toLocaleString("en-US") : null,
+    priceFrom: true,
     tagline: "Unlimited scale",
     inherits: planLabel("PREMIUM"),
     cta: "Talk to sales",
@@ -261,7 +270,7 @@ async function PricingPlans() {
         <h2>One system. A plan for every size.</h2>
         <p className="dl-section__intro">
           Start on <b>Duukar</b> free — no card needed. Move up only when you
-          outgrow it. Amounts in UGX per month.
+          outgrow it. Amounts in UGX per month, or pay for a year and get two months free.
         </p>
 
         <div className="dl-section__body dl-plans">
@@ -276,12 +285,18 @@ async function PricingPlans() {
                   <span className="dl-plan__amount">Free</span>
                 ) : (
                   <>
+                    {p.priceFrom && <span className="dl-plan__unit">From</span>}
                     <span className="dl-plan__unit">UGX</span>
                     <span className="dl-plan__amount">{p.price}</span>
                     <span className="dl-plan__unit">/mo</span>
                   </>
                 )}
               </div>
+              {p.yearly && (
+                <p className="dl-plan__yearly">
+                  or UGX {p.yearly} a year, {12 - YEARLY_MONTHS_CHARGED} months free
+                </p>
+              )}
 
               <div className="dl-plan__rule" />
 

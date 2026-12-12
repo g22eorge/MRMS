@@ -4,7 +4,7 @@ import { assertPlatformAdmin } from "@/lib/platform-admin";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { getTransactionStatus, parseMerchantRef, CURRENCY } from "@/lib/pesapal";
-import { getEffectivePlanPrice } from "@/lib/plan-prices";
+import { getEffectivePlanCharge } from "@/lib/plan-prices";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +64,7 @@ async function verify(trackingId: string) {
     };
   }
 
-  const { orgId, plan } = parsed;
+  const { orgId, plan, cycle } = parsed;
   const org = await prisma.organization
     .findUnique({
       where: { id: orgId },
@@ -76,7 +76,7 @@ async function verify(trackingId: string) {
   // against. Reading the base table here would report a correctly-honoured
   // payment as the wrong amount, on the one tool whose job is deciding whether
   // a customer is owed money.
-  const expected = await getEffectivePlanPrice(plan);
+  const expected = await getEffectivePlanCharge(plan, cycle);
   const amountMatches = expected != null && tx.amount === expected && tx.currency === CURRENCY;
   // The tracking id is written to flwSubscriptionId only by a successful
   // callback, so its presence is what "we acted on this payment" looks like.
@@ -101,6 +101,7 @@ async function verify(trackingId: string) {
     confirmationCode: tx.confirmation_code,
     merchantReference: tx.merchant_reference,
     intendedPlan: plan,
+    intendedCycle: cycle,
     organisation: org ? { id: org.id, name: org.name, plan: org.plan, billingStatus: org.billingStatus } : null,
     detail:
       verdict === "PAID BUT NEVER ACTIVATED"

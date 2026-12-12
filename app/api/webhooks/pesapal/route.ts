@@ -94,11 +94,11 @@ export async function GET(req: NextRequest) {
         txRef: merchantReference, amount: tx.amount, currency: tx.currency,
       });
     }
-    const { orgId, plan } = parsed;
+    const { orgId, plan, cycle } = parsed;
 
     // Forgery, price and currency checks are shared with the browser callback,
     // which fires for the same transaction and used to verify differently.
-    const verified = await verifyPaymentAgainstPlan({ plan, merchantReference, tx });
+    const verified = await verifyPaymentAgainstPlan({ plan, cycle, merchantReference, tx });
     if (!verified.ok) {
       return rejectAndAck({
         ack, reason: verified.reason, orgId, plan, orderTrackingId,
@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (tx.payment_status_description === "Completed") {
-      const application = await applyPaymentToOrg({ orgId, plan, orderTrackingId });
+      const application = await applyPaymentToOrg({ orgId, plan, cycle, orderTrackingId });
       if (!application.applied && !application.alreadyApplied) {
         return rejectAndAck({
           ack, reason: application.reason, orgId, plan, orderTrackingId,

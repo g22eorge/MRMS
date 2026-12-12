@@ -33,7 +33,7 @@ export type SubscriptionEvent =
   /** The platform gives more trial time. Not for an organisation in a paid period. */
   | { type: "TRIAL_EXTENDED"; days: number }
   /** A completed payment for one month of `plan`. The caller has claimed the payment. */
-  | { type: "PAYMENT_APPLIED"; plan: OrgPlan; orderTrackingId: string }
+  | { type: "PAYMENT_APPLIED"; plan: OrgPlan; orderTrackingId: string; months?: number }
   /** A payment was reversed: the time it bought, in milliseconds, is taken back. */
   | { type: "PAYMENT_REVERSED"; boughtMs: number; orderTrackingId: string }
   /** The nightly check: active, and the renewal date has passed. */
@@ -53,16 +53,23 @@ export type SubscriptionTransition =
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function addOneMonth(from: Date) {
+function addMonths(from: Date, months: number) {
   const d = new Date(from);
-  d.setUTCMonth(d.getUTCMonth() + 1);
+  d.setUTCMonth(d.getUTCMonth() + months);
   return d;
 }
 
-/** The month a payment buys: it starts when the paid time runs out, or now if it already has. */
-export function paidPeriod(planRenewsAt: Date | null, now: Date) {
+function addOneMonth(from: Date) {
+  return addMonths(from, 1);
+}
+
+/**
+ * The time a payment buys, one month or twelve: it starts when the paid time
+ * runs out, or now if it already has.
+ */
+export function paidPeriod(planRenewsAt: Date | null, now: Date, months = 1) {
   const start = planRenewsAt && planRenewsAt > now ? planRenewsAt : now;
-  return { start, end: addOneMonth(start) };
+  return { start, end: addMonths(start, months) };
 }
 
 /** What a new organisation starts with: a trial of the plan its modules need. */
@@ -97,7 +104,7 @@ function next(state: SubscriptionState, event: SubscriptionEvent, now: Date): Su
     }
 
     case "PAYMENT_APPLIED":
-      return { ...state, plan: event.plan, billingStatus: "ACTIVE", planRenewsAt: paidPeriod(state.planRenewsAt, now).end, planCancelledAt: null };
+      return { ...state, plan: event.plan, billingStatus: "ACTIVE", planRenewsAt: paidPeriod(state.planRenewsAt, now, event.months ?? 1).end, planCancelledAt: null };
 
     case "PAYMENT_REVERSED":
       return { ...state, planRenewsAt: state.planRenewsAt ? new Date(state.planRenewsAt.getTime() - event.boughtMs) : null };

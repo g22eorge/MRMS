@@ -1,6 +1,6 @@
 import { OrgPlan } from "@prisma/client";
 import { CURRENCY } from "@/lib/pesapal";
-import { getEffectivePlanPrice } from "@/lib/plan-prices";
+import { getEffectivePlanCharge, monthsBought, type BillingCycle } from "@/lib/plan-prices";
 
 /**
  * Verifying a completed Pesapal payment, and applying it to an organisation.
@@ -36,9 +36,11 @@ export type Verification =
   | { ok: true; expected: number }
   | { ok: false; reason: string };
 
-/** Does this transaction pay what the plan costs, for the org it names? */
+/** Does this transaction pay what the plan costs on its cycle, for the org it names? */
 export async function verifyPaymentAgainstPlan(params: {
   plan: string;
+  /** From the merchant reference; absent means monthly, as every reference before yearly billing was. */
+  cycle?: BillingCycle;
   merchantReference: string;
   tx: { amount: number; currency?: string | null; merchant_reference?: string | null };
 }): Promise<Verification> {
@@ -51,7 +53,7 @@ export async function verifyPaymentAgainstPlan(params: {
   }
 
   // The override first, so a platform-set price is authoritative on both paths.
-  const expected = await getEffectivePlanPrice(plan);
+  const expected = await getEffectivePlanCharge(plan, params.cycle ?? "MONTHLY");
   if (typeof expected !== "number") return { ok: false, reason: `no-price-configured-for-${plan}` };
   if (tx.currency !== CURRENCY) {
     return { ok: false, reason: `currency-mismatch-${tx.currency}-expected-${CURRENCY}` };
@@ -81,9 +83,11 @@ export type Application =
 export async function applyPaymentToOrg(params: {
   orgId: string;
   plan: string;
+  cycle?: BillingCycle;
   orderTrackingId: string;
 }): Promise<Application> {
   const { orgId, plan, orderTrackingId } = params;
+  const months = monthsBought(params.cycle ?? "MONTHLY");
 
   const prisma = await getPrisma();
   return prisma.$transaction(async (tx) => {
@@ -98,7 +102,7 @@ export async function applyPaymentToOrg(params: {
 
     const now = new Date();
     const { paidPeriod, transitionSubscription } = await import("@/lib/billing/subscription");
-    const period = paidPeriod(org.planRenewsAt, now);
+    const period = paidPeriod(org.planRenewsAt, now, months);
 
     const claim = await tx.subscriptionPayment.createMany({
       data: [{ orgId, orderTrackingId, plan, periodStart: period.start, periodEnd: period.end }],
@@ -108,7 +112,7 @@ export async function applyPaymentToOrg(params: {
 
     // The subscription module owns the organisation's billing fields; with the
     // same clock it arrives at the period claimed above.
-    const moved = await transitionSubscription(orgId, { type: "PAYMENT_APPLIED", plan: plan as OrgPlan, orderTrackingId }, { tx, now });
+    const moved = await transitionSubscription(orgId, { type: "PAYMENT_APPLIED", plan: plan as OrgPlan, orderTrackingId, months }, { tx, now });
     if (moved.status !== "APPLIED") throw new Error(`payment ${orderTrackingId}: subscription not updated (${moved.status})`);
     return { applied: true, orgName: org.name, renewsAt: moved.after.planRenewsAt ?? period.end } as const;
   });

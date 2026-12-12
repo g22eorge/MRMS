@@ -19,12 +19,12 @@ describe("FALLBACK_PLAN_PRICES", () => {
   // 120K, which is why the defect survived: a test existed and it pinned the
   // wrong ladder. PROFESSIONAL is not a plan this product sells.
   it("matches the ladder customers are actually charged", () => {
-    // Reset to attract sign-ups: 19,900 to enter, 99,900 at the top, with the
-    // two middle rungs chosen to keep each step a real upgrade.
-    expect(FALLBACK_PLAN_PRICES.STANDARD).toBe(19_900);
-    expect(FALLBACK_PLAN_PRICES.GROWTH).toBe(39_900);
-    expect(FALLBACK_PLAN_PRICES.PREMIUM).toBe(69_900);
-    expect(FALLBACK_PLAN_PRICES.ENTERPRISE).toBe(99_900);
+    // Set at go-live on 2026-12-12, replacing the development-period ladder
+    // (19,900 to 99,900): 35,000 to enter, 250,000 at the top.
+    expect(FALLBACK_PLAN_PRICES.STANDARD).toBe(35_000);
+    expect(FALLBACK_PLAN_PRICES.GROWTH).toBe(75_000);
+    expect(FALLBACK_PLAN_PRICES.PREMIUM).toBe(150_000);
+    expect(FALLBACK_PLAN_PRICES.ENTERPRISE).toBe(250_000);
   });
 
   it("covers exactly the four paid tiers", () => {
@@ -111,10 +111,10 @@ describe("getEffectivePlanPrice()", () => {
   });
 
   it("returns the fallback price for every purchasable plan when DB is empty", async () => {
-    expect(await getEffectivePlanPrice("STANDARD")).toBe(19_900);
-    expect(await getEffectivePlanPrice("GROWTH")).toBe(39_900);
-    expect(await getEffectivePlanPrice("PREMIUM")).toBe(69_900);
-    expect(await getEffectivePlanPrice("ENTERPRISE")).toBe(99_900);
+    expect(await getEffectivePlanPrice("STANDARD")).toBe(35_000);
+    expect(await getEffectivePlanPrice("GROWTH")).toBe(75_000);
+    expect(await getEffectivePlanPrice("PREMIUM")).toBe(150_000);
+    expect(await getEffectivePlanPrice("ENTERPRISE")).toBe(250_000);
   });
 
   it("returns null for a plan with no price, which the webhook treats as do-not-activate", async () => {
@@ -134,7 +134,7 @@ describe("getEffectivePlanPrice()", () => {
 
   it("ignores zero stored value and falls back for known plans", async () => {
     mockGetPlatformSetting.mockImplementation(async () => "0");
-    expect(await getEffectivePlanPrice("STANDARD")).toBe(19_900);
+    expect(await getEffectivePlanPrice("STANDARD")).toBe(35_000);
   });
 });
 

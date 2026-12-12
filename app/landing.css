@@ -297,6 +297,7 @@ html:has(.duuka-landing) body {
 .dl-plan__tagline { margin-top: 2px; font-size: 0.875rem; color: var(--dl-ink-2); }
 .dl-plan__price { display: flex; align-items: baseline; gap: 4px; margin-top: 20px; white-space: nowrap; }
 .dl-plan__amount { font-family: var(--dl-display); font-size: clamp(1.5rem, 1.1vw + 0.75rem, 1.875rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.dl-plan__yearly { margin-top: 6px; font-size: 0.8125rem; color: var(--dl-ink-2); }
 .dl-plan__unit { font-size: 0.875rem; color: var(--dl-ink-2); }
 .dl-plan__rule { height: 1px; margin-block: 20px; background: var(--dl-rule); }
 .dl-plan__inherits { margin-bottom: 12px; font-size: 0.875rem; color: var(--dl-ink-2); }

@@ -26,8 +26,9 @@
 
 import { getPlatformSetting } from "@/lib/platform-settings";
 
-export { PLAN_PRICES, FALLBACK_PLAN_PRICES } from "./plan-price-table";
-import { FALLBACK_PLAN_PRICES } from "./plan-price-table";
+export { PLAN_PRICES, FALLBACK_PLAN_PRICES, YEARLY_MONTHS_CHARGED, monthsBought, priceForCycle } from "./plan-price-table";
+export type { BillingCycle } from "./plan-price-table";
+import { FALLBACK_PLAN_PRICES, priceForCycle, type BillingCycle } from "./plan-price-table";
 
 /** Every plan's effective price, with any PlatformSetting override applied. */
 export async function getEffectivePlanPrices(): Promise<Record<string, number>> {
@@ -60,4 +61,13 @@ export async function getEffectivePlanPrice(plan: string): Promise<number | null
     if (n > 0) return n;
   }
   return FALLBACK_PLAN_PRICES[plan] ?? null;
+}
+
+/**
+ * What checkout charges, and the webhook verifies, for a plan on a cycle.
+ * Built from getEffectivePlanPrice so a platform override moves both cycles.
+ */
+export async function getEffectivePlanCharge(plan: string, cycle: BillingCycle): Promise<number | null> {
+  const monthly = await getEffectivePlanPrice(plan);
+  return monthly === null ? null : priceForCycle(monthly, cycle);
 }

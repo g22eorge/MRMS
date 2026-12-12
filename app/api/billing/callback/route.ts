@@ -73,16 +73,16 @@ export async function GET(req: NextRequest) {
 
     const parsed = parseMerchantRef(merchantReference);
     if (!parsed) return refuse(base, "merchant-reference-unparseable", ctx);
-    const { orgId, plan } = parsed;
+    const { orgId, plan, cycle } = parsed;
 
     // Shared with the webhook, which fires for this same transaction. These
     // two used to verify differently: the webhook honoured a platform price
     // override and this path did not, so a custom price made the customer's
     // own browser refuse a payment the server had already accepted.
-    const verified = await verifyPaymentAgainstPlan({ plan, merchantReference, tx });
+    const verified = await verifyPaymentAgainstPlan({ plan, cycle, merchantReference, tx });
     if (!verified.ok) return refuse(base, verified.reason, { ...ctx, orgId, plan });
 
-    const application = await applyPaymentToOrg({ orgId, plan, orderTrackingId });
+    const application = await applyPaymentToOrg({ orgId, plan, cycle, orderTrackingId });
     if (!application.applied && !application.alreadyApplied) {
       return refuse(base, application.reason, { ...ctx, orgId, plan });
     }

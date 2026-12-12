@@ -7,6 +7,7 @@
  */
 
 import { getPesapalConsumerKey, getPesapalConsumerSecret } from "@/lib/platform-settings";
+import type { BillingCycle } from "@/lib/plan-price-table";
 
 export const PESAPAL_BASE =
   process.env.PESAPAL_ENV === "production"
@@ -266,19 +267,30 @@ export async function getTransactionStatus(orderTrackingId: string): Promise<Pes
 const PLAN_CODE: Record<string, string> = { STANDARD: "S", GROWTH: "P", PREMIUM: "M", ENTERPRISE: "E" };
 const PLAN_FROM_CODE: Record<string, string> = { S: "STANDARD", P: "GROWTH", M: "PREMIUM", E: "ENTERPRISE" };
 
-/** Build a unique merchant reference encoding orgId and plan. Max ~35 chars. */
-export function buildMerchantRef(orgId: string, plan: "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE"): string {
+/**
+ * Build a unique merchant reference encoding orgId, plan and cycle. Max ~36
+ * chars. A yearly payment adds "Y" to the plan code; references without it,
+ * every one made before yearly billing existed, are monthly.
+ */
+export function buildMerchantRef(
+  orgId: string,
+  plan: "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE",
+  cycle: BillingCycle = "MONTHLY",
+): string {
   const rand = Math.floor(10000 + Math.random() * 90000);
-  return `${orgId}-${Date.now().toString(36)}${rand}-${PLAN_CODE[plan]}`;
+  return `${orgId}-${Date.now().toString(36)}${rand}-${PLAN_CODE[plan]}${cycle === "YEARLY" ? "Y" : ""}`;
 }
 
-/** Parse orgId and plan from a merchant reference built with buildMerchantRef. */
-export function parseMerchantRef(ref: string): { orgId: string; plan: "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE" } | null {
+/** Parse orgId, plan and cycle from a merchant reference built with buildMerchantRef. */
+export function parseMerchantRef(
+  ref: string,
+): { orgId: string; plan: "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE"; cycle: BillingCycle } | null {
   const parts = ref.split("-");
   if (parts.length < 3) return null;
-  const planCode = parts[parts.length - 1];
-  const plan = PLAN_FROM_CODE[planCode] as "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE" | undefined;
+  const code = parts[parts.length - 1];
+  const yearly = code.length === 2 && code.endsWith("Y");
+  const plan = PLAN_FROM_CODE[yearly ? code[0] : code] as "STANDARD" | "GROWTH" | "PREMIUM" | "ENTERPRISE" | undefined;
   if (!plan) return null;
   const orgId = parts.slice(0, parts.length - 2).join("-");
-  return orgId ? { orgId, plan } : null;
+  return orgId ? { orgId, plan, cycle: yearly ? "YEARLY" : "MONTHLY" } : null;
 }

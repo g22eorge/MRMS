@@ -113,8 +113,10 @@ mock.module("@/lib/pesapal", () => ({
     const parts = ref.split("-");
     if (parts.length < 3) return null;
     const codes: Record<string, string> = { STD: "STANDARD", GRW: "GROWTH", PRM: "PREMIUM", ENT: "ENTERPRISE" };
-    const plan = codes[parts[parts.length - 1]];
-    return plan ? { orgId: parts.slice(0, -2).join("-"), plan } : null;
+    const last = parts[parts.length - 1];
+    const yearly = last.endsWith("Y");
+    const plan = codes[yearly ? last.slice(0, -1) : last];
+    return plan ? { orgId: parts.slice(0, -2).join("-"), plan, cycle: yearly ? "YEARLY" : "MONTHLY" } : null;
   },
 }));
 
@@ -142,7 +144,7 @@ beforeEach(() => {
   billingIds = new Set();
   appliedPayments = new Map();
   tx = {
-    payment_method: "MPESA", amount: 99_900, created_date: "2026-08-30T00:00:00Z",
+    payment_method: "MPESA", amount: 250_000, created_date: "2026-08-30T00:00:00Z",
     confirmation_code: "CONF-1", payment_status_description: "Completed",
     merchant_reference: "org_1-12345-ENT", payment_status_code: "1", currency: "UGX",
     error: { error_type: null, code: null, message: null },
@@ -151,7 +153,7 @@ beforeEach(() => {
 
 describe("a customer pays for ENTERPRISE — the case that always failed", () => {
   it("activates them", async () => {
-    // 99,900 is what checkout charges today. ENTERPRISE is the tier the old
+    // 250,000 is what checkout charges today. ENTERPRISE is the tier the old
     // verifier held at the wrong figure and rejected every time, whatever the
     // ladder happened to be — which is why it stays the worked example here.
     const res = await GET(notification());
@@ -192,7 +194,7 @@ describe("the amount is still checked — the fix is not 'accept everything'", (
   it("says why, instead of vanishing", async () => {
     tx.amount = 200_000;
     await GET(notification());
-    expect(billingRows.some((r) => r.includes("amount-mismatch-paid-200000-expected-99900"))).toBe(true);
+    expect(billingRows.some((r) => r.includes("amount-mismatch-paid-200000-expected-250000"))).toBe(true);
   });
 
   it("refuses a foreign currency at the right number", async () => {
@@ -205,10 +207,10 @@ describe("the amount is still checked — the fix is not 'accept everything'", (
 
 describe("every plan the billing page sells now completes", () => {
   const cases = [
-    ["STD", "STANDARD", 19_900],
-    ["GRW", "GROWTH", 39_900],
-    ["PRM", "PREMIUM", 69_900],
-    ["ENT", "ENTERPRISE", 99_900],
+    ["STD", "STANDARD", 35_000],
+    ["GRW", "GROWTH", 75_000],
+    ["PRM", "PREMIUM", 150_000],
+    ["ENT", "ENTERPRISE", 250_000],
   ] as const;
 
   for (const [code, plan, price] of cases) {
@@ -331,5 +333,25 @@ describe("a reversed payment gives back the period it bought", () => {
     tx.payment_status_description = "Reversed";
     await GET(notification("track-unknown"));
     expect((org.planRenewsAt as Date).getTime()).toBe(before);
+  });
+});
+
+describe("a customer pays for a year", () => {
+  it("is charged ten months and given twelve", async () => {
+    tx.amount = 2_500_000;
+    tx.merchant_reference = "org_1-12345-ENTY";
+    await GET(notification("track-year", "org_1-12345-ENTY"));
+    expect(org.billingStatus).toBe("ACTIVE");
+    const months = ((org.planRenewsAt as Date).getTime() - Date.now()) / (30.4 * 24 * 3600 * 1000);
+    expect(months).toBeGreaterThan(11.5);
+    expect(months).toBeLessThan(12.5);
+  });
+
+  it("refuses a yearly reference paid at the monthly price", async () => {
+    tx.amount = 250_000;
+    tx.merchant_reference = "org_1-12345-ENTY";
+    await GET(notification("track-year-short", "org_1-12345-ENTY"));
+    expect(org.billingStatus).toBe("TRIALING");
+    expect(billingRows.some((r) => r.includes("amount-mismatch-paid-250000-expected-2500000"))).toBe(true);
   });
 });

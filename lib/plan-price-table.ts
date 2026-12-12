@@ -8,11 +8,28 @@
  * STARTER is absent on purpose: it is free.
  */
 export const PLAN_PRICES: Record<string, number> = {
-  STANDARD:   19_900,
-  GROWTH:     39_900,
-  PREMIUM:    69_900,
-  ENTERPRISE: 99_900,
+  STANDARD:    35_000,
+  GROWTH:      75_000,
+  PREMIUM:    150_000,
+  ENTERPRISE: 250_000,
 };
+
+/**
+ * Monthly or yearly. A year is charged as YEARLY_MONTHS_CHARGED months and buys
+ * twelve: two months free for paying up front (set 2026-12-12, at go-live).
+ */
+export type BillingCycle = "MONTHLY" | "YEARLY";
+export const YEARLY_MONTHS_CHARGED = 10;
+
+/** Months of service a payment on this cycle buys. */
+export function monthsBought(cycle: BillingCycle): number {
+  return cycle === "YEARLY" ? 12 : 1;
+}
+
+/** What a cycle costs, from the plan's monthly price. */
+export function priceForCycle(monthly: number, cycle: BillingCycle): number {
+  return cycle === "YEARLY" ? monthly * YEARLY_MONTHS_CHARGED : monthly;
+}
 
 /**
  * The prices charged at checkout, and therefore the prices to verify against.
