@@ -117,7 +117,7 @@ export async function MyProgress({
             {OPEN_LEAD_STAGES.map((stage) => (
               <Link
                 key={stage}
-                href={`/sales/leads?status=${stage}`}
+                href={`/sales?tab=leads&status=${stage}`}
                 className="rounded-lg border border-[var(--line)] px-3 py-2 hover:bg-[var(--panel-strong)]"
               >
                 <span className="block text-[0.75rem] text-[var(--ink-muted)]">{LEAD_STAGE_LABELS[stage]}</span>

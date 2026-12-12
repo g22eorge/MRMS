@@ -1126,7 +1126,7 @@ export default async function ReportsPage({
                   rows={LEAD_STAGES.map((stage) => ({ ...stage, count: leadCountMap.get(stage.key) ?? 0 }))}
                   getRowKey={(stage) => stage.key}
                   renderMobileCard={(stage) => (
-                    <Link href={`/sales/leads?status=${stage.key}`} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--panel-strong)]">
+                    <Link href={`/sales?tab=leads&status=${stage.key}`} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--panel-strong)]">
                       <span className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{stage.label}</span>
                       <span className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{stage.count}</span>
                     </Link>
@@ -1135,7 +1135,7 @@ export default async function ReportsPage({
                     {
                       key: "stage",
                       header: "Stage",
-                      cell: (stage) => <Link href={`/sales/leads?status=${stage.key}`} className="font-medium text-[var(--ink)] hover:underline">{stage.label}</Link>,
+                      cell: (stage) => <Link href={`/sales?tab=leads&status=${stage.key}`} className="font-medium text-[var(--ink)] hover:underline">{stage.label}</Link>,
                     },
                     { key: "leads", header: "Leads", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink)]", cell: (stage) => stage.count },
                   ]}

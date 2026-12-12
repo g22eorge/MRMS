@@ -109,7 +109,10 @@ for (const role of ROLES) {
           continue;
         }
         if (depth === DEPTH) continue;
-        const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href") ?? ""));
+        const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href") ?? "")).catch((error: Error) => {
+          // Say which page moved on its own, rather than only that one did.
+          throw new Error(`${path} (linked from ${from}) moved to ${page.url()} while its links were read: ${error.message}`);
+        });
         for (const href of hrefs) {
           if (!href.startsWith("/") || href.startsWith("//")) continue;
           const url = new URL(href, baseUrl);
