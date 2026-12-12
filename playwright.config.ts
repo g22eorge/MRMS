@@ -27,8 +27,9 @@ const webServerBoot = `${authEnv} bunx prisma migrate deploy && bunx prisma gene
 const distDir = process.env.NEXT_DIST_DIR ?? ".next-e2e";
 const distEnv = `NEXT_DIST_DIR=${distDir}`;
 
+const skipBuild = process.env.E2E_SKIP_BUILD === "1";
 const webServerCommand =
-  process.env.E2E_SKIP_BUILD === "1"
+  skipBuild
     ? `${webServerBoot} && ${authEnv} ${distEnv} PORT=${port} bun run start`
     : `${authEnv} ${distEnv} bun run build && ${webServerBoot} && ${authEnv} ${distEnv} PORT=${port} bun run start`;
 
@@ -48,6 +49,9 @@ export default defineConfig({
     command: webServerCommand,
     url: `${baseURL}/login`,
     reuseExistingServer: !!(process.env.E2E_REUSE_SERVER),
-    timeout: 300000,
+    // Starting includes a full production build unless E2E_SKIP_BUILD=1, and
+    // that build alone now takes about five minutes on a laptop: the old
+    // 300s limit failed runs before any test started.
+    timeout: skipBuild ? 300000 : 900000,
   },
 });
