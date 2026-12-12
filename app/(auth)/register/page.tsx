@@ -10,6 +10,7 @@ import { getDeploymentContext } from "@/lib/deployment-context";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { SiteCredit } from "@/components/layout/SiteBrand";
+import { BackToHome } from "@/components/auth/BackToHome";
 
 export default async function RegisterPage() {
   // Care is single-tenant — self-serve signup would only create an orphan org
@@ -44,9 +45,9 @@ export default async function RegisterPage() {
           <div className="pointer-events-none absolute -left-16 top-1/3 h-80 w-80 rounded-full bg-[#C9A227]/10 blur-[80px]" />
           <div className="pointer-events-none absolute -right-10 bottom-20 h-60 w-60 rounded-full bg-[#C9A227]/6 blur-[60px]" />
 
-          <div className="relative">
+          <Link href="/" aria-label="Home page" className="relative self-start">
             <AppLogoDark variant="lockup" height={40} priority />
-          </div>
+          </Link>
 
           <div className="relative space-y-8">
             <div>
@@ -82,9 +83,12 @@ export default async function RegisterPage() {
 
             {/* Mobile logo */}
             <div className="mb-8 flex justify-center lg:hidden">
-              <AppLogoDark variant="lockup" height={36} priority />
+              <Link href="/" aria-label="Home page">
+                <AppLogoDark variant="lockup" height={36} priority />
+              </Link>
             </div>
 
+            <BackToHome className="mb-5" />
             <h2 className="text-2xl font-semibold text-white">Create your account</h2>
             <p className="mt-1.5 text-sm text-white/60">No credit card needed.</p>
 

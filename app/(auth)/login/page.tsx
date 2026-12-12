@@ -10,6 +10,8 @@ import { getDeploymentContext } from "@/lib/deployment-context";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { SiteCredit } from "@/components/layout/SiteBrand";
+import { BackToHome } from "@/components/auth/BackToHome";
+import Link from "next/link";
 
 export default async function LoginPage() {
   const session = await getSession();
@@ -41,9 +43,9 @@ export default async function LoginPage() {
           <div className="pointer-events-none absolute -left-16 top-1/3 h-80 w-80 rounded-full bg-[#C9A227]/10 blur-[80px]" />
           <div className="pointer-events-none absolute -right-10 bottom-20 h-60 w-60 rounded-full bg-[#C9A227]/6 blur-[60px]" />
 
-          <div className="relative">
+          <Link href="/" aria-label="Home page" className="relative self-start">
             <AppLogoDark variant="lockup" height={40} priority />
-          </div>
+          </Link>
 
           <div className="relative space-y-7">
             <div>
@@ -137,9 +139,12 @@ export default async function LoginPage() {
 
             {/* Logo — only on mobile; desktop shows it in the left brand panel. */}
             <div className="mb-8 flex justify-center lg:hidden">
-              <AppLogoDark variant="lockup" height={36} priority />
+              <Link href="/" aria-label="Home page">
+                <AppLogoDark variant="lockup" height={36} priority />
+              </Link>
             </div>
 
+            <BackToHome className="mb-5" />
             <h2 className="text-2xl font-semibold text-white">Sign in</h2>
             <p className="mt-1.5 text-sm text-white/60">Enter your credentials to continue</p>
 

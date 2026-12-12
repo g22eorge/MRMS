@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ForgotPasswordForm } from "./forgot-form";
+import { BackToHome } from "@/components/auth/BackToHome";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default function ForgotPasswordPage() {
   return (
     <main className="theme-blackgold flex min-h-dvh items-center justify-center bg-[#0a0a0a] px-4 py-12">
       <div className="w-full max-w-md space-y-4">
+        <BackToHome />
         <div>
           <h1 className="text-xl font-black text-white">Reset your password</h1>
           <p className="mt-1 text-sm text-white/60">
