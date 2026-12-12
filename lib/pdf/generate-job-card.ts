@@ -7,6 +7,7 @@ import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
 import { promisedAt } from "@/lib/jobs/overdue";
 import { can } from "@/lib/permissions";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
+import { linkOriginForOrg } from "@/lib/org-links";
 import { compactText, compactListText, prettyEnum, resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { collectionTerms } from "@/lib/pdf/pdf-text";
@@ -71,7 +72,7 @@ export async function generateJobCardBuffer(
   const JobCardDoc = JobCardTemplateComponent(templateKey);
   const logoUrl = await resolveInvoiceLogo(orgId);
   const documentNumber = `JC-${job.jobNumber}`;
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "").replace(/\/$/, "");
+  const baseUrl = linkOriginForOrg(orgId);
   // The same public page the status messages link to (/status/<job number>),
   // slashes left readable, and only where the business sends tracking links.
   const trackingUrl = baseUrl && (org?.trackingLinksEnabled ?? true)

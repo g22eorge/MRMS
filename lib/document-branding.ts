@@ -116,7 +116,7 @@ function coerceRow(row: Record<string, unknown>): BrandingSettings {
  * Branding for an organisation.
  *
  * A named organisation gets its own row or, when it has none yet, the blank
- * defaults. It never gets the old shared `singleton` row: that row belongs to
+ * defaults under the account's own name. It never gets the old shared `singleton` row: that row belongs to
  * the install that predates organisations, and reading it for another
  * organisation printed one company's letterhead on another's documents. A read
  * that fails is an error, not blank branding: a document printed with no
@@ -128,7 +128,17 @@ export async function getDocumentBrandingSettings(orgId?: string): Promise<Brand
   const row = orgId
     ? await prisma.documentBrandingSettings.findFirst({ where: { OR: [{ orgId }, { id: orgId }] } })
     : await prisma.documentBrandingSettings.findUnique({ where: { id: SINGLETON_ID } });
-  return row ? coerceRow(row as unknown as Record<string, unknown>) : defaultBranding;
+  const settings = row ? coerceRow(row as unknown as Record<string, unknown>) : { ...defaultBranding };
+  if (!orgId || (row && settings.companyName.trim())) return settings;
+
+  // Nothing saved yet: the account's own name and document code, so its
+  // documents still say whose they are and never carry another business's code.
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, slug: true } });
+  const name = org?.name?.trim() ?? "";
+  if (name && !settings.companyName.trim()) settings.companyName = name;
+  if (name && settings.signatureCompanyLabel === defaultBranding.signatureCompanyLabel) settings.signatureCompanyLabel = `Signed by: ${name}`;
+  if (!row && org?.slug) settings.quotePrefix = defaultDocumentCodeForSlug(org.slug);
+  return settings;
 }
 
 /** A change to branding: any of the settings, plus the stored logo. */

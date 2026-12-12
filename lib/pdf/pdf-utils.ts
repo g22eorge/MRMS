@@ -135,7 +135,9 @@ export async function resolveInvoiceLogo(orgId?: string | null): Promise<string 
   // other organisation off care still gets none.
   const { EIS_ORG_ID } = await import("@/lib/org");
   const isCare = deployment?.mode === "CARE_SINGLE_TENANT";
-  if (!isCare && orgId !== EIS_ORG_ID) return undefined;
+  // A named organisation is judged by its own id even on care: the scheduler
+  // renders every business's documents from care's process.
+  if (orgId ? orgId !== EIS_ORG_ID : !isCare) return undefined;
 
   const local = await firstExistingLogo([
     ...DOC_LOGO_FIRST,

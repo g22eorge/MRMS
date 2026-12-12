@@ -253,7 +253,7 @@ export async function POST(request: NextRequest) {
     });
     if (phoneCount + deviceCount > 5) {
       return NextResponse.json(
-        { success: false, error: "Too many requests from this number. Please wait 24 hours before submitting again, or call us directly on +256 772 006 344." },
+        { success: false, error: `Too many requests from this number. Please wait 24 hours before submitting again, or call ${resolvedOrgId === EIS_ORG_ID ? "us directly on +256 772 006 344" : "the shop directly"}.` },
         { status: 429, headers: corsHeaders }
       );
     }

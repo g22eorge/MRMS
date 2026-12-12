@@ -33,6 +33,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { plainCode } from "@/lib/ui/plain-words";
 import { checkUserLimit, claimSeat, planIncludes } from "@/lib/plan-limits";
+import { linkOriginForOrg } from "@/lib/org-links";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { rateLimit } from "@/lib/rate-limit";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -998,7 +999,7 @@ export default async function UsersPage({
       data: { token: inviteToken, email, role, orgId: actorOrgId, invitedById: actor.id, expiresAt },
     });
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+    const baseUrl = linkOriginForOrg(actorOrgId) || "http://localhost:3000";
     const inviteUrl = `${baseUrl}/invite/${invite.token}`;
 
     return { inviteUrl };

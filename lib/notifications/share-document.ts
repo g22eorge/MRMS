@@ -13,6 +13,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 import { legacyReceiptReference, refundDisplayNumber } from "@/lib/commercial/legacy-references";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
+import { linkOriginForOrg } from "@/lib/org-links";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
@@ -45,8 +46,8 @@ export function resolveLinkedDocumentRecipient(sources: {
   );
 }
 
-export function documentPdfUrl(path: string): string {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+export function documentPdfUrl(path: string, orgId?: string): string {
+  const base = linkOriginForOrg(orgId) || "http://localhost:3000";
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
@@ -57,8 +58,8 @@ export function documentPdfUrl(path: string): string {
  * so a customer clicking one lands on a staff login screen. The portal is the
  * only place they can authenticate and read their own documents.
  */
-function portalDocumentsUrl(): string {
-  return documentPdfUrl("/portal/documents");
+function portalDocumentsUrl(orgId: string): string {
+  return documentPdfUrl("/portal/documents", orgId);
 }
 
 /**
@@ -75,7 +76,7 @@ export async function customerPortalLink(orgId: string, recipient: Pick<Document
   const account = await prisma.portalUser
     .findFirst({ where: { orgId, isActive: true, OR: or }, select: { id: true } })
     .catch(() => null);
-  return account ? portalDocumentsUrl() : null;
+  return account ? portalDocumentsUrl(orgId) : null;
 }
 
 const DEFAULT_BRANDING = {

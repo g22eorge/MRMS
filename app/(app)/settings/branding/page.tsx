@@ -18,6 +18,7 @@ import { documentCodeTakenByAnotherOrg, invalidateOrgNumberConfig } from "@/lib/
 import { BankAccountsEditor } from "@/components/settings/BankAccountsEditor";
 import { parsePaymentAccounts, formatPaymentAccounts } from "@/lib/branding-accounts";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
+import { EIS_ORG_ID } from "@/lib/org";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { uploadOrgLogo, deleteBlobObject } from "@/lib/blob-storage";
@@ -117,8 +118,9 @@ function normalizeOptionalWebsite(value: FormDataEntryValue | null) {
  * Eagle Info's logo in their own branding preview — the same shared file the
  * upload wrote to.
  */
-async function resolveLogoPreview(orgLogoUrl?: string | null) {
+async function resolveLogoPreview(orgId: string, orgLogoUrl?: string | null) {
   if (orgLogoUrl) return orgLogoUrl;
+  if (orgId !== EIS_ORG_ID) return null;
 
   const { getDeploymentContext } = await import("@/lib/deployment-context");
   const deployment = await getDeploymentContext().catch(() => null);
@@ -152,7 +154,7 @@ export default async function BrandingPage({
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true } }).catch(() => null);
   const plan = org?.plan ?? "STARTER";
   const settings = await getDocumentBrandingSettings(orgId);
-  const preview = await resolveLogoPreview(settings.companyLogoUrl);
+  const preview = await resolveLogoPreview(orgId, settings.companyLogoUrl);
 
   const invoiceTemplates = splitTemplatesByPlan("INVOICE", plan);
   const quotationTemplates = splitTemplatesByPlan("QUOTATION", plan);

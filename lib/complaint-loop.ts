@@ -17,15 +17,12 @@ import { feedbackKey } from "@/lib/feedback/token";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { automaticSendAt } from "@/lib/notifications/client-send-window";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { linkOriginForOrg } from "@/lib/org-links";
 import { prisma } from "@/lib/prisma";
 
-function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "").replace(/\/$/, "");
-}
-
 /** The page where a client says whether a resolved complaint is settled. */
-export function complaintOutcomeUrl(complaint: { id: string; complaintNumber: string }): string {
-  const base = appUrl();
+export function complaintOutcomeUrl(orgId: string, complaint: { id: string; complaintNumber: string }): string {
+  const base = linkOriginForOrg(orgId);
   if (!base) return "";
   return `${base}/feedback/outcome?c=${encodeURIComponent(complaint.complaintNumber).replace(/%2F/gi, "/")}&k=${feedbackKey("complaint-outcome", complaint.id)}`;
 }
@@ -119,7 +116,7 @@ export async function complaintResolved(orgId: string, complaintId: string): Pro
         clientName: complaint.clientName,
         complaintNumber: complaint.complaintNumber,
         resolution: complaint.resolution,
-        outcomeUrl: complaintOutcomeUrl(complaint),
+        outcomeUrl: complaintOutcomeUrl(orgId, complaint),
         shopName: complaint.org.name,
       }),
     ).catch(() => undefined);

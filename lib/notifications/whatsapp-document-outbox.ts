@@ -1,4 +1,4 @@
-import { senderForOrg } from "@/lib/notifications/sender";
+import { senderNamedForOrg } from "@/lib/notifications/sender";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 
 import { generateAssessmentBuffer } from "@/lib/pdf/generate-assessment";
@@ -190,7 +190,7 @@ export async function deliverEmailPdfDocument(row: {
     subject: row.subject || vars.caption,
     text: row.body || vars.caption,
     attachments: [{ filename: safePdfFilename(vars.filename || generated.filename), content: generated.buffer }],
-    from: senderForOrg(row.orgId),
+    from: await senderNamedForOrg(row.orgId),
   });
   if (!sent.success) {
     return { success: false, error: sent.error ?? "Email send failed", errorCode: "EMAIL_ERROR" };

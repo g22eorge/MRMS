@@ -1,4 +1,5 @@
-import { senderForOrg } from "@/lib/notifications/sender";
+import { senderNamedForOrg } from "@/lib/notifications/sender";
+import { linkOriginForOrg } from "@/lib/org-links";
 import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
@@ -193,7 +194,7 @@ async function sendFileNow(
       subject: input.subject,
       text: input.body,
       attachments: [{ filename, content: file.content }],
-      from: senderForOrg(input.orgId),
+      from: await senderNamedForOrg(input.orgId),
     });
   } else {
     const cfg = await messageProviders().whatsappConfigFor(input.orgId);
@@ -427,7 +428,7 @@ async function deliverEmail(row: {
   // Use a dedicated alerts sender domain (Resend verifies sender domains).
   // Set RESEND_ALERTS_FROM to configure the sender address.
   const from =
-    senderForOrg(row.orgId) ||
+    (await senderNamedForOrg(row.orgId)) ||
     process.env.RESEND_ALERTS_FROM ||
     "Duukar Alerts <alerts@app.eagleinfosolutions.com>";
 
@@ -450,7 +451,7 @@ async function deliverEmail(row: {
     });
 
     if (request) {
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || process.env.APP_URL?.replace(/\/$/, "");
+      const appUrl = linkOriginForOrg(row.orgId);
       const intakeUrl = appUrl ? `${appUrl}/intake/${row.repairRequestId}` : null;
 
       const subject = `New Repair Request ${request.requestNumber}`;

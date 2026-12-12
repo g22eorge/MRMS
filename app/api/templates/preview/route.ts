@@ -8,36 +8,17 @@
 import { pdfInline, safePdfFilename } from "@/lib/pdf/pdf-response";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
+import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { buildTemplatePreview } from "@/lib/pdf/template-preview";
 import type { DocKind, TemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-// ── Logo resolver (same as invoice route) ─────────────────────────────────────
-
-async function resolveLogoDataUri(): Promise<string | undefined> {
-  // These previews show what will be printed, so they take the same
-  // dark-on-transparent variant the real documents do rather than the
-  // white-on-black brand asset, which would preview as a black slab.
-  for (const name of ["eagle-info-logo-doc.png", "eagle-info-logo.png"]) {
-    try {
-      const file = fileURLToPath(new URL(`../../../../public/${name}`, import.meta.url));
-      const bytes = await readFile(file);
-      return `data:image/png;base64,${bytes.toString("base64")}`;
-    } catch {
-      // try the next candidate
-    }
-  }
-  return undefined;
-}
 
 // ── GET handler ────────────────────────────────────────────────────────────────
 
@@ -65,7 +46,7 @@ export async function GET(req: NextRequest) {
   const orgRow   = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);
   const currency = orgRow?.baseCurrency ?? "UGX";
 
-  const logoUrl = await resolveLogoDataUri();
+  const logoUrl = await resolveInvoiceLogo(orgId);
 
   try {
     const { element, filename } = buildTemplatePreview({ kind, key, branding, currency, logoUrl });

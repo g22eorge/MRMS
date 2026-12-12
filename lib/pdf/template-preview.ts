@@ -24,19 +24,19 @@ type Branding = Awaited<ReturnType<typeof getDocumentBrandingSettings>>;
 // ── Sample / dummy data ───────────────────────────────────────────────────────
 
 const SAMPLE = {
-  companyName:       "Eagle Info Tech Ltd",
+  companyName:       "Your Business Name",
   companyTagline:    "Expert Device Repair & Support",
   companyAddressLine1: "Plot 42, Kampala Road",
   companyAddressLine2: "Kampala, Uganda",
   companyContacts:   "+256 700 123 456",
-  companyEmail:      "info@eagleinfo.ug",
-  companyWebsite:    "www.eagleinfo.ug",
+  companyEmail:      "info@example.com",
+  companyWebsite:    "www.example.com",
 
-  documentNumber:  "EIS 01/2025/0042",
-  invoiceNumber:   "INV-EIS-01/2025/0042",
+  documentNumber:  "ABC 01/2025/0042",
+  invoiceNumber:   "INV-ABC-01/2025/0042",
   dateIssued:      "29 May 2025",
   validUntil:      "12 Jun 2025",
-  repairId:        "EI-2025-0042",
+  repairId:        "ABC-2025-0042",
   preparedByName:  "Alice Nakato",
   preparedByRole:  "Operations",
 
@@ -67,9 +67,9 @@ const SAMPLE = {
   notes:           "Client to be contacted via WhatsApp when device is ready for pickup.",
   status:          "COMPLETED",
   currency:        "UGX",
-  termsText:       "Payment is due on collection.\nAll repairs carry a 30-day limited warranty on parts and labour.\nEagle Info Tech is not liable for pre-existing software issues.",
-  footerText:      "Thank you for trusting Eagle Info Tech. We value your business.",
-  signatureCompanyLabel: "Authorised by Eagle Info Tech",
+  termsText:       "Payment is due on collection.\nAll repairs carry a 30-day limited warranty on parts and labour.\nWe are not liable for pre-existing software issues.",
+  footerText:      "Thank you for your business.",
+  signatureCompanyLabel: "Authorised by the business",
   signatureClientLabel:  "Client Signature",
   documentTitle:   "INVOICE",
 };

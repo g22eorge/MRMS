@@ -43,8 +43,9 @@ export function SiteName() {
 export function SiteCredit({ withYear = false }: { withYear?: boolean }) {
   const site = useSite();
   const year = withYear ? `© ${new Date().getFullYear()} ` : "";
-  // Duukar is a product of Eagle Info Solutions, and says so on its own site.
-  if (site === "app") return <>{`${year}Duukar, a product of Eagle Info Solutions`}</>;
+  // Duukar stands on its own name: its pages and the businesses on it never
+  // name Eagle Info.
+  if (site === "app") return <>{withYear ? `${year}Duukar` : "Powered by Duukar"}</>;
   // With the year it signs a page (sign-in); without, it sits under the
   // business's own name in the sidebar, so the credit alone is enough.
   return <>{withYear ? `${year}Eagle Info Solutions · Powered by Duukar` : "Powered by Duukar"}</>;

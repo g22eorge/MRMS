@@ -1,4 +1,5 @@
 import { EIS_ORG_ID } from "@/lib/org";
+import { prisma } from "@/lib/prisma";
 
 /**
  * The From address for an email sent on behalf of an organisation.
@@ -19,6 +20,25 @@ export function senderForOrg(
 ): string | undefined {
   if (orgId === EIS_ORG_ID) return undefined;
   return duukarSender(env);
+}
+
+/**
+ * `senderForOrg` with the business's own name in front of the address, so its
+ * client sees who is writing: "Kato Repairs" <hello@duukar.com>.
+ */
+export async function senderNamedForOrg(orgId: string | null | undefined): Promise<string | undefined> {
+  const sender = senderForOrg(orgId);
+  if (!sender || !orgId) return sender;
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }).catch(() => null);
+  return withSenderName(sender, org?.name);
+}
+
+/** Put a name on a From address. A name that leaves nothing printable changes nothing. */
+export function withSenderName(sender: string, name: string | null | undefined): string {
+  const address = /<([^<>]+)>\s*$/.exec(sender)?.[1]?.trim() ?? sender.trim();
+  // Quotes, brackets and line breaks would end the name or start a new header.
+  const clean = (name ?? "").replace(/[\u0000-\u001f\u007f"<>\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 70);
+  return clean ? `"${clean}" <${address}>` : sender;
 }
 
 /** Duukar's own account emails: sign-up, trial, billing, password reset. */

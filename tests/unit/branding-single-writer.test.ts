@@ -55,7 +55,7 @@ describe("updateBranding", () => {
 });
 
 describe("reading an organisation's branding", () => {
-  test("an organisation with none gets blanks, never the old shared row", async () => {
+  test("an organisation with none gets its account name and blanks, never the old shared row", async () => {
     await prisma.organization.create({ data: { id: orgB, name: "Shop B", slug: `shop-b-${stamp}` } });
     const existing = await prisma.documentBrandingSettings.findUnique({ where: { id: "singleton" } });
     if (!existing) {
@@ -66,7 +66,8 @@ describe("reading an organisation's branding", () => {
 
     const settings = await getDocumentBrandingSettings(orgB);
 
-    expect(settings.companyName).toBe("");
+    expect(settings.companyName).toBe("Shop B");
+    expect(settings.companyTagline).toBe("");
     expect(settings.companyName).not.toBe(shared.companyName);
   });
 });

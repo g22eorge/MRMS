@@ -33,7 +33,7 @@ describe("messages a client gets about a complaint", () => {
   test("the answer link carries the complaint's own key", async () => {
     const { complaintOutcomeUrl } = await import("@/lib/complaint-loop");
     const { feedbackKeyMatches } = await import("@/lib/feedback/token");
-    const url = new URL(complaintOutcomeUrl({ id: "cmp_1", complaintNumber: "EIS-CMP-2026-0004" }));
+    const url = new URL(complaintOutcomeUrl("org_eis_01", { id: "cmp_1", complaintNumber: "EIS-CMP-2026-0004" }));
     expect(url.origin + url.pathname).toBe("https://shop.example/feedback/outcome");
     expect(url.searchParams.get("c")).toBe("EIS-CMP-2026-0004");
     expect(feedbackKeyMatches("complaint-outcome", "cmp_1", url.searchParams.get("k"))).toBe(true);

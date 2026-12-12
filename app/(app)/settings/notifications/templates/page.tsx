@@ -10,6 +10,7 @@ import { JobStatus, OutboundMessageChannel, OutboundMessageType, Prisma } from "
 
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { prisma } from "@/lib/prisma";
 import { extractTemplateVariables } from "@/lib/notifications/templates";
 import { UI_JOB_STATUSES, normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
@@ -98,10 +99,7 @@ export default async function NotificationTemplatesPage({
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (actor.role !== "ADMIN") redirect("/dashboard");
 
-    const branding = await prisma.documentBrandingSettings
-      .findFirst({ where: { orgId: replaceOrgId }, select: { companyName: true } })
-      .catch(() => null);
-    const companyName = (branding?.companyName ?? "").trim();
+    const companyName = (await getDocumentBrandingSettings(replaceOrgId)).companyName.trim();
     if (!companyName) {
       redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Set+company+name+first+in+Settings+%E2%86%92+Branding`);
     }
@@ -502,7 +500,7 @@ export default async function NotificationTemplatesPage({
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <form action={bulkReplaceBrandName}>
             <SubmitButton bare pendingLabel="Working" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
-              title="Puts your business name wherever a message still says Eagle Info Solutions or Your Repair Team">
+              title="Puts your business name wherever a message still has a stand-in such as Your Repair Team">
               Put my business name in every message
             </SubmitButton>
           </form>

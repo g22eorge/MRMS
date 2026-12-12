@@ -1,4 +1,5 @@
 import { checkSmsQuota, incrementSmsUsage } from "@/lib/notifications/sms-quota";
+import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeUgPhone } from "@/lib/phone";
 import { SMS_UNREACHABLE, atApiBase, atStatusAccepted, atStatusExplanation, smsRequestFailure } from "@/lib/notifications/sms-format";
 import { getAtApiKey, getAtUsername, getAtSenderId } from "@/lib/platform-settings";
@@ -29,6 +30,7 @@ export * from "@/lib/notifications/sms-format";
 
 export async function getAtConfig(
   orgCfg?: { atApiKey?: string | null; atUsername?: string | null; atSenderId?: string | null } | null,
+  orgId?: string,
 ): Promise<AtSmsConfig | null> {
   // A tenant's own credentials still win: their sender ID, their bill.
   if (orgCfg?.atApiKey && orgCfg?.atUsername) {
@@ -46,7 +48,17 @@ export async function getAtConfig(
   ]);
   if (!apiKey || !username) return null;
   // Org's registered sender ID takes priority over the platform default
-  return { apiKey, username, senderId: orgCfg?.atSenderId ?? senderId ?? undefined };
+  return { apiKey, username, senderId: orgCfg?.atSenderId ?? sharedSenderId(orgId, senderId) };
+}
+
+/**
+ * The platform's sender ID, as far as one business may use it. An ID that
+ * names Eagle Info is Eagle Info's: a text from another business is sent
+ * without it rather than under that name.
+ */
+export function sharedSenderId(orgId: string | undefined, senderId: string | null): string | undefined {
+  if (orgId && orgId !== EIS_ORG_ID && /eagle/i.test(senderId ?? "")) return undefined;
+  return senderId ?? undefined;
 }
 
 export async function smsIsConfigured(
@@ -70,7 +82,7 @@ export async function sendSms(
     }
   }
 
-  const config = cfg ?? (await getAtConfig());
+  const config = cfg ?? (await getAtConfig(null, orgId));
   if (!config) return { success: false, error: "SMS is not set up" };
 
   const to = normalizeUgPhone(phone, { format: "e164" });

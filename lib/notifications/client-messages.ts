@@ -13,6 +13,7 @@
  * needs.
  */
 import { jobRatingUrl } from "@/lib/feedback/job-rating";
+import { linkOriginForOrg } from "@/lib/org-links";
 import { prisma } from "@/lib/prisma";
 import { JobStatus, OutboundMessageType } from "@prisma/client";
 
@@ -94,7 +95,7 @@ const EIS_GOOGLE_REVIEW_URL = "https://g.page/EagleInfoSolutions/review?rc";
 /**
  * Links appended to a client status update.
  * - complaintUrl: the public complaint form, job number pre-filled (no login).
- *   Built from NEXT_PUBLIC_APP_URL; omitted when that isn't configured.
+ *   Built on the business's own site (lib/org-links.ts); omitted when none is configured.
  * - ratingUrl: the page where the client rates the finished job, ONLY on
  *   completion (DELIVERED/COMPLETED/CLOSED), for every business.
  *
@@ -116,7 +117,7 @@ export const OUTSOURCING_STATUSES: ReadonlySet<JobStatus> = new Set([
   JobStatus.RETURNED_FROM_EXTERNAL,
 ]);
 function statusMessageLinks(orgId: string, job: { id: string; jobNumber: string }, newStatus: JobStatus) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || process.env.APP_URL?.replace(/\/$/, "");
+  const appUrl = linkOriginForOrg(orgId);
   // Keep the ref human-readable in the link: encode the genuinely unsafe
   // characters but leave "/" literal (it's valid in a query value), so a job
   // number like EIS-3/2025/0042 reads cleanly instead of EIS-3%2F2025%2F0042.
@@ -281,7 +282,7 @@ export async function notifyClientJobCreated(input: {
   const numbers = [input.jobNumber, ...(input.alsoJobNumbers ?? [])];
   const jobNumber = numbers.length > 1 ? `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}` : input.jobNumber;
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId))
-    ? buildTrackingUrl(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || process.env.APP_URL?.replace(/\/$/, ""), input.jobNumber)
+    ? buildTrackingUrl(linkOriginForOrg(input.orgId), input.jobNumber)
     : "";
 
   const fallbackBlocks = [

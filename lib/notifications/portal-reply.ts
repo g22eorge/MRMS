@@ -52,7 +52,7 @@ export async function notifyClientOfPortalReply(input: { orgId: string; jobId: s
     `Hi ${client.fullName}, ${shop} replied about your repair ${job.jobNumber}:`,
     "",
     `"${excerpt}"`,
-    ...(account ? ["", `Read and reply here: ${documentPdfUrl(`/portal/repairs/${jobId}`)}`] : []),
+    ...(account ? ["", `Read and reply here: ${documentPdfUrl(`/portal/repairs/${jobId}`, orgId)}`] : []),
   ].join("\n");
   const common = { orgId, jobId, body: text, type: "STAFF_REPLY" as const, templateKey: PORTAL_REPLY_KEY };
 

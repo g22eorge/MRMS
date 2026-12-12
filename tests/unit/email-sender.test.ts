@@ -23,9 +23,9 @@ describe("who an email comes from", () => {
 
   test("every outbox email path asks for the business's sender", () => {
     const outbox = readFileSync("lib/notifications/whatsapp-outbox.ts", "utf8");
-    expect(outbox).toContain("senderForOrg(row.orgId)");
-    expect(outbox).toContain("from: senderForOrg(input.orgId)");
+    expect(outbox).toContain("senderNamedForOrg(row.orgId)");
+    expect(outbox).toContain("from: await senderNamedForOrg(input.orgId)");
     const docs = readFileSync("lib/notifications/whatsapp-document-outbox.ts", "utf8");
-    expect(docs).toContain("from: senderForOrg(row.orgId)");
+    expect(docs).toContain("from: await senderNamedForOrg(row.orgId)");
   });
 });
