@@ -31,8 +31,8 @@ import { planLabel } from "@/lib/plan-labels";
  *     needs and what that costs, for the caller to confirm and upgrade. It is
  *     never applied as a silent upgrade.
  *
- * During a trial every module is already on (see loadOrgModuleList), so this is
- * about the shape of the subscription afterwards.
+ * The same rules apply on a trial, which has only the modules chosen at sign-up
+ * (see loadOrgModuleList), checked against the plan being tried.
  */
 
 const PLAN_ORDER = ["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"] as const;

@@ -22,15 +22,14 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
  * Adding a module the plan does not cover is refused by the server with the
  * plan it needs and the price, which is shown here as a prompt rather than
  * applied. Nobody's bill moves because they pressed a toggle.
+ *
+ * A trial gets the same controls: it has only the modules chosen at sign-up.
  */
 export function OrgModuleControls({
   enabled,
-  isTrialing,
   canEdit,
 }: {
   enabled: OrgModule[];
-  /** During a trial everything is on regardless of grants, so toggles are moot. */
-  isTrialing: boolean;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -52,17 +51,6 @@ export function OrgModuleControls({
       setBusy(null);
       if (res.ok) router.refresh();
     });
-  }
-
-  if (isTrialing) {
-    return (
-      <div className="px-4 py-3 text-[0.8125rem]">
-        <p className="font-semibold text-[var(--ink)]">Every module is on during your trial</p>
-        <p className="mt-0.5 text-[var(--ink-muted)]">
-          Once you are on a paid plan you can switch modules on or off here.
-        </p>
-      </div>
-    );
   }
 
   const state = (m: OrgModule) => (

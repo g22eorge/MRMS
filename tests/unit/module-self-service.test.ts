@@ -108,6 +108,16 @@ describe("a trial gets the modules it chose at signup", () => {
     expect(ACTION).not.toContain("TRIALING");
   });
 
+  it("shows a trial the same switches as a paid plan", () => {
+    // The page said every module was on and hid the switches, so an
+    // administrator could not turn on what they had skipped at sign-up.
+    const controls = readFileSync("components/settings/OrgModuleControls.tsx", "utf8");
+    const page = readFileSync("app/(app)/settings/billing/page.tsx", "utf8");
+    expect(controls).not.toContain("isTrialing");
+    expect(controls).not.toContain("Every module is on");
+    expect(page).not.toContain("isTrialing=");
+  });
+
   it("keeps the customer list out of the repair module", async () => {
     // Every business has customers. Filed under JOBS, a shop without repairs
     // had no customer list.

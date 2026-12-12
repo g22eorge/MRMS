@@ -500,7 +500,6 @@ export default async function BillingPage({
               are entitled to. */}
           <OrgModuleControls
             enabled={enabledModuleList}
-            isTrialing={org.billingStatus === "TRIALING"}
             canEdit={isAdmin}
           />
         </div>
