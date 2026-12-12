@@ -118,6 +118,7 @@ export function AnthropicSettingsForm({ configured }: Props) {
         {saveState?.ok && <p className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">Saved.</p>}
 
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
+          Saved is not the same as working.{" "}
           <a href="/api/admin/ai-health" className="font-semibold text-[var(--accent)] underline underline-offset-2">
             Check these credentials against Anthropic
           </a>.

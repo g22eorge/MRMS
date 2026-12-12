@@ -130,6 +130,7 @@ export function ATSmsPlatformSettingsForm({ configured }: Props) {
         {/* A tick above means a value was stored, not that it works — the page
             reads the same table the form wrote to. Only the provider knows. */}
         <p className="text-[0.75rem] text-[var(--ink-muted)]">
+          Saved is not the same as working.{" "}
           <a href="/api/admin/sms-health" className="font-semibold text-[var(--accent)] underline underline-offset-2">
             Check these credentials against Africa&apos;s Talking
           </a>{" "}
