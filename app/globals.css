@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/* `dark:` follows the theme the person chose, as the tokens below do. Left to
+   Tailwind's default it followed the computer alone, so Light in the app on a
+   dark-mode computer drew pale dark-theme text on white panels. */
+@custom-variant dark {
+  &:where(.theme-blackgold, .theme-blackgold *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
+
 :root {
   --page-bg: #F5F3EF;
   --ink: #111111;
