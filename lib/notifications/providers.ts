@@ -62,7 +62,7 @@ export const metaAndResend: MessageProviders = {
     return sent.success ? { success: true, messageId: sent.messageId } : { success: false, error: sent.error };
   },
   async sendSms(to, body, orgId) {
-    const cfg = await getAtConfig(await getOrgWhatsAppConfig(orgId));
+    const cfg = await getAtConfig(await getOrgWhatsAppConfig(orgId), orgId);
     if (!cfg) return { success: false, error: "SMS is not set up", errorCode: "NOT_CONFIGURED" };
     return sendSms(to, body, cfg, orgId);
   },

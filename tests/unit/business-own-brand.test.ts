@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { withSenderName } from "@/lib/notifications/sender";
+import { sharedSenderId } from "@/lib/notifications/sms";
 import { EIS_ORG_ID } from "@/lib/org";
 import { linkOriginForOrg } from "@/lib/org-links";
 
@@ -30,6 +31,13 @@ describe("who a business's email is from", () => {
     expect(withSenderName("Duukar <hello@duukar.com>", 'A" <x@evil.test>\r\nBcc: y@evil.test')).toBe('"A x@evil.test Bcc: y@evil.test" <hello@duukar.com>');
     expect(withSenderName("Duukar <hello@duukar.com>", "  ")).toBe("Duukar <hello@duukar.com>");
   });
+});
+
+test("a text from another business is never sent as Eagle Info", () => {
+  expect(sharedSenderId("org_shop_2", "EagleInfo")).toBeUndefined();
+  expect(sharedSenderId("org_shop_2", "Duukar")).toBe("Duukar");
+  expect(sharedSenderId(EIS_ORG_ID, "EagleInfo")).toBe("EagleInfo");
+  expect(readFileSync("lib/notifications/providers.ts", "utf8")).toContain("getAtConfig(await getOrgWhatsAppConfig(orgId), orgId)");
 });
 
 describe("what other businesses see", () => {
