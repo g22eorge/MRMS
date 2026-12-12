@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { redirect } from "next/navigation";
@@ -8,6 +9,8 @@ import { getCurrentUserRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { RowActionsMenu, MenuSection, MenuActionButton, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SendCampaignButton } from "@/components/shared/SendCampaignButton";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
@@ -305,6 +308,22 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const orgZone = selected ? await loadOrgZone(orgId) : "UTC";
 
   // Named so the status editor is reachable in the desktop table AND mobile card.
+  // Reach the person, or open their lead or client record.
+  const renderContactMenu = (cc: (typeof contacts)[number]) => {
+    const person = cc.lead ?? cc.client;
+    return (
+      <RowActionsMenu label={`Actions for ${person?.fullName ?? "this person"}`} size="compact">
+        <ContactMenuItems phone={person?.phone} email={person?.email} />
+        <MenuSection label="Their record" />
+        {cc.leadId ? (
+          <MenuActionLink href={`/sales/leads/${shortId(cc.leadId)}`} icon="open">Open lead</MenuActionLink>
+        ) : cc.clientId ? (
+          <MenuActionLink href={`/clients/${shortId(cc.clientId)}`} icon="open">Open client</MenuActionLink>
+        ) : null}
+      </RowActionsMenu>
+    );
+  };
+
   const renderContactStatus = (cc: (typeof contacts)[number]) => (
     <form action={updateContactStatus} className="flex items-center justify-end gap-1.5">
       <input type="hidden" name="id" value={cc.id} />
@@ -355,7 +374,8 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     const canTest = selected.type !== "CALL" && selected.status !== "CANCELLED" && selected.status !== "COMPLETED";
     const canAddPeople = selected.status !== "CANCELLED" && selected.status !== "COMPLETED";
     const canEdit = selected.status === "DRAFT";
-    const whoAndKind = (cc: (typeof contacts)[number]) => `${(cc.lead ?? cc.client)?.phone ?? ""}, ${cc.lead ? "lead" : "client"}`;
+    // The number has its own line as a call link; this says which list they came from.
+    const whoAndKind = (cc: (typeof contacts)[number]) => (cc.lead ? "Lead" : "Client");
 
     return (
       <RecordPanels>
@@ -466,8 +486,12 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                           {cc.sentAt ? `, sent ${formatEATDate(cc.sentAt)}` : ""}
                           {cc.repliedAt ? `, replied ${formatEATDate(cc.repliedAt)}` : ""}
                         </p>
+                        {person.phone ? <PhoneLinks phone={person.phone} /> : null}
                         {/* Status editor reachable on mobile (was desktop-table-only). */}
-                        <div className="mt-2">{renderContactStatus(cc)}</div>
+                        <div className="mt-2 flex items-center justify-end gap-1.5">
+                          {renderContactStatus(cc)}
+                          {renderContactMenu(cc)}
+                        </div>
                       </div>
                     );
                   }}
@@ -482,6 +506,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-[var(--ink)]">{clientDisplayName(person)}</p>
                             <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{whoAndKind(cc)}</p>
+                            {person.phone ? <PhoneLinks phone={person.phone} /> : null}
                           </div>
                         );
                       },
@@ -507,7 +532,12 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                         : <span className="text-[var(--ink-muted)]/30">—</span>,
                     },
                   ]}
-                  actions={renderContactStatus}
+                  actions={(cc) => (
+                    <div className="flex items-center justify-end gap-1.5">
+                      {renderContactStatus(cc)}
+                      {renderContactMenu(cc)}
+                    </div>
+                  )}
                 />
               </section>
             </div>

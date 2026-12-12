@@ -28,6 +28,7 @@ import {
 import { branchLimit } from "@/lib/branches/scope";
 import { targetBranchWhere, targetPeopleWhere } from "@/lib/targets/branch-scope";
 import { SetTargetDialog } from "./SetTargetDialog";
+import { TargetRowActions } from "./TargetRowActions";
 
 type SearchParams = Promise<{ period?: string; label?: string; q?: string }>;
 
@@ -71,6 +72,7 @@ type TargetRecord = {
   metric: TargetMetric;
   targetValue: number;
   actualValue: number;
+  notes: string | null;
 };
 
 type TargetRow = TargetRecord & { kind: string };
@@ -145,6 +147,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       metric: t.metric,
       targetValue: t.targetValue,
       actualValue: actualOf(t),
+      notes: t.notes,
     }));
 
   const departmentTargets: TargetRecord[] = rawTargets
@@ -155,6 +158,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       metric: t.metric,
       targetValue: t.targetValue,
       actualValue: actualOf(t),
+      notes: t.notes,
     }));
 
   const branchTargets: TargetRecord[] = rawTargets
@@ -165,6 +169,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
       metric: t.metric,
       targetValue: t.targetValue,
       actualValue: actualOf(t),
+      notes: t.notes,
     }));
 
   // One list, in the order the page has always used: people, departments, branches.
@@ -213,6 +218,17 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
     QUARTERLY: targetPeriodLabel("QUARTERLY", todayInZone),
     ANNUAL: targetPeriodLabel("ANNUAL", todayInZone),
   };
+
+  // Change or remove a target: for those who can set them.
+  const rowActions = (t: TargetRow) => (
+    <TargetRowActions
+      id={t.id}
+      name={`${t.entityName}, ${METRIC_LABELS[t.metric]}, ${plainPeriod(label)}`}
+      targetValue={t.targetValue}
+      notes={t.notes}
+      valueHint={t.metric === "REVENUE" ? `An amount of money, in ${currency}.` : "A count."}
+    />
+  );
 
   const doneOfTarget = (t: TargetRow) =>
     `${formatValue(t.metric, t.actualValue, currency)} of ${formatValue(t.metric, t.targetValue, currency)}`;
@@ -304,9 +320,12 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
                 <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{t.entityName}</p>
                 <span className={`shrink-0 text-[0.8125rem] font-semibold tabular-nums ${progressTextColor(rawPct)}`}>{shown}%</span>
               </div>
-              <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                {METRIC_LABELS[t.metric]}: {doneOfTarget(t)}
-              </p>
+              <div className="mt-0.5 flex items-center justify-between gap-3">
+                <p className="min-w-0 text-[0.75rem] tabular-nums text-[var(--ink-muted)] [overflow-wrap:anywhere]">
+                  {METRIC_LABELS[t.metric]}: {doneOfTarget(t)}
+                </p>
+                {canSet ? <div className="shrink-0">{rowActions(t)}</div> : null}
+              </div>
             </div>
           );
         }}
@@ -363,6 +382,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
             },
           },
         ]}
+        actions={canSet ? rowActions : undefined}
       />
     </section>
   );

@@ -225,7 +225,8 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
           className="dc-card overflow-hidden"
           onClickCapture={(event) => {
             const target = event.target as HTMLElement;
-            if (target.closest("a")) setTimeout(close, 0);
+            // A link leaves the page; a MenuActionItem opens something of its own.
+            if (target.closest("a, [data-menu-close]")) setTimeout(close, 0);
           }}
           style={{ ...popupStyle, animation: "rowMenuIn 100ms ease-out both" }}
         >
@@ -325,6 +326,37 @@ export function MenuActionButton({
       disabled={pending}
       aria-busy={pending || undefined}
       className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition hover:bg-[var(--panel-strong)] disabled:cursor-progress disabled:opacity-60 ${toneClass} ${className}`}
+    >
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80">
+        <MenuIconSvg icon={icon} />
+      </span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </button>
+  );
+}
+
+/**
+ * An item that does something on the page, such as opening a dialog, rather
+ * than sending a form or following a link. The menu closes when it is chosen.
+ */
+export function MenuActionItem({
+  children,
+  onSelect,
+  icon = "edit",
+  tone = "default",
+}: {
+  children: React.ReactNode;
+  onSelect: () => void;
+  icon?: MenuIcon;
+  tone?: "default" | "danger";
+}) {
+  const toneClass = tone === "danger" ? "text-red-600 dark:text-red-400" : "text-[var(--ink)]";
+  return (
+    <button
+      type="button"
+      data-menu-close
+      onClick={onSelect}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition hover:bg-[var(--panel-strong)] ${toneClass}`}
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80">
         <MenuIconSvg icon={icon} />

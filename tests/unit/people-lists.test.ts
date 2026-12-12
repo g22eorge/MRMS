@@ -112,3 +112,39 @@ describe("the document lists call and reach the customer the same way", () => {
     expect(read("app/(app)/documents/job-cards/page.tsx")).toContain("whatsapp={false}");
   });
 });
+
+describe("the sales and POS lists call and reach the customer the same way", () => {
+  for (const path of ["app/(app)/pos/page.tsx", "app/(app)/sales/page.tsx", "app/(app)/sales/campaigns/page.tsx"]) {
+    test(path, () => {
+      const source = read(path);
+      expect(source).toContain("<PhoneLinks phone=");
+      expect(source).toContain("<ContactMenuItems");
+    });
+  }
+
+  test("a quotation for a lead calls the lead", () => {
+    expect(read("app/(app)/sales/page.tsx")).toContain("q.client?.phone ?? q.lead?.phone");
+  });
+});
+
+describe("a target once set can be changed or removed", () => {
+  test("each target row has the menu, for those who can set targets", () => {
+    const page = read("app/(app)/targets/page.tsx");
+    expect(page).toContain("actions={canSet ? rowActions : undefined}");
+    expect(page).toContain("{canSet ? <div className=\"shrink-0\">{rowActions(t)}</div> : null}");
+  });
+
+  test("changing one checks the same rights as setting and removing", () => {
+    const actions = read("app/(app)/targets/actions.ts");
+    const change = actions.slice(actions.indexOf("export async function changeTarget"));
+    expect(change).toContain("can.setTargets(user)");
+    expect(change).toContain("canChangeTarget(orgId, user, targetId)");
+    expect(change).toContain("where: { id: targetId, orgId }");
+  });
+
+  test("removing asks first", () => {
+    const menu = read("app/(app)/targets/TargetRowActions.tsx");
+    expect(menu).toContain("await ask(");
+    expect(menu.indexOf("await ask(")).toBeLessThan(menu.indexOf("deleteTarget(id)"));
+  });
+});

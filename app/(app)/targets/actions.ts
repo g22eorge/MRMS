@@ -98,3 +98,35 @@ export async function deleteTarget(targetId: string) {
 
   revalidatePath("/targets");
 }
+
+const changeTargetSchema = z.object({
+  targetValue: z.coerce.number().positive({ message: "Enter a target above zero." }),
+  notes: z.string().max(1000).optional(),
+});
+
+/**
+ * Change the figure to reach, and the notes, of a target already set. Who it
+ * is for, what it measures and its period are what make it that target; a
+ * different one of those is a new target, set with Set target.
+ */
+export async function changeTarget(targetId: string, data: { targetValue: number; notes?: string }) {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "TARGETS");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.setTargets(user)) {
+    throw new Error("Unauthorized");
+  }
+  if (!(await canChangeTarget(orgId, user, targetId))) throw new Error("Target not found");
+
+  const parsed = changeTargetSchema.safeParse(data);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
+  }
+
+  await prisma.salesTarget.updateMany({
+    where: { id: targetId, orgId },
+    data: { targetValue: parsed.data.targetValue, notes: parsed.data.notes?.trim() || null, setById: user.id },
+  });
+
+  revalidatePath("/targets");
+}

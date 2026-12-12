@@ -29,7 +29,9 @@ import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuSection, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
@@ -250,7 +252,7 @@ export default async function PosPage({
     invoicedAt: Date | null;
     createdAt: Date;
     createdBy: { id: string; name: string } | null;
-    client: { fullName: string; organization: string | null } | null;
+    client: { fullName: string; organization: string | null; phone: string; email: string | null } | null;
     _count: { payments: number; creditNotes: number; refunds: number };
   }> = [];
   const salesWhere = { ...branchScope, ...segmentFilter(segment), ...searchFilter };
@@ -274,7 +276,7 @@ export default async function PosPage({
       invoicedAt: true,
       createdAt: true,
       createdBy: { select: { id: true, name: true } },
-      client: { select: { fullName: true, organization: true } },
+      client: { select: { fullName: true, organization: true, phone: true, email: true } },
       _count: { select: { payments: true, creditNotes: true, refunds: true } },
     },
   });
@@ -318,6 +320,8 @@ export default async function PosPage({
   // One quiet menu per row, used by the desktop table and the phone card.
   const renderSaleActions = (s: (typeof sales)[number]) => (
     <RowActionsMenu label={`Actions for ${s.saleNumber}`} size="compact">
+      <ContactMenuItems phone={s.client?.phone} email={s.client?.email} />
+      {s.client?.phone || s.client?.email ? <MenuSection label="This sale" /> : null}
       <div className="py-1 text-left">
         <MenuActionLink href={`/pos/${linkRef(s.saleNumber, s.id)}`} icon="open">Open</MenuActionLink>
         {s._count.payments > 0 ? <MenuActionLink href={`/api/sales/${s.id}/receipt?download=1`} external icon="receipt" tone="accent">Download receipt</MenuActionLink> : null}
@@ -503,6 +507,12 @@ export default async function PosPage({
                 {/* Actions stay reachable on a phone, behind one quiet menu. */}
                 <div className="shrink-0">{renderSaleActions(s)}</div>
               </div>
+              {/* Outside the row link, so a tap dials instead of opening the sale. */}
+              {s.client?.phone ? (
+                <div className="mt-1 pl-14">
+                  <PhoneLinks phone={s.client.phone} />
+                </div>
+              ) : null}
             </div>
           );
         }}
@@ -511,14 +521,17 @@ export default async function PosPage({
             key: "customer",
             header: "Customer",
             cell: (s) => (
-              <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="block min-w-0">
-                <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
-                  {saleCustomerName(s)}
-                </span>
-                <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={s.saleNumber}>
-                  {s.saleNumber}
-                </span>
-              </Link>
+              <div className="min-w-0">
+                <Link href={`/pos/${linkRef(s.saleNumber, s.id)}`} className="block min-w-0">
+                  <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--accent)]">
+                    {saleCustomerName(s)}
+                  </span>
+                  <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={s.saleNumber}>
+                    {s.saleNumber}
+                  </span>
+                </Link>
+                {s.client?.phone ? <PhoneLinks phone={s.client.phone} /> : null}
+              </div>
             ),
           },
           {

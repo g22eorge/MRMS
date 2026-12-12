@@ -245,8 +245,8 @@ export default async function SalesPage({
       ? prisma.quotation.findMany({
           where: quotationWhere,
           include: {
-            lead:   { select: { id: true, fullName: true } },
-            client: { select: { id: true, fullName: true, organization: true } },
+            lead:   { select: { id: true, fullName: true, phone: true, email: true } },
+            client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
           },
           orderBy: { createdAt: "desc" },
           skip: (page - 1) * pageSize,
@@ -603,6 +603,11 @@ export default async function SalesPage({
   const quotationHref = (q: (typeof quotations)[number]) => `/sales/quotations/${linkRef(q.quoteNumber, q.id)}`;
   const quotationFor = (q: (typeof quotations)[number]) =>
     (q.client ? clientDisplayName(q.client) : null) ?? q.lead?.fullName ?? "Nobody named";
+  // Who to call about it: the client, or the lead before there is one.
+  const quotationContact = (q: (typeof quotations)[number]) => ({
+    phone: q.client?.phone ?? q.lead?.phone ?? null,
+    email: q.client?.email ?? q.lead?.email ?? null,
+  });
   const quotationExpired = (q: (typeof quotations)[number]) =>
     q.status !== "ACCEPTED" && q.validUntil != null && q.validUntil < now;
   const quotationBadge = (q: (typeof quotations)[number]) => (
@@ -612,6 +617,8 @@ export default async function SalesPage({
   // Named so the quotation actions are reachable in the table AND the mobile card.
   const renderQuotationActions = (q: (typeof quotations)[number]) => (
     <RowActionsMenu label={`Quotation ${q.quoteNumber}`}>
+      <ContactMenuItems {...quotationContact(q)} />
+      {quotationContact(q).phone || quotationContact(q).email ? <MenuSection label="This quotation" /> : null}
       <MenuActionLink href={quotationHref(q)} icon="open">Open</MenuActionLink>
       <MenuActionLink href={`/api/quotations/${q.id}?download=1`} icon="download">Download PDF</MenuActionLink>
       {q.client ? (
@@ -956,7 +963,12 @@ export default async function SalesPage({
               key: "recipient",
               header: "For",
               className: "font-medium text-[var(--ink)]",
-              cell: (q) => <span className="block max-w-[16rem] truncate">{quotationFor(q)}</span>,
+              cell: (q) => (
+                <>
+                  <span className="block max-w-[16rem] truncate">{quotationFor(q)}</span>
+                  {quotationContact(q).phone ? <PhoneLinks phone={quotationContact(q).phone} /> : null}
+                </>
+              ),
             },
             {
               key: "date",
@@ -1006,6 +1018,12 @@ export default async function SalesPage({
                   </span>
                 </div>
               </Link>
+              {/* Outside the row link, so a tap dials instead of opening the quotation. */}
+              {quotationContact(q).phone ? (
+                <div className="-mt-2 px-4 pb-2 pr-14">
+                  <PhoneLinks phone={quotationContact(q).phone} />
+                </div>
+              ) : null}
               <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderQuotationActions(q)}</div>
             </div>
           )}
