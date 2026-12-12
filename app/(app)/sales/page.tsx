@@ -25,7 +25,19 @@ import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, s
 import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
-import { createLead, advanceLeadStageAction, importLeadsAction } from "./actions";
+import {
+  createLead,
+  advanceLeadStageAction,
+  importLeadsAction,
+  tidyLeadNamesAction,
+  assignLeadAction,
+  logLeadCallAction,
+  setLeadFollowUpAction,
+} from "./actions";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { NameTidySection } from "@/components/shared/NameTidySection";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
+import { planNameTidy } from "@/lib/leads/tidy";
 import { ImportForm } from "@/components/settings/ImportForm";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { lostReasonBreakdown, sourceBreakdown } from "@/lib/leads/breakdown";
@@ -35,7 +47,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { icontains } from "@/lib/db/search";
 import { OPEN_LEAD_STATUSES, leadScore, leadTemperature } from "@/lib/leads/score";
-import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { leadAssigneeWhere } from "@/lib/leads/assignees";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { leadScopeWhere } from "@/lib/leads/access";
@@ -155,6 +167,20 @@ export default async function SalesPage({
         }
       : {}),
   };
+
+  // Leads saved before names were tidied on save, for the "Tidy lead names"
+  // preview: whoever may import leads may tidy them.
+  const nameTidies =
+    activeTab === "leads" && can.createLeads(user) && can.viewAllSales(user)
+      ? planNameTidy(
+          await prisma.lead.findMany({
+            where: { orgId: user.orgId, ...leadScopeWhere(user, false) },
+            select: { id: true, fullName: true, organization: true },
+            orderBy: { createdAt: "desc" },
+            take: 5000,
+          }),
+        )
+      : [];
 
   const overdueLeadFilter: Prisma.LeadWhereInput = {
     status: { notIn: TERMINAL_STATUSES },
@@ -348,7 +374,7 @@ export default async function SalesPage({
   // Org users for the assign-to dropdown
   const orgUsers = can.viewAllSales(user)
     ? await prisma.user.findMany({
-        where: { orgId: user.orgId, ...CAN_BE_GIVEN_WORK },
+        where: leadAssigneeWhere(user.orgId),
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }).catch(() => [])
@@ -470,11 +496,27 @@ export default async function SalesPage({
   const daysLate = (lead: (typeof leads)[number]) =>
     Math.floor((now.getTime() - new Date(lead.followUpAt!).getTime()) / 86400000);
 
+  // A stale lead is still worth working: it can be revived, given a date and
+  // given to someone. Only won and lost leads are finished with.
+  const leadIsClosed = (lead: { status: LeadStatus }) => lead.status === "WON" || lead.status === "LOST";
+
   // Named so the same menu is reachable in the table AND the phone card.
   const renderLeadActions = (lead: (typeof leads)[number]) => (
     <RowActionsMenu label={`Lead actions for ${lead.fullName}`}>
+      <ContactMenuItems phone={lead.phone} email={lead.email} />
+      <MenuSection label="Next step" />
       <div className="py-1 text-left">
         <MenuActionLink href={leadHref(lead)} icon="open">Open</MenuActionLink>
+        {can.createQuotations(user) && !leadIsClosed(lead) ? (
+          <MenuActionLink href={`/sales/quotations/new?leadId=${lead.id}`} icon="quote">New quotation</MenuActionLink>
+        ) : null}
+        {lead.status === "STALE" && can.createLeads(user) ? (
+          <form action={advanceLeadStageAction}>
+            <input type="hidden" name="leadId" value={lead.id} />
+            <input type="hidden" name="newStatus" value="CONTACTED" />
+            <MenuActionButton icon="save" tone="accent">Revive: move to contacted</MenuActionButton>
+          </form>
+        ) : null}
         {!TERMINAL_STATUSES.includes(lead.status) && NEXT_STAGE[lead.status as LeadStatus] ? (
           <form action={advanceLeadStageAction}>
             <input type="hidden" name="leadId" value={lead.id} />
@@ -485,7 +527,58 @@ export default async function SalesPage({
           </form>
         ) : null}
       </div>
-      {!TERMINAL_STATUSES.includes(lead.status) ? (
+      {can.createLeads(user) ? (
+        <>
+          <MenuSection label="Log a call" />
+          <form action={logLeadCallAction} className="w-60 space-y-1.5 p-3 pt-2 text-left">
+            <input type="hidden" name="leadId" value={lead.id} />
+            <input
+              name="note"
+              placeholder="What was said (optional)"
+              aria-label={`What was said on the call with ${lead.fullName}`}
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem] outline-none"
+            />
+            <MenuActionButton icon="call">Log the call</MenuActionButton>
+          </form>
+        </>
+      ) : null}
+      {can.createLeads(user) && !leadIsClosed(lead) ? (
+        <>
+          <MenuSection label="Follow up on" />
+          <form action={setLeadFollowUpAction} className="w-60 space-y-1.5 p-3 pt-2 text-left">
+            <input type="hidden" name="leadId" value={lead.id} />
+            <input
+              type="date"
+              name="followUpAt"
+              required
+              defaultValue={lead.followUpAt ? lead.followUpAt.toISOString().slice(0, 10) : ""}
+              aria-label={`Follow-up date for ${lead.fullName}`}
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem] outline-none"
+            />
+            <MenuActionButton icon="calendar">Set the date</MenuActionButton>
+          </form>
+        </>
+      ) : null}
+      {orgUsers.length > 0 && !leadIsClosed(lead) ? (
+        <>
+          <MenuSection label="Give to" />
+          <form action={assignLeadAction} className="w-60 space-y-1.5 p-3 pt-2 text-left">
+            <input type="hidden" name="leadId" value={lead.id} />
+            <select
+              name="assignedToId"
+              required
+              defaultValue={lead.assignedToId ?? ""}
+              aria-label={`Who looks after ${lead.fullName}`}
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem] outline-none"
+            >
+              <option value="" disabled>Choose a person</option>
+              {orgUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+            <MenuActionButton icon="person">Give the lead</MenuActionButton>
+          </form>
+        </>
+      ) : null}
+      {!leadIsClosed(lead) ? (
         <>
           <MenuSection label="Mark as lost" />
           <div className="w-56 p-3 pt-2 text-left">
@@ -736,12 +829,19 @@ export default async function SalesPage({
                     <Link href={leadHref(lead)} className="block max-w-[18rem] truncate font-semibold text-[var(--ink)] hover:underline">
                       {lead.fullName}
                     </Link>
-                    <p className="max-w-[18rem] truncate text-[0.75rem] text-[var(--ink-muted)]">
-                      {lead.phone}
-                      {lead.organization ? `, ${lead.organization}` : ""}
-                    </p>
+                    {lead.organization ? (
+                      <p className="max-w-[18rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={lead.organization}>
+                        {lead.organization}
+                      </p>
+                    ) : null}
                   </div>
                 ),
+              },
+              {
+                key: "phone",
+                header: "Phone",
+                className: "whitespace-nowrap",
+                cell: (lead) => <PhoneLinks phone={lead.phone} />,
               },
               {
                 key: "status",
@@ -793,28 +893,30 @@ export default async function SalesPage({
             ]}
             renderMobileCard={(lead) => (
               <div className="relative">
-                <Link href={leadHref(lead)} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
+                {/* The name and company open the lead; the number below it is
+                    its own link, so a tap on it calls instead. */}
+                <Link href={leadHref(lead)} className="block px-4 pb-1 pt-3 pr-14 active:bg-[var(--panel-strong)]/60">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{lead.fullName}</p>
                     {lead.estimatedValue != null ? (
                       <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(lead.estimatedValue, currency)}</p>
                     ) : null}
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
-                    <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                      {lead.phone}
-                      {lead.organization ? `, ${lead.organization}` : ""}
-                      {followUpIsDue(lead) ? (
-                        <span className="font-semibold text-amber-600 dark:text-amber-400">
-                          {daysLate(lead) > 0 ? `, follow-up ${daysLate(lead)} day${daysLate(lead) === 1 ? "" : "s"} late` : ", follow-up due today"}
-                        </span>
-                      ) : null}
+                  {lead.organization ? (
+                    <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{lead.organization}</p>
+                  ) : null}
+                  {followUpIsDue(lead) ? (
+                    <p className="mt-0.5 text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">
+                      {daysLate(lead) > 0 ? `Follow-up ${daysLate(lead)} day${daysLate(lead) === 1 ? "" : "s"} late` : "Follow-up due today"}
                     </p>
-                    <span className="shrink-0">
-                      <StatusBadge tone={toneFor(LEAD_STATUS_TONES, lead.status)}>{LEAD_STATUS_LABELS[lead.status]}</StatusBadge>
-                    </span>
-                  </div>
+                  ) : null}
                 </Link>
+                <div className="flex items-center justify-between gap-3 px-4 pb-3 pr-14 pt-1">
+                  <PhoneLinks phone={lead.phone} />
+                  <span className="shrink-0">
+                    <StatusBadge tone={toneFor(LEAD_STATUS_TONES, lead.status)}>{LEAD_STATUS_LABELS[lead.status]}</StatusBadge>
+                  </span>
+                </div>
                 <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderLeadActions(lead)}</div>
               </div>
             )}
@@ -978,6 +1080,9 @@ export default async function SalesPage({
         </FoldSection>
       ) : null}
 
+      {/* ── Names typed in capitals or lower case, tidied in one go ── */}
+      <NameTidySection changes={nameTidies} action={tidyLeadNamesAction} noun="leads" secondLine="No company" dropsRepeatedCompany />
+
       {/* ── Bring leads in from a spreadsheet ── */}
       {activeTab === "leads" && can.createLeads(user) && can.viewAllSales(user) ? (
         <FoldSection always title="Import leads from a spreadsheet">
@@ -993,3 +1098,4 @@ export default async function SalesPage({
     </DisclosureProvider>
   );
 }
+

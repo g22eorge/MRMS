@@ -28,6 +28,10 @@ type MenuIcon =
   | "quote"
   | "invoice"
   | "job"
+  | "call"
+  | "email"
+  | "calendar"
+  | "person"
   | "close";
 
 const iconPaths: Record<MenuIcon, string[]> = {
@@ -43,6 +47,10 @@ const iconPaths: Record<MenuIcon, string[]> = {
   quote: ["M7 7h10", "M7 11h10", "M7 15h6", "M5 3h14a2 2 0 0 1 2 2v16l-4-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"],
   invoice: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z", "M14 2v6h6", "M8 13h8", "M8 17h5"],
   job: ["M10 6h4", "M4 8h16v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z", "M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
+  call: ["M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"],
+  email: ["M3 5h18v14H3z", "m3 7 9 6 9-6"],
+  calendar: ["M3 5h18v16H3z", "M3 10h18", "M8 3v4", "M16 3v4"],
+  person: ["M20 21a8 8 0 0 0-16 0", "M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z"],
   close: ["M18 6 6 18", "M6 6l12 12"],
 };
 
@@ -91,9 +99,21 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
       // Receipt" permanently out of reach.
       const target = event.target as Node | null;
       if (target && popupRef.current && (popupRef.current === target || popupRef.current.contains(target))) return;
+      if (typingInPanel()) return;
       setOpen(false);
     }
-    function onResize() { setOpen(false); }
+    // Focusing a field in the panel (a call note, a date) makes a phone scroll
+    // the field into view and open its keyboard, which resizes the window. Both
+    // used to close the menu the moment the field was tapped, so nothing could
+    // be typed into it.
+    function typingInPanel() {
+      const active = document.activeElement;
+      return Boolean(active && popupRef.current?.contains(active));
+    }
+    function onResize() {
+      if (typingInPanel()) return;
+      setOpen(false);
+    }
     document.addEventListener("mousedown", onMouse);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);

@@ -1,3 +1,4 @@
+import { tidyClientNames } from "@/lib/names/tidy";
 import type { TxClient } from "@/lib/prisma";
 
 /**
@@ -22,7 +23,7 @@ export async function clientForLead(tx: TxClient, orgId: string, leadId: string)
   if (!phone) return null;
   const existing = await tx.client.findFirst({ where: { orgId, phone }, select: { id: true } });
   const clientId = existing?.id ?? (await tx.client.create({
-    data: { orgId, fullName: lead.fullName, phone, email: lead.email, organization: lead.organization },
+    data: { orgId, ...tidyClientNames(lead), phone, email: lead.email },
     select: { id: true },
   })).id;
   await tx.lead.updateMany({ where: { id: leadId, orgId }, data: { clientId } });

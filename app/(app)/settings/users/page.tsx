@@ -23,7 +23,9 @@ import { requireOrgSession } from "@/lib/org-context";
 import { inviteSchema, INVITE_TTL_DAYS, type InviteState } from "@/lib/invites";
 import { InvitePanel } from "@/components/settings/InvitePanel";
 import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
-import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
@@ -1233,8 +1235,10 @@ export default async function UsersPage({
     formatDateTime(item.sessions[0]?.updatedAt ?? item.auditLogs[0]?.createdAt ?? item.updatedAt);
 
   const renderUserActions = (item: UserRow) => (
-    <RowActionsMenu label="User actions" size="compact">
-      <MenuActionLink href={userHref(item)}>Open</MenuActionLink>
+    <RowActionsMenu label={`Actions for ${item.name}`} size="compact">
+      <ContactMenuItems phone={item.phone} email={item.email} />
+      <MenuSection label="Account" />
+      <MenuActionLink href={userHref(item)} icon="open">Open</MenuActionLink>
       <MenuActionLink href={userHref(item, "access")} icon="edit">Change role</MenuActionLink>
       <MenuActionLink href={userHref(item, "security")} icon="edit">Reset password</MenuActionLink>
       <MenuActionLink href={userHref(item, "log")} icon="quote">See history</MenuActionLink>
@@ -1623,9 +1627,8 @@ export default async function UsersPage({
               {
                 key: "phone",
                 header: "Phone",
-                headerClassName: "hidden xl:table-cell",
-                className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] xl:table-cell",
-                cell: (item) => item.phone || "—",
+                className: "whitespace-nowrap",
+                cell: (item) => <PhoneLinks phone={item.phone} />,
               },
               {
                 key: "twoStep",
@@ -1643,7 +1646,8 @@ export default async function UsersPage({
             ]}
             renderMobileCard={(item) => (
               <div className="flex items-center gap-2 px-4 py-3">
-                <Link href={userHref(item)} className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1">
+                  <Link href={userHref(item)} className="block min-w-0">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.name}</p>
                     <p className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{roleLabel(item.role)}</p>
@@ -1651,7 +1655,13 @@ export default async function UsersPage({
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     {item.email}{item.accessMode === "READ_ONLY" ? ", view only" : ""}
                   </p>
-                </Link>
+                  </Link>
+                  {item.phone ? (
+                    <div className="mt-1">
+                      <PhoneLinks phone={item.phone} />
+                    </div>
+                  ) : null}
+                </div>
                 <div className="shrink-0">{renderUserActions(item)}</div>
               </div>
             )}

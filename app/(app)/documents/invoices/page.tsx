@@ -1,4 +1,5 @@
 import { canFollow } from "@/lib/nav/page-guards";
+import { tidyClientNames } from "@/lib/names/tidy";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
 import { monthRange } from "@/lib/date-ranges";
@@ -142,10 +143,12 @@ export default async function InvoicesPage({
 
     const clientId = String(formData.get("clientId") ?? "").trim();
     const requestedNewClient = {
-      fullName: sanitizeText(String(formData.get("newClientFullName") ?? "")),
+      ...tidyClientNames({
+        fullName: sanitizeText(String(formData.get("newClientFullName") ?? "")),
+        organization: sanitizeOptionalText(String(formData.get("newClientOrganization") ?? "")),
+      }),
       phone: sanitizeText(String(formData.get("newClientPhone") ?? "")),
       email: sanitizeOptionalText(String(formData.get("newClientEmail") ?? "")),
-      organization: sanitizeOptionalText(String(formData.get("newClientOrganization") ?? "")),
       address: sanitizeOptionalText(String(formData.get("newClientAddress") ?? "")),
     };
     const hasNewClient = Boolean(requestedNewClient.fullName || requestedNewClient.phone);

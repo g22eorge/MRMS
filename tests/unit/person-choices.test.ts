@@ -54,17 +54,22 @@ describe("the pages that pick a person use the rule", () => {
     "app/(app)/jobs/[id]/actions.ts",
     "app/(app)/field/new/page.tsx",
     "app/(app)/field/actions.ts",
-    "app/(app)/sales/page.tsx",
-    "app/(app)/sales/leads/[id]/page.tsx",
-    "app/(app)/sales/actions.ts",
+    "lib/leads/assignees.ts",
   ])("%s gives work only to someone active and not removed", (path) => {
     expect(read(path)).toContain("...CAN_BE_GIVEN_WORK");
   });
 
+  test.each(["app/(app)/sales/page.tsx", "app/(app)/sales/leads/[id]/page.tsx"])(
+    "%s offers leads only to people who can take them",
+    (path) => {
+      expect(read(path)).toContain("leadAssigneeWhere(");
+    },
+  );
+
   test("a lead keeps the person it has, but a new person must be able to take it", () => {
     const src = read("app/(app)/sales/actions.ts");
     expect(src).toContain("parsed.data.assignedToId !== existing.assignedToId");
-    expect(src.match(/orgId, \.\.\.CAN_BE_GIVEN_WORK/g)?.length).toBe(2);
+    expect(src.match(/\.\.\.leadAssigneeWhere\(orgId\)/g)?.length).toBe(2);
   });
 
   test("the technicians page does not count a removed technician", () => {

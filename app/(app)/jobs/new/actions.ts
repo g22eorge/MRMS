@@ -1,4 +1,5 @@
 "use server";
+import { tidyClientNames } from "@/lib/names/tidy";
 import { phoneLookupVariants } from "@/lib/phone";
 
 import { redirect } from "next/navigation";
@@ -154,13 +155,17 @@ export async function createJobAction(
     // Writes stay org-scoped, and blank contact fields never erase stored
     // ones — only values the user actually typed carry over.
     const incomingEmail = sanitizeOptionalText(parsed.data.email);
-    const incomingOrg = sanitizeOptionalText(parsed.data.organization);
+    const names = tidyClientNames({
+      fullName: sanitizeText(parsed.data.fullName),
+      organization: sanitizeOptionalText(parsed.data.organization),
+    });
+    const incomingOrg = names.organization;
     let clientId: string;
     if (existingClient) {
       await prisma.client.updateMany({
         where: { id: existingClient.id, orgId },
         data: {
-          fullName: sanitizeText(parsed.data.fullName),
+          fullName: names.fullName,
           ...(incomingEmail ? { email: incomingEmail } : {}),
           ...(incomingOrg ? { organization: incomingOrg } : {}),
         },
@@ -170,7 +175,7 @@ export async function createJobAction(
       const created = await prisma.client.create({
         data: {
           orgId,
-          fullName: sanitizeText(parsed.data.fullName),
+          fullName: names.fullName,
           phone: canonicalPhone,
           email: incomingEmail,
           organization: incomingOrg,

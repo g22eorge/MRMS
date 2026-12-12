@@ -20,7 +20,7 @@ import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 
-import { clientDisplayName } from "@/lib/client-name";
+import { clientContactName, clientDisplayName } from "@/lib/client-name";
 import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
 import { OVERDUE_FALLBACK_DAYS } from "@/lib/jobs/overdue";
 import { JOB_LIST_FILTER_KEYS, UI_TO_DB_STATUSES, jobListWhere } from "@/lib/jobs/list-where";
@@ -60,7 +60,7 @@ const jobListSelect = {
   clientId: true, deviceId: true, assignedToId: true,
   issueDescription: true, diagnosisNotes: true,
   timelineMinMinutes: true, timelineMaxMinutes: true,
-  client:     { select: { id: true, fullName: true, phone: true, organization: true } },
+  client:     { select: { id: true, fullName: true, phone: true, email: true, organization: true } },
   assignedTo: { select: { id: true, name: true } },
   device:     { select: { id: true, deviceType: true, brand: true, model: true } },
 } as const;
@@ -318,6 +318,9 @@ export default async function JobsPage({
       model: job.device?.model ?? fallbackFields.model ?? "",
       clientName: "client" in job ? clientDisplayName(job.client, "") || undefined : undefined,
       clientPhone: "client" in job ? job.client?.phone ?? null : null,
+      clientEmail: "client" in job ? job.client?.email ?? null : null,
+      // The person to ask for, when the client is a business.
+      clientContact: "client" in job ? clientContactName(job.client) : null,
       issue: job.issueDescription ?? null,
       assignedTo: job.assignedTo?.name ?? job.oneTimeExternalAssignment?.technicianName,
       receivedAt: job.receivedAt,

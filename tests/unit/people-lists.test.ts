@@ -1,0 +1,99 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { planClientTidy, planSupplierTidy, tidyClientNames, tidySupplierNames } from "@/lib/names/tidy";
+
+const read = (path: string) => readFileSync(join(import.meta.dir, "..", "..", path), "utf8");
+
+describe("client names, tidied like lead names", () => {
+  test("a client typed in capitals is written properly, initials kept", () => {
+    expect(tidyClientNames({ fullName: "JOHN OKELLO", organization: "UNDP UGANDA" })).toEqual({
+      fullName: "John Okello",
+      organization: "UNDP Uganda",
+    });
+  });
+
+  test("a business whose name repeats the company stays a business", () => {
+    expect(tidyClientNames({ fullName: "gadgets plus ltd", organization: "GADGETS PLUS LTD" })).toEqual({
+      fullName: "Gadgets Plus Ltd",
+      organization: "Gadgets Plus Ltd",
+    });
+    expect(planClientTidy([{ id: "g", fullName: "Gadgets Plus Ltd", organization: "Gadgets Plus Ltd" }])).toEqual([]);
+  });
+
+  test("only clients whose names change are offered", () => {
+    const plan = planClientTidy([
+      { id: "a", fullName: "Sarah Nakato", organization: null },
+      { id: "b", fullName: "sarah nakato", organization: null },
+    ]);
+    expect(plan).toEqual([{ id: "b", before: ["sarah nakato", null], after: ["Sarah Nakato", null] }]);
+  });
+});
+
+describe("supplier names", () => {
+  test("the business and the contact person are each tidied their own way", () => {
+    expect(tidySupplierNames({ name: "kampala computer world ltd", contactName: "PETER MUWANGA" })).toEqual({
+      name: "Kampala Computer World Ltd",
+      contactName: "Peter Muwanga",
+    });
+  });
+
+  test("a blank contact stays empty", () => {
+    expect(tidySupplierNames({ name: "Dell", contactName: "  " }).contactName).toBeNull();
+  });
+
+  test("only suppliers whose names change are offered", () => {
+    expect(planSupplierTidy([{ id: "s", name: "Dell", contactName: null }])).toEqual([]);
+  });
+});
+
+describe("every place a client or supplier is saved tidies the names", () => {
+  const clientPaths = [
+    "app/(app)/clients/page.tsx",
+    "app/(app)/clients/[id]/page.tsx",
+    "app/(app)/jobs/new/actions.ts",
+    "app/(app)/settings/data/actions.ts",
+    "app/(app)/sales/actions.ts",
+    "app/(app)/documents/invoices/page.tsx",
+    "lib/sales/quotation-service.ts",
+    "lib/sales/quotation-acceptance.ts",
+  ];
+  for (const path of clientPaths) {
+    test(path, () => expect(read(path)).toContain("tidyClientNames("));
+  }
+  test("a client from a repair request", () => expect(read("lib/repair-requests/convert.ts")).toContain("tidyPersonName("));
+  test("suppliers", () => {
+    expect(read("app/(app)/inventory/suppliers/actions.ts").match(/tidySupplierNames\(/g)?.length).toBe(2);
+    expect(read("app/(app)/inventory/purchase-orders/actions.ts")).toContain("tidySupplierNames(");
+  });
+});
+
+describe("the people lists call and reach people the way leads do", () => {
+  const lists = [
+    "app/(app)/sales/page.tsx",
+    "app/(app)/clients/page.tsx",
+    "components/jobs/JobTable.tsx",
+    "app/(app)/inventory/suppliers/page.tsx",
+    "app/(app)/complaints/page.tsx",
+    "app/(app)/settings/users/page.tsx",
+  ];
+  for (const path of lists) {
+    test(path, () => {
+      const source = read(path);
+      expect(source).toContain("<PhoneLinks phone=");
+      expect(source).toContain("<ContactMenuItems");
+    });
+  }
+
+  test("an external technician gets no call links or client contact in the jobs menu", () => {
+    const table = read("components/jobs/JobTable.tsx");
+    expect(table).toContain("canSeeClient ? <ContactMenuItems");
+    expect(table).toContain("canSeeClient && job.clientPhone ?");
+  });
+
+  test("clients and suppliers offer the tidy-names preview", () => {
+    expect(read("app/(app)/clients/page.tsx")).toContain("<NameTidySection");
+    expect(read("app/(app)/inventory/suppliers/page.tsx")).toContain("<NameTidySection");
+  });
+});

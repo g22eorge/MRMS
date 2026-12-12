@@ -30,8 +30,10 @@ import { mapColumns } from "@/lib/import/csv";
 import { LEAD_COLUMNS, planLeadImport } from "@/lib/import/leads";
 import { readCsvUpload } from "@/lib/import/upload";
 import type { ImportResult } from "@/app/(app)/settings/data/actions";
-import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { leadScopeWhere } from "@/lib/leads/access";
+import { planNameTidy, tidyLeadNames } from "@/lib/leads/tidy";
+import { tidyClientNames } from "@/lib/names/tidy";
+import { leadAssigneeWhere } from "@/lib/leads/assignees";
 const createLeadSchema = z.object({
   fullName: z.string().min(2),
   phone: z.string().min(3),
@@ -85,7 +87,7 @@ export async function createLead(data: {
   }
   if (parsed.data.assignedToId) {
     // Never someone removed or archived, whatever the form offered.
-    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
+    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, ...leadAssigneeWhere(orgId) }, select: { id: true } });
     if (!assignee) throw new Error("Assigned user not found");
   }
 
@@ -94,7 +96,10 @@ export async function createLead(data: {
   // name and number for a second real person inside one minute does not happen,
   // whereas a stalled request being retried does.
   const phone = sanitizeText(parsed.data.phone);
-  const fullName = sanitizeText(parsed.data.fullName);
+  const { fullName, organization } = tidyLeadNames({
+    fullName: sanitizeText(parsed.data.fullName),
+    organization: sanitizeOptionalText(parsed.data.organization),
+  });
   const dup = await findRecentDuplicate(
     prisma.lead,
     { orgId, phone, fullName, createdById: user.id },
@@ -115,7 +120,7 @@ export async function createLead(data: {
       branchId,
       phone,
       email: sanitizeOptionalText(parsed.data.email),
-      organization: sanitizeOptionalText(parsed.data.organization),
+      organization,
       interest: sanitizeOptionalText(parsed.data.interest),
       source: (parsed.data.source as Parameters<typeof prisma.lead.create>[0]["data"]["source"]) ?? "WALK_IN",
       notes: sanitizeOptionalText(parsed.data.notes),
@@ -234,7 +239,7 @@ export async function updateLeadDetails(
   // A lead may keep the person it already has. Giving it to someone new
   // needs a person who can take it: never someone removed or archived.
   if (parsed.data.assignedToId && parsed.data.assignedToId !== existing.assignedToId) {
-    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
+    const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, ...leadAssigneeWhere(orgId) }, select: { id: true } });
     if (!assignee) throw new Error("Assigned user not found");
   }
   // Given to someone limited to another branch: the lead moves there, so they
@@ -249,13 +254,17 @@ export async function updateLeadDetails(
     : "WALK_IN";
   const followUpAt = parsed.data.followUpAt ? new Date(parsed.data.followUpAt) : null;
 
+  const names = tidyLeadNames({
+    fullName: sanitizeText(parsed.data.fullName),
+    organization: sanitizeOptionalText(parsed.data.organization),
+  });
   await prisma.lead.updateMany({
     where: leadAccessWhere,
     data: {
-      fullName: sanitizeText(parsed.data.fullName),
+      fullName: names.fullName,
       phone: sanitizeText(parsed.data.phone),
       email: sanitizeOptionalText(parsed.data.email),
-      organization: sanitizeOptionalText(parsed.data.organization),
+      organization: names.organization,
       interest: sanitizeOptionalText(parsed.data.interest),
       source,
       notes: sanitizeOptionalText(parsed.data.notes),
@@ -297,6 +306,7 @@ export async function advanceLeadStageAction(formData: FormData) {
   const reason    = String(formData.get("lostReason") ?? "").trim() || undefined;
   if (!leadId || !newStatus) return;
   await updateLeadStatus(leadId, newStatus, undefined, reason);
+  await backToSalesList(newStatus === "LOST" ? "Marked as lost" : `Moved to ${newStatus.toLowerCase().replace(/_/g, " ")}`);
 }
 
 /** The kinds staff log by hand. STATUS_CHANGE and CONVERSION are written by the actions above. */
@@ -378,10 +388,9 @@ export async function convertLeadToClient(leadId: string): Promise<{ clientId: s
   const clientId = existing?.id ?? (await prisma.client.create({
     data: {
       orgId,
-      fullName: lead.fullName,
+      ...tidyClientNames(lead),
       phone: lead.phone,
       email: lead.email,
-      organization: lead.organization,
     },
     select: { id: true },
   })).id;
@@ -773,4 +782,118 @@ export async function importLeadsAction(_state: ImportResult, formData: FormData
   });
   revalidatePath("/sales");
   return { created: leads.length, skipped };
+}
+
+/**
+ * Tidy the names of leads saved before names were tidied on save: the ones the
+ * person ticked in the preview on the leads page, re-checked here so nothing
+ * changes that the preview did not show. One audit entry keeps every before and
+ * after.
+ */
+export async function tidyLeadNamesAction(formData: FormData) {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  // The whole team's leads, so the same people who may import them.
+  if (!can.createLeads(user) || !can.viewAllSales(user)) throw new Error("Unauthorized");
+
+  const ids = formData.getAll("id").map(String).filter(Boolean);
+  if (ids.length === 0) redirect(flash("/sales?tab=leads", "No names were ticked"));
+
+  const leads = await prisma.lead.findMany({
+    where: { orgId, id: { in: ids }, ...leadScopeWhere(user, false) },
+    select: { id: true, fullName: true, organization: true },
+  });
+  const changes = planNameTidy(leads);
+  if (changes.length > 0) {
+    await prisma.$transaction(async (tx) => {
+      for (const change of changes) {
+        await tx.lead.updateMany({ where: { id: change.id, orgId }, data: { fullName: change.after[0], organization: change.after[1] } });
+      }
+      await recordAudit(
+        {
+          orgId,
+          actorUserId: user.id,
+          entityType: "Lead",
+          entityId: "tidy-names",
+          action: "LEAD_NAMES_TIDIED",
+          summary: `Tidied the names of ${changes.length} lead${changes.length === 1 ? "" : "s"}`,
+          before: changes.map((c) => ({ id: c.id, fullName: c.before[0], organization: c.before[1] })),
+          after: changes.map((c) => ({ id: c.id, fullName: c.after[0], organization: c.after[1] })),
+        },
+        tx,
+      );
+    });
+  }
+  revalidatePath("/sales");
+  redirect(flash("/sales?tab=leads", `Tidied ${changes.length} lead name${changes.length === 1 ? "" : "s"}`));
+}
+
+/**
+ * The row menu's quick changes: a follow-up date, or who looks after the lead.
+ * They go through updateLeadDetails with everything else as it is, so the
+ * same checks apply (who may be given work, a move to the assignee's branch).
+ */
+async function patchLeadFromMenu(leadId: string, patch: { followUpAt?: string; assignedToId?: string }) {
+  const { user, orgId } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
+  const lead = await prisma.lead.findFirst({
+    where: { id: leadId, orgId, ...leadScopeWhere(user, !can.viewAllSales(user)) },
+  });
+  if (!lead) throw new Error("Lead not found");
+  await updateLeadDetails(leadId, {
+    fullName: lead.fullName,
+    phone: lead.phone,
+    email: lead.email ?? "",
+    organization: lead.organization ?? undefined,
+    interest: lead.interest ?? undefined,
+    source: lead.source,
+    notes: lead.notes ?? undefined,
+    estimatedValue: lead.estimatedValue ?? undefined,
+    followUpAt: patch.followUpAt ?? (lead.followUpAt ? lead.followUpAt.toISOString() : undefined),
+    assignedToId: patch.assignedToId ?? lead.assignedToId ?? undefined,
+  });
+}
+
+/** Back to the list as it was (same tab, filter and page), with a line saying what was done. */
+async function backToSalesList(message: string): Promise<never> {
+  const { headers } = await import("next/headers");
+  const referer = (await headers()).get("referer");
+  let path = "/sales?tab=leads";
+  try {
+    const url = referer ? new URL(referer) : null;
+    if (url && url.pathname === "/sales") path = `${url.pathname}${url.search}`;
+  } catch {
+    // Not a usable address; the leads list will do.
+  }
+  redirect(flash(path, message));
+}
+
+export async function setLeadFollowUpAction(formData: FormData) {
+  const leadId = String(formData.get("leadId") ?? "").trim();
+  const date = String(formData.get("followUpAt") ?? "").trim();
+  if (!leadId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  // Midday in Kampala, so the date reads the same in every report.
+  await patchLeadFromMenu(leadId, { followUpAt: `${date}T09:00:00.000Z` });
+  revalidatePath("/sales");
+  await backToSalesList("Follow-up date set");
+}
+
+export async function assignLeadAction(formData: FormData) {
+  const leadId = String(formData.get("leadId") ?? "").trim();
+  const assignedToId = String(formData.get("assignedToId") ?? "").trim();
+  if (!leadId || !assignedToId) return;
+  await patchLeadFromMenu(leadId, { assignedToId });
+  revalidatePath("/sales");
+  await backToSalesList("Lead given");
+}
+
+/** A call made from the list, written to the lead's history so it stops counting as quiet. */
+export async function logLeadCallAction(formData: FormData) {
+  const leadId = String(formData.get("leadId") ?? "").trim();
+  const note = String(formData.get("note") ?? "").trim();
+  if (!leadId) return;
+  await addLeadActivity(leadId, { type: "CALL", note: note || "Called" });
+  revalidatePath("/sales");
+  await backToSalesList("Call logged");
 }

@@ -14,6 +14,11 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { NameTidySection } from "@/components/shared/NameTidySection";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
+import { planSupplierTidy } from "@/lib/names/tidy";
+import { tidySupplierNamesAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +77,10 @@ export default async function SuppliersPage({
     db.supplier.count({ where: { ...searchWhere, isActive: true } }).catch(() => 0),
   ]);
   type SupplierRow = (typeof suppliers)[number];
+  // Suppliers saved before names were tidied on save.
+  const nameTidies = planSupplierTidy(
+    await db.supplier.findMany({ select: { id: true, name: true, contactName: true }, orderBy: { name: "asc" }, take: 5000 }),
+  );
 
   const pageView = paginationView(page, suppliersTotal, pageSize);
   const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "name" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };
@@ -98,6 +107,8 @@ export default async function SuppliersPage({
 
   const renderSupplierActions = (s: SupplierRow) => (
     <RowActionsMenu label={`Supplier ${s.name}`}>
+      <ContactMenuItems phone={s.phone} email={s.email} />
+      <MenuSection label="Next step" />
       <MenuActionLink href={`/inventory/suppliers/${shortId(s.id)}`} icon="open">Open</MenuActionLink>
       <MenuSection label="Create" />
       <MenuActionLink href={`/inventory/purchase-orders/new?supplierId=${s.id}`} icon="invoice" tone="accent">
@@ -197,22 +208,19 @@ export default async function SuppliersPage({
             header: "Supplier",
             className: "min-w-[200px]",
             cell: (s) => (
-              <Link href={`/inventory/suppliers/${shortId(s.id)}`} className="block min-w-0 truncate font-semibold text-[var(--ink)] hover:underline">
-                {s.name}
-              </Link>
+              <div className="min-w-0">
+                <Link href={`/inventory/suppliers/${shortId(s.id)}`} className="block min-w-0 truncate font-semibold text-[var(--ink)] hover:underline">
+                  {s.name}
+                </Link>
+                {s.contactName ? <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{s.contactName}</p> : null}
+              </div>
             ),
-          },
-          {
-            key: "contact",
-            header: "Contact person",
-            className: "text-[var(--ink-muted)]",
-            cell: (s) => s.contactName ?? "—",
           },
           {
             key: "phone",
             header: "Phone",
-            className: "whitespace-nowrap text-[var(--ink-muted)]",
-            cell: (s) => s.phone ?? "—",
+            className: "whitespace-nowrap",
+            cell: (s) => <PhoneLinks phone={s.phone} />,
           },
           {
             key: "email",
@@ -246,15 +254,22 @@ export default async function SuppliersPage({
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                 <p className="min-w-0 truncate text-[var(--ink-muted)]">
-                  {[s.contactName, s.phone].filter(Boolean).join(", ") || "No contact details"}
+                  {s.contactName || (s.phone ? "" : "No contact details")}
                 </p>
                 <span className="shrink-0">{statusBadge(s)}</span>
               </div>
             </Link>
+            {s.phone ? (
+              <div className="-mt-1 px-4 pb-2 pr-14">
+                <PhoneLinks phone={s.phone} />
+              </div>
+            ) : null}
             <div className="absolute right-2 top-1/2 -translate-y-1/2">{renderSupplierActions(s)}</div>
           </div>
         )}
       />
+
+      <NameTidySection changes={nameTidies} action={tidySupplierNamesAction} noun="suppliers" secondLine="No contact" />
     </section>
   );
 }

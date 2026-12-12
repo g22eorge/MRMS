@@ -27,7 +27,7 @@ import { updateLeadStatus, addLeadActivity, updateLeadDetails, convertLeadToClie
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
-import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { leadAssigneeWhere } from "@/lib/leads/assignees";
 import { branchWhere } from "@/lib/branches/scope";
 import { flash } from "@/lib/flash";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
@@ -116,7 +116,7 @@ export default async function LeadDetailPage({
 
   const orgUsers = can.viewAllSales(user)
     ? await prisma.user.findMany({
-        where: { orgId, ...CAN_BE_GIVEN_WORK },
+        where: leadAssigneeWhere(orgId),
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }).catch(() => [])

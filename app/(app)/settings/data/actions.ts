@@ -1,5 +1,6 @@
 "use server";
 
+import { tidyClientNames } from "@/lib/names/tidy";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -82,12 +83,13 @@ export async function importClientsAction(_state: ImportResult, formData: FormDa
     const email = at(col.email);
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return void skipped.push({ line, reason: `Email ${email} is not valid` });
     variants.forEach((v) => taken.add(v));
+    const names = tidyClientNames({ fullName, organization: sanitizeOptionalText(at(col.organization)) });
     toCreate.push({
       orgId: who.orgId,
-      fullName,
+      fullName: names.fullName,
       phone,
       email: sanitizeOptionalText(email),
-      organization: sanitizeOptionalText(at(col.organization)),
+      organization: names.organization,
       address: sanitizeOptionalText(at(col.address)),
     });
   });

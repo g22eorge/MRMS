@@ -10,6 +10,7 @@ import type { LeadSource } from "@prisma/client";
 
 import { parseAmount } from "@/lib/import/csv";
 import { phoneLookupVariants } from "@/lib/phone";
+import { tidyLeadNames } from "@/lib/leads/tidy";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 
 export const LEAD_COLUMNS = {
@@ -75,11 +76,12 @@ export function planLeadImport(input: { lines: string[][]; col: LeadColumns; exi
     if (email && !EMAIL.test(email)) return void skipped.push({ line, reason: `Email ${email} is not valid` });
     const value = parseAmount(at(input.col.estimatedValue) || undefined);
     variants.forEach((v) => inFile.add(v));
+    const names = tidyLeadNames({ fullName, organization: sanitizeOptionalText(at(input.col.organization)) });
     leads.push({
-      fullName,
+      fullName: names.fullName,
       phone,
       email: sanitizeOptionalText(email),
-      organization: sanitizeOptionalText(at(input.col.organization)),
+      organization: names.organization,
       interest: sanitizeOptionalText(at(input.col.interest)),
       source: leadSourceFrom(at(input.col.source)),
       estimatedValue: value != null && value > 0 ? value : null,

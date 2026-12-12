@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { tidyClientNames } from "@/lib/names/tidy";
 import { resolveSalesPersonId } from "@/lib/sales/sales-person";
 
 import { computeLinesVat } from "@/lib/commercial/vat";
@@ -55,10 +56,12 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
   }
   const requestedNewClient = data.newClient && (data.newClient.fullName || data.newClient.phone)
     ? {
-        fullName: sanitizeText(String(data.newClient.fullName ?? "")),
+        ...tidyClientNames({
+          fullName: sanitizeText(String(data.newClient.fullName ?? "")),
+          organization: sanitizeOptionalText(data.newClient.organization),
+        }),
         phone: sanitizeText(String(data.newClient.phone ?? "")),
         email: sanitizeOptionalText(data.newClient.email),
-        organization: sanitizeOptionalText(data.newClient.organization),
         address: sanitizeOptionalText(data.newClient.address),
       }
     : null;

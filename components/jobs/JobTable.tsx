@@ -35,7 +35,9 @@ import { formatMoney } from "@/lib/currency";
 import { formatEATDate, formatElapsedHours } from "@/lib/date-eat";
 import { JobStatus, isOpenJobStatus } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
-import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 
 import { QuickStatusButton } from "@/components/jobs/QuickStatusButton";
 import { quickMoveFor } from "@/lib/jobs/quick-status";
@@ -48,6 +50,9 @@ export type JobRow = {
   model: string;
   clientName?: string;
   clientPhone?: string | null;
+  clientEmail?: string | null;
+  /** The person at a business client; null for a person. */
+  clientContact?: string | null;
   issue?: string | null;
   assignedTo?: string;
   receivedAt: Date;
@@ -280,7 +285,10 @@ export function JobTable({
     const canDownloadInvoice = canUseInvoices && invoiceStatuses.has(job.status);
     return (
       <RowActionsMenu label={`More actions for ${job.jobNumber}`}>
+        {canSeeClient ? <ContactMenuItems phone={job.clientPhone} email={job.clientEmail} /> : null}
+        {canSeeClient && (job.clientPhone || job.clientEmail) ? <MenuSection label="This job" /> : null}
         <div className="py-1 text-left">
+          <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}`} icon="open">Open job</MenuActionLink>
           {canEditPage ? (
             <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`} icon="edit">
               Edit job
@@ -373,7 +381,8 @@ export function JobTable({
           cell: (job: JobRow) => (
             <div className="min-w-0">
               <p className="max-w-[10rem] truncate text-[var(--ink)] 2xl:max-w-[13rem]">{job.clientName ?? <span className="text-[var(--ink-muted)]">—</span>}</p>
-              {job.clientPhone ? <p className="truncate text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{job.clientPhone}</p> : null}
+              {job.clientContact ? <p className="max-w-[10rem] truncate text-[0.75rem] text-[var(--ink-muted)] 2xl:max-w-[13rem]">{job.clientContact}</p> : null}
+              {job.clientPhone ? <PhoneLinks phone={job.clientPhone} /> : null}
             </div>
           ),
         }]
@@ -509,9 +518,6 @@ export function JobTable({
                 : null
             : null;
 
-          const canDownloadQuotation = canUseQuotations && quotationStatuses.has(job.status);
-          const canDownloadInvoice = canUseInvoices && invoiceStatuses.has(job.status);
-
           // Compute age days for "X days remaining" badge
           const ageDays = Math.floor((Date.now() - job.receivedAt.getTime()) / 86_400_000);
           const isActive = isOpenJobStatus(job.status);
@@ -595,6 +601,14 @@ export function JobTable({
                 </div>
               </Link>
 
+              {/* The client's number as a call link, outside the row link so a tap
+                  dials instead of opening the job. */}
+              {canSeeClient && job.clientPhone ? (
+                <div className="-mt-2 px-4 pb-2 pr-[4.75rem] lg:hidden">
+                  <PhoneLinks phone={job.clientPhone} />
+                </div>
+              ) : null}
+
               {/* The row's one-click next step, through the job page's status change. */}
               {(() => {
                 const move = quickMoveFor(job, permissionUser);
@@ -606,11 +620,10 @@ export function JobTable({
               })()}
 
               {/* Mobile row action menu */}
-              {(canUseJobCards || canDownloadQuotation || canDownloadInvoice || canEditPage || (canDelete && deleteAction)) ? (
-                <div className="pointer-events-auto absolute right-4 top-1/2 -translate-y-1/2 lg:hidden">
-                  {jobActionsMenu(job)}
-                </div>
-              ) : null}
+              {/* Always: the menu opens the job, and calls the client where allowed. */}
+              <div className="pointer-events-auto absolute right-4 top-1/2 -translate-y-1/2 lg:hidden">
+                {jobActionsMenu(job)}
+              </div>
             </div>
           );
         }}

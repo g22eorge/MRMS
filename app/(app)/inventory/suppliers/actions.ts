@@ -11,6 +11,8 @@ import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flash } from "@/lib/flash";
+import { planSupplierTidy, tidySupplierNames } from "@/lib/names/tidy";
+import { recordAudit } from "@/lib/audit/record";
 /**
  * Suppliers are inventory work, and every sibling action in this folder —
  * locations, purchase orders, purchase requests, stock counts, supplier bills,
@@ -38,11 +40,11 @@ export async function createSupplierAction(formData: FormData): Promise<{ id?: s
   const limit = await checkPlanLimit(orgId, "suppliers");
   if (!limit.allowed) return { error: limit.reason };
   try {
+    const names = tidySupplierNames({ name, contactName: (formData.get("contactName") as string).trim() || null });
     const supplier = await prisma.supplier.create({
       data: {
         orgId,
-        name,
-        contactName: (formData.get("contactName") as string).trim() || null,
+        ...names,
         email: (formData.get("email") as string).trim() || null,
         phone: (formData.get("phone") as string).trim() || null,
         address: (formData.get("address") as string).trim() || null,
@@ -63,8 +65,10 @@ export async function updateSupplierAction(formData: FormData): Promise<{ error?
   await prisma.supplier.update({
     where: { id },
     data: {
-      name: (formData.get("name") as string).trim(),
-      contactName: (formData.get("contactName") as string).trim() || null,
+      ...tidySupplierNames({
+        name: (formData.get("name") as string).trim(),
+        contactName: (formData.get("contactName") as string).trim() || null,
+      }),
       email: (formData.get("email") as string).trim() || null,
       phone: (formData.get("phone") as string).trim() || null,
       address: (formData.get("address") as string).trim() || null,
@@ -155,4 +159,42 @@ export async function deleteSupplierPriceAction(formData: FormData): Promise<voi
 
   await prisma.supplierPrice.deleteMany({ where: { id, orgId, supplierId } });
   revalidatePath(`/inventory/suppliers/${supplierId}`);
+}
+
+/**
+ * "Tidy supplier names": the ticked suppliers, re-planned here so nothing
+ * changes that the preview did not show, in one transaction with an audit entry.
+ */
+export async function tidySupplierNamesAction(formData: FormData) {
+  const { orgId, user } = await requireInventoryManager();
+  const ids = formData.getAll("id").map(String).filter(Boolean);
+  if (ids.length === 0) redirect(flash("/inventory/suppliers", "No names were ticked"));
+  const changes = planSupplierTidy(
+    await prisma.supplier.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, name: true, contactName: true } }),
+  );
+  if (changes.length > 0) {
+    await prisma.$transaction(async (tx) => {
+      for (const change of changes) {
+        await tx.supplier.updateMany({
+          where: { id: change.id, orgId },
+          data: { name: change.after[0], contactName: change.after[1] },
+        });
+      }
+      await recordAudit(
+        {
+          orgId,
+          actorUserId: user.id,
+          entityType: "Supplier",
+          entityId: "tidy-names",
+          action: "SUPPLIER_NAMES_TIDIED",
+          summary: `Tidied the names of ${changes.length} supplier${changes.length === 1 ? "" : "s"}`,
+          before: changes.map((c) => ({ id: c.id, name: c.before[0], contactName: c.before[1] })),
+          after: changes.map((c) => ({ id: c.id, name: c.after[0], contactName: c.after[1] })),
+        },
+        tx,
+      );
+    });
+  }
+  revalidatePath("/inventory/suppliers");
+  redirect(flash("/inventory/suppliers", `Tidied ${changes.length} supplier name${changes.length === 1 ? "" : "s"}`));
 }

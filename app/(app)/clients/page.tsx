@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { planClientTidy, tidyClientNames } from "@/lib/names/tidy";
 import { shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
@@ -29,14 +30,13 @@ import { requireOrgSession } from "@/lib/org-context";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
-import {
-  formatPhoneDisplay,
-  normalizePhoneForStorage,
-  phoneLookupVariants,
-  phoneTelHref,
-  phoneWhatsAppHref,
-} from "@/lib/phone";
+import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { NameTidySection } from "@/components/shared/NameTidySection";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
+import { canFollow } from "@/lib/nav/page-guards";
+import { recordAudit } from "@/lib/audit/record";
+import { normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
@@ -197,13 +197,17 @@ export default async function ClientsPage({
       redirect(`/clients?createError=${encodeURIComponent("A client with this phone number already exists")}`);
     }
 
+    const names = tidyClientNames({
+      fullName: sanitizeText(parsed.data.fullName),
+      organization: sanitizeOptionalText(parsed.data.organization),
+    });
     await orgClient.client.create({
       data: {
         orgId: createOrgId,
-        fullName: sanitizeText(parsed.data.fullName),
+        fullName: names.fullName,
         phone: normalizedPhone,
         email: sanitizeOptionalText(parsed.data.email),
-        organization: sanitizeOptionalText(parsed.data.organization),
+        organization: names.organization,
         address: sanitizeOptionalText(parsed.data.address),
         accountNumber: sanitizeOptionalText(parsed.data.accountNumber),
       },
@@ -295,26 +299,84 @@ export default async function ClientsPage({
   const clientsSizeHref = sizeHrefBuilder("/clients", clientFilters);
 
   const canAdd = user.role === "ADMIN" || user.role === "OPS";
+
+  // Clients saved before names were tidied on save, for the "Tidy client
+  // names" preview: whoever may add and edit clients may tidy them.
+  const nameTidies = canAdd
+    ? planClientTidy(
+        await orgDb(user.orgId).client.findMany({
+          select: { id: true, fullName: true, organization: true },
+          orderBy: { createdAt: "desc" },
+          take: 5000,
+        }),
+      )
+    : [];
+
+  async function tidyClientNamesAction(formData: FormData) {
+    "use server";
+    const { user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
+    if (!(actor.role === "ADMIN" || actor.role === "OPS")) return;
+    const ids = formData.getAll("id").map(String).filter(Boolean);
+    if (ids.length === 0) redirect(flash("/clients", "No names were ticked"));
+    // Re-checked here, so nothing changes that the preview did not show.
+    const changes = planClientTidy(
+      await prisma.client.findMany({
+        where: { orgId: actorOrgId, id: { in: ids } },
+        select: { id: true, fullName: true, organization: true },
+      }),
+    );
+    if (changes.length > 0) {
+      await prisma.$transaction(async (tx) => {
+        for (const change of changes) {
+          await tx.client.updateMany({
+            where: { id: change.id, orgId: actorOrgId },
+            data: { fullName: change.after[0], organization: change.after[1] },
+          });
+        }
+        await recordAudit(
+          {
+            orgId: actorOrgId,
+            actorUserId: actor.id,
+            entityType: "Client",
+            entityId: "tidy-names",
+            action: "CLIENT_NAMES_TIDIED",
+            summary: `Tidied the names of ${changes.length} client${changes.length === 1 ? "" : "s"}`,
+            before: changes.map((c) => ({ id: c.id, fullName: c.before[0], organization: c.before[1] })),
+            after: changes.map((c) => ({ id: c.id, fullName: c.after[0], organization: c.after[1] })),
+          },
+          tx,
+        );
+      });
+    }
+    revalidatePath("/clients");
+    redirect(flash("/clients", `Tidied ${changes.length} client name${changes.length === 1 ? "" : "s"}`));
+  }
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
   const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
   const boxClass =
     "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const jobsLabel = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;
-  // Phone, then the contact person and the address, on one quiet line.
+  // The contact person and the address on one quiet line; the number has its
+  // own place, as a call link.
   const contactLine = (client: ClientRow) =>
-    [formatPhoneDisplay(client.phone), clientContactName(client), client.address].filter(Boolean).join(", ");
+    [clientContactName(client), client.address].filter(Boolean).join(", ");
 
   // One menu for the table row and the phone card.
   const rowMenu = (client: ClientRow) => (
     <RowActionsMenu label={`Actions for ${clientDisplayName(client)}`}>
+      <ContactMenuItems phone={client.phone} email={client.email} />
+      <MenuSection label="Next step" />
       <div className="py-1 text-left">
         <MenuActionLink href={`/clients/${shortId(client.id)}`} icon="open">Open</MenuActionLink>
+        {hasJobs && canFollow("/jobs/new", user) ? (
+          <MenuActionLink href={`/jobs/new?clientId=${client.id}`} icon="job" tone="accent">New repair job</MenuActionLink>
+        ) : null}
         {hasJobs && client._count.jobs > 0 ? (
           <MenuActionLink href={`/jobs?client=${client.id}`} icon="job">See jobs</MenuActionLink>
         ) : null}
-        <MenuActionLink href={phoneTelHref(client.phone) ?? `tel:${client.phone}`} icon="open">Call {formatPhoneDisplay(client.phone)}</MenuActionLink>
-        {phoneWhatsAppHref(client.phone) ? (
-          <MenuActionLink href={phoneWhatsAppHref(client.phone)!} external icon="whatsapp" tone="success">Chat on WhatsApp</MenuActionLink>
+        {can.createQuotations(user) ? (
+          <MenuActionLink href={`/sales/quotations/new?clientId=${client.id}`} icon="quote">New quotation</MenuActionLink>
         ) : null}
         {user.role === "ADMIN" && client._count.jobs === 0 ? (
           <form action={deleteClientAction} className="mt-1 border-t border-[var(--line)] px-1 pt-1">
@@ -493,7 +555,12 @@ export default async function ClientsPage({
               </div>
               {/* The organisation is the name above, so this line carries the
                   contact instead of repeating it. */}
-              <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{contactLine(client)}</p>
+              {contactLine(client) ? (
+                <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{contactLine(client)}</p>
+              ) : null}
+              <div className="mt-1">
+                <PhoneLinks phone={client.phone} />
+              </div>
             </div>
             <div className="shrink-0">{rowMenu(client)}</div>
           </div>
@@ -507,9 +574,17 @@ export default async function ClientsPage({
                 <Link href={`/clients/${shortId(client.id)}`} className="block truncate font-semibold text-[var(--ink)] hover:underline">
                   {clientDisplayName(client)}
                 </Link>
-                <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{contactLine(client)}</p>
+                {contactLine(client) ? (
+                  <p className="max-w-[22rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={contactLine(client)}>{contactLine(client)}</p>
+                ) : null}
               </div>
             ),
+          },
+          {
+            key: "phone",
+            header: "Phone",
+            className: "whitespace-nowrap",
+            cell: (client) => <PhoneLinks phone={client.phone} />,
           },
           {
             key: "email",
@@ -554,6 +629,8 @@ export default async function ClientsPage({
         pageSize={pageSize}
         hrefForSize={clientsSizeHref}
       />
+
+      <NameTidySection changes={nameTidies} action={tidyClientNamesAction} noun="clients" secondLine="No company" />
 
     </section>
     </DisclosureProvider>

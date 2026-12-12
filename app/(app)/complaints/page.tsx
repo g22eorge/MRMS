@@ -1,7 +1,7 @@
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { serviceFeedbackSummary } from "@/lib/feedback/summary";
 import { complaintResolved } from "@/lib/complaint-loop";
-import { linkRef } from "@/lib/routing/short-ref";
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -20,7 +20,9 @@ import {
   COMPLAINT_STATUSES,
   SLA_HOURS,
 } from "@/lib/complaints";
-import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
+import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
+import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { EditDialog } from "@/components/ui/EditDialog";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
@@ -138,6 +140,8 @@ export default async function ComplaintsPage({
         channel: true,
         clientName: true,
         clientPhone: true,
+        clientEmail: true,
+        clientId: true,
         description: true,
         resolution: true,
         internalNotes: true,
@@ -196,8 +200,14 @@ export default async function ComplaintsPage({
 
   // Text editing lives in the ?edit= dialog below, not in this menu.
   const updateMenu = (c: (typeof complaints)[0]) => (
-    <RowActionsMenu label="Update complaint">
-      <MenuActionLink href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} icon="open">Update or resolve</MenuActionLink>
+    <RowActionsMenu label={`Actions for ${c.complaintNumber}`}>
+      <ContactMenuItems phone={c.clientPhone} email={c.clientEmail} />
+      <MenuSection label="Next step" />
+      <div className="py-1 text-left">
+        <MenuActionLink href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} icon="open" tone="accent">Update or resolve</MenuActionLink>
+        {c.job ? <MenuActionLink href={`/jobs/${linkRef(c.job.jobNumber, c.job.id)}`} icon="job">Open job {c.job.jobNumber}</MenuActionLink> : null}
+        {c.clientId ? <MenuActionLink href={`/clients/${shortId(c.clientId)}`} icon="person">Open client</MenuActionLink> : null}
+      </div>
     </RowActionsMenu>
   );
 
@@ -314,7 +324,8 @@ export default async function ComplaintsPage({
         renderMobileCard={(c) => {
           const sla = slaStatus(c);
           return (
-            <Link href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} className="block px-4 py-3 active:bg-[var(--panel-strong)]/50">
+            <div className="relative">
+            <Link href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/50">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate font-semibold text-[var(--ink)]">{c.clientName}</p>
                 <StatusBadge tone={toneFor(STATUS_TONES, c.status)} className="shrink-0">
@@ -328,6 +339,13 @@ export default async function ComplaintsPage({
                 {sla === "overdue-res" ? <span className="font-semibold text-amber-700 dark:text-amber-400">Resolution overdue</span> : null}
               </p>
             </Link>
+            {c.clientPhone ? (
+              <div className="-mt-2 px-4 pb-2 pr-14">
+                <PhoneLinks phone={c.clientPhone} />
+              </div>
+            ) : null}
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">{updateMenu(c)}</div>
+            </div>
           );
         }}
         columns={[
@@ -341,6 +359,7 @@ export default async function ComplaintsPage({
                   <span className="mono">{c.complaintNumber}</span>
                   <span>{formatEATDate(c.createdAt)}</span>
                 </p>
+                {c.clientPhone ? <PhoneLinks phone={c.clientPhone} /> : null}
               </>
             ),
           },
@@ -367,7 +386,6 @@ export default async function ComplaintsPage({
                 <p className="text-[var(--ink)]">{COMPLAINT_CATEGORY_LABELS[c.category]}</p>
                 <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
                   <span>{enumLabel(c.channel)}</span>
-                  {c.clientPhone ? <span>{c.clientPhone}</span> : null}
                 </p>
               </>
             ),

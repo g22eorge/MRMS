@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { tidyClientNames } from "@/lib/names/tidy";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
@@ -216,13 +217,17 @@ export default async function ClientDetailPage({
     }
 
     try {
+      const names = tidyClientNames({
+        fullName: sanitizeText(parsed.data.fullName),
+        organization: sanitizeOptionalText(parsed.data.organization),
+      });
       await prisma.client.update({
         where: { id, orgId: updateOrgId },
         data: {
-          fullName: sanitizeText(parsed.data.fullName),
+          fullName: names.fullName,
           phone: sanitizeText(parsed.data.phone),
           email: sanitizeOptionalText(parsed.data.email),
-          organization: sanitizeOptionalText(parsed.data.organization),
+          organization: names.organization,
           address: sanitizeOptionalText(parsed.data.address),
           accountNumber: sanitizeOptionalText(parsed.data.accountNumber),
           notes: sanitizeOptionalText(parsed.data.notes),

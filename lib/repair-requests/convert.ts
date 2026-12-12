@@ -1,4 +1,5 @@
 import { phoneLookupVariants } from "@/lib/phone";
+import { tidyPersonName } from "@/lib/names/tidy";
 import { Prisma } from "@prisma/client";
 
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
@@ -60,7 +61,7 @@ export async function convertRepairRequest(input: {
           return { status: "ALREADY_CONVERTED", jobId: req.linkedJobId ?? null } as const;
         }
 
-        const submittedName = sanitizeText(req.customerName);
+        const submittedName = tidyPersonName(sanitizeText(req.customerName));
         const submittedEmail = sanitizeOptionalText(req.email) ?? undefined;
         const requestPhone = sanitizeText(req.phone);
         const canonicalPhone = normalizePhoneForStorage(requestPhone);

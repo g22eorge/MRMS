@@ -1,5 +1,6 @@
 "use server";
 
+import { tidySupplierNames } from "@/lib/names/tidy";
 import { shortId } from "@/lib/routing/short-ref";
 import { checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
@@ -263,7 +264,7 @@ export async function quickCreateSupplierAction(
   if (!supplierLimit.allowed) return { error: supplierLimit.reason };
   try {
     const supplier = await prisma.supplier.create({
-      data: { orgId, name: clean, isActive: true },
+      data: { orgId, name: tidySupplierNames({ name: clean }).name, isActive: true },
       select: { id: true, name: true },
     });
     revalidatePath("/inventory/suppliers");

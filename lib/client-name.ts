@@ -68,6 +68,8 @@ export function clientContactName(client: NameableClient): string | null {
   const org = (client?.organization ?? "").trim();
   if (!org) return null;
   const name = (client?.fullName ?? "").trim();
+  // A business entered with its own name as the person has no contact to name.
+  if (name.toLowerCase() === org.toLowerCase()) return null;
   return name || null;
 }
 

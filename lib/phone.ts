@@ -98,3 +98,24 @@ export function samePhoneNumber(a: string | null | undefined, b: string | null |
   const left = normalizeUgPhone(a, { format: "digits" });
   return left !== null && left === normalizeUgPhone(b, { format: "digits" });
 }
+
+export type CallableNumber = { display: string; href: string };
+
+/**
+ * The numbers in a phone field that can be dialled, each with its tel: link.
+ * One field sometimes holds two ("0785343564 or 0785199945"), and some hold
+ * something too short to be a number ("345"); those get no link, so a tap
+ * never dials a number that is not there.
+ */
+export function callableNumbers(input: string | null | undefined): CallableNumber[] {
+  if (!input?.trim()) return [];
+  return input
+    .split(/\s*(?:\bor\b|\/|,|;|&)\s*/i)
+    .flatMap((part) => {
+      const e164 = normalizeUgPhone(part, { format: "e164" });
+      if (!e164) return [];
+      const digits = digitsOnly(e164);
+      const ok = digits.startsWith("256") ? digits.length === 12 : !digits.startsWith("0") && digits.length >= 10 && digits.length <= 15;
+      return ok ? [{ display: formatPhoneDisplay(part), href: `tel:${e164}` }] : [];
+    });
+}
