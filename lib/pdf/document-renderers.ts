@@ -16,6 +16,7 @@ import { defaultQuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
 import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 import { invoiceTerms, quotationTerms } from "@/lib/quote-terms";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 
 /**
  * One renderer per document, shared by the download route and the WhatsApp /
@@ -262,7 +263,7 @@ export async function renderQuotationPdf(
       }))
     : [{
         name: quotation.job
-          ? `Repair quote - ${quotation.job.jobNumber} ${quotation.job.brand} ${quotation.job.model}`
+          ? `Repair quote - ${quotation.job.jobNumber} ${printedDeviceName(quotation.job.brand, quotation.job.model)}`
           : quotation.lead?.interest ?? "Quotation",
         quantity: 1,
         rate: formatMoney(quotation.totalAmount, currency),
@@ -305,7 +306,7 @@ export async function renderQuotationPdf(
     showBalance: false,
     acceptanceLine: true,
     notes: [
-      quotation.job ? `Job: ${quotation.job.jobNumber} - ${quotation.job.brand} ${quotation.job.model}` : null,
+      quotation.job ? `Job: ${quotation.job.jobNumber} - ${printedDeviceName(quotation.job.brand, quotation.job.model)}` : null,
       quotation.job?.issueDescription ? `Issue: ${quotation.job.issueDescription}` : null,
       quotation.lead?.interest ? `Interest: ${quotation.lead.interest}` : null,
       quotation.notes,

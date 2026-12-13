@@ -8,6 +8,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { resolveInvoiceLogo, compactText, prettyEnum } from "@/lib/pdf/pdf-utils";
 import { AssessmentReportDocument, type ScopeRow, type CostRow } from "@/lib/pdf/AssessmentReportDocument";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 
 export type GenerateAssessmentResult =
   | { ok: true; buffer: Buffer; filename: string }
@@ -169,7 +170,7 @@ export async function generateAssessmentBuffer(params: {
   const repairScope: ScopeRow[] = partLines.length > 0
     ? partLines.map((p) => ({ component: p, specification: "Replacement / repair as assessed" }))
     : (report.recommendedWork
-        ? [{ component: `${job.brand} ${job.model}`.trim() || "Device", specification: "Repair as detailed in the recommended solution above." }]
+        ? [{ component: printedDeviceName(job.brand, job.model) || "Device", specification: "Repair as detailed in the recommended solution above." }]
         : []);
   const recommendedSolution = multiComponent
     ? compactText(report.recommendedWork, 600)

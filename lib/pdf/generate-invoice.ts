@@ -15,6 +15,7 @@ import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 
 export type GenerateInvoiceResult =
   | { ok: true; buffer: Buffer; filename: string; invoiceNumber: string; clientPhone: string }
@@ -176,7 +177,7 @@ export async function generateInvoiceBuffer(
     clientAddress: compactText(job.client.address, 60),
     clientAccountNumber: job.client.accountNumber ?? null,
     deviceType: prettyEnum(job.deviceType),
-    deviceLabel: compactText(`${job.brand} ${job.model}`, 45),
+    deviceLabel: compactText(printedDeviceName(job.brand, job.model), 45),
     serialOrImei: compactText(job.serialOrImei, 30),
     accessories: compactText(job.accessories, 60),
     physicalCondition: compactText(job.physicalNotes, 80),

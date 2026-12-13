@@ -1,6 +1,7 @@
 
 import { roundMoney } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 
 /**
  * Turn a repair job into invoice lines.
@@ -62,7 +63,7 @@ const SOFTWARE_SERVICES: Array<[keyof JobForLines, string]> = [
 
 /** What to call the labour line, using whatever the job actually tells us. */
 export function jobServiceDescription(job: JobForLines): string {
-  const device = [job.brand, job.model].filter(Boolean).join(" ").trim();
+  const device = printedDeviceName(job.brand, job.model);
 
   if (job.serviceType === "SOFTWARE") {
     const picked = SOFTWARE_SERVICES.filter(([key]) => Boolean(job[key])).map(([, label]) => label);

@@ -3,6 +3,7 @@ import { findRecentDuplicate } from "@/lib/dedup";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 
 /**
  * Raises a delivery note against an invoice.
@@ -63,7 +64,7 @@ export async function createDeliveryNoteFromInvoice(params: {
   }
 
   const fallbackDescription = invoice.job
-    ? `Repair handover for ${invoice.job.jobNumber} (${invoice.job.brand} ${invoice.job.model})`
+    ? `Repair handover for ${invoice.job.jobNumber} (${printedDeviceName(invoice.job.brand, invoice.job.model)})`
     : invoice.subject ?? invoice.invoiceNumber;
   const items = invoice.lines.length > 0
     ? invoice.lines.map((line) => ({

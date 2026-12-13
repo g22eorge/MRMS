@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 
 import { quotationTerms } from "@/lib/quote-terms";
 import { defaultQuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 export type GenerateQuotationResult =
   | { ok: true; buffer: Buffer; filename: string; quotationNumber: string; clientPhone: string }
   | { ok: false; error: string };
@@ -103,7 +104,7 @@ export async function generateQuotationBuffer(
     clientAddress: compactText(job.client.address, 60),
     clientAccountNumber: job.client.accountNumber ?? null,
     deviceType: prettyEnum(job.deviceType),
-    deviceLabel: compactText(`${job.brand} ${job.model}`, 45),
+    deviceLabel: compactText(printedDeviceName(job.brand, job.model), 45),
     serialOrImei: compactText(job.serialOrImei, 30),
     accessories: compactText(job.accessories, 45),
     physicalCondition: compactText(job.physicalNotes, 45),

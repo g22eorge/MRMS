@@ -14,6 +14,7 @@ import { collectionTerms } from "@/lib/pdf/pdf-text";
 import { JobCardTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { printedDeviceName } from "@/lib/jobs/device-name";
 
 export type GenerateJobCardResult =
   | { ok: true; buffer: Buffer; filename: string; documentNumber: string; clientPhone: string }
@@ -122,7 +123,7 @@ export async function generateJobCardBuffer(
     clientAddress: compactText(job.client.address, 60),
     clientAccountNumber: job.client.accountNumber ?? null,
     deviceType: prettyEnum(job.deviceType),
-    deviceLabel: compactText(`${job.brand} ${job.model}`, 45),
+    deviceLabel: compactText(printedDeviceName(job.brand, job.model), 45),
     serialOrImei: compactText(job.serialOrImei, 30),
     accessories: compactText(job.accessories, 45),
     physicalCondition: compactText(job.physicalNotes, 45),
