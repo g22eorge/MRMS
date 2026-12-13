@@ -16,8 +16,15 @@ import { startOfMonthIn } from "@/lib/date-ranges";
 import { loadOrgZone } from "@/lib/org-zone";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
 
+/** A due date, as the Recurring page shows it. */
+const DATE_WORDS = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 /** Recurring invoices do not offer MONTH_END; anything else repeats monthly. */
 const INVOICE_FREQUENCIES = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"] as const;
+
+const NOT_HELD = { heldSince: null, heldUntil: null };
+const PRESSED_TWICE_MS = 10_000;
+const LONGEST_GAP_MS = 7 * 86_400_000;
 
 function invoiceFrequency(value: string): RecurringFrequency {
   return (INVOICE_FREQUENCIES as readonly string[]).includes(value) ? (value as RecurringFrequency) : "MONTHLY";
@@ -26,7 +33,9 @@ function invoiceFrequency(value: string): RecurringFrequency {
 /** The first date on the invoice's own schedule that is after `now`. */
 export function nextScheduledDate(from: Date, frequency: RecurringFrequency, now: Date): Date {
   let next = advanceRecurringDate(from, frequency);
-  // A recurring invoice left due for months raises one invoice, not a backlog.
+  // Left due for months (a start date in the past, a pause) it raises one
+  // invoice, not a backlog. One held by the plan's limit is stepped from the
+  // day it was held instead, so each date it missed is raised.
   for (let i = 0; i < 2000 && next.getTime() <= now.getTime(); i += 1) {
     next = advanceRecurringDate(next, frequency);
   }
@@ -54,7 +63,8 @@ export async function recurringInvoiceRate(
 }
 
 export type RaiseRecurringInvoiceResult =
-  | { raised: true; invoiceId: string; invoiceNumber: string; nextDueAt: Date }
+  /** `owesMore`: it was held by the plan's limit and another date it missed is still to be raised. */
+  | { raised: true; invoiceId: string; invoiceNumber: string; nextDueAt: Date; owesMore: boolean }
   | { raised: false; reason: "not-found" | "duplicate" | "not-due" }
   /** The plan has no document left this month. The next date stays, so it is raised once there is room. */
   | { raised: false; reason: "plan-limit"; message: string };
@@ -72,6 +82,12 @@ export type RaiseRecurringInvoiceResult =
  * still active, still ticked and still on that date. A run that loses the
  * claim raises nothing, so two runs at once cannot bill the client twice. The
  * next date stays on the invoice's own schedule.
+ *
+ * Held by the plan's monthly limit: each date missed from `heldSince` to
+ * `heldUntil`, the last day the limit refused it, is raised as its own invoice,
+ * oldest first, with its date in the subject (owner, 2026-12-13). Raising one
+ * by hand then takes the oldest. Dates after that were missed for another
+ * reason (Invoicing switched off, the job not running) and raise one, as usual.
  */
 export async function raiseRecurringInvoice(input: {
   orgId: string;
@@ -108,16 +124,26 @@ export async function raiseRecurringInvoice(input: {
   const subtotal = rec.items.reduce((s, item) => s + item.lineTotal, 0);
   const totalAmount = roundMoney(subtotal + lineTaxes.reduce((s, t) => s + t, 0), rec.currency);
   const frequency = invoiceFrequency(rec.frequency);
-  const nextDueAt = scheduledFor
-    ? nextScheduledDate(scheduledFor, frequency, now)
+  const held = rec.heldSince && rec.isActive && rec.autoIssue && rec.nextDueAt <= now ? rec.heldSince : null;
+  const dueDate = scheduledFor ?? (held ? rec.nextDueAt : undefined);
+  const nextDueAt = dueDate
+    ? nextScheduledDate(dueDate, frequency, held ?? now)
     : advanceRecurringDate(now, frequency);
+  const stillHeld = held !== null && rec.heldUntil !== null && nextDueAt <= rec.heldUntil;
+  const subject = held && dueDate ? `${rec.subject}, ${DATE_WORDS.format(dueDate)}` : rec.subject;
 
   return prisma.$transaction(async (tx: TxClient): Promise<RaiseRecurringInvoiceResult> => {
     await claimDocument(tx, orgId);
-    if (scheduledFor) {
+    // Pressed twice, or by two people: the second would be a different date's
+    // invoice, or one with a different subject, so the check below misses it.
+    if (!scheduledFor) {
+      const justNow = await tx.recurringInvoice.count({ where: { id: rec.id, orgId, lastIssuedAt: { gte: new Date(now.getTime() - PRESSED_TWICE_MS) } } });
+      if (justNow > 0) return { raised: false, reason: "duplicate" };
+    }
+    if (dueDate) {
       const claim = await tx.recurringInvoice.updateMany({
-        where: { id: rec.id, orgId, isActive: true, autoIssue: true, nextDueAt: scheduledFor },
-        data: { lastIssuedAt: now, nextDueAt },
+        where: { id: rec.id, orgId, isActive: true, autoIssue: true, nextDueAt: dueDate, heldSince: rec.heldSince },
+        data: { lastIssuedAt: now, nextDueAt, ...(stillHeld ? {} : NOT_HELD) },
       });
       if (claim.count === 0) return { raised: false, reason: "not-due" };
     } else {
@@ -125,7 +151,9 @@ export async function raiseRecurringInvoice(input: {
       // burns a document number. Inside the transaction so a racing second
       // request sees the first one's row.
       const dup = await findRecentDuplicate(tx.invoice, {
-        orgId, clientId: rec.clientId, totalAmount, subject: rec.subject,
+        orgId, clientId: rec.clientId, totalAmount,
+        // With or without the date a held one carries.
+        OR: [{ subject: rec.subject }, { subject: { startsWith: `${rec.subject}, ` } }],
       });
       if (dup) return { raised: false, reason: "duplicate" };
     }
@@ -142,7 +170,7 @@ export async function raiseRecurringInvoice(input: {
         // Belongs to whoever set the recurring invoice up, whoever generates it.
         createdById: rec.createdById,
         invoiceType: rec.invoiceType,
-        subject: rec.subject,
+        subject,
         invoiceNumber,
         currency: rec.currency,
         exchangeRateToBase,
@@ -163,10 +191,10 @@ export async function raiseRecurringInvoice(input: {
       },
     });
 
-    if (!scheduledFor) {
+    if (!dueDate) {
       await tx.recurringInvoice.updateMany({
         where: { id: rec.id, orgId },
-        data: { lastIssuedAt: now, nextDueAt },
+        data: { lastIssuedAt: now, nextDueAt, ...NOT_HELD },
       });
     }
 
@@ -176,13 +204,22 @@ export async function raiseRecurringInvoice(input: {
       entityId: invoice.id,
       action: "RECURRING_INVOICE_ISSUED",
       summary: scheduledFor
-        ? `Issued ${invoiceNumber} from recurring template, by the daily job — ${rec.subject}`
-        : `Issued ${invoiceNumber} from recurring template — ${rec.subject}`,
+        ? `Issued ${invoiceNumber} from recurring template, by the daily job — ${subject}`
+        : `Issued ${invoiceNumber} from recurring template — ${subject}`,
       actorUserId: input.actorUserId ?? null,
     }, tx);
 
-    return { raised: true, invoiceId: invoice.id, invoiceNumber, nextDueAt };
-  }).catch((error) => {
+    return { raised: true, invoiceId: invoice.id, invoiceNumber, nextDueAt, owesMore: held !== null && nextDueAt <= now };
+  }).catch(async (error) => {
+    if (error instanceof DocumentLimitReached && scheduledFor) {
+      // After a long gap (Invoicing switched off) the wait is not stretched
+      // across it: the dates in the gap were not missed for want of room.
+      const unbroken = !rec.heldUntil || now.getTime() - rec.heldUntil.getTime() <= LONGEST_GAP_MS;
+      await prisma.recurringInvoice.updateMany({
+        where: { id: rec.id, orgId, isActive: true, autoIssue: true, nextDueAt: scheduledFor, heldSince: rec.heldSince },
+        data: { heldSince: rec.heldSince ?? now, heldUntil: unbroken ? now : rec.heldUntil },
+      });
+    }
     if (error instanceof DocumentLimitReached) return { raised: false, reason: "plan-limit", message: error.message } as const;
     throw error;
   });
@@ -202,19 +239,27 @@ export async function raiseDueRecurringInvoicesForOrg(orgId: string, now = new D
     select: { id: true, nextDueAt: true, frequency: true, subject: true, branchId: true, client: { select: { fullName: true, organization: true } } },
     orderBy: { nextDueAt: "asc" },
   });
-  run.due = due.length;
   const waiting: typeof due = [];
-  for (const rec of due) {
+  // Grows while it runs: one that was held comes back for its next missed date.
+  for (let i = 0; i < due.length; i += 1) {
+    const rec = due[i];
     try {
       const result = await raiseRecurringInvoice({ orgId, recurringId: rec.id, scheduledFor: rec.nextDueAt, now });
-      if (result.raised) run.raised += 1;
-      else run.skipped += 1;
+      if (result.raised) {
+        run.raised += 1;
+        if (result.owesMore) {
+          // In date order among those still to do, so the oldest goes first.
+          const at = due.findIndex((other, n) => n > i && other.nextDueAt > result.nextDueAt);
+          due.splice(at === -1 ? due.length : at, 0, { ...rec, nextDueAt: result.nextDueAt });
+        }
+      } else run.skipped += 1;
       if (!result.raised && result.reason === "plan-limit") waiting.push(rec);
     } catch (error) {
       console.error(`[recurring-invoices] raising ${rec.id} for org ${orgId} failed:`, error);
       run.failed += 1;
     }
   }
+  run.due = due.length;
   await alertWaiting(orgId, waiting, now).catch((error) => {
     console.error(`[recurring-invoices] org ${orgId}: the waiting alert failed:`, error);
   });
@@ -247,7 +292,7 @@ async function alertWaiting(orgId: string, waiting: Waiting[], now: Date): Promi
       type: "BILLING",
       title: one ? "A recurring invoice is waiting" : `${recs.length} recurring invoices are waiting`,
       message: `${names}${recs.length > 3 ? ` and ${recs.length - 3} more` : ""}. Your plan's quotations and invoices for this month are used. ${one ? "It is" : "They are"} raised when there is room: next month, or after an upgrade.${
-        recs.some((r) => r.frequency === "WEEKLY") ? " A weekly one is raised once, not for each week missed." : ""
+        recs.some((r) => r.frequency === "WEEKLY") ? " A weekly one gets an invoice for each week it waits." : ""
       }`,
     }, { roles: ["ADMIN", "MANAGER", "FINANCE"], branchId });
     for (const rec of recs) {

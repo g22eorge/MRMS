@@ -116,7 +116,7 @@ describe("the free plan's quotations and invoices", () => {
     await raiseDueRecurringInvoicesForOrg(free);
     const again = await alerts();
     expect(again).toHaveLength(2);
-    expect(again.filter((n) => n.message.includes("A weekly one is raised once"))).toHaveLength(1);
+    expect(again.filter((n) => n.message.includes("an invoice for each week it waits"))).toHaveLength(1);
 
     await prisma.notification.deleteMany({ where: { orgId: free } });
     await prisma.payment.deleteMany({ where: { orgId: free } });

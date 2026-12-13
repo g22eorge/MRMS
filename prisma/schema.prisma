@@ -2663,6 +2663,11 @@ model RecurringInvoice {
   frequency          RecurringFrequency
   nextDueAt          DateTime
   lastIssuedAt       DateTime?
+  /// When the plan's monthly documents first and last stopped it; null when
+  /// nothing is waiting. Each date missed between the two is raised as its own
+  /// invoice.
+  heldSince          DateTime?
+  heldUntil          DateTime?
   currency           String             @default("UGX")
   /// Units of base currency per 1 unit of `currency`, snapshotted when the row
   /// was written. Null means the row is already in base currency. Never look up

@@ -48,7 +48,8 @@ personal setting decides whether a client hears about their repair.
 4. **A recurring invoice that waits** because the free plan's documents for the
    month are used (owner, 2026-12-13) is told to administrators, managers and
    finance, who can open Billing. Once for each due date and each new month it still
-   waits, not daily.
+   waits, not daily. When there is room, each date it missed for that reason is
+   raised as its own invoice (`RecurringInvoice.heldSince`, `heldUntil`); pausing it drops those dates.
 
 ## Consequences
 - Migration `20261202200000_org_client_status_whatsapp` adds the column with

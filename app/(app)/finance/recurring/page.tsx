@@ -222,7 +222,8 @@ export default async function RecurringInvoicesPage({
     const rec = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId, ...branchWhere(user) } });
     if (!rec) return;
 
-    await prisma.recurringInvoice.update({ where: { id: recurringId }, data: { isActive: !rec.isActive } });
+    // Paused, it owes nothing for the dates it was waiting on.
+    await prisma.recurringInvoice.update({ where: { id: recurringId }, data: { isActive: !rec.isActive, heldSince: null, heldUntil: null } });
     revalidatePath("/finance/recurring");
   }
 

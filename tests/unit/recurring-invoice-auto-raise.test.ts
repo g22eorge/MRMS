@@ -177,4 +177,92 @@ describe("the daily recurring-invoice run", () => {
     const rec = await prisma.recurringInvoice.findUniqueOrThrow({ where: { id: ids.unticked } });
     expect(rec.nextDueAt.getTime()).toBe(advanceRecurringDate(now, "MONTHLY").getTime());
   });
+
+  // Held by the plan's limit: the free plan's ten documents are used.
+  const DAY = 86_400_000;
+  const free = (plan: "STARTER" | "STANDARD") => prisma.organization.update({ where: { id: orgId }, data: { plan } });
+  const fill = async (n: number) => {
+    await prisma.systemAuditEvent.deleteMany({ where: { orgId, action: { in: ["QUOTATION_CREATED", "INVOICE_CREATED", "RECURRING_INVOICE_ISSUED"] } } });
+    await prisma.systemAuditEvent.createMany({ data: Array.from({ length: n }, (_, i) => ({ orgId, entityType: "Invoice", entityId: `used-${i}`, action: "INVOICE_CREATED" })) });
+  };
+  const at = (days: number) => new Date(now.getTime() + days * DAY);
+  const read = (key: string) => prisma.recurringInvoice.findUniqueOrThrow({ where: { id: ids[key] } });
+
+  test("a weekly one held by the plan's limit raises one for each week it missed, oldest first", async () => {
+    // Only this one: the others would take the places left.
+    await prisma.recurringInvoice.updateMany({ where: { orgId }, data: { isActive: false } });
+    await recurring("held", orgId, { nextDueAt: dueDate, frequency: "WEEKLY" });
+    await free("STARTER");
+    await fill(10);
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, now)).toMatchObject({ raised: 0, skipped: 1 });
+    for (let day = 1; day < 22; day += 1) await raiseDueRecurringInvoicesForOrg(orgId, at(day));
+    expect(await read("held")).toMatchObject({ heldSince: now, heldUntil: at(21) });
+
+    // Room for two of the four dates: the rest keep waiting.
+    await fill(8);
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, at(22))).toMatchObject({ raised: 2, skipped: 1 });
+    expect((await read("held")).nextDueAt).toEqual(new Date(dueDate.getTime() + 14 * DAY));
+    await free("STANDARD");
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, at(22))).toMatchObject({ raised: 2, skipped: 0 });
+    expect(await read("held")).toMatchObject({ heldSince: null, heldUntil: null, nextDueAt: new Date(dueDate.getTime() + 28 * DAY) });
+
+    const raised = await prisma.invoice.findMany({ where: { orgId, subject: { startsWith: `Retainer held ${stamp}` } }, orderBy: { createdAt: "asc" } });
+    expect(raised.map((i) => i.subject?.split(", ")[1])).toEqual(["10 Jun 2026", "17 Jun 2026", "24 Jun 2026", "1 Jul 2026"]);
+  });
+
+  const subjects = async (key: string) =>
+    (await prisma.invoice.findMany({ where: { orgId, subject: { startsWith: `Retainer ${key} ${stamp}` } }, orderBy: { createdAt: "asc" } })).map((i) => i.subject?.split(", ")[1] ?? "undated");
+  const hold = async (key: string, nextDueAt: Date, days: number) => {
+    await prisma.recurringInvoice.updateMany({ where: { orgId }, data: { isActive: false } });
+    await recurring(key, orgId, { nextDueAt, frequency: "WEEKLY" });
+    await free("STARTER");
+    await fill(10);
+    for (let day = 0; day <= days; day += 1) await raiseDueRecurringInvoicesForOrg(orgId, at(day));
+    await free("STANDARD");
+  };
+  const byHand = (key: string, when: Date) => raiseRecurringInvoice({ orgId, recurringId: ids[key], now: when });
+
+  test("by hand, a held one raises its oldest date, and pressed twice raises nothing more", async () => {
+    await hold("hand", dueDate, 7);
+    const pressed = await Promise.all([byHand("hand", at(7)), byHand("hand", at(7))]);
+    expect(pressed.filter((r) => r.raised)).toHaveLength(1);
+    expect((await byHand("hand", new Date(at(7).getTime() + 5000))).raised).toBe(false);
+    expect(await subjects("hand")).toEqual(["10 Jun 2026"]);
+    // The last date it missed; pressed again at once, no undated extra.
+    expect((await byHand("hand", new Date(at(7).getTime() + 60_000))).raised).toBe(true);
+    expect((await byHand("hand", new Date(at(7).getTime() + 65_000))).raised).toBe(false);
+    expect(await subjects("hand")).toEqual(["10 Jun 2026", "17 Jun 2026"]);
+    expect((await read("hand")).nextDueAt).toEqual(new Date(dueDate.getTime() + 14 * DAY));
+  });
+
+  test("the button and the daily job at the same moment never bill one date twice", async () => {
+    await hold("both", dueDate, 14);
+    await Promise.all([raiseDueRecurringInvoicesForOrg(orgId, at(14)), byHand("both", at(14)), raiseDueRecurringInvoicesForOrg(orgId, at(14))]);
+    await raiseDueRecurringInvoicesForOrg(orgId, at(14));
+    expect((await subjects("both")).sort()).toEqual(["10 Jun 2026", "17 Jun 2026", "24 Jun 2026"]);
+  });
+
+  test("weeks missed for another reason add one invoice, not a backlog", async () => {
+    // Held two days, then nothing ran for half a year (Invoicing switched off).
+    await hold("off", dueDate, 2);
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, at(182))).toMatchObject({ raised: 2 });
+    expect((await read("off")).nextDueAt.getTime()).toBeGreaterThan(at(182).getTime());
+
+    // The same, with the month already full when it comes back.
+    await hold("full", dueDate, 2);
+    await free("STARTER");
+    await fill(10);
+    for (const day of [182, 183]) expect(await raiseDueRecurringInvoicesForOrg(orgId, at(day))).toMatchObject({ raised: 0 });
+    await free("STANDARD");
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, at(183))).toMatchObject({ raised: 2 });
+
+    // A start date in January, held in June: one for all the weeks before it.
+    await hold("january", longAgo, 0);
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, at(0))).toMatchObject({ raised: 1 });
+
+    // Never held, and a start year typed wrong: one a run, as before.
+    await prisma.recurringInvoice.updateMany({ where: { orgId }, data: { isActive: false } });
+    await recurring("typo", orgId, { nextDueAt: new Date("1926-01-05T00:00:00.000Z"), frequency: "WEEKLY" });
+    expect(await raiseDueRecurringInvoicesForOrg(orgId, now)).toMatchObject({ raised: 1 });
+  });
 });
