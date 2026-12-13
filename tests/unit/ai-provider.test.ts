@@ -111,8 +111,9 @@ describe("the model is a deliberate, overridable choice", () => {
     // `effort` is rejected with a 400 on Haiku 4.5 and Sonnet 4.5. The
     // assessment module already learned this; both new modules follow it.
     for (const src of [GUIDE_MODEL_SRC, COPILOT_MODEL_SRC]) {
-      expect(src).toContain("supportsEffort");
-      expect(src).toContain("/haiku|sonnet-4-5/i");
+      // Which models take it is tested in live-faults-13-dec.test.ts.
+      expect(src).toContain('import { supportsEffort } from "@/lib/ai/model-name"');
+      expect(src).toContain("...(supportsEffort(model) ?");
     }
   });
 

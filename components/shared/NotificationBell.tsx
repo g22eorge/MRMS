@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
+import { toast } from "sonner";
 
 interface Notification {
   id: string;
@@ -12,6 +13,8 @@ interface Notification {
   message: string;
   isRead: boolean;
   createdAt: string;
+  /** Where pressing it goes; null when there is nowhere to go. */
+  href: string | null;
   job?: {
     id: string;
     jobNumber: string;
@@ -180,25 +183,40 @@ export function NotificationBell() {
   // Panel geometry — computed from the button's bounding rect on open
   const [rect, setRect] = useState<{ top: number; right: number; bottom: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  // Closed here already: a list asked for before the server heard of it must
+  // not bring them back.
+  const closed = useRef(new Set<string>());
+  // Only the newest request may fill the list.
+  const asked = useRef(0);
   const router = useRouter();
 
   const fetchNotifications = useCallback(async () => {
+    const mine = ++asked.current;
     try {
       const res = await fetch(`/api/notifications?all=${showAll ? "true" : "false"}&limit=30`);
+      if (mine !== asked.current) return;
       if (!res.ok || !res.headers.get("content-type")?.includes("application/json")) {
         setFetchError(true);
         return;
       }
       const data = await res.json();
-      setNotifications(data.notifications ?? []);
-      setUnreadCount(data.unreadCount ?? 0);
+      if (mine !== asked.current) return;
+      const rows: Notification[] = data.notifications ?? [];
+      const late = rows.filter((n) => !n.isRead && closed.current.has(n.id)).length;
+      const known = rows.map((n) => (closed.current.has(n.id) ? { ...n, isRead: true } : n));
+      setNotifications(showAll ? known : known.filter((n) => !n.isRead));
+      setUnreadCount(Math.max(0, (data.unreadCount ?? 0) - late));
       setFetchError(false);
     } catch {
-      setFetchError(true);
+      if (mine === asked.current) setFetchError(true);
     } finally {
-      setIsLoading(false);
+      if (mine === asked.current) setIsLoading(false);
     }
   }, [showAll]);
+
+  // The view on screen now, for a request that finishes after it changed.
+  const refetch = useRef(fetchNotifications);
+  useEffect(() => { refetch.current = fetchNotifications; }, [fetchNotifications]);
 
   // Initial fetch + 30-second poll
   useEffect(() => {
@@ -266,12 +284,30 @@ export function NotificationBell() {
       const target = notifications.find((x) => x.id === n.id);
       return target && !target.isRead ? Math.max(0, c - 1) : c;
     });
-    await fetch(`/api/notifications/${n.id}`, { method: "POST" }).catch(() => {});
+    if (n.isRead) return;
+    closed.current.add(n.id);
+    const res = await fetch(`/api/notifications/${n.id}`, { method: "POST" }).catch(() => null);
+    if (!res?.ok) {
+      closed.current.delete(n.id);
+      toast.error("That notification could not be closed. Try again.");
+    }
+    // Not saved, or the list has room for the ones behind it: ask again.
+    if (!res?.ok || (!showAll && notifications.length <= 10)) await refetch.current();
+  }
+
+  /** The close button. The keyboard moves to the next one, as the button it was on goes. */
+  function closeOne(n: Notification, button: HTMLButtonElement) {
+    const all = [...document.querySelectorAll<HTMLButtonElement>("#notif-panel [data-close]")];
+    const i = all.indexOf(button);
+    (all[i + 1] ?? all[i - 1] ?? document.getElementById("notif-panel"))?.focus({ preventScroll: true });
+    void markRead(n);
   }
 
   // Mark all read → clear the entire list. Rolls back on failure so a dropped
   // request doesn't silently eat the badge and the list.
   async function markAllRead() {
+    asked.current++; // a list on its way back must not refill this one
+    setIsLoading(false);
     const snapshot = notifications;
     const snapshotCount = unreadCount;
     setNotifications((prev) => showAll ? prev.map((x) => ({ ...x, isRead: true })) : []);
@@ -280,29 +316,17 @@ export function NotificationBell() {
     if (!res || !res.ok) {
       setNotifications(snapshot);
       setUnreadCount(snapshotCount);
+      toast.error("Those notifications could not be closed. Try again.");
+      return;
     }
+    await refetch.current();
   }
 
-  // Click a notification → mark it read, close panel, navigate if linked
-  async function handleClick(n: Notification) {
-    await markRead(n);
+  // Click a notification: mark it read, close the panel, go to what it is about.
+  function handleClick(n: Notification) {
+    void markRead(n);
     setIsOpen(false);
-    if (n.type === "COMPLAINT_RECEIVED") {
-      router.push("/complaints");
-    } else if (n.type === "LEAD_FOLLOW_UP") {
-      router.push("/sales?tab=leads&overdue=1");
-    } else if (n.type === "JOB_OVERDUE") {
-      router.push("/jobs?overdue=1");
-    } else if (n.type === "PO_OVERDUE") {
-      router.push("/inventory/purchase-orders");
-    } else if (n.job?.id) {
-      router.push(`/jobs/${n.job.id}`);
-    } else if (n.type === "STOCK_LOW" || n.type === "STOCK_OUT") {
-      // Extract partId embedded in message as [...partId...]
-      const match = n.message.match(/\[([^\]]+)\]/);
-      if (match) router.push(`/inventory/${match[1]}`);
-      else router.push("/inventory");
-    }
+    if (n.href) router.push(n.href);
   }
 
   // ── Panel positioning ───────────────────────────────────────────────────────
@@ -365,6 +389,7 @@ export function NotificationBell() {
         <div
           id="notif-panel"
           role="dialog"
+          tabIndex={-1}
           aria-label="Notifications"
           style={{ ...panelStyle, animation: "notifPanelIn 120ms ease-out both" }}
           className="flex flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] shadow-xl"
@@ -427,14 +452,12 @@ export function NotificationBell() {
                 </p>
               </div>
             ) : (
-              notifications.map((n, i) => (
+              notifications.map((n) => (
+                <div key={n.id} className={`flex items-stretch ${n.isRead ? "" : "bg-[var(--accent)]/5"}`}>
                 <button
-                  key={n.id}
+                  type="button"
                   onClick={() => handleClick(n)}
-                  className={`group w-full px-3 py-2 text-left transition-colors hover:bg-[var(--panel-strong)] ${
-                    n.isRead ? "" : "bg-[var(--accent)]/5"
-                  }`}
-                  style={{ animationDelay: `${i * 20}ms` }}
+                  className="min-w-0 flex-1 py-2 pl-3 pr-1 text-left transition-colors hover:bg-[var(--panel-strong)]"
                 >
                   <div className="flex items-start gap-2.5">
                     {typeIcon(n.type)}
@@ -456,6 +479,21 @@ export function NotificationBell() {
                     </div>
                   </div>
                 </button>
+                {n.isRead ? null : (
+                  <button
+                    type="button"
+                    data-close
+                    onClick={(e) => closeOne(n, e.currentTarget)}
+                    aria-label={`Close: ${n.title}`}
+                    title="Close"
+                    className="flex w-11 shrink-0 items-center justify-center text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"
+                  >
+                    <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round">
+                      <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                )}
+                </div>
               ))
             )}
           </div>

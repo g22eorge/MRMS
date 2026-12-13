@@ -1,3 +1,4 @@
+import { oneLineSubject } from "@/lib/notifications/subject";
 import { Resend } from "resend";
 import type { ReactElement } from "react";
 
@@ -67,7 +68,7 @@ export async function sendEmail(input: {
     const res = await resend.emails.send({
       from,
       to: input.to,
-      subject: input.subject,
+      subject: oneLineSubject(input.subject),
       text: input.text,
       ...(input.react ? { react: input.react } : {}),
       ...(input.attachments && input.attachments.length > 0

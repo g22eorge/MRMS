@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { corpusForModel } from "@/lib/ai-knowledge";
+import { supportsEffort } from "@/lib/ai/model-name";
 
 import {
   getAnthropicApiKey,
@@ -34,11 +35,6 @@ import {
  */
 
 const DEFAULT_MODEL = "claude-haiku-4-5";
-
-/** Effort is rejected on Haiku 4.5 and Sonnet 4.5; it is a knob on newer models. */
-function supportsEffort(model: string): boolean {
-  return !/haiku|sonnet-4-5/i.test(model);
-}
 
 export async function guideModel(): Promise<string> {
   const stored = await getGuideModel();
@@ -131,9 +127,9 @@ export async function askGuide(params: {
 
   const stream = client.messages.stream({
     model,
-    // A guide answer is a short set of steps. Room for that and no more —
-    // output tokens are five times the price of input.
-    max_tokens: 1200,
+    // A guide answer is a short set of steps. The newer models think first,
+    // which counts here too, so the limit leaves room for both.
+    max_tokens: 4000,
     system,
     messages,
     ...(supportsEffort(model) ? { output_config: { effort: "low" as const } } : {}),
@@ -142,11 +138,15 @@ export async function askGuide(params: {
   let seen: { cacheRead: number; cacheWrite: number; input: number; output: number } | null = null;
 
   async function* textStream(): AsyncGenerator<string> {
+    let said = false;
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        said = true;
         yield event.delta.text;
       }
     }
+    // All of its room went on thinking: say so rather than show a blank.
+    if (!said) yield "I could not answer that just now. Try asking it another way.";
     const final = await stream.finalMessage();
     seen = {
       cacheRead: final.usage.cache_read_input_tokens ?? 0,

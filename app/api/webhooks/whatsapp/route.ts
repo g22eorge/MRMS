@@ -93,7 +93,11 @@ async function alertReply(input: {
     select: { id: true, role: true, branchId: true },
   });
   const onBranch = staff.filter((u) => !job?.branchId || !branchLimit(u) || branchLimit(u) === job.branchId).map((u) => u.id);
-  const ids = [...new Set([...(job?.assignedToId ? [job.assignedToId] : []), ...onBranch])];
+  // An outside technician never sees who the client is, nor what they wrote.
+  const assignee = job?.assignedToId
+    ? await prisma.user.findFirst({ where: { id: job.assignedToId, orgId, isActive: true, role: { not: "TECHNICIAN_EXTERNAL" } }, select: { id: true } })
+    : null;
+  const ids = [...new Set([...(assignee ? [assignee.id] : []), ...onBranch])];
   const client = input.clientId ? await prisma.client.findFirst({ where: { id: input.clientId, orgId }, select: { fullName: true } }) : null;
   const preview = input.body.length > 120 ? `${input.body.slice(0, 117)}...` : input.body;
   await alertUsers(orgId, ids, {

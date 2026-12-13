@@ -1,5 +1,6 @@
 "use server";
 
+import { isClaudeModel, modelId } from "@/lib/ai/model-name";
 import { setPlatformSetting, deletePlatformSetting } from "@/lib/platform-settings";
 import { registerIpn, getRegisteredIpns, ipnCallbackUrl, ipnSettingKey, isActiveIpn } from "@/lib/pesapal";
 import { senderIdProblem } from "@/lib/notifications/sms-format";
@@ -159,8 +160,10 @@ export async function saveAnthropicSettingsAction(
   const admin = await requirePlatformAdmin();
 
   const apiKey = (formData.get("ANTHROPIC_API_KEY") as string | null)?.trim() ?? "";
-  const guideModel = (formData.get("ANTHROPIC_GUIDE_MODEL") as string | null)?.trim() ?? "";
-  const copilotModel = (formData.get("ANTHROPIC_COPILOT_MODEL") as string | null)?.trim() ?? "";
+  const guideModel = modelId((formData.get("ANTHROPIC_GUIDE_MODEL") as string | null) ?? "");
+  const copilotModel = modelId((formData.get("ANTHROPIC_COPILOT_MODEL") as string | null) ?? "");
+  const wrong = [guideModel, copilotModel].find((name) => name && !isClaudeModel(name));
+  if (wrong) return { ok: false, error: `"${wrong}" is not a Claude model name. Example: claude-haiku-5-5` };
 
   try {
     if (apiKey) await setPlatformSetting("ANTHROPIC_API_KEY", apiKey);

@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 
+import Anthropic from "@anthropic-ai/sdk";
+
+import { assessmentModel } from "@/lib/ai/assessment";
+import { copilotModel } from "@/lib/ai/copilot-model";
+import { guideModel } from "@/lib/ai/guide-model";
+import { supportsEffort } from "@/lib/ai/model-name";
 import { assertPlatformAdmin } from "@/lib/platform-admin";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import {
@@ -27,7 +33,7 @@ export const dynamic = "force-dynamic";
  * Read-only, platform-admin only, and no secret is returned — only whether one
  * resolved, from where, and what the provider said about it.
  *
- * Cost: a single tiny request with ~1 output token. The system prompt is kept
+ * Cost: one tiny request per model in use, ~1 output token each. The system prompt is kept
  * minimal on purpose so this check itself does not burn tokens.
  */
 
@@ -40,7 +46,6 @@ type Verdict =
 
 const MINIMAL_SYSTEM = "You are a health-check probe. Respond with exactly one word: OK.";
 const MINIMAL_USER = "health check";
-const MINIMAL_MODEL = "claude-haiku-4-5";
 const MAX_OUTPUT_TOKENS = 1;
 
 export async function GET() {
@@ -75,40 +80,39 @@ export async function GET() {
     input: number;
     output: number;
   } | null = null;
-  let askedModel: string | null = null;
+  const askedModels: string[] = [];
 
   if (!effectiveKey) {
     verdict = store.readable ? "NO CREDENTIALS" : "SETTINGS UNREADABLE";
   } else {
-    // The provider is the only authority on whether a key is real.
-    try {
-      const client = new (await import("@anthropic-ai/sdk")).Anthropic({ apiKey: effectiveKey });
-      const model = (dbGuideModel ?? process.env.ANTHROPIC_GUIDE_MODEL ?? MINIMAL_MODEL).trim() || MINIMAL_MODEL;
-      askedModel = model;
-
-      const res = await client.messages.create({
-        model,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        system: MINIMAL_SYSTEM,
-        messages: [{ role: "user", content: MINIMAL_USER }],
-      });
-
-      if (res.stop_reason === "refusal") {
-        providerError = "Anthropic refused the request (stop_reason=refusal).";
-        verdict = "CREDENTIALS REJECTED";
-      } else {
+    // The provider is the only authority on whether a key is real, and each
+    // feature has its own model, so each is asked.
+    verdict = "READY";
+    const client = new Anthropic({ apiKey: effectiveKey });
+    const models = [...new Set([await guideModel(), await copilotModel(), assessmentModel()])];
+    const refusals: string[] = [];
+    for (const model of models) {
+      askedModels.push(model);
+      try {
+        const res = await client.messages.create({
+          model,
+          max_tokens: MAX_OUTPUT_TOKENS,
+          system: MINIMAL_SYSTEM,
+          messages: [{ role: "user", content: MINIMAL_USER }],
+          ...(supportsEffort(model) ? { output_config: { effort: "low" as const } } : {}),
+        });
         providerUsage = {
           cacheRead: res.usage.cache_read_input_tokens ?? 0,
           cacheWrite: res.usage.cache_creation_input_tokens ?? 0,
           input: res.usage.input_tokens ?? 0,
           output: res.usage.output_tokens ?? 0,
         };
-        verdict = "READY";
+      } catch (err) {
+        refusals.push(`${model}: ${err instanceof Error ? err.message.slice(0, 300) : "Anthropic did not answer"}`);
+        verdict = err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError ? "CREDENTIALS REJECTED" : "PROVIDER ERROR";
       }
-    } catch (err) {
-      providerError = err instanceof Error ? err.message.slice(0, 300) : "Anthropic did not answer";
-      verdict = "CREDENTIALS REJECTED";
     }
+    providerError = refusals.length ? refusals.join(" | ") : null;
   }
 
   const blockers: string[] = [];
@@ -121,6 +125,9 @@ export async function GET() {
     blockers.push(
       `Anthropic rejected the configured key. ${providerError ? "Provider said: " + providerError : "Check the key in the Anthropic dashboard."}`,
     );
+  }
+  if (verdict === "PROVIDER ERROR") {
+    blockers.push(`The key is set, but Anthropic could not answer. Provider said: ${providerError}`);
   }
   if (verdict === "READY" && dbGuideModel && !process.env.ANTHROPIC_GUIDE_MODEL) {
     blockers.push(
@@ -147,8 +154,8 @@ export async function GET() {
     },
     provider: {
       name: "Anthropic",
-      checkedWith: "POST /v1/messages — a single tiny request",
-      askedModel,
+      checkedWith: "POST /v1/messages — one tiny request per model",
+      askedModels,
       accepted: verdict === "READY",
       usage: providerUsage,
       error: providerError,

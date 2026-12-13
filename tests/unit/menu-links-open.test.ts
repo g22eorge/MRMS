@@ -84,7 +84,7 @@ describe("opening a page does not widen what is on it", () => {
     const allowed = ROLES.filter((role) => can.viewBilling({ role, permissions: [] }));
     expect(allowed.sort()).toEqual(["ADMIN", "FINANCE", "MANAGER"]);
     const page = readFileSync("app/(app)/settings/billing/page.tsx", "utf8");
-    expect(page).toContain('if (!can.viewBilling(user)) redirect("/dashboard");');
+    expect(page).toContain('if (!pageAdmits("/settings/billing", user)) redirect("/dashboard");');
     expect(readFileSync("app/(app)/settings/layout.tsx", "utf8")).toContain("can.viewBilling(permUser) ? items.billing : null");
   });
 

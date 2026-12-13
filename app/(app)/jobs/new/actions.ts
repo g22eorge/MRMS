@@ -386,6 +386,7 @@ export async function createJobAction(
     for (const j of createdJobs) {
       notifyJobCreated({
         orgId,
+        jobId: j.id,
         jobNumber: j.jobNumber,
         clientName: parsed.data.fullName ?? "Client",
         deviceLabel: firstDevice ? `${firstDevice.brand} ${firstDevice.model ?? ""}`.trim() : "Device",

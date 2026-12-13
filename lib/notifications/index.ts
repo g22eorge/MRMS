@@ -241,17 +241,17 @@ export async function notifyStockAlert({
 // Payment received
 // ---------------------------------------------------------------------------
 export async function notifyPaymentReceived({
-  orgId, jobId, jobNumber, amount, currency, actorName,
-}: { orgId: string; jobId?: string; jobNumber: string; amount: number; currency: string; actorName: string }) {
+  orgId, jobId, jobNumber, amount, currency, actorName, refund = false,
+}: { orgId: string; jobId: string; jobNumber: string; amount: number; currency: string; actorName: string; refund?: boolean }) {
   await alertStaff(
     orgId,
-    { type: NotificationType.PAYMENT_RECEIVED, title: `Payment received — ${jobNumber}`, message: `${currency} ${amount.toLocaleString()} recorded on job ${jobNumber} by ${actorName}.` },
+    { type: NotificationType.PAYMENT_RECEIVED, title: `${refund ? "Refund recorded" : "Payment received"} — ${jobNumber}`, message: `${currency} ${amount.toLocaleString()} ${refund ? "refunded" : "recorded"} on job ${jobNumber} by ${actorName}.`, jobId },
     { preference: "notifyPaymentReceived" },
   );
 
-  // Client-facing confirmation (best-effort). Only when a jobId is supplied —
-  // callers omit it for refunds so a refund never sends a "payment received".
-  if (jobId) {
+  // Client-facing confirmation (best-effort). Never for a refund: the client
+  // would be told "payment received".
+  if (!refund) {
     // Still caught, deliberately: telling the customer must never be able to
     // fail the recording of their payment. But it is no longer caught silently.
     await sendClientPaymentConfirmation({ orgId, jobId, jobNumber, amount, currency }).catch((err) => {
@@ -268,11 +268,11 @@ export async function notifyPaymentReceived({
 // Technician payout recorded
 // ---------------------------------------------------------------------------
 export async function notifyPayoutGenerated({
-  orgId, jobNumber, techName, amount, actorName,
-}: { orgId: string; jobNumber: string; techName: string; amount: number; actorName: string }) {
+  orgId, jobId, jobNumber, techName, amount, actorName,
+}: { orgId: string; jobId: string; jobNumber: string; techName: string; amount: number; actorName: string }) {
   await alertStaff(
     orgId,
-    { type: NotificationType.PAYOUT_GENERATED, title: `Payout recorded — ${jobNumber}`, message: `Payout of ${amount.toLocaleString()} for ${techName} on job ${jobNumber} recorded by ${actorName}.` },
+    { type: NotificationType.PAYOUT_GENERATED, title: `Payout recorded — ${jobNumber}`, message: `Payout of ${amount.toLocaleString()} for ${techName} on job ${jobNumber} recorded by ${actorName}.`, jobId },
     { preference: "notifyPayoutGenerated" },
   );
 }
@@ -281,11 +281,11 @@ export async function notifyPayoutGenerated({
 // Job created
 // ---------------------------------------------------------------------------
 export async function notifyJobCreated({
-  orgId, jobNumber, clientName, deviceLabel, actorName,
-}: { orgId: string; jobNumber: string; clientName: string; deviceLabel: string; actorName: string }) {
+  orgId, jobId, jobNumber, clientName, deviceLabel, actorName,
+}: { orgId: string; jobId: string; jobNumber: string; clientName: string; deviceLabel: string; actorName: string }) {
   await alertStaff(
     orgId,
-    { type: NotificationType.JOB_CREATED, title: `New job — ${jobNumber}`, message: `${clientName} · ${deviceLabel} — created by ${actorName}.` },
+    { type: NotificationType.JOB_CREATED, title: `New job — ${jobNumber}`, message: `${clientName} · ${deviceLabel} — created by ${actorName}.`, jobId },
     { preference: "notifyJobCreated" },
   );
 }

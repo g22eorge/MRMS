@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import type { AnswerFacts } from "@/lib/ai/business-detail";
+import { supportsEffort } from "@/lib/ai/model-name";
 import { getAnthropicApiKey, getCopilotModel as getStoredCopilotModel } from "@/lib/platform-settings";
 
 /**
@@ -27,10 +28,6 @@ import { getAnthropicApiKey, getCopilotModel as getStoredCopilotModel } from "@/
  */
 
 const DEFAULT_MODEL = "claude-haiku-4-5";
-
-function supportsEffort(model: string): boolean {
-  return !/haiku|sonnet-4-5/i.test(model);
-}
 
 export async function copilotModel(): Promise<string> {
   const stored = await getStoredCopilotModel();
@@ -162,8 +159,9 @@ export async function askCopilot(params: {
 
   const response = await client.messages.create({
     model,
-    // Enough for a full answer with named records and steps.
-    max_tokens: 1600,
+    // The newer models think first, and that counts here too: a tight limit
+    // would leave no room for the answer. The instructions keep it short.
+    max_tokens: 6000,
     system,
     messages: [
       ...(params.history ?? []).flatMap((turn): Anthropic.MessageParam[] => [

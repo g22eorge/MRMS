@@ -9,6 +9,8 @@
  * — but they no longer swallow a missing table as a normal condition.
  */
 
+import { modelId } from "@/lib/ai/model-name";
+
 async function getPrisma() {
   const { prisma } = await import("@/lib/prisma");
   return prisma;
@@ -110,8 +112,7 @@ export async function getAnthropicApiKey(): Promise<string | null> {
  */
 export async function getGuideModel(): Promise<string | null> {
   const db = await getPlatformSetting("ANTHROPIC_GUIDE_MODEL");
-  if (db?.trim()) return db.trim();
-  return process.env.ANTHROPIC_GUIDE_MODEL?.trim() ?? null;
+  return modelId(db?.trim() || process.env.ANTHROPIC_GUIDE_MODEL || "") || null;
 }
 
 /**
@@ -119,8 +120,7 @@ export async function getGuideModel(): Promise<string | null> {
  */
 export async function getCopilotModel(): Promise<string | null> {
   const db = await getPlatformSetting("ANTHROPIC_COPILOT_MODEL");
-  if (db?.trim()) return db.trim();
-  return process.env.ANTHROPIC_COPILOT_MODEL?.trim() ?? null;
+  return modelId(db?.trim() || process.env.ANTHROPIC_COPILOT_MODEL || "") || null;
 }
 
 export type AiSettingsRead = {

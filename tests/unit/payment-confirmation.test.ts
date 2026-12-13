@@ -19,6 +19,7 @@ let sendResult: () => Promise<unknown>;
 mock.module("@/lib/prisma", () => ({
   prisma: {
     client: { findFirst: () => clientResult() },
+    job: { findFirst: async () => ({ branchId: null }) },
     notificationPreferences: { findMany: async () => [] },
     user: { findMany: async () => [] },
     notification: { createMany: async () => ({ count: 0 }) },
@@ -104,13 +105,12 @@ describe("silence that is correct stays silent", () => {
     expect(logs.filter((l) => l.includes("payment-confirmation"))).toHaveLength(0);
   });
 
-  it("sends no confirmation at all when there is no job, which is how refunds are recorded", async () => {
-    // Callers omit jobId for refunds precisely so a refund never tells someone
-    // their payment was received.
+  it("sends no confirmation at all for a refund", async () => {
+    // A refund must never tell someone their payment was received.
     let called = false;
     clientResult = async () => { called = true; return { phone: "+256772000000", fullName: "A" }; };
     const { notifyPaymentReceived } = await load();
-    await notifyPaymentReceived({ ...ARGS, jobId: undefined });
+    await notifyPaymentReceived({ ...ARGS, refund: true });
     expect(called).toBe(false);
   });
 });

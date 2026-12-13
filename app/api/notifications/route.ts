@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrgSession } from "@/lib/org-context";
 import { getUnreadNotifications, getAllNotifications, getUnreadCount } from "@/lib/notifications";
+import { getOrgModules } from "@/lib/module-access";
+import { notificationHref } from "@/lib/notifications/link";
 import { can } from "@/lib/permissions";
 
 export async function GET(request: NextRequest) {
-  const { user } = await requireOrgSession();
+  const { user, orgId } = await requireOrgSession();
 
   if (!can.viewNotifications(user)) {
     return NextResponse.json({ notifications: [], unreadCount: 0 });
@@ -20,10 +22,12 @@ export async function GET(request: NextRequest) {
       ? await getAllNotifications(user.id, limit, { includeClient })
       : await getUnreadNotifications(user.id, limit, { includeClient });
     const unreadCount = await getUnreadCount(user.id);
+    const modules = await getOrgModules(orgId);
 
     return NextResponse.json({
       notifications: notifications.map((n) => ({
         ...n,
+        href: notificationHref(n, user, modules),
         createdAt: n.createdAt.toISOString(),
         readAt: n.readAt?.toISOString() ?? null,
       })),

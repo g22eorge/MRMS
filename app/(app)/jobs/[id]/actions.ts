@@ -857,7 +857,8 @@ export async function recordClientPaymentAction(formData: FormData) {
       notifyPaymentReceived({
         orgId,
         // Client gets a confirmation for real payments only, not refunds.
-        jobId: payload.kind === "REFUND" ? undefined : job.id,
+        refund: payload.kind === "REFUND",
+        jobId: job.id,
         jobNumber: job.jobNumber,
         amount: payload.amount,
         currency: org.baseCurrency,
@@ -958,6 +959,7 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
       prisma.user.findFirst({ where: { id: job.assignedToId, orgId }, select: { name: true } })
         .then((tech) => notifyPayoutGenerated({
           orgId,
+          jobId: job.id,
           jobNumber: job.jobNumber,
           techName: tech?.name ?? "Technician",
           amount: payload.amount,

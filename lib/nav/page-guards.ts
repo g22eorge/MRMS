@@ -62,6 +62,7 @@ export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
   "/finance/setup": (user) => canAccessAccountantFinance(user.role),
   "/finance/accounts": (user) => can.viewFinancials(user) && canAccessAccountantFinance(user.role),
   "/finance/tax-rates": (user) => ["ADMIN", "MANAGER"].includes(user.role) && canAccessFinanceHub(user.role),
+  "/settings/billing": (user) => can.viewBilling(user),
   "/settings/branding": (user) => can.manageUsers(user),
   "/settings/users": (user) => user.role === "ADMIN",
   "/settings/notifications": (user) => can.viewNotifications(user),

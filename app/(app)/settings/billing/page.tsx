@@ -31,6 +31,7 @@ import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatEATDate } from "@/lib/date-eat";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { planChoice } from "@/lib/billing/plan-choice";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
@@ -252,7 +253,7 @@ export default async function BillingPage({
 }) {
   const params = await searchParams;
   const { user, orgId } = await requireOrgSession();
-  if (!can.viewBilling(user)) redirect("/dashboard");
+  if (!pageAdmits("/settings/billing", user)) redirect("/dashboard");
   const isAdmin = can.manageUsers(user);
 
   const [org, enabledModules] = await Promise.all([

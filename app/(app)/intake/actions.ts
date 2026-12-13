@@ -199,6 +199,7 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
       );
       notifyJobCreated({
         orgId,
+        jobId: job.id,
         jobNumber: job.jobNumber,
         clientName: req.customerName,
         deviceLabel: `${req.brand} ${req.model ?? ""}`.trim() || "Device",

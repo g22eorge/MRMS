@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
+import { modelId, supportsEffort } from "@/lib/ai/model-name";
 import { getAnthropicApiKey } from "@/lib/platform-settings";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
@@ -48,6 +49,11 @@ const DRAFT_SCHEMA = {
   required: ["summary", "findings", "recommendedWork", "riskNotes"],
 } as const;
 
+/** The model that drafts assessment reports. */
+export function assessmentModel(): string {
+  return modelId(process.env.ANTHROPIC_MODEL || "claude-sonnet-5");
+}
+
 /**
  * Draft a customer-facing assessment report from a repair's real details using
  * Anthropic's Claude. Returns a structured draft that STAFF then review/edit
@@ -78,10 +84,9 @@ export async function generateAssessmentDraft(params: {
 
   // Note: settings.model holds a Gemini model name (used by the AI Guide chat),
   // so it must NOT be passed to Anthropic. Use a dedicated Claude model.
-  const model = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5";
+  const model = assessmentModel();
   // `effort` is rejected (400) on Haiku 4.5 / Sonnet 4.5; it's a cost knob on
   // the newer models. Send it only where it's supported.
-  const supportsEffort = !/haiku|sonnet-4-5/i.test(model);
   const j = params.job;
 
   const handedOver = HANDED_OVER_STATUSES.has(String(params.job.status ?? ""));
@@ -145,7 +150,7 @@ export async function generateAssessmentDraft(params: {
       system,
       output_config: {
         format: { type: "json_schema", schema: DRAFT_SCHEMA },
-        ...(supportsEffort ? { effort: "low" as const } : {}),
+        ...(supportsEffort(model) ? { effort: "low" as const } : {}),
       },
       messages: [{ role: "user", content: prompt }],
     });
