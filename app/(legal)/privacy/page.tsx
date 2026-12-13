@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "1 May 2025";
+const LAST_UPDATED = "13 December 2026";
 const COMPANY = "Duukar";
 const CONTACT_EMAIL = DUUKAR_CONTACT_EMAIL;
 
@@ -33,7 +34,7 @@ export default function PrivacyPage() {
         <div className="mb-8">
           <p className="mb-2 text-[0.8125rem] font-bold text-[#C9A227]/70">Legal</p>
           <h1 className="mb-2 text-3xl font-bold text-white">Privacy Policy</h1>
-          <p className="text-sm text-white/60">Effective date: {EFFECTIVE_DATE}</p>
+          <p className="text-sm text-white/60">Effective date: {EFFECTIVE_DATE}. Last updated: {LAST_UPDATED}</p>
         </div>
 
         <div className="space-y-8 text-sm leading-relaxed text-white/65">
@@ -65,8 +66,7 @@ export default function PrivacyPage() {
 
             <h3 className="mb-2 text-sm font-semibold text-white/80">1.3 Usage and technical data</h3>
             <p>
-              We collect standard server logs (IP addresses, request timestamps, browser type) and aggregate
-              usage metrics (pages visited, feature usage) to operate and improve the Platform.
+              We collect standard server logs (IP addresses, request timestamps, browser type) to operate the Platform.
               We do not use third-party analytics trackers on authenticated pages.
             </p>
           </section>
@@ -77,6 +77,7 @@ export default function PrivacyPage() {
               <li>To create and manage your workspace and user accounts.</li>
               <li>To process subscription payments via Pesapal.</li>
               <li>To send transactional emails (account confirmation, trial expiry notices, payment receipts).</li>
+              <li>To deliver the messages you send to your clients, and to answer what you ask the AI features.</li>
               <li>To provide customer support when you contact us.</li>
               <li>To detect and prevent fraud, abuse, and security incidents.</li>
               <li>To comply with applicable legal obligations.</li>
@@ -103,7 +104,11 @@ export default function PrivacyPage() {
                 <tbody>
                   {[
                     ["Pesapal", "Payment processing for paid subscriptions"],
-                    ["Resend", "Transactional email delivery (billing, trial notices)"],
+                    ["Resend", "Email delivery, to you and to your clients"],
+                    ["Meta (WhatsApp)", "WhatsApp messages to and from your clients"],
+                    ["Africa\u2019s Talking", "Text messages (SMS)"],
+                    ["Anthropic", "Answers from Ask Duukar and other AI features, using the records they need"],
+                    ["UploadThing or Vercel", "Storage of photos and logos you upload"],
                     ["Hosting provider", "Cloud infrastructure and database hosting"],
                   ].map(([p, d], i) => (
                     <tr key={p} className={i > 0 ? "border-t border-white/6" : ""}>
@@ -123,12 +128,12 @@ export default function PrivacyPage() {
             <h2 className="mb-3 text-base font-bold text-white">4. Data Retention</h2>
             <p className="mb-3">
               We retain your account and workspace data for as long as your workspace is active.
-              If you delete your workspace, we will remove your data within 30 days, except where we are
-              required to retain it for legal or regulatory purposes.
+              If an administrator asks for the workspace to be deleted, we remove its records within 30 days of that
+              request. Audit history, which records who did what and can include names and contact details, is kept. Photo and
+              logo files are stored separately and are not removed by that step. Backup copies are removed later as they expire.
             </p>
             <p>
-              Server logs are retained for up to 90 days. Aggregated, anonymised usage metrics may be
-              retained indefinitely.
+              Server logs are retained for up to 90 days.
             </p>
           </section>
 
@@ -154,7 +159,7 @@ export default function PrivacyPage() {
           <section>
             <h2 className="mb-3 text-base font-bold text-white">7. Cookies</h2>
             <p>
-              We use a single session cookie to maintain your authenticated session.
+              We use only the cookies the Platform needs, to keep you signed in and to remember choices such as light or dark colours.
               We do not use advertising cookies or third-party tracking cookies.
               Disabling cookies in your browser will prevent you from logging in.
             </p>
@@ -190,7 +195,7 @@ export default function PrivacyPage() {
             <p>
               We may update this Privacy Policy from time to time. We will notify you of material changes
               via email or a notice within the Platform at least 14 days before they take effect.
-              The &ldquo;Effective date&rdquo; at the top of this page reflects when the current version took effect.
+              The &ldquo;Last updated&rdquo; date at the top of this page is the date of the current version.
             </p>
           </section>
 

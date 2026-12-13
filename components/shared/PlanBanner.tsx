@@ -40,10 +40,12 @@ function UsageBar({ current, max, label }: { current: number; max: number; label
 
 export function PlanBanner({ plan, limits, usage }: Props) {
   const upgradeTo = UPGRADE_PLAN[plan];
+  // The free plan has no stock module, so there is nothing to count.
+  const hasStock = plan !== "STARTER";
   const isAtAnyLimit =
     (limits.maxUsers !== Infinity && usage.users >= limits.maxUsers) ||
     (limits.maxJobsPerMonth !== Infinity && usage.jobsThisMonth >= limits.maxJobsPerMonth) ||
-    (limits.maxParts !== Infinity && usage.parts >= limits.maxParts);
+    (hasStock && limits.maxParts !== Infinity && usage.parts >= limits.maxParts);
 
   return (
     <section className="dc-card p-4 space-y-3">
@@ -63,7 +65,7 @@ export function PlanBanner({ plan, limits, usage }: Props) {
       <div className="space-y-2.5">
         <UsageBar current={usage.users} max={limits.maxUsers} label="Team members" />
         <UsageBar current={usage.jobsThisMonth} max={limits.maxJobsPerMonth} label="Jobs this month" />
-        <UsageBar current={usage.parts} max={limits.maxParts} label="Stock items" />
+        {hasStock ? <UsageBar current={usage.parts} max={limits.maxParts} label="Stock items" /> : null}
       </div>
 
       {isAtAnyLimit && upgradeTo && (

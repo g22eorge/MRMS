@@ -83,7 +83,7 @@ export async function sendPaymentConfirmation(to: string, name: string, orgName:
       <p style="margin:0;font-size:13px;color:#aaa">Amount charged</p>
       <p style="margin:4px 0 0;font-size:24px;font-weight:700;color:#C9A227">UGX ${amount.toLocaleString()}</p>
     </div>
-    <p style="color:#555;font-size:12px;margin:0">You will be billed monthly. Cancel anytime from Settings → Billing.</p>
+    <p style="color:#555;font-size:12px;margin:0">Nothing is charged automatically. Pay again in Settings → Billing before your paid time ends.</p>
   `));
 }
 

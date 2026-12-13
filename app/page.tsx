@@ -189,7 +189,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
     tagline: "Everything to get started",
     cta: "Start free",
     href: "/register",
-    features: ["2 team members", "20 jobs / month", "20 inventory items", "1 branch"],
+    features: ["2 team members", "20 jobs / month", "Reports and complaints", "1 branch"],
   },
   // This block held its own formatted strings, so
   // the public site advertised one ladder while checkout charged another the
@@ -350,8 +350,8 @@ async function PricingPlans() {
         </div>
 
         <p className="dl-plans__note">
-          Every plan includes the core system. Higher plans raise your limits and unlock extras like more branches and custom
-          branding. Cancel anytime.
+          The free plan covers repair jobs, reports and complaints. Stock, sales and invoices start on {planLabel("STANDARD")},
+          the till on {planLabel("GROWTH")}. Cancel anytime.
         </p>
       </div>
       <p className="dl-section__name">Pricing</p>

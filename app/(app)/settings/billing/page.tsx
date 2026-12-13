@@ -45,7 +45,6 @@ const PLAN_FEATURES: Record<"STARTER" | PaidPlan, string[]> = {
   STARTER: [
     `${PLAN_LIMITS.STARTER.maxUsers} team members`,
     `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs a month`,
-    `${PLAN_LIMITS.STARTER.maxParts} stock items`,
     "Jobs, reports and complaints",
     "A form clients fill in themselves",
   ],
@@ -498,9 +497,7 @@ export default async function BillingPage({
 
           {org.billingStatus === "ACTIVE" && org.planRenewsAt && (
             <p className="text-[var(--ink-muted)]">
-              Renews on <span className="font-medium text-[var(--ink)]">{formatEATDate(org.planRenewsAt)}</span>,{" "}
-              <span className="tabular-nums">{formatMoney(prices[org.plan] ?? 0)}</span> a month
-              {inHomeCurrency(prices[org.plan]) ? <span className="block">{inHomeCurrency(prices[org.plan])}</span> : null}
+              Active until <span className="font-medium text-[var(--ink)]">{formatEATDate(org.planRenewsAt)}</span>
             </p>
           )}
 

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SiteName } from "@/components/layout/SiteBrand";
+import { RENEWAL_GRACE_DAYS, TRIAL_DAYS } from "@/lib/billing-access";
 import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
+import { planLabel } from "@/lib/plan-labels";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Duukar",
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "1 May 2025";
+const LAST_UPDATED = "13 December 2026";
 const COMPANY = "Duukar";
 const CONTACT_EMAIL = DUUKAR_CONTACT_EMAIL;
 
@@ -33,7 +36,7 @@ export default function TermsPage() {
         <div className="mb-8">
           <p className="mb-2 text-[0.8125rem] font-bold text-[#C9A227]/70">Legal</p>
           <h1 className="mb-2 text-3xl font-bold text-white">Terms of Service</h1>
-          <p className="text-sm text-white/60">Effective date: {EFFECTIVE_DATE}</p>
+          <p className="text-sm text-white/60">Effective date: {EFFECTIVE_DATE}. Last updated: {LAST_UPDATED}</p>
         </div>
 
         <div className="prose-legal space-y-8 text-sm leading-relaxed text-white/65">
@@ -77,13 +80,25 @@ export default function TermsPage() {
           <section>
             <h2 className="mb-3 text-base font-bold text-white">3. Subscription, Billing, and Cancellation</h2>
             <p className="mb-3">
-              The Starter plan is free. Paid plans (Growth and Enterprise) are billed monthly in Ugandan Shillings (UGX)
-              via Pesapal. All paid plans begin with a 30-day free trial.
+              The {planLabel("STARTER")} plan is free and has no end date. The paid plans are {planLabel("STANDARD")},{" "}
+              {planLabel("GROWTH")}, {planLabel("PREMIUM")} and {planLabel("ENTERPRISE")}. They are paid for in advance, by the
+              month or by the year, in Ugandan Shillings (UGX) via Pesapal.
+            </p>
+            <p className="mb-3">
+              A new workspace that needs a paid plan starts with a {TRIAL_DAYS}-day free trial of it. A workspace on the free
+              plan may take one 14-day free trial of {planLabel("GROWTH")}. Each workspace has one free trial.
             </p>
             <p className="mb-3">
               Subscription charges are non-refundable except where required by applicable law.
-              If you cancel a paid subscription, your workspace remains on the paid plan until the end of the current
-              billing period, after which it reverts to the Starter plan limits.
+              If you cancel a paid subscription, your workspace remains on the paid plan until the end of the
+              period you have paid for. If you have not cancelled and miss a renewal, it stays in full use
+              for {RENEWAL_GRACE_DAYS} days after the renewal date.
+            </p>
+            <p className="mb-3">
+              When a trial ends, a cancelled subscription reaches the end of its paid period, or those {RENEWAL_GRACE_DAYS} days
+              pass without payment, your workspace becomes read-only until an administrator pays for a plan or moves it to the
+              free plan. While it is read-only, an administrator can still record payments. Moving to the free plan switches off the features it does not include. It does not
+              delete Your Data.
             </p>
             <p>
               We reserve the right to change pricing with 30 days&rsquo; notice communicated to the email address
@@ -145,13 +160,14 @@ export default function TermsPage() {
           <section>
             <h2 className="mb-3 text-base font-bold text-white">8. Termination</h2>
             <p className="mb-3">
-              You may delete your workspace at any time from your workspace settings.
+              An administrator may ask for the workspace to be deleted at any time in its settings. It is switched off
+              straight away, so download Your Data first.
               We may suspend or terminate your access if you materially breach these Terms and fail to remedy the
               breach within 7 days of written notice.
             </p>
             <p>
-              Upon termination, you may request an export of Your Data within 30 days. After that period
-              we may delete Your Data from our systems.
+              We delete Your Data within 30 days of a deletion request, apart from what our{" "}
+              <Link href="/privacy" className="text-[#C9A227] hover:underline">Privacy Policy</Link> says is kept.
             </p>
           </section>
 
