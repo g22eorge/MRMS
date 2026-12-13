@@ -61,11 +61,41 @@ function clampParas(items: string[], maxChars: number): string[] {
  */
 const HANDED_OVER_STATUSES = new Set<string>(FINISHED_JOB_STATUSES);
 
-function standingWarrantyNote(status: string | null | undefined): string {
-  const handedOver = HANDED_OVER_STATUSES.has(String(status ?? ""));
-  return handedOver
-    ? "The system was fully tested after repair and confirmed to be operating normally. Replacement components carry applicable supplier warranty."
-    : "The system will be fully tested after repair to confirm normal operation, and replacement components carry applicable supplier warranty.";
+function testingNote(status: string | null | undefined): string {
+  return HANDED_OVER_STATUSES.has(String(status ?? ""))
+    ? "The system was fully tested after repair and confirmed to be operating normally."
+    : "The system will be fully tested after repair to confirm normal operation.";
+}
+
+/** "We cannot guarantee your data" and "does not warrant replacing" are not warranties. */
+const STATES_A_WARRANTY = /\bwarrant(?:y|ies)\b|\b(?:day|week|month|year)s?[- ]guarantee\b/i;
+
+/**
+ * The paragraphs under "Warranty & Support". `clamp` shortens the notes to keep
+ * the report to one page; notes that state a warranty are never shortened, as
+ * the cut could drop that statement.
+ *
+ * A warranty set on the job is the most specific, so it is what prints. Without
+ * one the business's own wording prints, unless the report's notes already
+ * speak of a warranty: two statements side by side could contradict each other.
+ * A business that has stated no warranty has none claimed for it.
+ */
+export function warrantyParagraphs(params: {
+  notes: string[];
+  status: string | null | undefined;
+  jobWarranty: { months: number; expiresAt: Date } | null;
+  businessWarranty: string;
+  clamp?: boolean;
+}): string[] {
+  const { jobWarranty } = params;
+  const statesWarranty = params.notes.some((note) => STATES_A_WARRANTY.test(note));
+  const notes = params.clamp && !statesWarranty ? clampParas(params.notes, 300) : params.notes;
+  if (jobWarranty) {
+    return [...notes, `This repair carries a ${jobWarranty.months}-month warranty, valid until ${formatEATDocDate(jobWarranty.expiresAt)}.`];
+  }
+  const out = notes.length > 0 ? [...notes] : [testingNote(params.status)];
+  if (!statesWarranty) out.push(...paras(params.businessWarranty));
+  return out;
 }
 
 export async function generateAssessmentBuffer(params: {
@@ -172,12 +202,13 @@ export async function generateAssessmentBuffer(params: {
   }
 
   // ── Section 5: warranty & support ──
-  const warranty = multiComponent ? paras(report.riskNotes) : clampParas(paras(report.riskNotes), 300);
-  if (job.warrantyExpiresAt && job.warrantyMonths) {
-    warranty.push(`This repair carries a ${job.warrantyMonths}-month warranty, valid until ${formatEATDocDate(job.warrantyExpiresAt)}.`);
-  } else if (warranty.length === 0) {
-    warranty.push(standingWarrantyNote(job.status));
-  }
+  const warranty = warrantyParagraphs({
+    notes: paras(report.riskNotes),
+    clamp: !multiComponent,
+    status: job.status,
+    jobWarranty: job.warrantyExpiresAt && job.warrantyMonths ? { months: job.warrantyMonths, expiresAt: job.warrantyExpiresAt } : null,
+    businessWarranty: branding.repairWarrantyText,
+  });
 
   // Newline separated: the document gives each street line its own row.
   const address = [branding.companyAddressLine1, branding.companyAddressLine2].filter(Boolean).join("\n");

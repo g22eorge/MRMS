@@ -27,6 +27,9 @@ export const defaultBranding = {
   vatLabel: "VAT",
   termsText:
     "Quotation valid for 30 days from date issued.\nRepair work begins only after approval is recorded.\nParts availability may affect final timeline.\nHidden pre-existing faults may affect final outcome.\nUncollected devices may attract storage fees after notice.",
+  /// The business's own repair warranty, printed on assessment reports. Empty
+  /// means it has not stated one, and the report claims none.
+  repairWarrantyText: "",
   footerText: "",
   // Multi-line "PAYMENT TO" block shown on invoices/receipts. First line is the
   // bank name; remaining lines are branch / account name / account number.
@@ -92,6 +95,7 @@ function coerceRow(row: Record<string, unknown>): BrandingSettings {
     vatInclusive: Boolean(row.vatInclusive ?? defaultBranding.vatInclusive),
     vatLabel: String(row.vatLabel ?? defaultBranding.vatLabel),
     termsText: String(row.termsText ?? defaultBranding.termsText),
+    repairWarrantyText: String(row.repairWarrantyText ?? defaultBranding.repairWarrantyText),
     footerText: String(row.footerText ?? defaultBranding.footerText),
     paymentInstructions: String(row.paymentInstructions ?? defaultBranding.paymentInstructions),
     paymentAccounts: String(row.paymentAccounts ?? defaultBranding.paymentAccounts),

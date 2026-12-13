@@ -77,6 +77,7 @@ const brandingSchema = z.object({
   // blank footer is already the system default. Leaving them empty is a valid
   // choice — don't block saving the rest of the branding over it.
   termsText: z.string().max(2000),
+  repairWarrantyText: z.string().max(200),
   footerText: z.string().max(180),
   paymentAccounts: z.string().max(4000).optional().default(""),
   signatureCompanyLabel: z.string().min(2).max(120),
@@ -269,6 +270,7 @@ export default async function BrandingPage({
       vatInclusive: String(formData.get("vatInclusive") ?? "false"),
       vatLabel: String(formData.get("vatLabel") ?? ""),
       termsText: String(formData.get("termsText") ?? ""),
+      repairWarrantyText: String(formData.get("repairWarrantyText") ?? "").split(/\r?\n/).map(sanitizeText).filter(Boolean).join("\n"),
       footerText: String(formData.get("footerText") ?? ""),
       paymentAccounts: String(formData.get("paymentAccounts") ?? ""),
       signatureCompanyLabel: String(formData.get("signatureCompanyLabel") ?? ""),
@@ -290,7 +292,7 @@ export default async function BrandingPage({
         documentTitle: "Document title", quotePrefix: "Document code",
         quoteValidityDays: "Quote validity (days)", sequencePadLength: "Number padding",
         vatRatePercent: "VAT rate", vatLabel: "VAT label",
-        termsText: "Terms text", footerText: "Footer text",
+        termsText: "Terms text", repairWarrantyText: "Repair warranty", footerText: "Footer text",
       };
       const detail = parsed.error.issues
         .slice(0, 3)
@@ -335,6 +337,7 @@ export default async function BrandingPage({
       vatInclusive: parsed.data.vatInclusive === "true",
       vatLabel: sanitizeText(parsed.data.vatLabel),
       termsText: sanitizeText(parsed.data.termsText),
+      repairWarrantyText: parsed.data.repairWarrantyText,
       footerText: sanitizeText(parsed.data.footerText),
       // Structured accounts are the source of truth; the rendered "Payment To"
       // block (paymentInstructions) is derived from them so the PDFs need no change.
@@ -509,6 +512,10 @@ export default async function BrandingPage({
               {isShippedDefaultTerms(settings.termsText) ? (
                 <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Leave as is for the standard terms.</p>
               ) : null}
+            </div>
+            <div>
+              <label htmlFor="brand-repairWarrantyText" className={labelClass}>Repair warranty printed on assessment reports</label>
+              <textarea id="brand-repairWarrantyText" name="repairWarrantyText" defaultValue={settings.repairWarrantyText} maxLength={200} placeholder="e.g. 3 months on parts and labour. Liquid damage is not covered." className={`${field} min-h-20`} />
             </div>
             <div>
               <label htmlFor="brand-footerText" className={labelClass}>Line at the bottom of each document</label>

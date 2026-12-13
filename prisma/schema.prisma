@@ -1657,6 +1657,9 @@ model DocumentBrandingSettings {
   vatInclusive          Boolean       @default(false)
   vatLabel              String        @default("VAT")
   termsText             String        @default("We supply equipment and carry out repairs; only the terms relevant to this document apply.\nGoods are subject to stock availability and carry the manufacturer warranty only, where applicable.\nRepair work is carried out only after approval is recorded, and parts availability may affect the timeline.\nPre-existing or hidden faults may affect the outcome of a repair.\nUncollected devices may attract storage fees after notice.")
+  /// The business's own repair warranty, in its own words, printed on assessment
+  /// reports. Empty means it has not stated one, and the report claims none.
+  repairWarrantyText    String        @default("")
   footerText            String        @default("Powered by Duukar — Eagle Info's repair & business management platform. care.eagleinfosolutions.com")
   paymentInstructions   String        @default("")
   paymentAccounts       String        @default("")

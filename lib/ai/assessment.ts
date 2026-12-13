@@ -102,6 +102,7 @@ export async function generateAssessmentDraft(params: {
     "- Vary how you open. Do not begin every field with the device name, and do not fall into the same sentence shape each time — these reports are read in sequence by the same customer.",
     "- Connect the fields into one account: findings should follow from the summary, and the recommended work should follow from the findings. It should read as one technician's assessment, not four disconnected entries.",
     "- Prefer plain, confident statements. No marketing language, no reassurance padding, no hedging, and no filler such as \"please be advised\" or \"kindly note\".",
+    "- Never mention a warranty or guarantee in any field: the report prints the business's own.",
     "- Where the input is thin, say less rather than padding it out. A short precise report is better than a long vague one.",
     "Keep it tight — this is a one-page report. One or two clean sentences per field, and never restate the same point twice.",
     "What each field has to carry (the substance is fixed; the wording is yours):",
@@ -115,8 +116,8 @@ export async function generateAssessmentDraft(params: {
     // model's judgement. The line is handover, not repair: testing is done with
     // the customer present.
     handedOver
-      ? "- riskNotes: 1-2 short sentences — warranty and after-service position, plus any caveat that genuinely matters. The device HAS BEEN HANDED BACK and tested with the customer, so write in the PAST tense throughout: what was done, never what will be done. If nothing specific applies, state the standard position: the system was fully tested after repair and confirmed to be operating normally, and replacement parts carry applicable supplier warranty."
-      : "- riskNotes: 1-2 short sentences — warranty and after-service position, plus any caveat that genuinely matters. The device has NOT been handed back yet and testing happens at handover, so write in the FUTURE tense: what will be done, never claim work as already complete. If nothing specific applies, state the standard position: the system will be fully tested after repair to confirm normal operation, and replacement parts carry applicable supplier warranty.",
+      ? "- riskNotes: 1-2 short sentences — the testing and after-service position, plus any caveat that genuinely matters. The device HAS BEEN HANDED BACK and tested with the customer, so write in the PAST tense throughout: what was done, never what will be done. If nothing specific applies, state the standard position: the system was fully tested after repair and confirmed to be operating normally."
+      : "- riskNotes: 1-2 short sentences — the testing and after-service position, plus any caveat that genuinely matters. The device has NOT been handed back yet and testing happens at handover, so write in the FUTURE tense: what will be done, never claim work as already complete. If nothing specific applies, state the standard position: the system will be fully tested after repair to confirm normal operation.",
     "Plain prose only — no markdown, headings, bullet characters, or code fences inside field values.",
   ].join("\n");
 
