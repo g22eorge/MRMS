@@ -21,6 +21,7 @@ export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
 import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 // Customer-facing repair steps (internal workshop sub-states are collapsed).
 const STEPS = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
@@ -134,7 +135,7 @@ export default async function PortalRepairDetail({
     : null;
   const awaitingApproval = job.status === "AWAITING_APPROVAL";
   const companyName = client.organization || client.fullName;
-  const device = [job.brand, job.model].filter(Boolean).join(" ") || "Device";
+  const device = shownDeviceName(job.brand, job.model) || "Device";
 
   // A draft or voided invoice is the shop's working copy, not the client's bill.
   const invoice = job.invoice && job.invoice.status !== "DRAFT" && job.invoice.status !== "VOID" ? job.invoice : null;

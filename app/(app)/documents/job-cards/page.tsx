@@ -70,6 +70,7 @@ type SearchParams = { q?: string; status?: string; period?: string; page?: strin
 
 import { PAGE_SIZE, PAGE_SIZES, parsePageSize } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export default async function JobCardsPage({
   searchParams,
@@ -172,7 +173,7 @@ export default async function JobCardsPage({
     const clientPhone = job.client.phone.replace(/\D/g, "");
     const waPhone = clientPhone.startsWith("0") ? "256" + clientPhone.slice(1) : clientPhone;
     const waText = encodeURIComponent(
-      `Hi ${job.client.fullName}, your device (${job.brand} ${job.model}) has been received at our workshop.\n\nJob #: ${job.jobNumber}\nIssue noted: ${job.issueDescription.slice(0, 80)}${job.issueDescription.length > 80 ? "…" : ""}\n\nWe'll update you as soon as diagnosis is complete.`,
+      `Hi ${job.client.fullName}, your device${shownDeviceName(job.brand, job.model) ? ` (${shownDeviceName(job.brand, job.model)})` : ""} has been received at our workshop.\n\nJob #: ${job.jobNumber}\nIssue noted: ${job.issueDescription.slice(0, 80)}${job.issueDescription.length > 80 ? "…" : ""}\n\nWe'll update you as soon as diagnosis is complete.`,
     );
     return (
       <>
@@ -320,7 +321,7 @@ export default async function JobCardsPage({
             cell: (job) => (
               <span className="inline-flex items-center gap-1.5">
                 <DeviceIcon type={job.deviceType} />
-                <span className="text-[var(--ink)]">{job.brand} {job.model}</span>
+                <span className="text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || "Device"}</span>
               </span>
             ),
           },
@@ -348,7 +349,7 @@ export default async function JobCardsPage({
               </span>
               <span className="mt-1 block text-[0.8125rem] font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{clientDisplayName(job.client)}</span>
               <span className="block text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                {job.brand} {job.model}, received {formatEATDate(job.receivedAt)}
+                {shownDeviceName(job.brand, job.model) || "Device"}, received {formatEATDate(job.receivedAt)}
               </span>
             </Link>
             {/* Outside the row link, so a tap dials instead of opening the job. */}

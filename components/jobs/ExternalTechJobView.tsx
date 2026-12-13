@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { updateJobAction } from "@/app/(app)/jobs/[id]/actions";
 import { formatEATDateTime } from "@/lib/date-eat";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 type ExternalJob = {
   id: string;
@@ -89,7 +90,7 @@ export function ExternalTechJobView({
           </div>
         ) : null}
         <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-          {[job.brand, job.model].filter(v => v && v !== "Unknown").join(" ") || plainCode(job.deviceType)}
+          {shownDeviceName(job.brand, job.model) || plainCode(job.deviceType)}
         </p>
         <p className="mt-1 text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Serial/IMEI: {job.serialOrImei ?? "-"}</p>
         <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Accessories: {job.accessories ?? "-"}</p>

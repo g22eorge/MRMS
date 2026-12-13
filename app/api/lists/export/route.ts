@@ -32,6 +32,7 @@ import { prisma } from "@/lib/prisma";
 import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 import { zoneOrDefault } from "@/lib/zoned-time";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 
@@ -248,7 +249,7 @@ const EXPORTS: Record<string, ListExport> = {
           jobNumber: job.jobNumber,
           received: csvDate(job.receivedAt, zone),
           status: csvWords(job.status),
-          device: [job.device?.brand ?? job.brand, job.device?.model ?? job.model].filter(Boolean).join(" "),
+          device: shownDeviceName(job.device?.brand ?? job.brand, job.device?.model ?? job.model),
           client: job.client ? clientDisplayName(job.client, "") : "",
           phone: job.client?.phone ?? "",
           assignedTo: job.assignedTo?.name ?? job.oneTimeExternalAssignment?.technicianName ?? "",

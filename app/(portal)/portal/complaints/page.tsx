@@ -17,6 +17,7 @@ import {
   COMPLAINT_STATUS_STYLES,
   COMPLAINT_CHANNEL_WEB,
 } from "@/lib/complaints";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 import type { ComplaintCategory } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -150,7 +151,7 @@ export default async function PortalComplaintsPage({
               <option value="">General — not about a specific repair</option>
               {jobs.map((j) => (
                 <option key={j.id} value={j.id}>
-                  {j.jobNumber}{[j.brand, j.model].filter(Boolean).length ? ` — ${[j.brand, j.model].filter(Boolean).join(" ")}` : ""}
+                  {j.jobNumber}{shownDeviceName(j.brand, j.model) ? ` — ${shownDeviceName(j.brand, j.model)}` : ""}
                 </option>
               ))}
             </select>

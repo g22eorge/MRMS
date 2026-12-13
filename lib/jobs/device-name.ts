@@ -25,3 +25,13 @@ export function printedDeviceName(brand?: string | null, model?: string | null):
   }
   return `${b} ${m}`;
 }
+
+/**
+ * A device's name on a screen or in a message. "Unknown" is what old records
+ * hold where nothing was typed, so it is left out; the result is empty when
+ * nothing is known, and the caller says what to show instead.
+ */
+export function shownDeviceName(brand?: string | null, model?: string | null): string {
+  const known = (value?: string | null) => (value?.trim() === "Unknown" ? "" : value);
+  return printedDeviceName(known(brand), known(model));
+}

@@ -19,6 +19,7 @@ import { VisitActions } from "./VisitActions";
 import { clientDisplayName } from "@/lib/client-name";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const STATUS_LABELS: Record<FieldVisitStatus, string> = {
   SCHEDULED: "Scheduled",
   EN_ROUTE: "On the way",
@@ -96,7 +97,7 @@ export default async function FieldVisitDetailPage({
     isManager ||
     (isFieldTech && visit.assignedToId === user.id);
 
-  const device = [visit.job?.brand, visit.job?.model].filter(Boolean).join(" ").trim();
+  const device = shownDeviceName(visit.job?.brand, visit.job?.model);
   // What has happened to the visit, oldest first. The rail holds the facts;
   // this is the only place the times after scheduling are shown.
   const activity: ActivityItem[] = [

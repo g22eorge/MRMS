@@ -12,6 +12,7 @@ import { getOrgModules } from "@/lib/module-access";
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
 import { statusLabel } from "./shared";
 import { DEFAULT_ZONE, zonedStartOfDay, zonedStartOfMonth } from "@/lib/zoned-time";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 type ExpenseSumGroup = { currency: string; exchangeRateToBase: number | null; _sum: { amount: number | null } };
 
@@ -305,7 +306,7 @@ export async function loadAdminDashboardData(
     const key = normalizeJobStatus(j.status);
     return {
       id: j.id,
-      device: `${j.brand} ${j.model}`.trim(),
+      device: shownDeviceName(j.brand, j.model),
       statusLabel: statusLabel[key],
       dot: RECENT_DOT[key] ?? "bg-[var(--ink-muted)]/40",
       ago: relTimeAgo(today.getTime() - new Date(j.updatedAt).getTime()),

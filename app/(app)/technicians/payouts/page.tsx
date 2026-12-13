@@ -19,6 +19,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { icontains } from "@/lib/db/search";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 type SearchParams = {
   q?: string;
@@ -175,7 +176,7 @@ export default async function TechnicianPayoutsPage({
       payout, feeAmount, paidAmount, balance, isPaid, isPartPaid,
       label: isPaid ? "Paid" : isPartPaid ? "Partially paid" : "Unpaid",
       tone: (isPaid ? "success" : isPartPaid ? "info" : "warning") as "success" | "info" | "warning",
-      device: [job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || "Device",
+      device: shownDeviceName(job.brand, job.model) || "Device",
     };
   }
 

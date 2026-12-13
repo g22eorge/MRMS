@@ -10,6 +10,7 @@ import { publicReviewUrl } from "@/lib/notifications/client-messages";
 import { prisma } from "@/lib/prisma";
 import { clientIpFrom } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Rate your repair", robots: { index: false, follow: false } };
@@ -94,7 +95,7 @@ export default async function RateJobPage({ searchParams }: { searchParams: Prom
     redirect(back);
   }
 
-  const device = [job.device?.brand, job.device?.model].filter(Boolean).join(" ");
+  const device = shownDeviceName(job.device?.brand, job.device?.model);
   return (
     <FeedbackShell shopName={shopName} title="How did we do?">
       <p className="text-center text-sm text-[var(--ink-muted)]">

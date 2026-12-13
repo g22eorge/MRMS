@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { printedDeviceName } from "@/lib/jobs/device-name";
+import { Glob } from "bun";
+
+import { printedDeviceName, shownDeviceName } from "@/lib/jobs/device-name";
 
 describe("the device name on a customer's documents", () => {
   test("says the brand once when the model already starts with it", () => {
@@ -40,5 +42,30 @@ describe("the device name on a customer's documents", () => {
       expect(source).toContain("printedDeviceName(");
       expect(source).not.toMatch(/brand\} \$\{|\.brand, \w+\.model\]/);
     }
+  });
+});
+
+describe("the device name on a screen or in a message", () => {
+  test("says the brand once and leaves out Unknown", () => {
+    expect(shownDeviceName("HP", "HP ENVY X360")).toBe("HP ENVY X360");
+    expect(shownDeviceName("Unknown", "XPS 13")).toBe("XPS 13");
+    expect(shownDeviceName("Dell", "Unknown")).toBe("Dell");
+    expect(shownDeviceName("Unknown", "Unknown")).toBe("");
+    expect(shownDeviceName(null, undefined)).toBe("");
+  });
+
+  test("nothing joins brand and model by hand", async () => {
+    const byHand = [
+      /brand\)?(?: \?\? "")?\}\s+\$?\{[^{}]*\bmodel\b/i,
+      /\[[^[\]]*\bbrand,\s[^[\]]*\bmodel\]\s*\.filter\([^\n]*\)\s*\.join\(/i,
+    ];
+    const found: string[] = [];
+    for (const root of ["app", "components", "emails", "lib"]) {
+      for await (const file of new Glob("**/*.{ts,tsx}").scan(root)) {
+        const source = readFileSync(`${root}/${file}`, "utf8");
+        if (byHand.some((pattern) => pattern.test(source))) found.push(`${root}/${file}`);
+      }
+    }
+    expect(found).toEqual([]);
   });
 });

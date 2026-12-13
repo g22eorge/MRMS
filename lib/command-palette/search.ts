@@ -11,6 +11,7 @@ import { phoneLookupVariants } from "@/lib/phone";
 import type { CommandPaletteUser } from "./quick-actions";
 import type { CommandPaletteSearchHit } from "./types";
 import { icontains } from "@/lib/db/search";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const RESULT_LIMIT = 5;
 
@@ -91,7 +92,7 @@ export async function searchCommandPalette(params: {
       });
 
       for (const job of jobs) {
-        const device = [job.brand, job.model].filter(Boolean).join(" ").trim();
+        const device = shownDeviceName(job.brand, job.model);
         hits.push({
           id: `job-${job.id}`,
           kind: "job",
@@ -116,7 +117,7 @@ export async function searchCommandPalette(params: {
       });
 
       for (const job of jobs) {
-        const device = [job.brand, job.model].filter(Boolean).join(" ").trim();
+        const device = shownDeviceName(job.brand, job.model);
         const clientLine = job.client
           ? `${clientDisplayName(job.client)}${job.client.phone ? ` · ${job.client.phone}` : ""}`
           : device || job.status.replaceAll("_", " ");

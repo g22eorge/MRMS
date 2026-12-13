@@ -25,6 +25,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 
@@ -244,7 +245,7 @@ export default async function PartDetailPage({
                       )}
                       {res.job?.device && (
                         <p className="truncate text-[0.6875rem] text-[var(--ink-muted)]">
-                          {res.job.device.brand} {res.job.device.model}
+                          {shownDeviceName(res.job.device.brand, res.job.device.model) || "Device"}
                         </p>
                       )}
                     </div>

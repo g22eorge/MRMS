@@ -19,6 +19,7 @@ import { RowActionsMenu, MenuActionButton, MenuActionLink } from "@/components/s
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { formatEATMediumDate } from "@/lib/date-eat";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 /* ── helpers ── */
 const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
   PENDING_INTAKE:     { label: "Pending",   tone: "warning" },
@@ -545,7 +546,7 @@ function MobileCard({
   canManageIntake: boolean;
   isAdmin: boolean;
 }) {
-  const device = [req.brand, req.model].filter(Boolean).join(" ") || (DEVICE_LABEL[req.deviceType] ?? req.deviceType);
+  const device = shownDeviceName(req.brand, req.model) || (DEVICE_LABEL[req.deviceType] ?? req.deviceType);
   return (
     <div
       role="button"
@@ -783,7 +784,7 @@ export function IntakeClient({
               <div className="min-w-0 max-w-[22rem] lg:max-w-[16rem] xl:max-w-[18rem] 2xl:max-w-[22rem]">
                 <div className="truncate font-semibold text-[var(--ink)]">{req.customerName}</div>
                 <div className="truncate text-[0.75rem] text-[var(--ink-muted)]">
-                  {[req.brand, req.model].filter(Boolean).join(" ") || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}
+                  {shownDeviceName(req.brand, req.model) || (DEVICE_LABEL[req.deviceType] ?? req.deviceType)}
                 </div>
               </div>
             ),

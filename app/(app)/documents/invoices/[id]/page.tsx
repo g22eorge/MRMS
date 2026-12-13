@@ -41,6 +41,7 @@ import { StockRefused } from "@/lib/inventory/stock";
 import { invoiceMovesStock, replaceInvoiceLines } from "@/lib/commercial/invoice-stock";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const INVOICE_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   ISSUED: "sky",
@@ -396,7 +397,7 @@ export default async function InvoiceDetailPage({
   );
 
   const related = invoice.job
-    ? [{ label: invoice.job.jobNumber, href: `/jobs/${linkRef(invoice.job.jobNumber, invoice.job.id)}`, sub: `${invoice.job.brand} ${invoice.job.model}`.trim() || "Job" }]
+    ? [{ label: invoice.job.jobNumber, href: `/jobs/${linkRef(invoice.job.jobNumber, invoice.job.id)}`, sub: shownDeviceName(invoice.job.brand, invoice.job.model) || "Job" }]
     : [];
 
   const rows = [

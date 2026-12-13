@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { PortalHeader } from "@/components/portal/PortalHeader";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +109,7 @@ export default async function PortalDashboardPage() {
                 <Link href={`/portal/repairs/${job.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-[var(--panel-strong)]/40">
                   <div className="min-w-0">
                     <span className="mono block whitespace-nowrap font-semibold text-[var(--ink)]">{job.jobNumber}</span>
-                    <span className="block text-[var(--ink-muted)]">{[job.brand, job.model].filter(Boolean).join(" ") || "Device"}</span>
+                    <span className="block text-[var(--ink-muted)]">{shownDeviceName(job.brand, job.model) || "Device"}</span>
                   </div>
                   <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
                     {portalStatusLabel(job.status)}

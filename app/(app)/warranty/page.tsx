@@ -23,6 +23,7 @@ import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMe
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { formatMoney } from "@/lib/currency";
 import { warrantyCostSummary, WARRANTY_COST_PERIODS, type WarrantyCostPeriod } from "@/lib/warranty/cost";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 
@@ -157,7 +158,7 @@ export default async function WarrantyClaimsPage({
   const jobHref = (job: { id: string; jobNumber: string }) => `/jobs/${linkRef(job.jobNumber, job.id)}`;
   type ClaimRow = (typeof claims)[number];
   const deviceOf = (claim: ClaimRow) =>
-    [claim.originalJob?.brand, claim.originalJob?.model].filter((v) => v && v !== "Unknown").join(" ") || "Device not recorded";
+    shownDeviceName(claim.originalJob?.brand, claim.originalJob?.model) || "Device not recorded";
   const clientOf = (claim: ClaimRow) =>
     claim.originalJob?.client ? clientDisplayName(claim.originalJob.client, "No client") : "No client";
   const statusBadge = (claim: ClaimRow) => (

@@ -34,6 +34,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { jobAttentionItems } from "@/lib/jobs/attention";
 import { openWorkSections } from "@/lib/jobs/work-sections";
 import { FoldSection } from "@/components/shared/FoldSection";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const tabs = ["overview", "client", "diagnosis", "repair", "financials", "documents", "timeline", "photos", "messages"] as const;
 
 function formatUtcDateTime(value: Date | string) {
@@ -1208,7 +1209,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <span className="mono text-[0.8125rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
             </div>
             <h1 className="text-[1.375rem] font-black leading-tight tracking-tight text-[var(--ink)]">
-              {[job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || job.deviceType}
+              {shownDeviceName(job.brand, job.model) || job.deviceType}
             </h1>
             <p className="mt-1 line-clamp-2 text-sm leading-snug text-[var(--ink-muted)]">{job.issueDescription}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.75rem] text-[var(--ink-muted)]">
@@ -1411,7 +1412,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-[0.875rem] font-bold text-[var(--ink)]">{[job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || job.deviceType}</p>
+              <p className="text-[0.875rem] font-bold text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || job.deviceType}</p>
               <p className="mt-0.5 text-[0.71875rem] leading-snug text-[var(--ink-muted)] [overflow-wrap:anywhere]">{previewText(job.issueDescription, 90)}</p>
             </div>
           </div>

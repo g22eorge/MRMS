@@ -21,6 +21,7 @@ import { jobVatDefault } from "@/lib/commercial/vat";
 import { notifyClientJobCreated, notifyJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord } from "@/lib/branches/scope";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const deviceSchema = z
   .object({
@@ -389,7 +390,7 @@ export async function createJobAction(
         jobId: j.id,
         jobNumber: j.jobNumber,
         clientName: parsed.data.fullName ?? "Client",
-        deviceLabel: firstDevice ? `${firstDevice.brand} ${firstDevice.model ?? ""}`.trim() : "Device",
+        deviceLabel: firstDevice ? shownDeviceName(firstDevice.brand, firstDevice.model) || "Device" : "Device",
         actorName: user.name ?? user.email ?? "Unknown",
       }).catch(() => {});
     }

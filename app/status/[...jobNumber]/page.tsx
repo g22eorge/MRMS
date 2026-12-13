@@ -6,6 +6,7 @@ import { unlockJobStatus } from "@/lib/public-status-unlock";
 import type { Metadata } from "next";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { CountWhenShown } from "@/components/public/VisitorCount";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 
@@ -189,7 +190,7 @@ export default async function PublicStatusPage({
       ? formatMinutes(job.timelineMinMinutes, job.timelineMaxMinutes)
       : null);
 
-  const deviceName = [job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ");
+  const deviceName = shownDeviceName(job.brand, job.model);
 
   return (
     <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">

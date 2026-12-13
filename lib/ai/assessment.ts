@@ -4,6 +4,7 @@ import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
 import { modelId, supportsEffort } from "@/lib/ai/model-name";
 import { getAnthropicApiKey } from "@/lib/platform-settings";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export type AssessmentDraft = {
   summary: string;
@@ -123,7 +124,7 @@ export async function generateAssessmentDraft(params: {
 
   const prompt = [
     `Repair job number: ${j.jobNumber}`,
-    `Device: ${j.brand} ${j.model} (${j.deviceType})`,
+    `Device: ${shownDeviceName(j.brand, j.model) || "make not recorded"} (${j.deviceType})`,
     `Reported issue: ${j.issueDescription}`,
     `Technician diagnosis: ${j.diagnosisNotes ?? "n/a"}`,
     `Recommended repair: ${j.recommendedRepair ?? "n/a"}`,

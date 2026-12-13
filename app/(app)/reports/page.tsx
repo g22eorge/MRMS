@@ -33,6 +33,7 @@ import { requireModule, OrgModule } from "@/lib/module-access";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { quoteAcceptance } from "@/lib/reports/quote-acceptance";
 import { barWidthPct, percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string; branch?: string };
 
@@ -1244,7 +1245,7 @@ export default async function ReportsPage({
                         <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
                         <StatusBadge tone={job.daysPending >= 3 ? "danger" : "warning"}>{days(job.daysPending)}</StatusBadge>
                       </div>
-                      <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{deviceLabel[job.deviceType] ?? job.deviceType}, {job.brand} {job.model}</p>
+                      <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{[deviceLabel[job.deviceType] ?? job.deviceType, shownDeviceName(job.brand, job.model)].filter(Boolean).join(", ")}</p>
                     </div>
                   )}
                   columns={[
@@ -1259,7 +1260,7 @@ export default async function ReportsPage({
                       key: "device",
                       header: "Device",
                       className: "text-[var(--ink-muted)]",
-                      cell: (job) => `${deviceLabel[job.deviceType] ?? job.deviceType}, ${job.brand} ${job.model}`,
+                      cell: (job) => [deviceLabel[job.deviceType] ?? job.deviceType, shownDeviceName(job.brand, job.model)].filter(Boolean).join(", "),
                     },
                     {
                       key: "pending",

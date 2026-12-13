@@ -44,6 +44,7 @@ import { icontains } from "@/lib/db/search";
 import { enumLabel } from "@/lib/labels";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -354,7 +355,7 @@ export default async function ClientDetailPage({
         : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
     }`;
   type JobRow = ClientDetail["jobs"][number];
-  const deviceName = (job: JobRow) => [job.brand, job.model].filter((v) => v && v !== "Unknown").join(" ") || "Device";
+  const deviceName = (job: JobRow) => shownDeviceName(job.brand, job.model) || "Device";
   const jobHref = (job: JobRow) => `/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/clients/${client.id}&returnLabel=Client`;
   const accountName = (c: { organization: string | null; fullName: string }) =>
     c.organization ? `${c.organization}, ${c.fullName}` : c.fullName;

@@ -2,11 +2,10 @@ import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { Role } from "@prisma/client";
 import { DataTable, type DataTableColumn, type TableSort } from "@/components/ui/DataTable";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 function deviceName(brand?: string | null, model?: string | null) {
-  const b = brand && brand !== "Unknown" ? brand : "";
-  const m = model && model !== "Unknown" ? model : "";
-  return [b, m].filter(Boolean).join(" ") || null;
+  return shownDeviceName(brand, model) || null;
 }
 
 function jobAgeDays(receivedAt: Date): number {

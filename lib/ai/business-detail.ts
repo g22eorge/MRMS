@@ -6,6 +6,7 @@ import { listOverdueInvoices } from "@/lib/finance/reconciliation";
 import { isJobOverdue } from "@/lib/jobs/overdue";
 import { enumLabel } from "@/lib/labels";
 import { prisma } from "@/lib/prisma";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const LISTED = 12;
 
@@ -53,7 +54,7 @@ export async function loadBusinessDetail(params: {
     if (why.length === 0) return [];
     return [{
       job: job.jobNumber,
-      device: redactPii(`${job.brand} ${job.model}`.trim()).slice(0, 60),
+      device: redactPii(shownDeviceName(job.brand, job.model) || "Device").slice(0, 60),
       stage: enumLabel(job.status),
       daysSinceReceived: daysBetween(job.receivedAt, now),
       hasTechnician: job.assignedToId !== null || job.oneTimeExternalAssignment !== null,

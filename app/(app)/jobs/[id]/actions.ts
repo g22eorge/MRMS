@@ -49,6 +49,7 @@ import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const workflowReasonValues = [
   "NONE",
   "PARTS_PENDING",
@@ -661,7 +662,7 @@ export async function updateJobAction(formData: FormData) {
   // a committed write into an error response, nor skip the history row.
   try {
     if (existing.assignedToId !== job.assignedToId && job.assignedToId) {
-      await notifyJobAssigned(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, job.assignedToId);
+      await notifyJobAssigned(orgId, job.id, job.jobNumber, shownDeviceName(job.brand, job.model) || "Device", job.assignedToId);
     }
 
     // An outside technician's price for the work (finding 7).
@@ -671,17 +672,17 @@ export async function updateJobAction(formData: FormData) {
       payload.externalTechBill > 0 &&
       payload.externalTechBill !== existing.externalTechBill
     ) {
-      await notifyEstimateSubmitted(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, payload.externalTechBill);
+      await notifyEstimateSubmitted(orgId, job.id, job.jobNumber, shownDeviceName(job.brand, job.model) || "Device", payload.externalTechBill);
     }
 
     if (existing.repairTimeline !== job.repairTimeline && job.repairTimeline) {
-      await notifyTimelineUpdate(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, job.repairTimeline);
+      await notifyTimelineUpdate(orgId, job.id, job.jobNumber, shownDeviceName(job.brand, job.model) || "Device", job.repairTimeline);
     }
 
     if (existing.timelineNote !== (job as typeof job & { timelineNote?: string | null }).timelineNote) {
       const nextNote = (job as typeof job & { timelineNote?: string | null }).timelineNote;
       if (nextNote) {
-        await notifyDelayNote(orgId, job.id, job.jobNumber, `${job.brand} ${job.model}`, nextNote);
+        await notifyDelayNote(orgId, job.id, job.jobNumber, shownDeviceName(job.brand, job.model) || "Device", nextNote);
       }
     }
   } catch (notifyError) {

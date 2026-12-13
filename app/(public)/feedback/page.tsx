@@ -15,6 +15,7 @@ import {
   COMPLAINT_CATEGORIES,
   COMPLAINT_CHANNEL_WEB,
 } from "@/lib/complaints";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 import type { ComplaintCategory } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -222,7 +223,7 @@ export default async function FeedbackPage({
             {jobInfo && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-500/30 dark:bg-emerald-500/10">
                 <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  {jobInfo.brand} {jobInfo.model}
+                  {shownDeviceName(jobInfo.brand, jobInfo.model) || "Device"}
                 </p>
               </div>
             )}

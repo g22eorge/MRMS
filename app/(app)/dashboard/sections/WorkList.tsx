@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 /**
  * A short, clickable list on a role home: a title with its full count, up to a
@@ -108,5 +109,5 @@ export function daysSince(from: Date, now: Date = new Date()): { days: number; l
 }
 
 export function deviceName(brand?: string | null, model?: string | null, fallback = "Device"): string {
-  return [brand, model].filter((v) => v && v !== "Unknown").join(" ") || fallback;
+  return shownDeviceName(brand, model) || fallback;
 }

@@ -3,6 +3,7 @@ import * as React from "react";
 import { Button, Section, Text } from "@react-email/components";
 
 import { EmailLayout } from "@/emails/_components/EmailLayout";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 function label(value: string | null | undefined) {
   return value && value.trim() ? value.trim() : "-";
@@ -52,7 +53,7 @@ export function RepairRequestAlertEmail(props: RepairRequestAlertEmailProps) {
           <strong>Device</strong>: {label(props.deviceType)}
         </Text>
         <Text style={row}>
-          <strong>Brand/Model</strong>: {label(props.brand)} {label(props.model)}
+          <strong>Brand/Model</strong>: {label(shownDeviceName(props.brand, props.model))}
         </Text>
         <Text style={row}>
           <strong>Handover</strong>: {label(props.handoverMethod)}

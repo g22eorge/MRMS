@@ -6,6 +6,7 @@ import { requirePortalSection } from "@/lib/portal/sections";
 import { prisma } from "@/lib/prisma";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 import { icontains } from "@/lib/db/search";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export default async function PortalRepairsPage({
               <li key={r.id} className="flex items-center justify-between px-4 py-2.5 text-[0.8125rem]">
                 <div>
                   <span className="mono font-semibold text-[var(--ink)]">{r.requestNumber}</span>
-                  <span className="ml-2 text-[var(--ink-muted)]">{[r.brand, r.model].filter(Boolean).join(" ") || r.deviceType.replaceAll("_", " ")}</span>
+                  <span className="ml-2 text-[var(--ink-muted)]">{shownDeviceName(r.brand, r.model) || r.deviceType.replaceAll("_", " ")}</span>
                 </div>
                 <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-300">Pending review</span>
               </li>
@@ -107,7 +108,7 @@ export default async function PortalRepairsPage({
                   <div className="min-w-0">
                     <span className="mono block whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--ink)]">{job.jobNumber}</span>
                     <span className="block text-[0.8125rem] text-[var(--ink-muted)]">
-                      {[job.brand, job.model].filter(Boolean).join(" ") || "Device"}
+                      {shownDeviceName(job.brand, job.model) || "Device"}
                       {job.serialOrImei ? <span className="text-[0.6875rem]"> · {job.serialOrImei}</span> : null}
                     </span>
                   </div>

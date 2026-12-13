@@ -18,6 +18,7 @@ import {
 import { whatsappErrorCode } from "@/lib/notifications/meta-error";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { RepairRequestAlertEmail } from "@/emails/RepairRequestAlertEmail";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const MAX_ATTEMPTS = 8;
 const LOCK_TTL_MS = 2 * 60 * 1000;
@@ -462,7 +463,7 @@ async function deliverEmail(row: {
         `Phone: ${request.phone}`,
         `Email: ${request.email ?? ""}`,
         `Device: ${request.deviceType}`,
-        `Brand/Model: ${request.brand} ${request.model ?? ""}`,
+        `Brand/Model: ${shownDeviceName(request.brand, request.model) || "not given"}`,
         `Handover: ${request.handoverMethod}`,
         "",
         "Problem:",

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { createJobAction } from "@/app/(app)/jobs/new/actions";
 
 import { clientDisplayName } from "@/lib/client-name";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const steps = ["Client Info", "Device Info", "Issue", "Review"] as const;
 
 type DeviceDraft = {
@@ -673,7 +674,7 @@ export function NewJobStepper({
               <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                 <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
                 <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
-                <p className="text-sm"><span className="font-medium">Model:</span> {[d.brand, d.model].filter(Boolean).join(" ") || "—"}</p>
+                <p className="text-sm"><span className="font-medium">Model:</span> {shownDeviceName(d.brand, d.model) || "—"}</p>
                 {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial/IMEI:</span> {d.serialOrImei}</p> : null}
                 <p className="mt-2 text-sm"><span className="font-medium">Issue:</span> {d.issueDescription || "—"}</p>
               </div>

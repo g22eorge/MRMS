@@ -26,6 +26,7 @@ import { overdueJobWhere } from "@/lib/jobs/overdue";
 import { alertUsers } from "@/lib/notifications/staff-alerts";
 import { loadOrgZone } from "@/lib/org-zone";
 import { prisma } from "@/lib/prisma";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 /** Who hears about every overdue repair and late order in their reach. */
 const MANAGER_ROLES = ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"] as const;
@@ -80,7 +81,7 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
     const limit = branchLimit(user);
     return limit ? rows.filter((r) => r.branchId === limit) : rows;
   };
-  const jobLine = (j: (typeof jobs)[number]) => `${j.jobNumber} (${[j.brand, j.model].filter(Boolean).join(" ")})`;
+  const jobLine = (j: (typeof jobs)[number]) => `${j.jobNumber} (${shownDeviceName(j.brand, j.model) || "Device"})`;
   const orderLine = (o: (typeof orders)[number]) =>
     `${o.reference ?? "an order"} from ${o.supplier?.name ?? "a supplier"}`;
   const stockLine = (p: (typeof lowStock)[number]) =>

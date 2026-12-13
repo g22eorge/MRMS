@@ -22,11 +22,10 @@ import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { StatCards } from "@/components/ui/StatCards";
 import { icontains } from "@/lib/db/search";
 import { OVERDUE_FACTS_SELECT, OVERDUE_FALLBACK_DAYS, isJobOverdue } from "@/lib/jobs/overdue";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 function deviceName(brand?: string | null, model?: string | null) {
-  const b = brand && brand !== "Unknown" ? brand : "";
-  const m = model && model !== "Unknown" ? model : "";
-  return [b, m].filter(Boolean).join(" ") || null;
+  return shownDeviceName(brand, model) || null;
 }
 
 const deviceLabel: Record<string, string> = {

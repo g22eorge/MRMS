@@ -17,6 +17,7 @@ import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
 import { sendIntakeDecision } from "@/lib/notifications/client-messages";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { convertRepairRequest } from "@/lib/repair-requests/convert";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const listSchema = z.object({
   take: z.coerce.number().int().positive().max(500).optional(),
@@ -202,7 +203,7 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
         jobId: job.id,
         jobNumber: job.jobNumber,
         clientName: req.customerName,
-        deviceLabel: `${req.brand} ${req.model ?? ""}`.trim() || "Device",
+        deviceLabel: shownDeviceName(req.brand, req.model) || "Device",
         actorName: user.name ?? user.email ?? "Staff",
       }).catch(() => {});
 

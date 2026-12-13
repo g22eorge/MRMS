@@ -40,6 +40,7 @@ import { flash } from "@/lib/flash";
 import { PartPickerField } from "@/components/forms/PartPickerField";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 const QUOTATION_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "sky",
@@ -250,7 +251,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   ];
 
   const related = [
-    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: `${quotation.job.brand} ${quotation.job.model}`.trim() || "Job" }] : []),
+    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: shownDeviceName(quotation.job.brand, quotation.job.model) || "Job" }] : []),
     ...(convertedInvoice ? [{ label: convertedInvoice.invoiceNumber, href: `/documents/invoices/${linkRef(convertedInvoice.invoiceNumber, convertedInvoice.id)}`, sub: "Converted invoice" }] : []),
   ];
 
