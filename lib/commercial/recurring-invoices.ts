@@ -11,6 +11,10 @@ import { normalizeCurrency, roundMoney } from "@/lib/currency";
 import { computeVat } from "@/lib/commercial/vat";
 import { getReferenceRate } from "@/lib/currency/reference-rate";
 import { findRecentDuplicate } from "@/lib/dedup";
+import { clientDisplayName } from "@/lib/client-name";
+import { startOfMonthIn } from "@/lib/date-ranges";
+import { loadOrgZone } from "@/lib/org-zone";
+import { alertStaff } from "@/lib/notifications/staff-alerts";
 
 /** Recurring invoices do not offer MONTH_END; anything else repeats monthly. */
 const INVOICE_FREQUENCIES = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"] as const;
@@ -195,21 +199,61 @@ export async function raiseDueRecurringInvoicesForOrg(orgId: string, now = new D
   const run: RecurringInvoiceRun = { due: 0, raised: 0, skipped: 0, failed: 0 };
   const due = await prisma.recurringInvoice.findMany({
     where: { orgId, org: orgsWithModule("INVOICING"), isActive: true, autoIssue: true, nextDueAt: { lte: now } },
-    select: { id: true, nextDueAt: true },
+    select: { id: true, nextDueAt: true, frequency: true, subject: true, branchId: true, client: { select: { fullName: true, organization: true } } },
     orderBy: { nextDueAt: "asc" },
   });
   run.due = due.length;
+  const waiting: typeof due = [];
   for (const rec of due) {
     try {
       const result = await raiseRecurringInvoice({ orgId, recurringId: rec.id, scheduledFor: rec.nextDueAt, now });
       if (result.raised) run.raised += 1;
       else run.skipped += 1;
+      if (!result.raised && result.reason === "plan-limit") waiting.push(rec);
     } catch (error) {
       console.error(`[recurring-invoices] raising ${rec.id} for org ${orgId} failed:`, error);
       run.failed += 1;
     }
   }
+  await alertWaiting(orgId, waiting, now).catch((error) => {
+    console.error(`[recurring-invoices] org ${orgId}: the waiting alert failed:`, error);
+  });
   return run;
+}
+
+type Waiting = { id: string; nextDueAt: Date; frequency: string; subject: string; branchId: string; client: { fullName: string; organization: string | null } };
+
+/**
+ * Tells those who can see the plan that a recurring invoice is due but the
+ * month's documents are used. Once for each due date, and again in each new
+ * month it still waits; the audit entry is what remembers it.
+ */
+async function alertWaiting(orgId: string, waiting: Waiting[], now: Date): Promise<void> {
+  if (waiting.length === 0) return;
+  const monthStart = startOfMonthIn(now, await loadOrgZone(orgId));
+  const action = "RECURRING_INVOICE_WAITING";
+  const byBranch = new Map<string, Waiting[]>();
+  for (const rec of waiting) {
+    const told = await prisma.systemAuditEvent.findFirst({
+      where: { orgId, entityType: "RecurringInvoice", entityId: rec.id, action, createdAt: { gte: rec.nextDueAt > monthStart ? rec.nextDueAt : monthStart } },
+      select: { id: true },
+    });
+    if (!told) byBranch.set(rec.branchId, [...(byBranch.get(rec.branchId) ?? []), rec]);
+  }
+  for (const [branchId, recs] of byBranch) {
+    const one = recs.length === 1;
+    const names = recs.slice(0, 3).map((r) => `${clientDisplayName(r.client)} (${r.subject})`).join(", ");
+    await alertStaff(orgId, {
+      type: "BILLING",
+      title: one ? "A recurring invoice is waiting" : `${recs.length} recurring invoices are waiting`,
+      message: `${names}${recs.length > 3 ? ` and ${recs.length - 3} more` : ""}. Your plan's quotations and invoices for this month are used. ${one ? "It is" : "They are"} raised when there is room: next month, or after an upgrade.${
+        recs.some((r) => r.frequency === "WEEKLY") ? " A weekly one is raised once, not for each week missed." : ""
+      }`,
+    }, { roles: ["ADMIN", "MANAGER", "FINANCE"], branchId });
+    for (const rec of recs) {
+      await recordAudit({ orgId, entityType: "RecurringInvoice", entityId: rec.id, action, summary: `Waiting: no quotations or invoices left this month (${rec.subject})` });
+    }
+  }
 }
 
 /** The daily job for every business. One business's failure never stops the rest. */

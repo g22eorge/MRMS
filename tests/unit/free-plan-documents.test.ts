@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { recordAudit } from "@/lib/audit/record";
 import { invoiceCustomerFixed, quotationCustomerFixed } from "@/lib/billing/document-customer";
 import { FREE_MODULES } from "@/lib/billing/free-plan";
-import { raiseRecurringInvoice } from "@/lib/commercial/recurring-invoices";
+import { raiseDueRecurringInvoicesForOrg, raiseRecurringInvoice } from "@/lib/commercial/recurring-invoices";
 import { claimDocument, countDocumentsThisMonth, DocumentLimitReached, PLAN_LIMITS } from "@/lib/plan-limits";
 import { activityThisMonth } from "@/lib/platform/activity";
+import { notificationHref } from "@/lib/notifications/link";
 import { prisma } from "@/lib/prisma";
 
 const stamp = Date.now();
@@ -90,6 +91,37 @@ describe("the free plan's quotations and invoices", () => {
     expect(await raiseRecurringInvoice({ orgId: free, recurringId: rec.id, scheduledFor: due })).toMatchObject({ raised: false, reason: "plan-limit" });
     expect((await prisma.recurringInvoice.findUniqueOrThrow({ where: { id: rec.id } })).nextDueAt).toEqual(due);
     expect(await prisma.invoice.count({ where: { orgId: free } })).toBe(0);
+
+    // The daily job tells the administrator, once for that date; not a person
+    // who cannot see the plan.
+    const ops = await prisma.user.create({ data: { orgId: free, name: "Ops", email: `docs-ops-${stamp}@test.local`, role: "OPS" } as never });
+    const alerts = () => prisma.notification.findMany({ where: { orgId: free } });
+    expect(await raiseDueRecurringInvoicesForOrg(free)).toMatchObject({ due: 1, raised: 0, skipped: 1, failed: 0 });
+    await raiseDueRecurringInvoicesForOrg(free);
+    const sent = await alerts();
+    expect(sent.map((n) => n.userId)).toEqual([user.id]);
+    expect(sent[0]).toMatchObject({ type: "BILLING", title: "A recurring invoice is waiting" });
+    expect(sent[0].message).toContain("Ann (Retainer)");
+    expect(notificationHref(sent[0], { id: user.id, role: "ADMIN", permissions: [] }, new Set(["INVOICING"]))).toBe("/settings/billing");
+    // With room again it is raised, and nothing more is said.
+    await prisma.organization.update({ where: { id: free }, data: { plan: "STANDARD" } });
+    expect(await raiseDueRecurringInvoicesForOrg(free)).toMatchObject({ raised: 1 });
+    expect(await alerts()).toHaveLength(1);
+    // Still waiting in a new month: told again, and a weekly one says what it misses.
+    await prisma.organization.update({ where: { id: free }, data: { plan: "STARTER" } });
+    await prisma.recurringInvoice.update({ where: { id: rec.id }, data: { nextDueAt: new Date(Date.now() - 60 * 86_400_000), frequency: "WEEKLY" } });
+    await raiseDueRecurringInvoicesForOrg(free);
+    expect(await alerts()).toHaveLength(1);
+    await prisma.systemAuditEvent.updateMany({ where: { orgId: free, action: "RECURRING_INVOICE_WAITING" }, data: { createdAt: new Date(Date.now() - 40 * 86_400_000) } });
+    await raiseDueRecurringInvoicesForOrg(free);
+    const again = await alerts();
+    expect(again).toHaveLength(2);
+    expect(again.filter((n) => n.message.includes("A weekly one is raised once"))).toHaveLength(1);
+
+    await prisma.notification.deleteMany({ where: { orgId: free } });
+    await prisma.payment.deleteMany({ where: { orgId: free } });
+    await prisma.invoice.deleteMany({ where: { orgId: free } });
+    await prisma.user.delete({ where: { id: ops.id } });
     await prisma.recurringInvoice.deleteMany({ where: { orgId: free } });
     await prisma.user.deleteMany({ where: { orgId: free } });
   });
