@@ -1,6 +1,7 @@
 import { complaintOpened } from "@/lib/complaint-loop";
 import { headers } from "next/headers";
 import { isCareDomain } from "@/lib/org";
+import { visitorHost } from "@/lib/site-url";
 import { redirect } from "next/navigation";
 import { clientIpFrom } from "@/lib/client-ip";
 import { samePhoneNumber } from "@/lib/phone";
@@ -70,7 +71,7 @@ export default async function FeedbackPage({
         .catch(() => null)
     : null;
   const shopName =
-    orgName ?? (isCareDomain((await headers()).get("host")) ? "Eagle Info Solutions" : "Repair feedback");
+    orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Repair feedback");
 
   async function submitComplaintAction(formData: FormData) {
     "use server";

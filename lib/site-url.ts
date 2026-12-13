@@ -1,6 +1,20 @@
 import { headers } from "next/headers";
 
 /**
+ * The address in the visitor's browser, for which brand a page shows.
+ *
+ * Not plain `host`: when a server action redirects, Next fetches the next page
+ * from itself, so `host` is the server's own internal address and care's pages
+ * called themselves Duukar until they were reloaded. The proxy sets
+ * x-forwarded-host itself and Next passes it on. For display only: which
+ * business a request may touch is decided in lib/deployment-context.ts.
+ */
+export async function visitorHost(): Promise<string | null> {
+  const h = await headers();
+  return (h.get("x-forwarded-host") ?? h.get("host"))?.split(",")[0]?.trim() ?? null;
+}
+
+/**
  * The public origin of the site answering this request, without a trailing
  * slash.
  *

@@ -673,7 +673,7 @@ export default async function Page() {
       {/* ── Utility bar: the three things people phone to ask ── */}
       <div className="border-b border-[var(--sf-bone)]/14 text-[13.5px] text-[var(--sf-muted)]">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-7 gap-y-1 px-5 py-2.5 sm:px-10">
-          <span>Mon–Sat <b className="font-semibold text-[var(--sf-bone-2)]">9:00–19:00</b></span>
+          <span>Mon–Sat <b className="font-semibold text-[var(--sf-bone-2)]">8:00–17:00</b></span>
           <span className="hidden sm:inline">Shop L28, Nalubega Complex, Bombo Road</span>
           <span className="ml-auto flex gap-5">
             <Link href="/status" className="text-[var(--sf-bone-2)] transition-colors hover:text-[var(--sf-bone)]">Track your repair</Link>
@@ -817,7 +817,7 @@ export default async function Page() {
           <p className="text-[15.5px] leading-[1.55] text-[var(--sf-bone-2)]">
             Shop L28, Nalubega Complex<br />1st floor, Bombo Road<br />Opposite Watoto Church
           </p>
-          <p className="mt-2 text-[15.5px] text-[var(--sf-bone-2)]">Monday to Saturday, 9 till 7.</p>
+          <p className="mt-2 text-[15.5px] text-[var(--sf-bone-2)]">Monday to Saturday, 8 till 5.</p>
           <Link href="/address" className="mt-2 inline-block text-[15px] text-[var(--sf-brass)] underline underline-offset-4">
             Directions to the shop
           </Link>
@@ -851,7 +851,12 @@ export default async function Page() {
       {/* ── Footer. The software gets one line. ── */}
       <footer className="border-t border-[var(--sf-bone)]/14">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-5 pb-7 pt-5 text-[13.5px] text-[var(--sf-muted)] sm:px-10">
-          <p>© {new Date().getFullYear()} Eagle Info Solutions · Kampala</p>
+          <p>
+            © {new Date().getFullYear()} Eagle Info Solutions · Kampala ·{" "}
+            <Link href="/privacy" className="text-[var(--sf-bone-2)] underline underline-offset-4">
+              Privacy
+            </Link>
+          </p>
           <p>
             Repairs here are tracked in{" "}
             <a href={commercialOrigin()} className="text-[var(--sf-bone-2)] underline underline-offset-4">

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { slipSubmitStep, type SlipPane } from "@/lib/repairs/request-slip";
 import { eatDateKey } from "@/lib/date-eat";
+import { sendCount } from "@/lib/visitor-count";
 
 // Labels are what the customer reads; the values are the DeviceType enum and
 // must not change. Kept short so the row of choices stays scannable.
@@ -140,6 +141,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
       if (res.ok && json.success !== false) {
         setRequestNum(json.request_number ?? json.requestNumber ?? "");
         setStep("success");
+        sendCount("Repair request sent");
       } else {
         setErrors(json.errors ?? [json.error ?? "Something went wrong. Please try again."]);
       }

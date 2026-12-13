@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { COUNTED_HOST, COUNT_ORIGIN } from "./lib/visitor-count";
+
 /**
  * Content-Security-Policy
  *
@@ -29,6 +31,10 @@ import type { NextConfig } from "next";
  * is `server-only` and every caller is a route handler or server action, so the
  * browser uploads to /api/upload on this origin and the server forwards. Add the
  * blob host back here only if an upload ever moves to @vercel/blob/client.
+ *
+ * One exception, CARE_CSP: the repair shop's own address may also send visitor
+ * counts to Umami (lib/visitor-count.ts). No outside script is allowed there
+ * either, and every other address keeps connect-src 'self'.
  */
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -51,6 +57,8 @@ const CSP = [
   // renders as unstyled HTML. Add it back when the reverse proxy terminates
   // HTTPS and NEXT_PUBLIC_APP_URL is https://.
 ].join("; ");
+
+const CARE_CSP = CSP.replace("connect-src 'self'", `connect-src 'self' ${COUNT_ORIGIN}`);
 
 const nextConfig: NextConfig = {
   // Don't advertise the framework in a response header. It tells an attacker
@@ -128,6 +136,14 @@ const nextConfig: NextConfig = {
 
     return [
       { source: "/(.*)", headers: commonHeaders },
+      // Later rules win, so this replaces the policy above on that one address.
+      ...(isProduction
+        ? [{
+            source: "/(.*)",
+            has: [{ type: "host" as const, value: COUNTED_HOST }],
+            headers: [{ key: "Content-Security-Policy", value: CARE_CSP }],
+          }]
+        : []),
       // App pages must never be framed (clickjacking protection).
       { source: "/((?!api/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
       // API routes (PDF/document responses) may be framed by our own pages only.

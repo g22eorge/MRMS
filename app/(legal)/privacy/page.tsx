@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { SiteName } from "@/components/layout/SiteBrand";
 import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
+import { isCareDomain } from "@/lib/org";
+import { visitorHost } from "@/lib/site-url";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Duukar",
@@ -14,7 +16,11 @@ const LAST_UPDATED = "13 December 2026";
 const COMPANY = "Duukar";
 const CONTACT_EMAIL = DUUKAR_CONTACT_EMAIL;
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  // Visits are counted on the repair shop's address only (lib/visitor-count.ts),
+  // so only its copy of this page says so.
+  const countsVisits = isCareDomain(await visitorHost());
+
   return (
     <div className="min-h-screen bg-[#050505] text-white">
       {/* Nav */}
@@ -69,6 +75,20 @@ export default function PrivacyPage() {
               We collect standard server logs (IP addresses, request timestamps, browser type) to operate the Platform.
               We do not use third-party analytics trackers on authenticated pages.
             </p>
+
+            {countsVisits ? (
+              <>
+                <h3 className="mb-2 mt-4 text-sm font-semibold text-white/80">1.4 Visitor numbers</h3>
+                <p>
+                  On the public pages of this website we use a service called Umami to count visits.
+                  It records the page opened, the website that sent you here, your type of device and browser,
+                  its language and screen size, your approximate location (country, region and city), and when
+                  a repair request is sent or a repair status is seen.
+                  It does not use cookies, and we do not send it your name, contact details, job number or
+                  anything you type.
+                </p>
+              </>
+            ) : null}
           </section>
 
           <section>
@@ -119,6 +139,11 @@ export default function PrivacyPage() {
                 </tbody>
               </table>
             </div>
+            {countsVisits ? (
+              <p className="mt-3">
+                Umami counts visits to the public pages of this website, as described in section 1.4.
+              </p>
+            ) : null}
             <p className="mt-3">
               We may also disclose information when required by law or to protect our legal rights.
             </p>

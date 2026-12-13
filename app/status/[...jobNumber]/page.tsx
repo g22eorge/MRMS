@@ -5,6 +5,7 @@ import { statusPassCookieName, statusPassIsValid, statusPathFor } from "@/lib/pu
 import { unlockJobStatus } from "@/lib/public-status-unlock";
 import type { Metadata } from "next";
 import { formatEATMediumDate } from "@/lib/date-eat";
+import { CountWhenShown } from "@/components/public/VisitorCount";
 
 export const dynamic = "force-dynamic";
 
@@ -190,6 +191,7 @@ export default async function PublicStatusPage({
 
   return (
     <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">
+      <CountWhenShown event="Repair status seen" />
       <div className="mx-auto max-w-lg space-y-6">
 
         {/* Brand bar */}

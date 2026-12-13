@@ -1,6 +1,6 @@
 import { ICON_VERSION } from "@/lib/brand/icon-version";
 import type { Metadata, Viewport } from "next";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { Toaster } from "sonner";
 
 import { PdfLinkHandler } from "@/components/shared/PdfLinkHandler";
@@ -8,8 +8,10 @@ import { Barlow, Barlow_Condensed, DM_Serif_Display, Manrope } from "next/font/g
 
 import { ThemeProvider, type Theme } from "@/components/layout/ThemeProvider";
 import { SiteBrandProvider } from "@/components/layout/SiteBrand";
+import { VisitorCount } from "@/components/public/VisitorCount";
 import { commercialOrigin } from "@/lib/commercial-domain";
 import { isCareDomain } from "@/lib/org";
+import { visitorHost } from "@/lib/site-url";
 import "./globals.css";
 
 // Manrope and DM Serif Display — the pair eagleinfosolutions.com is set in, so
@@ -97,7 +99,7 @@ const metadata: Metadata = {
 // Care is Eagle Info's own shop: its tab says Eagle Info Solutions, not the
 // product name (components/layout/SiteBrand.tsx).
 export async function generateMetadata(): Promise<Metadata> {
-  if (!isCareDomain((await headers()).get("host"))) {
+  if (!isCareDomain(await visitorHost())) {
     // The Duukar site: share links and their picture (app/opengraph-image.tsx,
     // which draws the Duukar card on this host) resolve against the commercial
     // address. On the default base, care's, a shared app page showed the
@@ -132,7 +134,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const cookieStore = await cookies();
-  const site = isCareDomain((await headers()).get("host")) ? "care" : "app";
+  const site = isCareDomain(await visitorHost()) ? "care" : "app";
   const stored = cookieStore.get("theme")?.value as string | undefined;
   // Normalise legacy "dark" → "blackgold"; anything unknown → "system".
   const initialTheme: Theme =
@@ -157,6 +159,7 @@ export default async function RootLayout({
             {children}
             <Toaster richColors />
             <PdfLinkHandler />
+            <VisitorCount />
           </ThemeProvider>
         </SiteBrandProvider>
       </body>
