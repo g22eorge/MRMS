@@ -16,7 +16,6 @@ import {
   COMPLAINT_CHANNEL_WEB,
 } from "@/lib/complaints";
 import { ComplaintForm, type ComplaintFormState } from "@/components/feedback/ComplaintForm";
-import { shownDeviceName } from "@/lib/jobs/device-name";
 import type { ComplaintCategory } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -40,15 +39,11 @@ export default async function FeedbackPage({
   // plain job number, which is a per-org sequential counter — not a secret.
   // Selecting the client here therefore handed the customer's full name, phone
   // and email to anyone willing to count upwards, for every tenant at once.
-  // Only the device is confirmed back now, which is the same thing the public
-  // status tracker already shows; the customer types their own contact details,
-  // which they know and an enumerator does not.
+  // Nothing about the client or the device is shown back, only the shop's name:
+  // the status tracker asks for the phone's last four digits before it names
+  // the device, so this page must not name it to anyone with a job number.
   let jobInfo: {
-    id: string;
-    jobNumber: string;
     orgId: string | null;
-    brand: string;
-    model: string;
   } | null = null;
 
   if (ref) {
@@ -56,11 +51,7 @@ export default async function FeedbackPage({
       .findFirst({
         where: { jobNumber: ref },
         select: {
-          id: true,
-          jobNumber: true,
           orgId: true,
-          brand: true,
-          model: true,
         },
       })
       .catch(() => null);
@@ -207,7 +198,6 @@ export default async function FeedbackPage({
         <ComplaintForm
           action={submitComplaintAction}
           jobNumber={ref}
-          device={jobInfo ? shownDeviceName(jobInfo.brand, jobInfo.model) || "Device" : null}
           categories={CATEGORIES.map((c) => ({ value: c, label: COMPLAINT_CATEGORY_LABELS[c] }))}
         />
       </div>

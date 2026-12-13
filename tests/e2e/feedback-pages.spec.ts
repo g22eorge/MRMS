@@ -72,6 +72,14 @@ test("a rating is thanked at once, and a low one opens a complaint", async ({ pa
   }
 });
 
+test("a job number alone names the shop, never the client or the device", async ({ page }) => {
+  await makeJob("E2EFB/0004", "Dell", "XPS 13");
+  await page.goto("/feedback?ref=E2EFB/0004");
+  await expect(page.getByText("E2E Feedback Shop")).toBeVisible();
+  const html = await page.content();
+  for (const secret of ["XPS 13", "Feedback Client", "0700555123"]) expect(html).not.toContain(secret);
+});
+
 test("a wrong job number keeps what the client typed; the right one is sent and settled", async ({ page }) => {
   const job = await makeJob("E2EFB/0003", "Dell", "XPS 13");
   // A phone, where the button is well below the message.

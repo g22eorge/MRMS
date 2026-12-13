@@ -26,13 +26,10 @@ const field =
 export function ComplaintForm({
   action,
   jobNumber,
-  device,
   categories,
 }: {
   action: (previous: ComplaintFormState, formData: FormData) => Promise<ComplaintFormState>;
   jobNumber: string;
-  /** The device on the job the page was opened for, or null when none was found. */
-  device: string | null;
   categories: { value: string; label: string }[];
 }) {
   const [state, formAction] = useActionState(action, null);
@@ -46,7 +43,6 @@ export function ComplaintForm({
   }, [state]);
 
   const category = typed?.category ?? "OTHER";
-  const showDevice = device && (!typed || typed.jobNumber === jobNumber);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -59,11 +55,6 @@ export function ComplaintForm({
       <div className="dc-card p-4 space-y-3">
         <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Your Job Reference</p>
         <input name="jobNumber" aria-label="Job number" defaultValue={typed?.jobNumber ?? jobNumber} required className={`${field} mono`} />
-        {showDevice ? (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{device}</p>
-          </div>
-        ) : null}
       </div>
 
       <div className="dc-card p-4 space-y-3">
