@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { slipSubmitStep, type SlipPane } from "@/lib/repairs/request-slip";
 import { eatDateKey } from "@/lib/date-eat";
 import { sendCount } from "@/lib/visitor-count";
@@ -97,6 +97,21 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
   const [busy, setBusy]       = useState(false);
   const [requestNum, setRequestNum] = useState("");
 
+  // On a phone a step is taller than the screen, so what appears above the
+  // button would not be seen and the button would look as if it did nothing:
+  // bring the message, or the next step's heading, into view.
+  const problem = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLDivElement>(null);
+  const shown = useRef(`${step}${pane}`);
+  useEffect(() => {
+    if (errors.length > 0) problem.current?.scrollIntoView({ block: "nearest" });
+  }, [errors]);
+  useEffect(() => {
+    if (shown.current === `${step}${pane}`) return;
+    shown.current = `${step}${pane}`;
+    heading.current?.scrollIntoView({ block: "nearest" });
+  }, [step, pane]);
+
   function set(field: keyof FormData, value: string) {
     setData((d) => ({ ...d, [field]: value }));
     setErrors([]);
@@ -146,7 +161,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         setErrors(json.errors ?? [json.error ?? "Something went wrong. Please try again."]);
       }
     } catch {
-      setErrors(["Network error. Please check your connection and try again."]);
+      setErrors(["We could not send your request. Check your internet and try again, or call the shop."]);
     } finally {
       setBusy(false);
     }
@@ -157,7 +172,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
     // paper too — a stamped receipt rather than a dark success toast.
     return (
       <div>
-        <div className="flex items-baseline justify-between gap-3 border-b-2 border-[#221E17] pb-2.5">
+        <div ref={heading} className="flex scroll-my-6 items-baseline justify-between gap-3 border-b-2 border-[#221E17] pb-2.5">
           <h2 className="text-[23px] font-bold uppercase leading-none text-[#221E17]">
             Booked in
           </h2>
@@ -177,7 +192,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         {/* The stamp — the promise, pressed onto the receipt */}
         <div className="mt-5 inline-block -rotate-[6deg] border-[2.5px] border-[#A87A1E] px-3.5 pb-1.5 pt-2 leading-[0.95] tracking-[0.05em] text-[#A87A1E] opacity-90">
           <b className="block font-cond text-[21px] font-bold uppercase">Quote before work</b>
-          <span className="mono block text-[10.5px] tracking-[0.1em]">{companyName}</span>
+          <span className="mono mt-1.5 block text-[10.5px] leading-tight tracking-[0.1em]">{companyName}</span>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -251,7 +266,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         ))}
       </div>
 
-      <div className="mt-4 flex items-baseline justify-between gap-3 border-b-2 border-[#221E17] pb-2.5">
+      <div ref={heading} className="mt-4 flex scroll-my-6 items-baseline justify-between gap-3 border-b-2 border-[#221E17] pb-2.5">
         <h2 className="text-[23px] font-bold uppercase leading-none text-[#221E17]">
           {current.title}
         </h2>
@@ -261,7 +276,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
       </div>
 
       {errors.length > 0 && (
-        <div role="alert" className="mt-4 border-l-[3px] border-[#B4342A] bg-[#B4342A]/8 px-3 py-2.5">
+        <div ref={problem} role="alert" className="mt-4 scroll-my-24 border-l-[3px] border-[#B4342A] bg-[#B4342A]/8 px-3 py-2.5">
           {errors.map((e) => (
             <p key={e} className="text-[14px] text-[#8E2A22]">{e}</p>
           ))}

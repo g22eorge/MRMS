@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
 import { repairRequestConfirmationText, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
+import { isEmailOrEmpty, isPastDay, PAST_DAY, WRONG_EMAIL } from "@/lib/repairs/request-slip";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -85,10 +86,13 @@ function validateCustomerAndHandover(body: Record<string, unknown>): string[] {
   if (!phone?.toString().trim()) errors.push("Phone is required");
   else if (!isPlausiblePhone(phone.toString())) errors.push("That phone number looks too short. Enter the full number.");
 
+  if (!isEmailOrEmpty((body.email || body.customer_email)?.toString())) errors.push(WRONG_EMAIL);
+
   const hm = handoverMethod?.toString().toLowerCase();
   if (hm === "self_dropoff") {
     if (!body.preferred_dropoff_date?.toString().trim() && !body.preferred_date?.toString().trim())
       errors.push("Preferred date is required for self drop-off");
+    else if (isPastDay((body.preferred_dropoff_date || body.preferred_date)?.toString())) errors.push(PAST_DAY);
   }
   if (hm === "send_with_delivery_person") {
     if (!body.delivery_person_name?.toString().trim()) errors.push("Delivery person name is required");
@@ -98,6 +102,7 @@ function validateCustomerAndHandover(body: Record<string, unknown>): string[] {
   if (hm === "request_pickup") {
     if (!body.pickup_address?.toString().trim()) errors.push("Pickup address is required");
     if (!body.preferred_pickup_date?.toString().trim()) errors.push("Preferred pickup date is required");
+    else if (isPastDay(body.preferred_pickup_date.toString())) errors.push(PAST_DAY);
   }
   return errors;
 }
@@ -199,15 +204,16 @@ export async function POST(request: NextRequest) {
     const isBatch = Array.isArray(body.devices) && body.devices.length > 0;
 
     // ── Validation ──────────────────────────────────────────────────────────
+    // Size first, so nothing below works through an oversized answer.
+    const sizeErrors = repairRequestSizeErrors(body);
+    if (sizeErrors.length > 0) {
+      return NextResponse.json({ success: false, errors: sizeErrors }, { status: 400, headers: corsHeaders });
+    }
     const customerErrors = validateCustomerAndHandover(body);
     const deviceErrors = isBatch
       ? body.devices.flatMap((d: DeviceEntry, i: number) => validateDeviceEntry(d, i))
       : validateSingleDevice(body);
 
-    const sizeErrors = repairRequestSizeErrors(body);
-    if (sizeErrors.length > 0) {
-      return NextResponse.json({ success: false, errors: sizeErrors }, { status: 400, headers: corsHeaders });
-    }
     const errors = [...customerErrors, ...deviceErrors];
     if (errors.length > 0) {
       return NextResponse.json({ success: false, errors }, { status: 400, headers: corsHeaders });
@@ -415,7 +421,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[RepairRequestAPI] Error:", error);
     return NextResponse.json(
-      { success: false, error: "Internal server error" },
+      { success: false, error: "We could not save your request. Please try again, or call the shop." },
       { status: 500, headers: corsHeaders }
     );
   }

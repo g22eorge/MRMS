@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { branchForNewRecord } from "@/lib/branches/scope";
 
+const COULD_NOT_SAVE = "We could not save your request. Please try again, or call the shop.";
+
 interface CreateRepairRequestInput {
   orgId?: string;
   customerName: string;
@@ -179,12 +181,13 @@ export async function createRepairRequest(
     }
 
     if (!request) {
-      return { success: false, error: "Could not allocate a unique request number. Please retry." };
+      return { success: false, error: COULD_NOT_SAVE };
     }
 
     return { success: true, requestId: request.id, requestNumber: request.requestNumber };
   } catch (error) {
     console.error("[RepairRequestService] Create error:", error);
-    return { success: false, error: String(error) };
+    // The customer reads this, so never the error itself.
+    return { success: false, error: COULD_NOT_SAVE };
   }
 }

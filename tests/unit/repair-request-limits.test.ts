@@ -20,13 +20,13 @@ describe("repairRequestSizeErrors", () => {
 
   it("refuses a name longer than a name", () => {
     const errors = repairRequestSizeErrors({ customer_name: "x".repeat(121) });
-    expect(errors).toEqual(["customer_name is too long (at most 120 characters)"]);
+    expect(errors).toEqual(["Your name is too long. Use at most 120 characters."]);
   });
 
   it("allows a long description up to its own limit", () => {
     expect(repairRequestSizeErrors({ problem_description: "x".repeat(2000) })).toEqual([]);
     expect(repairRequestSizeErrors({ problem_description: "x".repeat(2001) })).toEqual([
-      "problem_description is too long (at most 2000 characters)",
+      "The description of the problem is too long. Use at most 2000 characters.",
     ]);
   });
 
@@ -34,7 +34,7 @@ describe("repairRequestSizeErrors", () => {
     const errors = repairRequestSizeErrors({
       devices: [{ brand: "ok" }, { brand: "y".repeat(121) }],
     });
-    expect(errors).toEqual(["Device 2: brand is too long (at most 120 characters)"]);
+    expect(errors).toEqual(["Device 2: The make is too long. Use at most 120 characters."]);
   });
 
   it("refuses more devices than one request may carry", () => {

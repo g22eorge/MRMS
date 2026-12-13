@@ -10,7 +10,7 @@
 export const MAX_DEVICES_PER_REQUEST = 10;
 
 const SHORT_LIMIT = 120;
-const EMAIL_LIMIT = 254;
+export const EMAIL_LIMIT = 254;
 const LONG_LIMIT = 2000;
 
 const LONG_FIELDS = new Set([
@@ -23,6 +23,24 @@ const LONG_FIELDS = new Set([
   "pickup_landmark",
 ]);
 
+/** What the customer calls each box they can type in. */
+const FIELD_NAMES: Record<string, string> = {
+  customer_name: "Your name",
+  phone: "The phone number",
+  customer_phone: "The phone number",
+  email: "The email address",
+  customer_email: "The email address",
+  brand: "The make",
+  device_brand: "The make",
+  model: "The model",
+  device_model: "The model",
+  problem_description: "The description of the problem",
+  issue_description: "The description of the problem",
+  pickup_address: "The pickup address",
+  delivery_person_name: "The courier's name",
+  delivery_person_phone: "The courier's phone number",
+};
+
 function limitFor(field: string): number {
   if (LONG_FIELDS.has(field)) return LONG_LIMIT;
   if (field === "email" || field === "customer_email") return EMAIL_LIMIT;
@@ -34,7 +52,7 @@ function fieldErrors(record: Record<string, unknown>, prefix: string): string[] 
   for (const [field, value] of Object.entries(record)) {
     if (typeof value !== "string") continue;
     const limit = limitFor(field);
-    if (value.length > limit) errors.push(`${prefix}${field} is too long (at most ${limit} characters)`);
+    if (value.length > limit) errors.push(`${prefix}${FIELD_NAMES[field] ?? "One of the answers"} is too long. Use at most ${limit} characters.`);
   }
   return errors;
 }

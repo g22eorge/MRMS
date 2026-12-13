@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { isPlausiblePhone } from "@/lib/phone";
-import { slipGaps, slipSubmitStep, type SlipData } from "@/lib/repairs/request-slip";
+import { isEmailOrEmpty, isPastDay, PAST_DAY, slipGaps, slipSubmitStep, type SlipData, WRONG_EMAIL } from "@/lib/repairs/request-slip";
 
 /**
  * The public "send in a repair" slip. Two faults found on the running page:
@@ -18,11 +18,12 @@ import { slipGaps, slipSubmitStep, type SlipData } from "@/lib/repairs/request-s
 const complete: SlipData = {
   customer_name: "Sarah Namutebi",
   phone: "0772 006 344",
+  email: "",
   device_type: "PHONE_ANDROID",
   brand: "Tecno",
   problem_description: "Won't charge",
   handover_method: "SELF_DROPOFF",
-  preferred_dropoff_date: "2026-12-07",
+  preferred_dropoff_date: "2099-12-07",
   pickup_address: "",
   preferred_pickup_date: "",
   delivery_person_name: "",
@@ -55,6 +56,34 @@ describe("what each step of the slip still needs", () => {
     expect(slipGaps(3, { ...courier, delivery_person_phone: "" })).toEqual(["Give us the courier's name and number."]);
     expect(slipGaps(3, { ...courier, delivery_person_phone: "99" })).toEqual(["The courier's number looks too short. Enter the full number."]);
     expect(slipGaps(3, { ...courier, delivery_person_phone: "0701 100 005" })).toEqual([]);
+  });
+
+  it("takes no email, and refuses one that is not an address", () => {
+    expect(slipGaps(2, { ...complete, email: "sarah@example.com" })).toEqual([]);
+    expect(slipGaps(2, { ...complete, email: "not-an-email" })).toEqual([WRONG_EMAIL]);
+  });
+
+  it("refuses an enormous email at once, without working through it", () => {
+    const started = performance.now();
+    expect(isEmailOrEmpty(`a@${".".repeat(200_000)}@`)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  it("says an answer is too long on the step that asks for it", () => {
+    expect(slipGaps(1, { ...complete, problem_description: "x".repeat(2001) })).toEqual([
+      "The description of the problem is too long. Use at most 2000 characters.",
+    ]);
+  });
+
+  it("refuses a day that has passed, for drop-off and pickup", () => {
+    expect(slipGaps(3, { ...complete, preferred_dropoff_date: "2020-01-01" })).toEqual([PAST_DAY]);
+    const pickup = { ...complete, handover_method: "REQUEST_PICKUP", pickup_address: "Wandegeya" };
+    expect(slipGaps(3, { ...pickup, preferred_pickup_date: "2020-01-01" })).toEqual([PAST_DAY]);
+    expect(slipGaps(3, { ...pickup, preferred_pickup_date: "2099-01-01" })).toEqual([]);
+    // Today counts, and a day written another way is not judged.
+    expect(isPastDay("2026-12-13", "2026-12-13")).toBe(false);
+    expect(isPastDay("2026-12-12", "2026-12-13")).toBe(true);
+    expect(isPastDay("tomorrow", "2026-12-13")).toBe(false);
   });
 
   it("asks for the drop-off day on step 3", () => {
