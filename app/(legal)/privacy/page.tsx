@@ -128,9 +128,9 @@ export default function PrivacyPage() {
             <h2 className="mb-3 text-base font-bold text-white">4. Data Retention</h2>
             <p className="mb-3">
               We retain your account and workspace data for as long as your workspace is active.
-              If an administrator asks for the workspace to be deleted, we remove its records within 30 days of that
-              request. Audit history, which records who did what and can include names and contact details, is kept. Photo and
-              logo files are stored separately and are not removed by that step. Backup copies are removed later as they expire.
+              If an administrator asks for the workspace to be deleted, we remove its records, the photos on its jobs and its logo within
+              30 days of that request. Audit history, which records who did what and can include names and contact details, is
+              kept. Backup copies are removed later as they expire.
             </p>
             <p>
               Server logs are retained for up to 90 days.

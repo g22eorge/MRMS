@@ -429,7 +429,7 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
       {deletionRequestedAt ? (
         <Panel title="Deletion requested" aside={<StatusBadge tone="danger">Due by {fmt(new Date(deletionRequestedAt.getTime() + 30 * 86_400_000))}</StatusBadge>}>
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            Their administrator asked on {fmt(deletionRequestedAt)}. This permanently removes the business and all its records. Reactivate to cancel.
+            Their administrator asked on {fmt(deletionRequestedAt)}. This permanently removes the business, its records and its photos. Reactivate to cancel.
           </p>
           {sp.purgeError ? <p role="alert" className="text-[0.8125rem] font-semibold text-red-600 dark:text-red-400">{sp.purgeError}</p> : null}
           <form action={purgeOrganisationAction} className="flex flex-wrap items-center gap-2">

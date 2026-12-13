@@ -16,6 +16,8 @@ import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
 import { cancelPendingJobMessages } from "@/lib/notifications/whatsapp-outbox";
 import { requireOrgSession } from "@/lib/org-context";
+import { deleteStoredFiles } from "@/lib/blob-storage";
+import { photoFiles, unusedFiles } from "@/lib/workspace/stored-files";
 import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
@@ -272,6 +274,7 @@ export default async function JobsPage({
     if (!doomed) return;
     // Nothing queued for it goes out after it is gone (finding 78).
     await cancelPendingJobMessages(deleteOrgId, id, "Job deleted");
+    const files = await photoFiles(prisma, { jobId: id, job: { orgId: deleteOrgId } });
     await prisma.job.delete({ where: { id, orgId: deleteOrgId } });
     await writeSystemAuditEvent({
       orgId: deleteOrgId,
@@ -282,6 +285,25 @@ export default async function JobsPage({
       summary: `Deleted job ${doomed.jobNumber}`,
       before: { jobNumber: doomed.jobNumber, status: doomed.status },
     });
+    // Last, so slow storage cannot keep the deletion from being written down.
+    // What could not be deleted is named: nothing else points at it any more.
+    if (files.length > 0) {
+      const filesLeft = await unusedFiles(prisma, files).then(deleteStoredFiles).then((result) => result.left, (error) => {
+        console.error("[jobs] photo files of a deleted job:", error);
+        return files;
+      });
+      if (filesLeft.length > 0) {
+        await writeSystemAuditEvent({
+          orgId: deleteOrgId,
+          actorUserId: user.id,
+          entityType: "Job",
+          entityId: id,
+          action: "JOB_FILES_LEFT",
+          summary: `Job ${doomed.jobNumber} was deleted; ${filesLeft.length} photo files not confirmed deleted`,
+          after: { filesLeft },
+        });
+      }
+    }
     revalidatePath("/jobs");
   }
 

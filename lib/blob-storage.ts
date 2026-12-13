@@ -1,8 +1,13 @@
 import "server-only";
 
 import { randomUUID } from "crypto";
+import { rm } from "fs/promises";
+import path from "path";
+
 import { put, del, get } from "@vercel/blob";
 import { UTApi } from "uploadthing/server";
+
+import { getUploadsRoot } from "@/lib/storage";
 
 /**
  * Repair-photo storage. New uploads go to UploadThing when UPLOADTHING_TOKEN is
@@ -263,6 +268,87 @@ export async function deleteBlobObject(urlOrKey: string | null | undefined): Pro
   }
   if (!blobConfigured()) return;
   await del(urlOrKey, { token: process.env.BLOB_READ_WRITE_TOKEN }).catch(() => {});
+}
+
+/** The UploadThing key of a stored reference, which may be the key or the file's address. */
+function uploadThingKey(ref: string): string {
+  if (!ref.startsWith("http")) return ref;
+  return decodeURIComponent(new URL(ref).pathname.split("/f/")[1] ?? "");
+}
+
+const isBlobRef = (ref: string) =>
+  ref.startsWith("http") ? /^https:\/\/[^/]+\.blob\.vercel-storage\.com\//.test(ref) : /^(jobs|org-logos)\//.test(ref);
+
+/** Photos from before file storage, kept on this server's disk. */
+const DISK_PREFIX = "/api/uploads/";
+
+async function deleteDiskFile(ref: string): Promise<boolean> {
+  const root = path.resolve(getUploadsRoot());
+  const file = path.resolve(root, ref.slice(DISK_PREFIX.length));
+  if (!file.startsWith(root + path.sep)) return false;
+  await rm(file, { force: true });
+  return true;
+}
+
+/** With the minute a purge allows its records, inside the proxy's 120 seconds. */
+const DELETE_DEADLINE_MS = 45_000;
+
+/**
+ * Delete many files for good, and say so if it did not work, unlike
+ * {@link deleteBlobObject}. Throws when a store refuses or takes too long, so
+ * the caller can stop and be run again; a file already gone is not an error.
+ * `left` is the references it could not act on (their store is not connected,
+ * or they are not in one) and those the store did not confirm.
+ */
+export async function deleteStoredFiles(refs: string[]): Promise<{ deleted: number; left: string[] }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("File storage took too long to answer."));
+    }, DELETE_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([deleteAll(refs, controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function deleteAll(refs: string[], signal: AbortSignal): Promise<{ deleted: number; left: string[] }> {
+  const left: string[] = [];
+  const keys = new Set<string>();
+  const blobs: string[] = [];
+  let deleted = 0;
+  for (const ref of new Set(refs)) {
+    if (ref.startsWith(DISK_PREFIX)) {
+      if (await deleteDiskFile(ref)) deleted += 1;
+      else left.push(ref);
+    } else if (isUploadThingRef(ref)) {
+      const key = uploadThingKey(ref);
+      if (key && uploadthingConfigured()) keys.add(key);
+      else left.push(ref);
+    } else if (isBlobRef(ref) && blobConfigured()) blobs.push(ref);
+    else left.push(ref);
+  }
+  const BATCH = 100;
+  const keyList = [...keys];
+  for (let i = 0; i < keyList.length; i += BATCH) {
+    signal.throwIfAborted();
+    const batch = keyList.slice(i, i + BATCH);
+    const { success, deletedCount } = await ut().deleteFiles(batch);
+    if (!success) throw new Error("UploadThing refused to delete the files.");
+    deleted += deletedCount;
+    // It says how many, not which: name the batch, so none is lost sight of.
+    if (deletedCount < batch.length) left.push(...batch);
+  }
+  for (let i = 0; i < blobs.length; i += BATCH) {
+    const batch = blobs.slice(i, i + BATCH);
+    await del(batch, { token: process.env.BLOB_READ_WRITE_TOKEN, abortSignal: signal });
+    deleted += batch.length;
+  }
+  return { deleted, left };
 }
 
 /**

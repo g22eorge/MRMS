@@ -396,22 +396,27 @@ export async function purgeOrganisationAction(formData: FormData) {
   }
 
   const { purgeOrganisation } = await import("@/lib/workspace/purge");
-  let removed = 0;
+  let done: Awaited<ReturnType<typeof purgeOrganisation>>;
   try {
-    ({ removed } = await purgeOrganisation(orgId));
+    done = await purgeOrganisation(orgId);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not delete the workspace.";
     redirect(`${PLATFORM_ROUTES.org(orgId, "settings")}&purgeError=${encodeURIComponent(message)}`);
   }
 
-  await writeSystemAuditEvent({
+  const recorded = await writeSystemAuditEvent({
     orgId: null,
     actorUserId: admin.id,
     entityType: "Organization",
     entityId: orgId,
     action: "ORG_DELETED",
-    summary: `Deleted workspace "${org.name}" (/${org.slug}) at its administrator's request; ${removed} records removed`,
+    summary: `Deleted workspace "${org.name}" (/${org.slug}) at its administrator's request; ${done.removed} records and ${done.filesDeleted} files removed${done.filesLeft.length > 0 ? `, ${done.filesLeft.length} files not confirmed deleted` : ""}`,
+    // The records that named these files are gone, so this is the only list.
+    ...(done.filesLeft.length > 0 ? { after: { filesLeft: done.filesLeft } } : {}),
   });
+  if (!recorded && done.filesLeft.length > 0) console.error(`[purge] files left by ${orgId}:`, done.filesLeft);
   revalidatePlatformHome();
-  redirect(PLATFORM_ROUTES.home);
+  redirect(done.filesLeft.length > 0
+    ? flashError(PLATFORM_ROUTES.home, `${org.name} is deleted, but ${done.filesLeft.length} files could not be confirmed deleted. Export the audit log for the list.`)
+    : flash(PLATFORM_ROUTES.home, `${org.name} is deleted`));
 }
