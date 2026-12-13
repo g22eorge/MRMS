@@ -270,6 +270,22 @@ export async function loadOverdueInvoiceTotals(params: {
   return sumOwedBase(rows, params.baseCurrency);
 }
 
+/** The same overdue invoices one by one, longest overdue first. Numbers and amounts only, never the client. */
+export async function listOverdueInvoices(params: { orgId: string; baseCurrency: string; now: Date; branchId?: string | null }) {
+  const ids = await candidateInvoiceIds({ orgId: params.orgId, baseCurrency: params.baseCurrency, overdueAt: params.now });
+  if (!ids.length) return [];
+  const rows = await prisma.invoice.findMany({
+    where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), id: { in: ids } },
+    select: { ...OWED_ROW_SELECT, invoiceNumber: true, dueDate: true },
+    orderBy: { dueDate: "asc" },
+  });
+  return rows.flatMap((row) => {
+    const owed = documentOwed(row, params.baseCurrency).base.owed;
+    if (owed <= 0 || !row.dueDate) return [];
+    return [{ invoice: row.invoiceNumber, owed, daysOverdue: Math.floor((params.now.getTime() - row.dueDate.getTime()) / 86_400_000) }];
+  });
+}
+
 /** What customers owe, in base currency, by the one rule above. */
 export async function loadReceivablesTotal(orgId: string, baseCurrency: string, branchId?: string | null) {
   const [invoices, sales] = await Promise.all([

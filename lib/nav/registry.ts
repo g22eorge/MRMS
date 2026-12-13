@@ -114,6 +114,7 @@ const defs = [
   { href: "/platform/payments", label: "Payments" },
   { href: "/platform/announcements", label: "Announcements" },
   { href: "/platform/audit", label: "Audit log" },
+  { href: "/platform/messages", label: "Messages" },
   { href: "/platform/errors", label: "Errors" },
   { href: "/platform/settings", label: "Platform settings" },
   { href: "/more", label: "More" },

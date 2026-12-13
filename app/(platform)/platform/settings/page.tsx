@@ -5,6 +5,8 @@ import { ATSmsPlatformSettingsForm } from "@/components/platform/ATSmsPlatformSe
 import { AnthropicSettingsForm } from "@/components/platform/AnthropicSettingsForm";
 import { getStoredIpnId, ipnSettingKey } from "@/lib/pesapal";
 import { getEffectivePlanPrices, priceForCycle } from "@/lib/plan-prices";
+import { Suspense } from "react";
+import { LeftoverFiles } from "@/components/platform/LeftoverFiles";
 import { Panel } from "@/components/platform/Panel";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
@@ -13,8 +15,9 @@ import { formatMoney } from "@/lib/currency";
 
 export const dynamic = "force-dynamic";
 
-export default async function PlatformSettingsPage() {
+export default async function PlatformSettingsPage({ searchParams }: { searchParams: Promise<{ files?: string }> }) {
   await requirePlatformAdmin();
+  const { files } = await searchParams;
   const planPrices = await getEffectivePlanPrices();
 
   // The IPN id is read through getStoredIpnId so the page shows the one that
@@ -108,6 +111,16 @@ export default async function PlatformSettingsPage() {
 
       <Panel title="Database" description="Whether the database matches this release, and which updates it has had.">
         <Button href="/api/admin/db-health" external target="_blank" rel="noopener" variant="secondary" size="sm">Check the database</Button>
+      </Panel>
+
+      <Panel id="files" title="Leftover photos" description="Files in storage that no job photo or logo uses.">
+        {files ? (
+          <Suspense fallback={<p role="status" className="text-[0.8125rem] text-[var(--ink-muted)]">Looking through storage…</p>}>
+            <LeftoverFiles />
+          </Suspense>
+        ) : (
+          <Button href="/platform/settings?files=1#files" variant="secondary" size="sm">Look for leftover photos</Button>
+        )}
       </Panel>
     </div>
   );

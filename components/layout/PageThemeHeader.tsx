@@ -69,6 +69,7 @@ function pageMeta(pathname: string) {
   if (pathname === PLATFORM_ROUTES.payments) return { title: "Payments", description: "Subscription payments, as Pesapal reported them." };
   if (pathname === PLATFORM_ROUTES.announcements) return { title: "Announcements", description: "A banner at the top of every business's pages." };
   if (pathname === PLATFORM_ROUTES.audit) return { title: "Audit log", description: "What was changed across every business, newest first." };
+  if (pathname === PLATFORM_ROUTES.messages) return { title: "Messages", description: "Email, WhatsApp and SMS for each business in the last 7 days." };
   if (pathname === PLATFORM_ROUTES.errors) return { title: "Errors", description: "What failed on the server in the last 7 days, most frequent first." };
   if (pathname === PLATFORM_ROUTES.settings) return { title: "Platform settings", description: "The payment, SMS and AI accounts every business uses." };
   if (parts[0] === "platform") return { title: "Businesses" };

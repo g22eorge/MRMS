@@ -1,9 +1,9 @@
-import Link from "next/link";
-
+import { AttentionList, type AttentionLine } from "@/components/platform/AttentionList";
 import { formatMoney } from "@/lib/currency";
 import { StatCards } from "@/components/ui/StatCards";
+import { attentionKey } from "@/lib/platform/attention-closed";
+import type { MessageTrouble } from "@/lib/platform/message-health";
 import { planLabel } from "@/lib/plan-labels";
-import { plural } from "@/lib/plural";
 import { PLATFORM_ROUTES, type PlatformOrgTab } from "@/lib/platform/routes";
 
 /**
@@ -27,6 +27,8 @@ export type AttentionItem = {
   rank: 0 | 1 | 2;
   reason: string;
   detail: string;
+  /** What would make this a new matter, such as the date a trial ended: a closed row comes back when it changes. */
+  since?: string | number | null;
   /** Worth knowing, not urgent: folded into one line under the rest. */
   minor?: boolean;
 };
@@ -40,26 +42,6 @@ const PLAN_BAR: Record<string, string> = {
   PREMIUM: "bg-violet-500",
   ENTERPRISE: "bg-fuchsia-500",
 };
-const RANK_MARK = ["bg-red-500", "bg-amber-500", "bg-sky-500"] as const;
-
-function AttentionRow({ item }: { item: AttentionItem }) {
-  return (
-      <li>
-        <Link
-          href={PLATFORM_ROUTES.org(item.id, item.tab)}
-          className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-[var(--panel-strong)]"
-        >
-          <span className={`h-8 w-[3px] shrink-0 rounded-full ${RANK_MARK[item.rank]}`} aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[0.8125rem] font-semibold text-[var(--ink)]">{item.name}</span>
-            <span className="block text-[0.75rem] text-[var(--ink-muted)] sm:truncate">{item.detail}</span>
-          </span>
-          <span className="shrink-0 text-[0.75rem] font-semibold text-[var(--ink)]">{item.reason}</span>
-          <span className="shrink-0 text-[var(--ink-muted)]" aria-hidden>→</span>
-        </Link>
-      </li>
-  );
-}
 
 export function PlatformOverview({
   attention,
@@ -77,6 +59,9 @@ export function PlatformOverview({
   totalUsers,
   newThisMonth,
   errorsToday = 0,
+  lastErrorAt = null,
+  closed = [],
+  messagesInTrouble = { channels: "", which: "" },
 }: {
   attention: AttentionItem[];
   mrr: number;
@@ -94,57 +79,33 @@ export function PlatformOverview({
   newThisMonth: number;
   /** Server errors recorded in the last 24 hours. */
   errorsToday?: number;
+  /** When the newest of them happened. */
+  lastErrorAt?: number | null;
+  /** Rows the reader closed (lib/platform/attention-closed.ts). */
+  closed?: string[];
+  /** Email, WhatsApp or SMS failing for a business; null when that could not be checked. */
+  messagesInTrouble?: MessageTrouble | null;
 }) {
-  const urgent = attention.filter((item) => !item.minor).sort((a, b) => a.rank - b.rank);
-  const minor = attention.filter((item) => item.minor);
-  const toLookAt = urgent.length + (errorsToday > 0 ? 1 : 0);
+  const lines: AttentionLine[] = [
+    // Faults of the platform itself come above anything about one business.
+    ...(messagesInTrouble?.channels !== "" ? [{
+      key: attentionKey("messages", messagesInTrouble ? messagesInTrouble.which : `unchecked ${new Date().toDateString()}`), href: PLATFORM_ROUTES.messages, rank: 0 as const,
+      title: messagesInTrouble ? `Messages are not going out: ${messagesInTrouble.channels}` : "Messages could not be checked", reason: "See messages",
+    }] : []),
+    ...(errorsToday > 0 ? [{
+      key: attentionKey("errors", lastErrorAt), href: PLATFORM_ROUTES.errors, rank: 0 as const,
+      title: `${errorsToday} server ${errorsToday === 1 ? "error" : "errors"} in the last 24 hours`, reason: "See errors",
+    }] : []),
+    ...[...attention].sort((a, b) => a.rank - b.rank).map((item) => ({
+      key: attentionKey(item.id, item.reason, item.since), href: PLATFORM_ROUTES.org(item.id, item.tab),
+      title: item.name, detail: item.detail, reason: item.reason, rank: item.rank, minor: item.minor,
+    })),
+  ];
 
   return (
     <div className="space-y-4">
       {/* ── 1. Needs attention ── */}
-      <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-        <div className="flex items-baseline justify-between border-b border-[var(--line)] px-4 py-2.5">
-          <h2 className="text-[0.8125rem] font-semibold text-[var(--ink)]">Needs attention</h2>
-          <p className={`text-[0.75rem] font-semibold ${toLookAt > 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-            {toLookAt > 0 ? `${toLookAt} to look at` : "All clear"}
-          </p>
-        </div>
-        {errorsToday > 0 ? (
-          <Link
-            href={PLATFORM_ROUTES.errors}
-            className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-2.5 transition hover:bg-[var(--panel-strong)]"
-          >
-            <span className="h-8 w-[3px] shrink-0 rounded-full bg-red-500" aria-hidden />
-            <span className="min-w-0 flex-1 text-[0.8125rem] font-semibold text-[var(--ink)]">
-              {errorsToday} server {errorsToday === 1 ? "error" : "errors"} in the last 24 hours
-            </span>
-            <span className="shrink-0 text-[0.75rem] font-semibold text-[var(--ink)]">See errors</span>
-            <span className="shrink-0 text-[var(--ink-muted)]" aria-hidden>→</span>
-          </Link>
-        ) : null}
-        {urgent.length === 0 ? (
-          <p className="px-4 py-4 text-[0.8125rem] text-[var(--ink-muted)]">
-            No payment is overdue, and no trial is ending or lapsed.
-          </p>
-        ) : (
-          <ul className="divide-y divide-[var(--line)]">
-            {urgent.map((item) => <AttentionRow key={`${item.id}-${item.reason}`} item={item} />)}
-          </ul>
-        )}
-        {minor.length > 0 ? (
-          <details className="group border-t border-[var(--line)]">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] [&::-webkit-details-marker]:hidden">
-              <span className="h-5 w-[3px] shrink-0 rounded-full bg-sky-500" aria-hidden />
-              <span className="min-w-0 flex-1">{plural(minor.length, "business uses", "businesses use")} modules above what the plan covers</span>
-              <span className="shrink-0 text-[0.75rem] font-semibold text-[var(--ink)] group-open:hidden">Show</span>
-              <span className="hidden shrink-0 text-[0.75rem] font-semibold text-[var(--ink)] group-open:inline">Hide</span>
-            </summary>
-            <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
-              {minor.map((item) => <AttentionRow key={`${item.id}-${item.reason}`} item={item} />)}
-            </ul>
-          </details>
-        ) : null}
-      </section>
+      <AttentionList lines={lines} closed={closed} />
 
       {/* ── 2. How the business is doing ── */}
       <StatCards

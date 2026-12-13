@@ -104,6 +104,9 @@ function navIcon(href: string) {
     case PLATFORM_ROUTES.audit:
       return navIcon("/jobs");
 
+    case PLATFORM_ROUTES.messages:
+      return <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 4a2 2 0 0 0-2 2v.6l9 4.5 9-4.5V6a2 2 0 0 0-2-2H3Z" /><path d="m19 8.3-8.66 4.33a.75.75 0 0 1-.68 0L1 8.3V14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.3Z" /></svg>;
+
     case PLATFORM_ROUTES.errors:
       return navIcon("/complaints");
 

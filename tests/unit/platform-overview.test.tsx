@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { attentionKey, closedCookieValue, readClosed } from "@/lib/platform/attention-closed";
 import { PlanMix, PlatformOverview } from "@/app/(platform)/platform/PlatformOverview";
 
 /**
@@ -24,6 +25,37 @@ const base = {
   totalUsers: 0,
   newThisMonth: 0,
 };
+
+describe("closing a row", () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ id: `o${i}`, name: `Shop ${i}`, rank: 1 as const, reason: "Trial ended", detail: "long ago", since: 1 }));
+
+  it("shows five of a hundred, with a way to see or close them all", () => {
+    const html = renderToStaticMarkup(<PlatformOverview {...base} attention={many} />);
+    expect(html).toContain("100 to look at");
+    expect(html.match(/aria-label="Close: /g)).toHaveLength(5);
+    expect(html).toContain("Show all 100");
+    expect(html).toContain("Close all 100");
+  });
+
+  it("leaves a closed row out until what it is about changes", () => {
+    const closed = [attentionKey("o0", "Trial ended", 1)];
+    const html = renderToStaticMarkup(<PlatformOverview {...base} attention={[many[0]]} closed={closed} />);
+    expect(html).not.toContain("Shop 0");
+    expect(html).toContain("Nothing new");
+    expect(html).toContain("Bring back 1 closed");
+    const extended = renderToStaticMarkup(<PlatformOverview {...base} attention={[{ ...many[0], since: 2 }]} closed={closed} />);
+    expect(extended).toContain("Shop 0");
+  });
+
+  it("forgets a closed row that has gone, and keeps a hundred in one cookie", () => {
+    const keys = many.map((m) => attentionKey(m.id, m.reason, 1));
+    expect(new Set(keys).size).toBe(100);
+    expect(closedCookieValue(["gone", keys[0]], keys)).toBe(keys[0]);
+    expect(closedCookieValue(keys, keys).length).toBeLessThan(3500);
+    expect(readClosed(closedCookieValue(keys, keys))).toEqual(keys);
+    expect(readClosed("<script>")).toEqual([]);
+  });
+});
 
 describe("PlatformOverview", () => {
   it("says so plainly when nothing needs attention", () => {

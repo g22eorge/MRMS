@@ -323,6 +323,7 @@ export const PLATFORM_SECTION: SidebarSection = {
     PLATFORM_ROUTES.payments,
     PLATFORM_ROUTES.announcements,
     PLATFORM_ROUTES.audit,
+    PLATFORM_ROUTES.messages,
     PLATFORM_ROUTES.errors,
     PLATFORM_ROUTES.settings,
   ].map((href) => ({ href, label: routeLabel(href), group: "platform" as const, roles: [Role.ADMIN] })),

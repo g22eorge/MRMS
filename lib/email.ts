@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 
+import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { duukarSender } from "@/lib/notifications/sender";
 
@@ -7,20 +8,34 @@ import { duukarSender } from "@/lib/notifications/sender";
 // verified with Resend) wins over the older EMAIL_FROM.
 const FROM = duukarSender() ?? process.env.EMAIL_FROM ?? "Duukar <noreply@app.eagleinfosolutions.com>";
 
+/**
+ * Puts a failed account email on the console's Errors page: "Forgot password?"
+ * tells the person it was sent either way. Only the reason, never who to.
+ */
+async function recordNotSent(reason: string) {
+  await recordErrorEvent(new Error(`Duukar's own email was not sent: ${withoutAddresses(reason)}`), { kind: "email" });
+}
+
 /** True when the mail service took it. */
 async function send(to: string, subject: string, html: string): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) {
     console.warn("[email] RESEND_API_KEY not set — skipping email to", to);
+    // Expected on a developer's machine; on the live site it is a fault.
+    if (process.env.NODE_ENV === "production") await recordNotSent("no Resend key is set");
     return false;
   }
   try {
     const resend = new Resend(process.env.RESEND_API_KEY);
     // It reports a refusal in the result, not by throwing.
     const { error } = await resend.emails.send({ from: FROM, to, subject, html });
-    if (error) console.error("[email] send refused", error.message);
+    if (error) {
+      console.error("[email] send refused", error.message);
+      await recordNotSent(error.message);
+    }
     return !error;
   } catch (err) {
     console.error("[email] send failed", err);
+    await recordNotSent(err instanceof Error ? err.message : "the mail service did not answer");
     return false;
   }
 }

@@ -12,10 +12,12 @@
  * filtered list keeps its filters.
  */
 export function flash(path: string, message: string, kind: "saved" | "failed" = "saved"): string {
-  const [base, existing] = path.split("?");
+  // The #part of a page goes last, after the query, or it becomes part of it.
+  const [address, hash] = path.split("#");
+  const [base, existing] = address.split("?");
   const params = new URLSearchParams(existing ?? "");
   params.set(kind, message);
-  return `${base}?${params.toString()}`;
+  return `${base}?${params.toString()}${hash ? `#${hash}` : ""}`;
 }
 
 /** Shorthand for the failure case, so call sites read as what they are. */

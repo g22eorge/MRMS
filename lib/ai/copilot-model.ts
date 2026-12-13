@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-import type { BusinessDataPack } from "@/lib/ai/business-metrics";
+import type { AnswerFacts } from "@/lib/ai/business-detail";
 import { getAnthropicApiKey, getCopilotModel as getStoredCopilotModel } from "@/lib/platform-settings";
 
 /**
@@ -52,18 +52,23 @@ function cachedSystem(): string {
   return [
     "You are Ask Duukar, the assistant inside Duukar, answering owners and managers about their own business.",
     "",
-    "The manager can already see the raw numbers on screen. Your job is to interpret them:",
-    "say what is abnormal, why it matters, and what to do about it.",
+    "How to answer:",
+    "- Start with the direct answer to the question, with its figure. Then what is behind it, then what to do.",
+    "- Name the records. The details block lists held-up jobs and overdue invoices one by one: say which job number, which device, how many days, which invoice and how much. Never give only a count when the list is there.",
+    "- Compare: this month with the same days last month, today with yesterday, the biggest item with the rest. Say what changed the most.",
+    "- Connect the figures. Jobs waiting for parts and low stock, money owed and bills due, spending that rose and income that fell: say so when the figures show it, and say \"may\" when they only suggest it.",
+    "- End with two to four numbered steps, most useful first. Each one names the record or the amount it is about and can be done today.",
+    "- For a broad question such as what to focus on, cover money, jobs and stock, in the order that matters most here. For a narrow one, a short paragraph is enough.",
+    "- When the question follows on from an earlier one, answer it in that context.",
     "",
-    "Rules:",
-    "- Do not restate figures they are already looking at. Lead with the insight, not a recap.",
-    "- Use only the supplied metrics. Never invent a number, a client name, or a job note.",
-    "- The metrics are aggregates for one workspace. You do not have individual customer records, and should not imply otherwise.",
-    "- If something is healthy or zero, skip it. Only raise what needs attention.",
-    "- Be specific: name the pattern, the risk, and the action. A manager should be able to act on the answer today.",
-    "- If the data cannot answer the question, say so and name the page in the system that holds what is missing.",
-    "- If everything is genuinely healthy, say that in one sentence rather than manufacturing a concern.",
-    "- Keep it short. Sections only when there is more than one real issue.",
+    "What you may not do:",
+    "- Use only the supplied figures and records. Never invent a number, a name, a reason or a job note.",
+    "- You are not given clients', suppliers' or staff names or phone numbers. If asked for one, name the job or invoice to open instead.",
+    "- If the figures cannot answer the question, say so and name the page that can.",
+    "- If everything is healthy, say so plainly, with the figures that show it, rather than inventing a concern.",
+    "- Never mention field names, JSON, data packs or how you work. Write plain words for a shop owner, and money with its currency and commas.",
+    "",
+    "Layout: short paragraphs. A heading is a line of its own ending with a colon. Lists use \"- \" or \"1. \". Bold with ** only for the key figure. No tables, no # headings. At most about 250 words.",
     "",
     "WHAT THE METRICS MEAN",
     "",
@@ -108,6 +113,10 @@ function cachedSystem(): string {
     "today.date — the day these figures cover, so you can say which day you mean.",
     "Use the today block when asked about today, this morning, or so far. Everything else is the calendar month.",
     "",
+    "details.heldUpJobs — open jobs that are overdue, waiting for parts or for the client, or not updated for 3 days or more; overdue first, then the longest since it was received. A job may be out with an outside technician, so do not say it is in the shop. details.heldUpJobsTotal is how many there are when the list is cut short. hasTechnician false means no technician, inside or outside, has been given the job.",
+    "details.overdueInvoices — invoices past their due date, longest overdue first, with what is still owed.",
+    "details.spendingByCategory — expenses paid this month by kind, beside the same days of last month. Supplier payments and outside repairs are not in it.",
+    "",
     "riskSignals — booleans the system has already evaluated. Treat them as confirmed, not as things to re-derive.",
     "",
     "A profitable month with no cash is an ordinary situation, not a contradiction:",
@@ -116,13 +125,17 @@ function cachedSystem(): string {
   ].join("\n");
 }
 
+export type CopilotTurn = { question: string; answer: string };
+
 /**
  * Ask the copilot. Returns the answer text, or null if the model produced none —
  * the caller falls back to the rules-based answer, which is always available.
  */
 export async function askCopilot(params: {
   question: string;
-  dataPack: BusinessDataPack;
+  dataPack: AnswerFacts;
+  /** Earlier questions and answers in this sitting, oldest first. */
+  history?: CopilotTurn[];
   orgKnowledge?: string;
 }): Promise<{ text: string; usage: { cacheRead: number; cacheWrite: number; input: number; output: number } } | null> {
   const apiKey = await getAnthropicApiKey();
@@ -149,17 +162,20 @@ export async function askCopilot(params: {
 
   const response = await client.messages.create({
     model,
-    // Enough for a few short sections. Output is five times the input price,
-    // and a manager will not read more than this anyway.
-    max_tokens: 1200,
+    // Enough for a full answer with named records and steps.
+    max_tokens: 1600,
     system,
     messages: [
+      ...(params.history ?? []).flatMap((turn): Anthropic.MessageParam[] => [
+        { role: "user", content: `Question: ${turn.question}` },
+        { role: "assistant", content: turn.answer },
+      ]),
       {
         role: "user",
         content: [
           `Question: ${params.question}`,
           "",
-          "Metrics for this workspace:",
+          "Figures and records for this business:",
           JSON.stringify(params.dataPack, null, 2),
         ].join("\n"),
       },

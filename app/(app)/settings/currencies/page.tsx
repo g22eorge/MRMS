@@ -75,8 +75,6 @@ async function setRateAction(formData: FormData) {
 export default async function CurrenciesPage() {
   const { user, orgId, org } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect("/settings");
-  // Read-only, suspended and impersonated sessions change nothing (lib/session.ts).
-  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   const home = org.baseCurrency;
   const inUse = new Set<string>(org.supportedCurrencies);

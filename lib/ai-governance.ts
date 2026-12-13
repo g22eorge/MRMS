@@ -6,7 +6,8 @@ const VECTOR_SIZE = 128;
 export function redactPii(text: string) {
   return text
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
-    .replace(/\+?\d[\d\s().-]{7,}\d/g, "[phone]")
+    // A document number such as INV-2026-0031 has the shape of a phone number and is not one.
+    .replace(/\b[A-Z][A-Z0-9-]*-20\d{2}-\d{3,6}\b|\+?\d[\d\s().-]{7,}\d/g, (found) => (/^[A-Z]/.test(found) ? found : "[phone]"))
     .replace(/\b(?:\d[ -]*?){13,19}\b/g, "[card]")
     .replace(/\b(?:imei|serial|s\/n)\s*[:#-]?\s*[a-z0-9-]{6,}\b/gi, "[device-id]");
 }

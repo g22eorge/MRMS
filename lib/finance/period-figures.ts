@@ -124,25 +124,26 @@ export async function loadExpensePaymentEvents(
   baseCurrency: string,
   range: DateRange,
   branchId?: string | null,
-): Promise<{ at: Date; amount: number }[]> {
+): Promise<{ at: Date; amount: number; category: string }[]> {
   const branch = branchId ? { branchId } : {};
   const when = dateWhere(range);
   const [payments, paidOnRecord] = await Promise.all([
     prisma.expensePayment.findMany({
       where: { orgId, ...branch, paidAt: when },
-      select: { amount: true, paidAt: true, expense: { select: { currency: true, exchangeRateToBase: true } } },
+      select: { amount: true, paidAt: true, expense: { select: { currency: true, exchangeRateToBase: true, category: true } } },
     }),
     prisma.expense.findMany({
       where: { orgId, ...branch, paidAt: when, payments: { none: {} } },
-      select: { ...MONEY, paidAt: true },
+      select: { ...MONEY, paidAt: true, category: true },
     }),
   ]);
   return [
     ...payments.map((p) => ({
       at: p.paidAt,
+      category: p.expense.category,
       amount: rowToBase({ amount: p.amount, currency: p.expense.currency, exchangeRateToBase: p.expense.exchangeRateToBase }, baseCurrency),
     })),
-    ...paidOnRecord.map((row) => ({ at: row.paidAt as Date, amount: rowToBase(row, baseCurrency) })),
+    ...paidOnRecord.map((row) => ({ at: row.paidAt as Date, category: row.category, amount: rowToBase(row, baseCurrency) })),
   ];
 }
 

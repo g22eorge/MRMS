@@ -420,3 +420,34 @@ export async function purgeOrganisationAction(formData: FormData) {
     ? flashError(PLATFORM_ROUTES.home, `${org.name} is deleted, but ${done.filesLeft.length} files could not be confirmed deleted. Export the audit log for the list.`)
     : flash(PLATFORM_ROUTES.home, `${org.name} is deleted`));
 }
+
+/** Delete files that no photo or logo uses. Permanent; the list is worked out again here. */
+export async function deleteLeftoverFilesAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const back = `${PLATFORM_ROUTES.settings}?files=1#files`;
+  const { deleteLeftoverFiles } = await import("@/lib/platform/leftover-files");
+  const entry = { orgId: null, actorUserId: admin.id, entityType: "StoredFile", entityId: "leftover" };
+
+  let started = false;
+  let done: Awaited<ReturnType<typeof deleteLeftoverFiles>>;
+  try {
+    done = await deleteLeftoverFiles(Number(formData.get("count")), async (files) => {
+      started = await writeSystemAuditEvent({ ...entry, action: "LEFTOVER_FILES_DELETING", summary: `Deleting ${files.length} leftover files`, after: { files } });
+      return started;
+    });
+  } catch (error) {
+    console.error("[platform] leftover files:", error);
+    if (!started) redirect(flashError(back, error instanceof Error && /^The (list|deletion) /.test(error.message) ? error.message : "The files could not be checked, so nothing was deleted."));
+    await writeSystemAuditEvent({ ...entry, action: "LEFTOVER_FILES_STOPPED", summary: "Deleting leftover files stopped; some may already be deleted" });
+    redirect(flashError(back, "File storage did not finish. Some files may already be deleted. Look again."));
+  }
+  await writeSystemAuditEvent({
+    ...entry,
+    action: "LEFTOVER_FILES_DELETED",
+    summary: `${done.deleted} leftover files deleted${done.unconfirmed > 0 ? `, ${done.unconfirmed} not confirmed` : ""}`,
+    ...(done.left.length > 0 ? { after: { filesNotConfirmed: done.left } } : {}),
+  });
+  redirect(done.unconfirmed > 0
+    ? flashError(back, `${done.deleted} files deleted. ${done.unconfirmed} could not be confirmed.`)
+    : flash(back, `${done.deleted} files deleted`));
+}

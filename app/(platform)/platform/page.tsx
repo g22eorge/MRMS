@@ -1,3 +1,6 @@
+import { cookies } from "next/headers";
+
+import { ATTENTION_COOKIE, readClosed } from "@/lib/platform/attention-closed";
 import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { getTotalRevenue, getMonthlyRevenue } from "@/lib/billing-events";
@@ -8,6 +11,7 @@ import { plural } from "@/lib/plural";
 import { planLabel } from "@/lib/plan-labels";
 import { ALL_MODULES, MODULE_LABELS, MODULE_MIN_PLAN, recommendPlanForModules } from "@/lib/module-catalog";
 import { EIS_ORG_ID } from "@/lib/org";
+import { loadMessageHealth, messageTrouble } from "@/lib/platform/message-health";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { OrgTable } from "./OrgTable";
 import type { OrgRow } from "./OrgTable";
@@ -20,7 +24,7 @@ export default async function PlatformPage() {
   // The layout checks too, but a layout is not re-run on every request that
   // renders this page, so the page guards itself like its siblings.
   await requirePlatformAdmin();
-  const [rawOrgs, totalRevenue, monthRevenue, planPrices, recentOrgIds, grants, errorsToday] = await Promise.all([
+  const [rawOrgs, totalRevenue, monthRevenue, planPrices, recentOrgIds, grants, errorsToday, messagesInTrouble] = await Promise.all([
     prisma.organization.findMany({
       orderBy: { createdAt: "desc" },
       select: {
@@ -46,8 +50,12 @@ export default async function PlatformPage() {
       WHERE s."updatedAt" >= ${new Date(Date.now() - 7 * 86_400_000)} AND u."orgId" IS NOT NULL
     `.then((rows) => rows.map((row) => row.orgId)).catch(() => null),
     prisma.orgModuleGrant.findMany({ select: { orgId: true, module: true } }).catch(() => []),
-    prisma.errorEvent.aggregate({ where: { lastSeenAt: { gte: new Date(Date.now() - 86_400_000) } }, _sum: { count: true } })
-      .then((r) => r._sum.count ?? 0).catch(() => 0),
+    prisma.errorEvent.aggregate({ where: { lastSeenAt: { gte: new Date(Date.now() - 86_400_000) } }, _sum: { count: true }, _max: { lastSeenAt: true } })
+      .then((r) => ({ count: r._sum.count ?? 0, lastAt: r._max.lastSeenAt?.getTime() ?? null })).catch(() => ({ count: 0, lastAt: null })),
+    loadMessageHealth().then(messageTrouble).catch((error) => {
+      console.error("[platform] messages could not be checked:", error);
+      return null;
+    }),
   ]);
 
   // Serialise dates so the client component receives plain objects
@@ -94,14 +102,15 @@ export default async function PlatformPage() {
   const attention: AttentionItem[] = [
     ...pastDueOrgs.map((o) => ({
       id: o.id, name: o.name, tab: "billing" as const, rank: 0 as const, reason: "Payment overdue",
+      since: o.planRenewsAt ? new Date(o.planRenewsAt).getTime() : null,
       detail: `${planLabel(o.plan)}, ${formatMoney(priceOf(o.plan))} a month`,
     })),
     ...trialsExpired.map((o) => ({
-      id: o.id, name: o.name, tab: "billing" as const, rank: 1 as const, reason: "Trial ended",
+      id: o.id, name: o.name, tab: "billing" as const, rank: 1 as const, reason: "Trial ended", since: trialEnd(o),
       detail: `${plural(daysBetween(trialEnd(o) as number, now), "day")} ago, not converted or closed`,
     })),
     ...trialsEndingSoon.map((o) => ({
-      id: o.id, name: o.name, tab: "billing" as const, rank: 2 as const, reason: "Trial ending",
+      id: o.id, name: o.name, tab: "billing" as const, rank: 2 as const, reason: "Trial ending", since: trialEnd(o),
       detail: `in ${plural(daysBetween(now, trialEnd(o) as number), "day")}`,
     })),
   ];
@@ -119,7 +128,7 @@ export default async function PlatformPage() {
     if (PLAN_RANK.indexOf(needed) <= PLAN_RANK.indexOf(o.plan)) continue;
     const above = modules.filter((m) => PLAN_RANK.indexOf(MODULE_MIN_PLAN[m]) > PLAN_RANK.indexOf(o.plan));
     attention.push({
-      id: o.id, name: o.name, tab: "billing", rank: 2, minor: true, reason: "Plan below modules",
+      id: o.id, name: o.name, tab: "billing", rank: 2, minor: true, reason: "Plan below modules", since: above.join(","),
       detail: `On ${planLabel(o.plan)}; ${above.map((m) => MODULE_LABELS[m]).join(", ")} ${above.length === 1 ? "needs" : "need"} ${planLabel(needed)}`,
     });
   }
@@ -133,6 +142,8 @@ export default async function PlatformPage() {
     const daysLeft = 30 - Math.floor((now - new Date(requested).getTime()) / DAY);
     attention.push({
       id: raw.id, name: raw.name, tab: "settings", rank: daysLeft <= 7 ? 0 : 1, reason: "Deletion requested",
+      // Closed early, it is shown again for the last week and once it is late.
+      since: `${new Date(requested).getTime()}-${daysLeft > 7 ? "open" : daysLeft > 0 ? "last week" : "late"}`,
       detail: daysLeft > 0 ? `Delete within ${daysLeft} ${daysLeft === 1 ? "day" : "days"}, or reactivate to cancel` : "The 30 days have passed",
     });
   }
@@ -164,7 +175,10 @@ export default async function PlatformPage() {
         activeOrgCount={liveOrgs.length}
         totalUsers={totalUsers}
         newThisMonth={newThisMonth}
-        errorsToday={errorsToday}
+        errorsToday={errorsToday.count}
+        lastErrorAt={errorsToday.lastAt}
+        closed={readClosed((await cookies()).get(ATTENTION_COOKIE)?.value)}
+        messagesInTrouble={messagesInTrouble}
       />
 
       {/* ── Business list (client component: search and filter) ── */}

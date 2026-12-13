@@ -191,7 +191,7 @@ describe("the free path is preferred, and failure degrades rather than errors", 
   });
 
   it("the copilot falls back to its rules on no key, no answer, or an error", () => {
-    const calls = COPILOT_ROUTE.match(/fallbackAnswer\(question, dataPack\)/g) ?? [];
+    const calls = COPILOT_ROUTE.match(/fallbackAnswer\(question, dataPack, details\)/g) ?? [];
     expect(calls.length).toBeGreaterThanOrEqual(3);
   });
 

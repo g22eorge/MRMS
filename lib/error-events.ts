@@ -32,6 +32,11 @@ export function pathOnly(path: string | null | undefined): string | null {
   return cut.slice(0, 300) || null;
 }
 
+/** An error's words without the email addresses and phone numbers in it. */
+export function withoutAddresses(text: string): string {
+  return text.replace(/[^\s@<>()"']+@[^\s@<>()"']+/g, "(address)").replace(/\+?\d{9,15}\b/g, "(number)");
+}
+
 /** The same failure in the same place hashes the same, whatever ids it mentions. */
 export function fingerprintOf(message: string, route: string | null | undefined): string {
   const normalised = message

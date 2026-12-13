@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { redactPii } from "@/lib/ai-governance";
 import { assistantDownNote, fallbackAnswer, type FallbackData } from "@/lib/ai/copilot-fallback";
 
 const busy: FallbackData = {
@@ -95,8 +96,8 @@ describe("the line above the figures when the assistant is down", () => {
 
   test("the route puts it above the figures whenever the assistant failed", () => {
     const route = readFileSync("app/api/ai-business-copilot/route.ts", "utf8");
-    expect(route).toContain('`${assistantDownNote("down")}\\n\\n${fallbackAnswer(question, dataPack)}`');
-    expect(route).toContain("`${assistantDownNote(copilotTrouble(error))}\\n\\n${fallbackAnswer(question, dataPack)}`");
+    expect(route).toContain('`${assistantDownNote("down")}\\n\\n${fallbackAnswer(question, dataPack, details)}`');
+    expect(route).toContain("`${assistantDownNote(copilotTrouble(error))}\\n\\n${fallbackAnswer(question, dataPack, details)}`");
   });
 });
 
@@ -114,5 +115,45 @@ describe("was this helpful", () => {
   test("a failure says it was not saved and can be tried again", () => {
     expect(src).toContain("Your answer was not saved. Try again.");
     expect(src).toContain('disabled={msg.feedbackState === "saving"}');
+  });
+});
+
+describe("naming the records behind the figures", () => {
+  const details = {
+    heldUpJobsTotal: 1,
+    heldUpJobs: [{ job: "JOB-2026-0007", device: "HP ProBook 450", stage: "Waiting for parts", daysSinceReceived: 12, hasTechnician: false, why: ["overdue", "waiting for parts"] }],
+    overdueInvoices: [{ invoice: "INV-2026-0031", owed: 450_000, daysOverdue: 21 }],
+    spendingByCategory: [{ category: "Rent", thisMonth: 800_000, sameDaysLastMonth: 600_000 }],
+  };
+
+  test("says which job and which invoice, not only how many", () => {
+    const jobs = fallbackAnswer("Which repairs are blocked or overdue?", busy, details);
+    expect(jobs).toContain("JOB-2026-0007, HP ProBook 450: overdue, waiting for parts. Received 12 days ago, no technician yet.");
+    expect(jobs).not.toContain("INV-2026-0031");
+    expect(fallbackAnswer("How much am I owed?", busy, details)).toContain("INV-2026-0031: UGX 450,000, 21 days late.");
+    expect(fallbackAnswer("Why might income be down?", busy, details)).toContain("Rent: UGX 800,000, against UGX 600,000");
+    const broad = fallbackAnswer("What should I focus on today?", busy, details);
+    expect(broad).toContain("JOB-2026-0007");
+    expect(broad).toContain("INV-2026-0031");
+  });
+
+  test("does not list clients' invoices under what the business owes", () => {
+    const answer = fallbackAnswer("How much do I owe suppliers?", busy, details);
+    expect(answer).toStartWith("Money you owe");
+    expect(answer).not.toContain("INV-2026-0031");
+  });
+
+  test("does not say repairs are moving while one waits for parts", () => {
+    const waiting = { ...quiet, repairs: { ...quiet.repairs, waitingForParts: 1 } };
+    expect(fallbackAnswer("How are repairs?", waiting, details)).not.toContain("Repairs are moving");
+  });
+
+  test("a document number is kept and a phone number is not", () => {
+    expect(redactPii("INV-2026-0031 and JOB-EIS-2025-0007, call +256 772 123456 or 0772123456")).toBe("INV-2026-0031 and JOB-EIS-2025-0007, call [phone] or [phone]");
+  });
+
+  test("the records read for an answer hold no name, phone number or note", () => {
+    const source = readFileSync("lib/ai/business-detail.ts", "utf8");
+    expect(source).not.toMatch(/\b(client|supplier|assignedTo|fullName|phone|email|issueDescription|notes|statusNote|description)\s*:\s*(true|\{)/);
   });
 });

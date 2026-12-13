@@ -1,3 +1,4 @@
+import type { BusinessDetail } from "@/lib/ai/business-detail";
 import { pctChange, type BusinessDataPack } from "@/lib/ai/business-metrics";
 
 /**
@@ -116,6 +117,9 @@ function nextSteps(data: FallbackData) {
     : ["Nothing stands out today. Keep an eye on jobs moving, money coming in, low stock and spending."];
 }
 
+/** Asked about what the business owes, not what it is owed. */
+const OWED_BY_US = /\b(suppliers?|bills?|payables?)\b|\b(do|must|should) (i|we) (still )?owe\b|\b(i|we) owe\b/;
+
 /** The part of the answer that speaks to what was asked about. */
 function aboutTheQuestion(question: string, data: FallbackData): string[] {
   const focus = question.toLowerCase();
@@ -124,16 +128,16 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
   // "What stock was received today?" is not about money.
   if (/\btoday\b/.test(focus) && /\b(collect(ed)?|spen[dt]|takings|money)\b/.test(focus)) {
     return [
-      "Today so far",
+      "Today so far:",
       `You have collected ${money(today.collected, currency)} today and spent ${money(today.spent, currency)}. Yesterday you collected ${money(today.collectedYesterday, currency)}.`,
     ];
   }
 
   // Which way the debt runs: "do I owe", suppliers and bills are the other way.
-  if (/\b(suppliers?|bills?|payables?)\b|\b(do|must|should) (i|we) (still )?owe\b|\b(i|we) owe\b/.test(focus)) {
+  if (OWED_BY_US.test(focus)) {
     if (finance.payables <= 0) return ["You do not owe anyone anything right now."];
     return [
-      "Money you owe",
+      "Money you owe:",
       `You owe ${money(finance.payables, currency)} in all.${finance.overdueSupplierBills > 0 ? ` ${count(finance.overdueSupplierBills, "supplier bill")} ${isAre(finance.overdueSupplierBills)} past the due date.` : ""}`,
     ];
   }
@@ -141,7 +145,7 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
   if (/\b(owe|owed|owes|owing|unpaid|invoices?)\b/.test(focus)) {
     if (finance.receivables <= 0) return ["Nobody owes you anything right now."];
     return [
-      "Money owed to you",
+      "Money owed to you:",
       finance.overdueInvoices > 0
         ? `Clients owe you ${money(finance.receivables, currency)} in all. ${money(finance.overdueInvoicesTotal, currency)} of that is past the due date, on ${count(finance.overdueInvoices, "invoice")}. Invoices lists them, oldest first.`
         : `Clients owe you ${money(finance.receivables, currency)} in all. None of it is past the due date.`,
@@ -154,7 +158,7 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
       .map((p) => `${p.name} (${p.qtyOnHand} left, reorder at ${p.reorderLevel})`)
       .join("; ");
     return [
-      "Stock running low",
+      "Stock running low:",
       `${count(inventory.lowStockParts, "item")} ${isAre(inventory.lowStockParts)} running low${
         repairs.waitingForParts > 0
           ? `, and ${count(repairs.waitingForParts, "job")} ${isAre(repairs.waitingForParts)} already waiting for parts. Check whether these are the same items`
@@ -168,22 +172,22 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
       repairs.overdueJobs > 0 ? `${repairs.overdueJobs} overdue` : null,
       repairs.staleJobs > 0 ? `${repairs.staleJobs} with no update for 3 days or more` : null,
       repairs.awaitingApproval > 0 ? `${repairs.awaitingApproval} waiting for the client's answer` : null,
+      repairs.waitingForParts > 0 ? `${repairs.waitingForParts} waiting for parts` : null,
     ].filter(Boolean);
     if (held.length === 0) return ["Repairs are moving. No job is old or has gone quiet."];
-    if (repairs.waitingForParts > 0) held.push(`${repairs.waitingForParts} waiting for parts`);
-    return ["Jobs held up", `Open jobs that are not moving: ${held.join(", ")}. Each one needs a person on it and a next step today.`];
+    return ["Jobs held up:", `Open jobs that are not moving: ${held.join(", ")}. Each one needs a person on it and a next step today.`];
   }
 
   if (focus.includes("cash") || focus.includes("finance") || focus.includes("profit") || focus.includes("expense")) {
     if (finance.cashMarginSignal < 0) {
       return [
-        "More going out than coming in",
+        "More going out than coming in:",
         `Outside technicians (${money(finance.externalRepairCost, currency)}), expenses and supplier payments add up to more than the money received this month. Collect what is owed and hold back spending.`,
       ];
     }
     if (finance.overdueInvoices > 0) {
       return [
-        "Money owed to you",
+        "Money owed to you:",
         `${count(finance.overdueInvoices, "invoice")} ${isAre(finance.overdueInvoices)} past the due date. Until they are paid you have less money to work with, even in a good month.`,
       ];
     }
@@ -193,7 +197,7 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
   if (focus.includes("sale") || focus.includes("lead") || focus.includes("target")) {
     if (sales.targetProgressPct !== null && sales.targetProgressPct < 80) {
       return [
-        "Behind the sales target",
+        "Behind the sales target:",
         `Sales are at ${sales.targetProgressPct.toFixed(1)}% of this month's target. You have ${count(sales.openLeads, "open lead")} worth about ${money(sales.pipelineValue, currency)}. Turning those into sales this week closes the gap.`,
       ];
     }
@@ -208,12 +212,36 @@ function aboutTheQuestion(question: string, data: FallbackData): string[] {
   return [];
 }
 
-export function fallbackAnswer(question: string, data: FallbackData) {
+/** Five records at most: the reader wants the worst ones, not the register. */
+function namedRecords(question: string, data: FallbackData, details: BusinessDetail): string[] {
+  const focus = question.toLowerCase();
+  const broad = /\b(focus|attention|priorit\w*|do today|happening|business)\b/.test(focus);
+  const lines: string[] = [];
+  if (details.heldUpJobs.length > 0 && (broad || /\b(repairs?|jobs?|technicians?|stuck|blocked)\b/.test(focus))) {
+    lines.push("Jobs to look at first:", ...details.heldUpJobs.slice(0, 5).map((j) =>
+      `- ${j.job}, ${j.device}: ${j.why.join(", ")}. Received ${j.daysSinceReceived < 1 ? "today" : `${count(j.daysSinceReceived, "day")} ago`}${j.hasTechnician ? "" : ", no technician yet"}.`));
+  }
+  if (details.overdueInvoices.length > 0 && !OWED_BY_US.test(focus) && (broad || /\b(owed?|owes|owing|unpaid|invoices?|cash|money|income)\b/.test(focus))) {
+    lines.push("Client invoices overdue the longest:", ...details.overdueInvoices.slice(0, 5).map((i) =>
+      `- ${i.invoice}: ${money(i.owed, data.currency)}, ${i.daysOverdue < 1 ? "due today" : `${count(i.daysOverdue, "day")} late`}.`));
+  }
+  if (details.spendingByCategory.length > 0 && /\b(expenses?|spen[dt]|spending|costs?|profit|income|cash)\b/.test(focus)) {
+    lines.push("Where the spending went this month:", ...details.spendingByCategory.slice(0, 5).map((c) =>
+      `- ${c.category}: ${money(c.thisMonth, data.currency)}, against ${money(c.sameDaysLastMonth, data.currency)} in the same days last month.`));
+  }
+  return lines;
+}
+
+export function fallbackAnswer(question: string, data: FallbackData, details?: BusinessDetail) {
   const lines = aboutTheQuestion(question, data);
-  const watch = watchList(data);
-  if (watch.length > 0) lines.push("What to watch", ...watch.map((r, i) => `${i + 1}. ${r}`));
-  lines.push("What to do next", ...nextSteps(data).map((a, i) => `${i + 1}. ${a}`));
-  return lines.join("\n\n");
+  if (details) lines.push(...namedRecords(question, data, details));
+  // The page lists all of this beside the answer; said again only when the
+  // question itself got nothing of its own.
+  const watch = details && lines.length > 0 ? [] : watchList(data);
+  if (watch.length > 0) lines.push("What to watch:", ...watch.map((r, i) => `${i + 1}. ${r}`));
+  lines.push("What to do next:", ...nextSteps(data).map((a, i) => `${i + 1}. ${a}`));
+  // A list sits directly under its heading; everything else gets a gap.
+  return lines.reduce((text, line) => `${text}${/^(- |\d+\. )/.test(line) ? "\n" : "\n\n"}${line}`);
 }
 
 export type AssistantTrouble = "busy" | "settings" | "down";

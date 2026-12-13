@@ -11,6 +11,11 @@ type Message = {
   feedbackState?: "saving" | "saved" | "failed";
 };
 
+function withBold(text: string): React.ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong> : part);
+}
+
 /** Render AI text with basic formatting: bold **…**, section headers, numbered lists */
 function FormattedText({ text }: { text: string }) {
   const lines = text.split("\n");
@@ -18,13 +23,17 @@ function FormattedText({ text }: { text: string }) {
   let key = 0;
 
   for (const line of lines) {
-    const trimmed = line.trim();
+    const raw = line.trim();
+    // A heading may also arrive as "## Title" or "**Title:**". Bold with no
+    // colon is a sentence made bold, and stays one.
+    const marked = raw.match(/^#{1,4}\s+(.+)$/) ?? raw.match(/^\*\*([^*]+:)\*\*$/) ?? raw.match(/^\*\*([^*]+)\*\*:$/);
+    const trimmed = marked ? marked[1].replace(/\*\*/g, "") : raw;
     if (!trimmed) {
       elements.push(<div key={key++} className="h-2" />);
       continue;
     }
     // Section header: ends with colon or is ALL CAPS with no period
-    const isHeader =
+    const isHeader = marked !== null ||
       /^[A-Z][A-Za-z\s&/-]{2,40}:$/.test(trimmed) ||
       (/^[A-Z][A-Z\s/-]{3,}$/.test(trimmed) && !trimmed.includes("."));
 
@@ -44,7 +53,7 @@ function FormattedText({ text }: { text: string }) {
           <span className="w-4 shrink-0 text-right font-semibold tabular-nums text-[var(--ink-muted)]">
             {numMatch[1]}
           </span>
-          <span>{numMatch[2]}</span>
+          <span>{withBold(numMatch[2])}</span>
         </div>
       );
       continue;
@@ -54,22 +63,12 @@ function FormattedText({ text }: { text: string }) {
       elements.push(
         <div key={key++} className="flex gap-2 text-[0.8125rem] leading-6 text-[var(--ink)]">
           <span className="mt-[0.5625rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ink-muted)]/50" />
-          <span>{trimmed.replace(/^[-•]\s+/, "")}</span>
+          <span>{withBold(trimmed.replace(/^[-•]\s+/, ""))}</span>
         </div>
       );
       continue;
     }
-    // Normal line — render **bold** inline
-    const parts = trimmed.split(/(\*\*[^*]+\*\*)/g);
-    elements.push(
-      <p key={key++} className="text-[0.8125rem] leading-6 text-[var(--ink)]">
-        {parts.map((part, i) =>
-          part.startsWith("**") && part.endsWith("**")
-            ? <strong key={i} className="font-semibold text-[var(--ink)]">{part.slice(2, -2)}</strong>
-            : part
-        )}
-      </p>
-    );
+    elements.push(<p key={key++} className="text-[0.8125rem] leading-6 text-[var(--ink)]">{withBold(trimmed)}</p>);
   }
   return <div className="space-y-0.5">{elements}</div>;
 }
@@ -85,11 +84,13 @@ export function BusinessCopilot({ starters }: { starters: string[] }) {
   const [isPending, startTransition] = useTransition();
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to latest message
+  // Bring the latest question to the top, so its answer is read from the
+  // start: going to the very end skipped the beginning of a long one.
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    const thread = scrollRef.current;
+    const asked = thread?.querySelectorAll<HTMLElement>("[data-question]");
+    const last = asked?.[asked.length - 1];
+    if (thread && last) thread.scrollTop += last.getBoundingClientRect().top - thread.getBoundingClientRect().top - 12;
   }, [messages, isPending]);
 
   function ask(nextQuestion?: string) {
@@ -104,7 +105,11 @@ export function BusinessCopilot({ starters }: { starters: string[] }) {
         const res = await fetch("/api/ai-business-copilot", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ question: text }),
+          body: JSON.stringify({
+            question: text,
+            // So "and which is the oldest?" is understood.
+            history: messages.filter((m) => m.role === "assistant" && m.question).slice(-3).map((m) => ({ question: m.question, answer: m.text })),
+          }),
         });
         const answer = await res.text();
         if (!res.ok) throw new Error(answer || "Could not get an answer.");
@@ -173,7 +178,7 @@ export function BusinessCopilot({ starters }: { starters: string[] }) {
         {messages.map((msg, index) => (
           <div key={index} className={`flex min-w-0 flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
             {msg.role === "user" ? (
-              <p className="max-w-[88%] break-words rounded-lg bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] font-medium leading-6 text-[var(--ink)]">
+              <p data-question className="max-w-[88%] break-words rounded-lg bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] font-medium leading-6 text-[var(--ink)]">
                 {msg.text}
               </p>
             ) : (

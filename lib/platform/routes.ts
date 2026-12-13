@@ -5,6 +5,7 @@ export const PLATFORM_ROUTES = {
   payments: "/platform/payments",
   announcements: "/platform/announcements",
   audit: "/platform/audit",
+  messages: "/platform/messages",
   errors: "/platform/errors",
   settings: "/platform/settings",
   /** A business's page, on one of its parts. */

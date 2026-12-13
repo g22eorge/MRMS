@@ -2,18 +2,29 @@ import { clientIpFrom } from "@/lib/client-ip";
 import { NextRequest } from "next/server";
 
 import { ensureDefaultAiKnowledge, formatKnowledgeContext, retrieveAiKnowledge } from "@/lib/ai-knowledge";
+import { loadBusinessDetail } from "@/lib/ai/business-detail";
 import { buildBusinessDataPack } from "@/lib/ai/business-metrics";
 import { branchWhere } from "@/lib/branches/scope";
 import { assistantDownNote, fallbackAnswer } from "@/lib/ai/copilot-fallback";
-import { askCopilot, copilotConfigured, copilotModel, copilotTrouble } from "@/lib/ai/copilot-model";
+import { askCopilot, type CopilotTurn, copilotConfigured, copilotModel, copilotTrouble } from "@/lib/ai/copilot-model";
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
 import { can } from "@/lib/permissions";
-import { apiModuleDenied } from "@/lib/module-access";
+import { apiModuleDenied, getOrgModules } from "@/lib/module-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 
 export const runtime = "nodejs";
 
+
+/** The last three questions and answers, as the page sends them back: cut to size and cleaned like the question. */
+function earlierTurns(value: unknown): CopilotTurn[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(-3).flatMap((turn) => {
+    const { question, answer } = (turn ?? {}) as Record<string, unknown>;
+    if (typeof question !== "string" || typeof answer !== "string" || !question.trim() || !answer.trim()) return [];
+    return [{ question: redactPii(question.trim().slice(0, 1200)), answer: redactPii(answer.trim().slice(0, 3000)) }];
+  });
+}
 
 export async function POST(request: NextRequest) {
   const ip = clientIpFrom(request.headers);
@@ -30,7 +41,7 @@ export async function POST(request: NextRequest) {
   const settings = await getAiSettings(user.orgId);
   if (!settings.aiEnabled || !settings.insightsEnabled) return new Response("Ask Duukar is switched off for this business.", { status: 403 });
 
-  let body: { question?: string };
+  let body: { question?: string; history?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -42,7 +53,12 @@ export async function POST(request: NextRequest) {
   if (question.length > 1200) return new Response("That question is too long. Keep it under 1,200 characters.", { status: 400 });
 
   // ADR-012: the figures the assistant is given cover a limited person's branch only.
-  const dataPack = await buildBusinessDataPack(user.orgId, new Date(), branchWhere(user));
+  const now = new Date();
+  const figures = await buildBusinessDataPack(user.orgId, now, branchWhere(user));
+  const details = await loadBusinessDetail({
+    orgId: user.orgId, baseCurrency: figures.currency, now, branchId: branchWhere(user).branchId, modules: await getOrgModules(user.orgId),
+  });
+  const dataPack = { ...figures, details };
   await ensureDefaultAiKnowledge();
   const knowledgeContext = formatKnowledgeContext(await retrieveAiKnowledge(question, user.orgId, 4));
 
@@ -52,7 +68,7 @@ export async function POST(request: NextRequest) {
   const configured = await copilotConfigured();
   if (!configured) {
     await logAiPrompt({ orgId: user.orgId, userId: user.id, feature: "AI_BUSINESS_COPILOT", question, contextSummary: knowledgeContext, mode: "fallback" });
-    return new Response(fallbackAnswer(question, dataPack), {
+    return new Response(fallbackAnswer(question, dataPack, details), {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
     });
   }
@@ -63,10 +79,10 @@ export async function POST(request: NextRequest) {
       model: await copilotModel(), question, contextSummary: knowledgeContext, mode: "anthropic",
     });
 
-    const result = await askCopilot({ question, dataPack, orgKnowledge: knowledgeContext });
+    const result = await askCopilot({ question, dataPack, history: earlierTurns(body.history), orgKnowledge: knowledgeContext });
     if (!result) {
       // No usable answer — the rules know the same numbers.
-      return new Response(`${assistantDownNote("down")}\n\n${fallbackAnswer(question, dataPack)}`, {
+      return new Response(`${assistantDownNote("down")}\n\n${fallbackAnswer(question, dataPack, details)}`, {
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
       });
     }
@@ -84,7 +100,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("[ai-copilot] error:", error instanceof Error ? error.message : String(error));
-    return new Response(`${assistantDownNote(copilotTrouble(error))}\n\n${fallbackAnswer(question, dataPack)}`, {
+    return new Response(`${assistantDownNote(copilotTrouble(error))}\n\n${fallbackAnswer(question, dataPack, details)}`, {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
     });
   }

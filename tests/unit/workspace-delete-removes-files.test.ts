@@ -22,7 +22,7 @@ mock.module("uploadthing/server", () => ({
     }
   },
 }));
-mock.module("@vercel/blob", () => ({ put: async () => ({}), get: async () => null, del: async (refs: string[]) => { blob.push(...refs); } }));
+mock.module("@vercel/blob", () => ({ put: async () => ({}), get: async () => null, list: async () => ({ blobs: [], hasMore: false }), del: async (refs: string[]) => { blob.push(...refs); } }));
 
 import { purgeOrganisation } from "@/lib/workspace/purge";
 
@@ -32,7 +32,13 @@ type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
 const saved = { ...process.env };
 
-beforeAll(async () => { db = await setupTestDb(); });
+beforeAll(async () => {
+  db = await setupTestDb();
+  // A run that failed leaves its businesses behind, still "using" the same files.
+  const stale = (await db.organization.findMany({ where: { name: { contains: "purge-files" } }, select: { id: true } })).map((o) => o.id);
+  await db.photo.deleteMany({ where: { orgId: { in: stale } } });
+  await db.documentBrandingSettings.deleteMany({ where: { orgId: { in: stale } } });
+});
 afterAll(async () => { process.env = { ...saved }; await teardownTestDb(); });
 beforeEach(() => {
   refuse = false;

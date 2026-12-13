@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { rm } from "fs/promises";
 import path from "path";
 
-import { put, del, get } from "@vercel/blob";
+import { put, del, get, list } from "@vercel/blob";
 import { UTApi } from "uploadthing/server";
 
 import { getUploadsRoot } from "@/lib/storage";
@@ -270,6 +270,58 @@ export async function deleteBlobObject(urlOrKey: string | null | undefined): Pro
   await del(urlOrKey, { token: process.env.BLOB_READ_WRITE_TOKEN }).catch(() => {});
 }
 
+export type StoredFile = {
+  /** What deletes it: an UploadThing key, or a Vercel Blob address. */
+  ref: string;
+  /** The same for a file and for any record that points at it, however it does. */
+  id: string;
+  store: "UploadThing" | "Vercel Blob";
+  size: number;
+  uploadedAt: Date;
+  /** Named the way this app names its uploads. */
+  ours: boolean;
+};
+
+const OUR_UPLOAD_NAME = /^[a-z0-9_-]+-\d{13}(-[0-9a-f-]{36})?\.(jpg|png|webp)$/i;
+
+/** One identity for a stored file, from the key or address a record keeps. */
+export function storedFileId(ref: string): string {
+  if (isUploadThingRef(ref)) return `ut:${uploadThingKey(ref)}`;
+  return `blob:${ref.startsWith("http") ? decodeURIComponent(new URL(ref).pathname.slice(1)) : ref}`;
+}
+
+/** Every file in the connected stores. Throws if a store does not answer in time: half a list would mislead. */
+export function listStoredFiles(): Promise<StoredFile[]> {
+  return withinDeadline(listAll);
+}
+
+async function listAll(signal: AbortSignal): Promise<StoredFile[]> {
+  const files: StoredFile[] = [];
+  if (uploadthingConfigured()) {
+    const limit = 500;
+    for (let offset = 0, more = true; more; offset += limit) {
+      signal.throwIfAborted();
+      const page = await ut().listFiles({ limit, offset });
+      for (const f of page.files) {
+        if (f.status !== "Uploaded") continue;
+        files.push({ ref: f.key, id: `ut:${f.key}`, store: "UploadThing", size: f.size, uploadedAt: new Date(f.uploadedAt), ours: OUR_UPLOAD_NAME.test(f.name) });
+      }
+      more = page.hasMore && page.files.length > 0;
+    }
+  }
+  if (blobConfigured()) {
+    let cursor: string | undefined;
+    do {
+      const page = await list({ cursor, token: process.env.BLOB_READ_WRITE_TOKEN, abortSignal: signal });
+      for (const b of page.blobs) {
+        files.push({ ref: b.url, id: `blob:${b.pathname}`, store: "Vercel Blob", size: b.size, uploadedAt: new Date(b.uploadedAt), ours: /^(jobs|org-logos)\/[^/]+\/[^/]+$/.test(b.pathname) });
+      }
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+  }
+  return files;
+}
+
 /** The UploadThing key of a stored reference, which may be the key or the file's address. */
 function uploadThingKey(ref: string): string {
   if (!ref.startsWith("http")) return ref;
@@ -291,7 +343,7 @@ async function deleteDiskFile(ref: string): Promise<boolean> {
 }
 
 /** With the minute a purge allows its records, inside the proxy's 120 seconds. */
-const DELETE_DEADLINE_MS = 45_000;
+const STORAGE_DEADLINE_MS = 45_000;
 
 /**
  * Delete many files for good, and say so if it did not work, unlike
@@ -300,17 +352,21 @@ const DELETE_DEADLINE_MS = 45_000;
  * `left` is the references it could not act on (their store is not connected,
  * or they are not in one) and those the store did not confirm.
  */
-export async function deleteStoredFiles(refs: string[]): Promise<{ deleted: number; left: string[] }> {
+export function deleteStoredFiles(refs: string[]): Promise<{ deleted: number; left: string[] }> {
+  return withinDeadline((signal) => deleteAll(refs, signal));
+}
+
+async function withinDeadline<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const controller = new AbortController();
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
       reject(new Error("File storage took too long to answer."));
-    }, DELETE_DEADLINE_MS);
+    }, STORAGE_DEADLINE_MS);
   });
   try {
-    return await Promise.race([deleteAll(refs, controller.signal), deadline]);
+    return await Promise.race([work(controller.signal), deadline]);
   } finally {
     clearTimeout(timer);
   }
