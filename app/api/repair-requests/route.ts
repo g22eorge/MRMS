@@ -1,12 +1,12 @@
 import { getOrgModules, OrgModule } from "@/lib/module-access";
 import { clientIpFrom } from "@/lib/client-ip";
-import { isPlausiblePhone } from "@/lib/phone";
+import { dialledPhone, isPlausiblePhone } from "@/lib/phone";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { repairRequestConfirmationEmail, repairRequestConfirmationText, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
-import { isEmailOrEmpty, isPastDay, PAST_DAY, WRONG_EMAIL } from "@/lib/repairs/request-slip";
+import { isEmailOrEmpty, isPastDay, PAST_DAY, WRONG_COURIER_PHONE, WRONG_EMAIL, WRONG_PHONE } from "@/lib/repairs/request-slip";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -48,12 +48,9 @@ export async function OPTIONS(request: NextRequest) {
   });
 }
 
+/** One way of writing each number. The optional ones are not checked: those stay as written. */
 function normalizeUgandaPhone(input: string): string {
-  const trimmed = input.replace(/\s+/g, "").replace(/-/g, "");
-  if (trimmed.startsWith("+")) return trimmed;
-  if (trimmed.startsWith("256")) return `+${trimmed}`;
-  if (trimmed.startsWith("0")) return `+256${trimmed.slice(1)}`;
-  return trimmed;
+  return dialledPhone(input) ?? input.trim();
 }
 
 const ALLOWED_DEVICE_TYPES = [
@@ -85,7 +82,7 @@ function validateCustomerAndHandover(body: Record<string, unknown>): string[] {
 
   if (!body.customer_name?.toString().trim()) errors.push("Customer name is required");
   if (!phone?.toString().trim()) errors.push("Phone is required");
-  else if (!isPlausiblePhone(phone.toString())) errors.push("That phone number looks too short. Enter the full number.");
+  else if (!isPlausiblePhone(phone.toString())) errors.push(WRONG_PHONE);
 
   if (!isEmailOrEmpty((body.email || body.customer_email)?.toString())) errors.push(WRONG_EMAIL);
 
@@ -98,7 +95,7 @@ function validateCustomerAndHandover(body: Record<string, unknown>): string[] {
   if (hm === "send_with_delivery_person") {
     if (!body.delivery_person_name?.toString().trim()) errors.push("Delivery person name is required");
     if (!body.delivery_person_phone?.toString().trim()) errors.push("Delivery person phone is required");
-    else if (!isPlausiblePhone(body.delivery_person_phone.toString())) errors.push("The courier's number looks too short. Enter the full number.");
+    else if (!isPlausiblePhone(body.delivery_person_phone.toString())) errors.push(WRONG_COURIER_PHONE);
   }
   if (hm === "request_pickup") {
     if (!body.pickup_address?.toString().trim()) errors.push("Pickup address is required");

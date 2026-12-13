@@ -87,10 +87,36 @@ export function phoneLookupVariants(input: string): string[] {
   return [...variants];
 }
 
-/** Whether a number has enough digits to be dialled: 9 to 15, whatever the spacing or prefix. */
+/**
+ * A typed number as it is dialled from anywhere (+256754006344), or null when
+ * it cannot be dialled: a Ugandan one (07..., 7..., 256...), or one from
+ * elsewhere with its country code after + or 00. A Ugandan number is checked
+ * digit for digit, so 9754 006 344 (the first 0 mistyped) is refused, not
+ * saved as a client nobody can call.
+ */
+export function dialledPhone(input: string | null | undefined): string | null {
+  const text = input ?? "";
+  const digits = digitsOnly(text);
+  // Anything may sit before the +: a bracket, or the invisible mark a contact
+  // app adds. The "(0)" of "+44 (0)20..." is not dialled from abroad.
+  const abroad = /^\D*\+/.test(text) ? digitsOnly(text.replace("(0)", ""))
+    : digits.startsWith("00") ? digits.slice(2)
+    : digits.length > 9 && digits.startsWith("256") ? digits
+    : null;
+
+  if (abroad === null || abroad.startsWith("256")) {
+    const local = (abroad === null ? digits : abroad.slice(3)).replace(/^0/, "");
+    // Nine digits starting 256 are a full number with some missing.
+    if (abroad === null && local.startsWith("256")) return null;
+    return /^[2-47]\d{8}$/.test(local) ? `+256${local}` : null;
+  }
+  // Country code 7 always takes 11 digits: +754006344 is a Ugandan number.
+  if (abroad.startsWith("7") && abroad.length !== 11) return null;
+  return /^[1-9]\d{8,14}$/.test(abroad) ? `+${abroad}` : null;
+}
+
 export function isPlausiblePhone(input: string | null | undefined): boolean {
-  const digits = digitsOnly(input ?? "");
-  return digits.length >= 9 && digits.length <= 15;
+  return dialledPhone(input) !== null;
 }
 
 /** Whether two inputs are the same dialable number, whatever their spelling. */

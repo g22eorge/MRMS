@@ -44,6 +44,9 @@ test("says what is missing where it can be seen, and refuses a bad email or a pa
 
   await expect(slip.getByRole("heading", { name: "How do we reach you?" })).toBeInViewport();
   await slip.getByLabel("Your name").fill("Test Person");
+  await slip.getByLabel("Phone number").fill("9700555987");
+  await proceed.click();
+  await expect(slip.getByText("That phone number does not look right.")).toBeInViewport();
   await slip.getByLabel("Phone number").fill(PHONE);
   await slip.getByLabel("Email").fill("not-an-email");
   await proceed.click();
@@ -92,12 +95,13 @@ test("one address is sent only a few confirmations a day, however many requests 
   for (let i = 0; i < 4; i += 1) {
     const answer = await request.post(API, {
       data: {
-        customer_name: "Test Person", phone: PHONE, email: i % 2 ? "Same@example.invalid" : "same@example.invalid", device_type: "MAC", brand: "Apple",
+        customer_name: "Test Person", phone: ["0700555987", "700 555 987", "(0700) 555-987", "256700555987"][i], email: i % 2 ? "Same@example.invalid" : "same@example.invalid", device_type: "MAC", brand: "Apple",
         problem_description: "Slow", handover_method: "SELF_DROPOFF", preferred_dropoff_date: "2099-01-01",
       },
     });
     expect(answer.status()).toBe(200);
   }
+  // The same number, however it was written, is saved one way.
   const mine = { phone: "+256700555987" };
   expect(await prisma.repairRequest.count({ where: mine })).toBe(4);
   expect(await prisma.outboundMessage.count({ where: { type: "REPAIR_REQUEST_CONFIRMATION", channel: "EMAIL", repairRequest: mine } })).toBe(3);
@@ -114,6 +118,7 @@ test("the server refuses the same things, in plain words", async ({ request }) =
     [{ handover_method: "REQUEST_PICKUP", pickup_address: "Wandegeya", preferred_pickup_date: "2020-01-01" }, "That day has passed. Pick today or a later day."],
     [{ email: `a@${".".repeat(50_000)}@` }, "The email address is too long. Use at most 254 characters."],
     [{ email: [`a@${".".repeat(50_000)}@`] }, "That email address does not look right. Check it, or leave it empty."],
+    [{ phone: "9700555987" }, "That phone number does not look right. Check it. Outside Uganda, start with + and the country code."],
     [{ email: "a@x.com,b@y.com" }, "That email address does not look right. Check it, or leave it empty."],
     [{ problem_description: "y".repeat(2001) }, "The description of the problem is too long. Use at most 2000 characters."],
   ];

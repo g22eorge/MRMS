@@ -7,6 +7,8 @@ import { EMAIL_LIMIT, repairRequestSizeErrors } from "@/lib/repairs/request-limi
 const EMAIL = /^[^@\s,;<>.]+(\.[^@\s,;<>.]+)*@[^@\s,;<>.]+(\.[^@\s,;<>.]+)+$/;
 
 export const WRONG_EMAIL = "That email address does not look right. Check it, or leave it empty.";
+export const WRONG_PHONE = "That phone number does not look right. Check it. Outside Uganda, start with + and the country code.";
+export const WRONG_COURIER_PHONE = "The courier's number does not look right. Check it. Outside Uganda, start with + and the country code.";
 export const PAST_DAY = "That day has passed. Pick today or a later day.";
 
 /**
@@ -62,7 +64,7 @@ export function slipGaps(pane: SlipPane, data: SlipData): string[] {
     gaps.push(...repairRequestSizeErrors({ customer_name: data.customer_name }));
     if (!data.customer_name.trim()) gaps.push("We need a name to put on the job.");
     if (!data.phone.trim()) gaps.push("We need a phone number to send the quote to.");
-    else if (!isPlausiblePhone(data.phone)) gaps.push("That phone number looks too short. Enter the full number.");
+    else if (!isPlausiblePhone(data.phone)) gaps.push(WRONG_PHONE);
     if (!isEmailOrEmpty(data.email)) gaps.push(WRONG_EMAIL);
   }
   if (pane === 3) {
@@ -81,7 +83,7 @@ export function slipGaps(pane: SlipPane, data: SlipData): string[] {
       if (!data.delivery_person_name.trim() || !data.delivery_person_phone.trim())
         gaps.push("Give us the courier's name and number.");
       else if (!isPlausiblePhone(data.delivery_person_phone))
-        gaps.push("The courier's number looks too short. Enter the full number.");
+        gaps.push(WRONG_COURIER_PHONE);
     }
   }
   return gaps;
