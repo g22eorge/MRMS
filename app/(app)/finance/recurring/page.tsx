@@ -238,7 +238,8 @@ export default async function RecurringInvoicesPage({
 
     const mine = await prisma.recurringInvoice.findFirst({ where: { id: recurringId, orgId, ...branchWhere(user) }, select: { id: true } });
     if (!mine) return;
-    await raiseRecurringInvoice({ orgId, recurringId, actorUserId: user.id, actor: user });
+    const result = await raiseRecurringInvoice({ orgId, recurringId, actorUserId: user.id, actor: user });
+    if (!result.raised && result.reason === "plan-limit") redirect(`/finance/recurring?error=${encodeURIComponent(result.message)}`);
 
     revalidatePath("/finance/recurring");
     revalidatePath("/documents/invoices");

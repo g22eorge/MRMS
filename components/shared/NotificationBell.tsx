@@ -173,7 +173,8 @@ function typeIcon(type: string) {
   }
 }
 
-export function NotificationBell() {
+/** `settings`: whether this person has a page to choose their notifications on. */
+export function NotificationBell({ settings = true }: { settings?: boolean }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showAll, setShowAll] = useState(false);
@@ -463,7 +464,7 @@ export function NotificationBell() {
                     {typeIcon(n.type)}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
-                        <p className="truncate text-[0.75rem] font-semibold leading-snug text-[var(--ink)]">
+                        <p className={`${n.type === "PORTAL_MESSAGE" ? "min-w-0 break-words" : "truncate"} text-[0.75rem] font-semibold leading-snug text-[var(--ink)]`}>
                           {n.title}
                         </p>
                         <span className="flex shrink-0 items-center gap-1.5">
@@ -473,7 +474,8 @@ export function NotificationBell() {
                           {!n.isRead && <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />}
                         </span>
                       </div>
-                      <p className="line-clamp-1 text-[0.6875rem] leading-snug text-[var(--ink-muted)]">
+                      {/* A client's reply is read here, so it gets the room to be. */}
+                      <p className={`${n.type === "PORTAL_MESSAGE" ? "whitespace-pre-line break-words" : "line-clamp-1"} text-[0.6875rem] leading-snug text-[var(--ink-muted)]`}>
                         {n.message}
                       </p>
                     </div>
@@ -506,7 +508,7 @@ export function NotificationBell() {
             >
               {showAll ? "Show unread only" : "View all notifications"}
             </button>
-            <button
+            {settings ? <button
               onClick={() => { router.push("/settings/notifications"); setIsOpen(false); }}
               title="Notification settings"
               aria-label="Notification settings"
@@ -516,7 +518,7 @@ export function NotificationBell() {
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
                 <circle cx="12" cy="12" r="3"/>
               </svg>
-            </button>
+            </button> : null}
           </div>
         </div>,
         document.body,

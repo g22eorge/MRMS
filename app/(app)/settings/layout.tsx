@@ -184,7 +184,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
     {
       title: "Communications",
       items: [
-        can.viewNotifications(permUser) ? items.notifications : null,
+        pageAdmits("/settings/notifications", permUser) ? items.notifications : null,
         isOps ? items.templates : null,
         isAdmin ? items.whatsapp : null,
         isOps ? items.outbox : null,

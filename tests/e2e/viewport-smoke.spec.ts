@@ -124,11 +124,12 @@ const paths = [
   "/settings/users",
   "/settings/branding",
   "/settings/profile",
-  "/technicians/payouts",
+  // Not /technicians/payouts: it sends everyone but an outside technician to the
+  // dashboard, and that redirect can land in the middle of the measuring.
 ] as const;
 
 test("layout has no horizontal overflow across target viewports", async ({ page }) => {
-  test.setTimeout(360_000); // 28 paths × 4 viewports needs well over 90s
+  test.setTimeout(360_000); // 27 paths × 4 viewports needs well over 90s
   await login(page, adminEmail);
 
   for (const viewport of viewports) {

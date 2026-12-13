@@ -38,6 +38,13 @@ personal setting decides whether a client hears about their repair.
    picks the template and the ready-for-pickup nudges, and the built-in
    update is used otherwise. Staff preferences no longer affect clients, and
    the personal "WhatsApp Alerts" toggle is removed.
+3. **A client's WhatsApp reply** (owner, 2026-12-08 and 2026-12-13) goes to the
+   job's in-house technician and the front desk on the job's branch. Where no
+   in-house technician has the job, no front desk covers its branch, or the
+   reply matches no job, managers and
+   administrators get it too. An outside technician never does. The front desk
+   has the bell for this; it has no Notifications settings page, because the
+   switches there are for alerts its role is not sent.
 
 ## Consequences
 - Migration `20261202200000_org_client_status_whatsapp` adds the column with

@@ -4,6 +4,7 @@ import { flash, flashError } from "@/lib/flash";
 import { enumLabel } from "@/lib/labels";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
+import { invoiceCustomerFixed } from "@/lib/billing/document-customer";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import type { InvoiceType } from "@prisma/client";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
@@ -326,6 +327,7 @@ export default async function InvoiceDetailPage({
       };
     }),
   } : undefined;
+  const customerFixed = isEdit ? await invoiceCustomerFixed(orgId, id) : null;
   const canOverrideDiscountEdit = isEdit ? can.overrideDiscount(user) : false;
   // ---- End edit dialog data ----
 
@@ -722,6 +724,12 @@ export default async function InvoiceDetailPage({
             const nameField = user.role === "ADMIN" && fd.has("customerName")
               ? (String(fd.get("customerName") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null)
               : undefined;
+            // On the free plan the customer is fixed once it is sent or paid.
+            const sentClientId = String(fd.get("clientId") ?? "").trim() || null;
+            if ((nameField !== undefined && nameField !== (target.customerName ?? null)) || (sentClientId && sentClientId !== target.clientId)) {
+              const fixed = await invoiceCustomerFixed(orgId, fdId);
+              if (fixed) redirect(flashError(`/documents/invoices/${fdId}`, fixed));
+            }
 
             // Who the sale is credited to. Left as it is when the form sends none.
             const currentSeller = target.salesPersonId ?? target.createdById ?? null;
@@ -958,7 +966,8 @@ export default async function InvoiceDetailPage({
           editInvoiceId={invoice.id}
           editInitialData={editInitialData}
           salesPeople={salesPeople}
-          canRenameCustomer={user.role === "ADMIN"}
+          canRenameCustomer={user.role === "ADMIN" && !customerFixed}
+          customerFixed={customerFixed}
           customerNamePlaceholder={clientDisplayName(invoice.client, "Client's name")}
         />
       )}

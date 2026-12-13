@@ -193,8 +193,8 @@ describe("can.viewNotifications()", () => {
     }
   });
 
-  it("denies FRONT_DESK", () => {
-    expect(can.viewNotifications(user("FRONT_DESK"))).toBe(false);
+  it("allows the front desk, who answer client replies", () => {
+    expect(can.viewNotifications(user("FRONT_DESK"))).toBe(true);
   });
 
 

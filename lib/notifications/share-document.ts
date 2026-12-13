@@ -1,3 +1,4 @@
+import { recordAudit } from "@/lib/audit/record";
 import { OutboundMessageType } from "@prisma/client";
 import { createElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -835,11 +836,24 @@ export async function shareDeliveryNoteDocument(params: {
   return false;
 }
 
-export async function shareInvoiceDocument(params: {
-  orgId: string;
-  invoiceId: string;
-  channel: DocumentShareChannel;
-}): Promise<boolean> {
+type InvoiceShare = { orgId: string; invoiceId: string; channel: DocumentShareChannel };
+
+/** Send an invoice to its customer. A send is recorded: lib/billing/document-customer.ts reads it. */
+export async function shareInvoiceDocument(params: InvoiceShare): Promise<boolean> {
+  const sent = await deliverInvoice(params);
+  if (sent) {
+    await recordAudit({
+      orgId: params.orgId,
+      entityType: "Invoice",
+      entityId: params.invoiceId,
+      action: "INVOICE_SENT",
+      summary: `Invoice sent by ${params.channel === "email" ? "email" : "WhatsApp"}`,
+    });
+  }
+  return sent;
+}
+
+async function deliverInvoice(params: InvoiceShare): Promise<boolean> {
   const invoice = await prisma.invoice.findFirst({
     where: { id: params.invoiceId, orgId: params.orgId },
     select: {

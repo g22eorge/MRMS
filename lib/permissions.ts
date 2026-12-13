@@ -217,8 +217,8 @@ export const can = {
   /** Plan, usage and renewal. Paying and changing the plan stay with manageUsers. */
   viewBilling: (user: PermissionUser) => ["ADMIN", "MANAGER", "FINANCE"].includes(user.role),
 
-  viewNotifications: (user: PermissionUser) =>
-    user.role !== "FRONT_DESK",
+  /** The bell. Everyone: the front desk is who answers a client's WhatsApp reply. */
+  viewNotifications: (user: PermissionUser) => Boolean(user.role),
 };
 
 export function asPermissionUser(role: Role, permissions?: string[]): PermissionUser {

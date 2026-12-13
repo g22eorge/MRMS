@@ -62,6 +62,8 @@ type Props = {
   editInvoiceId?: string;
   /** Admins may change the customer name printed on the invoice. */
   canRenameCustomer?: boolean;
+  /** Why the customer cannot be changed; none when it can. */
+  customerFixed?: string | null;
   /** What prints when no name is set: the client's own name. */
   customerNamePlaceholder?: string;
   salesPeople?: Array<{ id: string; name: string }>;
@@ -103,6 +105,7 @@ export function InvoiceCreateDialog({
   editInvoiceId,
   editInitialData,
   canRenameCustomer,
+  customerFixed,
   customerNamePlaceholder,
   salesPeople,
   defaultSalesPersonId,
@@ -162,6 +165,7 @@ export function InvoiceCreateDialog({
         initialData={editInitialData}
         editInvoiceId={editInvoiceId}
         canRenameCustomer={canRenameCustomer}
+        customerFixed={customerFixed}
         customerNamePlaceholder={customerNamePlaceholder}
         salesPeople={salesPeople}
         defaultSalesPersonId={defaultSalesPersonId}

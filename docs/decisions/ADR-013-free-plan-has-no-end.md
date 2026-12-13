@@ -29,6 +29,19 @@ plan became read-only after a month, and Billing offered no way to stay on it.
   same function, so paid modules never stay on. Module switches lock the
   business's row and re-read its plan.
 
+- **Quotations and invoices** (owner, 2026-12-13). Invoicing is part of the
+  free plan, with 10 quotations and invoices a month
+  (`PLAN_LIMITS.maxDocumentsPerMonth`, `claimDocument`); paid plans have no
+  limit. Finance comes with it, because it is the same module. Receipts,
+  delivery notes and credit notes do not count, nor does an invoice from a job
+  or from a quotation. They are counted from the audit record, so deleting or
+  voiding one gives nothing back. Clients are not limited: a name can be typed
+  on a document, so a client limit would not hold and would discourage saving
+  them. For the same reason the customer on a document is fixed once it is sent
+  or paid, on the free plan only (`lib/billing/document-customer.ts`).
+  A business that picks Invoicing at sign-up still starts with the 30-day trial
+  (`signUpPlanForModules`), and can move to the free plan during or after it.
+
 ## Consequences
 
 - The free plan is stored as `STARTER` with status `TRIALING`. Show it with

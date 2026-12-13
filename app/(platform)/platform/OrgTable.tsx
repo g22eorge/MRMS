@@ -20,7 +20,9 @@ export type OrgRow = {
   trialEndsAt: Date | null;
   planRenewsAt: Date | null;
   createdAt: Date;
-  _count: { users: number; jobs: number };
+  _count: { users: number };
+  /** Jobs, quotations, invoices and sales made this month. Null when it could not be counted. */
+  activity: number | null;
 };
 
 function TrialBadge({ trialEndsAt }: { trialEndsAt: Date | null }) {
@@ -180,11 +182,11 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
             cell: (org) => org._count.users,
           },
           {
-            key: "jobs",
-            header: "Jobs",
+            key: "activity",
+            header: "Activity this month",
             align: "center",
             className: "mono text-[var(--ink-muted)]",
-            cell: (org) => org._count.jobs,
+            cell: (org) => org.activity ?? "—",
           },
           {
             key: "trial",

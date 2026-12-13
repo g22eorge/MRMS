@@ -74,7 +74,9 @@ export default async function ClientsPage({
   }
   // Every business has customers; only one with the repair module has jobs to
   // count against them. Without it the job figures, filters and column go.
-  const hasJobs = user.orgId ? (await getOrgModules(user.orgId)).has("JOBS") : true;
+  const modules = user.orgId ? await getOrgModules(user.orgId) : null;
+  const hasJobs = modules?.has("JOBS") ?? true;
+  const hasSales = modules?.has("SALES") ?? true;
 
   const filters = await searchParams;
   const page = parsePage(filters.page);
@@ -375,7 +377,7 @@ export default async function ClientsPage({
         {hasJobs && client._count.jobs > 0 ? (
           <MenuActionLink href={`/jobs?client=${client.id}`} icon="job">See jobs</MenuActionLink>
         ) : null}
-        {can.createQuotations(user) ? (
+        {hasSales && can.createQuotations(user) ? (
           <MenuActionLink href={`/sales/quotations/new?clientId=${client.id}`} icon="quote">New quotation</MenuActionLink>
         ) : null}
         {user.role === "ADMIN" && client._count.jobs === 0 ? (

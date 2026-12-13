@@ -184,9 +184,8 @@ test("74: manageUsers — only ADMIN returns true", () => {
   expect(can.manageUsers(u("ADMIN"))).toBe(true);
 });
 
-test("75: viewNotifications — FRONT_DESK returns false, all other base roles return true", () => {
-  expect(can.viewNotifications(u("FRONT_DESK"))).toBe(false);
-  for (const role of ["ADMIN", "MANAGER", "OPS", "TECHNICIAN_INTERNAL", "SALES"] as Role[]) {
+test("75: viewNotifications — every role has the bell", () => {
+  for (const role of ["ADMIN", "MANAGER", "OPS", "TECHNICIAN_INTERNAL", "SALES", "FRONT_DESK"] as Role[]) {
     expect(can.viewNotifications(u(role)), `role=${role}`).toBe(true);
   }
 });

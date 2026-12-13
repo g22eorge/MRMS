@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { createQuotationRecord } from "@/lib/sales/quotation-service";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { apiModuleDenied } from "@/lib/module-access";
+import { apiModuleDenied, getOrgModules } from "@/lib/module-access";
 
 function errorStatus(message: string) {
   if (message === "Unauthorized") return 403;
@@ -25,8 +25,10 @@ export async function POST(request: Request) {
   try {
     const payload = await request.json();
     const quotation = await createQuotationRecord(payload);
+    // The Sales copy of the page is closed to a business without Sales.
+    const section = (await getOrgModules(orgId)).has("SALES") ? "sales" : "documents";
     return NextResponse.json(
-      { id: quotation.id, href: `/sales/quotations/${quotation.id}` },
+      { id: quotation.id, href: `/${section}/quotations/${quotation.id}` },
       { status: 201 },
     );
   } catch (error) {

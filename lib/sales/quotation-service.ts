@@ -1,3 +1,5 @@
+import { recordAudit } from "@/lib/audit/record";
+import { claimDocument } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { tidyClientNames } from "@/lib/names/tidy";
 import { resolveSalesPersonId } from "@/lib/sales/sales-person";
@@ -203,6 +205,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
   }
 
   const quotation = await prisma.$transaction(async (tx) => {
+    await claimDocument(tx, orgId);
     if (requestedNewClient && !clientId) {
       const createdClient = await tx.client.create({
         data: {
@@ -219,7 +222,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
     }
     const quoteNumber = await nextDocumentNumber(tx, "EST", "quotation", orgId);
     const branchId = await branchForNewRecord(tx, orgId, user, sourceBranchId);
-    return tx.quotation.create({
+    const created = await tx.quotation.create({
       data: {
         quoteNumber,
         orgId,
@@ -251,6 +254,15 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
         },
       },
     });
+    await recordAudit({
+      orgId,
+      actorUserId: user.id,
+      entityType: "Quotation",
+      entityId: created.id,
+      action: "QUOTATION_CREATED",
+      summary: `${created.quoteNumber} created`,
+    }, tx);
+    return created;
   });
 
   revalidatePath("/sales");

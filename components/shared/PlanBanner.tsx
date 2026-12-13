@@ -9,6 +9,7 @@ type Props = {
   usage: {
     users: number;
     jobsThisMonth: number;
+    documentsThisMonth: number;
     parts: number;
   };
 };
@@ -45,6 +46,7 @@ export function PlanBanner({ plan, limits, usage }: Props) {
   const isAtAnyLimit =
     (limits.maxUsers !== Infinity && usage.users >= limits.maxUsers) ||
     (limits.maxJobsPerMonth !== Infinity && usage.jobsThisMonth >= limits.maxJobsPerMonth) ||
+    (limits.maxDocumentsPerMonth !== Infinity && usage.documentsThisMonth >= limits.maxDocumentsPerMonth) ||
     (hasStock && limits.maxParts !== Infinity && usage.parts >= limits.maxParts);
 
   return (
@@ -65,6 +67,9 @@ export function PlanBanner({ plan, limits, usage }: Props) {
       <div className="space-y-2.5">
         <UsageBar current={usage.users} max={limits.maxUsers} label="Team members" />
         <UsageBar current={usage.jobsThisMonth} max={limits.maxJobsPerMonth} label="Jobs this month" />
+        {limits.maxDocumentsPerMonth !== Infinity ? (
+          <UsageBar current={usage.documentsThisMonth} max={limits.maxDocumentsPerMonth} label="Quotations and invoices this month" />
+        ) : null}
         {hasStock ? <UsageBar current={usage.parts} max={limits.maxParts} label="Stock items" /> : null}
       </div>
 

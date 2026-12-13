@@ -85,7 +85,7 @@ export default function TermsPage() {
               month or by the year, in Ugandan Shillings (UGX) via Pesapal.
             </p>
             <p className="mb-3">
-              A new workspace that needs a paid plan starts with a {TRIAL_DAYS}-day free trial of it. A workspace on the free
+              A new workspace set up with invoicing, or with anything that needs a paid plan, starts with a {TRIAL_DAYS}-day free trial of a paid plan. A workspace on the free
               plan may take one 14-day free trial of {planLabel("GROWTH")}. Each workspace has one free trial.
             </p>
             <p className="mb-3">

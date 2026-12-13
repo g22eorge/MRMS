@@ -25,7 +25,7 @@ import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
-import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
+import { requireModule, OrgModule, assertModule, getOrgModules } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -70,6 +70,7 @@ export default async function DeliveryNotesPage({
     redirect("/dashboard");
   }
   await requireModule(OrgModule.INVOICING);
+  const hasPos = (await getOrgModules(orgId)).has("POS");
   // ADR-012: someone who sees every branch may narrow the list to one, as on
   // the Jobs list. Only a view filter: actions and the new-note sources keep
   // the person's own limit.
@@ -508,7 +509,7 @@ export default async function DeliveryNotesPage({
           <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">No invoices or sales are available for delivery notes yet.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/documents/invoices?create=1#create-invoice" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Create invoice</Link>
-            <Link href="/pos" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Open POS</Link>
+            {hasPos ? <Link href="/pos" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Open POS</Link> : null}
           </div>
         </div>
       )}

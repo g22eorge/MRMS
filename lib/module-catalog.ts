@@ -53,7 +53,8 @@ export const MODULE_MIN_PLAN: Record<OrgModule, OrgPlan> = {
   JOBS: "STARTER",
   REPORTS: "STARTER",
   COMPLAINTS: "STARTER",
-  INVOICING: "STANDARD",
+  // Free too, with a monthly number of documents (PLAN_LIMITS.maxDocumentsPerMonth).
+  INVOICING: "STARTER",
   SALES: "STANDARD",
   INVENTORY: "STANDARD",
   TARGETS: "STANDARD",
@@ -70,6 +71,16 @@ export function recommendPlanForModules(modules: OrgModule[]): OrgPlan {
     const plan = MODULE_MIN_PLAN[module];
     return PLAN_ORDER.indexOf(plan) > PLAN_ORDER.indexOf(max) ? plan : max;
   }, "STARTER");
+}
+
+/**
+ * The plan a new business starts on. Invoicing is on the free plan, but a
+ * business that picks it at sign-up starts with the trial all the same (owner,
+ * 2026-12-13): it can move to the free plan whenever it likes.
+ */
+export function signUpPlanForModules(modules: OrgModule[]): OrgPlan {
+  const needed = recommendPlanForModules(modules);
+  return needed === "STARTER" && modules.includes("INVOICING") ? "STANDARD" : needed;
 }
 
 // Static list on purpose (see header): deriving this from the Prisma enum at

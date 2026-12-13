@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { moveToFreePlan } from "@/lib/billing/free-plan";
 import { initialSubscription, transitionSubscription } from "@/lib/billing/subscription";
 import { getOrgAccess } from "@/lib/billing-access";
+import { signUpPlanForModules } from "@/lib/module-catalog";
 import { prisma } from "@/lib/prisma";
 
 const stamp = Date.now();
@@ -114,6 +115,12 @@ describe("trials", () => {
 });
 
 describe("the free plan", () => {
+  test("picking Invoicing at sign-up starts the trial; only free modules without it start free", () => {
+    expect(signUpPlanForModules(["INVOICING", "REPORTS"])).toBe("STANDARD");
+    expect(signUpPlanForModules(["JOBS", "REPORTS", "COMPLAINTS"])).toBe("STARTER");
+    expect(signUpPlanForModules(["INVOICING", "POS"])).toBe("GROWTH");
+  });
+
   const modules = async (id: string) =>
     (await prisma.orgModuleGrant.findMany({ where: { orgId: id }, select: { module: true } })).map((g) => g.module).sort();
 
@@ -130,7 +137,7 @@ describe("the free plan", () => {
     expect((await moveToFreePlan(id, null, { now })).status).toBe("APPLIED");
 
     expect(getOrgAccess(await read(id)).isSuspended).toBe(false);
-    expect(await modules(id)).toEqual(["JOBS"]);
+    expect(await modules(id)).toEqual(["INVOICING", "JOBS"]);
   });
 
   test("a business with no free module, or no list at all, gets what the free plan covers and never everything", async () => {
@@ -141,8 +148,8 @@ describe("the free plan", () => {
     await moveToFreePlan(till, null, { now });
     await moveToFreePlan(old, null, { now });
 
-    expect(await modules(till)).toEqual(["COMPLAINTS", "JOBS", "REPORTS"]);
-    expect(await modules(old)).toEqual(["COMPLAINTS", "JOBS", "REPORTS"]);
+    expect(await modules(till)).toEqual(["COMPLAINTS", "INVOICING", "JOBS", "REPORTS"]);
+    expect(await modules(old)).toEqual(["COMPLAINTS", "INVOICING", "JOBS", "REPORTS"]);
   });
 
   test("it is refused while paid time is left, and nothing is switched off", async () => {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
 import { getEffectivePlanPrices, priceForCycle, YEARLY_MONTHS_CHARGED } from "@/lib/plan-prices";
 import { planLabel } from "@/lib/plan-labels";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 import Image from "next/image";
 // Imported, not named by path: the address then changes with the picture, so a
 // retaken screenshot is never hidden behind a browser's or the server's saved copy.
@@ -189,7 +190,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
     tagline: "Everything to get started",
     cta: "Start free",
     href: "/register",
-    features: ["2 team members", "20 jobs / month", "Reports and complaints", "1 branch"],
+    features: ["2 team members", `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs / month`, `${PLAN_LIMITS.STARTER.maxDocumentsPerMonth} quotations and invoices / month`, "Reports and complaints", "1 branch"],
   },
   // This block held its own formatted strings, so
   // the public site advertised one ladder while checkout charged another the
@@ -203,7 +204,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
     inherits: planLabel("STARTER"),
     cta: "Get started",
     href: "/register",
-    features: ["5 team members", "100 jobs / month", "100 inventory items", "Team invite links"],
+    features: ["5 team members", "100 jobs / month", "Unlimited quotations and invoices", "100 inventory items", "Team invite links"],
   },
   {
     name: planLabel("GROWTH"),
@@ -350,7 +351,7 @@ async function PricingPlans() {
         </div>
 
         <p className="dl-plans__note">
-          The free plan covers repair jobs, reports and complaints. Stock, sales and invoices start on {planLabel("STANDARD")},
+          The free plan covers repair jobs, quotations, invoices, reports and complaints. Stock and sales start on {planLabel("STANDARD")},
           the till on {planLabel("GROWTH")}. Cancel anytime.
         </p>
       </div>

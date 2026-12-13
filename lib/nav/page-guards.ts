@@ -65,7 +65,8 @@ export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
   "/settings/billing": (user) => can.viewBilling(user),
   "/settings/branding": (user) => can.manageUsers(user),
   "/settings/users": (user) => user.role === "ADMIN",
-  "/settings/notifications": (user) => can.viewNotifications(user),
+  // The switches there are for alerts the front desk's role is not sent.
+  "/settings/notifications": (user) => can.viewNotifications(user) && user.role !== "FRONT_DESK",
   "/settings/notifications/whatsapp": (user) => user.role === "ADMIN",
   "/settings/backups": (user) => user.role === "ADMIN" && Boolean(user.platformAdmin),
   "/settings/data-heal": (user) => user.role === "ADMIN" && Boolean(user.opsTools),

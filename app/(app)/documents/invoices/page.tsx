@@ -27,6 +27,9 @@ import { can } from "@/lib/permissions";
 import { ownDocumentsOnly } from "@/lib/nav/page-access";
 import { countOverdueInvoiceRemindersForBucket } from "@/lib/commercial/invoice-reminders";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
+import { recordAudit } from "@/lib/audit/record";
+import { DocumentLimitReached, claimDocument } from "@/lib/plan-limits";
+import { PlanLimitLine } from "@/components/dashboard/PlanLimitLine";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -36,7 +39,6 @@ import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { computeVat } from "@/lib/commercial/vat";
 import { nextAvailableInvoiceNumber } from "@/lib/commercial/document-workflow";
-import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatEATDate } from "@/lib/date-eat";
 import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import {
@@ -315,7 +317,8 @@ export default async function InvoicesPage({
         select: { id: true, invoiceNumber: true },
         orderBy: { createdAt: "desc" },
       });
-      if (recentDup) return { id: recentDup.id, invoiceNumber: recentDup.invoiceNumber, deduped: true };
+      if (recentDup) return { id: recentDup.id, invoiceNumber: recentDup.invoiceNumber };
+      await claimDocument(tx, orgId);
       const invoiceNumber = await nextAvailableInvoiceNumber(tx, orgId);
       const branchId = await branchForNewRecord(tx, orgId, user);
       const salesPersonId = await resolveSalesPersonId(tx, orgId, formData.get("salesPersonId"), user.id);
@@ -363,18 +366,21 @@ export default async function InvoicesPage({
         throw error;
       });
 
-      return { id: created.id, invoiceNumber: created.invoiceNumber, deduped: false };
-    });
-    if (!invoice.deduped) {
-      await writeSystemAuditEvent({
+      // In the same transaction: the plan's documents are counted from this.
+      await recordAudit({
         orgId,
         actorUserId: user.id,
         entityType: "Invoice",
-        entityId: invoice.id,
+        entityId: created.id,
         action: "INVOICE_CREATED",
-        summary: `${invoice.invoiceNumber} created: ${invoiceSubject}${taxAmount > 0 ? ` with ${taxLabel} ${taxRate}%` : ""}`,
-      });
-    }
+        summary: `${created.invoiceNumber} created: ${invoiceSubject}${taxAmount > 0 ? ` with ${taxLabel} ${taxRate}%` : ""}`,
+      }, tx);
+
+      return { id: created.id, invoiceNumber: created.invoiceNumber };
+    }).catch((error) => {
+      if (error instanceof DocumentLimitReached) redirect(`/documents/invoices?error=${encodeURIComponent(error.message)}`);
+      throw error;
+    });
     revalidatePath("/documents/invoices");
     redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?pay=1`, "Standalone invoice created"));
   }
@@ -683,6 +689,8 @@ export default async function InvoicesPage({
           </p>
         </div>
       )}
+
+      {user.orgId && can.createInvoices(user) ? <PlanLimitLine orgId={user.orgId} kind="documents" seePlans={user.role === "ADMIN"} /> : null}
 
       {errorParam && (
         <div className="flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2.5">

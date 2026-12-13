@@ -674,6 +674,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     // on Money; whoever repairs it lands on Work.
     initialTab ? tabToSegment(initialTab) : role === "FRONT_DESK" && can.viewFinancials({ role, permissions }) ? "money" : "work",
   );
+  // A link to another section of the job already open (a reply in the bell).
+  const [openedTab, setOpenedTab] = useState(initialTab);
+  if (initialTab !== openedTab) {
+    setOpenedTab(initialTab);
+    if (initialTab) setSegment(tabToSegment(initialTab));
+  }
   // Back-compat shim: existing setActive("financials")-style calls route to the right segment.
   const setActive = (t: string) => setSegment(tabToSegment(t));
   const [savedSection, setSavedSection] = useState<string | null>(null);

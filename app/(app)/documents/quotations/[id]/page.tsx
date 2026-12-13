@@ -7,6 +7,7 @@ import { StockRefused } from "@/lib/inventory/stock";
 import { linkRef } from "@/lib/routing/short-ref";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
+import { quotationCustomerFixed } from "@/lib/billing/document-customer";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
@@ -119,8 +120,9 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   // not been converted to an invoice. Once sent/accepted/converted it is locked.
   const canEdit = quotation.status === "DRAFT" && !quotation.convertedToInvoiceId;
   // Admins can change the customer name printed on any quotation that is not
-  // void, sent or converted included; everything else stays draft-only.
-  const canRenameCustomer = user.role === "ADMIN" && quotation.status !== "VOID";
+  // void, sent or converted included (except on the free plan, where a sent one is
+  // fixed); everything else stays draft-only.
+  const canRenameCustomer = user.role === "ADMIN" && quotation.status !== "VOID" && !(await quotationCustomerFixed(orgId, quotation));
   const isEdit = sp?.edit === "1" && (canEdit || canRenameCustomer);
   // Only needed while editing, and only active stock is offerable.
   const parts = isEdit
@@ -437,6 +439,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                     const nextName = String(fd.get("customerName") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null;
                     const before = await prisma.quotation.findFirst({ where: { id, orgId: actorOrg }, select: { customerName: true, quoteNumber: true, status: true } });
                     if (before && before.status !== "VOID" && (before.customerName ?? null) !== nextName) {
+                      const fixed = await quotationCustomerFixed(actorOrg, before);
+                      if (fixed) redirect(flashError(`/documents/quotations/${id}`, fixed));
                       await prisma.quotation.updateMany({ where: { id, orgId: actorOrg }, data: { customerName: nextName } });
                       await writeSystemAuditEvent({
                         orgId: actorOrg, actorUserId: actor.id, entityType: "Quotation", entityId: id,

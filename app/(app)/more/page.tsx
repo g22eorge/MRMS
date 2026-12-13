@@ -97,7 +97,7 @@ export default async function MorePage() {
     // Business
     { href: "/reports", section: "Business", description: "Analytics, KPIs and performance", show: can.viewAccountsSummary(perm) && ok("REPORTS") },
     { href: "/ai-insights", section: "Business", description: "Ask questions about the business", show: can.viewAccountsSummary(perm) },
-    { href: "/settings", section: "Business", description: role("ADMIN", "MANAGER") ? "Users, branding, notifications, billing" : "Your profile and notifications", show: true },
+    { href: "/settings", section: "Business", description: role("ADMIN", "MANAGER") ? "Users, branding, notifications, billing" : role("FRONT_DESK") ? "Your profile" : "Your profile and notifications", show: true },
     { href: "/settings/users", section: "Business", keywords: "staff team roles", show: role("ADMIN", "MANAGER") && can.manageUsers(perm) },
     { href: "/settings/branches", section: "Business", show: role("ADMIN", "MANAGER") },
     { href: "/settings/currencies", section: "Business", keywords: "exchange rate money dollar", show: role("ADMIN") },

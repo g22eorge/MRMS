@@ -76,8 +76,9 @@ type MetaWebhookPayload = {
 
 /**
  * A client's reply alerts the job's assignee and the front desk on the job's
- * branch; a reply that matches no job alerts the front desk and managers
- * (owner 2026-12-08, finding 72).
+ * branch. Where no in-house technician has the job, no front desk covers its
+ * branch, or the reply matches no job, managers and administrators are alerted too, so every reply reaches
+ * someone (owner 2026-12-08, finding 72, and 2026-12-13).
  */
 async function alertReply(input: {
   orgId: string;
@@ -87,19 +88,23 @@ async function alertReply(input: {
   body: string;
 }): Promise<void> {
   const { orgId, job } = input;
-  const roles: Role[] = job ? ["FRONT_DESK"] : ["FRONT_DESK", "MANAGER", "ADMIN"];
-  const staff = await prisma.user.findMany({
-    where: { orgId, isActive: true, role: { in: roles } },
-    select: { id: true, role: true, branchId: true },
-  });
-  const onBranch = staff.filter((u) => !job?.branchId || !branchLimit(u) || branchLimit(u) === job.branchId).map((u) => u.id);
   // An outside technician never sees who the client is, nor what they wrote.
   const assignee = job?.assignedToId
     ? await prisma.user.findFirst({ where: { id: job.assignedToId, orgId, isActive: true, role: { not: "TECHNICIAN_EXTERNAL" } }, select: { id: true } })
     : null;
-  const ids = [...new Set([...(assignee ? [assignee.id] : []), ...onBranch])];
+  // INTAKE is the front desk's old name (lib/session.ts).
+  const desk: Role[] = ["FRONT_DESK", "INTAKE"];
+  const staff = await prisma.user.findMany({
+    where: { orgId, isActive: true, role: { in: [...desk, "MANAGER", "ADMIN"] } },
+    select: { id: true, role: true, branchId: true },
+  });
+  const onBranch = staff.filter((u) => !job?.branchId || !branchLimit(u) || branchLimit(u) === job.branchId);
+  const deskOnBranch = onBranch.filter((u) => desk.includes(u.role));
+  const told = assignee && deskOnBranch.length ? deskOnBranch : onBranch;
+  const ids = [...new Set([...(assignee ? [assignee.id] : []), ...told.map((u) => u.id)])];
   const client = input.clientId ? await prisma.client.findFirst({ where: { id: input.clientId, orgId }, select: { fullName: true } }) : null;
-  const preview = input.body.length > 120 ? `${input.body.slice(0, 117)}...` : input.body;
+  // Long enough to read whole: a reply that matches no job is read only here.
+  const preview = input.body.length > 600 ? `${input.body.slice(0, 597)}...` : input.body;
   await alertUsers(orgId, ids, {
     type: NotificationType.PORTAL_MESSAGE,
     title: `WhatsApp reply from ${client?.fullName ?? `+${input.from}`}`,

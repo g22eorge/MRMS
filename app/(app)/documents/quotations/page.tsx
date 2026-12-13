@@ -20,6 +20,7 @@ import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
+import { PlanLimitLine } from "@/components/dashboard/PlanLimitLine";
 import { prisma } from "@/lib/prisma";
 import { toClientSafe } from "@/lib/prisma";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
@@ -264,6 +265,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         ) : branchView.showLimitNote && branchView.branchName ? (
           <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
         ) : null}
+
+        {user.orgId && canCreate ? <PlanLimitLine orgId={user.orgId} kind="documents" seePlans={user.role === "ADMIN"} /> : null}
 
         <StatCards
           cards={[

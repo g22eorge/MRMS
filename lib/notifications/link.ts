@@ -56,12 +56,17 @@ function opensJob(job: JobRef, user: Recipient, modules: Set<string>): boolean {
 
 /** Where pressing a notification goes, or null when there is nowhere this person may go. */
 export function notificationHref(
-  n: { type: NotificationType; message: string; job?: JobRef | null },
+  n: { type: NotificationType; title?: string; message: string; job?: JobRef | null },
   user: Recipient,
   modules: Set<string>,
 ): string | null {
   if (n.type === "COMPLAINT_RECEIVED" && admits("/complaints", user, modules)) return "/complaints";
-  if (n.job) return opensJob(n.job, user, modules) ? `/jobs/${n.job.id}` : null;
+  if (n.job) {
+    if (!opensJob(n.job, user, modules)) return null;
+    // A WhatsApp reply is on the job's Messages tab, for those who have it.
+    const reply = n.title?.startsWith("WhatsApp reply") && ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
+    return `/jobs/${n.job.id}${reply ? "?tab=messages" : ""}`;
+  }
   const pages = [PAGE_FOR[n.type]];
   // Sales quotations are also listed under Sales, for a business without invoicing.
   if (n.type.startsWith("QUOTATION_")) pages.push("/sales?tab=quotations");

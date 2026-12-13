@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { assertAccountCanWrite } from "@/lib/org-write";
-import { PLAN_LIMITS, PLAN_LABELS, countJobsThisMonth, getLimitsForOrg } from "@/lib/plan-limits";
+import { PLAN_LIMITS, PLAN_LABELS, countDocumentsThisMonth, countJobsThisMonth, getLimitsForOrg } from "@/lib/plan-limits";
 import { PlanBanner } from "@/components/shared/PlanBanner";
 import { getOrgAccess } from "@/lib/billing-access";
 import { moveToFreePlan, modulesOnFree } from "@/lib/billing/free-plan";
@@ -44,6 +44,7 @@ const PLAN_FEATURES: Record<"STARTER" | PaidPlan, string[]> = {
   STARTER: [
     `${PLAN_LIMITS.STARTER.maxUsers} team members`,
     `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs a month`,
+    `${PLAN_LIMITS.STARTER.maxDocumentsPerMonth} quotations and invoices a month`,
     "Jobs, reports and complaints",
     "A form clients fill in themselves",
   ],
@@ -51,7 +52,8 @@ const PLAN_FEATURES: Record<"STARTER" | PaidPlan, string[]> = {
     `${PLAN_LIMITS.STANDARD.maxUsers} team members`,
     `${PLAN_LIMITS.STANDARD.maxJobsPerMonth} jobs a month`,
     `${PLAN_LIMITS.STANDARD.maxParts} stock items`,
-    "Invoices, sales and stock",
+    "Unlimited quotations and invoices",
+    "Sales and stock",
     "Invite links and WhatsApp alerts",
   ],
   GROWTH: [
@@ -293,9 +295,10 @@ export default async function BillingPage({
     chargeRate && !chargeRate.stale && charge
       ? `About ${formatMoney(roundMoney(charge / chargeRate.rate, homeCurrency), homeCurrency)}, charged in ${CURRENCY}`
       : null;
-  const [activeUserCount, jobsThisMonth, partCount] = await Promise.all([
+  const [activeUserCount, jobsThisMonth, documentsThisMonth, partCount] = await Promise.all([
     prisma.user.count({ where: { orgId, isActive: true } }),
     countJobsThisMonth(orgId),
+    countDocumentsThisMonth(orgId),
     prisma.part.count({ where: { orgId, isActive: true } }),
   ]);
 
@@ -316,7 +319,9 @@ export default async function BillingPage({
   // What moving to the free plan does, said before it is confirmed.
   const { lose } = modulesOnFree([...enabledModules]);
   const free = PLAN_LIMITS.STARTER;
-  const freeWords = `${isTrialActive ? "Your trial ends now. " : ""}${free.maxJobsPerMonth} new jobs a month and ${free.maxUsers} team members, with no end date.${
+  const freeWords = `${isTrialActive ? "Your trial ends now. " : ""}${free.maxJobsPerMonth} new jobs and ${free.maxDocumentsPerMonth} quotations and invoices a month, ${free.maxUsers} team members, no end date.${
+    documentsThisMonth >= free.maxDocumentsPerMonth ? " You have already used this month's quotations and invoices." : ""
+  }${
     lose.length > 0 ? ` These switch off: ${lose.map((m) => MODULE_LABELS[m]).join(", ")}.` : ""
   } Nothing is deleted.`;
   const freeForm = (
@@ -377,7 +382,7 @@ export default async function BillingPage({
           <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
             <div className="min-w-0 text-[0.8125rem]">
               <p className="font-semibold text-[var(--ink)]">{PLAN_LABELS.STARTER}, free</p>
-              <p className="text-[var(--ink-muted)]">{free.maxUsers} team members, {free.maxJobsPerMonth} jobs a month, no end date</p>
+              <p className="text-[var(--ink-muted)]">{free.maxUsers} team members, {free.maxJobsPerMonth} jobs and {free.maxDocumentsPerMonth} quotations and invoices a month, no end date</p>
             </div>
             {freeForm}
           </div>
@@ -507,7 +512,7 @@ export default async function BillingPage({
       </div>
 
       {/* Plan usage vs limits */}
-      <PlanBanner plan={planInfo.plan} limits={planInfo} usage={{ users: activeUserCount, jobsThisMonth, parts: partCount }} />
+      <PlanBanner plan={planInfo.plan} limits={planInfo} usage={{ users: activeUserCount, jobsThisMonth, documentsThisMonth, parts: partCount }} />
 
       <FoldSection title="Modules">
         <div className={cardClass}>

@@ -70,6 +70,44 @@ test("register → workspace → dashboard with no error page", async ({ page })
     .poll(async () => prisma.documentBrandingSettings.count({ where: { orgId: org.id } }))
     .toBe(1);
   expect(await prisma.orgModuleGrant.count({ where: { orgId: org.id } })).toBeGreaterThan(0);
+
+  // Picking Invoicing at sign-up starts the 30-day trial.
+  expect(org).toMatchObject({ plan: "STANDARD", billingStatus: "TRIALING" });
+  expect(Math.round((org.trialEndsAt!.getTime() - Date.now()) / 86_400_000)).toBe(30);
+
+  // On the free plan it keeps Invoicing, with ten quotations and invoices a month.
+  const shot = (name: string) => (process.env.E2E_SHOTS ? page.screenshot({ path: `${process.env.E2E_SHOTS}/free-${name}.png` }) : null);
+  await page.goto(`${baseUrl}/settings/billing`);
+  await page.getByRole("button", { name: "Move to the free plan" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to the free plan" }).click();
+  await expect.poll(async () => (await prisma.organization.findUniqueOrThrow({ where: { slug: SLUG } })).plan).toBe("STARTER");
+  await page.goto(`${baseUrl}/settings/billing`);
+  await expect(page.getByText("0 / 10")).toBeVisible();
+  await shot("billing");
+
+  const quotation = (name: string) =>
+    page.request.post(`${baseUrl}/api/quotations`, {
+      data: { newClient: { fullName: name, phone: "0700000009" }, items: [{ description: "Printing", quantity: 1, unitPrice: 5000, discount: 0 }] },
+    });
+  const first = await quotation("First Client");
+  expect(first.status()).toBe(201);
+  const { href } = await first.json();
+  await page.goto(`${baseUrl}${href}`);
+  await expect(page).toHaveURL(/\/documents\/quotations\//);
+  await expect(page.getByText("First Client").first()).toBeVisible();
+
+  for (let n = 2; n <= 10; n += 1) expect((await quotation("First Client")).status()).toBe(201);
+  const refused = await quotation("First Client");
+  expect(refused.status()).toBe(400);
+  expect((await refused.json()).error).toContain("10 quotations and invoices a month");
+
+  for (const [name, width] of [["desktop", 1280], ["phone", 390]] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${baseUrl}/documents/quotations`);
+    await expect(page.getByText("10 of 10 quotations and invoices used this month.")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await shot(`quotations-${name}`);
+  }
 });
 
 test.afterAll(async () => {

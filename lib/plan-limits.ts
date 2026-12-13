@@ -8,8 +8,9 @@
 import { PLAN_LABEL } from "@/lib/plan-labels";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
+import { zoneOrDefault } from "@/lib/zoned-time";
 import { OrgPlan } from "@prisma/client";
-import { prisma, type TxClient } from "@/lib/prisma";
+import { prisma, type Db, type TxClient } from "@/lib/prisma";
 
 // ── Quota definitions ─────────────────────────────────────────────────────────
 
@@ -20,6 +21,7 @@ export type PlanLimits = {
   maxBranches: number;
   maxSuppliers: number;
   maxSalesPerMonth: number;
+  maxDocumentsPerMonth: number; // quotations and invoices raised by hand (see claimDocument)
   maxPurchaseOrdersPerMonth: number;
   maxRepairRequestsPerMonth: number;
   customBranding: boolean;    // can customise invoice/document branding
@@ -34,6 +36,7 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
     maxBranches: 1,
     maxSuppliers: 5,
     maxSalesPerMonth: 30,
+    maxDocumentsPerMonth: 10,
     maxPurchaseOrdersPerMonth: 5,
     maxRepairRequestsPerMonth: 30,
     customBranding: false,
@@ -46,6 +49,7 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
     maxBranches: 1,
     maxSuppliers: 25,
     maxSalesPerMonth: 200,
+    maxDocumentsPerMonth: Infinity,
     maxPurchaseOrdersPerMonth: 30,
     maxRepairRequestsPerMonth: 200,
     customBranding: false,
@@ -58,6 +62,7 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
     maxBranches: 3,
     maxSuppliers: 100,
     maxSalesPerMonth: 1000,
+    maxDocumentsPerMonth: Infinity,
     maxPurchaseOrdersPerMonth: 200,
     maxRepairRequestsPerMonth: 1000,
     customBranding: true,
@@ -70,6 +75,7 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
     maxBranches: 8,
     maxSuppliers: 300,
     maxSalesPerMonth: 5000,
+    maxDocumentsPerMonth: Infinity,
     maxPurchaseOrdersPerMonth: 500,
     maxRepairRequestsPerMonth: 5000,
     customBranding: true,
@@ -82,6 +88,7 @@ export const PLAN_LIMITS: Record<OrgPlan, PlanLimits> = {
     maxBranches: Infinity,
     maxSuppliers: Infinity,
     maxSalesPerMonth: Infinity,
+    maxDocumentsPerMonth: Infinity,
     maxPurchaseOrdersPerMonth: Infinity,
     maxRepairRequestsPerMonth: Infinity,
     customBranding: true,
@@ -217,6 +224,54 @@ export async function claimSeat(tx: TxClient, orgId: string): Promise<LimitCheck
     current,
     upgradeTo: UPGRADE_PLAN[plan] ?? null,
   };
+}
+
+// ── Quotations and invoices ──────────────────────────────────────────────────
+
+/** What is written to the audit record when a document that counts is created. */
+const DOCUMENT_CREATED = ["QUOTATION_CREATED", "INVOICE_CREATED", "RECURRING_INVOICE_ISSUED"];
+
+/**
+ * Quotations and invoices created in this calendar month, by the organisation's
+ * own clock. Counted from the audit record, which is never deleted from, so
+ * deleting or voiding a document does not give its place back. An invoice from
+ * a job or a quotation writes none of these: the job or quotation counted.
+ */
+export async function countDocumentsThisMonth(orgId: string, db: Db | TxClient = prisma, zone?: string): Promise<number> {
+  const monthStart = startOfMonthIn(new Date(), zone ?? (await loadOrgZone(orgId)));
+  return db.systemAuditEvent.count({ where: { orgId, action: { in: DOCUMENT_CREATED }, createdAt: { gte: monthStart } } });
+}
+
+/** The plan has no room for another quotation or invoice. The message is for the person. */
+export class DocumentLimitReached extends Error {}
+
+/**
+ * Take one document of the month's allowance, inside the transaction that
+ * creates it. Throws `DocumentLimitReached` when there is none left.
+ *
+ * The caller must write one of DOCUMENT_CREATED in the same transaction. The
+ * organisation row is locked first, so two at once cannot both be the last one.
+ */
+export async function claimDocument(tx: TxClient, orgId: string): Promise<void> {
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { plan: true } });
+  if (PLAN_LIMITS[org?.plan ?? "STARTER"].maxDocumentsPerMonth === Infinity) return;
+
+  // NO KEY: a row added earlier in the same transaction (a new client) already
+  // holds a key-share lock here through its foreign key, and two of those
+  // waiting for a full FOR UPDATE would wait for each other.
+  const [locked] = await tx.$queryRaw<Array<{ plan: OrgPlan; timezone: string | null }>>`
+    SELECT "plan", "timezone" FROM "Organization" WHERE "id" = ${orgId} FOR NO KEY UPDATE
+  `;
+  const plan = locked?.plan ?? "STARTER";
+  const limit = PLAN_LIMITS[plan].maxDocumentsPerMonth;
+  if (limit === Infinity) return;
+  // The zone comes from the locked row: asking for it outside the transaction
+  // would wait for a second connection while this one holds the lock.
+  const used = await countDocumentsThisMonth(orgId, tx, zoneOrDefault(locked?.timezone));
+  if (used < limit) return;
+  throw new DocumentLimitReached(
+    `Your ${PLAN_LABELS[plan]} plan allows ${limit} quotations and invoices a month, and you have used them all. Upgrade to add more now, or wait until next month.`,
+  );
 }
 
 // ── The remaining advertised limits ──────────────────────────────────────────

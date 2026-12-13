@@ -88,6 +88,8 @@ type Props = {
   editInvoiceId?: string;
   /** Admins editing an invoice may change the customer name printed on it. */
   canRenameCustomer?: boolean;
+  /** Why the customer cannot be changed; none when it can. */
+  customerFixed?: string | null;
   customerNamePlaceholder?: string;
 };
 
@@ -106,6 +108,7 @@ export function CreateStandaloneInvoiceForm({
   editInvoiceId,
   submitLabel = "Create Invoice",
   canRenameCustomer,
+  customerFixed,
   customerNamePlaceholder,
   salesPeople,
   defaultSalesPersonId,
@@ -346,6 +349,12 @@ export function CreateStandaloneInvoiceForm({
               ) : null}
             </div>
             <div className="p-4">
+              {customerFixed ? (
+                <div className="text-sm">
+                  <p className="font-semibold text-[var(--ink)]">{initialData?.customerName || customerNamePlaceholder}</p>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">{customerFixed}</p>
+                </div>
+              ) : (
               <CustomerPicker
                 clients={clients}
                 mode={customer.mode}
@@ -357,6 +366,7 @@ export function CreateStandaloneInvoiceForm({
                 newClient={customer.newClient}
                 onNewClientChange={customer.patchNewClient}
               />
+              )}
             </div>
 
             <div className="p-4">

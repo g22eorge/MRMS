@@ -19,10 +19,10 @@ describe("renaming a document changes only its name", () => {
   const invoiceForm = readFileSync("app/(app)/documents/invoices/CreateStandaloneInvoiceForm.tsx", "utf8");
 
   it("is a field of the Edit form, shown to admins only", () => {
-    expect(invoicePage).toContain('canRenameCustomer={user.role === "ADMIN"}');
+    expect(invoicePage).toContain('canRenameCustomer={user.role === "ADMIN" && !customerFixed}');
     expect(invoiceForm).toContain("editInvoiceId && canRenameCustomer");
     expect(invoiceForm).toContain('name="customerName"');
-    expect(quotationPage).toContain('const canRenameCustomer = user.role === "ADMIN" && quotation.status !== "VOID";');
+    expect(quotationPage).toContain('const canRenameCustomer = user.role === "ADMIN" && quotation.status !== "VOID" && !(await quotationCustomerFixed(orgId, quotation));');
     expect(quotationPage).toContain('name="customerName"');
   });
 

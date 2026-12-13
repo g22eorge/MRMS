@@ -179,7 +179,7 @@ export const ADMIN_PROCEDURES: Procedure[] = [
       "Open Settings then Notifications.",
       "Choose which events raise a notification and on which channel.",
       "These are staff alerts. Customer messages are controlled by communication policies, separately.",
-      "In-app notifications appear in the bell menu in the header.",
+      "In-app notifications appear in the bell menu in the header. The front desk has the bell, for client replies, but not this page.",
     ],
     next: ["comms-policies"],
   },

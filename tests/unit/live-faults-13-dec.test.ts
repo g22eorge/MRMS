@@ -74,6 +74,12 @@ describe("pressing a notification", () => {
     expect(to(person("ADMIN"), job, without("JOBS"))).toBeNull();
   });
 
+  test("a WhatsApp reply opens on the messages, for those who can read them there", () => {
+    const reply = { type: "PORTAL_MESSAGE" as const, title: "WhatsApp reply from Amina", message: "Is it ready?", job };
+    expect(notificationHref(reply, person("FRONT_DESK"), every)).toBe("/jobs/job1?tab=messages");
+    expect(notificationHref(reply, person("MANAGER"), every)).toBe("/jobs/job1");
+  });
+
   test("a stock alert opens its item, whatever brackets are in the name", () => {
     const part = "cmx0fenlf007in101jhkv52hb";
     expect(notificationHref(about("STOCK_LOW", `Screen [OLED] [${part}] is low`), person("ADMIN"), every)).toBe(`/inventory/${part}`);

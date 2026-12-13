@@ -27,7 +27,7 @@ import { getSmsUsage, SMS_PLAN_QUOTAS } from "@/lib/notifications/sms-quota";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { heardFromLabel } from "@/lib/heard-from";
 import { planLabel } from "@/lib/plan-labels";
-import { PLAN_LIMITS, countJobsThisMonth, isNearLimit } from "@/lib/plan-limits";
+import { PLAN_LIMITS, countDocumentsThisMonth, countJobsThisMonth, isNearLimit } from "@/lib/plan-limits";
 import { plural } from "@/lib/plural";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { accessWords, planChangeWords, statusChangeWords, trialExtensionWords } from "@/lib/platform/change-words";
@@ -130,13 +130,15 @@ export default async function OrgDetailPage({
 }
 
 async function OverviewPart({ org }: { org: Org }) {
-  const [payments, smsUsed, jobsUsed, granted, canView] = await Promise.all([
+  const [payments, smsUsed, jobsUsed, documentsUsed, granted, canView] = await Promise.all([
     getBillingEventsByOrg(org.id),
     getSmsUsage(org.id),
     countJobsThisMonth(org.id),
+    countDocumentsThisMonth(org.id),
     prisma.orgModuleGrant.count({ where: { orgId: org.id } }),
     canViewWorkspace(org.id),
   ]);
+  const documentLimit = PLAN_LIMITS[org.plan].maxDocumentsPerMonth;
   const jobLimit = PLAN_LIMITS[org.plan].maxJobsPerMonth;
   const smsLimit = SMS_PLAN_QUOTAS[org.plan] ?? 200;
   const paid = payments
@@ -168,6 +170,11 @@ async function OverviewPart({ org }: { org: Org }) {
             label: "Jobs this month",
             value: jobLimit === Infinity ? jobsUsed : `${jobsUsed} of ${jobLimit}`,
             tone: isNearLimit(jobsUsed, jobLimit) ? "warn" : "neutral",
+          },
+          {
+            label: "Documents this month",
+            value: documentLimit === Infinity ? documentsUsed : `${documentsUsed} of ${documentLimit}`,
+            tone: isNearLimit(documentsUsed, documentLimit) ? "warn" : "neutral",
           },
           { label: "Paid in total", value: formatMoney(paid), href: PLATFORM_ROUTES.org(org.slug, "billing") },
           { label: "SMS this month", value: `${smsUsed} of ${smsLimit}`, tone: smsUsed >= smsLimit ? "warn" : "neutral" },

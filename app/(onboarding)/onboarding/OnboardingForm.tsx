@@ -10,7 +10,7 @@ import {
   MODULE_LABELS,
   MODULE_DESCRIPTIONS,
   MODULE_MIN_PLAN,
-  recommendPlanForModules,
+  signUpPlanForModules,
 } from "@/lib/module-catalog";
 import { ModuleIcon } from "@/components/shared/ModuleIcon";
 import { createOrganization, type CreateOrgState } from "./actions";
@@ -71,7 +71,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
   });
   const [selected, setSelected] = useState<Set<OrgModule>>(new Set(["INVOICING", "REPORTS"] as OrgModule[]));
 
-  const recommended = recommendPlanForModules([...selected]);
+  const recommended = signUpPlanForModules([...selected]);
   const meta = { ...PLAN_META[recommended], label: planLabel(recommended), price: prices[recommended] ?? null };
 
   // Modules that require a higher plan than STARTER get a badge
@@ -277,7 +277,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
             </div>
             {meta.price != null && (
               <p className="mt-3 text-[0.8125rem] text-[var(--ink-muted)]">
-                Your trial starts today. No payment required now. You&apos;ll get a reminder before it ends.
+                Your trial starts today. No payment required now. You&apos;ll get a reminder before it ends, and can carry on with the free plan.
               </p>
             )}
           </div>

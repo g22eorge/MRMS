@@ -8,7 +8,7 @@ import { OrgModule } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
-import { ALL_MODULES, recommendPlanForModules } from "@/lib/module-access";
+import { ALL_MODULES, signUpPlanForModules } from "@/lib/module-catalog";
 import { initialSubscription } from "@/lib/billing/subscription";
 import { documentCodesInUse, shortDocumentCode } from "@/lib/commercial/org-number";
 import { heardFromOrNull } from "@/lib/heard-from";
@@ -71,9 +71,9 @@ export async function createOrganization(
     return { error: "That business name is already taken. Try a different one." };
   }
 
-  // Determine the plan tier that satisfies all selected modules.
+  // The plan the trial is of, or the free plan.
   // This is stored on the org so billing knows what to charge after the trial.
-  const recommendedPlan = recommendPlanForModules(modules);
+  const recommendedPlan = signUpPlanForModules(modules);
 
   const created = await prisma.$transaction(async (tx) => {
     // Lock the user's row and look again, so two submissions at once cannot

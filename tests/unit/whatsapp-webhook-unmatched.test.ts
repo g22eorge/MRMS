@@ -17,7 +17,7 @@ mock.module("@/lib/org-whatsapp-config", () => ({
 }));
 
 const { POST } = await import("@/app/api/webhooks/whatsapp/route");
-const { setupTestDb, teardownTestDb, createOrg } = await import("./helpers");
+const { setupTestDb, teardownTestDb, createOrg, createUser } = await import("./helpers");
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -59,4 +59,44 @@ test("a message on an owned number is stored under that org; one on an unknown n
   const stored = await db.inboundMessage.findUnique({ where: { wamid: owned }, select: { orgId: true, body: true } });
   expect(stored).toEqual({ orgId: ownedOrgId, body: "Is my laptop ready?" });
   expect(await db.inboundMessage.findUnique({ where: { wamid: unknown } })).toBeNull();
+});
+
+test("every reply reaches someone, and never an outside technician", async () => {
+  const org = ownedOrgId;
+  const id: Record<string, string> = {};
+  for (const role of ["ADMIN", "MANAGER", "FRONT_DESK", "SALES", "TECHNICIAN_INTERNAL", "TECHNICIAN_EXTERNAL"]) {
+    id[role] = (await createUser(db, org, { role })).id;
+  }
+  const name = Object.fromEntries(Object.entries(id).map(([role, userId]) => [userId, role]));
+  const branch = await db.branch.findFirst({ where: { orgId: org } })
+    ?? await db.branch.create({ data: { orgId: org, name: "Main" } as never });
+
+  async function alerted(phone: string, withJob: boolean, assignedToId: string | null) {
+    const client = await db.client.create({ data: { orgId: org, fullName: "Amina Yusuf", phone } as never });
+    if (withJob) {
+      await db.job.create({ data: { orgId: org, branchId: branch.id, clientId: client.id, jobNumber: `TEST-WA-${run}-${phone}`, deviceType: "PHONE_ANDROID", brand: "HP", model: "x", issueDescription: "x", createdById: id.ADMIN, ...(assignedToId ? { assignedToId } : {}) } as never });
+    }
+    const value = inbound("PNID-OWNED", `wamid.${phone}.${run}`);
+    value.messages[0]!.from = phone;
+    const body = JSON.stringify({ entry: [{ changes: [{ value }] }] });
+    const signature = "sha256=" + crypto.createHmac("sha256", "test-webhook-secret").update(body, "utf8").digest("hex");
+    await db.notification.deleteMany({ where: { orgId: org } });
+    await POST(new NextRequest("http://localhost/api/webhooks/whatsapp", { method: "POST", body, headers: { "x-hub-signature-256": signature } }));
+    const rows = await db.notification.findMany({ where: { orgId: org }, select: { userId: true } });
+    return rows.map((r) => name[r.userId]).sort();
+  }
+
+  expect(await alerted("256772000201", true, id.TECHNICIAN_INTERNAL!)).toEqual(["FRONT_DESK", "TECHNICIAN_INTERNAL"]);
+  expect(await alerted("256772000202", true, id.TECHNICIAN_EXTERNAL!)).toEqual(["ADMIN", "FRONT_DESK", "MANAGER"]);
+  expect(await alerted("256772000203", true, null)).toEqual(["ADMIN", "FRONT_DESK", "MANAGER"]);
+  expect(await alerted("256772000204", false, null)).toEqual(["ADMIN", "FRONT_DESK", "MANAGER"]);
+  // The front desk works at another branch, so it cannot be the one to answer.
+  const other = await db.branch.create({ data: { orgId: org, name: "Other" } as never });
+  await db.user.update({ where: { id: id.FRONT_DESK }, data: { branchId: other.id } });
+  expect(await alerted("256772000205", true, id.TECHNICIAN_INTERNAL!)).toEqual(["ADMIN", "MANAGER", "TECHNICIAN_INTERNAL"]);
+  // The front desk's old role name.
+  await db.user.update({ where: { id: id.FRONT_DESK }, data: { branchId: null, role: "INTAKE" } });
+  expect(await alerted("256772000206", true, id.TECHNICIAN_INTERNAL!)).toEqual(["FRONT_DESK", "TECHNICIAN_INTERNAL"]);
+  await db.user.update({ where: { id: id.TECHNICIAN_INTERNAL }, data: { isActive: false } });
+  expect(await alerted("256772000207", true, id.TECHNICIAN_INTERNAL!)).toEqual(["ADMIN", "FRONT_DESK", "MANAGER"]);
 });

@@ -9,6 +9,7 @@ import { authClient } from "@/lib/auth-client";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import { useTheme, type Theme } from "@/components/layout/ThemeProvider";
 import { AppLogo } from "@/components/ui/AppLogo";
+import { canFollow } from "@/lib/nav/page-guards";
 import { businessSettingsHome } from "@/lib/nav/settings-home";
 import { can } from "@/lib/permissions";
 import { getPrimaryHrefs } from "@/components/layout/BottomNav";
@@ -89,6 +90,7 @@ export function Header({
   // business settings to change gets no gear.
   const settingsHome = platformOnly ? null : businessSettingsHome({ role, permissions });
   const showNotifications = !platformOnly && can.viewNotifications({ role: role as never, permissions });
+  const choosesNotifications = showNotifications && canFollow("/settings/notifications", { role: role as never, permissions });
 
   const closeMenu = () => setMenuOpen(false);
   const go = (href: string) => { closeMenu(); router.push(href); };
@@ -157,7 +159,7 @@ export function Header({
 
             {/* Notifications */}
             {showNotifications ? (
-              <NotificationBell />
+              <NotificationBell settings={choosesNotifications} />
             ) : null}
 
             {/* Help: one tap from every page, phone and laptop. */}
@@ -244,7 +246,7 @@ export function Header({
                     <MenuItem icon={
                       <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M10 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5ZM4.5 16.25A5.5 5.5 0 0 1 10 11.5h0a5.5 5.5 0 0 1 5.5 4.75.75.75 0 0 1-.743.875H5.243a.75.75 0 0 1-.743-.875Z" clipRule="evenodd" /></svg>
                     } label="Your profile" onClick={() => go("/settings/profile")} />
-                    {showNotifications ? (
+                    {choosesNotifications ? (
                       <MenuItem icon={
                         <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M10 2a6 6 0 0 0-6 6c0 1.887-.454 3.665-1.257 5.234a.75.75 0 0 0 .515 1.076 32.91 32.91 0 0 0 3.256.508 3.5 3.5 0 0 0 6.972 0 32.903 32.903 0 0 0 3.256-.508.75.75 0 0 0 .515-1.076A11.448 11.448 0 0 1 16 8a6 6 0 0 0-6-6ZM8.05 14.943a33.54 33.54 0 0 0 3.9 0 2 2 0 0 1-3.9 0Z" clipRule="evenodd" /></svg>
                       } label="Notifications" onClick={() => go("/settings/notifications")} />

@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 import { Suspense } from "react";
 
 import { AskDuukarLine, AskDuukarLineLoading } from "@/components/dashboard/AskDuukarLine";
-import { JobLimitLine } from "@/components/dashboard/JobLimitLine";
+import { PlanLimitLine } from "@/components/dashboard/PlanLimitLine";
 import { MyProgress } from "@/components/dashboard/MyProgress";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getOnboardingStatus } from "@/lib/onboarding-checklist";
@@ -157,7 +157,12 @@ export default async function DashboardPage({
       ) : null}
       {user.role === "ADMIN" && enabledModules.has("JOBS") && !org.access.isSuspended ? (
         <Suspense fallback={null}>
-          <JobLimitLine orgId={orgId} />
+          <PlanLimitLine orgId={orgId} kind="jobs" seePlans className="mb-5" />
+        </Suspense>
+      ) : null}
+      {user.role === "ADMIN" && enabledModules.has("INVOICING") && !org.access.isSuspended ? (
+        <Suspense fallback={null}>
+          <PlanLimitLine orgId={orgId} kind="documents" seePlans className="mb-5" />
         </Suspense>
       ) : null}
       {enabledModules.has("REPORTS") && canFollow("/ai-insights", permissionUser) ? (

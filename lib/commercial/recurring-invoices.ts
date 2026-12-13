@@ -3,7 +3,8 @@ import type { InvoiceStatus } from "@prisma/client";
 
 import { prisma, type TxClient } from "@/lib/prisma";
 import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
-import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { recordAudit } from "@/lib/audit/record";
+import { DocumentLimitReached, claimDocument } from "@/lib/plan-limits";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { advanceRecurringDate, type RecurringFrequency } from "@/lib/commercial/recurring-schedule";
 import { normalizeCurrency, roundMoney } from "@/lib/currency";
@@ -50,7 +51,9 @@ export async function recurringInvoiceRate(
 
 export type RaiseRecurringInvoiceResult =
   | { raised: true; invoiceId: string; invoiceNumber: string; nextDueAt: Date }
-  | { raised: false; reason: "not-found" | "duplicate" | "not-due" };
+  | { raised: false; reason: "not-found" | "duplicate" | "not-due" }
+  /** The plan has no document left this month. The next date stays, so it is raised once there is room. */
+  | { raised: false; reason: "plan-limit"; message: string };
 
 /**
  * Raises one invoice from a recurring invoice and moves its next date on.
@@ -106,6 +109,7 @@ export async function raiseRecurringInvoice(input: {
     : advanceRecurringDate(now, frequency);
 
   return prisma.$transaction(async (tx: TxClient): Promise<RaiseRecurringInvoiceResult> => {
+    await claimDocument(tx, orgId);
     if (scheduledFor) {
       const claim = await tx.recurringInvoice.updateMany({
         where: { id: rec.id, orgId, isActive: true, autoIssue: true, nextDueAt: scheduledFor },
@@ -162,7 +166,7 @@ export async function raiseRecurringInvoice(input: {
       });
     }
 
-    await writeSystemAuditEvent({
+    await recordAudit({
       orgId,
       entityType: "Invoice",
       entityId: invoice.id,
@@ -171,9 +175,12 @@ export async function raiseRecurringInvoice(input: {
         ? `Issued ${invoiceNumber} from recurring template, by the daily job — ${rec.subject}`
         : `Issued ${invoiceNumber} from recurring template — ${rec.subject}`,
       actorUserId: input.actorUserId ?? null,
-    });
+    }, tx);
 
     return { raised: true, invoiceId: invoice.id, invoiceNumber, nextDueAt };
+  }).catch((error) => {
+    if (error instanceof DocumentLimitReached) return { raised: false, reason: "plan-limit", message: error.message } as const;
+    throw error;
   });
 }
 

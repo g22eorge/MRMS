@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 
 import { ATTENTION_COOKIE, readClosed } from "@/lib/platform/attention-closed";
+import { activityThisMonth } from "@/lib/platform/activity";
 import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { getTotalRevenue, getMonthlyRevenue } from "@/lib/billing-events";
@@ -24,18 +25,18 @@ export default async function PlatformPage() {
   // The layout checks too, but a layout is not re-run on every request that
   // renders this page, so the page guards itself like its siblings.
   await requirePlatformAdmin();
-  const [rawOrgs, totalRevenue, monthRevenue, planPrices, recentOrgIds, grants, errorsToday, messagesInTrouble] = await Promise.all([
+  const [rawOrgs, totalRevenue, monthRevenue, planPrices, recentOrgIds, grants, errorsToday, messagesInTrouble, activity] = await Promise.all([
     prisma.organization.findMany({
       orderBy: { createdAt: "desc" },
       select: {
         id: true, name: true, slug: true, plan: true, billingStatus: true,
         trialEndsAt: true, planRenewsAt: true, isActive: true, createdAt: true, deletionRequestedAt: true,
-        _count: { select: { users: true, jobs: true } },
+        _count: { select: { users: true } },
       },
     }).catch(() =>
       prisma.organization.findMany({
         orderBy: { createdAt: "desc" },
-        select: { id: true, name: true, slug: true, isActive: true, createdAt: true, _count: { select: { users: true, jobs: true } } },
+        select: { id: true, name: true, slug: true, isActive: true, createdAt: true, _count: { select: { users: true } } },
       }).then((rows) => rows.map((r) => ({ ...r, plan: "STARTER" as const, billingStatus: "TRIALING" as const, trialEndsAt: null, planRenewsAt: null })))
     ),
     getTotalRevenue(),
@@ -56,6 +57,10 @@ export default async function PlatformPage() {
       console.error("[platform] messages could not be checked:", error);
       return null;
     }),
+    activityThisMonth().catch((error) => {
+      console.error("[platform] activity could not be counted:", error);
+      return null;
+    }),
   ]);
 
   // Serialise dates so the client component receives plain objects
@@ -63,6 +68,7 @@ export default async function PlatformPage() {
     ...o,
     trialEndsAt: o.trialEndsAt ?? null,
     planRenewsAt: o.planRenewsAt ?? null,
+    activity: activity ? activity.get(o.id) ?? 0 : null,
   }));
 
   // ── Derived stats ────────────────────────────────────────────────────────────
