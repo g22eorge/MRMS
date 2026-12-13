@@ -13,7 +13,7 @@ test("finding 81: data heal's invoice resolution refuses read-only and impersona
 
 test("finding 82: billing actions refuse a read-only account but not a suspended workspace", () => {
   const s = src("app/(app)/settings/billing/page.tsx");
-  expect(s.match(/assertAccountCanWrite\(user\.accessMode\)/g)?.length).toBe(3);
+  expect(s.match(/assertAccountCanWrite\(user\.accessMode\)/g)?.length).toBe(4);
 });
 
 test("finding 84: every document send action applies the read-only guard", () => {

@@ -80,7 +80,14 @@ describe("getOrgAccess(): billing states", () => {
   });
 
   it("the free plan has no end date and stays usable", () => {
-    expect(getOrgAccess(org({ plan: "STARTER", billingStatus: "TRIALING", trialEndsAt: null })).isSuspended).toBe(false);
+    // Whatever dates or status were left on it: a sign-up date already gone is
+    // what made every free business read-only after a month.
+    for (const billingStatus of ["TRIALING", "ACTIVE", "PAST_DUE", "CANCELLED"] as const) {
+      for (const date of [null, at(-40), at(5)]) {
+        expect(getOrgAccess(org({ plan: "STARTER", billingStatus, trialEndsAt: date, planRenewsAt: date })).isSuspended).toBe(false);
+      }
+    }
+    expect(getOrgAccess(org({ plan: "STARTER", isActive: false })).reason).toBe("INACTIVE");
   });
 
   it("past due with no renewal date has no grace to count", () => {

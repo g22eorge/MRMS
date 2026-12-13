@@ -60,14 +60,15 @@ describe("the action's guarantees, in its source", () => {
 
   it("never upgrades a plan as a side effect of enabling a module", () => {
     // The entire risk of this feature: a toggle that silently raises a charge.
-    expect(SRC).not.toContain("plan:");
+    expect(SRC.replace("$queryRaw<Array<{ plan: string }>>", "")).not.toContain("plan:");
     expect(SRC).not.toContain("billingStatus");
     expect(SRC).toContain("needsUpgrade");
   });
 
   it("only writes module grants, nothing else", () => {
-    expect(SRC).toContain("prisma.orgModuleGrant");
-    expect(SRC).not.toContain("prisma.organization.update");
+    expect(SRC).toContain("tx.orgModuleGrant");
+    expect(SRC).not.toMatch(/\borganization\s*\.\s*(update|upsert|create|delete)/);
+    expect(SRC).not.toMatch(/executeRaw|UPDATE "/);
   });
 
   it("is admin-only and honours read-only access", () => {
@@ -83,7 +84,7 @@ describe("the action's guarantees, in its source", () => {
   });
 
   it("revalidates the module cache, or the change would not show for a minute", () => {
-    expect(SRC).toContain("revalidateTag(orgModulesTag(orgId)");
+    expect(SRC).toContain("updateTag(orgModulesTag(orgId)");
   });
 });
 
@@ -202,14 +203,14 @@ describe("a deactivated organisation is out of the platform's working view", () 
     // to show a "past due" alert nobody could act on.
     const page = readFileSync("app/(platform)/platform/page.tsx", "utf8");
     expect(page).toContain("const liveOrgs = orgs.filter((o) => o.isActive);");
-    expect(page).toContain('const pastDueOrgs = customers.filter((o) => o.billingStatus === "PAST_DUE");');
-    expect(page).toContain('const trialing = liveOrgs.filter((o) => o.billingStatus === "TRIALING");');
+    expect(page).toContain('const pastDueOrgs = customers.filter((o) => o.billingStatus === "PAST_DUE" && o.plan !== "STARTER");');
+    expect(page).toContain('const trialing = liveOrgs.filter((o) => o.billingStatus === "TRIALING" && o.plan !== "STARTER");');
   });
 
   it("gets no trial reminders and no status changes from the billing job", () => {
     const job = readFileSync("lib/billing/subscription-lifecycle.ts", "utf8");
-    expect(job).toContain('where: { isActive: true, billingStatus: "TRIALING", trialEndsAt: { gt: now } }');
-    expect(job).toContain('where: { isActive: true, billingStatus: "ACTIVE", planRenewsAt: { lt: now } }');
+    expect(job).toContain('where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "TRIALING", trialEndsAt: { gt: now } }');
+    expect(job).toContain('where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "ACTIVE", planRenewsAt: { lt: now } }');
   });
 });
 
@@ -219,6 +220,6 @@ describe("the operator's own organisation is not a customer", () => {
     // made the headline figure mostly a number nobody is charged.
     const page = readFileSync("app/(platform)/platform/page.tsx", "utf8");
     expect(page).toContain("const customers = liveOrgs.filter((o) => o.id !== EIS_ORG_ID);");
-    expect(page).toContain('const paying = customers.filter((o) => o.billingStatus === "ACTIVE");');
+    expect(page).toContain('const paying = customers.filter((o) => o.billingStatus === "ACTIVE" && o.plan !== "STARTER");');
   });
 });

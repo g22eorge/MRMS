@@ -8,6 +8,7 @@ import { PageThemeHeader } from "@/components/layout/PageThemeHeader";
 import { QuickActionFAB } from "@/components/layout/QuickActionFAB";
 import type { FabAction } from "@/components/layout/QuickActionFAB";
 import { JobStatus, Prisma, PurchaseOrderStatus, PurchaseRequestStatus } from "@prisma/client";
+import { suspensionMessage } from "@/lib/billing-access";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { routeLabel } from "@/lib/nav/registry";
@@ -194,21 +195,21 @@ export async function AppFrame({
             */}
             <PageThemeHeader role={user.role} permissions={user.permissions} />
             {isSuspended ? (
-              <div className="panel-shadow rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+              <div className="panel-shadow rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-amber-50">Workspace is read-only until billing is restored.</p>
+                  <p className="min-w-0 font-semibold">{suspensionMessage(org.access)}</p>
                   {can.viewBilling(user) ? (
                     <Link
-                      href="/settings/billing?suspended=1"
-                      className="inline-flex rounded-lg border border-amber-500/30 bg-black/20 px-3 py-1.5 text-xs font-semibold text-amber-50 hover:bg-black/30"
+                      href="/settings/billing"
+                      className="inline-flex rounded-lg border border-amber-600/40 px-3 py-1.5 text-xs font-semibold hover:bg-amber-500/15"
                     >
                       Open Billing
                     </Link>
                   ) : (
-                    <span className="text-xs font-semibold text-amber-50">Ask an administrator to restore billing.</span>
+                    <span className="text-xs font-semibold">Ask an administrator.</span>
                   )}
                 </div>
-                <p className="mt-1 text-xs text-amber-100/90">Admins can still record payments to recover revenue.</p>
+                <p className="mt-1 text-xs">Administrators can still record payments.</p>
               </div>
             ) : null}
             <AnnouncementBanner announcements={announcements} />

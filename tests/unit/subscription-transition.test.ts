@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { transitionSubscription } from "@/lib/billing/subscription";
+import { moveToFreePlan } from "@/lib/billing/free-plan";
+import { initialSubscription, transitionSubscription } from "@/lib/billing/subscription";
 import { getOrgAccess } from "@/lib/billing-access";
 import { prisma } from "@/lib/prisma";
 
@@ -26,6 +27,7 @@ const events = (id: string) => prisma.systemAuditEvent.findMany({ where: { orgId
 
 afterAll(async () => {
   await prisma.systemAuditEvent.deleteMany({ where: { orgId: { in: made } } });
+  await prisma.orgModuleGrant.deleteMany({ where: { orgId: { in: made } } });
   await prisma.organization.deleteMany({ where: { id: { in: made } } });
   await prisma.$disconnect();
 });
@@ -66,7 +68,8 @@ describe("a status set by hand agrees with the dates beside it", () => {
     expect(refused.status).toBe("REFUSED");
     expect((await read(paid)).billingStatus).toBe("ACTIVE");
     expect((await transitionSubscription(dated, { type: "STATUS_SET", status: "TRIALING" }, { now })).status).toBe("APPLIED");
-    expect((await transitionSubscription(free, { type: "STATUS_SET", status: "TRIALING" }, { now })).status).toBe("APPLIED");
+    // The free plan has no status to set: it would show as overdue or paying.
+    expect((await transitionSubscription(free, { type: "STATUS_SET", status: "TRIALING" }, { now })).status).toBe("REFUSED");
   });
 
   test("cancelling by hand dates the cancellation", async () => {
@@ -88,8 +91,8 @@ describe("trials", () => {
   });
 
   test("extending adds days to a trial still running, and counts from today for one that has ended", async () => {
-    const running = await org({ billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() + 3 * DAY) });
-    const ended = await org({ billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() - 9 * DAY) });
+    const running = await org({ plan: "GROWTH", billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() + 3 * DAY) });
+    const ended = await org({ plan: "GROWTH", billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() - 9 * DAY) });
 
     await transitionSubscription(running, { type: "TRIAL_EXTENDED", days: 7 }, { now });
     await transitionSubscription(ended, { type: "TRIAL_EXTENDED", days: 7 }, { now });
@@ -99,7 +102,7 @@ describe("trials", () => {
   });
 
   test("the organisation's own trial of a paid plan is only for one still on the free plan", async () => {
-    const free = await org({ plan: "STARTER", billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() - DAY) });
+    const free = await org({ plan: "STARTER", billingStatus: "TRIALING" });
     const paid = await org({ plan: "PREMIUM", billingStatus: "ACTIVE" });
 
     expect((await transitionSubscription(free, { type: "TRIAL_STARTED", plan: "GROWTH", days: 14 }, { now })).status).toBe("APPLIED");
@@ -107,6 +110,73 @@ describe("trials", () => {
 
     expect(await read(free)).toMatchObject({ plan: "GROWTH", billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() + 14 * DAY) });
     expect((await read(paid)).plan).toBe("PREMIUM");
+  });
+});
+
+describe("the free plan", () => {
+  const modules = async (id: string) =>
+    (await prisma.orgModuleGrant.findMany({ where: { orgId: id }, select: { module: true } })).map((g) => g.module).sort();
+
+  test("a new business on it has no end date; one on a paid plan has thirty days", () => {
+    expect(initialSubscription("STARTER", now).trialEndsAt).toBeNull();
+    expect(initialSubscription("GROWTH", now).trialEndsAt).toEqual(new Date(now.getTime() + 30 * DAY));
+  });
+
+  test("after a trial, moving to it opens the business again and switches off only the paid modules", async () => {
+    const id = await org({ plan: "GROWTH", billingStatus: "TRIALING", trialEndsAt: new Date("2020-01-01") });
+    await prisma.orgModuleGrant.createMany({ data: (["JOBS", "POS", "INVOICING"] as const).map((module) => ({ orgId: id, module })) });
+    expect(getOrgAccess(await read(id)).isSuspended).toBe(true);
+
+    expect((await moveToFreePlan(id, null, { now })).status).toBe("APPLIED");
+
+    expect(getOrgAccess(await read(id)).isSuspended).toBe(false);
+    expect(await modules(id)).toEqual(["JOBS"]);
+  });
+
+  test("a business with no free module, or no list at all, gets what the free plan covers and never everything", async () => {
+    const till = await org({ plan: "GROWTH", billingStatus: "CANCELLED", planRenewsAt: new Date(now.getTime() - DAY) });
+    await prisma.orgModuleGrant.create({ data: { orgId: till, module: "POS" } });
+    const old = await org({ plan: "GROWTH", billingStatus: "PAST_DUE" });
+
+    await moveToFreePlan(till, null, { now });
+    await moveToFreePlan(old, null, { now });
+
+    expect(await modules(till)).toEqual(["COMPLAINTS", "JOBS", "REPORTS"]);
+    expect(await modules(old)).toEqual(["COMPLAINTS", "JOBS", "REPORTS"]);
+  });
+
+  test("it is refused while paid time is left, and nothing is switched off", async () => {
+    const ahead = new Date(now.getTime() + 9 * DAY);
+    for (const billingStatus of ["ACTIVE", "CANCELLED"]) {
+      const id = await org({ plan: "GROWTH", billingStatus, planRenewsAt: ahead });
+      await prisma.orgModuleGrant.create({ data: { orgId: id, module: "POS" } });
+      expect((await moveToFreePlan(id, null, { now })).status).toBe("REFUSED");
+      expect((await read(id)).plan).toBe("GROWTH");
+      expect(await modules(id)).toEqual(["POS"]);
+    }
+  });
+
+  test("the platform setting it by hand also switches off the paid modules and clears the paid dates", async () => {
+    const id = await org({ plan: "GROWTH", billingStatus: "ACTIVE", planRenewsAt: new Date(now.getTime() + 9 * DAY) });
+    await prisma.orgModuleGrant.createMany({ data: (["JOBS", "POS"] as const).map((module) => ({ orgId: id, module })) });
+    expect((await moveToFreePlan(id, null, { now, byPlatform: true })).status).toBe("APPLIED");
+    expect(await read(id)).toMatchObject({ plan: "STARTER", planRenewsAt: null });
+    expect(await modules(id)).toEqual(["JOBS"]);
+  });
+
+  test("a free trial is had once: moving back to the free plan does not give another", async () => {
+    const id = await org({ plan: "STARTER", billingStatus: "TRIALING" });
+    const start = () => transitionSubscription(id, { type: "TRIAL_STARTED", plan: "GROWTH", days: 14 }, { now });
+    expect((await start()).status).toBe("APPLIED");
+    await moveToFreePlan(id, null, { now });
+    expect((await start()).status).toBe("REFUSED");
+  });
+
+  test("it is never marked overdue, cancelled or given trial time", async () => {
+    const id = await org({ plan: "STARTER", billingStatus: "ACTIVE", planRenewsAt: new Date(now.getTime() - DAY) });
+    for (const event of [{ type: "RENEWAL_LAPSED" }, { type: "CANCELLED" }, { type: "TRIAL_EXTENDED", days: 7 }] as const) {
+      expect((await transitionSubscription(id, event, { now })).status).toBe("REFUSED");
+    }
   });
 });
 

@@ -56,11 +56,11 @@ function esc(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-export async function sendWelcomeEmail(to: string, name: string, orgName: string, canAsk: boolean) {
+export async function sendWelcomeEmail(to: string, name: string, orgName: string, canAsk: boolean, onFreePlan: boolean) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   await send(to, `Welcome to Duukar — ${esc(orgName)}`, base(`
     <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Welcome, ${esc(name)}!</h2>
-    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your workspace <strong style="color:#fff">${esc(orgName)}</strong> is live. You're on a free ${TRIAL_DAYS}-day trial — no credit card needed.</p>
+    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your workspace <strong style="color:#fff">${esc(orgName)}</strong> is live. ${onFreePlan ? "You're on the free plan, which has no end date." : `You're on a free ${TRIAL_DAYS}-day trial — no credit card needed.`}</p>
     ${canAsk ? `<p style="color:#aaa;line-height:1.6;margin:0 0 24px">Once you have recorded a few sales or jobs, ask Duukar a question in plain words, like "How much have I collected today?", and it answers from your own records.</p>` : ""}
     <a href="${appUrl}/dashboard" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Open your workspace →</a>
   `));
@@ -70,8 +70,8 @@ export async function sendTrialExpiryWarning(to: string, name: string, orgName: 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   await send(to, `Your trial ends in ${daysLeft} day${daysLeft !== 1 ? "s" : ""} — ${esc(orgName)}`, base(`
     <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Trial ending soon</h2>
-    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your free trial for <strong style="color:#fff">${esc(orgName)}</strong> ends in <strong style="color:#C9A227">${daysLeft} day${daysLeft !== 1 ? "s" : ""}</strong>. Upgrade to keep your data and continue managing repairs.</p>
-    <a href="${appUrl}/settings/billing" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Upgrade now →</a>
+    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your free trial for <strong style="color:#fff">${esc(orgName)}</strong> ends in <strong style="color:#C9A227">${daysLeft} day${daysLeft !== 1 ? "s" : ""}</strong>. After that, pay for a plan or carry on with the free one. Your records stay either way.</p>
+    <a href="${appUrl}/settings/billing" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Choose a plan →</a>
   `));
 }
 
@@ -89,10 +89,10 @@ export async function sendPaymentConfirmation(to: string, name: string, orgName:
 
 export async function sendPaymentFailedAlert(to: string, name: string, orgName: string) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  await send(to, `Action required: payment failed — ${esc(orgName)}`, base(`
-    <h2 style="font-size:20px;font-weight:700;color:#e55;margin:0 0 8px">Payment failed</h2>
-    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">We couldn't process your payment for <strong style="color:#fff">${esc(orgName)}</strong>. Please update your payment method to avoid losing access.</p>
-    <a href="${appUrl}/settings/billing" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Update payment →</a>
+  await send(to, `Payment not received — ${esc(orgName)}`, base(`
+    <h2 style="font-size:20px;font-weight:700;color:#e55;margin:0 0 8px">Payment not received</h2>
+    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">We have not received a payment for <strong style="color:#fff">${esc(orgName)}</strong>. You can pay again or choose another plan, including the free one. Your records stay either way.</p>
+    <a href="${appUrl}/settings/billing" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Open billing →</a>
   `));
 }
 

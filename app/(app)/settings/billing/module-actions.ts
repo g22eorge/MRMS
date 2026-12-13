@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { OrgModule } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -81,8 +81,8 @@ export async function setOrgModuleAction(formData: FormData): Promise<ModuleChan
   const moduleKey = ALL_MODULES.find((m) => m === raw);
   if (!moduleKey) return { ok: false, error: "Unknown module." };
 
+  const required = MODULE_MIN_PLAN[moduleKey];
   if (enable) {
-    const required = MODULE_MIN_PLAN[moduleKey];
     if (!planAtLeast(org.plan, required)) {
       // Refused rather than applied — turning on a feature must not move a bill.
       return {
@@ -98,28 +98,38 @@ export async function setOrgModuleAction(formData: FormData): Promise<ModuleChan
   }
 
   try {
-    if (enable) {
-      await prisma.orgModuleGrant.upsert({
-        where: { orgId_module: { orgId, module: moduleKey } },
-        create: { orgId, module: moduleKey },
-        update: {},
-      });
-    } else {
-      // Deleting the last grant would read as "no grants = all modules", which
-      // is the opposite of what was asked. Keep an explicit empty selection by
-      // refusing to remove the final one.
-      const remaining = await prisma.orgModuleGrant.count({ where: { orgId } });
-      if (remaining <= 1) {
-        return { ok: false, error: "At least one module has to stay enabled." };
+    // One change at a time for a business, checked against the plan as it is
+    // now: two switch-offs at once could leave no grants, which reads as every
+    // module, and a switch-on could land after a move to the free plan.
+    const refusal = await prisma.$transaction(async (tx) => {
+      const [now] = await tx.$queryRaw<Array<{ plan: string }>>`SELECT "plan"::text AS plan FROM "Organization" WHERE "id" = ${orgId} FOR UPDATE`;
+      if (enable) {
+        if (!planAtLeast(now?.plan ?? "", required)) return `${MODULE_LABELS[moduleKey]} needs the ${planLabel(required)} plan.`;
+        await tx.orgModuleGrant.upsert({
+          where: { orgId_module: { orgId, module: moduleKey } },
+          create: { orgId, module: moduleKey },
+          update: {},
+        });
+      } else {
+        // Deleting the last grant would read as "no grants = all modules", which
+        // is the opposite of what was asked. Keep an explicit empty selection by
+        // refusing to remove the final one.
+        const remaining = await tx.orgModuleGrant.count({ where: { orgId } });
+        if (remaining <= 1) {
+          return "At least one module has to stay enabled.";
+        }
+        await tx.orgModuleGrant.deleteMany({ where: { orgId, module: moduleKey } });
       }
-      await prisma.orgModuleGrant.delete({ where: { orgId_module: { orgId, module: moduleKey } } }).catch(() => null);
-    }
+      return null;
+    });
+    if (refusal) return { ok: false, error: refusal };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not change modules." };
   }
 
-  // "max" matches every other module-grant revalidation in the codebase.
-  revalidateTag(orgModulesTag(orgId), "max");
+  // updateTag, not revalidateTag: the next page must show the change, not the
+  // old list while it refreshes.
+  updateTag(orgModulesTag(orgId));
   revalidatePath("/settings/billing");
   return { ok: true, enabled: enable, module: moduleKey };
 }

@@ -2,6 +2,7 @@ import type { OrgBillingStatus, OrgPlan } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit/record";
 import { TRIAL_DAYS } from "@/lib/billing-access";
+import { planChoice } from "@/lib/billing/plan-choice";
 import { prisma, type TxClient } from "@/lib/prisma";
 
 /**
@@ -28,7 +29,7 @@ export type SubscriptionState = {
 };
 
 export type SubscriptionEvent =
-  /** The organisation starts its own trial of a paid plan. Only from the free plan. */
+  /** The organisation starts its own trial of a paid plan. Only from the free plan, and only once. */
   | { type: "TRIAL_STARTED"; plan: OrgPlan; days: number }
   /** The platform gives more trial time. Not for an organisation in a paid period. */
   | { type: "TRIAL_EXTENDED"; days: number }
@@ -38,6 +39,8 @@ export type SubscriptionEvent =
   | { type: "PAYMENT_REVERSED"; boughtMs: number; orderTrackingId: string }
   /** The nightly check: active, and the renewal date has passed. */
   | { type: "RENEWAL_LAPSED" }
+  /** The organisation moves to the free plan. Not while it has paid time left. */
+  | { type: "MOVED_TO_FREE" }
   /** The organisation cancels. It keeps what it has paid for. */
   | { type: "CANCELLED" }
   /** The platform sets the plan by hand. */
@@ -72,8 +75,12 @@ export function paidPeriod(planRenewsAt: Date | null, now: Date, months = 1) {
   return { start, end: addMonths(start, months) };
 }
 
-/** What a new organisation starts with: a trial of the plan its modules need. */
+/**
+ * What a new organisation starts with: the free plan with no end date, or a
+ * trial of the paid plan its modules need.
+ */
 export function initialSubscription(plan: OrgPlan, now = new Date()) {
+  if (plan === "STARTER") return { plan, billingStatus: "TRIALING" as const, trialEndsAt: null };
   return { plan, billingStatus: "TRIALING" as const, trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * DAY_MS) };
 }
 
@@ -92,10 +99,14 @@ function next(state: SubscriptionState, event: SubscriptionEvent, now: Date): Su
   switch (event.type) {
     case "TRIAL_STARTED":
       if (state.plan !== "STARTER") return { refused: "A trial is for an organisation on the free plan." };
+      // The date stays on the organisation when it moves back to the free plan,
+      // so it is also the record that the trial has been had.
+      if (state.trialEndsAt !== null) return { refused: "This business has already had its free trial." };
       return { ...state, plan: event.plan, billingStatus: "TRIALING", trialEndsAt: new Date(now.getTime() + event.days * DAY_MS) };
 
     case "TRIAL_EXTENDED": {
       if (!(event.days > 0)) return { refused: "Give a number of days." };
+      if (state.plan === "STARTER") return { refused: "The free plan has no end date, so there is no trial to extend." };
       if (state.billingStatus === "ACTIVE" && state.planRenewsAt !== null && state.planRenewsAt > now) {
         return { refused: "This business is in a paid period, so there is no trial to extend." };
       }
@@ -110,23 +121,30 @@ function next(state: SubscriptionState, event: SubscriptionEvent, now: Date): Su
       return { ...state, planRenewsAt: state.planRenewsAt ? new Date(state.planRenewsAt.getTime() - event.boughtMs) : null };
 
     case "RENEWAL_LAPSED":
-      if (state.billingStatus !== "ACTIVE" || state.planRenewsAt === null || state.planRenewsAt >= now) {
+      if (state.plan === "STARTER" || state.billingStatus !== "ACTIVE" || state.planRenewsAt === null || state.planRenewsAt >= now) {
         return { refused: "The renewal date has not passed." };
       }
       return { ...state, billingStatus: "PAST_DUE" };
 
+    case "MOVED_TO_FREE":
+      if (state.plan === "STARTER") return { refused: "This business is already on the free plan." };
+      if (planChoice(state, "STARTER", now) === "WAIT") return { refused: "This business has paid time left. It can move to the free plan when that ends." };
+      return { ...state, plan: "STARTER", billingStatus: "TRIALING", planRenewsAt: null, planCancelledAt: null };
+
     case "CANCELLED":
+      if (state.plan === "STARTER") return { refused: "The free plan has no subscription to cancel." };
       if (state.billingStatus === "CANCELLED") return { refused: "The subscription is already cancelled." };
       return { ...state, billingStatus: "CANCELLED", planCancelledAt: now };
 
     case "PLAN_SET":
-      if (event.plan === "STARTER") return { ...state, plan: event.plan, billingStatus: "TRIALING" };
+      if (event.plan === "STARTER") return { ...state, plan: event.plan, billingStatus: "TRIALING", planRenewsAt: null, planCancelledAt: null };
       return { ...heldActive(state, now), plan: event.plan };
 
     case "STATUS_SET":
+      if (state.plan === "STARTER") return { refused: "The free plan has no billing status. Change the plan instead." };
       if (event.status === "ACTIVE") return heldActive(state, now);
       if (event.status === "CANCELLED") return { ...state, billingStatus: "CANCELLED", planCancelledAt: state.planCancelledAt ?? now };
-      if (event.status === "TRIALING" && state.plan !== "STARTER" && state.trialEndsAt === null) {
+      if (event.status === "TRIALING" && state.trialEndsAt === null) {
         return { refused: "A trial of a paid plan needs an end date. Extend the trial instead." };
       }
       return { ...state, billingStatus: event.status };
@@ -145,6 +163,7 @@ const ACTION: Record<SubscriptionEvent["type"], string> = {
   PAYMENT_APPLIED: "SUBSCRIPTION_PAYMENT_APPLIED",
   PAYMENT_REVERSED: "SUBSCRIPTION_PAYMENT_REVERSED",
   RENEWAL_LAPSED: "BILLING_PAST_DUE",
+  MOVED_TO_FREE: "MOVED_TO_FREE_PLAN",
   CANCELLED: "SUBSCRIPTION_CANCELLED",
   PLAN_SET: "ORG_PLAN_CHANGED",
   STATUS_SET: "ORG_BILLING_STATUS_CHANGED",
@@ -158,6 +177,7 @@ function describe(event: SubscriptionEvent, orgName: string, before: Subscriptio
     case "PAYMENT_APPLIED": return `Payment applied: ${after.plan}, paid to ${day(after.planRenewsAt)}`;
     case "PAYMENT_REVERSED": return `Payment reversed for ${orgName}: paid period now ends ${day(after.planRenewsAt)}`;
     case "RENEWAL_LAPSED": return "Renewal lapsed: workspace set to PAST_DUE";
+    case "MOVED_TO_FREE": return `Moved to the free plan by the organisation (was ${before.plan})`;
     case "CANCELLED": return "Subscription cancelled by the organisation";
     case "PLAN_SET": return `Plan set to ${after.plan} (was ${before.plan}) for ${orgName}`;
     case "STATUS_SET": return `Billing status for ${orgName} set to ${after.billingStatus} (was ${before.billingStatus}) by hand`;

@@ -4,7 +4,7 @@ import { getOrgAccess, RENEWAL_GRACE_DAYS } from "@/lib/billing-access";
 import { previewTransition, type SubscriptionEvent, type SubscriptionState } from "@/lib/billing/subscription";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { planLabel } from "@/lib/plan-labels";
-import { PLATFORM_STATUS_LABEL } from "@/lib/platform/routes";
+import { platformStatusLabel } from "@/lib/platform/routes";
 
 /**
  * What a change made by hand does to a business, said before it is confirmed.
@@ -18,6 +18,7 @@ const DAY_MS = 86_400_000;
 /** When a subscription, left alone, turns read-only: now, on a date, or never. */
 export function readOnlyFrom(state: SubscriptionState): Date | "now" | "never" {
   if (getOrgAccess(state).isSuspended) return "now";
+  if (state.plan === "STARTER") return "never";
   const graceAfter = (date: Date) => new Date(date.getTime() + RENEWAL_GRACE_DAYS * DAY_MS);
   switch (state.billingStatus) {
     case "TRIALING": return state.trialEndsAt ?? "never";
@@ -43,16 +44,17 @@ function words(name: string, state: SubscriptionState, event: SubscriptionEvent,
   return { confirm: `${name} ${what(after)} ${accessWords(after)}` };
 }
 
-export function planChangeWords(name: string, state: SubscriptionState, plan: OrgPlan): ChangeWords {
+export function planChangeWords(name: string, state: SubscriptionState, plan: OrgPlan, loses: string[] = []): ChangeWords {
   return words(name, state, { type: "PLAN_SET", plan }, (after) =>
-    after.billingStatus === "ACTIVE"
+    plan === "STARTER" ? `moves to ${planLabel(plan)}, the free plan.${loses.length > 0 ? ` These switch off: ${loses.join(", ")}.` : ""}`
+      : after.billingStatus === "ACTIVE"
       ? `moves to ${planLabel(plan)} and is marked active, with no payment taken.`
       : `moves to ${planLabel(plan)} and goes back to trial.`);
 }
 
 export function statusChangeWords(name: string, state: SubscriptionState, status: OrgBillingStatus): ChangeWords {
   return words(name, state, { type: "STATUS_SET", status }, () =>
-    `is marked "${PLATFORM_STATUS_LABEL[status]}"${status === "ACTIVE" ? ", with no payment taken" : ""}.`);
+    `is marked "${platformStatusLabel({ plan: state.plan, billingStatus: status })}"${status === "ACTIVE" ? ", with no payment taken" : ""}.`);
 }
 
 export function trialExtensionWords(name: string, state: SubscriptionState, days: number): ChangeWords {

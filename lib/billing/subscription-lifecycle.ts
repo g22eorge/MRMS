@@ -26,7 +26,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
   const trialing = await prisma.organization.findMany({
     // Not a deactivated organisation: nobody there can act on a reminder, and
     // it should not be nudged back towards a subscription it was switched off from.
-    where: { isActive: true, billingStatus: "TRIALING", trialEndsAt: { gt: now } },
+    where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "TRIALING", trialEndsAt: { gt: now } },
     select: { id: true, name: true, trialEndsAt: true },
   });
 
@@ -45,7 +45,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     await alertStaff(org.id, {
       type: "BILLING",
       title: `Trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`,
-      message: `Your free trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}. Subscribe to keep full access to your workspace.`,
+      message: `Your free trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}. After that, pay for a plan or carry on with the free one.`,
     }).catch(() => {});
 
     const admins = await prisma.user.findMany({
@@ -68,7 +68,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
 
   // ── 2. Renewal lapse → PAST_DUE ───────────────────────────────────────────
   const lapsed = await prisma.organization.findMany({
-    where: { isActive: true, billingStatus: "ACTIVE", planRenewsAt: { lt: now } },
+    where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "ACTIVE", planRenewsAt: { lt: now } },
     select: { id: true, name: true },
   });
 
@@ -81,7 +81,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     await alertStaff(org.id, {
       type: "BILLING",
       title: "Payment overdue",
-      message: `Your subscription renewal is overdue. The workspace becomes read-only in ${RENEWAL_GRACE_DAYS} days unless billing is restored.`,
+      message: `Your subscription renewal is overdue. The workspace becomes read-only in ${RENEWAL_GRACE_DAYS} days unless you pay or move to the free plan.`,
     }).catch(() => {});
 
     const admins = await prisma.user.findMany({

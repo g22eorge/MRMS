@@ -26,7 +26,7 @@ describe("a refused write says why, on the error page too", () => {
     const digest = digestOf(() =>
       assertOrgCanMutate({ access: { isSuspended: true, reason: "TRIAL_EXPIRED" }, userRole: "OPS", userAccessMode: "FULL", kind: "GENERAL" }),
     );
-    expect(readOnlyMessage(digest)).toBe("Your trial has ended. This workspace is read-only until you upgrade.");
+    expect(readOnlyMessage(digest)).toBe("Your trial has ended, so this workspace is read-only. Choose a plan, or carry on free, in Settings, Billing.");
   });
 
   test("any other error has no such message", () => {

@@ -3,7 +3,7 @@
 import { planLabel } from "@/lib/plan-labels";
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { PLATFORM_PLAN_TONE, PLATFORM_ROUTES, PLATFORM_STATUS_LABEL, PLATFORM_STATUS_TONE } from "@/lib/platform/routes";
+import { PLATFORM_PLAN_TONE, PLATFORM_ROUTES, PLATFORM_STATUS_LABEL, PLATFORM_STATUS_TONE, platformStatus, platformStatusLabel } from "@/lib/platform/routes";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge, toneFor } from "@/components/ui/StatusBadge";
 
@@ -53,7 +53,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
     return orgs.filter((org) => {
       if (org.isActive !== (view === "active")) return false;
       if (lq && !org.name.toLowerCase().includes(lq) && !org.slug.toLowerCase().includes(lq)) return false;
-      if (statusFilter !== "all" && org.billingStatus !== statusFilter) return false;
+      if (statusFilter !== "all" && platformStatus(org) !== statusFilter) return false;
       if (planFilter !== "all" && org.plan !== planFilter) return false;
       return true;
     });
@@ -103,6 +103,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
           className={platformSelectClass}
         >
           <option value="all">All statuses</option>
+          <option value="FREE">{PLATFORM_STATUS_LABEL.FREE}</option>
           <option value="TRIALING">{PLATFORM_STATUS_LABEL.TRIALING}</option>
           <option value="ACTIVE">Active</option>
           <option value="PAST_DUE">Payment overdue</option>
@@ -168,7 +169,7 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
             key: "status",
             header: "Status",
             cell: (org) => (
-              <StatusBadge tone={toneFor(PLATFORM_STATUS_TONE, org.billingStatus)}>{PLATFORM_STATUS_LABEL[org.billingStatus] ?? org.billingStatus}</StatusBadge>
+              <StatusBadge tone={toneFor(PLATFORM_STATUS_TONE, platformStatus(org))}>{platformStatusLabel(org)}</StatusBadge>
             ),
           },
           {
@@ -191,7 +192,9 @@ export function OrgTable({ orgs }: { orgs: OrgRow[] }) {
             headerClassName: "hidden lg:table-cell",
             className: "hidden lg:table-cell",
             cell: (org) =>
-              org.billingStatus === "TRIALING" ? (
+              org.plan === "STARTER" ? (
+                <span className="text-[var(--ink-muted)]">—</span>
+              ) : org.billingStatus === "TRIALING" ? (
                 <TrialBadge trialEndsAt={org.trialEndsAt} />
               ) : (
                 <span className="text-[var(--ink-muted)]">{fmt(org.planRenewsAt)}</span>

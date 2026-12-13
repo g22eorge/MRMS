@@ -68,6 +68,7 @@ export function PlatformOverview({
   atRiskMrr,
   collectedThisMonth,
   collectedAllTime,
+  onFreePlan,
   trialsRunning,
   trialsEndingSoon,
   trialsExpired,
@@ -83,6 +84,7 @@ export function PlatformOverview({
   atRiskMrr: number;
   collectedThisMonth: number;
   collectedAllTime: number;
+  onFreePlan: number;
   trialsRunning: number;
   trialsEndingSoon: number;
   trialsExpired: number;
@@ -157,7 +159,7 @@ export function PlatformOverview({
           {
             label: "Trials",
             value: String(trialsRunning),
-            sub: `${trialsEndingSoon > 0 ? `${trialsEndingSoon} end within 7 days` : "None ending this week"}${trialsExpired > 0 ? `, ${trialsExpired} ended without converting` : ""}`,
+            sub: `${trialsEndingSoon > 0 ? `${trialsEndingSoon} end within 7 days` : "None ending this week"}${trialsExpired > 0 ? `, ${trialsExpired} ended without converting` : ""}, ${onFreePlan} on the free plan`,
           },
           {
             label: "Signed in this week",

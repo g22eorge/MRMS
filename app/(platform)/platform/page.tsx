@@ -6,7 +6,7 @@ import type { OrgModule } from "@prisma/client";
 
 import { plural } from "@/lib/plural";
 import { planLabel } from "@/lib/plan-labels";
-import { MODULE_LABELS, MODULE_MIN_PLAN, recommendPlanForModules } from "@/lib/module-catalog";
+import { ALL_MODULES, MODULE_LABELS, MODULE_MIN_PLAN, recommendPlanForModules } from "@/lib/module-catalog";
 import { EIS_ORG_ID } from "@/lib/org";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { OrgTable } from "./OrgTable";
@@ -78,16 +78,17 @@ export default async function PlatformPage() {
   // paying count and the past-due list. It still counts as an organisation, a
   // plan and a source of activity everywhere else on the page.
   const customers = liveOrgs.filter((o) => o.id !== EIS_ORG_ID);
-  const paying = customers.filter((o) => o.billingStatus === "ACTIVE");
-  const pastDueOrgs = customers.filter((o) => o.billingStatus === "PAST_DUE");
+  const paying = customers.filter((o) => o.billingStatus === "ACTIVE" && o.plan !== "STARTER");
+  const pastDueOrgs = customers.filter((o) => o.billingStatus === "PAST_DUE" && o.plan !== "STARTER");
   const priceOf = (plan: string) => planPrices[plan] ?? 0;
   const mrr = paying.reduce((sum, o) => sum + priceOf(o.plan), 0);
   const atRiskMrr = pastDueOrgs.reduce((sum, o) => sum + priceOf(o.plan), 0);
 
   // Trials: running, about to end, and ended without anyone deciding.
-  const trialing = liveOrgs.filter((o) => o.billingStatus === "TRIALING");
+  const trialing = liveOrgs.filter((o) => o.billingStatus === "TRIALING" && o.plan !== "STARTER");
+  const onFreePlan = liveOrgs.filter((o) => o.plan === "STARTER").length;
   const trialsExpired = trialing.filter((o) => { const end = trialEnd(o); return end !== null && end <= now; });
-  const trialsRunning = trialing.filter((o) => { const end = trialEnd(o); return end === null || end > now; });
+  const trialsRunning = trialing.filter((o) => { const end = trialEnd(o); return end !== null && end > now; });
   const trialsEndingSoon = trialsRunning.filter((o) => { const end = trialEnd(o); return end !== null && end - now < 7 * DAY; });
 
   const attention: AttentionItem[] = [
@@ -112,7 +113,8 @@ export default async function PlatformPage() {
   const modulesByOrg = new Map<string, OrgModule[]>();
   for (const grant of grants) modulesByOrg.set(grant.orgId, [...(modulesByOrg.get(grant.orgId) ?? []), grant.module]);
   for (const o of customers) {
-    const modules = modulesByOrg.get(o.id) ?? [];
+    // No list means every module (loadOrgModuleList).
+    const modules = modulesByOrg.get(o.id) ?? ALL_MODULES;
     const needed = recommendPlanForModules(modules);
     if (PLAN_RANK.indexOf(needed) <= PLAN_RANK.indexOf(o.plan)) continue;
     const above = modules.filter((m) => PLAN_RANK.indexOf(MODULE_MIN_PLAN[m]) > PLAN_RANK.indexOf(o.plan));
@@ -154,6 +156,7 @@ export default async function PlatformPage() {
         atRiskMrr={atRiskMrr}
         collectedThisMonth={monthRevenue}
         collectedAllTime={totalRevenue}
+        onFreePlan={onFreePlan}
         trialsRunning={trialsRunning.length}
         trialsEndingSoon={trialsEndingSoon.length}
         trialsExpired={trialsExpired.length}

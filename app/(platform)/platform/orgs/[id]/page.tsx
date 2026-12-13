@@ -21,7 +21,8 @@ import { SUPPORTED_CURRENCIES, currencyLabel, formatMoney, isSupportedCurrency, 
 import { homeCurrencyChangeImpact } from "@/lib/currency/home-currency-change";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { enumLabel } from "@/lib/labels";
-import { ALL_MODULES } from "@/lib/module-access";
+import { modulesOnFree } from "@/lib/billing/free-plan";
+import { ALL_MODULES, MODULE_LABELS } from "@/lib/module-access";
 import { getSmsUsage, SMS_PLAN_QUOTAS } from "@/lib/notifications/sms-quota";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { heardFromLabel } from "@/lib/heard-from";
@@ -34,7 +35,8 @@ import {
   PLATFORM_ORG_TABS,
   PLATFORM_PLAN_TONE,
   PLATFORM_ROUTES,
-  PLATFORM_STATUS_LABEL,
+  platformStatus,
+  platformStatusLabel,
   PLATFORM_STATUS_TONE,
   platformOrgTab,
 } from "@/lib/platform/routes";
@@ -104,7 +106,7 @@ export default async function OrgDetailPage({
           <>
             <span className="flex flex-wrap items-center gap-2 self-center">
               <StatusBadge tone={toneFor(PLATFORM_PLAN_TONE, org.plan)}>{planLabel(org.plan)}</StatusBadge>
-              <StatusBadge tone={toneFor(PLATFORM_STATUS_TONE, org.billingStatus)}>{PLATFORM_STATUS_LABEL[org.billingStatus]}</StatusBadge>
+              <StatusBadge tone={toneFor(PLATFORM_STATUS_TONE, platformStatus(org))}>{platformStatusLabel(org)}</StatusBadge>
               {org.isActive ? null : <StatusBadge tone="danger">Deactivated</StatusBadge>}
             </span>
             <Button href={PLATFORM_ROUTES.home} variant="secondary" size="sm">All businesses</Button>
@@ -147,7 +149,7 @@ async function OverviewPart({ org }: { org: Org }) {
       >
         <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Fact label="Plan">{planLabel(org.plan)}</Fact>
-          <Fact label="Trial ends">{fmt(org.trialEndsAt)}</Fact>
+          <Fact label="Trial ends">{org.plan === "STARTER" ? "No end date" : fmt(org.trialEndsAt)}</Fact>
           <Fact label="Renews">{fmt(org.planRenewsAt)}</Fact>
           <Fact label="Heard about Duukar from">{heardFromLabel(org.heardFrom)}</Fact>
           <Fact label="Modules">{granted === 0 ? "All" : `${granted} of ${ALL_MODULES.length}`}</Fact>
@@ -180,14 +182,18 @@ async function OverviewPart({ org }: { org: Org }) {
 }
 
 async function BillingPart({ org }: { org: Org }) {
-  const events = await getBillingEventsByOrg(org.id);
+  const [events, grants] = await Promise.all([
+    getBillingEventsByOrg(org.id),
+    prisma.orgModuleGrant.findMany({ where: { orgId: org.id }, select: { module: true } }),
+  ]);
+  const losesOnFree = modulesOnFree(grants.map((g) => g.module)).lose.map((m) => MODULE_LABELS[m]);
   const payments = events.filter((e) => e.event !== "charge.rejected");
   const notices = events.length - payments.length;
   const { name } = org;
-  const plans: Choice[] = PLANS.map((plan) => ({ value: plan, label: planLabel(plan), ...planChangeWords(name, org, plan) }));
+  const plans: Choice[] = PLANS.map((plan) => ({ value: plan, label: planLabel(plan), ...planChangeWords(name, org, plan, losesOnFree) }));
   const statuses: Choice[] = STATUSES.map((status) => ({
     value: status,
-    label: PLATFORM_STATUS_LABEL[status],
+    label: platformStatusLabel({ plan: org.plan, billingStatus: status }),
     danger: status === "PAST_DUE" || status === "CANCELLED",
     ...statusChangeWords(name, org, status),
   }));
@@ -198,8 +204,8 @@ async function BillingPart({ org }: { org: Org }) {
       <Panel title="Subscription">
         <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Fact label="Plan">{planLabel(org.plan)}</Fact>
-          <Fact label="Status">{PLATFORM_STATUS_LABEL[org.billingStatus]}</Fact>
-          <Fact label="Trial ends">{fmt(org.trialEndsAt)}</Fact>
+          <Fact label="Status">{platformStatusLabel(org)}</Fact>
+          <Fact label="Trial ends">{org.plan === "STARTER" ? "No end date" : fmt(org.trialEndsAt)}</Fact>
           <Fact label="Renews">{fmt(org.planRenewsAt)}</Fact>
           {org.flwSubscriptionId ? <Fact label="Pesapal subscription number"><span className="mono">{org.flwSubscriptionId}</span></Fact> : null}
         </dl>

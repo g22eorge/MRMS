@@ -130,7 +130,7 @@ export async function createOrganization(
     return true;
   });
 
-  if (created) void sendWelcomeEmail(session.user.email, session.user.name, businessName, modules.includes("REPORTS"));
+  if (created) void sendWelcomeEmail(session.user.email, session.user.name, businessName, modules.includes("REPORTS"), recommendedPlan === "STARTER");
 
   redirect("/dashboard");
 }

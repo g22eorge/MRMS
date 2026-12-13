@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -14,18 +14,21 @@ import { can } from "@/lib/permissions";
 import { assertAccountCanWrite } from "@/lib/org-write";
 import { PLAN_LIMITS, PLAN_LABELS, getLimitsForOrg } from "@/lib/plan-limits";
 import { PlanBanner } from "@/components/shared/PlanBanner";
-import { TRIAL_DAYS } from "@/lib/billing-access";
+import { getOrgAccess } from "@/lib/billing-access";
+import { moveToFreePlan, modulesOnFree } from "@/lib/billing/free-plan";
 import { transitionSubscription } from "@/lib/billing/subscription";
 import { submitOrder, getOrCreateIpnId, buildMerchantRef, CURRENCY } from "@/lib/pesapal";
 import { getEffectivePlanCharge, getEffectivePlanPrices, priceForCycle, YEARLY_MONTHS_CHARGED, type BillingCycle } from "@/lib/plan-prices";
-import { getOrgModules } from "@/lib/module-access";
+import { getOrgModules, MODULE_LABELS, orgModulesTag } from "@/lib/module-access";
 import { OrgModuleControls } from "@/components/settings/OrgModuleControls";
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { getReferenceRate } from "@/lib/currency/reference-rate";
 import { getPesapalConsumerKey, getPesapalConsumerSecret } from "@/lib/platform-settings";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { flash } from "@/lib/flash";
+import { flash, flashError } from "@/lib/flash";
+import { buttonClasses } from "@/components/ui/Button";
+import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -157,10 +160,25 @@ async function startGrowthTrial() {
   // Only for an organisation still on the free plan; the subscription module
   // refuses any other, and records the trial when it starts.
   const started = await transitionSubscription(orgId, { type: "TRIAL_STARTED", plan: "GROWTH", days: 14 }, { actorUserId: user.id });
-  if (started.status !== "APPLIED") redirect("/settings/billing");
+  if (started.status !== "APPLIED") redirect(started.status === "REFUSED" ? flashError("/settings/billing", started.reason) : "/settings/billing");
 
   revalidatePath("/settings/billing");
-  redirect(flash("/dashboard", "Saved"));
+  redirect(flash("/settings/billing", "Trial started. Switch on the modules you want to try."));
+}
+
+async function chooseFreePlan() {
+  "use server";
+
+  const { user, orgId } = await requireOrgSession();
+  if (!can.manageUsers(user)) redirect("/settings/billing");
+  assertAccountCanWrite(user.accessMode);
+
+  const moved = await moveToFreePlan(orgId, user.id);
+  if (moved.status !== "APPLIED") redirect(moved.status === "REFUSED" ? flashError("/settings/billing", moved.reason) : "/settings/billing");
+
+  updateTag(orgModulesTag(orgId));
+  revalidatePath("/", "layout");
+  redirect(flash("/settings/billing", "You are on the free plan"));
 }
 
 async function subscribeToPlan(formData: FormData) {
@@ -233,10 +251,9 @@ async function cancelPlan() {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ suspended?: string; payment?: string }>;
+  searchParams: Promise<{ payment?: string }>;
 }) {
   const params = await searchParams;
-  const isSuspended = params.suspended === "1";
   const { user, orgId } = await requireOrgSession();
   if (!can.viewBilling(user)) redirect("/dashboard");
   const isAdmin = can.manageUsers(user);
@@ -286,32 +303,36 @@ export default async function BillingPage({
     prisma.part.count({ where: { orgId, isActive: true } }),
   ]);
 
-  const isFreeStarter = org.billingStatus === "TRIALING" && org.trialEndsAt == null;
-
-  const isStarterTrialExpired =
-    org.plan === "STARTER" &&
-    org.billingStatus === "TRIALING" &&
-    org.trialEndsAt != null &&
-    org.trialEndsAt < now;
-
-  const isGrowthTrialExpired =
-    org.plan === "GROWTH" &&
-    org.billingStatus === "TRIALING" &&
-    org.trialEndsAt != null &&
-    org.trialEndsAt < now;
+  const onFreePlan = org.plan === "STARTER";
 
   const isTrialActive =
+    !onFreePlan &&
     org.billingStatus === "TRIALING" &&
     org.trialEndsAt != null &&
     org.trialEndsAt > now;
 
-  // Growth trial is available only when org is still on Starter (never upgraded yet)
-  const canStartGrowthTrial = isAdmin && isStarterTrialExpired;
+  // One trial each: a trial date on the free plan means it has been had.
+  const canStartGrowthTrial = isAdmin && onFreePlan && org.trialEndsAt === null;
 
-  const isPastDue = org.billingStatus === "PAST_DUE";
+  const isPastDue = !onFreePlan && org.billingStatus === "PAST_DUE";
+  const ended = getOrgAccess(org).reason;
+
+  // What moving to the free plan does, said before it is confirmed.
+  const { lose } = modulesOnFree([...enabledModules]);
+  const free = PLAN_LIMITS.STARTER;
+  const freeWords = `${isTrialActive ? "Your trial ends now. " : ""}${free.maxJobsPerMonth} new jobs a month and ${free.maxUsers} team members, with no end date.${
+    lose.length > 0 ? ` These switch off: ${lose.map((m) => MODULE_LABELS[m]).join(", ")}.` : ""
+  } Nothing is deleted.`;
+  const freeForm = (
+    <form action={chooseFreePlan}>
+      <ConfirmSubmitButton message={freeWords} confirmLabel="Move to the free plan" className={buttonClasses("secondary", "md")}>
+        Move to the free plan
+      </ConfirmSubmitButton>
+    </form>
+  );
 
   const paymentNotice: Notice | null = (() => {
-    if (params.payment === "success") return { tone: "success" as const, title: "Payment received", body: "Your subscription is active." };
+    if (params.payment === "success") return { tone: "success" as const, title: "Payment received", body: "Your subscription is active. Switch on what you need under Modules." };
     if (params.payment === "unavailable") return { tone: "warn" as const, title: "Payments are not available right now", body: "You have not been charged. This is a problem on our side, not with your details. Please try again shortly, or contact support if it continues." };
     if (params.payment === "failed") return { tone: "error" as const, title: "Payment failed", body: "Nothing was taken. Try again or pay another way." };
     if (params.payment === "lower-plan") return { tone: "warn" as const, title: "That plan is below yours", body: "You have not been charged. You can choose it when your paid time ends." };
@@ -332,18 +353,14 @@ export default async function BillingPage({
   const prices = await getEffectivePlanPrices();
 
   // ── Suspension wall ───────────────────────────────────────────────────────
-  if (isSuspended || isStarterTrialExpired || isGrowthTrialExpired || isPastDue) {
-    const alertTitle = isGrowthTrialExpired
-      ? "Your Growth trial has ended"
-      : isPastDue
+  if (ended || isPastDue) {
+    const alertTitle = isPastDue
       ? "Payment overdue"
-      : "Your free trial has ended";
+      : ended === "CANCELLED"
+      ? "Your subscription has ended"
+      : `Your ${PLAN_LABELS[org.plan]} trial has ended`;
 
-    const alertBody = isGrowthTrialExpired
-      ? "Subscribe to Growth or Enterprise to restore access to your workspace."
-      : isPastDue
-      ? "Your last payment failed. Re-subscribe below to restore full access."
-      : `Your ${TRIAL_DAYS}-day free trial has expired. Choose a plan below to continue using your workspace.`;
+    const alertBody = isAdmin ? "Pay for a plan below, or carry on with the free one. Your records are all here." : "Your records are all here.";
 
     return (
       <section className="space-y-4">
@@ -361,7 +378,17 @@ export default async function BillingPage({
         )}
 
         {isAdmin && (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
+            <div className="min-w-0 text-[0.8125rem]">
+              <p className="font-semibold text-[var(--ink)]">{PLAN_LABELS.STARTER}, free</p>
+              <p className="text-[var(--ink-muted)]">{free.maxUsers} team members, {free.maxJobsPerMonth} jobs a month, no end date</p>
+            </div>
+            {freeForm}
+          </div>
+        )}
+
+        {isAdmin && (
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
             {(
               [
                 { key: "STANDARD" as const },
@@ -394,13 +421,6 @@ export default async function BillingPage({
                       </SubmitButton>
                     </form>
                     <PayYearly plan={key} monthly={prices[key] ?? 0} />
-                    {key === "GROWTH" && canStartGrowthTrial && (
-                      <form action={startGrowthTrial}>
-                        <SubmitButton fullWidth variant="secondary" pendingLabel="Starting">
-                          Try Growth free for 14 days
-                        </SubmitButton>
-                      </form>
-                    )}
                   </div>
                 </div>
               </div>
@@ -435,7 +455,8 @@ export default async function BillingPage({
   const statusTone: BadgeTone =
     org.billingStatus === "ACTIVE" ? "success" : org.billingStatus === "TRIALING" ? "sky" : org.billingStatus === "PAST_DUE" ? "danger" : "neutral";
   const statusWords =
-    org.billingStatus === "TRIALING" ? (isFreeStarter ? "Free" : "Free trial") :
+    onFreePlan ? "Free" :
+    org.billingStatus === "TRIALING" ? "Free trial" :
     org.billingStatus === "ACTIVE"   ? "Active" :
     org.billingStatus === "PAST_DUE" ? "Payment overdue" :
                                        "Cancelled";
@@ -447,12 +468,12 @@ export default async function BillingPage({
       <div className={cardClass}>
         <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-1.5">
           <p className="py-1 text-[0.8125rem] font-semibold text-[var(--ink)]">Your plan</p>
-          {isAdmin && org.billingStatus === "ACTIVE" && (
+          {isAdmin && !onFreePlan && org.billingStatus === "ACTIVE" && (
             <OverflowDangerAction
               label="Cancel subscription"
               menuLabel="Subscription actions"
               action={cancelPlan}
-              confirm={{ title: "Cancel your subscription?", description: "Access continues to the end of this billing period, then the workspace stops.", confirmLabel: "Cancel subscription" }}
+              confirm={{ title: "Cancel your subscription?", description: "Access continues to the end of this billing period, then the workspace is read-only until you pay or move to the free plan.", confirmLabel: "Cancel subscription" }}
             />
           )}
         </div>
@@ -466,11 +487,11 @@ export default async function BillingPage({
             <>
               <p className="text-[var(--ink-muted)]">
                 {trialDaysLeft > 0
-                  ? <>{org.plan === "STARTER" ? "Free trial" : "Growth trial"}, <span className="font-medium text-[var(--ink)]">{trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} left</span></>
+                  ? <>Free trial, <span className="font-medium text-[var(--ink)]">{trialDaysLeft} day{trialDaysLeft !== 1 ? "s" : ""} left</span></>
                   : "Your trial has ended."}
               </p>
-              {org.plan === "STARTER" && trialDaysLeft <= 7 && trialDaysLeft > 0 && (
-                <p className="text-amber-700 dark:text-amber-400">Your trial ends soon. Upgrade to keep going.</p>
+              {trialDaysLeft <= 7 && trialDaysLeft > 0 && (
+                <p className="text-amber-700 dark:text-amber-400">Your trial ends soon. Pay for a plan, or move to the free one.</p>
               )}
             </>
           )}
@@ -510,7 +531,7 @@ export default async function BillingPage({
         </div>
       </FoldSection>
 
-      {/* Plan cards — hide Starter upgrade (it's the free tier, no upgrade path back to it) */}
+      {/* Plan cards. The free plan can be moved to once no paid time is left. */}
       <div id="plans" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {plans.map(({ key, price }) => {
           const isCurrent = org.plan === key;
@@ -560,14 +581,21 @@ export default async function BillingPage({
                       </SubmitButton>
                     </form>
                     {price !== null ? <PayYearly plan={key} monthly={price} /> : null}
+                    {key === "GROWTH" && canStartGrowthTrial ? (
+                      <form action={startGrowthTrial}>
+                        <SubmitButton fullWidth variant="secondary" pendingLabel="Starting">
+                          Try {PLAN_LABELS.GROWTH} free for 14 days
+                        </SubmitButton>
+                      </form>
+                    ) : null}
                   </div>
                 )}
 
-                {isDowngrade && !isCurrent && (
+                {isAdmin && key === "STARTER" && !isCurrent && choice !== "WAIT" ? <div className="mt-auto">{freeForm}</div> : null}
+
+                {choice === "WAIT" && !isCurrent && (
                   <p className="mt-auto text-[0.75rem] text-[var(--ink-muted)]">
-                    {key === "STARTER"
-                      ? "To move down to this plan, cancel your subscription first."
-                      : org.billingStatus === "CANCELLED" && org.planRenewsAt
+                    {org.billingStatus === "CANCELLED" && org.planRenewsAt
                         ? `You can choose this plan when your paid time ends on ${formatEATDate(org.planRenewsAt)}.`
                         : "To move down to this plan, cancel your subscription, then choose it when your paid time ends."}
                   </p>

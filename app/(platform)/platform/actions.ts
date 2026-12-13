@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidateTag } from "next/cache";
+import { moveToFreePlan } from "@/lib/billing/free-plan";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
@@ -149,7 +150,10 @@ export async function setPlanAction(formData: FormData) {
   if (!orgId || !["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"].includes(plan)) return;
   // The subscription module sets the status that goes with the plan and
   // records what the plan was and what it became.
-  showRefusal(orgId, await transitionSubscription(orgId, { type: "PLAN_SET", plan }, { actorUserId: admin.id }));
+  showRefusal(orgId, plan === "STARTER"
+    ? await moveToFreePlan(orgId, admin.id, { byPlatform: true })
+    : await transitionSubscription(orgId, { type: "PLAN_SET", plan }, { actorUserId: admin.id }));
+  revalidateTag(orgModulesTag(orgId), "max");
   revalidatePlatformOrgAndHome(orgId);
   redirect(flash(PLATFORM_ROUTES.org(orgId, "billing"), `Plan changed to ${planLabel(plan)}`));
 }

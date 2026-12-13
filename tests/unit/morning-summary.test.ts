@@ -62,7 +62,7 @@ describe("the morning summary run", () => {
   });
 
   test("says nothing to a read-only, unused or silent business", async () => {
-    org = { ...org, trialEndsAt: new Date("2020-01-01") };
+    org = { ...org, plan: "GROWTH", trialEndsAt: new Date("2020-01-01") };
     expect((await runMorningSummaryForOrg("o1", NOW)).sent).toBe(0);
     org = { ...org, trialEndsAt: new Date("2099-01-01") }; used = false;
     expect((await runMorningSummaryForOrg("o1", NOW)).sent).toBe(0);

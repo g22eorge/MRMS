@@ -272,7 +272,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
                 </p>
               </div>
               <span className="rounded-full bg-emerald-100 px-2 py-1 text-[0.75rem] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
-                {TRIAL_DAYS} days free
+                {meta.price == null ? "Free" : `${TRIAL_DAYS} days free`}
               </span>
             </div>
             {meta.price != null && (
