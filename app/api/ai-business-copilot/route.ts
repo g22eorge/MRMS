@@ -8,10 +8,18 @@ import { branchWhere } from "@/lib/branches/scope";
 import { assistantDownNote, fallbackAnswer } from "@/lib/ai/copilot-fallback";
 import { askCopilot, type CopilotTurn, copilotConfigured, copilotModel, copilotTrouble } from "@/lib/ai/copilot-model";
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
+import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
 import { can } from "@/lib/permissions";
 import { apiModuleDenied, getOrgModules } from "@/lib/module-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getCurrentUserRoleOptional } from "@/lib/session";
+
+/** Shown on the console's Errors page, so a silent assistant is found out there and not from a customer. */
+async function recordNoAnswer(reason: string) {
+  await recordErrorEvent(new Error(`Ask Duukar got no answer from the AI (${await copilotModel()}): ${withoutAddresses(reason)}`), {
+    route: "/api/ai-business-copilot", method: "POST", kind: "ai",
+  });
+}
 
 export const runtime = "nodejs";
 
@@ -82,6 +90,7 @@ export async function POST(request: NextRequest) {
     const result = await askCopilot({ question, dataPack, history: earlierTurns(body.history), orgKnowledge: knowledgeContext });
     if (!result) {
       // No usable answer — the rules know the same numbers.
+      await recordNoAnswer("it replied with nothing");
       return new Response(`${assistantDownNote("down")}\n\n${fallbackAnswer(question, dataPack, details)}`, {
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
       });
@@ -100,6 +109,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("[ai-copilot] error:", error instanceof Error ? error.message : String(error));
+    await recordNoAnswer(error instanceof Error ? error.message : String(error));
     return new Response(`${assistantDownNote(copilotTrouble(error))}\n\n${fallbackAnswer(question, dataPack, details)}`, {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
     });

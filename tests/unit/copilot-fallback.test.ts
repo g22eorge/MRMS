@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import Anthropic from "@anthropic-ai/sdk";
+
+import { copilotTrouble } from "@/lib/ai/copilot-model";
 import { redactPii } from "@/lib/ai-governance";
 import { assistantDownNote, fallbackAnswer, type FallbackData } from "@/lib/ai/copilot-fallback";
 
@@ -92,6 +95,21 @@ describe("the line above the figures when the assistant is down", () => {
       expect(note).not.toMatch(TECHNICAL);
       expect(note).not.toMatch(/key|rejected|rate limit/i);
     }
+  });
+
+  test("no credit, a refused key or a missing model is not called a passing fault", () => {
+    const refused = (status: number, type: string, message: string) =>
+      copilotTrouble(Anthropic.APIError.generate(status, { type: "error", error: { type, message } }, undefined, new Headers()));
+    expect(refused(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API.")).toBe("settings");
+    expect(refused(401, "authentication_error", "invalid x-api-key")).toBe("settings");
+    expect(refused(404, "not_found_error", "model: claude-nothing")).toBe("settings");
+    expect(refused(429, "rate_limit_error", "slow down")).toBe("busy");
+    expect(refused(529, "overloaded_error", "Overloaded")).toBe("down");
+  });
+
+  test("every failure is recorded where the platform can see it", () => {
+    const route = readFileSync("app/api/ai-business-copilot/route.ts", "utf8");
+    expect(route.match(/await recordNoAnswer\(/g)).toHaveLength(2);
   });
 
   test("the route puts it above the figures whenever the assistant failed", () => {

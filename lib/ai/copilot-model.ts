@@ -212,6 +212,8 @@ export async function askCopilot(params: {
  */
 export function copilotTrouble(err: unknown): "busy" | "settings" | "down" {
   if (err instanceof Anthropic.RateLimitError) return "busy";
-  if (err instanceof Anthropic.AuthenticationError) return "settings";
+  // A key refused, a model the key cannot use, or no credit left: waiting mends none of them.
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError || err instanceof Anthropic.NotFoundError) return "settings";
+  if (err instanceof Anthropic.APIError && (err.type === "billing_error" || /credit balance/i.test(err.message))) return "settings";
   return "down";
 }
