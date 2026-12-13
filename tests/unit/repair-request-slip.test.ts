@@ -61,6 +61,8 @@ describe("what each step of the slip still needs", () => {
   it("takes no email, and refuses one that is not an address", () => {
     expect(slipGaps(2, { ...complete, email: "sarah@example.com" })).toEqual([]);
     expect(slipGaps(2, { ...complete, email: "not-an-email" })).toEqual([WRONG_EMAIL]);
+    for (const ok of ["first.last@mail.example.co.ug", "a+b@example.com", "o'neil@example.com"]) expect(isEmailOrEmpty(ok)).toBe(true);
+    for (const bad of ["a@x.com,b@y.com", "a@x.com;b@y.com", "A <a@x.com>", "a@b..com", "a@.b.com", ".x@b.com", "x.@b.com", "a@b.com."]) expect(isEmailOrEmpty(bad)).toBe(false);
   });
 
   it("refuses an enormous email at once, without working through it", () => {

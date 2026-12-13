@@ -1,4 +1,4 @@
-import { senderNamedForOrg } from "@/lib/notifications/sender";
+import { senderNamedForOrg, withSenderName } from "@/lib/notifications/sender";
 import { linkOriginForOrg } from "@/lib/org-links";
 import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
@@ -432,6 +432,12 @@ async function deliverEmail(row: {
     (await senderNamedForOrg(row.orgId)) ||
     process.env.RESEND_ALERTS_FROM ||
     "Duukar Alerts <alerts@app.eagleinfosolutions.com>";
+
+  // A customer's first email from the shop says whose it is, not "Alerts".
+  if (row.type === "REPAIR_REQUEST_CONFIRMATION" && row.subject && row.orgId) {
+    const org = await prisma.organization.findUnique({ where: { id: row.orgId }, select: { name: true } }).catch(() => null);
+    return messageProviders().sendEmail({ to, subject: row.subject, text: row.body, from: withSenderName(from, org?.name) });
+  }
 
   // Prefer a structured template when we have the DB id.
   if (row.type === "REPAIR_REQUEST_EMAIL_ALERT" && row.repairRequestId) {

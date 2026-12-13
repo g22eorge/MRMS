@@ -2,7 +2,9 @@ import { eatDateKey } from "@/lib/date-eat";
 import { isPlausiblePhone } from "@/lib/phone";
 import { EMAIL_LIMIT, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// One address, with no empty part between dots: a comma would add a second
+// recipient, and the email service refuses "a@b..com".
+const EMAIL = /^[^@\s,;<>.]+(\.[^@\s,;<>.]+)*@[^@\s,;<>.]+(\.[^@\s,;<>.]+)+$/;
 
 export const WRONG_EMAIL = "That email address does not look right. Check it, or leave it empty.";
 export const PAST_DAY = "That day has passed. Pick today or a later day.";

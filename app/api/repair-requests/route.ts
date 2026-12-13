@@ -4,7 +4,8 @@ import { isPlausiblePhone } from "@/lib/phone";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
-import { repairRequestConfirmationText, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
+import { getDocumentBrandingSettings } from "@/lib/document-branding";
+import { repairRequestConfirmationEmail, repairRequestConfirmationText, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
 import { isEmailOrEmpty, isPastDay, PAST_DAY, WRONG_EMAIL } from "@/lib/repairs/request-slip";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
@@ -177,6 +178,27 @@ async function sendWithin(input: SendMessageInput, label: string): Promise<SendM
   return Promise.race([sending, new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 2500))]);
 }
 
+async function confirmByEmail(
+  to: string,
+  orgId: string,
+  orgName: string,
+  requests: Array<{ requestNumber: string; requestId: string; deviceType: string }>,
+) {
+  // Anyone can type anyone's address, so each gets only a few a day. The
+  // request itself is still taken.
+  const limit = await checkRateLimit(`repair-confirm-email:${to.toLowerCase()}`, { limit: 3, windowMs: 24 * 60 * 60_000 });
+  if (!limit.allowed) return null;
+  const contacts = await getDocumentBrandingSettings(orgId).then((branding) => branding.companyContacts, () => "");
+  return sendWithin({
+    channel: "EMAIL",
+    to,
+    ...repairRequestConfirmationEmail({ orgName, contacts, requests }),
+    type: "REPAIR_REQUEST_CONFIRMATION",
+    repairRequestId: requests[0].requestId,
+    orgId,
+  }, "Confirmation email");
+}
+
 export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   const corsHeaders = getCorsHeaders(origin);
@@ -327,7 +349,10 @@ export async function POST(request: NextRequest) {
       results.push({ requestNumber: result.requestNumber, requestId: result.requestId, brand: (body.brand || body.device_brand) as string, deviceType: dt, problemDescription: sanitizeText((body.problem_description as string) || (body.issue_description as string) || "") });
     }
 
-    // ── WhatsApp confirmation (one message for all devices) ──────────────────
+    // ── Confirmation (one message for all devices) ───────────────────────────
+    // By WhatsApp, and by email too when the customer gave an address. Sent
+    // side by side, so the second does not keep the customer waiting longer.
+    const emailConfirmation = shared.email ? confirmByEmail(shared.email, resolvedOrgId, resolvedOrgName, results).catch(() => null) : null;
     const whatsappMessage = repairRequestConfirmationText({ orgName: resolvedOrgName, requests: results });
 
     let confirmation: "queued" | "sent" | "skipped" = "skipped";
@@ -342,6 +367,8 @@ export async function POST(request: NextRequest) {
       provider: "meta",
       orgId: resolvedOrgId,
     }, "WhatsApp");
+
+    await emailConfirmation;
 
     // "queued" means the confirmation is in the outbox, whether or not it has
     // been delivered yet; the outbox row says how delivery went.

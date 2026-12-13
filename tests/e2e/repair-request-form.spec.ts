@@ -19,7 +19,7 @@ async function clear() {
   await prisma.outboundMessage.deleteMany({ where: { repairRequestId: { in: ids } } });
   await prisma.repairRequest.deleteMany({ where: { id: { in: ids } } });
   // A few sends an hour from one address; the count outlives a run.
-  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "repair-request:" } } });
+  await prisma.rateLimit.deleteMany({ where: { OR: [{ key: { startsWith: "repair-request:" } }, { key: { startsWith: "repair-confirm-email:" } }] } });
 }
 
 test.beforeEach(clear);
@@ -48,7 +48,7 @@ test("says what is missing where it can be seen, and refuses a bad email or a pa
   await slip.getByLabel("Email").fill("not-an-email");
   await proceed.click();
   await expect(slip.getByText("That email address does not look right.")).toBeInViewport();
-  await slip.getByLabel("Email").fill("");
+  await slip.getByLabel("Email").fill("test-person@example.invalid");
   await proceed.click();
 
   await expect(slip.getByRole("heading", { name: "Getting it to us" })).toBeInViewport();
@@ -62,7 +62,45 @@ test("says what is missing where it can be seen, and refuses a bad email or a pa
 
   const saved = await prisma.repairRequest.findMany({ where: { phone: "+256700555987" } });
   expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatchObject({ brand: "HP", email: null, preferredDropoffDate: "2099-01-01" });
+  expect(saved[0]).toMatchObject({ brand: "HP", email: "test-person@example.invalid", preferredDropoffDate: "2099-01-01" });
+});
+
+test("a customer who gave an email is sent a confirmation there, with nothing they typed in it", async ({ request }) => {
+  const base = {
+    customer_name: "Zebedee", phone: PHONE, device_type: "MAC", brand: "Quagga", problem_description: "Okapi",
+    handover_method: "SELF_DROPOFF", preferred_dropoff_date: "2099-01-01",
+  };
+  const confirmations = () => prisma.outboundMessage.findMany({
+    where: { type: "REPAIR_REQUEST_CONFIRMATION", channel: "EMAIL", repairRequest: { phone: "+256700555987" } },
+    include: { repairRequest: { select: { requestNumber: true } } },
+  });
+
+  expect((await request.post(API, { data: base })).status()).toBe(200);
+  expect(await confirmations()).toHaveLength(0);
+
+  expect((await request.post(API, { data: { ...base, email: "zebedee@example.invalid" } })).status()).toBe(200);
+  const sent = await confirmations();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].to).toBe("zebedee@example.invalid");
+  // Written and tried, but email is switched off for these tests.
+  expect(sent[0].lastErrorCode).toBe("NOT_CONFIGURED");
+  expect(sent[0].subject).toContain(sent[0].repairRequest!.requestNumber);
+  for (const typed of ["Zebedee", "Quagga", "Okapi"]) expect(sent[0].body).not.toContain(typed);
+});
+
+test("one address is sent only a few confirmations a day, however many requests name it", async ({ request }) => {
+  for (let i = 0; i < 4; i += 1) {
+    const answer = await request.post(API, {
+      data: {
+        customer_name: "Test Person", phone: PHONE, email: i % 2 ? "Same@example.invalid" : "same@example.invalid", device_type: "MAC", brand: "Apple",
+        problem_description: "Slow", handover_method: "SELF_DROPOFF", preferred_dropoff_date: "2099-01-01",
+      },
+    });
+    expect(answer.status()).toBe(200);
+  }
+  const mine = { phone: "+256700555987" };
+  expect(await prisma.repairRequest.count({ where: mine })).toBe(4);
+  expect(await prisma.outboundMessage.count({ where: { type: "REPAIR_REQUEST_CONFIRMATION", channel: "EMAIL", repairRequest: mine } })).toBe(3);
 });
 
 test("the server refuses the same things, in plain words", async ({ request }) => {
@@ -76,6 +114,7 @@ test("the server refuses the same things, in plain words", async ({ request }) =
     [{ handover_method: "REQUEST_PICKUP", pickup_address: "Wandegeya", preferred_pickup_date: "2020-01-01" }, "That day has passed. Pick today or a later day."],
     [{ email: `a@${".".repeat(50_000)}@` }, "The email address is too long. Use at most 254 characters."],
     [{ email: [`a@${".".repeat(50_000)}@`] }, "That email address does not look right. Check it, or leave it empty."],
+    [{ email: "a@x.com,b@y.com" }, "That email address does not look right. Check it, or leave it empty."],
     [{ problem_description: "y".repeat(2001) }, "The description of the problem is too long. Use at most 2000 characters."],
   ];
   for (const [change, message] of refusals) {

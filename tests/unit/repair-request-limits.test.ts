@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   MAX_DEVICES_PER_REQUEST,
+  repairRequestConfirmationEmail,
   repairRequestConfirmationText,
   repairRequestSizeErrors,
 } from "@/lib/repairs/request-limits";
@@ -66,5 +67,27 @@ describe("repairRequestConfirmationText", () => {
     });
     expect(text).toContain("• REQ-1 (PHONE ANDROID)");
     expect(text).toContain("• REQ-2 (WINDOWS PC)");
+  });
+});
+
+describe("repairRequestConfirmationEmail", () => {
+  const one = [{ requestNumber: "REQ-1", deviceType: "PHONE_ANDROID" }];
+
+  it("gives the request number and the shop's own numbers", () => {
+    const email = repairRequestConfirmationEmail({ orgName: "Shop", contacts: "0700 000 001 | 0700 000 002", requests: one });
+    expect(email.subject).toBe("We have received your repair request REQ-1");
+    expect(email.body).toContain("Your request number is REQ-1.");
+    expect(email.body).toContain("Questions? Call 0700 000 001 or 0700 000 002.");
+    expect(email.body.endsWith("Shop")).toBe(true);
+  });
+
+  it("offers no number for a shop that has saved none", () => {
+    expect(repairRequestConfirmationEmail({ orgName: "Shop", contacts: "", requests: one }).body).not.toContain("Questions?");
+  });
+
+  it("lists each request for a batch", () => {
+    const email = repairRequestConfirmationEmail({ orgName: "Shop", contacts: "", requests: [...one, { requestNumber: "REQ-2", deviceType: "WINDOWS_PC" }] });
+    expect(email.subject).toBe("We have received your 2 repair requests");
+    expect(email.body).toContain("- REQ-1 (phone android)\n- REQ-2 (windows pc)");
   });
 });

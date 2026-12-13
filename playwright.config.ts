@@ -18,7 +18,8 @@ if (!process.env.DATABASE_URL) process.env.DATABASE_URL = databaseUrl;
 // The same for the key the server signs feedback links with: Prisma loads .env in
 // the worker, which may hold a different one.
 if (!process.env.E2E_AUTH_SECRET) process.env.E2E_AUTH_SECRET = betterAuthSecret;
-const authEnv = `NEXT_PUBLIC_APP_URL=${baseURL} BETTER_AUTH_URL=${baseURL} BETTER_AUTH_SECRET=${betterAuthSecret} PROD=false E2E_DISABLE_RATE_LIMIT=1 ALLOW_DESTRUCTIVE_SEED=1 DATABASE_URL=${databaseUrl}`;
+// Set empty, so a key in .env is never used: the tests must not send real messages.
+const authEnv = `RESEND_API_KEY= REPAIR_REQUEST_ALERT_EMAIL= WHATSAPP_ACCESS_TOKEN= WHATSAPP_PHONE_NUMBER_ID= NEXT_PUBLIC_APP_URL=${baseURL} BETTER_AUTH_URL=${baseURL} BETTER_AUTH_SECRET=${betterAuthSecret} PROD=false E2E_DISABLE_RATE_LIMIT=1 ALLOW_DESTRUCTIVE_SEED=1 DATABASE_URL=${databaseUrl}`;
 
 // `migrate deploy`, not `db push`: the schema reaches every environment the same
 // way now, and db push is what produced the drift the Postgres migration had to

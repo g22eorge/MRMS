@@ -86,3 +86,32 @@ export function repairRequestConfirmationText(input: {
   }
   return `Hello,\n\nThank you for submitting your repair request (${requests[0]?.requestNumber ?? ""}).\n\nYour request has been received and logged successfully. Our team will contact you shortly with next steps, including device drop-off/pick-up guidance and the diagnosis timeline.\n\nBest regards,\n${orgName}`;
 }
+
+/**
+ * The same confirmation by email, for a customer who gave an address. Like the
+ * WhatsApp one it carries nothing the visitor typed. `contacts` is the shop's
+ * own saved numbers, as written on its documents ("0772... | 0754...").
+ */
+export function repairRequestConfirmationEmail(input: {
+  orgName: string;
+  contacts: string;
+  requests: Array<{ requestNumber: string; deviceType: string }>;
+}): { subject: string; body: string } {
+  const { orgName, requests } = input;
+  const several = requests.length > 1;
+  const contacts = input.contacts.split("|").map((part) => part.trim()).filter(Boolean).join(" or ");
+  const received = several
+    ? `We have received your ${requests.length} repair requests:\n\n${requests.map((r) => `- ${r.requestNumber} (${r.deviceType.replace(/_/g, " ").toLowerCase()})`).join("\n")}`
+    : `We have received your repair request. Your request number is ${requests[0]?.requestNumber ?? ""}.`;
+  return {
+    subject: several ? `We have received your ${requests.length} repair requests` : `We have received your repair request ${requests[0]?.requestNumber ?? ""}`.trim(),
+    body: [
+      "Hello,",
+      received,
+      "We will contact you about the next steps.",
+      ...(contacts ? [`Questions? Call ${contacts}.`] : []),
+      "If you did not ask for a repair, please ignore this email.",
+      orgName,
+    ].join("\n\n"),
+  };
+}

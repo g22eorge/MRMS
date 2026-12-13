@@ -6,6 +6,7 @@
  */
 
 import { test, expect, beforeAll, afterAll } from "bun:test";
+import { setMessageProvidersForTests, type EmailMessage } from "@/lib/notifications/providers";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 
 // Scheduled for later, so the rows stay PENDING and nothing is delivered.
@@ -158,5 +159,25 @@ test("116: multiple sendMessage calls produce independent rows", async () => {
   const tos = new Set(rows.map((r) => r.to));
   for (const recipient of recipients) {
     expect(tos.has(recipient)).toBe(true);
+  }
+});
+
+test("a repair request confirmation is emailed under the shop's name", async () => {
+  const mail: EmailMessage[] = [];
+  const restore = setMessageProvidersForTests({
+    emailConfigured: () => true,
+    sendEmail: async (message) => {
+      mail.push(message);
+      return { success: true, messageId: "email_1" };
+    },
+  });
+  try {
+    const { name } = await db.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true } });
+    await sendMessage({ channel: "EMAIL", orgId, to: "client@example.invalid", subject: "Received", body: "Hello", type: "REPAIR_REQUEST_CONFIRMATION" });
+    expect(mail).toHaveLength(1);
+    expect(mail[0].to).toEqual(["client@example.invalid"]);
+    expect(mail[0].from).toStartWith(`"${name}" <`);
+  } finally {
+    restore();
   }
 });
