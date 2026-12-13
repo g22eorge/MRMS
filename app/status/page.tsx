@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Track your repair",
   description: "Check where your repair is with your job number and the last four digits of your phone number.",
+  alternates: { canonical: "/status" },
 };
 
 /**

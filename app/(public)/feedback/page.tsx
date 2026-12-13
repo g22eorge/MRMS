@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { complaintOpened } from "@/lib/complaint-loop";
 import { headers } from "next/headers";
 import { isCareDomain } from "@/lib/org";
@@ -17,6 +18,8 @@ import {
 import type { ComplaintCategory } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const CATEGORIES = COMPLAINT_CATEGORIES as unknown as ComplaintCategory[];
 

@@ -55,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "Eagle Info Solutions — Device Repair & Business Management",
     description:
-      "Submit a device repair request online. Eagle Info Solutions repairs phones, laptops and tablets in Kampala — written quote, no-fix-no-fee, 30-day warranty. Powered by Duukar.",
+      "Submit a device repair request online. Eagle Info Solutions repairs phones, laptops and tablets in Kampala — written quote, no-fix-no-fee, 3-month warranty. Powered by Duukar.",
     alternates: { canonical: "/" },
   };
 }
@@ -779,9 +779,9 @@ export default async function Page() {
             <dl className="mt-8 border-t border-[var(--sf-bone)]/16">
               {[
                 ["No fix, no fee", "If we can’t repair it, you pay nothing. Not a diagnostic charge, nothing."],
-                ["30 days", "Warranty on every repair we do, parts and labour."],
+                ["3 months", "Warranty on repairs, parts and labour. Liquid damage repairs aren’t covered."],
                 ["4.9 on Google", "From reviews by people who walked in off Bombo Road."],
-                ["Same day", "Quote back within a few hours. Most repairs done in one to three days."],
+                ["Same day", "Quote back within a few hours. Many repairs are done within a week."],
               ].map(([term, detail]) => (
                 <div key={term} className="flex items-baseline gap-4 border-b border-[var(--sf-bone)]/9 py-3">
                   <dt className="w-[118px] shrink-0 font-cond text-[20px] font-bold uppercase tracking-[0.02em] text-[var(--sf-brass)]">

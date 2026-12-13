@@ -2,6 +2,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { RegisterForm } from "./register-form";
@@ -11,6 +12,11 @@ import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { SiteCredit } from "@/components/layout/SiteBrand";
 import { BackToHome } from "@/components/auth/BackToHome";
+
+export const metadata: Metadata = {
+  robots: { index: true, follow: true },
+  alternates: { canonical: "/register" },
+};
 
 export default async function RegisterPage() {
   // Care is single-tenant — self-serve signup would only create an orphan org

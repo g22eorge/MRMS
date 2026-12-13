@@ -7,6 +7,7 @@ import { GUIDES, INSTALL_GUIDES } from "@/lib/help/guides";
 export const metadata: Metadata = {
   title: "Install the app",
   description: "Put the app on your iPhone, Android phone or computer.",
+  alternates: { canonical: "/help/install" },
 };
 
 /** Open to everyone: people install the app before they sign in on a new phone. */

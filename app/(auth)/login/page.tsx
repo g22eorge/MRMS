@@ -1,6 +1,7 @@
 // Reads the live session and the DB; never prerender.
 export const dynamic = "force-dynamic";
 
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/app/(auth)/login/login-form";
@@ -12,6 +13,11 @@ import { getSession } from "@/lib/session";
 import { SiteCredit } from "@/components/layout/SiteBrand";
 import { BackToHome } from "@/components/auth/BackToHome";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  robots: { index: true, follow: true },
+  alternates: { canonical: "/login" },
+};
 
 export default async function LoginPage() {
   const session = await getSession();

@@ -1,0 +1,66 @@
+import { afterAll, describe, expect, it, mock } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+
+let sent: Record<string, string> = {};
+mock.module("next/headers", () => ({ headers: async () => new Headers(sent) }));
+const { default: sitemap } = await import("../../app/sitemap");
+
+const before = process.env.COMMERCIAL_APP_URL;
+process.env.COMMERCIAL_APP_URL = "https://duukar.com";
+afterAll(() => {
+  if (before === undefined) delete process.env.COMMERCIAL_APP_URL;
+  else process.env.COMMERCIAL_APP_URL = before;
+});
+
+const urls = async (host: string) => {
+  sent = { host, "x-forwarded-proto": "https" };
+  return (await sitemap()).map((page) => page.url);
+};
+
+/** The page file behind a listed address, so a listed page is a real one. */
+const FILES: Record<string, string> = {
+  "/": "app/page.tsx",
+  "/help/install": "app/(public)/help/install/page.tsx",
+  "/terms": "app/(legal)/terms/page.tsx",
+  "/privacy": "app/(legal)/privacy/page.tsx",
+  "/status": "app/status/page.tsx",
+};
+
+describe("what Google is told about", () => {
+  it("Duukar's own pages, at the address in use, from any of its addresses", async () => {
+    const expected = ["/", "/help/install", "/terms", "/privacy"].map((path) => `https://duukar.com${path}`);
+    expect(await urls("duukar.com")).toEqual(expected);
+    expect(await urls("app.eagleinfosolutions.com")).toEqual(expected);
+  });
+
+  it("care's pages at care's address", async () => {
+    expect(await urls("care.eagleinfosolutions.com")).toEqual([
+      "https://care.eagleinfosolutions.com/",
+      "https://care.eagleinfosolutions.com/status",
+    ]);
+  });
+
+  it("every listed page exists, does not only redirect, and names itself as the original", async () => {
+    for (const url of [...(await urls("duukar.com")), ...(await urls("care.eagleinfosolutions.com"))]) {
+      const path = new URL(url).pathname;
+      expect(existsSync(FILES[path])).toBe(true);
+      expect(readFileSync(FILES[path], "utf8")).toContain(`canonical: "${path}"`);
+    }
+  });
+
+  it("no page inherits the homepage as its original, and one client's repair stays out", () => {
+    expect(readFileSync("app/layout.tsx", "utf8")).not.toContain("canonical:");
+    expect(readFileSync("app/status/[...jobNumber]/page.tsx", "utf8")).toContain("index: false");
+  });
+
+  it("invitations, password resets, the client portal and the feedback form stay out of search", () => {
+    for (const file of ["app/(auth)/layout.tsx", "app/(portal)/layout.tsx", "app/(public)/feedback/page.tsx"]) {
+      expect(readFileSync(file, "utf8")).toContain("index: false");
+    }
+    for (const path of ["login", "register"]) {
+      const page = readFileSync(`app/(auth)/${path}/page.tsx`, "utf8");
+      expect(page).toContain("index: true");
+      expect(page).toContain(`canonical: "/${path}"`);
+    }
+  });
+});

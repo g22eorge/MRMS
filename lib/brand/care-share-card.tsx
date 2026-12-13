@@ -19,8 +19,8 @@ const LANDMARK = "Opposite Watoto Church";
 
 const PROMISES: [string, string][] = [
   ["No fix, no fee", "Nothing to pay if it can't be fixed"],
-  ["30-day warranty", "Parts and labour, every repair"],
-  ["Same-day quote", "Most repairs in one to three days"],
+  ["3-month warranty", "Parts and labour, except liquid damage"],
+  ["Same-day quote", "Many repairs done within a week"],
 ];
 
 export function careShareCard(size: { width: number; height: number }) {

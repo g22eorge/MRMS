@@ -9,6 +9,7 @@ import { visitorHost } from "@/lib/site-url";
 export const metadata: Metadata = {
   title: "Privacy Policy — Duukar",
   description: "How Duukar collects, uses, and protects your personal data.",
+  alternates: { canonical: "/privacy" },
 };
 
 const EFFECTIVE_DATE = "1 May 2025";

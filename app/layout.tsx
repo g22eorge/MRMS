@@ -68,7 +68,8 @@ const metadata: Metadata = {
     template: "%s | Duukar",
   },
   description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
-  alternates: { canonical: "/" },
+  // No canonical here: every page inherits it, and each one then tells Google
+  // it is a copy of the homepage. A page that wants one sets its own.
   openGraph: {
     title: "Duukar",
     description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",

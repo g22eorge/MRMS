@@ -71,6 +71,8 @@ export async function generateMetadata({
   return {
     title: `Repair Status — ${jobNumber}`,
     description: `Track the repair status of job ${jobNumber}.`,
+    // One client's repair: not for search results.
+    robots: { index: false, follow: false },
   };
 }
 

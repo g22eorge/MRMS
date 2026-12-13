@@ -9,6 +9,7 @@ import { planLabel } from "@/lib/plan-labels";
 export const metadata: Metadata = {
   title: "Terms of Service — Duukar",
   description: "Terms and conditions governing use of the Duukar platform.",
+  alternates: { canonical: "/terms" },
 };
 
 const EFFECTIVE_DATE = "1 May 2025";
