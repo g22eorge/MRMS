@@ -15,6 +15,7 @@ import {
   COMPLAINT_CATEGORIES,
   COMPLAINT_CHANNEL_WEB,
 } from "@/lib/complaints";
+import { ComplaintForm, type ComplaintFormState } from "@/components/feedback/ComplaintForm";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import type { ComplaintCategory } from "@prisma/client";
 
@@ -32,7 +33,6 @@ export default async function FeedbackPage({
   const params = await searchParams;
   const ref = typeof params.ref === "string" ? params.ref.trim().toUpperCase() : "";
   const submitted = typeof params.submitted === "string" ? params.submitted : "";
-  const error = typeof params.error === "string" ? params.error : "";
 
   // Look up job by job number.
   //
@@ -77,33 +77,38 @@ export default async function FeedbackPage({
   const shopName =
     orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Repair feedback");
 
-  async function submitComplaintAction(formData: FormData) {
+  async function submitComplaintAction(_previous: ComplaintFormState, formData: FormData): Promise<ComplaintFormState> {
     "use server";
     const jobNumber = String(formData.get("jobNumber") ?? "")
       .trim()
       .toUpperCase();
     const categoryRaw = String(formData.get("category") ?? "OTHER").trim();
-    const description = String(formData.get("description") ?? "").trim();
-    const expectedResolution = String(formData.get("expectedResolution") ?? "").trim();
+    // A browser sends each line break as two characters; count and keep one.
+    const longText = (name: string) => String(formData.get(name) ?? "").replace(/\r\n/g, "\n").trim();
+    const description = longText("description");
+    const expectedResolution = longText("expectedResolution");
     const clientName = String(formData.get("clientName") ?? "").trim();
     const clientPhone = String(formData.get("clientPhone") ?? "").trim();
     const clientEmail = String(formData.get("clientEmail") ?? "").trim();
+
+    const refuse = (error: string): ComplaintFormState => ({
+      error,
+      values: { jobNumber, clientName, clientPhone, clientEmail, category: categoryRaw, description, expectedResolution },
+    });
 
     // A public form: a few submissions an hour from one address, and no
     // field longer than a person would type.
     const ip = clientIpFrom(await headers());
     const rl = await checkRateLimit(`feedback:${ip}`, { limit: 5, windowMs: 60 * 60_000 });
     if (!rl.allowed) {
-      redirect(`/feedback?ref=${encodeURIComponent(jobNumber)}&error=Too+many+submissions.+Please+try+again+later.`);
+      return refuse("Too many submissions. Please try again later.");
     }
     if (description.length > 4000 || expectedResolution.length > 2000 || clientName.length > 120 || clientPhone.length > 30 || clientEmail.length > 200) {
-      redirect(`/feedback?ref=${encodeURIComponent(jobNumber)}&error=One+of+the+fields+is+too+long.`);
+      return refuse("Your complaint is too long. Please shorten it.");
     }
 
     if (!jobNumber || !description || !clientName || !clientPhone) {
-      redirect(
-        `/feedback?ref=${encodeURIComponent(jobNumber)}&error=Please+fill+all+required+fields`,
-      );
+      return refuse("Please fill in your job number, name, phone number and complaint.");
     }
 
     const job = await prisma.job.findFirst({
@@ -112,9 +117,7 @@ export default async function FeedbackPage({
     });
 
     if (!job || !job.orgId) {
-      redirect(
-        `/feedback?ref=${encodeURIComponent(jobNumber)}&error=Job+number+not+found.+Please+check+and+try+again.`,
-      );
+      return refuse("Job number not found. Please check and try again.");
     }
 
     const category = CATEGORIES.includes(categoryRaw as ComplaintCategory)
@@ -177,8 +180,7 @@ export default async function FeedbackPage({
               Reference: <span className="mono font-bold">{submitted}</span>
             </p>
             <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">
-              We will acknowledge your complaint within 24 hours and aim to resolve it within 3
-              business days.
+              Someone will contact you.
             </p>
           </div>
           <p className="text-center text-xs text-[var(--ink-muted)]">
@@ -202,95 +204,12 @@ export default async function FeedbackPage({
           </p>
         </div>
 
-        {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
-            {error}
-          </div>
-        )}
-
-        <form action={submitComplaintAction} className="space-y-4">
-          {/* Job number lookup */}
-          <div className="dc-card p-4 space-y-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-              Your Job Reference
-            </p>
-            <input
-              name="jobNumber"
-              defaultValue={ref}
-              required
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] mono outline-none focus:border-[var(--accent)]/50"
-            />
-            {jobInfo && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  {shownDeviceName(jobInfo.brand, jobInfo.model) || "Device"}
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Contact info */}
-          <div className="dc-card p-4 space-y-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-              Your Details
-            </p>
-            <input
-              name="clientName"
-                            placeholder="Full name *"
-              required
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-            <input
-              name="clientPhone"
-                            placeholder="Phone number *"
-              required
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-            <input
-              name="clientEmail"
-                            placeholder="Email (optional)"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            />
-          </div>
-
-          {/* Complaint details */}
-          <div className="dc-card p-4 space-y-3">
-            <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-              Complaint Details
-            </p>
-            <select
-              name="category"
-              defaultValue="OTHER"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {COMPLAINT_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-            <textarea
-              name="description"
-              placeholder="Describe your complaint in detail *"
-              required
-              rows={4}
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 resize-none"
-            />
-            <textarea
-              name="expectedResolution"
-              placeholder="What resolution would you like? (optional)"
-              rows={2}
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50 resize-none"
-            />
-          </div>
-
-          <button className="btn-premium w-full rounded-xl py-3 text-sm font-bold">
-            Submit Complaint
-          </button>
-          <p className="text-center text-[0.75rem] text-[var(--ink-muted)]">
-            You will receive a reference number. We handle complaints per ISO 10002:2018.
-          </p>
-        </form>
+        <ComplaintForm
+          action={submitComplaintAction}
+          jobNumber={ref}
+          device={jobInfo ? shownDeviceName(jobInfo.brand, jobInfo.model) || "Device" : null}
+          categories={CATEGORIES.map((c) => ({ value: c, label: COMPLAINT_CATEGORY_LABELS[c] }))}
+        />
       </div>
     </div>
   );

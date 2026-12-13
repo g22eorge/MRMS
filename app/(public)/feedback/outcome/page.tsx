@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { FeedbackNote, FeedbackShell, RatingChoice } from "@/components/feedback/RatingChoice";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { clientIpFrom } from "@/lib/client-ip";
 import { recordComplaintOutcome } from "@/lib/complaint-loop";
 import { parseRating } from "@/lib/feedback/rules";
@@ -79,6 +81,9 @@ export default async function ComplaintOutcomePage({ searchParams }: { searchPar
     const comment = String(formData.get("comment") ?? "").trim();
     if (comment.length > 2000) redirect(`${back}&error=Your+comment+is+too+long.`);
     await recordComplaintOutcome({ complaintId: target.id, rating, comment: comment || null });
+    // The link goes back to itself, so without this the browser keeps showing
+    // the empty form and the client thinks nothing was sent.
+    revalidatePath("/feedback/outcome");
     redirect(back);
   }
 
@@ -111,9 +116,9 @@ export default async function ComplaintOutcomePage({ searchParams }: { searchPar
             />
           </div>
         </div>
-        <button type="submit" className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 text-sm font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90">
+        <SubmitButton bare pendingLabel="Sending" className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 text-sm font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90">
           Send my answer
-        </button>
+        </SubmitButton>
         <p className="text-center text-[0.75rem] text-[var(--ink-muted)]">A 1 or 2 reopens the complaint and we will contact you.</p>
       </form>
     </FeedbackShell>

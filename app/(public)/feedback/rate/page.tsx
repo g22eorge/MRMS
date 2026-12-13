@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -8,6 +9,7 @@ import { parseRating, ratingOpensComplaint, ratingShowsReviewLink } from "@/lib/
 import { feedbackKeyMatches } from "@/lib/feedback/token";
 import { publicReviewUrl } from "@/lib/notifications/client-messages";
 import { prisma } from "@/lib/prisma";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { clientIpFrom } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { shownDeviceName } from "@/lib/jobs/device-name";
@@ -23,7 +25,7 @@ async function jobForLink(jobNumber: string, key: string) {
     select: {
       id: true, orgId: true, jobNumber: true,
       org: { select: { name: true } },
-      device: { select: { brand: true, model: true } },
+      brand: true, model: true,
       feedback: { select: { rating: true, complaint: { select: { complaintNumber: true } } } },
     },
   });
@@ -92,10 +94,13 @@ export default async function RateJobPage({ searchParams }: { searchParams: Prom
     const comment = String(formData.get("comment") ?? "").trim();
     if (comment.length > 2000) redirect(`${back}&error=Your+comment+is+too+long.`);
     await submitJobRating({ jobId: target.id, rating, comment: comment || null });
+    // The link goes back to itself, so without this the browser keeps showing
+    // the empty form and the client thinks nothing was sent.
+    revalidatePath("/feedback/rate");
     redirect(back);
   }
 
-  const device = shownDeviceName(job.device?.brand, job.device?.model);
+  const device = shownDeviceName(job.brand, job.model);
   return (
     <FeedbackShell shopName={shopName} title="How did we do?">
       <p className="text-center text-sm text-[var(--ink-muted)]">
@@ -120,9 +125,9 @@ export default async function RateJobPage({ searchParams }: { searchParams: Prom
             />
           </div>
         </div>
-        <button type="submit" className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 text-sm font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90">
+        <SubmitButton bare pendingLabel="Sending" className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 text-sm font-bold text-[var(--accent-ink,#0f172a)] hover:opacity-90">
           Send my rating
-        </button>
+        </SubmitButton>
       </form>
       <p className="text-center text-[0.75rem] text-[var(--ink-muted)]">
         Something went wrong with the repair? <a href={`/feedback?ref=${encodeURIComponent(job.jobNumber).replace(/%2F/gi, "/")}`} className="inline-flex min-h-10 items-center font-semibold text-[var(--accent)] underline-offset-2 hover:underline">Tell us the details</a>

@@ -15,6 +15,9 @@ const betterAuthSecret = process.env.BETTER_AUTH_SECRET ?? "playwright_test_secr
 // Expose the resolved DB URL to test workers so their direct Prisma instances work
 if (!process.env.E2E_DATABASE_URL) process.env.E2E_DATABASE_URL = databaseUrl;
 if (!process.env.DATABASE_URL) process.env.DATABASE_URL = databaseUrl;
+// The same for the key the server signs feedback links with: Prisma loads .env in
+// the worker, which may hold a different one.
+if (!process.env.E2E_AUTH_SECRET) process.env.E2E_AUTH_SECRET = betterAuthSecret;
 const authEnv = `NEXT_PUBLIC_APP_URL=${baseURL} BETTER_AUTH_URL=${baseURL} BETTER_AUTH_SECRET=${betterAuthSecret} PROD=false E2E_DISABLE_RATE_LIMIT=1 ALLOW_DESTRUCTIVE_SEED=1 DATABASE_URL=${databaseUrl}`;
 
 // `migrate deploy`, not `db push`: the schema reaches every environment the same
