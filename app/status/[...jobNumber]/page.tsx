@@ -319,10 +319,7 @@ export default async function PublicStatusPage({
           )}
         </div>
 
-        <div className="space-y-2 text-center">
-          <p className="text-xs text-gray-400">
-            This page is publicly accessible via your job number only. No personal information is displayed.
-          </p>
+        <div className="text-center">
           <p className="text-xs text-gray-500">
             Not satisfied with your repair?{" "}
             <a
