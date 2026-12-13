@@ -8,6 +8,7 @@
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { destroyE2eOrg } from "./fixtures/destroy-org";
+import { e2eMainBranch } from "./fixtures/main-branch";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -30,6 +31,7 @@ test.beforeAll(async () => {
 });
 
 test("register → workspace → dashboard with no error page", async ({ page }) => {
+  test.setTimeout(240_000);
   await page.goto(`${baseUrl}/register`);
   await page.locator('input[name="name"]').fill("E2E Onboarder");
   await page.locator('input[name="email"]').fill(EMAIL);
@@ -108,9 +110,36 @@ test("register → workspace → dashboard with no error page", async ({ page })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await shot(`quotations-${name}`);
   }
+
+  // With Repairs on and Invoicing off, a job's receipt and refund still open;
+  // a receipt for anything else does not.
+  const client = await prisma.client.findFirstOrThrow({ where: { orgId: org.id } });
+  const base = { orgId: org.id, branchId: await e2eMainBranch(prisma, org.id) };
+  const job = await prisma.job.create({
+    data: { ...base, jobNumber: `E2E-RCPT-${Date.now()}`, clientId: client.id, createdById: user.id, brand: "Test", model: "Phone", deviceType: "PHONE_ANDROID", issueDescription: "Screen" },
+  });
+  const paid = async (key: string, jobId: string | null) => {
+    const invoice = await prisma.invoice.create({ data: { ...base, clientId: client.id, jobId, invoiceNumber: `E2E-RCPT/${key}/${Date.now()}`, totalAmount: 5000, paidAmount: 5000 } });
+    const payment = await prisma.payment.create({ data: { ...base, invoiceId: invoice.id, amount: 5000, method: "CASH", createdById: user.id } });
+    return { invoice, href: `${baseUrl}/api/payments/${payment.id}/receipt` };
+  };
+  const forJob = await paid("job", job.id);
+  const other = await paid("other", null);
+  const refund = await prisma.refund.create({ data: { ...base, invoiceId: forJob.invoice.id, amount: 1000, method: "CASH", createdById: user.id } });
+  await prisma.orgModuleGrant.deleteMany({ where: { orgId: org.id } });
+  await prisma.orgModuleGrant.create({ data: { orgId: org.id, module: "JOBS" } });
+  // Modules are remembered for a minute, so wait for the change to be seen.
+  await expect.poll(async () => (await page.request.get(other.href)).status(), { timeout: 100_000, intervals: [5000] }).toBe(403);
+  const note = await prisma.deliveryNote.create({ data: { ...base, invoiceId: forJob.invoice.id, deliveryNoteNumber: `E2E-RCPT-DN/${Date.now()}`, deliveredByName: "E2E", receivedByName: "First Client", createdById: user.id } });
+  for (const href of [forJob.href, `${baseUrl}/api/refunds/${refund.id}`, `${baseUrl}/api/delivery-notes/${note.id}`]) {
+    const response = await page.request.get(href);
+    expect(response.status(), href).toBe(200);
+    expect(response.headers()["content-type"]).toContain("application/pdf");
+  }
 });
 
 test.afterAll(async () => {
-  await prisma.user.deleteMany({ where: { email: EMAIL } });
+  // The business first: its job and refund name the user.
   await destroyE2eOrg(prisma, SLUG);
+  await prisma.user.deleteMany({ where: { email: EMAIL } });
 });

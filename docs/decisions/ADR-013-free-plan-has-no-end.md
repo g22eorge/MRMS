@@ -41,6 +41,9 @@ plan became read-only after a month, and Billing offered no way to stay on it.
   or paid, on the free plan only (`lib/billing/document-customer.ts`).
   A business that picks Invoicing at sign-up still starts with the 30-day trial
   (`signUpPlanForModules`), and can move to the free plan during or after it.
+  Invoicing was switched on once for every business already on the free plan
+  (migration `20261213180000`). A receipt, refund or delivery note for a repair job opens with
+  Repairs alone (`moneyDocumentDenied`).
 
 ## Consequences
 

@@ -1,4 +1,4 @@
-import { apiModuleDenied, OrgModule } from "@/lib/module-access";
+import { moneyDocumentDenied } from "@/lib/module-access";
 import { pdfInline, pdfAttachmentResponse } from "@/lib/pdf/pdf-response";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { legacyReceiptReference } from "@/lib/commercial/legacy-references";
@@ -27,8 +27,6 @@ function prettyEnum(value: string) {
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const inline = pdfInline(req.nextUrl.searchParams);
   const { user, orgId, org } = await requireOrgSession();
-  const moduleOff = await apiModuleDenied(orgId, OrgModule.INVOICING);
-  if (moduleOff) return moduleOff;
   if (!canOpenPage("/documents/receipts", user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -79,6 +77,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!payment) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const moduleOff = await moneyDocumentDenied(orgId, payment.invoice?.job?.id);
+  if (moduleOff) return moduleOff;
 
   const [branding, logoUrl] = await Promise.all([
     getDocumentBrandingSettings(orgId),

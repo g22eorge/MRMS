@@ -72,15 +72,24 @@ export async function requireModule(module: OrgModule): Promise<void> {
  */
 export async function apiModuleDenied(
   orgId: string | null | undefined,
-  module: OrgModule,
+  module: OrgModule | OrgModule[],
 ): Promise<NextResponse | null> {
   if (!orgId) return null;
   const enabled = await getOrgModules(orgId);
-  if (enabled.has(module)) return null;
+  // A list means any one of them will do, as in assertModule.
+  if ((Array.isArray(module) ? module : [module]).some((m) => enabled.has(m))) return null;
   return NextResponse.json(
     { error: "This module is not enabled for your organisation.", code: "MODULE_DISABLED" },
     { status: 403 },
   );
+}
+
+/**
+ * The gate for a document that may belong to a job: the job page links to it,
+ * so a business with Repairs but not Invoicing can open its own jobs' ones.
+ */
+export function moneyDocumentDenied(orgId: string, jobId: string | null | undefined): Promise<NextResponse | null> {
+  return apiModuleDenied(orgId, jobId ? ["INVOICING", "JOBS"] : "INVOICING");
 }
 
 /**

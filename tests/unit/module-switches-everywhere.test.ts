@@ -83,7 +83,6 @@ test("the scheduled jobs pass over a business with the module off", async () => 
 test("the routes behind switched-off pages answer 403", () => {
   for (const [file, module] of [
     ["app/api/finance/statements/export/route.ts", "INVOICING"],
-    ["app/api/payments/[id]/receipt/route.ts", "INVOICING"],
     ["app/api/meta/sale/[id]/route.ts", "POS"],
     ["app/api/meta/job/[id]/route.ts", "JOBS"],
     ["app/api/uploads/[...segments]/route.ts", "JOBS"],

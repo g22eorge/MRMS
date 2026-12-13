@@ -15,7 +15,7 @@ import { refundDisplayNumber } from "@/lib/commercial/legacy-references";
 import { prisma } from "@/lib/prisma";
 
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
-import { apiModuleDenied } from "@/lib/module-access";
+import { moneyDocumentDenied } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +23,6 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const inline = pdfInline(req.nextUrl.searchParams);
   const { user, orgId } = await requireOrgSession();
-  const moduleDenied = await apiModuleDenied(orgId, "INVOICING");
-  if (moduleDenied) return moduleDenied;
   if (!(can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -47,6 +45,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
           client: { select: { fullName: true, phone: true, email: true, organization: true } },
           job: {
             select: {
+              id: true,
               jobNumber: true,
               client: { select: { fullName: true, phone: true, email: true, organization: true } },
             },
@@ -78,6 +77,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!refund) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const moduleDenied = await moneyDocumentDenied(orgId, refund.invoice?.job?.id);
+  if (moduleDenied) return moduleDenied;
 
   const [branding, logoUrl] = await Promise.all([
     getDocumentBrandingSettings(orgId),
