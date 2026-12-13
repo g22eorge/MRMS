@@ -27,6 +27,7 @@ import { getSmsUsage, SMS_PLAN_QUOTAS } from "@/lib/notifications/sms-quota";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { heardFromLabel } from "@/lib/heard-from";
 import { planLabel } from "@/lib/plan-labels";
+import { PLAN_LIMITS, countJobsThisMonth, isNearLimit } from "@/lib/plan-limits";
 import { plural } from "@/lib/plural";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { accessWords, planChangeWords, statusChangeWords, trialExtensionWords } from "@/lib/platform/change-words";
@@ -129,12 +130,14 @@ export default async function OrgDetailPage({
 }
 
 async function OverviewPart({ org }: { org: Org }) {
-  const [payments, smsUsed, granted, canView] = await Promise.all([
+  const [payments, smsUsed, jobsUsed, granted, canView] = await Promise.all([
     getBillingEventsByOrg(org.id),
     getSmsUsage(org.id),
+    countJobsThisMonth(org.id),
     prisma.orgModuleGrant.count({ where: { orgId: org.id } }),
     canViewWorkspace(org.id),
   ]);
+  const jobLimit = PLAN_LIMITS[org.plan].maxJobsPerMonth;
   const smsLimit = SMS_PLAN_QUOTAS[org.plan] ?? 200;
   const paid = payments
     .filter((e) => e.status === "successful" && e.event === "charge.completed")
@@ -151,6 +154,7 @@ async function OverviewPart({ org }: { org: Org }) {
           <Fact label="Plan">{planLabel(org.plan)}</Fact>
           <Fact label="Trial ends">{org.plan === "STARTER" ? "No end date" : fmt(org.trialEndsAt)}</Fact>
           <Fact label="Renews">{fmt(org.planRenewsAt)}</Fact>
+          <Fact label="Jobs in total">{org._count.jobs}</Fact>
           <Fact label="Heard about Duukar from">{heardFromLabel(org.heardFrom)}</Fact>
           <Fact label="Modules">{granted === 0 ? "All" : `${granted} of ${ALL_MODULES.length}`}</Fact>
         </dl>
@@ -160,7 +164,11 @@ async function OverviewPart({ org }: { org: Org }) {
         phone="compact"
         cards={[
           { label: "Users", value: org._count.users, href: PLATFORM_ROUTES.org(org.slug, "users") },
-          { label: "Jobs", value: org._count.jobs },
+          {
+            label: "Jobs this month",
+            value: jobLimit === Infinity ? jobsUsed : `${jobsUsed} of ${jobLimit}`,
+            tone: isNearLimit(jobsUsed, jobLimit) ? "warn" : "neutral",
+          },
           { label: "Paid in total", value: formatMoney(paid), href: PLATFORM_ROUTES.org(org.slug, "billing") },
           { label: "SMS this month", value: `${smsUsed} of ${smsLimit}`, tone: smsUsed >= smsLimit ? "warn" : "neutral" },
         ]}

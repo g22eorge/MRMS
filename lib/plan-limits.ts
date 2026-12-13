@@ -145,18 +145,21 @@ export async function checkUserLimit(orgId: string): Promise<LimitCheckResult> {
   };
 }
 
+/** Jobs taken in this calendar month, by the organisation's own clock. */
+export async function countJobsThisMonth(orgId: string): Promise<number> {
+  const monthStart = startOfMonthIn(new Date(), await loadOrgZone(orgId));
+  return prisma.job.count({ where: { orgId, receivedAt: { gte: monthStart } } });
+}
+
+/** True from 80% of a monthly limit, where the screens start to warn. Never for an unlimited plan. */
+export const isNearLimit = (used: number, limit: number) => used >= limit * 0.8;
+
 /** Can this org create another job this month? */
 export async function checkJobLimit(orgId: string): Promise<LimitCheckResult> {
   const { plan, maxJobsPerMonth } = await getLimitsForOrg(orgId);
   if (maxJobsPerMonth === Infinity) return { allowed: true };
 
-  const now = new Date();
-  const tz = await loadOrgZone(orgId);
-  const monthStart = startOfMonthIn(now, tz);
-
-  const current = await prisma.job.count({
-    where: { orgId, receivedAt: { gte: monthStart } },
-  });
+  const current = await countJobsThisMonth(orgId);
 
   if (current < maxJobsPerMonth) return { allowed: true };
 

@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { Suspense } from "react";
 
 import { AskDuukarLine, AskDuukarLineLoading } from "@/components/dashboard/AskDuukarLine";
+import { JobLimitLine } from "@/components/dashboard/JobLimitLine";
 import { MyProgress } from "@/components/dashboard/MyProgress";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { getOnboardingStatus } from "@/lib/onboarding-checklist";
@@ -153,6 +154,11 @@ export default async function DashboardPage({
         </div>
       ) : branchView.showLimitNote && branchView.branchName ? (
         <BranchNote name={branchView.branchName} className="mb-3 text-right max-sm:text-left" />
+      ) : null}
+      {user.role === "ADMIN" && enabledModules.has("JOBS") && !org.access.isSuspended ? (
+        <Suspense fallback={null}>
+          <JobLimitLine orgId={orgId} />
+        </Suspense>
       ) : null}
       {enabledModules.has("REPORTS") && canFollow("/ai-insights", permissionUser) ? (
         <Suspense fallback={<AskDuukarLineLoading />}>

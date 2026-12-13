@@ -3,8 +3,6 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
-import { loadOrgZone } from "@/lib/org-zone";
-import { startOfMonthIn } from "@/lib/date-ranges";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 
@@ -12,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { can } from "@/lib/permissions";
 import { assertAccountCanWrite } from "@/lib/org-write";
-import { PLAN_LIMITS, PLAN_LABELS, getLimitsForOrg } from "@/lib/plan-limits";
+import { PLAN_LIMITS, PLAN_LABELS, countJobsThisMonth, getLimitsForOrg } from "@/lib/plan-limits";
 import { PlanBanner } from "@/components/shared/PlanBanner";
 import { getOrgAccess } from "@/lib/billing-access";
 import { moveToFreePlan, modulesOnFree } from "@/lib/billing/free-plan";
@@ -294,11 +292,9 @@ export default async function BillingPage({
     chargeRate && !chargeRate.stale && charge
       ? `About ${formatMoney(roundMoney(charge / chargeRate.rate, homeCurrency), homeCurrency)}, charged in ${CURRENCY}`
       : null;
-  const tz = await loadOrgZone(orgId);
-  const monthStart = startOfMonthIn(now, tz);
   const [activeUserCount, jobsThisMonth, partCount] = await Promise.all([
     prisma.user.count({ where: { orgId, isActive: true } }),
-    prisma.job.count({ where: { orgId, receivedAt: { gte: monthStart } } }),
+    countJobsThisMonth(orgId),
     prisma.part.count({ where: { orgId, isActive: true } }),
   ]);
 

@@ -24,6 +24,7 @@ const {
   getOrgPlan,
   getLimitsForOrg,
   checkPartLimit,
+  isNearLimit,
 } = await import("../../lib/plan-limits");
 
 // ── PLAN_LIMITS ───────────────────────────────────────────────────────────────
@@ -190,4 +191,11 @@ describe("checkPartLimit()", () => {
     expect(result.reason).toContain("20");      // the limit
     expect(result.upgradeTo).toBe("STANDARD");
   });
+});
+
+describe("isNearLimit()", () => {
+  it("starts at 80% and stays on past the limit", () => {
+    expect([15, 16, 20, 25].map((used) => isNearLimit(used, 20))).toEqual([false, true, true, true]);
+  });
+  it("never warns on an unlimited plan", () => expect(isNearLimit(100_000, Infinity)).toBe(false));
 });
