@@ -166,6 +166,21 @@ export const GUIDES: Guide[] = [
     note: "A product cannot be sold in a larger quantity than the stock on hand.",
     link: { href: "/pos", label: "Point of Sale" },
   },
+  {
+    id: "balance-too-high",
+    section: "Daily work",
+    title: "When the till or bank shows more money than you have",
+    summary: "Usually money went out and was not recorded. Work through these in order.",
+    steps: [
+      "Open Finance, then Expenses, and choose Unpaid. Open the menu on each one you really paid, fill in the date and how it was paid, then choose Record payment.",
+      "For stock you paid for, open Inventory, then Supplier bills. Open its bill, or choose New bill if there is none, then fill in the payment and choose Save payment. Finance staff can pay a bill in Payables.",
+      "For cash taken to the bank, open Finance, then Journal, and choose New journal entry. Debit Bank Account (1030) and credit Cash on Hand (1010). Choose Save draft, then Post entry from its menu.",
+      "For money the owner took, do the same but debit Owner's Drawings (3200) and credit the account it came from.",
+      "Count the till and check your bank and mobile money. Any gap left was not recorded, or has the wrong payment method.",
+    ],
+    note: "Record each purchase once, as a bill or as an expense. If Owner's Drawings is not in the list, ask a manager.",
+    link: { href: "/finance/bank", label: "Bank" },
+  },
 
   // ── Your account ──
   {
@@ -302,6 +317,8 @@ export const GUIDES: Guide[] = [
 const EXTRA_RULES: Record<string, (user: AccessUser) => boolean> = {
   "book-in-repair": (user) => can.createJob(user),
   billing: (user) => can.viewBilling(user),
+  // Its steps use the journal and the accounts list, which not everyone opens.
+  "balance-too-high": (user) => canFollow("/finance/accounts", user),
 };
 
 export const INSTALL_GUIDES: Guide[] = GUIDES.filter((guide) => guide.section === "Install the app" && guide.id !== "install-notes");

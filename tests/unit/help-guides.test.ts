@@ -52,6 +52,10 @@ describe("how-to guides", () => {
     expect(idsFor("TECHNICIAN_INTERNAL")).not.toContain("book-in-repair");
     expect(idsFor("FRONT_DESK")).toContain("book-in-repair");
     expect(idsFor("ADMIN")).toContain("billing");
+    // Its steps use the journal, which only these roles open.
+    for (const role of Object.values(Role)) {
+      expect(idsFor(role).includes("balance-too-high")).toBe(["ADMIN", "MANAGER", "FINANCE"].includes(role));
+    }
   });
 
   it("gives an external technician install and account guides, not office work", () => {

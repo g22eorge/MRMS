@@ -81,6 +81,7 @@ describe("the matcher answers confidently or not at all", () => {
   it("matches plainly-phrased questions", () => {
     expect(matchProcedure("how do I book in a new repair?")?.id).toBe("job-create");
     expect(matchProcedure("how do I receive stock")?.id).toBe("inv-goods-received");
+    expect(matchProcedure("why is the money still in the bank")?.id).toBe("fin-balance-too-high");
     expect(matchProcedure("why did the customer not get a message?")?.id).toBe("comms-why-no-message");
     expect(matchProcedure("difference between credit note and refund")?.id).toBe("doc-credit-vs-refund");
   });
