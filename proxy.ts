@@ -1,6 +1,7 @@
 // NOTE: Next.js 16 uses "proxy.ts" as the middleware entrypoint.
 // Do not add a separate middleware.ts, or builds will fail.
 
+import { ASKED_PAGE_HEADER } from "@/lib/auth/safe-path";
 import { clientIpFrom } from "@/lib/client-ip";
 import { getSessionCookie } from "better-auth/cookies";
 import { NextRequest, NextResponse } from "next/server";
@@ -181,12 +182,17 @@ export async function proxy(req: NextRequest) {
     // sign-in prompt for a page that does not exist (lib/nav/known-sections).
     if (!isKnownAddress(pathname)) return NextResponse.next();
     const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("callbackURL", pathname);
+    loginUrl.searchParams.set("callbackURL", pathname + req.nextUrl.search);
     return NextResponse.redirect(loginUrl);
   }
 
   // Authenticated users without an org land on /onboarding.
-  return NextResponse.next();
+  //
+  // A cookie is not yet a session: one that has ended is found out by the page,
+  // which is told its own address so that signing in can return to it.
+  const forwarded = new Headers(req.headers);
+  forwarded.set(ASKED_PAGE_HEADER, pathname + req.nextUrl.search);
+  return NextResponse.next({ request: { headers: forwarded } });
 }
 
 export const config = {

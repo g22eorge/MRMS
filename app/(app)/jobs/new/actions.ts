@@ -1,8 +1,6 @@
 "use server";
 import { tidyClientNames } from "@/lib/names/tidy";
-import { phoneLookupVariants } from "@/lib/phone";
 
-import { redirect } from "next/navigation";
 import { JobStatus, Prisma, type SoftwareInstallerSource } from "@prisma/client";
 import { z } from "zod";
 
@@ -10,11 +8,13 @@ import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
-import { normalizePhoneForStorage } from "@/lib/phone";
+import { dialledPhone, normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
+import { clientDisplayName } from "@/lib/client-name";
+import { ISSUE_TOO_SHORT, MAX_DEVICES, NAME_MISSING, PHONE_MISSING, clientProblems, issueTooShort, receivedDateProblem, repeatsSerial, wouldRename } from "@/lib/jobs/intake-rules";
+import { WRONG_EMAIL, isEmailOrEmpty } from "@/lib/repairs/request-slip";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { uploadJobImage } from "@/lib/blob-storage";
 import { checkJobLimit } from "@/lib/plan-limits";
 import { rateLimit } from "@/lib/rate-limit";
 import { jobVatDefault } from "@/lib/commercial/vat";
@@ -58,7 +58,7 @@ const deviceSchema = z
     .optional()
     .or(z.literal("")),
   softwareInstallerSourceNote: z.string().optional(),
-  issueDescription: z.string().min(5),
+  issueDescription: z.string().refine((v) => !issueTooShort(v), ISSUE_TOO_SHORT),
   })
   .superRefine((value, ctx) => {
     const serviceType = value.serviceType ?? "HARDWARE";
@@ -72,12 +72,16 @@ const deviceSchema = z
   });
 
 const newJobSchema = z.object({
-  fullName: z.string().trim().min(2, "Enter the client's name"),
-  phone: z.string().min(3),
-  email: z.string().email().optional().or(z.literal("")),
+  fullName: z.string().trim().min(2, NAME_MISSING),
+  phone: z.string().trim().min(1, PHONE_MISSING),
+  email: z.string().refine(isEmailOrEmpty, WRONG_EMAIL).optional(),
   organization: z.string().optional(),
   devicesJson: z.string().min(2),
   receivedAt: z.string().optional(),
+  /** The existing client the form is showing. */
+  clientId: z.string().optional(),
+  /** The existing client whose name the person chose to change. */
+  renameClientId: z.string().optional(),
 });
 
 function parseDevices(devicesJson: string) {
@@ -88,7 +92,7 @@ function parseDevices(devicesJson: string) {
     return { ok: false as const, error: "Invalid devices payload" };
   }
 
-  const parsed = z.array(deviceSchema).min(1).max(10).safeParse(raw);
+  const parsed = z.array(deviceSchema).min(1).max(MAX_DEVICES).safeParse(raw);
   if (!parsed.success) {
     return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Invalid device details" };
   }
@@ -110,7 +114,7 @@ async function generateJobNumber(orgId: string) {
 export async function createJobAction(
   _prevState: { error: string | null },
   formData: FormData,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; created?: string[] }> {
   try {
     const { session, user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "JOBS");
@@ -139,6 +143,19 @@ export async function createJobAction(
       return { error: parsed.error.issues[0]?.message ?? "Invalid form values" };
     }
 
+    // Everything is checked before anything is saved: a refused job used to
+    // leave its client behind.
+    const parsedDevices = parseDevices(parsed.data.devicesJson);
+    if (!parsedDevices.ok) {
+      return { error: parsedDevices.error };
+    }
+    const devices = parsedDevices.devices;
+    const serials = devices.map((device) => sanitizeOptionalText(device.serialOrImei));
+    if (devices.some((_, i) => repeatsSerial(serials, i))) return { error: "Two of the devices have the same serial number or IMEI." };
+    const dateProblem = receivedDateProblem(parsed.data.receivedAt);
+    if (dateProblem) return { error: dateProblem };
+    const receivedAt = parsed.data.receivedAt ? new Date(parsed.data.receivedAt) : new Date();
+
     // Match on the canonical number as well as the literal one. The unique index
     // is over the stored string, so "+256772006344" and "0772006344" were two
     // different clients — which is how the same customer ends up with a split
@@ -146,12 +163,20 @@ export async function createJobAction(
     // pairs. New records store the canonical form; legacy rows still match on
     // what they hold, so this never creates a second row for someone we can find.
     const rawPhone = sanitizeText(parsed.data.phone);
-    const canonicalPhone = normalizePhoneForStorage(rawPhone);
-    const existingClient = await prisma.client.findFirst({
-      // Every spelling, 07... included, either way round (finding 80).
-      where: { orgId, phone: { in: [...new Set([canonicalPhone, ...phoneLookupVariants(rawPhone)])] } },
-      select: { id: true },
-    });
+    const canonicalPhone = dialledPhone(rawPhone) ?? normalizePhoneForStorage(rawPhone);
+    // Every spelling, 07... included, either way round (finding 80).
+    const holdsNumber = { orgId, phone: { in: [...new Set([canonicalPhone, ...phoneLookupVariants(rawPhone)])] } };
+    const shown = { id: true, fullName: true, organization: true } as const;
+    // Two records can hold one number in different spellings: the one the
+    // person picked is the one the job is for.
+    const existingClient =
+      (parsed.data.clientId
+        ? await prisma.client.findFirst({ where: { ...holdsNumber, id: parsed.data.clientId }, select: shown })
+        : null)
+      ?? (await prisma.client.findFirst({ where: holdsNumber, orderBy: { createdAt: "asc" }, select: shown }));
+
+    const problem = Object.values(clientProblems({ fullName: parsed.data.fullName, phone: rawPhone, email: parsed.data.email ?? "" }, Boolean(existingClient)))[0];
+    if (problem) return { error: problem };
 
     // Writes stay org-scoped, and blank contact fields never erase stored
     // ones — only values the user actually typed carry over.
@@ -161,6 +186,45 @@ export async function createJobAction(
       organization: sanitizeOptionalText(parsed.data.organization),
     });
     const incomingOrg = names.organization;
+    if (existingClient && wouldRename(existingClient, names) && parsed.data.renameClientId !== existingClient.id) {
+      return {
+        error: can.viewClientInfo(user)
+          ? `That number belongs to ${clientDisplayName(existingClient)}. Go back to Client Info and choose which client this is.`
+          : "That number belongs to another client. Check it.",
+      };
+    }
+
+    const openStatuses = [
+      "RECEIVED",
+      "DIAGNOSING",
+      "REFERRED",
+      "IN_EXTERNAL_REPAIR",
+      "WAITING_FOR_PARTS",
+      "RETURNED_FROM_EXTERNAL",
+      "AWAITING_APPROVAL",
+      "IN_REPAIR",
+      "READY_FOR_PICKUP",
+    ] as JobStatus[];
+
+    // Every serial is checked before anything is created. Only a client we
+    // already have can have an open job.
+    for (let i = 0; existingClient && i < devices.length; i += 1) {
+      const preSerial = sanitizeOptionalText(devices[i]?.serialOrImei);
+      if (!preSerial) continue;
+      const preDup = await prisma.job.findFirst({
+        where: {
+          orgId,
+          clientId: existingClient.id,
+          serialOrImei: preSerial,
+          status: { in: openStatuses },
+        },
+        select: { id: true, jobNumber: true },
+      });
+      if (preDup) {
+        return { error: `An open job already exists for this device serial/IMEI: ${preDup.jobNumber}` };
+      }
+    }
+
     let clientId: string;
     if (existingClient) {
       await prisma.client.updateMany({
@@ -186,52 +250,11 @@ export async function createJobAction(
       clientId = created.id;
     }
 
-    const parsedDevices = parseDevices(parsed.data.devicesJson);
-    if (!parsedDevices.ok) {
-      return { error: parsedDevices.error };
-    }
     // VAT follows the business default (owner 2026-12-08).
     const vatApplicable = await jobVatDefault(prisma, orgId);
-    const devices = parsedDevices.devices;
-    const receivedAt = parsed.data.receivedAt ? new Date(parsed.data.receivedAt) : new Date();
-    if (Number.isNaN(receivedAt.getTime())) {
-      return { error: "Invalid received date." };
-    }
-
-    const openStatuses = [
-      "RECEIVED",
-      "DIAGNOSING",
-      "REFERRED",
-      "IN_EXTERNAL_REPAIR",
-      "WAITING_FOR_PARTS",
-      "RETURNED_FROM_EXTERNAL",
-      "AWAITING_APPROVAL",
-      "IN_REPAIR",
-      "READY_FOR_PICKUP",
-    ] as JobStatus[];
-
     const createdJobs: Array<{ id: string; jobNumber: string }> = [];
     // A job belongs to the branch of whoever books it in (ADR-012).
     const branchId = await branchForNewRecord(prisma, orgId, user);
-
-    // Validate every serial before creating anything: a dup-serial error
-    // mid-loop used to leave the earlier devices committed.
-    for (let i = 0; i < devices.length; i += 1) {
-      const preSerial = sanitizeOptionalText(devices[i]?.serialOrImei);
-      if (!preSerial) continue;
-      const preDup = await prisma.job.findFirst({
-        where: {
-          orgId,
-          clientId: clientId,
-          serialOrImei: preSerial,
-          status: { in: openStatuses },
-        },
-        select: { id: true, jobNumber: true },
-      });
-      if (preDup) {
-        return { error: `An open job already exists for this device serial/IMEI: ${preDup.jobNumber}` };
-      }
-    }
 
     for (let i = 0; i < devices.length; i += 1) {
       const device = devices[i];
@@ -360,26 +383,6 @@ export async function createJobAction(
         action: "JOB_CREATED",
         detail: JSON.stringify({ status: "RECEIVED" }),
       });
-
-      // Intake "before" photos → Vercel Blob (persistent). Client-visible by
-      // default, matching the Photos tab; ADMIN/OPS can hide one afterwards.
-      const files = formData.getAll(`photos_${i}`) as File[];
-      for (const file of files) {
-        if (!file?.size) continue;
-        const up = await uploadJobImage(job.id, file);
-        if (!up.ok) continue; // skip invalid/oversized (or unconfigured storage)
-        await prisma.photo.create({
-          data: {
-            jobId: job.id,
-            orgId,
-            label: "before",
-            visibility: "CLIENT",
-            url: up.image.url,
-            storageKey: up.image.key,
-            mimeType: up.image.mimeType,
-          },
-        });
-      }
     }
 
     const parsedDevicesForNotify = parseDevices(parsed.data.devicesJson);
@@ -406,7 +409,9 @@ export async function createJobAction(
         customerName: sanitizeText(parsed.data.fullName),
       }).catch((err) => console.error("[createJobAction] client message failed", err));
     }
-    redirect(createdJobs.length === 1 ? `/jobs/${createdJobs[0]!.id}` : "/jobs");
+    // The form sends the "before" photos next, through /api/upload: together
+    // with the job they would pass the size a server action may be.
+    return { error: null, created: createdJobs.map((j) => j.id) };
   } catch (err) {
     // Preserve Next redirect behavior
     const digest =

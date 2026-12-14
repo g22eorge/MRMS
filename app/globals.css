@@ -1111,33 +1111,26 @@ tr:has(details[open]) {
     transform: none;
   }
 
-  body:has(input:focus),
-  body:has(textarea:focus),
-  body:has(select:focus) {
+  /* Pressing a button ends typing, which brings these back. They wait a moment
+     first, or they land on the button mid-press and take the tap. */
+  .mobile-bottom-nav,
+  .mobile-job-action-bar {
+    transition: visibility 0s linear 350ms, opacity 150ms ease 350ms, transform 150ms ease 350ms;
+  }
+
+  /* Only where a keyboard opens. A tick box counted too, and the space below
+     the page closed up under the finger, so the tick was lost. */
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="button"], [type="submit"]), textarea, select):focus) {
     --mobile-shell-bottom: 1rem;
   }
 
-  body:has(input:focus) .mobile-bottom-nav,
-  body:has(textarea:focus) .mobile-bottom-nav,
-  body:has(select:focus) .mobile-bottom-nav,
-  body:has(input:focus) .mobile-quick-actions,
-  body:has(textarea:focus) .mobile-quick-actions,
-  body:has(select:focus) .mobile-quick-actions,
-  body:has(input:focus) .jobs-fab,
-  body:has(textarea:focus) .jobs-fab,
-  body:has(select:focus) .jobs-fab,
-  body:has(input:focus) .speed-dial-fab,
-  body:has(textarea:focus) .speed-dial-fab,
-  body:has(select:focus) .speed-dial-fab,
-  body:has(input:focus) .mobile-job-action-bar,
-  body:has(textarea:focus) .mobile-job-action-bar,
-  body:has(select:focus) .mobile-job-action-bar,
-  body:has(input:focus) .wa-float,
-  body:has(textarea:focus) .wa-float,
-  body:has(select:focus) .wa-float {
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="button"], [type="submit"]), textarea, select):focus)
+    :is(.mobile-bottom-nav, .mobile-quick-actions, .jobs-fab, .speed-dial-fab, .mobile-job-action-bar, .wa-float) {
     opacity: 0;
     pointer-events: none;
     transform: translateY(10px);
+    visibility: hidden;
+    transition-delay: 0ms;
   }
 }
 

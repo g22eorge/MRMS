@@ -4,6 +4,8 @@ import Link from "next/link";
 import { FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { pageAfterSignIn } from "@/lib/auth/safe-path";
+
 export function LoginForm({
   allowSignup = true,
 }: {
@@ -26,12 +28,15 @@ export function LoginForm({
     const password = String(data.get("password") ?? "");
     const rememberMe = Boolean(data.get("rememberMe"));
 
+    // The page they were sent here from, such as a link in an email.
+    const callbackURL = pageAfterSignIn(new URLSearchParams(window.location.search).get("callbackURL"));
+
     setIsPending(true);
     try {
       const response = await fetch("/api/login", {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ email, password, callbackURL: "/dashboard", rememberMe }),
+        body: JSON.stringify({ email, password, callbackURL, rememberMe }),
       });
 
       if (!response.ok) {
@@ -44,7 +49,7 @@ export function LoginForm({
       // exists yet, only a short-lived cookie that the code step completes.
       const body = (await response.clone().json().catch(() => ({}))) as { twoFactorRedirect?: boolean };
       if (body.twoFactorRedirect) {
-        window.location.href = "/login/verify";
+        window.location.href = `/login/verify?callbackURL=${encodeURIComponent(callbackURL)}`;
         return;
       }
 

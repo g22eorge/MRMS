@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { can } from "@/lib/permissions";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
-import { DisclosureProvider, DisclosureTrigger, DisclosurePanel, DisclosureClose } from "@/components/shared/DisclosureRegion";
+import { DisclosureProvider, DisclosureTrigger, DisclosurePanel } from "@/components/shared/DisclosureRegion";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
@@ -28,7 +28,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
-import { SubmitButton } from "@/components/ui/SubmitButton";
+import { NewClientForm, type NewClientRefusal } from "@/components/clients/NewClientForm";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
 import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
@@ -36,18 +36,20 @@ import { NameTidySection } from "@/components/shared/NameTidySection";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { canFollow } from "@/lib/nav/page-guards";
 import { recordAudit } from "@/lib/audit/record";
-import { normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
+import { NAME_MISSING, PHONE_MISSING } from "@/lib/jobs/intake-rules";
+import { dialledPhone, phoneLookupVariants } from "@/lib/phone";
+import { WRONG_EMAIL, WRONG_PHONE, isEmailOrEmpty } from "@/lib/repairs/request-slip";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { prisma, type Row } from "@/lib/prisma";
 const createClientSchema = z.object({
-  fullName: z.string().trim().min(2, "Enter the client's name"),
-  phone: z.string().min(3),
+  fullName: z.string().trim().min(2, NAME_MISSING),
+  phone: z.string().trim().min(1, PHONE_MISSING),
   // Validated, because this address is what "Send email" and every emailed
   // document go to. An unchecked string here fails silently at delivery time,
   // long after whoever typed it has moved on.
-  email: z.string().email().optional().or(z.literal("")),
+  email: z.string().refine(isEmailOrEmpty, WRONG_EMAIL).optional(),
   organization: z.string().optional(),
   address: z.string().optional(),
   accountNumber: z.string().optional(),
@@ -58,7 +60,6 @@ type SearchParams = {
   segment?: string;
   page?: string;
   size?: string;
-  createError?: string;
   error?: string;
 };
 
@@ -162,7 +163,7 @@ export default async function ClientsPage({
   // kpiTotal is the same as totalClients (total count across all segments for the KPI bar)
   const kpiTotal = totalClients;
 
-  async function createClientAction(formData: FormData) {
+  async function createClientAction(formData: FormData): Promise<NewClientRefusal | undefined> {
     "use server";
 
     const { user: currentUser, orgId: createOrgId, org } = await requireOrgSession();
@@ -178,26 +179,22 @@ export default async function ClientsPage({
       accountNumber: String(formData.get("accountNumber") ?? ""),
     });
 
-    if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0];
-      const field = String(firstIssue?.path[0] ?? "input");
-      const msg = field === "fullName" ? "Full name must be at least 2 characters"
-        : field === "phone" ? "Phone number must be at least 3 characters"
-        : field === "email" ? "Enter a valid email address, or leave it blank"
-        : "Invalid input";
-      redirect(`/clients?createError=${encodeURIComponent(msg)}`);
-    }
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check what you typed." };
 
-    const normalizedPhone = normalizePhoneForStorage(sanitizeText(parsed.data.phone));
+    const typedPhone = sanitizeText(parsed.data.phone);
     const orgClient = orgDb(createOrgId);
     const existingByPhone = await orgClient.client.findFirst({
-      where: { phone: { in: phoneLookupVariants(normalizedPhone) } },
-      select: { id: true },
+      where: { phone: { in: phoneLookupVariants(typedPhone) } },
+      select: { id: true, fullName: true, organization: true },
     });
-
     if (existingByPhone) {
-      redirect(`/clients?createError=${encodeURIComponent("A client with this phone number already exists")}`);
+      return {
+        error: "A client with this phone number already exists.",
+        existing: { href: `/clients/${shortId(existingByPhone.id)}`, name: clientDisplayName(existingByPhone) },
+      };
     }
+    const normalizedPhone = dialledPhone(typedPhone);
+    if (!normalizedPhone) return { error: WRONG_PHONE };
 
     const names = tidyClientNames({
       fullName: sanitizeText(parsed.data.fullName),
@@ -354,10 +351,6 @@ export default async function ClientsPage({
     revalidatePath("/clients");
     redirect(flash("/clients", `Tidied ${changes.length} client name${changes.length === 1 ? "" : "s"}`));
   }
-  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
-  const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
-  const boxClass =
-    "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
   const jobsLabel = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;
   // The contact person and the address on one quiet line; the number has its
   // own place, as a call link.
@@ -397,7 +390,7 @@ export default async function ClientsPage({
   );
 
   return (
-    <DisclosureProvider defaultOpen={Boolean(filters.createError)}>
+    <DisclosureProvider>
     <section className="space-y-4">
 
       {filters.error ? (
@@ -470,62 +463,7 @@ export default async function ClientsPage({
       {/* The new-client form, opened by the "New client" button above. */}
       {canAdd ? (
         <DisclosurePanel>
-          <form action={createClientAction} className={cardClass}>
-            <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">New client</p>
-            <div className="space-y-3 p-4">
-              {filters.createError ? (
-                <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] text-red-600 dark:text-red-400">
-                  {filters.createError}
-                </p>
-              ) : null}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {/*
-                  These mirror createClientSchema (min 2, min 3, a real email)
-                  so the browser refuses exactly what the server would refuse, and
-                  says which field, at the field. The server action still validates
-                  independently; it is its own entry point and this is not the
-                  check, only the fast half of it.
-                */}
-                <label className="block">
-                  <span className={labelClass}>Full name <span className="text-red-600 dark:text-red-400">*</span></span>
-                  <input name="fullName" required minLength={2} className={boxClass} />
-                </label>
-                <label className="block">
-                  <span className={labelClass}>Phone number <span className="text-red-600 dark:text-red-400">*</span></span>
-                  <input name="phone" required minLength={3} className={boxClass} />
-                </label>
-                <label className="block">
-                  <span className={labelClass}>Email address</span>
-                  <input name="email" type="email" className={boxClass} />
-                </label>
-                <label className="block">
-                  <span className={labelClass}>Business name, if they are a business</span>
-                  <input name="organization" className={boxClass} />
-                </label>
-              </div>
-              <details>
-                <summary className="cursor-pointer text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">More: address and account number</summary>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className={labelClass}>Address or location</span>
-                    <input name="address" className={boxClass} />
-                  </label>
-                  <label className="block">
-                    <span className={labelClass}>Account number</span>
-                    <input name="accountNumber" className={boxClass} />
-                  </label>
-                </div>
-              </details>
-              <div className="flex items-center gap-3">
-                <SubmitButton bare className="btn-premium rounded-lg px-4 py-2.5 text-[0.8125rem] font-bold">
-                  Save client
-                </SubmitButton>
-                <DisclosureClose className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">
-                  Cancel
-                </DisclosureClose>
-              </div>
-            </div>
-          </form>
+          <NewClientForm action={createClientAction} />
         </DisclosurePanel>
       ) : null}
 

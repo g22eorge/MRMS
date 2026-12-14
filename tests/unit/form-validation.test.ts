@@ -51,10 +51,11 @@ describe("no form silently opts out of browser validation", () => {
   it("keeps the client and lead forms' constraints matching their schemas", () => {
     // The browser should refuse exactly what zod would refuse — no more, so a
     // valid submission is never blocked, and no less, so the round-trip is
-    // saved. Create allows a 3-character phone; the edit form requires 4.
-    const clients = readFileSync("app/(app)/clients/page.tsx", "utf8");
+    // saved. A new client's number is judged by the server, which knows what can
+    // be dialled; the edit form asks for 4 characters.
+    const clients = readFileSync("components/clients/NewClientForm.tsx", "utf8");
     expect(clients).toMatch(/name="fullName"[^>]*required[^>]*minLength=\{2\}/);
-    expect(clients).toMatch(/name="phone"[^>]*required[^>]*minLength=\{3\}/);
+    expect(clients).toMatch(/name="phone"[^>]*required/);
     expect(clients).toMatch(/name="email"[^>]*type="email"/);
 
     const profile = readFileSync("components/clients/ClientProfileCard.tsx", "utf8");

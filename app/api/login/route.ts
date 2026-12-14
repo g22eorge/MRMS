@@ -1,4 +1,5 @@
 import { clientIpFrom } from "@/lib/client-ip";
+import { pageAfterSignIn } from "@/lib/auth/safe-path";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
@@ -48,11 +49,7 @@ export async function POST(request: NextRequest) {
     // lands the user on another site immediately after a genuine sign-in, with
     // the app's own login page as the referrer. "//host" is rejected too: the
     // browser reads a protocol-relative URL as another origin.
-    const requested = typeof body.callbackURL === "string" ? body.callbackURL : "";
-    const callbackURL =
-      requested.startsWith("/") && !requested.startsWith("//") && !requested.startsWith("/\\")
-        ? requested
-        : "/dashboard";
+    const callbackURL = pageAfterSignIn(body.callbackURL);
     const rememberMe = Boolean(body.rememberMe);
 
     if (!email || !password) {
@@ -111,7 +108,9 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         email: resolved.email,
         password,
-        callbackURL,
+        // Not the page asked for: BetterAuth refuses some addresses outright,
+        // and a right password would then count as a wrong one.
+        callbackURL: "/dashboard",
         rememberMe,
       }),
     });

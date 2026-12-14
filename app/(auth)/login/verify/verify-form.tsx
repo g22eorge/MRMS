@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { pageAfterSignIn } from "@/lib/auth/safe-path";
 import { twoStepRefusal } from "@/lib/auth/two-step-messages";
 import { useState } from "react";
 
@@ -25,7 +26,7 @@ export function VerifyCodeForm() {
         body: JSON.stringify({ code }),
       });
       if (res.ok) {
-        window.location.href = "/dashboard";
+        window.location.href = pageAfterSignIn(new URLSearchParams(window.location.search).get("callbackURL"));
         return;
       }
       const body = (await res.json().catch(() => null)) as { code?: string } | null;

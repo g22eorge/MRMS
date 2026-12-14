@@ -118,9 +118,12 @@ export const rateLimit = {
   platformAdmin: (userId: string) =>
     checkRateLimit(`platform-admin:${userId}`, { limit: 10, windowMs: 10 * 60 * 1000 }),
 
-  /** File uploads — 30 uploads per 10 minutes per user. */
+  /**
+   * File uploads — 120 per 10 minutes per user. The intake form sends one photo
+   * at a time, so a delivery of several devices is dozens of them.
+   */
   upload: (userId: string) =>
-    checkRateLimit(`upload:${userId}`, { limit: 30, windowMs: 10 * 60 * 1000 }),
+    checkRateLimit(`upload:${userId}`, { limit: 120, windowMs: 10 * 60 * 1000 }),
 
   /** Webhook endpoints — 200 per minute per IP (Pesapal IPN callbacks). */
   webhook: (ip: string) =>

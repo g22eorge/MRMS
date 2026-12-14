@@ -78,6 +78,9 @@ export function phoneLookupVariants(input: string): string[] {
   const e164 = normalizeUgPhone(trimmed, { format: "e164" });
   const whatsapp = normalizeUgPhone(trimmed, { format: "whatsapp" });
 
+  const dialled = dialledPhone(trimmed);
+
+  if (dialled) variants.add(dialled);
   if (e164) variants.add(e164);
   if (whatsapp) variants.add(whatsapp);
   if (whatsapp?.startsWith("256") && whatsapp.length === 12) {

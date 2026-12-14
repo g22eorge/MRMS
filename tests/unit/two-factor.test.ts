@@ -18,7 +18,7 @@ describe("two-step sign-in", () => {
   it("sends a two-step account to the code page instead of the dashboard", () => {
     const form = read("app/(auth)/login/login-form.tsx");
     expect(form).toContain("if (body.twoFactorRedirect) {");
-    expect(form).toContain('window.location.href = "/login/verify";');
+    expect(form).toContain("window.location.href = `/login/verify?callbackURL=${encodeURIComponent(callbackURL)}`;");
   });
 
   it("accepts an app code or a backup code on that page", () => {

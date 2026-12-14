@@ -1,13 +1,16 @@
 "use client";
 
-import { ChangeEvent, useActionState, useEffect, useMemo, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { createJobAction } from "@/app/(app)/jobs/new/actions";
 
 import { clientDisplayName } from "@/lib/client-name";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { ISSUE_TOO_SHORT, MAX_DEVICES, SAME_SERIAL, clientProblems, issueTooShort, receivedDateProblem, repeatsSerial, wouldRename } from "@/lib/jobs/intake-rules";
+import { MAX_BYTES } from "@/lib/upload-limits";
+
 const steps = ["Client Info", "Device Info", "Issue", "Review"] as const;
 
 type DeviceDraft = {
@@ -78,8 +81,10 @@ const labelCls = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
 
 function FieldError({ msg }: { msg?: string }) {
   if (!msg) return null;
-  return <p className="mt-0.5 text-xs text-red-500">{msg}</p>;
+  return <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{msg}</p>;
 }
+
+type FoundClient = PresetClient;
 
 export type PresetClient = {
   id: string;
@@ -118,19 +123,24 @@ export function NewJobStepper({
     receivedAt: "",
   });
   const [devices, setDevices] = useState<DeviceDraft[]>([blankDevice()]);
-  const [existingClient, setExistingClient] = useState<null | {
-    id?: string;
-    fullName: string;
-    email: string | null;
-    organization: string | null;
-  }>(presetClient
-    ? {
-        id: presetClient.id,
-        fullName: presetClient.fullName,
-        email: presetClient.email,
-        organization: presetClient.organization,
-      }
-    : null);
+  // Kept here, not in the file boxes: those leave the page with their step, and
+  // take whatever was chosen in them along.
+  const [photos, setPhotos] = useState<File[][]>([[]]);
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [busy, setBusy] = useState<"" | "job" | "photos">("");
+  // The number last looked up, and whose it is.
+  const lookedUp = useRef<{ phone: string; client: FoundClient | null } | null>(
+    presetClient ? { phone: presetClient.phone, client: presetClient } : null,
+  );
+  const typedPhone = useRef(presetClient?.phone ?? "");
+  const [checkedPhone, setCheckedPhone] = useState(presetClient?.phone ?? "");
+  // The client whose name the person chose to change.
+  const [renameClientId, setRenameClientId] = useState("");
+  // Counts refused presses of Next, so each one brings the first gap into view.
+  const [refusals, setRefusals] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const [existingClient, setExistingClient] = useState<FoundClient | null>(presetClient);
   const [clientLookupQuery, setClientLookupQuery] = useState("");
   const [clientLookupResults, setClientLookupResults] = useState<
     Array<{ id: string; fullName: string; phone: string; email: string | null; organization: string | null }>
@@ -146,53 +156,115 @@ export function NewJobStepper({
   const touch = (key: string) => setTouched((prev) => ({ ...prev, [key]: true }));
   const isTouched = (key: string) => touched[key] ?? false;
 
+  const problems = clientProblems(form, Boolean(existingClient));
+  // A number is judged once it has been looked up: an old record may hold one
+  // that cannot be dialled, and that client is still welcome back.
   const clientErrors = {
-    fullName: isTouched("fullName") && !form.fullName.trim() ? "Full name is required" : undefined,
-    phone: isTouched("phone") && !form.phone.trim() ? "Phone number is required" : undefined,
+    fullName: isTouched("fullName") ? problems.fullName : undefined,
+    phone: isTouched("phone") && (!form.phone.trim() || checkedPhone === form.phone.trim()) ? problems.phone : undefined,
+    email: isTouched("email") ? problems.email : undefined,
   };
+  const nameClash = Boolean(
+    existingClient && form.fullName.trim() && renameClientId !== existingClient.id && wouldRename(existingClient, form),
+  );
+  const receivedAtError = receivedDateProblem(form.receivedAt);
 
   function deviceErrors(device: DeviceDraft, idx: number) {
     return {
       deviceType: isTouched(`d${idx}_deviceType`) && !device.deviceType ? "Device type is required" : undefined,
       brand: isTouched(`d${idx}_brand`) && !device.brand.trim() ? "Brand is required" : undefined,
       model: isTouched(`d${idx}_model`) && !device.model.trim() ? "Model is required" : undefined,
-      issueDescription: isTouched(`d${idx}_issue`) && !device.issueDescription.trim() ? "Issue description is required" : undefined,
+      issueDescription: isTouched(`d${idx}_issue`) && issueTooShort(device.issueDescription) ? ISSUE_TOO_SHORT : undefined,
+      serial: repeatsSerial(devices.map((d) => d.serialOrImei), idx) ? SAME_SERIAL : undefined,
+      license: isTouched(`d${idx}_license`) && device.serviceType !== "HARDWARE" && !device.softwareLicenseAttested
+        ? "Ask the client, then tick this." : undefined,
     };
   }
 
-  function validateStep(target: number): boolean {
-    if (target <= step) return true;
-
-    if (step === 0) {
-      const newTouched: Record<string, boolean> = { fullName: true, phone: true };
-      setTouched((prev) => ({ ...prev, ...newTouched }));
-      if (!form.fullName.trim() || !form.phone.trim()) return false;
+  async function findClient(phone: string): Promise<FoundClient | null> {
+    const wanted = phone.trim();
+    if (!wanted) return null;
+    if (lookedUp.current?.phone === wanted) return lookedUp.current.client;
+    let found: FoundClient | null = null;
+    try {
+      const res = await fetch(`/api/clients/search?phone=${encodeURIComponent(wanted)}`, { signal: AbortSignal.timeout(6000) });
+      if (res.ok) {
+        found = ((await res.json()) as { client?: FoundClient | null }).client ?? null;
+        lookedUp.current = { phone: wanted, client: found };
+      }
+    } catch {
+      // No answer: the server looks again before it saves anything.
     }
-
-    if (step === 1) {
-      const newTouched: Record<string, boolean> = {};
-      devices.forEach((_, idx) => {
-        newTouched[`d${idx}_deviceType`] = true;
-        newTouched[`d${idx}_brand`] = true;
-        newTouched[`d${idx}_model`] = true;
-      });
-      setTouched((prev) => ({ ...prev, ...newTouched }));
-      if (devices.some((d) => !d.deviceType || !d.brand.trim() || !d.model.trim())) return false;
+    // The number may have been changed while this was on its way.
+    if (typedPhone.current.trim() === wanted) {
+      setExistingClient(found);
+      setCheckedPhone(wanted);
     }
-
-    if (step === 2) {
-      const newTouched: Record<string, boolean> = {};
-      devices.forEach((_, idx) => { newTouched[`d${idx}_issue`] = true; });
-      setTouched((prev) => ({ ...prev, ...newTouched }));
-      if (devices.some((d) => !d.issueDescription.trim())) return false;
-    }
-
-    return true;
+    return found;
   }
+
+  /** Marks the step's boxes as looked at, and says whether it is complete. */
+  async function stepIsReady(which: number): Promise<boolean> {
+    const keys: string[] =
+      which === 0 ? ["fullName", "phone", "email"]
+      : which === 1 ? devices.flatMap((_, idx) => [`d${idx}_deviceType`, `d${idx}_brand`, `d${idx}_model`, `d${idx}_license`])
+      : devices.map((_, idx) => `d${idx}_issue`);
+    setTouched((prev) => ({ ...prev, ...Object.fromEntries(keys.map((key) => [key, true])) }));
+
+    if (which === 0) {
+      const found = await findClient(form.phone);
+      if (Object.keys(clientProblems(form, Boolean(found))).length > 0) return false;
+      return !(found && renameClientId !== found.id && wouldRename(found, form));
+    }
+    if (which === 1) {
+      return devices.every((d, idx) =>
+        !repeatsSerial(devices.map((each) => each.serialOrImei), idx) &&
+        d.deviceType && d.brand.trim() && d.model.trim() && (d.serviceType === "HARDWARE" || d.softwareLicenseAttested));
+    }
+    return !devices.some((d) => issueTooShort(d.issueDescription)) && !receivedDateProblem(form.receivedAt);
+  }
+
+  /** Back goes anywhere; forward stops at the first step with something missing. */
+  async function goTo(target: number): Promise<void> {
+    // From the first step, not this one: a repair started from a client opens
+    // on the second, and what that client's record lacks must not wait for the end.
+    setMoving(true);
+    try {
+      for (let at = 0; at < target; at += 1) {
+        if (!(await stepIsReady(at))) {
+          setStep(at);
+          setRefusals((n) => n + 1);
+          return;
+        }
+      }
+      setStep(target);
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  useEffect(() => {
+    if (refusals === 0) return;
+    const gap = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-intake-gap]');
+    gap?.scrollIntoView({ block: "center", behavior: "instant" });
+    if (gap?.matches("input, select, textarea")) gap.focus({ preventScroll: true });
+  }, [refusals]);
+
+  // A new step starts at its top, not where the last one was scrolled to.
+  useEffect(() => {
+    const top = formRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) formRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [step]);
 
   const onInput = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "fullName" || name === "organization" || name === "phone") setRenameClientId("");
+    if (name === "phone") {
+      typedPhone.current = value;
+      if (lookedUp.current?.phone !== value.trim()) setExistingClient(null);
+      else setExistingClient(lookedUp.current.client);
+    }
   };
 
   useEffect(() => {
@@ -223,7 +295,7 @@ export function NewJobStepper({
     };
   }, [clientLookupQuery]);
 
-  function selectClient(client: { id: string; fullName: string; phone: string; email: string | null; organization: string | null }) {
+  function selectClient(client: FoundClient) {
     setForm((prev) => ({
       ...prev,
       fullName: client.fullName,
@@ -231,10 +303,22 @@ export function NewJobStepper({
       email: client.email ?? "",
       organization: client.organization ?? "",
     }));
-    setExistingClient({ id: client.id, fullName: client.fullName, email: client.email, organization: client.organization });
+    typedPhone.current = client.phone;
+    lookedUp.current = { phone: client.phone.trim(), client };
+    setCheckedPhone(client.phone.trim());
+    setRenameClientId("");
+    setExistingClient(client);
     setClientLookupQuery("");
     setClientLookupResults([]);
     setTouched((prev) => ({ ...prev, fullName: true, phone: true }));
+  }
+
+  function addPhotos(index: number, chosen: FileList | null) {
+    const files = Array.from(chosen ?? []);
+    const tooBig = files.filter((file) => file.size > MAX_BYTES);
+    if (tooBig.length) toast.error(`Too large, each photo must be 15 MB or smaller: ${tooBig.map((f) => f.name).join(", ")}`);
+    const fits = files.filter((file) => file.size <= MAX_BYTES);
+    setPhotos((prev) => devices.map((_, i) => (i === index ? [...(prev[i] ?? []), ...fits] : prev[i] ?? [])));
   }
 
   const onDeviceInput = (index: number, field: keyof DeviceDraft, value: string) => {
@@ -270,42 +354,70 @@ export function NewJobStepper({
     string,
   ]>;
 
-  const missingAttestation = devices.some(
-    (d) => d.serviceType !== "HARDWARE" && !d.softwareLicenseAttested,
-  );
+  async function createJob() {
+    if (busy) return;
+    setBusy("job");
+    const data = new FormData();
+    for (const [key, value] of Object.entries(form)) data.set(key, value);
+    // The moment, not the wall clock: the server's clock is Kampala's, and the
+    // person booking in may be elsewhere.
+    if (form.receivedAt) data.set("receivedAt", new Date(form.receivedAt).toISOString());
+    data.set("clientId", existingClient?.id ?? "");
+    data.set("renameClientId", renameClientId);
+    data.set("devicesJson", JSON.stringify(devices));
 
-  const [state, formAction] = useActionState(createJobAction, { error: null });
-
-  useEffect(() => {
-    if (!state?.error) return;
-    toast.error(state.error);
-  }, [state?.error]);
-
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    if (missingAttestation) {
-      e.preventDefault();
-      toast.error(
-        "Software jobs require license attestation. Confirm the client owns valid licenses/subscriptions.",
-      );
-      setStep(1);
+    let created: string[];
+    try {
+      const result = await createJobAction({ error: null }, data);
+      if (!result.created) {
+        toast.error(result.error ?? "The job was not created. Try again.");
+        setBusy("");
+        return;
+      }
+      created = result.created;
+    } catch {
+      // The answer was lost, which does not say whether the job was saved.
+      toast.error("No answer from the server. Look in Jobs before trying again.");
+      setBusy("");
+      return;
     }
+
+    // The jobs come back in the order of the devices. One photo at a time: a
+    // phone photo is large, and one that fails does not take the rest with it.
+    const total = photos.reduce((sum, list) => sum + list.length, 0);
+    if (total > 0) {
+      setBusy("photos");
+      let lost = 0;
+      let reason = "";
+      for (const [idx, jobId] of created.entries()) {
+        for (const file of photos[idx] ?? []) {
+          const upload = new FormData();
+          upload.set("jobId", jobId);
+          upload.set("label", "before");
+          upload.set("files", file);
+          const refused = await fetch("/api/upload", { method: "POST", body: upload })
+            .then(async (res) => (res.ok ? null : ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Upload failed."))
+            .catch(() => "No connection.");
+          if (refused) {
+            lost += 1;
+            reason = refused;
+          }
+        }
+      }
+      if (lost > 0) {
+        toast.error(`Job created, but ${lost} of ${total} photo${total === 1 ? "" : "s"} not saved. ${reason}`, { duration: 15000 });
+      }
+    }
+    router.push(created.length === 1 ? `/jobs/${created[0]}` : "/jobs");
   }
 
-  function SubmitButton({ disabled: extraDisabled = false }: { disabled?: boolean }) {
-    const { pending } = useFormStatus();
-    return (
-      <button
-        type="submit"
-        disabled={pending || extraDisabled}
-        className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem] disabled:opacity-60 sm:py-2 sm:text-sm"
-      >
-        {pending ? "Creating…" : "Create Job"}
-      </button>
-    );
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (step === steps.length - 1 && agreedToServiceTerms) await createJob();
   }
 
   return (
-    <form action={formAction} onSubmit={onSubmit} className="space-y-4">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="scroll-mt-20 space-y-4">
       {/* Mobile: slim progress dots strip */}
       <div className="lg:hidden flex items-start px-1">
         {steps.map((label, idx) => (
@@ -333,7 +445,8 @@ export function NewJobStepper({
           <button
             key={label}
             type="button"
-            onClick={() => setStep(idx)}
+            disabled={moving || Boolean(busy)}
+            onClick={() => void goTo(idx)}
             className={`shrink-0 rounded-full px-3 py-1.5 text-[0.8125rem] font-medium transition sm:py-2 sm:text-sm ${
               idx === step
                 ? "bg-[var(--accent)] text-white"
@@ -405,6 +518,7 @@ export function NewJobStepper({
               value={form.fullName}
               onChange={onInput}
               onBlur={() => touch("fullName")}
+              aria-invalid={Boolean(clientErrors.fullName)}
               className={clientErrors.fullName ? inputErrCls : inputCls}
             />
             <FieldError msg={clientErrors.fullName} />
@@ -415,28 +529,35 @@ export function NewJobStepper({
               name="phone"
               value={form.phone}
               onChange={onInput}
-              onBlur={async () => {
-                touch("phone");
-                const phone = form.phone.trim();
-                if (phone.length < 3) { setExistingClient(null); return; }
-                const res = await fetch(`/api/clients/search?phone=${encodeURIComponent(phone)}`);
-                if (!res.ok) return;
-                const data = await res.json();
-                setExistingClient(data.client ?? null);
-              }}
+              onBlur={() => { touch("phone"); void findClient(form.phone); }}
+              inputMode="tel"
+              aria-invalid={Boolean(clientErrors.phone)}
               className={clientErrors.phone ? inputErrCls : inputCls}
             />
             <FieldError msg={clientErrors.phone} />
           </label>
           <label className="block">
             <span className={labelCls}>Email</span>
-            <input name="email" value={form.email} onChange={onInput} className={inputCls} />
+            <input name="email" inputMode="email" value={form.email} onChange={onInput} onBlur={() => touch("email")} aria-invalid={Boolean(clientErrors.email)} className={clientErrors.email ? inputErrCls : inputCls} />
+            <FieldError msg={clientErrors.email} />
           </label>
           <label className="block">
             <span className={labelCls}>Company or organisation</span>
             <input name="organization" value={form.organization} onChange={onInput} className={inputCls} />
           </label>
-          {existingClient ? (
+          {existingClient && nameClash ? (
+            <div role="alert" data-intake-gap className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-[0.8125rem] text-[var(--ink)] md:col-span-2">
+              <p>This number belongs to <strong>{clientDisplayName(existingClient)}</strong>. Who is this repair for?</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => selectClient(existingClient)} className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem]">
+                  {existingClient.fullName}
+                </button>
+                <button type="button" onClick={() => setRenameClientId(existingClient.id)} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]">
+                  Same client, change the name
+                </button>
+              </div>
+            </div>
+          ) : existingClient ? (
             <p className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/8 px-3 py-2 text-xs text-[var(--accent)] md:col-span-2">
               Existing client found: <strong>{clientDisplayName(existingClient)}</strong>. Submitting will update this client profile.
             </p>
@@ -451,7 +572,8 @@ export function NewJobStepper({
             <p className="text-sm font-semibold text-[var(--ink)]">Devices</p>
             <button
               type="button"
-              onClick={() => setDevices((prev) => [...prev, blankDevice()])}
+              disabled={devices.length >= MAX_DEVICES}
+              onClick={() => { setDevices((prev) => [...prev, blankDevice()]); setPhotos((prev) => [...prev, []]); }}
               className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]"
             >
               Add another device
@@ -462,13 +584,13 @@ export function NewJobStepper({
             {devices.map((device, idx) => {
               const errs = deviceErrors(device, idx);
               return (
-                <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
+                <div key={idx} className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
                     <button
                       type="button"
                       disabled={devices.length === 1}
-                      onClick={() => setDevices((prev) => prev.filter((_, i) => i !== idx))}
+                      onClick={() => { setDevices((prev) => prev.filter((_, i) => i !== idx)); setPhotos((prev) => prev.filter((_, i) => i !== idx)); }}
                       className="text-xs text-[var(--ink-muted)] transition hover:text-red-500 disabled:opacity-40"
                     >
                       Remove
@@ -483,6 +605,7 @@ export function NewJobStepper({
                         onChange={(e) => onDeviceInput(idx, "deviceType", e.target.value)}
                         onBlur={() => touch(`d${idx}_deviceType`)}
                         required
+                        aria-invalid={Boolean(errs.deviceType)}
                         className={errs.deviceType ? inputErrCls : inputCls}
                       >
                         <option value="">Choose</option>
@@ -499,6 +622,7 @@ export function NewJobStepper({
                         onChange={(e) => onDeviceInput(idx, "brand", e.target.value)}
                         onBlur={() => touch(`d${idx}_brand`)}
                         required
+                        aria-invalid={Boolean(errs.brand)}
                         className={errs.brand ? inputErrCls : inputCls}
                       />
                       <FieldError msg={errs.brand} />
@@ -510,13 +634,15 @@ export function NewJobStepper({
                         onChange={(e) => onDeviceInput(idx, "model", e.target.value)}
                         onBlur={() => touch(`d${idx}_model`)}
                         required
+                        aria-invalid={Boolean(errs.model)}
                         className={errs.model ? inputErrCls : inputCls}
                       />
                       <FieldError msg={errs.model} />
                     </label>
                     <label className="block">
                       <span className={labelCls}>Serial number or IMEI</span>
-                      <input value={device.serialOrImei} onChange={(e) => onDeviceInput(idx, "serialOrImei", e.target.value)} className={inputCls} />
+                      <input value={device.serialOrImei} onChange={(e) => onDeviceInput(idx, "serialOrImei", e.target.value)} aria-invalid={Boolean(errs.serial)} className={errs.serial ? inputErrCls : inputCls} />
+                      <FieldError msg={errs.serial} />
                     </label>
                     <label className="block md:col-span-2">
                       <span className={labelCls}>What came with it (charger, case, SIM)</span>
@@ -602,11 +728,13 @@ export function NewJobStepper({
                             <input
                               type="checkbox"
                               checked={device.softwareLicenseAttested}
+                              aria-invalid={Boolean(errs.license)}
                               onChange={(e) => onDeviceToggle(idx, "softwareLicenseAttested", e.target.checked)}
                               className="mt-0.5"
                             />
                             <span>
                               Client confirms they own valid licenses/subscriptions for any paid software requested.
+                              {errs.license ? <span className="mt-0.5 block text-xs text-red-600 dark:text-red-400">{errs.license}</span> : null}
                             </span>
                           </label>
                         </div>
@@ -627,7 +755,7 @@ export function NewJobStepper({
             {devices.map((device, idx) => {
               const errs = deviceErrors(device, idx);
               return (
-                <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
+                <div key={idx} className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                   <p className="mb-2 text-xs font-medium text-[var(--ink-muted)]">Issue for device {idx + 1}</p>
                   <label className="block">
                     <span className={labelCls}>The problem, in the client&apos;s own words <span aria-hidden="true">*</span></span>
@@ -636,13 +764,31 @@ export function NewJobStepper({
                       onChange={(e) => onDeviceInput(idx, "issueDescription", e.target.value)}
                       onBlur={() => touch(`d${idx}_issue`)}
                       required
+                      aria-invalid={Boolean(errs.issueDescription)}
                       className={`min-h-24 ${errs.issueDescription ? inputErrCls : inputCls}`}
                     />
                     <FieldError msg={errs.issueDescription} />
                   </label>
                   <div className="mt-3">
-                    <label className="mb-1 block text-sm font-medium text-[var(--ink)]">Before Repair Photos (device {idx + 1})</label>
-                    <input name={`photos_${idx}`} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple className="text-sm text-[var(--ink-muted)]" />
+                    <label htmlFor={`photos_${idx}`} className="mb-1 block text-sm font-medium text-[var(--ink)]">Before Repair Photos (device {idx + 1})</label>
+                    <input id={`photos_${idx}`} onChange={(e) => { addPhotos(idx, e.target.files); e.target.value = ""; }} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple className="w-full max-w-full text-sm text-[var(--ink-muted)]" />
+                    {photos[idx]?.length ? (
+                      <ul className="mt-2 space-y-1 text-[0.8125rem] text-[var(--ink)]">
+                        {photos[idx].map((file, n) => (
+                          <li key={`${file.name}-${n}`} className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 truncate">{file.name}</span>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${file.name}`}
+                              onClick={() => setPhotos((prev) => prev.map((list, i) => (i === idx ? list.filter((_, m) => m !== n) : list)))}
+                              className="shrink-0 text-xs text-[var(--ink-muted)] hover:text-red-500"
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -655,7 +801,8 @@ export function NewJobStepper({
           </label>
           <label className="block">
             <span className={labelCls}>Received on</span>
-            <input name="receivedAt" type="datetime-local" value={form.receivedAt} onChange={onInput} className={inputCls} />
+            <input name="receivedAt" type="datetime-local" value={form.receivedAt} onChange={onInput} aria-invalid={Boolean(receivedAtError)} className={receivedAtError ? inputErrCls : inputCls} />
+            <FieldError msg={receivedAtError} />
           </label>
         </section>
       ) : null}
@@ -671,24 +818,18 @@ export function NewJobStepper({
           </div>
           <div className="mt-3 grid gap-2">
             {devices.map((d, idx) => (
-              <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
+              <div key={idx} className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                 <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
                 <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
                 <p className="text-sm"><span className="font-medium">Model:</span> {shownDeviceName(d.brand, d.model) || "—"}</p>
                 {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial/IMEI:</span> {d.serialOrImei}</p> : null}
                 <p className="mt-2 text-sm"><span className="font-medium">Issue:</span> {d.issueDescription || "—"}</p>
+                {photos[idx]?.length ? <p className="text-sm"><span className="font-medium">Photos:</span> {photos[idx].length}</p> : null}
               </div>
             ))}
           </div>
         </section>
       ) : null}
-
-      <input type="hidden" name="fullName" value={form.fullName} />
-      <input type="hidden" name="phone" value={form.phone} />
-      <input type="hidden" name="email" value={form.email} />
-      <input type="hidden" name="organization" value={form.organization} />
-      <input type="hidden" name="receivedAt" value={form.receivedAt} />
-      <input type="hidden" name="devicesJson" value={JSON.stringify(devices)} />
 
       {step === steps.length - 1 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-4 text-sm">
@@ -719,7 +860,7 @@ export function NewJobStepper({
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
         <button
           type="button"
-          disabled={step === 0}
+          disabled={step === 0 || moving || Boolean(busy)}
           onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
           className="btn-premium-secondary w-full rounded-xl py-2 text-sm disabled:opacity-40 sm:w-auto sm:px-4"
         >
@@ -729,15 +870,22 @@ export function NewJobStepper({
         {step < steps.length - 1 ? (
           <button
             type="button"
-            onClick={() => {
-              if (validateStep(step + 1)) setStep((prev) => Math.min(prev + 1, steps.length - 1));
-            }}
+            disabled={moving}
+            onClick={() => void goTo(step + 1)}
             className="btn-premium w-full rounded-xl py-2.5 text-sm font-bold sm:w-auto sm:px-6"
           >
-            Next
+            {moving ? "Checking…" : "Next"}
           </button>
         ) : (
-          <div className="w-full sm:w-auto"><SubmitButton disabled={!agreedToServiceTerms} /></div>
+          <div className="w-full sm:w-auto">
+            <button
+              type="submit"
+              disabled={Boolean(busy) || !agreedToServiceTerms}
+              className="btn-premium w-full rounded-lg px-3 py-1.5 text-[0.8125rem] disabled:opacity-60 sm:w-auto sm:py-2 sm:text-sm"
+            >
+              {busy === "photos" ? "Saving photos…" : busy ? "Creating…" : "Create Job"}
+            </button>
+          </div>
         )}
       </div>
     </form>

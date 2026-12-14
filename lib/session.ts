@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
+import { ASKED_PAGE_HEADER, pageAfterSignIn } from "@/lib/auth/safe-path";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { isPlatformAdminEmail } from "@/lib/platform-admin";
 import { EIS_ORG_ID } from "@/lib/org";
@@ -41,7 +42,8 @@ export async function getSession() {
 export async function requireSession() {
   const session = await getSession();
   if (!session?.user) {
-    redirect("/login");
+    // Signed out since: sign-in brings them back to the page they asked for.
+    redirect(`/login?callbackURL=${encodeURIComponent(pageAfterSignIn((await headers()).get(ASKED_PAGE_HEADER)))}`);
   }
   return session;
 }

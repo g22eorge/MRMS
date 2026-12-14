@@ -333,7 +333,7 @@ describe("each list page takes ?branch=", () => {
     test(`${page.url}: filter links and forms keep the branch`, () => {
       if (page.path.endsWith("intake/page.tsx")) {
         // No filter links of its own; keyed so a new branch remounts the client list.
-        expect(source).toMatch(/key=\{branchView\.picked \?\? "all"\}/);
+        expect(source).toMatch(/key=\{`\$\{branchView\.picked \?\? "all"\}:/);
         return;
       }
       const carries =

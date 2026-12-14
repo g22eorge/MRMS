@@ -4,6 +4,7 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { can } from "@/lib/permissions";
 import { branchWhere } from "@/lib/branches/scope";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { sanitizeText } from "@/lib/sanitize";
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 403 });
   }
 
-  // Per-user upload rate limit (30 uploads / 10 min).
+  // Per-user upload rate limit (lib/rate-limit.ts).
   const rl = await rateLimit.upload(user.id);
   if (!rl.allowed) {
     return NextResponse.json(
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
 
   const job = await prisma.job.findFirst({
     where: { id: jobId, orgId, ...branchWhere(user) },
-    select: { id: true, assignedToId: true },
+    select: { id: true, assignedToId: true, createdById: true },
   });
   if (!job) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
@@ -68,13 +69,23 @@ export async function POST(req: NextRequest) {
     "TECHNICIAN_INTERNAL",
     "TECHNICIAN_EXTERNAL",
   ].includes(user.role);
-  if (!roleAllowed) {
+  // Whoever books a device in adds its "before" photos there and then, whatever
+  // their role: the intake form sends them here once the job exists.
+  const bookingItIn =
+    label === "before"
+    && can.createJob(user)
+    && job.createdById === session.user.id
+    && (await prisma.auditLog.count({
+      where: { orgId, jobId, action: "JOB_CREATED", createdAt: { gte: new Date(Date.now() - 60 * 60_000) } },
+    })) > 0;
+  if (!roleAllowed && !bookingItIn) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   if (
     (user.role === "TECHNICIAN_INTERNAL" || user.role === "TECHNICIAN_EXTERNAL") &&
-    job.assignedToId !== session.user.id
+    job.assignedToId !== session.user.id &&
+    !bookingItIn
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

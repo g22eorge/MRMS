@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { can } from "@/lib/permissions";
+import { phoneLookupVariants } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 
@@ -17,7 +18,10 @@ export async function GET(req: NextRequest) {
 
   try {
     const client = await prisma.client.findFirst({
-      where: { phone, orgId },
+      // Every spelling of the number, so 0772... finds a client kept as +256772...
+      where: { orgId, phone: { in: phoneLookupVariants(phone) } },
+      // The same record first as the one booking in falls back to.
+      orderBy: { createdAt: "asc" },
       select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
     });
 

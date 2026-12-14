@@ -206,15 +206,21 @@ jobs:
           PESAPAL_ENV_VAR: ${{ vars.PESAPAL_ENV }}
           # Who is emailed when a repair request arrives on care.
           REPAIR_REQUEST_ALERT_EMAIL_VAR: ${{ vars.REPAIR_REQUEST_ALERT_EMAIL }}
+          # care's public address. Every link Eagle Info's clients and staff are
+          # sent is built on it, and sign-in reads it. ENV_CI still held the
+          # server's bare IP from before the domain moved here, so those links
+          # opened nothing.
+          CARE_APP_URL_VAR: ${{ vars.CARE_APP_URL || 'https://care.eagleinfosolutions.com' }}
         run: |
           {
             # Keys a repository variable sets are dropped from ENV_CI first, so
             # the variable is the only value the server sees.
-            drop='^$'
+            drop='^(NEXT_PUBLIC_APP_URL|BETTER_AUTH_URL)='
             [ -n "$COMMERCIAL_APP_URL_VAR" ] && drop="$drop|^(COMMERCIAL_APP_URL|COMMERCIAL_APP_ALIASES)="
             [ -n "$PESAPAL_ENV_VAR" ] && drop="$drop|^PESAPAL_ENV="
             [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ] && drop="$drop|^REPAIR_REQUEST_ALERT_EMAIL="
             printf '%s\n' "$ENV_CI" | grep -vE "$drop" || true
+            printf 'NEXT_PUBLIC_APP_URL=%s\nBETTER_AUTH_URL=%s\n' "$CARE_APP_URL_VAR" "$CARE_APP_URL_VAR"
             if [ -n "$COMMERCIAL_APP_URL_VAR" ]; then
               printf 'COMMERCIAL_APP_URL=%s\nCOMMERCIAL_APP_ALIASES=%s\n' "$COMMERCIAL_APP_URL_VAR" "$COMMERCIAL_APP_ALIASES_VAR"
             fi

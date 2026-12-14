@@ -187,22 +187,18 @@ test.describe("Mobile bottom navigation at 390×844", () => {
     // Admins see both diagnosis boxes but only the one matching the live
     // repair path is visible (the other carries `hidden`). Assert the visible
     // one, not `.first()` which may be the hidden box on EXTERNAL jobs.
-    await expect(page.locator("textarea[name='diagnosisNotes']:visible, textarea[name='externalDiagnosis']:visible").first()).toBeVisible();
-    const activeTag = await page.evaluate(() => {
-      const controls = Array.from(
-        document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement>(
-          "textarea, input:not([type='hidden']), select",
-        ),
-      ).filter((element) => {
-        const style = window.getComputedStyle(element);
-        return !element.disabled && style.visibility !== "hidden" && style.display !== "none" && element.getClientRects().length > 0;
-      });
-      controls[0]?.scrollIntoView({ block: "center" });
-      controls[0]?.focus();
-      return document.activeElement?.tagName ?? "";
-    });
-    expect(activeTag).toMatch(/INPUT|TEXTAREA|SELECT/);
+    const diagnosis = page.locator("textarea[name='diagnosisNotes']:visible, textarea[name='externalDiagnosis']:visible").first();
+    await expect(diagnosis).toBeVisible();
 
+    // A tick box opens no keyboard. Hiding the bars for it moved the page under
+    // the finger, and the tick was lost.
+    const tickBox = page.locator("main input[type='checkbox']:visible").first();
+    await tickBox.focus();
+    await expect(tickBox).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(actionBar).toHaveCSS("opacity", "1");
+
+    await diagnosis.focus();
     await expect(actionBar).toHaveCSS("opacity", "0");
     await expect(page.locator(".mobile-bottom-nav")).toHaveCSS("opacity", "0");
   });

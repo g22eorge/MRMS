@@ -51,6 +51,11 @@ TLS-terminating reverse proxy in front of it (Caddy or nginx) and set
 `NEXT_PUBLIC_APP_URL` to the public HTTPS URL — BetterAuth uses it for cookies
 and redirects, so a mismatch shows up as login loops.
 
+On care, `deploy.yml` writes `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` itself,
+over whatever `ENV_CI` says: the `CARE_APP_URL` repository variable, or
+`https://care.eagleinfosolutions.com` when that is unset. To test on a bare IP,
+set `CARE_APP_URL`. Changing the address signs everyone on care out once.
+
 ### The proxy must preserve the Host header, and `BETTER_AUTH_URL` must be set
 
 Deployment mode is decided from the host (`lib/deployment-context.ts`):

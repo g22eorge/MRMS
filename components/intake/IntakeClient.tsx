@@ -578,15 +578,18 @@ export function IntakeClient({
   canManageIntake,
   isAdmin,
   canScheduleVisits = false,
+  openRequest = null,
 }: {
   initialRequests: RepairRequest[];
+  /** Opened straight away: the request an alert linked to. */
+  openRequest?: RepairRequest | null;
   pending: number;
   canManageIntake: boolean;
   isAdmin: boolean;
   canScheduleVisits?: boolean;
 }) {
   const [requests, setRequests] = useState(initialRequests);
-  const [selected, setSelected]   = useState<RepairRequest | null>(null);
+  const [selected, setSelected]   = useState<RepairRequest | null>(openRequest);
   const [filter, setFilter]       = useState<string>("ALL");
   const [query, setQuery]         = useState("");
   const [loading, startLoading] = useTransition();
