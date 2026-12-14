@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import type { PhotosAllowed } from "@/lib/jobs/photo-access";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 type Photo = {
   id: string;
-  url: string;
   label: string | null;
   visibility?: string | null;
 };
@@ -17,11 +17,13 @@ type Photo = {
 export function PhotoUploader({
   jobId,
   photos,
+  canAdd,
   canDelete,
   canManageVisibility = false,
 }: {
   jobId: string;
   photos: Photo[];
+  canAdd: PhotosAllowed;
   canDelete: boolean;
   canManageVisibility?: boolean;
 }) {
@@ -72,6 +74,7 @@ export function PhotoUploader({
         }}
       />
 
+      {canAdd !== "none" ? (
       <form
         ref={formRef}
         action={(formData) => {
@@ -97,13 +100,17 @@ export function PhotoUploader({
         }}
         className="flex flex-wrap items-center gap-2"
       >
-        <select name="label" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm outline-none">
+        <select name="label" aria-label="When it was taken" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2.5 py-1.5 text-sm outline-none">
           <option value="before">Before</option>
-          <option value="during">During</option>
-          <option value="after">After</option>
-          <option value="other">Other</option>
+          {canAdd === "any" ? (
+            <>
+              <option value="during">During</option>
+              <option value="after">After</option>
+              <option value="other">Other</option>
+            </>
+          ) : null}
         </select>
-        <input name="files" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple required />
+        <input name="files" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple required aria-label="Choose photos" className="min-w-0 max-w-full text-sm" />
         {canManageVisibility ? (
           <label className="flex items-center gap-1.5 text-sm text-[var(--ink-muted)]">
             <input
@@ -116,9 +123,12 @@ export function PhotoUploader({
           </label>
         ) : null}
         <button disabled={isPending} className="btn-premium rounded-lg px-3 py-2 text-sm disabled:opacity-60">
-          Upload
+          {isPending ? "Uploading…" : "Upload"}
         </button>
       </form>
+      ) : null}
+
+      {photos.length === 0 ? <p className="text-sm text-[var(--ink-muted)]">No photos yet.</p> : null}
 
       <div className="grid gap-3 md:grid-cols-3">
         {photos.map((photo) => {

@@ -75,7 +75,7 @@ test.beforeAll(async () => {
   orgId = org.id;
   await prisma.orgModuleGrant.createMany({ data: Object.values(OrgModule).map((module) => ({ orgId, module })) });
   await e2eMainBranch(prisma, orgId);
-  for (const role of ["ADMIN", "FRONT_DESK"] as const) {
+  for (const role of ["ADMIN", "FRONT_DESK", "SALES", "FINANCE"] as const) {
     const email = `job-intake-${role.toLowerCase()}@example.invalid`;
     const user = await prisma.user.upsert({
       where: { email },
@@ -145,6 +145,33 @@ test("one tap on Next while typing moves on, and the photos are saved with the j
   expect(sent[0]).toContain("front.png");
   expect(sent[0]).toContain(job.id);
 
+  // And they are seen on the job, in a section of their own. History, where
+  // they were, failed on every job for six weeks: the page had stopped loading
+  // the photos it shows.
+  const section = (name: string) => page.getByRole("main").getByRole("button", { name, exact: true });
+  await page.goto(`/jobs/${job.id}`);
+  await page.waitForLoadState("networkidle");
+  await section("Photos").tap();
+  await expect(page.getByText("No photos yet.")).toBeVisible();
+  await expect(page.getByLabel("When it was taken").locator("option")).toHaveText(["Before"]);
+  const photo = await prisma.photo.create({ data: { orgId, jobId: job.id, url: "e2e", label: "before" } });
+  await page.goto(`/jobs/${job.id}?tab=photos`);
+  await expect(page.locator(`img[alt="before"][src="/api/photos/${photo.id}"]`)).toBeVisible();
+  // A client's unread reply is marked on History, the last section: both must
+  // be on a small phone's screen without sliding the row along.
+  await prisma.inboundMessage.create({ data: { orgId, jobId: job.id, wamid: `e2e-${job.id}`, from: "+256700333444", body: "Is it ready?", timestamp: new Date() } });
+  await page.setViewportSize({ width: 360, height: 664 });
+  await page.goto(`/jobs/${job.id}?tab=photos`);
+  await page.waitForLoadState("networkidle");
+  await section("History 1").scrollIntoViewIfNeeded();
+  expect(await section("History 1").evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
+  await expect(section("History 1")).toBeInViewport({ ratio: 1 });
+  for (const name of ["Work", "Money", "History 1"]) {
+    await section(name).tap();
+    await expect(page.getByText("Could not load this job")).toBeHidden();
+  }
+  await expect(page.getByText("Activity log")).toBeVisible();
+
   // The front desk may add photos to the job it has just booked in, and only
   // "before" ones. Storage is off here, so being allowed shows as that refusal.
   await page.unroute("**/api/upload");
@@ -155,6 +182,30 @@ test("one tap on Next while typing moves on, and the photos are saved with the j
   expect((await upload("after")).status()).toBe(403);
   await prisma.auditLog.deleteMany({ where: { jobId: job.id, action: "JOB_CREATED" } });
   expect((await upload("before")).status()).toBe(403);
+  // Nobody is offered a button that would refuse them.
+  await page.goto(`/jobs/${job.id}?tab=photos`);
+  await expect(page.locator(`img[alt="before"][src="/api/photos/${photo.id}"]`)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+});
+
+test("sales see a job's photos, and finance is not shown the section", async ({ page }) => {
+  const photo = await prisma.photo.findFirstOrThrow({ where: { orgId } });
+  const open = () => page.goto(`/jobs/${photo.jobId}?tab=photos`);
+  await login(page, "job-intake-sales@example.invalid");
+  await open();
+  await expect(page.locator(`img[alt="before"][src="/api/photos/${photo.id}"]`)).toBeVisible();
+  // Allowed, so the answer is that this made-up file is not in storage.
+  expect((await page.request.get(`/api/photos/${photo.id}`)).status()).toBe(404);
+  await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await login(page, "job-intake-finance@example.invalid");
+  await open();
+  const sections = page.getByRole("main");
+  await expect(sections.getByRole("button", { name: "History", exact: true })).toBeVisible();
+  await expect(sections.getByRole("button", { name: /^Photos/ })).toHaveCount(0);
+  await expect(page.locator('img[src^="/api/photos/"]')).toHaveCount(0);
+  expect((await page.request.get(`/api/photos/${photo.id}`)).status()).toBe(403);
 });
 
 test("a photo that cannot be saved is said, and the job still stands", async ({ page }) => {

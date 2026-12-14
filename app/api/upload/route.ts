@@ -4,12 +4,12 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import { can } from "@/lib/permissions";
 import { branchWhere } from "@/lib/branches/scope";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { sanitizeText } from "@/lib/sanitize";
 import { getUploadsRoot } from "@/lib/storage";
 import { UPLOAD_TOO_LARGE_MESSAGE } from "@/lib/upload-limits";
+import { photosAllowed } from "@/lib/jobs/photo-access";
 import { uploadJobImage, deleteBlobObject } from "@/lib/blob-storage";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -63,30 +63,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
   }
 
-  const roleAllowed = [
-    "ADMIN",
-    "OPS",
-    "TECHNICIAN_INTERNAL",
-    "TECHNICIAN_EXTERNAL",
-  ].includes(user.role);
-  // Whoever books a device in adds its "before" photos there and then, whatever
-  // their role: the intake form sends them here once the job exists.
-  const bookingItIn =
-    label === "before"
-    && can.createJob(user)
-    && job.createdById === session.user.id
-    && (await prisma.auditLog.count({
-      where: { orgId, jobId, action: "JOB_CREATED", createdAt: { gte: new Date(Date.now() - 60 * 60_000) } },
-    })) > 0;
-  if (!roleAllowed && !bookingItIn) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  if (
-    (user.role === "TECHNICIAN_INTERNAL" || user.role === "TECHNICIAN_EXTERNAL") &&
-    job.assignedToId !== session.user.id &&
-    !bookingItIn
-  ) {
+  const booked = await prisma.auditLog.findFirst({
+    where: { orgId, jobId, action: "JOB_CREATED" },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  const allowed = photosAllowed(user, job, booked?.createdAt ?? null);
+  if (allowed === "none" || (allowed === "before" && label !== "before")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -20,6 +20,7 @@ import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { AuditTimeline } from "@/components/shared/AuditTimeline";
 import { PhotoUploader } from "@/components/shared/PhotoUploader";
+import type { PhotosAllowed } from "@/lib/jobs/photo-access";
 import { resolveTechCost } from "@/lib/billing";
 import { formatEATDateTime, formatEATMediumDate, formatElapsedHours, eatDateKey } from "@/lib/date-eat";
 import { canGenerateInvoiceForStatus, canGenerateQuotationForStatus } from "@/lib/documents";
@@ -35,6 +36,16 @@ import { jobAttentionItems } from "@/lib/jobs/attention";
 import { openWorkSections } from "@/lib/jobs/work-sections";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+type Segment = "work" | "money" | "photos" | "history" | "assessment";
+
+/** Slides the row along to the chosen tab, where a small phone cuts it off. */
+const showTab = (tab: HTMLButtonElement | null) => {
+  const row = tab?.parentElement;
+  if (!tab || !row) return;
+  const over = tab.getBoundingClientRect().right - row.getBoundingClientRect().right;
+  if (over > 0) row.scrollLeft += over + 16;
+};
+
 const tabs = ["overview", "client", "diagnosis", "repair", "financials", "documents", "timeline", "photos", "messages"] as const;
 
 function formatUtcDateTime(value: Date | string) {
@@ -610,7 +621,8 @@ type Props = {
       createdAt: Date;
       user: { name: string };
     }>;
-    photos: Array<{ id: string; url: string; label: string | null; visibility?: string | null }>;
+    /** Left out for someone who may not look at them. */
+    photos?: Array<{ id: string; label: string | null; visibility?: string | null }>;
     inboundMessages?: Array<{
       id: string;
       from: string;
@@ -655,22 +667,26 @@ type Props = {
   /** Collection & delivery visits for the job, with schedule buttons. */
   visitsSlot?: ReactNode;
   portalSlot?: ReactNode;
+  /** Which photos this person may add; the upload route applies the same rule. */
+  canAddPhotos?: PhotosAllowed;
 };
 
-export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot }: Props) {
+export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
   const router = useRouter();
-  const tabToSegment = (t: string): "work" | "money" | "history" | "assessment" =>
+  const tabToSegment = (t: string): Segment =>
     t === "financials" || t === "documents"
       ? "money"
-      : t === "photos" || t === "messages"
-        ? "history"
-        : t === "assessment" && assessmentSlot
-          ? "assessment"
-          : "work";
-  const [segment, setSegment] = useState<"work" | "money" | "history" | "assessment">(() =>
+      : t === "photos" && job.photos
+        ? "photos"
+        : t === "messages"
+          ? "history"
+          : t === "assessment" && assessmentSlot
+            ? "assessment"
+            : "work";
+  const [segment, setSegment] = useState<Segment>(() =>
     // The front desk opens a job to take money or hand it over, so it lands
     // on Money; whoever repairs it lands on Work.
     initialTab ? tabToSegment(initialTab) : role === "FRONT_DESK" && can.viewFinancials({ role, permissions }) ? "money" : "work",
@@ -1500,27 +1516,31 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       </aside>
       <div className="order-1 min-w-0 space-y-3 lg:order-2">
 
-      {/* ── Segment nav — Work · Money · History ── */}
+      {/* ── Segment nav — Work · Money · Photos · History ── */}
       {/* Underline tabs, as on the job list; Move account sits at the far end
           instead of floating on its own line under them. */}
-      <div className="sticky top-0 z-20 -mx-4 flex items-center gap-1 overflow-x-auto border-b border-[var(--line)] bg-[var(--bg)]/95 px-4 backdrop-blur-sm [scrollbar-width:none] lg:static lg:mx-0 lg:bg-transparent lg:px-0">
+      <div className="sticky top-0 z-20 -mx-4 flex items-center overflow-x-auto border-b border-[var(--line)] bg-[var(--bg)]/95 sm:gap-1 px-4 backdrop-blur-sm [scrollbar-width:none] lg:static lg:mx-0 lg:bg-transparent lg:px-0">
         {([
           { key: "work", label: "Work" },
           { key: "money", label: "Money" },
-          ...(assessmentSlot ? [{ key: "assessment", label: "Assessment" } as const] : []),
+          ...(job.photos ? [{ key: "photos", label: "Photos" } as const] : []),
+          // Before Assessment: its unread mark must show on the smallest phone.
           { key: "history", label: "History" },
+          ...(assessmentSlot ? [{ key: "assessment", label: "Assessment" } as const] : []),
         ] as const).map((s) => (
           <button
             type="button"
             key={s.key}
+            ref={segment === s.key ? showTab : undefined}
             onClick={() => setSegment(s.key)}
-            className={`relative shrink-0 px-3 py-2.5 text-[0.875rem] font-medium transition-colors ${
+            className={`relative shrink-0 px-2 sm:px-3 py-2.5 text-[0.875rem] font-medium transition-colors ${
               segment === s.key
                 ? "text-[var(--ink)] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-[var(--accent)]"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
             }`}
           >
             {s.label}
+            {s.key === "photos" && job.photos?.length ? <span className="hidden text-[var(--ink-muted)] sm:inline">{` (${job.photos.length})`}</span> : null}
             {s.key === "history" && unreadCount > 0 ? (
               <span className="ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[0.6875rem] font-bold text-white">
                 {unreadCount}
@@ -1536,6 +1556,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       {/* Assessment report — folded in as its own tab instead of stacked below the page. */}
       {segment === "assessment" ? (
         <div className="space-y-3">{assessmentSlot}</div>
+      ) : null}
+
+      {segment === "photos" && job.photos ? (
+        <div className={panelShellClass}>
+          <PhotoUploader jobId={job.id} photos={job.photos} canAdd={canAddPhotos} canDelete={role === "ADMIN"} canManageVisibility={role === "ADMIN" || role === "OPS"} />
+        </div>
       ) : null}
 
       {/* Reassign the job to another client account — an admin action, surfaced as
@@ -2727,18 +2753,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         <div className={panelShellClass}>
           <p className="mb-3 text-xs font-semibold text-[var(--ink-muted)]">Activity log</p>
           <AuditTimeline items={job.auditLogs} />
-        </div>
-      ) : null}
-
-      {segment === "history" ? (
-        <div className={panelShellClass}>
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-semibold text-[var(--ink)]">Photos</p>
-            {job.photos.length > 0 ? (
-              <span className="rounded-full bg-[var(--panel-strong)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)]">{job.photos.length}</span>
-            ) : null}
-          </div>
-          <PhotoUploader jobId={job.id} photos={job.photos} canDelete={role === "ADMIN"} canManageVisibility={role === "ADMIN" || role === "OPS"} />
         </div>
       ) : null}
 

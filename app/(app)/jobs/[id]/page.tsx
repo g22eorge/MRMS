@@ -16,6 +16,7 @@ import { WarrantyClaimsPanel } from "@/components/jobs/WarrantyClaimsPanel";
 import { staffReplyRepairMessageAction } from "./portal-message-actions";
 import { canManageJobAssessment } from "./assessment-access";
 import { generateAssessmentAction, updateAssessmentAction, publishAssessmentAction, deleteAssessmentAction, setWarrantyAction } from "./assessment-actions";
+import { maySeePhotos, photosAllowed } from "@/lib/jobs/photo-access";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, sumCreditedBase } from "@/lib/commercial/amount-owed";
 import { canViewJobDocumentTimeline } from "@/lib/documents/routes";
@@ -123,6 +124,7 @@ export default async function JobDetailPage({
   const includeBase = {
     client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
     assignedTo: true,
+    photos: { select: { id: true, label: true, visibility: true }, orderBy: { uploadedAt: "asc" as const } },
     auditLogs: {
       include: { user: { select: { name: true } } },
       orderBy: { createdAt: "desc" as const },
@@ -239,6 +241,7 @@ export default async function JobDetailPage({
 
   const jobWithBilling = {
     ...job,
+    photos: maySeePhotos(user, job) ? job.photos : undefined,
     externalTechBill: getExternalTechBill(job),
     clientBill: getClientBill(job),
     // The name kept on the entry when the account has since been removed.
@@ -669,6 +672,7 @@ export default async function JobDetailPage({
       moveSlot={movePanel}
       portalSlot={portalPanel}
       visitsSlot={visitsPanel}
+      canAddPhotos={photosAllowed(user, job, job.auditLogs.find((log) => log.action === "JOB_CREATED")?.createdAt ?? null)}
     />
     </>
   );
