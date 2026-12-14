@@ -106,6 +106,9 @@ jobs:
       - run: bun run prisma:generate
       - run: bun run lint
       - run: bunx tsc --noEmit
+        env:
+          # As in ci.yml: the default ran out on 2026-12-14 and stopped a deploy.
+          NODE_OPTIONS: --max-old-space-size=6144
       - run: bun run test:unit
       # No `bun run build` here. The `app` image runs exactly that build
       # (scripts/build.mjs, in the Dockerfile's `builder` stage) and the deploy
