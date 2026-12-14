@@ -51,12 +51,6 @@ export async function movePhotosToJob(tx: TxClient, orgId: string, requestId: st
   return photos.length;
 }
 
-/** Where a request's photos are stored, to delete once the request is gone. */
-export async function requestPhotoFiles(orgId: string, requestId: string): Promise<string[]> {
-  const photos = await prisma.repairRequestPhoto.findMany({ where: { orgId, requestId }, select: { storageKey: true, url: true } });
-  return photos.map((photo) => photo.storageKey || photo.url);
-}
-
 /** Deletes files no record uses any more. One that stays is found later by the console's leftover files. */
 export async function deleteRequestFiles(refs: string[]): Promise<string[]> {
   if (refs.length === 0) return [];

@@ -3,7 +3,7 @@ import { linkOriginForOrg } from "@/lib/org-links";
 import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type TxClient } from "@/lib/prisma";
 import { orgsWithModule } from "@/lib/module-where";
 import { messageProviders } from "@/lib/notifications/providers";
 import {
@@ -586,6 +586,21 @@ export async function discardMessage(orgId: string, id: string): Promise<boolean
 export async function cancelPendingJobMessages(orgId: string, jobId: string, why: string): Promise<number> {
   const result = await prisma.outboundMessage.updateMany({
     where: { orgId, jobId, status: { in: ["PENDING", "FAILED"] } },
+    data: { status: "DEAD", nextAttemptAt: new Date(0), lockedAt: null, lastError: why },
+  });
+  return result.count;
+}
+
+/**
+ * The same for a repair request. A message that also names one of the
+ * `keepNumbers` is left to go out: it is about that request too.
+ */
+export async function cancelPendingRequestMessages(db: Pick<TxClient, "outboundMessage">, orgId: string, repairRequestId: string, keepNumbers: string[], why: string): Promise<number> {
+  const result = await db.outboundMessage.updateMany({
+    where: {
+      orgId, repairRequestId, jobId: null, status: { in: ["PENDING", "FAILED"] },
+      NOT: keepNumbers.map((number) => ({ body: { contains: number } })),
+    },
     data: { status: "DEAD", nextAttemptAt: new Date(0), lockedAt: null, lastError: why },
   });
   return result.count;

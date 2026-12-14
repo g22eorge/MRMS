@@ -17,7 +17,9 @@ import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
 import { sendIntakeDecision } from "@/lib/notifications/client-messages";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { convertRepairRequest } from "@/lib/repair-requests/convert";
-import { deleteRequestFiles, REQUEST_PHOTOS, requestPhotoFiles } from "@/lib/repair-requests/photos";
+import { withLiveJobs } from "@/lib/repair-requests/linked-jobs";
+import { deleteRepairRequest } from "@/lib/repair-requests/delete";
+import { REQUEST_PHOTOS } from "@/lib/repair-requests/photos";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const listSchema = z.object({
@@ -39,7 +41,7 @@ export async function listRepairRequestsAction(input?: { take?: number }) {
     take,
   });
 
-  return { success: true as const, requests };
+  return { success: true as const, requests: await withLiveJobs(orgId, requests) };
 }
 
 export async function readRepairRequestAction(id: string) {
@@ -102,17 +104,18 @@ export async function updateRepairRequestDetailsAction(formData: FormData) {
   if (payload.data.handoverMethod !== undefined) data.handoverMethod = payload.data.handoverMethod;
   if (payload.data.problemDescription !== undefined) data.problemDescription = sanitizeText(payload.data.problemDescription);
 
-  const existing = await prisma.repairRequest.findFirst({
+  const found = await prisma.repairRequest.findFirst({
     where: { id: payload.data.id, orgId, ...branchWhere(user) },
-    select: { id: true, requestStatus: true, linkedJobId: true },
+    select: { id: true },
   });
 
-  if (!existing) return { error: "Not found" } as const;
+  if (!found) return { error: "Not found" } as const;
 
-  const updated = await prisma.repairRequest.update({ where: { id: payload.data.id }, data, include: REQUEST_PHOTOS });
+  const saved = await prisma.repairRequest.update({ where: { id: payload.data.id }, data, include: REQUEST_PHOTOS });
+  const [updated] = await withLiveJobs(orgId, [saved]);
 
   // If the request was converted, keep the linked Job in sync for key intake fields.
-  if (existing.requestStatus === "CONVERTED_TO_JOB" && existing.linkedJobId) {
+  if (updated.requestStatus === "CONVERTED_TO_JOB" && updated.linkedJobId) {
     const jobData: Record<string, unknown> = {};
     if (payload.data.deviceType !== undefined) jobData.deviceType = payload.data.deviceType;
     if (payload.data.brand !== undefined) jobData.brand = sanitizeText(payload.data.brand);
@@ -126,16 +129,16 @@ export async function updateRepairRequestDetailsAction(formData: FormData) {
 
     if (Object.keys(jobData).length > 0) {
       await prisma.$transaction([
-        prisma.job.update({ where: { id: existing.linkedJobId, orgId }, data: jobData }),
+        prisma.job.update({ where: { id: updated.linkedJobId, orgId }, data: jobData }),
         jobHistoryWrite(prisma, {
-            jobId: existing.linkedJobId,
+            jobId: updated.linkedJobId,
             userId: user.id,
             action: "JOB_SYNCED_FROM_REQUEST",
-            detail: JSON.stringify({ requestId: existing.id, fields: Object.keys(jobData) }),
+            detail: JSON.stringify({ requestId: updated.id, fields: Object.keys(jobData) }),
             orgId,
           }),
       ]);
-      revalidatePath(`/jobs/${existing.linkedJobId}`);
+      revalidatePath(`/jobs/${updated.linkedJobId}`);
       revalidatePath("/jobs");
     }
   }
@@ -219,10 +222,12 @@ export async function setRepairRequestStatusAction(input: { id: string; status: 
     }
 
     // Approve / Reject / Pending
-    const updated = await prisma.repairRequest.update({
-      where: { id: req.id },
+    // Not one that became a job meanwhile: a screen left open still offers these.
+    const [updated] = await prisma.repairRequest.updateManyAndReturn({
+      where: { id: req.id, orgId, requestStatus: { not: "CONVERTED_TO_JOB" } },
       data: { requestStatus: parsed.data.status as RepairRequestStatus },
     });
+    if (!updated) return { error: "This request has already been converted to a job." } as const;
 
     if (parsed.data.status === "APPROVED" || parsed.data.status === "REJECTED") {
       await sendIntakeDecision({
@@ -259,16 +264,9 @@ export async function deleteRepairRequestAction(formData: FormData) {
   const parsed = deleteSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Invalid request" } as const;
 
-  const existing = await prisma.repairRequest.findFirst({ where: { id: parsed.data.id, orgId } });
-  if (!existing) return { success: true as const };
-
-  if (existing.requestStatus === "CONVERTED_TO_JOB") {
-    return { error: "Cannot delete: request is already converted to a job." } as const;
+  if ((await deleteRepairRequest(orgId, parsed.data.id)) === "HAS_JOB") {
+    return { error: "This request became a job. Delete the job first." } as const;
   }
-
-  const files = await requestPhotoFiles(orgId, parsed.data.id);
-  await prisma.repairRequest.deleteMany({ where: { id: parsed.data.id, orgId } });
-  await deleteRequestFiles(files);
   revalidatePath("/intake");
   return { success: true as const };
 }

@@ -250,6 +250,12 @@ function RequestDrawer({
           </div>
         </div>
 
+        {isConverted && !req.linkedJobId ? (
+          <div className="px-6 py-3 border-b border-[var(--line)] bg-[var(--panel-strong)]">
+            <p className="text-xs text-[var(--ink)] font-medium">Its job has been deleted.</p>
+          </div>
+        ) : null}
+
         {/* converted — open job banner */}
         {isConverted && req.linkedJobId && (
           <div className="px-6 py-3 border-b border-[var(--line)] bg-[var(--panel-strong)] flex items-center justify-between gap-3">
@@ -434,7 +440,7 @@ function RequestDrawer({
                         Schedule collection
                       </a>
                     )}
-                    {!req.linkedJobId && req.handoverStatus !== "COMPLETED" ? (
+                    {!req.linkedJobId && !isConverted && req.handoverStatus !== "COMPLETED" ? (
                       <span className="text-[0.75rem] text-[var(--ink-muted)]">Convert to a job first to link the visit to it.</span>
                     ) : null}
                   </div>

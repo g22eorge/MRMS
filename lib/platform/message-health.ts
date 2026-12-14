@@ -87,7 +87,7 @@ export async function loadMessageHealth(now = new Date()): Promise<MessageHealth
         -- deleted). One that was never tried, or was withdrawn, did not fail.
         AND ("status"::text = 'SENT' OR ("status"::text IN ('FAILED', 'DEAD')
           AND ("attemptCount" > 0 OR "lastAttemptAt" IS NOT NULL)
-          AND coalesce("lastError", '') NOT IN ('Job deleted', 'Job moved to another client', 'Replaced by a later status change')))
+          AND coalesce("lastError", '') NOT IN ('Job deleted', 'Request deleted', 'Job moved to another client', 'Replaced by a later status change')))
     ), n AS (
       SELECT m.*, max(at) FILTER (WHERE NOT bad) OVER (PARTITION BY "orgId", channel) AS last_ok FROM m
     )

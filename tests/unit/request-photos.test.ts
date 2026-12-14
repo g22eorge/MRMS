@@ -21,6 +21,7 @@ import { createOrg, createUser, mainBranch, setupTestDb, teardownTestDb } from "
 const { requestFromPhotoToken, requestPhotoToken } = await import("@/lib/repair-requests/photo-token");
 const { pruneRequestPhotos } = await import("@/lib/repair-requests/photos");
 const { convertRepairRequest } = await import("@/lib/repair-requests/convert");
+const { deleteRepairRequest } = await import("@/lib/repair-requests/delete");
 const { organisationFiles } = await import("@/lib/workspace/stored-files");
 const { POST } = await import("@/app/api/repair-requests/photos/route");
 
@@ -143,4 +144,36 @@ test("deleting a business takes its requests' photos with it", async () => {
   const request = await newRequest();
   await keep(request.id, "in-a-business");
   expect(await organisationFiles(db, orgId)).toContain("in-a-business");
+});
+
+describe("deleting a request", () => {
+  const message = (repairRequestId: string, body: string) =>
+    db.outboundMessage.create({ data: { orgId, repairRequestId, channel: "WHATSAPP", type: "REPAIR_REQUEST_CONFIRMATION", to: "x", body, status: "FAILED" } });
+
+  test("refuses while its job exists, whatever its status says", async () => {
+    const request = await newRequest();
+    const made = await convertRepairRequest({ orgId, requestId: request.id, actorUserId: userId });
+    expect(await deleteRepairRequest(orgId, request.id)).toBe("HAS_JOB");
+    await db.repairRequest.update({ where: { id: request.id }, data: { requestStatus: "APPROVED" } });
+    expect(await deleteRepairRequest(orgId, request.id)).toBe("HAS_JOB");
+    expect(await deleteRepairRequest("another-business", request.id)).toBe("NOT_FOUND");
+
+    if (made.status !== "CONVERTED") throw new Error(made.status);
+    await db.job.delete({ where: { id: made.jobId } });
+    expect(await deleteRepairRequest(orgId, request.id)).toBe("DELETED");
+  });
+
+  test("its photos go, and its waiting messages stop, except one about another device too", async () => {
+    const request = await newRequest();
+    const other = await newRequest();
+    await db.repairRequest.update({ where: { id: other.id }, data: { phone: request.phone } });
+    await db.repairRequest.update({ where: { id: request.id }, data: { requestStatus: "CONVERTED_TO_JOB", linkedJobId: "a-deleted-job" } });
+    await keep(request.id, "goes-with-request");
+    const alone = await message(request.id, `Received ${request.requestNumber}`);
+    const shared = await message(request.id, `Received ${request.requestNumber} and ${other.requestNumber}`);
+    expect(await deleteRepairRequest(orgId, request.id)).toBe("DELETED");
+    expect(deleted).toEqual(["goes-with-request"]);
+    const status = async (id: string) => (await db.outboundMessage.findUniqueOrThrow({ where: { id } })).status;
+    expect([await status(alone.id), await status(shared.id)]).toEqual(["DEAD", "FAILED"]);
+  });
 });

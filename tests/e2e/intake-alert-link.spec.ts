@@ -79,8 +79,60 @@ test("an alert's link leads through sign-in to its own request", async ({ page }
   expect(await page.content()).not.toContain("Hidden Person");
 });
 
+test("a converted request can be deleted once its job is gone, and not before", async ({ page }) => {
+  const org = await business(`${ORG_SLUG}-gone`);
+  const email = "intake-gone-admin@example.invalid";
+  const user = await prisma.user.upsert({
+    where: { email },
+    update: { orgId: org.id, role: "ADMIN", isActive: true, emailVerified: true },
+    create: { orgId: org.id, name: "Intake Gone Admin", email, role: "ADMIN", isActive: true, emailVerified: true },
+  });
+  await ensureAccount(user.id);
+  const branchId = await e2eMainBranch(prisma, org.id);
+  const client = await prisma.client.create({ data: { orgId: org.id, fullName: "Gone Person", phone: "+256700555666" } });
+  const job = await prisma.job.create({
+    data: { orgId: org.id, branchId, jobNumber: "E2E-GONE-JOB", clientId: client.id, createdById: user.id, deviceType: "WINDOWS_PC", brand: "HP", model: "", issueDescription: "x" },
+  });
+  const kept = await request(org.id, "E2E-GONE-1", "Kept Person");
+  const gone = await request(org.id, "E2E-GONE-2", "Gone Person");
+  await prisma.repairRequest.update({ where: { id: kept.id }, data: { requestStatus: "CONVERTED_TO_JOB", linkedJobId: job.id } });
+  await prisma.repairRequest.update({ where: { id: gone.id }, data: { requestStatus: "CONVERTED_TO_JOB", linkedJobId: "a-deleted-job" } });
+  const queued = await prisma.outboundMessage.create({
+    data: { orgId: org.id, repairRequestId: gone.id, channel: "WHATSAPP", type: "REPAIR_REQUEST_CONFIRMATION", to: "+256700555666", body: "x", status: "FAILED", nextAttemptAt: new Date("2099-01-01") },
+  });
+
+  async function removeOpen() {
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).last().click();
+  }
+
+  await page.goto(`/intake/${kept.id}`);
+  await signIn(page, email);
+  await expect(page.getByRole("link", { name: "Open job", exact: true })).toBeVisible({ timeout: 30000 });
+  await removeOpen();
+  await expect(page.getByText("This request became a job. Delete the job first.")).toBeVisible();
+  expect(await prisma.repairRequest.count({ where: { id: kept.id } })).toBe(1);
+
+  await page.goto(`/intake/${gone.id}`);
+  await expect(page.getByText("Its job has been deleted.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open job", exact: true })).toHaveCount(0);
+
+  // Its details can still be edited.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Model").fill("EliteBook");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Request updated")).toBeVisible();
+  await expect(page.getByText("Its job has been deleted.")).toBeVisible();
+
+  await removeOpen();
+  await expect(page.getByText("Request deleted")).toBeVisible();
+  expect(await prisma.repairRequest.count({ where: { id: gone.id } })).toBe(0);
+  expect(await prisma.outboundMessage.findUnique({ where: { id: queued.id }, select: { status: true, lastError: true } })).toEqual({ status: "DEAD", lastError: "Request deleted" });
+});
+
 test.afterAll(async () => {
   await destroyE2eOrg(prisma, ORG_SLUG);
   await destroyE2eOrg(prisma, `${ORG_SLUG}-other`);
+  await destroyE2eOrg(prisma, `${ORG_SLUG}-gone`);
   await prisma.$disconnect();
 });

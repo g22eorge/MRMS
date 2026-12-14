@@ -7,6 +7,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { getOrgModules } from "@/lib/module-access";
+import { withLiveJobs } from "@/lib/repair-requests/linked-jobs";
 import { REQUEST_PHOTOS } from "@/lib/repair-requests/photos";
 
 export const dynamic = "force-dynamic";
@@ -25,18 +26,19 @@ export default async function IntakePage({
   // Someone limited to a branch sees that branch's requests only (ADR-012);
   // anyone else may narrow the queue to one branch with ?branch=<id>.
   const branchView = await resolveBranchView(orgId, user, params.branch);
-  const requests = await prisma.repairRequest.findMany({
+  const requests = await withLiveJobs(orgId, await prisma.repairRequest.findMany({
     where: { orgId, ...branchView.where },
     orderBy: { createdAt: "desc" },
     include: REQUEST_PHOTOS,
     take: 200,
-  });
+  }));
   // An alert names its request, which may be older than the list reaches. The
   // same business and branch limits apply; one they may not see just is not open.
   const asked = typeof params.request === "string" ? params.request : null;
   const opened = asked
     ? requests.find((r) => r.id === asked)
-      ?? (await prisma.repairRequest.findFirst({ where: { AND: [{ id: asked, orgId }, branchView.where] }, include: REQUEST_PHOTOS }))
+      ?? (await withLiveJobs(orgId, await prisma.repairRequest.findMany({ where: { AND: [{ id: asked, orgId }, branchView.where] }, include: REQUEST_PHOTOS, take: 1 })))[0]
+      ?? null
     : null;
 
   const fieldEnabled = await getOrgModules(orgId as string).then((m) => m.has("FIELD")).catch(() => false);
