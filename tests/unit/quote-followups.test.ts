@@ -4,6 +4,8 @@ import {
   DEFAULT_DRAFT_STALE_DAYS,
   buildQuoteFollowUpMessages,
   computeQuoteDaysPending,
+  canExpireQuotationDrafts,
+  canSendQuoteFollowUps,
   shouldExpireQuotationDraft,
 } from "../../lib/commercial/quote-followups";
 
@@ -43,6 +45,13 @@ describe("quote follow-ups", () => {
     ).toBe(true);
   });
 
+  it("keeps a draft through its last valid day", () => {
+    const draft = { status: "DRAFT" as const, createdAt: new Date("2026-07-01"), validUntil: new Date("2026-07-10") };
+    const midday = new Date("2026-07-10T09:00:00Z");
+    expect(shouldExpireQuotationDraft(draft, { now: midday, today: new Date("2026-07-09T21:00:00Z") })).toBe(false);
+    expect(shouldExpireQuotationDraft(draft, { now: new Date("2026-07-11T09:00:00Z"), today: new Date("2026-07-10T21:00:00Z") })).toBe(true);
+  });
+
   it("expires drafts older than stale threshold", () => {
     const createdAt = new Date("2026-06-01");
     const now = new Date("2026-07-14");
@@ -61,5 +70,14 @@ describe("quote follow-ups", () => {
         { now: new Date("2026-07-14") },
       ),
     ).toBe(false);
+  });
+
+  it("offers each action only to someone it accepts", () => {
+    for (const role of ["FINANCE", "FRONT_DESK"] as const) {
+      expect(canSendQuoteFollowUps({ role })).toBe(false);
+      expect(canExpireQuotationDrafts({ role })).toBe(false);
+    }
+    expect(canSendQuoteFollowUps({ role: "ADMIN" })).toBe(true);
+    expect(canExpireQuotationDrafts({ role: "OPS" })).toBe(true);
   });
 });

@@ -37,7 +37,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { enumLabel } from "@/lib/labels";
 import { DocListToolbar } from "../invoices/DocListToolbar";
 import { QuoteFollowUpButton, QuoteFollowUpBulkButton, ExpireStaleDraftsButton } from "@/components/documents/QuotationFollowUpForms";
-import { countQuoteFollowUpTargets, countStaleQuotationDrafts } from "@/lib/commercial/quote-followups";
+import { canExpireQuotationDrafts, canSendQuoteFollowUps, countQuoteFollowUpTargets, countStaleQuotationDrafts } from "@/lib/commercial/quote-followups";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatEATDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -279,6 +279,20 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         />
 
         {(() => {
+          // For the whole list, so in the bar over it. Only there when there is
+          // something to do: these are the one way to reach either action.
+          const offerFollowUp = followUpTotal > 0 && canSendQuoteFollowUps(user);
+          const offerExpire = staleDraftCount > 0 && canExpireQuotationDrafts(user);
+          const listMenu = offerFollowUp || offerExpire ? (
+            <RowActionsMenu label="More for this list">
+              {offerFollowUp ? (
+                <QuoteFollowUpBulkButton quotations={followUpTargets.quotations} jobs={followUpTargets.jobs} context={followUpContext} />
+              ) : null}
+              {offerExpire ? (
+                <ExpireStaleDraftsButton count={staleDraftCount} context={followUpContext} />
+              ) : null}
+            </RowActionsMenu>
+          ) : null;
           const size = pageSize !== PAGE_SIZE ? String(pageSize) : "";
           const href = (status: string, query: string) => {
             const p = new URLSearchParams();
@@ -308,6 +322,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
               phonePlaceholder="Search quotations"
               tabs={TABS.map((t) => ({ ...t, href: href(t.key, q), active: statusFilter === t.key }))}
               extra={
+                <>
                 <a
                   href={`/api/lists/export?${new URLSearchParams({ type: "quotations", ...(q ? { q } : {}), ...(statusFilter !== "ALL" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
                   className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -315,30 +330,14 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
                 >
                   Export
                 </a>
+                {listMenu}
+                </>
               }
               primary={canCreate ? <QuotationNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}
-              phonePrimary={canCreate ? <QuotationNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}
+              phonePrimary={<>{listMenu}{canCreate ? <QuotationNewButton className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" /> : null}</>}
             />
           );
         })()}
-
-      {/* Restored. "Quote follow-up nudges + draft expiry policy" shipped whole
-          — engine, server actions, tests, documentation — and then a cleanup
-          commit removed QuotationFollowUpForms.tsx as an unused component. It
-          was unused because the page had already stopped rendering it, so the
-          cleanup cemented the loss rather than causing it. The engine and the
-          three actions were left behind, still tested, still passing, with no
-          way for anyone to reach them. */}
-      {(followUpTotal > 0 || staleDraftCount > 0) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-          {followUpTotal > 0 ? (
-            <QuoteFollowUpBulkButton quotations={followUpTargets.quotations} jobs={followUpTargets.jobs} context={followUpContext} />
-          ) : null}
-          {staleDraftCount > 0 ? (
-            <ExpireStaleDraftsButton count={staleDraftCount} context={followUpContext} />
-          ) : null}
-        </div>
-      )}
 
       <div>
   <BulkSelectionProvider pageIds={rows.map((r) => r.id)}>
@@ -392,7 +391,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
             <input type="hidden" name="channel" value="whatsapp" />
             <MenuActionButton icon="whatsapp" tone="success">Send by WhatsApp</MenuActionButton>
           </form>
-          {row.status === "SENT" ? (
+          {row.status === "SENT" && canSendQuoteFollowUps(user) ? (
             <QuoteFollowUpButton quotationId={row.id} context={followUpContext} compact />
           ) : null}
           <MenuSection label="Danger zone" />

@@ -165,6 +165,7 @@ describe("follow up all awaiting", () => {
     const back = await run(followUpBulk, { returnTo: "/documents/quotations", branch: southId });
     expect(back.path).toBe("/documents/quotations");
     expect(back.get("followupFailed")).toBe("2");
+    expect(back.get("failed")).toStartWith("No reminders sent. 2 could not go: ");
     expect(back.get("branch")).toBe(southId);
     expect((await run(followUpBulk, { returnTo: "/documents/quotations" })).get("followupFailed")).toBe("3");
   });
@@ -193,6 +194,7 @@ describe("expire stale drafts", () => {
     admin();
     const back = await run(expireDrafts, { returnTo: "/documents/quotations", branch: southId });
     expect(back.get("expiredDrafts")).toBe("2");
+    expect(back.get("saved")).toBe("2 drafts marked as expired");
     expect(back.get("branch")).toBe(southId);
     expect(await statuses(draftIds.south)).toEqual(["EXPIRED", "EXPIRED"]);
   });
@@ -358,9 +360,11 @@ describe("the follow-up button says what it reaches", () => {
     const { QuoteFollowUpBulkButton } = await import("@/components/documents/QuotationFollowUpForms");
     const html = (quotations: number, jobs: number) =>
       renderToStaticMarkup(createElement(QuoteFollowUpBulkButton, { quotations, jobs, context: { returnTo: "/documents/quotations", branch: "br_1" } }));
-    expect(html(3, 2)).toContain("Follow up all awaiting (3 quotations and 2 jobs)");
-    expect(html(1, 0)).toContain("Follow up all awaiting (1 quotation)");
-    expect(html(0, 1)).toContain("Follow up all awaiting (1 job)");
+    expect(html(3, 2)).toContain("Follow up 3 quotations and 2 jobs");
+    expect(html(1, 0)).toContain("Follow up 1 quotation");
+    expect(html(0, 1)).toContain("Follow up 1 job");
+    // It messages customers, so pressing it asks first instead of submitting.
+    expect(html(1, 0)).not.toContain('type="submit"');
     expect(html(1, 1)).toContain('<input type="hidden" name="branch" value="br_1"/>');
   });
 });

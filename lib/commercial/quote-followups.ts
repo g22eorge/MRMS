@@ -1,4 +1,4 @@
-import { OutboundMessageType } from "@prisma/client";
+import { OutboundMessageType, type Role } from "@prisma/client";
 
 import { formatMoney } from "@/lib/currency";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -8,11 +8,21 @@ import {
   type DocumentRecipient,
 } from "@/lib/notifications/share-document";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { startOfDayIn } from "@/lib/date-ranges";
 import { loadOrgZone } from "@/lib/org-zone";
 
 export const DEFAULT_DRAFT_STALE_DAYS = 30;
+
+/** Asked by the actions and by the menu that offers them, so neither shows what the other refuses. */
+export function canSendQuoteFollowUps(user: { role: Role; permissions?: string[] }) {
+  return canExpireQuotationDrafts(user) || can.approveQuotations(user);
+}
+
+export function canExpireQuotationDrafts(user: { role: Role; permissions?: string[] }) {
+  return ["ADMIN", "OPS"].includes(user.role) || can.createQuotations(user);
+}
 
 export type QuoteFollowUpResult =
   | { ok: true; channel: "whatsapp" | "email"; quoteNumber: string; targetType: "job" | "quotation"; targetId: string }
@@ -45,12 +55,12 @@ export function computeQuoteDaysPending(args: { anchor: Date; now?: Date }): num
 
 export function shouldExpireQuotationDraft(
   quotation: Pick<QuotationDraftRow, "status" | "createdAt" | "validUntil">,
-  options?: { staleDays?: number; now?: Date },
+  options?: { staleDays?: number; now?: Date; /** Start of the business's day: a draft is good through its last valid day. */ today?: Date },
 ): boolean {
   if (quotation.status !== "DRAFT") return false;
   const now = options?.now ?? new Date();
   const staleDays = options?.staleDays ?? DEFAULT_DRAFT_STALE_DAYS;
-  if (quotation.validUntil && quotation.validUntil.getTime() < now.getTime()) return true;
+  if (quotation.validUntil && quotation.validUntil.getTime() < (options?.today ?? now).getTime()) return true;
   const ageDays = computeQuoteDaysPending({ anchor: quotation.createdAt, now });
   return ageDays >= staleDays;
 }
@@ -341,7 +351,7 @@ async function followUpTargets(scope: BulkQuoteScope) {
 }
 
 /**
- * How many records "Follow up all" would reach, for its button: the same
+ * How many records the follow-up button would reach, for its button: the same
  * query, branch, own-documents rule and caps as sendQuoteFollowUpsBulk.
  */
 export async function countQuoteFollowUpTargets(scope: BulkQuoteScope): Promise<{ jobs: number; quotations: number }> {
@@ -397,11 +407,12 @@ async function staleDrafts(scope: DraftExpiryScope) {
     select: { id: true, quoteNumber: true, status: true, createdAt: true, validUntil: true },
     take: 200,
   });
-  return drafts.filter((row) => shouldExpireQuotationDraft(row, { staleDays, now }));
+  const today = startOfDayIn(now, await loadOrgZone(scope.orgId));
+  return drafts.filter((row) => shouldExpireQuotationDraft(row, { staleDays, now, today }));
 }
 
 /**
- * How many drafts "Expire stale drafts" would expire, for its button: the same
+ * How many drafts the expire button would expire, for its button: the same
  * query, branch, own-documents rule, staleness rule and cap as the run.
  */
 export async function countStaleQuotationDrafts(scope: DraftExpiryScope): Promise<number> {
