@@ -15,6 +15,7 @@ import { redirect } from "next/navigation";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyStockReceived } from "@/lib/notifications";
 
+import { createSupplierBillAction } from "../supplier-bills/actions";
 import { flash } from "@/lib/flash";
 import { baseQuantitiesToReverse } from "@/lib/inventory/grn-reversal";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
@@ -54,7 +55,7 @@ async function performReceipt(
   locationId: string,
   updates: ReceiptUpdate[],
   branchActor?: BranchActor,
-): Promise<void> {
+): Promise<string> {
   // GRN numbers allocate read-max: retry the whole receipt on collision.
   // Replay-safe — everything mutating lives inside the transaction.
   let grnId = "";
@@ -154,6 +155,7 @@ async function performReceipt(
 
   const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
   notifyStockReceived({ orgId, grnNumber, poReference: po.reference ?? undefined, itemCount: updates.length, actorName: actor?.name ?? actor?.email ?? "Unknown" }).catch(() => {});
+  return grnId;
 }
 
 // ── Create PO ──────────────────────────────────────────────────────────────
@@ -278,16 +280,54 @@ export async function quickCreateSupplierAction(
 // The realistic small-shop flow: bought stock over the counter, stock it in now.
 // Creates the PO as ORDERED, ensures a stock location (creating a default one if
 // the org has none — mirroring the inline location-create on the receive page),
-// and receives every line in full, so buying and stocking is a single click.
+// receives every line in full and bills it, so what is owed to the supplier is
+// there to pay. Payment stays a separate step: only that moves money.
 export async function createAndReceivePurchaseOrderAction(
   formData: FormData,
-): Promise<{ id?: string; error?: string }> {
+): Promise<{ id?: string; error?: string; outcome?: PurchaseOutcome }> {
   formData.set("issueNow", "1");
   const created = await createPurchaseOrderAction(formData);
   if (created.error || !created.id) return created;
   const poId = created.id;
 
+  // The order is saved from here on. A later step that fails must not read as
+  // a failed purchase, or saving again buys and stocks everything twice.
   const { orgId, session, user } = await requireAdmin();
+  const received = await receiveWholeOrder(poId, orgId, session.user.id, user).catch((error) => {
+    console.error("[purchase] receiving failed", { poId, error });
+  });
+  // Read back rather than trusted: the stock may be in although a step after it failed.
+  const grn = received ?? (await prisma.goodsReceived.findFirst({ where: { orgId, poId }, select: { id: true } }).catch(() => null))?.id;
+  if (!grn) return { id: poId, outcome: "NOT_RECEIVED" };
+
+  const billed = await billWholeOrder(poId, grn, orgId).catch((error) => {
+    console.error("[purchase] bill not created", { poId, error });
+    return { error: "failed" };
+  });
+  revalidatePath(`/inventory/purchase-orders/${poId}`);
+  return { id: poId, outcome: billed.error ? "NOT_BILLED" : "BILLED" };
+}
+
+type PurchaseOutcome = "BILLED" | "NOT_BILLED" | "NOT_RECEIVED";
+
+/** Bill a delivery for exactly what was bought. */
+async function billWholeOrder(poId: string, grnId: string, orgId: string): Promise<{ error?: string }> {
+  const po = await prisma.purchaseOrder.findFirstOrThrow({
+    where: { id: poId, orgId },
+    select: { supplierId: true, currency: true, orderedAt: true, items: { select: { description: true, qtyReceived: true, unitCost: true } } },
+  });
+  const bill = new FormData();
+  bill.set("supplierId", po.supplierId);
+  bill.set("poId", poId);
+  bill.set("grnId", grnId);
+  bill.set("currency", po.currency);
+  if (po.orderedAt) bill.set("issuedAt", po.orderedAt.toISOString());
+  bill.set("items", JSON.stringify(po.items.map((item) => ({ description: item.description, quantity: item.qtyReceived, unitCost: item.unitCost }))));
+  return createSupplierBillAction(bill);
+}
+
+/** Receive every line of an order in full. Returns the goods-received note. */
+async function receiveWholeOrder(poId: string, orgId: string, userId: string, user: { role: string; branchId?: string | null }): Promise<string> {
 
   // Ensure a stock location to receive into; create a default one if none exists.
   // At a location of the person's own branch (ADR-012).
@@ -307,7 +347,7 @@ export async function createAndReceivePurchaseOrderAction(
     where: { id: poId },
     include: { items: { include: { part: true } } },
   });
-  if (!po || po.orgId !== orgId) return { id: poId, error: "Order created, but receiving failed — open it and receive from there." };
+  if (!po || po.orgId !== orgId) throw new Error("Order not found after saving");
 
   const updates: ReceiptUpdate[] = po.items
     .filter((item) => item.qtyOrdered > item.qtyReceived)
@@ -321,10 +361,7 @@ export async function createAndReceivePurchaseOrderAction(
       purchaseFactor: item.part?.purchaseUomFactor && item.part.purchaseUomFactor > 0 ? item.part.purchaseUomFactor : 1,
     }));
 
-  if (updates.length) {
-    await performReceipt(orgId, session.user.id, { id: po.id, supplierId: po.supplierId, reference: po.reference, receivedAt: po.receivedAt }, location.id, updates, user);
-  }
-  return { id: poId };
+  return performReceipt(orgId, userId, { id: po.id, supplierId: po.supplierId, reference: po.reference, receivedAt: po.receivedAt }, location.id, updates, user);
 }
 
 // ── Update PO status / meta ────────────────────────────────────────────────

@@ -15,7 +15,7 @@ import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
-import { RowActionsMenu, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { reverseGoodsReceivedAction } from "@/app/(app)/inventory/purchase-orders/actions";
 import { flashError } from "@/lib/flash";
@@ -93,8 +93,10 @@ export default async function GoodsReceivedDetailPage({
   const total = grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
   const totalQty = grn.items.reduce((sum, item) => sum + item.quantity, 0);
   const linkedPoLines = grn.items.filter((item) => item.poItemId).length;
-  const billTotal = grn.supplierBills.reduce((sum, bill) => sum + bill.totalAmount, 0);
-  const billPaid = grn.supplierBills.reduce((sum, bill) => sum + bill.paidAmount, 0);
+  // A cancelled bill is not owed.
+  const liveBills = grn.supplierBills.filter((bill) => bill.status !== "CANCELLED");
+  const billTotal = liveBills.reduce((sum, bill) => sum + bill.totalAmount, 0);
+  const billPaid = liveBills.reduce((sum, bill) => sum + bill.paidAmount, 0);
   const billBalance = Math.max(0, billTotal - billPaid);
   const poOrderedQty = grn.po?.items.reduce((sum, item) => sum + item.qtyOrdered, 0) ?? 0;
   const poReceivedQty = grn.po?.items.reduce((sum, item) => sum + item.qtyReceived, 0) ?? 0;
@@ -105,9 +107,10 @@ export default async function GoodsReceivedDetailPage({
   if (grn.po) billParams.set("poId", grn.po.id);
   const newBillHref = `/inventory/supplier-bills/new?${billParams.toString()}`;
 
-  // M5: a POSTED, unbilled GRN can be reversed (voided) to undo the stock receipt.
-  const hasActiveBill = grn.supplierBills.some((b) => b.status !== "CANCELLED");
-  const canReverse = grn.status === "POSTED" && !hasActiveBill;
+  // M5: a POSTED GRN can be reversed (voided) to undo the stock receipt. One
+  // with a live bill is refused with the bill to cancel first.
+  const hasActiveBill = liveBills.length > 0;
+  const canReverse = grn.status === "POSTED";
 
   return (
     <div className="space-y-4">
@@ -153,13 +156,7 @@ export default async function GoodsReceivedDetailPage({
                 </form>
               </MenuDestructiveRow>
             </RowActionsMenu>
-          ) : (
-            // The bar's main button covers the first bill. A second bill for
-            // the same delivery is rare, so it lives here.
-            <RowActionsMenu label={`More for ${grn.grnNumber}`} size="compact">
-              <MenuActionLink href={newBillHref} icon="open">Create another bill</MenuActionLink>
-            </RowActionsMenu>
-          )
+          ) : undefined
         }
       />
 
@@ -272,7 +269,7 @@ export default async function GoodsReceivedDetailPage({
               ...(grn.po && poOrderedQty > 0
                 ? [{ label: "Order received so far", value: `${poReceivedQty.toLocaleString()} of ${poOrderedQty.toLocaleString()}` }]
                 : []),
-              ...(grn.supplierBills.length
+              ...(liveBills.length
                 ? [{ label: "Bills still to pay", value: formatMoney(billBalance, homeCurrency) }]
                 : [{ label: "Bill", value: "Not billed yet" }]),
             ]}
@@ -290,7 +287,7 @@ export default async function GoodsReceivedDetailPage({
               ...grn.supplierBills.map((bill) => ({
                 label: bill.billNumber,
                 href: `/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`,
-                sub: `bill, ${bill.status === "POSTED" ? "to pay" : enumLabel(bill.status).toLowerCase()}, ${formatMoney(Math.max(0, bill.totalAmount - bill.paidAmount), bill.currency)} left`,
+                sub: bill.status === "CANCELLED" ? "bill, cancelled" : `bill, ${bill.status === "POSTED" ? "to pay" : enumLabel(bill.status).toLowerCase()}, ${formatMoney(Math.max(0, bill.totalAmount - bill.paidAmount), bill.currency)} left`,
               })),
             ]}
           />

@@ -79,6 +79,7 @@ export const INVENTORY_PROCEDURES: Procedure[] = [
       "When the goods arrive, receive them against this order so ordered and received can be compared.",
     ],
     notes: [
+      "Already have the goods? Choose Record a purchase already received. It adds the stock and makes the supplier bill; record the payment on that bill once you have paid.",
       "Open purchase orders are counted on the Ask Duukar page next to low stock, because 'we are out of it' and 'it is already on order' are very different problems.",
     ],
     next: ["inv-goods-received"],

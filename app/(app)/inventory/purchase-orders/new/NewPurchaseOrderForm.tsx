@@ -7,6 +7,7 @@ import { useMemo, useState, useTransition } from "react";
 import { LineItemsPanel, PartSelect, lineItemInputClass } from "@/components/forms";
 import { DataTable } from "@/components/ui/DataTable";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
+import { flash, flashError } from "@/lib/flash";
 import { parseFormNumber } from "@/lib/forms/line-items";
 
 import { createPurchaseOrderAction, createAndReceivePurchaseOrderAction, quickCreateSupplierAction } from "../actions";
@@ -98,7 +99,12 @@ export function NewPurchaseOrderForm({
         setError(result.error);
         return;
       }
-      router.push(`/inventory/purchase-orders/${result.id}`);
+      const orderPath = `/inventory/purchase-orders/${result.id}`;
+      const outcome = "outcome" in result ? result.outcome : undefined;
+      if (!outcome) router.push(orderPath);
+      else if (outcome === "NOT_RECEIVED") router.push(flashError(orderPath, "Order saved, but the stock was not added. Choose Receive stock."));
+      else if (outcome === "BILLED") router.push(flash(orderPath, "Added to stock. The supplier bill is ready to pay."));
+      else router.push(flashError(orderPath, "Added to stock, but the bill was not created. Add it in Supplier bills."));
     });
   }
 
