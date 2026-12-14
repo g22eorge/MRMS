@@ -216,7 +216,7 @@ jobs:
           CARE_APP_URL_VAR: ${{ vars.CARE_APP_URL || 'https://care.eagleinfosolutions.com' }}
           # Sign in with Google (docs/deployment.md). Their own entries, so
           # ENV_CI need not be pasted again to add them.
-          GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET_VAR: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           {

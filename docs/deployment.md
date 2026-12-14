@@ -59,7 +59,7 @@ set `CARE_APP_URL`. Changing the address signs everyone on care out once.
 ### Sign in with Google
 
 Off until both are set on GitHub: `GOOGLE_CLIENT_ID` as a repository variable
-and `GOOGLE_CLIENT_SECRET` as a repository secret. The next deploy writes them
+or secret, and `GOOGLE_CLIENT_SECRET` as a repository secret. The next deploy writes them
 to `.env`, which both containers read. One OAuth client ("Web application") in
 Google Cloud serves both, with these authorised redirect URIs:
 
