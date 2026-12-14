@@ -5,7 +5,7 @@ import { requirePlatformAdmin } from "@/lib/platform-admin";
 export const dynamic = "force-dynamic";
 
 /**
- * Server errors from the last seven days, most frequent first. Each line is
+ * Errors from the last seven days, on the server and in browsers, most frequent first. Each line is
  * one distinct failure in one place, with how many times it happened and when
  * it last did. Open a line for the stack trace.
  */

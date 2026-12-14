@@ -4,6 +4,8 @@ import { useReloadIfStaleDeploy } from "./stale-deploy";
 
 import Link from "next/link";
 
+import { useReportCrash } from "@/lib/client-crash";
+
 import { PageStatePanel } from "./PageStatePanel";
 import { readOnlyMessage } from "@/lib/read-only-refusal";
 
@@ -28,6 +30,7 @@ export function PageErrorState({
   backLabel?: string;
 }) {
   const reloading = useReloadIfStaleDeploy(error);
+  useReportCrash(error);
   if (reloading) {
     return (
       <PageStatePanel eyebrow="Updated" title="The app was just updated" description="Reloading this page with the new version…" align="start" />

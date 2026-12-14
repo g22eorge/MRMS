@@ -129,6 +129,16 @@ export async function sendPasswordResetEmail(to: string, name: string, url: stri
   );
 }
 
+/** A page crashed in somebody's browser. `message` comes from that browser. */
+export async function sendCrashAlert(to: string, page: string, message: string): Promise<boolean> {
+  return send(to, `A page crashed: ${page}`, base(`
+    <h2 style="font-size:18px;font-weight:700;color:#fff;margin:0 0 12px">A page crashed in someone's browser</h2>
+    <p style="font-size:14px;line-height:1.6;margin:0 0 8px">Page: <strong>${esc(page)}</strong></p>
+    <p style="font-size:14px;line-height:1.6;margin:0 0 20px">Error: ${esc(message)}</p>
+    <p style="font-size:12px;color:#999;margin:0">The details are in the platform console, under Errors. The same crash is emailed at most once a day.</p>
+  `));
+}
+
 export type MorningSummaryEmail = {
   to: string;
   name: string;

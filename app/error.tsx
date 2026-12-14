@@ -1,6 +1,7 @@
 "use client";
 
 import { useReloadIfStaleDeploy } from "@/components/page-state/stale-deploy";
+import { useReportCrash } from "@/lib/client-crash";
 
 import { useEffect } from "react";
 import Link from "next/link";
@@ -14,6 +15,7 @@ export default function GlobalError({
 }) {
   // A page from before a deploy reloads onto the new build instead of erroring.
   useReloadIfStaleDeploy(error);
+  useReportCrash(error);
   useEffect(() => {
     console.error(error);
   }, [error]);

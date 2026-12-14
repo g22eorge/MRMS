@@ -34,7 +34,8 @@ export function pathOnly(path: string | null | undefined): string | null {
 
 /** An error's words without the email addresses and phone numbers in it. */
 export function withoutAddresses(text: string): string {
-  return text.replace(/[^\s@<>()"']+@[^\s@<>()"']+/g, "(address)").replace(/\+?\d{9,15}\b/g, "(number)");
+  // Safari and Firefox write a stack line as name@https://file: not an address.
+  return text.replace(/[^\s@<>()"']+@(?!https?:|webpack|\[)[^\s@<>()"']+/g, "(address)").replace(/\+?\d{9,15}\b/g, "(number)");
 }
 
 /** The same failure in the same place hashes the same, whatever ids it mentions. */

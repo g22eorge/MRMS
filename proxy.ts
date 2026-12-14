@@ -24,6 +24,7 @@ const PUBLIC_PATHS = [
   "/api/health",          // Uptime monitors (returns only ok/db/uptime, no PII)
   "/api/webhooks",
   "/api/repair-requests",
+  "/api/crash",           // A page that crashed in the browser, public pages included; limits itself
   "/api/billing/callback", // Pesapal payment redirect (arrives without session)
   "/api/cron",             // Scheduled jobs — authorised by CRON_SECRET, not a session
   "/api/health",           // Container healthcheck. Reports only {ok, db, uptime};
