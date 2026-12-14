@@ -1,11 +1,11 @@
 name: CI
 
+# Only when asked for: Actions > CI > Run workflow, or `gh workflow run ci.yml`.
+# On every push it used about two thirds of the private repository's Actions
+# minutes, and a deploy needs those. deploy.yml has its own quality gate; the
+# rest (build, data checks, browser tests) is run locally before a push.
 on:
-  push:
-    branches:
-      - main
-      - master
-  pull_request:
+  workflow_dispatch: {}
 
 # A full typecheck of this codebase needs more than Node's default heap of
 # about 2 GB: qa-backend's build ran out of memory on 2026-12-07. The runners

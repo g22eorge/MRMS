@@ -44,6 +44,9 @@ The owner's current workflow is:
   `next build`; the `app` image build is the only production build in the
   pipeline, and a build failure there stops the deploy. Run `bun run build`
   yourself before pushing, as the verification list below says.
+- `.github/workflows/ci.yml` (build, data checks, browser tests) runs only when
+  started by hand, to save Actions minutes (2026-12-14). Nothing on GitHub runs
+  those checks for you on a push, so run them locally first.
 - A push that changes only Markdown or `docs/` deploys nothing
   (`docs/pg-migration/` excepted: it is baked into the `migrate` image). Use
   `workflow_dispatch` to deploy by hand.
