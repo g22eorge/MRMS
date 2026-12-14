@@ -52,8 +52,8 @@ export function googleRefusal(code: unknown): string | null {
       return "That Google account is already connected to someone else.";
     case "account_disabled":
       return "This account is deactivated. Contact an administrator.";
-    case "password_only":
-      return "This account signs in with its password only.";
+    case "two_step_needed":
+      return "This account needs two-step sign-in on before it can use Google.";
     default:
       return "Google sign-in didn't work. Try again.";
   }

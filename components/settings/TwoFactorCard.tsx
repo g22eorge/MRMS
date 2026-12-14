@@ -1,6 +1,7 @@
 "use client";
 
 import QRCode from "qrcode";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { buttonClasses } from "@/components/ui/Button";
@@ -31,7 +32,16 @@ async function post(path: string, body: Record<string, unknown>) {
   return { ok: res.ok, status: res.status, data };
 }
 
+/** Only a wrong password is called one: a limit or an ended session is not. */
+function passwordRefusal(status: number, code: unknown) {
+  if (code === "INVALID_PASSWORD") return "That password isn't right.";
+  if (status === 401) return "Your session has ended. Sign in again.";
+  if (status === 429) return "Too many attempts. Wait a few minutes.";
+  return "Something went wrong. Try again.";
+}
+
 export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean }) {
+  const router = useRouter();
   const [enabled, setEnabled] = useState(initiallyEnabled);
   const [step, setStep] = useState<Step>("idle");
   const [pending, setPending] = useState(false);
@@ -53,8 +63,8 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
 
   const start = (form: FormData) =>
     run(async () => {
-      const { ok, data } = await post("enable", { password: String(form.get("password") ?? "") });
-      if (!ok) return setError("That password isn't right.");
+      const { ok, status, data } = await post("enable", { password: String(form.get("password") ?? "") });
+      if (!ok) return setError(passwordRefusal(status, data.code));
       const uri = String(data.totpURI ?? "");
       setQr(await QRCode.toDataURL(uri, { margin: 1, width: 200 }));
       setSetupKey(new URL(uri).searchParams.get("secret"));
@@ -68,14 +78,17 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
       if (!ok) return setError("That code isn't right. Codes change every 30 seconds.");
       setEnabled(true);
       setStep("codes");
+      // The Google card beside this one may depend on it.
+      router.refresh();
     });
 
   const turnOff = (form: FormData) =>
     run(async () => {
-      const { ok } = await post("disable", { password: String(form.get("password") ?? "") });
-      if (!ok) return setError("That password isn't right.");
+      const { ok, status, data } = await post("disable", { password: String(form.get("password") ?? "") });
+      if (!ok) return setError(passwordRefusal(status, data.code));
       setEnabled(false);
       setStep("idle");
+      router.refresh();
     });
 
   const submit = (handler: (form: FormData) => Promise<void>) => (event: React.FormEvent<HTMLFormElement>) => {

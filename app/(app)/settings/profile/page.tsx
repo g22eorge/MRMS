@@ -27,7 +27,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const google = googleKeys() && user?.id
     ? {
         connected: (await prisma.account.count({ where: { userId: user.id, providerId: "google" } })) > 0,
-        passwordOnly: await userHasPlatformConsoleAccess(user.email),
+        needsTwoStep: !security?.twoFactorEnabled && (await userHasPlatformConsoleAccess(user.email)),
         elsewhere: googleElsewhere((await headers()).get("host")),
       }
     : null;

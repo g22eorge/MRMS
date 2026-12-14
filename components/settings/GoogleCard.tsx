@@ -22,14 +22,14 @@ function DisconnectButton() {
 /** Connect or disconnect Google for the signed-in user. Connecting takes the password. */
 export function GoogleCard({
   connected,
-  passwordOnly,
+  needsTwoStep,
   elsewhere,
   refusal,
   disconnect,
 }: {
   connected: boolean;
-  /** Platform accounts: lib/auth.ts refuses Google for them, so no button. */
-  passwordOnly: boolean;
+  /** A platform account without two-step sign-in: lib/auth.ts refuses Google for it. */
+  needsTwoStep: boolean;
   /** Set when connecting has to start on another of the app's addresses. */
   elsewhere: string | null;
   refusal: string | null;
@@ -79,15 +79,15 @@ export function GoogleCard({
       <div className="space-y-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)]">
-            {passwordOnly
-              ? "This account signs in with its password only."
+            {needsTwoStep
+              ? "Turn on two-step sign-in first."
               : connected ? "Connected. Your password still works." : "Not connected."}
           </p>
-          {passwordOnly || asking ? null : connected ? (
+          {asking ? null : connected ? (
             <form action={disconnect}>
               <DisconnectButton />
             </form>
-          ) : (
+          ) : needsTwoStep ? null : (
             <button type="button" className={buttonClasses("secondary", "md")} onClick={() => {
               if (elsewhere) {
                 window.location.href = `${elsewhere}/settings/profile`;
@@ -101,7 +101,7 @@ export function GoogleCard({
           )}
         </div>
 
-        {asking && !connected ? (
+        {asking && !connected && !needsTwoStep ? (
           <form onSubmit={connect} className="max-w-sm space-y-3">
             <div>
               <label htmlFor="google-password" className={labelClass}>Your password</label>

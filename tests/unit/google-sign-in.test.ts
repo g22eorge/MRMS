@@ -137,10 +137,20 @@ describe("signing in with Google", () => {
     expect(await sessions(id)).toBe(0);
   });
 
-  it("keeps the platform account on its password", async () => {
+  it("keeps out a platform account without two-step sign-in", async () => {
     const id = await person("platform", { email: "google-platform@example.test", role: "ADMIN" }, `${tag}-sub-platform`);
     const { to } = await viaGoogle({ sub: `${tag}-sub-platform`, email: "p@gmail.test" });
-    expect(to).toStartWith("/login?error=password_only");
+    expect(to).toStartWith("/login?error=two_step_needed");
+    expect(await sessions(id)).toBe(0);
+  });
+
+  it("asks a platform account with two-step sign-in for its code", async () => {
+    await prisma.user.deleteMany({ where: { email: "google-platform@example.test" } });
+    const id = await person("platform3", { email: "google-platform@example.test", role: "ADMIN", twoFactorEnabled: true }, `${tag}-sub-p3`);
+    await prisma.twoFactor.create({ data: { userId: id, secret: "x", backupCodes: "x" } });
+    const { to, jar } = await viaGoogle({ sub: `${tag}-sub-p3`, email: "p3@gmail.test" });
+    expect(to).toStartWith("/login/verify?");
+    expect(jar.has("session_token")).toBe(false);
     expect(await sessions(id)).toBe(0);
   });
 
@@ -228,11 +238,11 @@ describe("connecting Google", () => {
     expect(await prisma.account.count({ where: { userId: id, providerId: "google" } })).toBe(0);
   });
 
-  it("refuses the platform account", async () => {
+  it("refuses a platform account without two-step sign-in", async () => {
     await prisma.user.deleteMany({ where: { email: "google-platform@example.test" } });
     const { id, jar } = await signedIn("platform2", { email: "google-platform@example.test", role: "ADMIN" });
     const back = await comeBack(jar, await post(jar, "/link-social", { ...ask, password: PASSWORD }), { sub: `${tag}-sub-p2`, email: "p2@gmail.test" });
-    expect(back.headers.get("location")).toStartWith("/settings/profile?error=password_only");
+    expect(back.headers.get("location")).toStartWith("/settings/profile?error=two_step_needed");
     expect(await prisma.account.count({ where: { userId: id, providerId: "google" } })).toBe(0);
   });
 });

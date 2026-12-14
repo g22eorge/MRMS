@@ -163,12 +163,13 @@ export const auth = betterAuth({
     validateUserInfo: async ({ user, source }) => {
       if (source.method !== "oauth") return;
       const account = user.id
-        ? await prisma.user.findUnique({ where: { id: user.id }, select: { email: true, isActive: true, deletedAt: true } })
+        ? await prisma.user.findUnique({ where: { id: user.id }, select: { email: true, isActive: true, deletedAt: true, twoFactorEnabled: true } })
         : null;
       if (!account) return { error: "signup_disabled" };
       if (!account.isActive || account.deletedAt) return { error: "account_disabled" };
       const { userHasPlatformConsoleAccess } = await import("@/lib/platform/login-redirect");
-      if (await userHasPlatformConsoleAccess(account.email)) return { error: "password_only" };
+      // These accounts reach every business, so Google alone must never open one.
+      if (!account.twoFactorEnabled && (await userHasPlatformConsoleAccess(account.email))) return { error: "two_step_needed" };
     },
     additionalFields: {
       role: {

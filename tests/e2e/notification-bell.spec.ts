@@ -32,8 +32,11 @@ for (const [size, viewport] of [["desktop", { width: 1280, height: 850 }], ["pho
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/bell-${size}.png` });
     const box = await close.boundingBox();
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(40);
+    // It leaves the list before the server has answered, so a reload waits for the answer.
+    const saved = page.waitForResponse((r) => /\/api\/notifications\/[^/?]+$/.test(r.url()) && r.request().method() === "POST");
     await close.click();
     await expect(close).toHaveCount(0);
+    expect((await saved).ok()).toBeTruthy();
     await expect(page.getByRole("button", { name: "Close: Supplier bill due" })).toBeVisible();
 
     await page.reload();

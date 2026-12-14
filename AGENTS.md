@@ -113,8 +113,9 @@ Always preserve these:
   account, never a way to make one. The person connects it in Settings ->
   Profile with their password; accounts are never joined by matching email.
   The library asks for the two-step code only after a password, so
-  `lib/auth/google-two-step.ts` adds it after Google. Deactivated and platform
-  accounts are refused (`validateUserInfo` in `lib/auth.ts`), and every password
+  `lib/auth/google-two-step.ts` adds it after Google. Deactivated
+  accounts, and platform accounts without two-step sign-in, are refused
+  (`validateUserInfo` in `lib/auth.ts`), and every password
   change or reset disconnects it (`disconnectGoogle`).
 - Production auth must set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` or `NEXT_PUBLIC_APP_URL`.
 - Production runtime must set `DATABASE_URL`, and `CRON_SECRET` for the scheduled jobs.
