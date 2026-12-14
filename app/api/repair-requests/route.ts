@@ -4,6 +4,7 @@ import { dialledPhone, isPlausiblePhone } from "@/lib/phone";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeText, sanitizeOptionalText } from "@/lib/sanitize";
 import { createRepairRequest } from "@/lib/repairs/request";
+import { requestPhotoToken } from "@/lib/repair-requests/photo-token";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { repairRequestConfirmationEmail, repairRequestConfirmationText, repairRequestSizeErrors } from "@/lib/repairs/request-limits";
 import { isEmailOrEmpty, isPastDay, PAST_DAY, WRONG_COURIER_PHONE, WRONG_EMAIL, WRONG_PHONE } from "@/lib/repairs/request-slip";
@@ -440,6 +441,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       ...responseBase,
       request_number: results[0].requestNumber,
+      // Lets this visitor add their photos (app/api/repair-requests/photos).
+      photo_token: requestPhotoToken(results[0].requestId),
     }, { headers: corsHeaders });
 
   } catch (error) {

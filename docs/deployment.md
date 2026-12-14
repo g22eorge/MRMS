@@ -333,6 +333,7 @@ each route with `Authorization: Bearer $CRON_SECRET`:
 | `0 7 * * *` | `whatsapp-retry` — drains the outbox retry queue |
 | `0 6 * * *` | `subscription-lifecycle` |
 | `30 2 * * *` | `data-heal` |
+| `45 2 * * *` | `request-photos` (photos on repair requests that never became a job, after 30 days) |
 | `0 3 * * 0` | `error-log-prune` (error log only; audit events are never deleted) |
 
 Without this service all four stop **silently** — nothing errors, the outbox

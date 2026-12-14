@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { slipSubmitStep, type SlipPane } from "@/lib/repairs/request-slip";
 import { eatDateKey } from "@/lib/date-eat";
+import { shrinkPhoto } from "@/lib/photos/shrink";
+import { MAX_REQUEST_PHOTOS, REQUEST_PHOTO_TYPES } from "@/lib/repair-requests/photo-rules";
 import { sendCount } from "@/lib/visitor-count";
 
 // Labels are what the customer reads; the values are the DeviceType enum and
@@ -80,6 +82,27 @@ const empty: FormData = {
   _hp: "",
 };
 
+/** Sends the photos one at a time, so a slow or refused one does not lose the rest. Returns how many did not arrive. */
+async function sendPhotos(token: string, photos: File[]): Promise<number> {
+  let lost = 0;
+  for (const photo of photos) {
+    try {
+      const body = new FormData();
+      body.set("file", await shrinkPhoto(photo));
+      const res = await fetch("/api/repair-requests/photos", {
+        method: "POST",
+        headers: { "x-photo-token": token },
+        body,
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (!res.ok) lost += 1;
+    } catch {
+      lost += 1;
+    }
+  }
+  return lost;
+}
+
 interface RepairRequestFormProps {
   /** Org slug to scope the request. Omit for the default EIS form. */
   orgSlug?: string;
@@ -96,6 +119,11 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
   const [errors, setErrors]   = useState<string[]>([]);
   const [busy, setBusy]       = useState(false);
   const [requestNum, setRequestNum] = useState("");
+  const [photos, setPhotos]   = useState<Array<{ file: File; preview: string }>>([]);
+  // Photos follow once the request is saved, while the receipt is showing.
+  const [sent, setSent] = useState<{ total: number; lost: number | null } | null>(null);
+  const sending = useRef(0);
+  const photoBox = useRef<HTMLInputElement>(null);
 
   // On a phone a step is taller than the screen, so what appears above the
   // button would not be seen and the button would look as if it did nothing:
@@ -117,8 +145,39 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
     setErrors([]);
   }
 
+  function addPhotos(chosen: FileList | null) {
+    const files = [...(chosen ?? [])];
+    const readable = files.filter((file) => REQUEST_PHOTO_TYPES.includes(file.type));
+    const room = MAX_REQUEST_PHOTOS - photos.length;
+    setErrors([
+      ...(readable.length < files.length ? ["Only JPG, PNG or WebP photos can be added."] : []),
+      ...(readable.length > room ? [`You can add up to ${MAX_REQUEST_PHOTOS} photos.`] : []),
+    ]);
+    setPhotos([...photos, ...readable.slice(0, room).map((file) => ({ file, preview: URL.createObjectURL(file) }))]);
+  }
+
+  function removePhoto(preview: string) {
+    URL.revokeObjectURL(preview);
+    setPhotos((list) => list.filter((photo) => photo.preview !== preview));
+    setErrors([]);
+    // The button just pressed is gone. The box is back by the next frame.
+    requestAnimationFrame(() => photoBox.current?.focus());
+  }
+
+  function startAgain() {
+    for (const photo of photos) URL.revokeObjectURL(photo.preview);
+    setPhotos([]);
+    setSent(null);
+    sending.current += 1;
+    setStep("form");
+    setPane(1);
+    setData(empty);
+    setRequestNum("");
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     // Only a complete last step sends. Enter in a field on an earlier step
     // moves on instead.
     const step = slipSubmitStep(pane, data);
@@ -157,6 +216,15 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         setRequestNum(json.request_number ?? json.requestNumber ?? "");
         setStep("success");
         sendCount("Repair request sent");
+        if (photos.length > 0) {
+          const total = photos.length;
+          const turn = (sending.current += 1);
+          setSent({ total, lost: null });
+          void sendPhotos(json.photo_token ?? "", photos.map((photo) => photo.file)).then((lost) => {
+            // Not shown over another device they have started on since.
+            if (sending.current === turn) setSent({ total, lost });
+          });
+        }
       } else {
         setErrors(json.errors ?? [json.error ?? "Something went wrong. Please try again."]);
       }
@@ -189,6 +257,16 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
           We&apos;ll send a written quote and timeline shortly. Nothing is opened until you approve the price.
         </p>
 
+        {sent ? (
+          <p role="status" className={`mt-4 border-l-[3px] px-3 py-2.5 text-[14px] ${sent.lost ? "border-[#B4342A] bg-[#B4342A]/8 text-[#8E2A22]" : "border-[#221E17] text-[#221E17]"}`}>
+            {sent.lost === null
+              ? `Sending your photo${sent.total === 1 ? "" : "s"}. Keep this page open.`
+              : sent.lost === 0
+                ? `Your photo${sent.total === 1 ? " has" : "s have"} reached us.`
+                : `${sent.lost === sent.total ? `Your photo${sent.total === 1 ? "" : "s"}` : `${sent.lost} of your ${sent.total} photos`} did not reach us. Please send ${sent.lost === 1 ? "it" : "them"} on WhatsApp.`}
+          </p>
+        ) : null}
+
         {/* The stamp — the promise, pressed onto the receipt */}
         <div className="mt-5 inline-block -rotate-[6deg] border-[2.5px] border-[#A87A1E] px-3.5 pb-1.5 pt-2 leading-[0.95] tracking-[0.05em] text-[#A87A1E] opacity-90">
           <b className="block font-cond text-[21px] font-bold uppercase">Quote before work</b>
@@ -205,7 +283,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
           </a>
           <button
             type="button"
-            onClick={() => { setStep("form"); setPane(1); setData(empty); setRequestNum(""); }}
+            onClick={startAgain}
             className="text-[14px] text-[#6A6154] underline underline-offset-4 transition-colors hover:text-[#221E17]"
           >
             Book another device
@@ -335,6 +413,35 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
               className={`${inputCls} resize-none`}
             />
           </div>
+
+          <fieldset className="mt-4">
+            <legend className={labelCls}>
+              Photos <span className="font-normal normal-case tracking-normal">(optional, up to {MAX_REQUEST_PHOTOS})</span>
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {photos.map((photo, n) => (
+                <div key={photo.preview} className="relative h-20 w-20">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.preview} alt={`Photo ${n + 1}`} className="h-full w-full rounded-[0.625rem] border border-[#8A7E64] object-cover" />
+                  <button
+                    type="button" onClick={() => removePhoto(photo.preview)} aria-label={`Remove photo ${n + 1}`}
+                    className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end"
+                  >
+                    <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-bl-[0.625rem] rounded-tr-[0.625rem] bg-[#221E17] text-[16px] leading-none text-white">×</span>
+                  </button>
+                </div>
+              ))}
+              {photos.length < MAX_REQUEST_PHOTOS ? (
+                <label className="flex h-20 cursor-pointer items-center justify-center rounded-[0.625rem] border border-dashed border-[#8A7E64] bg-white px-4 text-[14px] font-medium text-[#3B352A] transition hover:border-[#221E17] focus-within:border-[#221E17] focus-within:shadow-[0_0_0_1px_#221E17]">
+                  <input
+                    ref={photoBox} type="file" accept={REQUEST_PHOTO_TYPES.join(",")} multiple
+                    onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} className="sr-only"
+                  />
+                  Add a photo
+                </label>
+              ) : null}
+            </div>
+          </fieldset>
         </>
       )}
 
@@ -463,7 +570,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
       <div className="mt-6 flex items-center gap-3">
         {pane > 1 && (
           <button
-            type="button" onClick={back}
+            type="button" onClick={back} disabled={busy}
             className="rounded-[0.625rem] border border-[#8A7E64] px-4 py-3 font-cond text-[17px] font-bold uppercase tracking-[0.04em] text-[#5D5548] transition-colors hover:border-[#221E17] hover:text-[#221E17]"
           >
             Back

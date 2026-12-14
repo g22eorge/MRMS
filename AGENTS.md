@@ -123,6 +123,8 @@ Desired behavior:
 - Whether clients get WhatsApp status updates at all is the org setting `Organization.clientStatusWhatsApp` (Settings > Notifications > WhatsApp, on by default; ADR-007). Staff notification preferences do not affect clients. Where no `CommunicationPolicy` enables WhatsApp for the status, the built-in update still goes through `OutboundMessage` so the job Messages tab shows the attempt.
 - When a job is completed the client message carries a link to rate it 1 to 5 (`lib/feedback/`, ADR-010). A 1 or 2 opens a complaint linked to the job; a 4 or 5 is then offered the public review link. Every way a complaint is opened calls `complaintOpened` in `lib/complaint-loop.ts`, which alerts staff and tells the client it arrived; resolving one tells the client and asks whether it is settled.
 - Campaigns (`lib/campaigns/`, ADR-011) send by WhatsApp, SMS or email through the outbox, by the Send button or at their send time (`/api/cron/campaigns`). A person who replied STOP (`campaignOptOutAt`) is never sent one; that blocks campaigns only. WhatsApp free text goes only to someone who wrote in the last 24 hours; everyone else needs the org's approved template (`Organization.campaignWhatsAppTemplate`) and is otherwise left pending with the reason. A campaign goes to a chosen group (`lib/campaigns/audience.ts`); a test send (`lib/campaigns/test-send.ts`) is the same message through the same rules and adds no contact; only a draft can be edited.
+- The public repair form takes up to 3 photos per request (`lib/repair-requests/photos.ts`). They move to the job on conversion; `/api/cron/request-photos` deletes the rest after 30 days, on the live site only.
+- A page that crashes in a browser reports itself to `/api/crash`: listed under Errors in the console and emailed to `REPAIR_REQUEST_ALERT_EMAIL` at most once a day per crash. A new error screen calls `useReportCrash(error)`.
 - "Ask Duukar" is the page at `/ai-insights`. `lib/ai/findings.ts` is the one list of what needs attention; the page, the line on the dashboard and the morning email all read it, and each link in it is checked against the module and the reader's role. The morning summary (`lib/morning-summary.ts`, `/api/cron/morning-summary`) emails each administrator once a day unless they switched it off in Settings > Notifications. It sends only from production.
 - Leads: `/api/cron/leads` reminds each owner once a day of follow-ups due and marks open leads stale after 30 quiet days. Interest (Hot, Warm, Cold) is calculated in `lib/leads/score.ts`, not stored.
 - Ready-for-pickup nudges are scheduled only when configured and should be cancelled when a job leaves `READY_FOR_PICKUP`.
@@ -182,7 +184,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 114 models, 67 enums.
+- `prisma/schema.prisma`: source of model truth. 115 models, 67 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -572,7 +574,7 @@ Which skill for which job:
 | New behaviour or a fix that needs a test | `tdd` |
 | Before asking to push `main` | `code-review` |
 
-Work one area at a time. The schema has 114 models across jobs, documents,
+Work one area at a time. The schema has 115 models across jobs, documents,
 finance, inventory and messaging, and a whole-codebase pass produces shallow
 findings.
 

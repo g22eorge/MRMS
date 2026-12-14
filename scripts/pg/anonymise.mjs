@@ -73,6 +73,7 @@ const EMPTY = [
   "Session", "PortalSession", "PortalUser",
   "AuditLog", "SystemAuditEvent",
   "OutboundMessage", "Notification", "RateLimit",
+  "RepairRequestPhoto",
 ];
 
 // ── Rewrites ────────────────────────────────────────────────────────────────

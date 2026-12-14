@@ -69,6 +69,7 @@ export const ORG_SCOPED_MODELS = new Set([
   "Refund",
   "RepairMessage",
   "RepairRequest",
+  "RepairRequestPhoto",
   "RepairRequestSequence",
   "Sale",
   "SalesTarget",

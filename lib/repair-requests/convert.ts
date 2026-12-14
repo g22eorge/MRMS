@@ -9,6 +9,7 @@ import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { jobVatDefault } from "@/lib/commercial/vat";
 import { normalizePhoneForStorage } from "@/lib/phone";
+import { movePhotosToJob } from "@/lib/repair-requests/photos";
 
 /**
  * Turning a public repair request into a job, once.
@@ -107,6 +108,8 @@ export async function convertRepairRequest(input: {
           select: { id: true, jobNumber: true },
         });
 
+        const clientPhotos = await movePhotosToJob(tx, orgId, requestId, job.id);
+
         await jobHistoryWrite(tx, {
             jobId: job.id,
             userId: actorUserId,
@@ -114,6 +117,7 @@ export async function convertRepairRequest(input: {
             detail: JSON.stringify({
               status: "RECEIVED",
               sourceRequest: req.requestNumber,
+              ...(clientPhotos > 0 ? { clientPhotos } : {}),
               ...(nameDiffers ? { submittedName, note: "Name on the request differs from the client on file; client left unchanged." } : {}),
             }),
             orgId,

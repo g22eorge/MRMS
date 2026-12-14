@@ -20,6 +20,8 @@ import { RowActionsMenu, MenuActionButton, MenuActionLink } from "@/components/s
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+type IntakeRequest = RepairRequest & { photos: Array<{ id: string }> };
+
 /* ── helpers ── */
 const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
   PENDING_INTAKE:     { label: "Pending",   tone: "warning" },
@@ -107,10 +109,10 @@ function RequestDrawer({
   defaultEditMode,
   canScheduleVisits = false,
 }: {
-  req: RepairRequest;
+  req: IntakeRequest;
   onClose: () => void;
   onStatusChange: (id: string, status: string) => void;
-  onRequestUpdate: (updated: RepairRequest) => void;
+  onRequestUpdate: (updated: IntakeRequest) => void;
   canManageIntake: boolean;
   isAdmin: boolean;
   defaultEditMode: boolean;
@@ -360,6 +362,23 @@ function RequestDrawer({
             <div className="py-2 text-sm text-[var(--ink)] whitespace-pre-wrap">{req.problemDescription}</div>
           </Section>
 
+          {req.photos.length > 0 ? (
+            <Section title="Photos">
+              <div className="flex flex-wrap gap-2 py-2">
+                {req.photos.map((photo, n) => (
+                  <a key={photo.id} href={`/api/repair-requests/photos/${photo.id}`} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/repair-requests/photos/${photo.id}`}
+                      alt={`Client photo ${n + 1}`}
+                      className="h-24 w-24 rounded-lg border border-[var(--line)] object-cover"
+                    />
+                  </a>
+                ))}
+              </div>
+            </Section>
+          ) : null}
+
           <Section title="Handover">
             <DRow label="Method" value={HANDOVER_LABEL[req.handoverMethod] ?? req.handoverMethod} />
             {req.handoverMethod === "SELF_DROPOFF" && (
@@ -444,7 +463,7 @@ function RowActions({
   canManageIntake,
   isAdmin,
 }: {
-  req: RepairRequest;
+  req: IntakeRequest;
   onStatusChange: (id: string, status: string) => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -538,7 +557,7 @@ function MobileCard({
   req,
   onSelect,
 }: {
-  req: RepairRequest;
+  req: IntakeRequest;
   onStatusChange: (id: string, status: string) => void;
   onSelect: () => void;
   onEdit: () => void;
@@ -580,21 +599,21 @@ export function IntakeClient({
   canScheduleVisits = false,
   openRequest = null,
 }: {
-  initialRequests: RepairRequest[];
+  initialRequests: IntakeRequest[];
   /** Opened straight away: the request an alert linked to. */
-  openRequest?: RepairRequest | null;
+  openRequest?: IntakeRequest | null;
   pending: number;
   canManageIntake: boolean;
   isAdmin: boolean;
   canScheduleVisits?: boolean;
 }) {
   const [requests, setRequests] = useState(initialRequests);
-  const [selected, setSelected]   = useState<RepairRequest | null>(openRequest);
+  const [selected, setSelected]   = useState<IntakeRequest | null>(openRequest);
   const [filter, setFilter]       = useState<string>("ALL");
   const [query, setQuery]         = useState("");
   const [loading, startLoading] = useTransition();
   const [drawerMode, setDrawerMode] = useState<"view" | "edit">("view");
-  const [pendingDelete, setPendingDelete] = useState<RepairRequest | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<IntakeRequest | null>(null);
 
   function handleStatusChange(id: string, status: string) {
     if (status === "__deleted__") {
@@ -611,12 +630,12 @@ export function IntakeClient({
     }
   }
 
-  function handleRequestUpdate(updated: RepairRequest) {
+  function handleRequestUpdate(updated: IntakeRequest) {
     setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
     if (selected?.id === updated.id) setSelected(updated);
   }
 
-  function deleteRequest(req: RepairRequest) {
+  function deleteRequest(req: IntakeRequest) {
     startLoading(async () => {
       const fd = new FormData();
       fd.set("id", req.id);

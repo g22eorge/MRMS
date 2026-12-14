@@ -26,6 +26,8 @@ const JOBS = [
   { name: "subscription-lifecycle", path: "/api/cron/subscription-lifecycle", schedule: "0 6 * * *" },
   { name: "data-heal",              path: "/api/cron/data-heal",              schedule: "30 2 * * *" },
   { name: "error-log-prune",        path: "/api/cron/error-log-prune",        schedule: "0 3 * * 0" },
+  // Photos on repair requests that never became a job go after 30 days.
+  { name: "request-photos",         path: "/api/cron/request-photos",         schedule: "45 2 * * *" },
   { name: "payment-reminders",      path: "/api/cron/payment-reminders",      schedule: "0 8 * * *" },
   { name: "fx-rates",               path: "/api/cron/fx-rates",               schedule: "0 5 * * *" },
   // Arrived from main, where vercel.json still scheduled it. That file is gone

@@ -7,6 +7,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
+import { signInAs } from "./fixtures/sign-in";
 
 process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -144,4 +145,89 @@ test("on a computer, a refused press leaves the page where it was", async ({ pag
     await expect(slip.getByText("Choose what kind of device it is.")).toBeInViewport({ timeout: 1000 });
   }).toPass({ timeout: 15000 });
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(5);
+});
+
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const picture = (name: string) => ({ name, mimeType: "image/png", buffer: PNG });
+
+for (const arrives of [true, false]) {
+  test(`up to three photos go with a request, and the customer is told when they ${arrives ? "arrive" : "do not"}`, async ({ page }) => {
+    const sent: Array<{ token: string; body: string }> = [];
+    // No photo store is connected in these tests; the route itself is covered by request-photos.test.ts.
+    await page.route("**/api/repair-requests/photos", async (route) => {
+      const first = sent.push({ token: route.request().headers()["x-photo-token"] ?? "", body: route.request().postDataBuffer()?.toString("latin1") ?? "" });
+      // Slow enough to see that the receipt does not wait for the photos.
+      await new Promise((done) => setTimeout(done, 1500));
+      return arrives || first !== 1 ? route.fulfill({ json: { ok: true } }) : route.fulfill({ status: 400, json: { error: "no" } });
+    });
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto("http://care.localhost:4173/");
+    const slip = page.locator("#book");
+    const proceed = slip.getByRole("button", { name: "Continue" });
+    await expect(async () => {
+      await proceed.click();
+      await expect(slip.getByText("Choose what kind of device it is.")).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+
+    const box = slip.locator('input[type="file"]');
+    await box.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(slip.getByText("Only JPG, PNG or WebP photos can be added.")).toBeVisible();
+    await box.setInputFiles([picture("1.png"), picture("2.png"), picture("3.png"), picture("4.png")]);
+    await expect(slip.getByText("You can add up to 3 photos.")).toBeVisible();
+    await expect(slip.getByRole("img", { name: /^Photo \d$/ })).toHaveCount(3);
+    await expect(box).toHaveCount(0);
+    await slip.getByRole("button", { name: "Remove photo 3" }).click();
+    await expect(box).toBeFocused();
+    await expect(slip.getByRole("img", { name: /^Photo \d$/ })).toHaveCount(2);
+
+    await slip.getByText("Windows", { exact: true }).click();
+    await slip.getByLabel("Make").fill("HP");
+    await slip.getByLabel("What's it doing?").fill("Fan is loud");
+    await proceed.click();
+    await slip.getByLabel("Your name").fill("Test Person");
+    await slip.getByLabel("Phone number").fill(PHONE);
+    await proceed.click();
+    await slip.getByLabel("Which day will you bring it?").fill("2099-01-01");
+    await slip.getByRole("button", { name: "Send it in" }).click();
+    await expect(slip.getByRole("heading", { name: "Booked in" })).toBeVisible({ timeout: 15000 });
+    await expect(slip.getByText("Sending your photos. Keep this page open.")).toBeVisible();
+
+    const [saved] = await prisma.repairRequest.findMany({ where: { phone: "+256700555987" } });
+    await expect.poll(() => sent.length).toBe(2);
+    for (const { token, body } of sent) {
+      expect(token.startsWith(`${saved.id}.`)).toBe(true);
+      // Redrawn as a JPEG, which leaves out where it was taken.
+      expect(body).toContain("image/jpeg");
+    }
+    if (arrives) await expect(slip.getByText("Your photos have reached us.")).toBeVisible();
+    else await expect(slip.getByText("1 of your 2 photos did not reach us. Please send it on WhatsApp.")).toBeVisible();
+  });
+}
+
+test("staff see a request's photos in Intake, and nobody else can open one", async ({ page, request, browser }) => {
+  test.setTimeout(4 * 60_000);
+  const admin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@eagle.test" } });
+  const branch = await prisma.branch.findFirstOrThrow({ where: { orgId: admin.orgId! } });
+  const asked = await prisma.repairRequest.create({
+    data: {
+      orgId: admin.orgId!, branchId: branch.id, requestNumber: "E2E-PHOTO-1", customerName: "Photo Person", phone: "+256700555987", deviceType: "MAC", brand: "Apple",
+      problemDescription: "Cracked", handoverMethod: "SELF_DROPOFF", photos: { create: [{ orgId: admin.orgId!, url: "jobs/e2e/request.png", mimeType: "image/png" }] },
+    },
+    include: { photos: true },
+  });
+  const address = `/api/repair-requests/photos/${asked.photos[0].id}`;
+  expect((await request.get(address)).status()).toBe(401);
+
+  // Someone who may not open Intake may not open its photos either.
+  const other = await browser.newContext({ baseURL: "http://127.0.0.1:4173" });
+  await signInAs(other.request, "exttech");
+  expect((await other.request.get(address)).status()).toBe(403);
+  await other.close();
+
+  await signInAs(page.request, "admin");
+  // Allowed, but no photo store is connected here.
+  expect((await page.request.get(address)).status()).toBe(404);
+  await page.route(`**${address}`, (route) => route.fulfill({ contentType: "image/png", body: PNG }));
+  await page.goto(`/intake/${asked.id}`);
+  await expect(page.getByRole("img", { name: "Client photo 1" })).toBeVisible();
 });

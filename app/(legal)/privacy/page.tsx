@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "1 May 2025";
-const LAST_UPDATED = "13 December 2026";
+const LAST_UPDATED = "14 December 2026";
 const COMPANY = "Duukar";
 const CONTACT_EMAIL = DUUKAR_CONTACT_EMAIL;
 
@@ -157,6 +157,9 @@ export default async function PrivacyPage() {
               If an administrator asks for the workspace to be deleted, we remove its records, the photos on its jobs and its logo within
               30 days of that request. Audit history, which records who did what and can include names and contact details, is
               kept. Backup copies are removed later as they expire.
+            </p>
+            <p className="mb-3">
+              Photos attached to a repair request that does not become a repair job are deleted after 30 days.
             </p>
             <p>
               Server logs are retained for up to 90 days.

@@ -29,10 +29,13 @@ export type Leftovers = {
 
 /** Every file that a photo or a logo points at, by any of its columns. */
 async function usedFiles(): Promise<{ ids: Set<string>; newest: number }> {
-  const [photos, logos] = await Promise.all([
-    prisma.photo.findMany({ select: { storageKey: true, url: true, uploadedAt: true } }),
+  const which = { select: { storageKey: true, url: true, uploadedAt: true } } as const;
+  const [jobPhotos, requestPhotos, logos] = await Promise.all([
+    prisma.photo.findMany(which),
+    prisma.repairRequestPhoto.findMany(which),
     prisma.documentBrandingSettings.findMany({ select: { companyLogoKey: true, companyLogoUrl: true } }),
   ]);
+  const photos = [...jobPhotos, ...requestPhotos];
   const refs = [...photos.flatMap((p) => [p.storageKey, p.url]), ...logos.flatMap((l) => [l.companyLogoKey, l.companyLogoUrl])];
   return {
     ids: new Set(refs.filter((ref): ref is string => Boolean(ref)).map(storedFileId)),

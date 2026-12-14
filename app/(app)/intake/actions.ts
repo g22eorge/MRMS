@@ -17,6 +17,7 @@ import { notifyJobCreated, notifyClientJobCreated } from "@/lib/notifications";
 import { sendIntakeDecision } from "@/lib/notifications/client-messages";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { convertRepairRequest } from "@/lib/repair-requests/convert";
+import { deleteRequestFiles, REQUEST_PHOTOS, requestPhotoFiles } from "@/lib/repair-requests/photos";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const listSchema = z.object({
@@ -34,6 +35,7 @@ export async function listRepairRequestsAction(input?: { take?: number }) {
   const requests = await prisma.repairRequest.findMany({
     where: { orgId, ...branchWhere(user) },
     orderBy: { createdAt: "desc" },
+    include: REQUEST_PHOTOS,
     take,
   });
 
@@ -107,7 +109,7 @@ export async function updateRepairRequestDetailsAction(formData: FormData) {
 
   if (!existing) return { error: "Not found" } as const;
 
-  const updated = await prisma.repairRequest.update({ where: { id: payload.data.id }, data });
+  const updated = await prisma.repairRequest.update({ where: { id: payload.data.id }, data, include: REQUEST_PHOTOS });
 
   // If the request was converted, keep the linked Job in sync for key intake fields.
   if (existing.requestStatus === "CONVERTED_TO_JOB" && existing.linkedJobId) {
@@ -264,7 +266,9 @@ export async function deleteRepairRequestAction(formData: FormData) {
     return { error: "Cannot delete: request is already converted to a job." } as const;
   }
 
+  const files = await requestPhotoFiles(orgId, parsed.data.id);
   await prisma.repairRequest.deleteMany({ where: { id: parsed.data.id, orgId } });
+  await deleteRequestFiles(files);
   revalidatePath("/intake");
   return { success: true as const };
 }

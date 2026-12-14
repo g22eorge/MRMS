@@ -7,6 +7,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { getOrgModules } from "@/lib/module-access";
+import { REQUEST_PHOTOS } from "@/lib/repair-requests/photos";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export default async function IntakePage({
   const requests = await prisma.repairRequest.findMany({
     where: { orgId, ...branchView.where },
     orderBy: { createdAt: "desc" },
+    include: REQUEST_PHOTOS,
     take: 200,
   });
   // An alert names its request, which may be older than the list reaches. The
@@ -34,7 +36,7 @@ export default async function IntakePage({
   const asked = typeof params.request === "string" ? params.request : null;
   const opened = asked
     ? requests.find((r) => r.id === asked)
-      ?? (await prisma.repairRequest.findFirst({ where: { AND: [{ id: asked, orgId }, branchView.where] } }))
+      ?? (await prisma.repairRequest.findFirst({ where: { AND: [{ id: asked, orgId }, branchView.where] }, include: REQUEST_PHOTOS }))
     : null;
 
   const fieldEnabled = await getOrgModules(orgId as string).then((m) => m.has("FIELD")).catch(() => false);
