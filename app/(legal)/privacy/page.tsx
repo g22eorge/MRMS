@@ -61,6 +61,7 @@ export default async function PrivacyPage() {
             <p className="mb-4">
               When you register, we collect your name, email address, and password (stored as a secure hash).
               When you create a workspace we store the workspace name and the subscription plan you choose.
+              If you connect Google sign-in, we also store the ID of your Google account, and nothing else from it.
             </p>
 
             <h3 className="mb-2 text-sm font-semibold text-white/80">1.2 Data you enter on behalf of your clients</h3>

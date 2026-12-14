@@ -10,9 +10,9 @@ const read = (path: string) => readFileSync(path, "utf8");
  */
 describe("two-step sign-in", () => {
   it("is provided by the sign-in library's plugin, not hand-rolled", () => {
-    const auth = read("lib/auth.ts");
-    expect(auth).toContain('import { twoFactor } from "better-auth/plugins";');
-    expect(auth).toContain("plugins: [twoFactor(");
+    // Wrapped so Google sign-in is asked for the code as well.
+    expect(read("lib/auth.ts")).toContain("plugins: [twoFactorEverywhere(");
+    expect(read("lib/auth/google-two-step.ts")).toContain('import { twoFactor } from "better-auth/plugins";');
   });
 
   it("sends a two-step account to the code page instead of the dashboard", () => {

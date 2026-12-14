@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
+import { disconnectGoogle } from "@/lib/auth/google";
 import { prisma } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { requireOrgSession } from "@/lib/org-context";
@@ -138,7 +139,7 @@ export async function changePasswordAction(
     return { error: "Current password is incorrect" };
   }
 
-  await prisma.$transaction(async (tx) => {
+  const googleGone = await prisma.$transaction(async (tx) => {
     await tx.account.update({
       where: { id: account.id },
       data: { password: await hashPassword(parsed.data.newPassword) },
@@ -146,11 +147,14 @@ export async function changePasswordAction(
     // Changing a password is how someone reacts to a suspected compromise, so
     // it has to end the attacker's session too. The admin reset paths already
     // did this; the self-service one left every other session logged in.
-    await tx.session.deleteMany({ where: { userId: session.user.id } });
+    // This session stays, as at /change-password.
+    await tx.session.deleteMany({ where: { userId: session.user.id, id: { not: session.session.id } } });
     await tx.user.update({ where: { id: session.user.id }, data: { mustChangePassword: false } });
+    return disconnectGoogle(tx, session.user.id);
   });
 
-  return { success: "Password changed" };
+  revalidatePath("/settings/profile");
+  return { success: googleGone ? "Password changed. Connect Google again to keep using it." : "Password changed" };
 }
 
 export async function adminChangeUserPasswordAction(
@@ -199,6 +203,7 @@ export async function adminChangeUserPasswordAction(
     }
 
     await tx.session.deleteMany({ where: { userId: target.id } });
+    await disconnectGoogle(tx, target.id);
 
     // Same rule as the reset on Settings → Users: a password an admin set is
     // one the admin knows, so the user replaces it at the next sign-in.
@@ -241,4 +246,13 @@ export async function setOrgLocaleAction(formData: FormData) {
   await prisma.organization.update({ where: { id: orgId }, data: { locale } });
   // No revalidation: the form reloads the page, which is the only thing that
   // clears text already translated in place.
+}
+
+/** Stops Google signing in to this account. The password still does. */
+export async function disconnectGoogleAction(): Promise<void> {
+  const { user, orgId } = await requireOrgSession();
+  if (await disconnectGoogle(prisma, user.id)) {
+    await recordAudit({ orgId, actorUserId: user.id, entityType: "User", entityId: user.id, action: "GOOGLE_DISCONNECTED", summary: "Disconnected Google sign-in" });
+  }
+  revalidatePath("/settings/profile");
 }

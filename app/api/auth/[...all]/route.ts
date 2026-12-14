@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { verifyPassword } from "better-auth/crypto";
 import { toNextJsHandler } from "better-auth/next-js";
 
 import { auth } from "@/lib/auth";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { checkIsPlatformAdmin } from "@/lib/platform-admin";
+import { prisma } from "@/lib/prisma";
 import {
   accountSignInPaused,
   authRateLimitBypassed,
@@ -69,6 +71,30 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
+  }
+
+  // Connecting Google adds a way in, so it takes the password, not only a
+  // browser someone left signed in.
+  if (path.endsWith("/link-social")) {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) return NextResponse.json({ message: "Sign in first.", code: "UNAUTHORIZED" }, { status: 401 });
+    const flagged = await prisma.user.findUnique({ where: { id: session.user.id }, select: { mustChangePassword: true } });
+    if (!flagged || flagged.mustChangePassword) {
+      return NextResponse.json({ message: "Choose your own password first.", code: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
+    }
+    const rl = await checkRateLimit(`connect-google:${session.user.id}`, { limit: 10, windowMs: 15 * 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { message: "Too many attempts. Wait a few minutes.", code: "RATE_LIMITED" },
+        { status: 429, headers: rateLimitHeaders(rl.retryAfterMs) },
+      );
+    }
+    const body = await request.clone().json().catch(() => null);
+    const account = await prisma.account.findFirst({ where: { userId: session.user.id, providerId: "credential" }, select: { password: true } });
+    const right = typeof body?.password === "string" && account?.password
+      ? await verifyPassword({ hash: account.password, password: body.password }).catch(() => false)
+      : false;
+    if (!right) return NextResponse.json({ message: "That password isn't right.", code: "INVALID_PASSWORD" }, { status: 403 });
   }
 
   // No account is exempt: the platform admin's sign-in is the most valuable

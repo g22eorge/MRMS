@@ -12,6 +12,7 @@ const userUpdates: Update[] = [];
 const sessionDeletes: string[] = [];
 const accountWrites: string[] = [];
 const twoFactorDeletes: string[] = [];
+const googleDisconnects: string[] = [];
 
 const tx = {
   account: {
@@ -20,6 +21,10 @@ const tx = {
       return { count: 1 };
     },
     create: async () => ({}),
+    deleteMany: async ({ where }: { where: { userId: string; providerId: string } }) => {
+      if (where.providerId === "google") googleDisconnects.push(where.userId);
+      return { count: 0 };
+    },
   },
   twoFactor: {
     deleteMany: async ({ where }: { where: { userId: string } }) => {
@@ -90,6 +95,7 @@ describe("resetOrgAdminPasswordAction", () => {
     sessionDeletes.length = 0;
     accountWrites.length = 0;
     twoFactorDeletes.length = 0;
+    googleDisconnects.length = 0;
   });
 
   it("flags another user to choose their own password, and signs them out", async () => {
@@ -102,6 +108,7 @@ describe("resetOrgAdminPasswordAction", () => {
     // A locked-out administrator may have lost their phone too.
     expect(twoFactorDeletes).toEqual(["tenant-admin"]);
     expect(sessionDeletes).toEqual(["tenant-admin"]);
+    expect(googleDisconnects).toEqual(["tenant-admin"]);
   });
 
   it("does not flag a platform admin resetting their own password", async () => {

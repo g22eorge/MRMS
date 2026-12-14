@@ -1,7 +1,8 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { twoFactor } from "better-auth/plugins";
 
+import { disconnectGoogle, googleKeys } from "@/lib/auth/google";
+import { codeStepAfterGoogle, twoFactorEverywhere } from "@/lib/auth/google-two-step";
 import { commercialOrigins } from "@/lib/commercial-domain";
 import { prisma } from "@/lib/prisma";
 
@@ -77,6 +78,18 @@ function assertProductionAuthConfig() {
 
 assertProductionAuthConfig();
 
+const google = googleKeys();
+
+/** What Google sends beside the account's ID. None of it is kept. */
+const NOTHING_FROM_GOOGLE = {
+  accessToken: null,
+  refreshToken: null,
+  idToken: null,
+  scope: null,
+  accessTokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+};
+
 export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL,
@@ -87,7 +100,45 @@ export const auth = betterAuth({
   // asked for a six-digit code after their password. Ten single-use backup
   // codes cover a lost phone, and an administrator can switch it off for a
   // locked-out colleague (resetUserTwoFactor).
-  plugins: [twoFactor({ issuer: "Duukar" })],
+  // After Google too: lib/auth/google-two-step.ts.
+  plugins: [twoFactorEverywhere({ issuer: "Duukar" }), codeStepAfterGoogle],
+  // Only for accounts that connected it (lib/auth/google.ts). A token handed
+  // straight to the API is refused: it would skip the callback and its code step.
+  socialProviders: google
+    ? { google: { ...google, disableSignUp: true, disableIdTokenSignIn: true, prompt: "select_account" } }
+    : {},
+  // Nothing here calls these, and each goes round a rule of ours: the first
+  // changes a password without disconnecting Google, the second can remove the
+  // password itself, the third answers password guesses without a limit.
+  disabledPaths: ["/change-password", "/unlink-account", "/verify-password"],
+  account: {
+    updateAccountOnSignIn: false,
+    accountLinking: { disableImplicitLinking: true, allowDifferentEmails: true },
+  },
+  // Where a sign-in that lost its way lands, instead of the library's own page.
+  onAPIError: { errorURL: "/login" },
+  databaseHooks: {
+    account: {
+      create: {
+        // Nothing here calls Google on anyone's behalf, so its keys are not kept.
+        before: async (account) =>
+          account.providerId === "google"
+            ? { data: { ...account, ...NOTHING_FROM_GOOGLE } }
+            : undefined,
+        after: async (account) => {
+          if (account.providerId !== "google") return;
+          const user = await prisma.user.findUnique({ where: { id: account.userId }, select: { orgId: true } });
+          const { recordAudit } = await import("@/lib/audit/record");
+          await recordAudit({ orgId: user?.orgId ?? null, actorUserId: account.userId, entityType: "User", entityId: account.userId, action: "GOOGLE_CONNECTED", summary: "Connected Google sign-in" });
+        },
+      },
+      update: {
+        // Connecting the same Google account again updates the row.
+        before: async (account) =>
+          account.providerId === "google" ? { data: { ...account, ...NOTHING_FROM_GOOGLE } } : undefined,
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     // Self-service reset from /forgot-password. The link lands on
@@ -104,9 +155,21 @@ export const auth = betterAuth({
     // from an admin reset is satisfied.
     onPasswordReset: async ({ user }) => {
       await prisma.user.update({ where: { id: user.id }, data: { mustChangePassword: false } }).catch(() => null);
+      await disconnectGoogle(prisma, user.id);
     },
   },
   user: {
+    // Asked before Google signs anyone in or is connected.
+    validateUserInfo: async ({ user, source }) => {
+      if (source.method !== "oauth") return;
+      const account = user.id
+        ? await prisma.user.findUnique({ where: { id: user.id }, select: { email: true, isActive: true, deletedAt: true } })
+        : null;
+      if (!account) return { error: "signup_disabled" };
+      if (!account.isActive || account.deletedAt) return { error: "account_disabled" };
+      const { userHasPlatformConsoleAccess } = await import("@/lib/platform/login-redirect");
+      if (await userHasPlatformConsoleAccess(account.email)) return { error: "password_only" };
+    },
     additionalFields: {
       role: {
         type: "string",

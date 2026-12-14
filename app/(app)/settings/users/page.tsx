@@ -18,6 +18,7 @@ import { UserPasswordResetForm } from "@/components/settings/UserPasswordResetFo
 import { EXTRA_PERMISSIONS } from "@/lib/permissions";
 import { isPlatformAdminEmail } from "@/lib/platform-admin";
 import { randomBytes } from "node:crypto";
+import { disconnectGoogle } from "@/lib/auth/google";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { inviteSchema, INVITE_TTL_DAYS, type InviteState } from "@/lib/invites";
@@ -674,6 +675,7 @@ export default async function UsersPage({
 
       // Force re-login everywhere after reset.
       await tx.session.deleteMany({ where: { userId: parsed.data.userId } });
+      await disconnectGoogle(tx, parsed.data.userId);
 
       // The admin typed this password, so the admin knows it: the user picks
       // their own at the next sign-in. Not when an admin resets their own.

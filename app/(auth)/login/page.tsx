@@ -2,10 +2,12 @@
 export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/app/(auth)/login/login-form";
 import { AppLogoDark } from "@/components/ui/AppLogo";
+import { googleElsewhere, googleKeys, googleRefusal } from "@/lib/auth/google";
 import { commercialHost, commercialOrigin } from "@/lib/commercial-domain";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { prisma } from "@/lib/prisma";
@@ -19,7 +21,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/login" },
 };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  const { error } = await searchParams;
+  const google = googleKeys() !== null;
   const session = await getSession();
   // Care is single-tenant — no self-serve signup. Commercial keeps it.
   const { mode } = await getDeploymentContext();
@@ -155,7 +159,7 @@ export default async function LoginPage() {
             <p className="mt-1.5 text-sm text-white/60">Enter your credentials to continue</p>
 
             <div className="mt-8">
-              <LoginForm allowSignup={allowSignup} supportWhatsappNumber={process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || undefined} />
+              <LoginForm google={google} googleElsewhere={googleElsewhere((await headers()).get("host"))} refusal={google ? googleRefusal(error) : null} allowSignup={allowSignup} supportWhatsappNumber={process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || undefined} />
             </div>
           </div>
         </section>

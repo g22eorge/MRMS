@@ -1,16 +1,22 @@
 // Reads the live session; never prerender.
 export const dynamic = "force-dynamic";
 
+import { headers } from "next/headers";
+
 import { getCurrentUserRole } from "@/lib/session";
 import { ChangePasswordForm } from "@/components/settings/ChangePasswordForm";
 import { ProfileForm } from "@/components/settings/ProfileForm";
+import { GoogleCard } from "@/components/settings/GoogleCard";
 import { TwoFactorCard } from "@/components/settings/TwoFactorCard";
+import { googleElsewhere, googleKeys, googleRefusal } from "@/lib/auth/google";
+import { userHasPlatformConsoleAccess } from "@/lib/platform/login-redirect";
 import { prisma } from "@/lib/prisma";
 import { LOCALES, localeOrDefault } from "@/lib/i18n";
 import { LanguageForm } from "@/components/settings/LanguageForm";
-import { setOrgLocaleAction } from "./actions";
+import { disconnectGoogleAction, setOrgLocaleAction } from "./actions";
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  const { error } = await searchParams;
   const { user } = await getCurrentUserRole();
   const orgLocale = user?.orgId
     ? localeOrDefault((await prisma.organization.findUnique({ where: { id: user.orgId }, select: { locale: true } }).catch(() => null))?.locale)
@@ -18,12 +24,20 @@ export default async function ProfilePage() {
   const security = user?.id
     ? await prisma.user.findUnique({ where: { id: user.id }, select: { twoFactorEnabled: true } }).catch(() => null)
     : null;
+  const google = googleKeys() && user?.id
+    ? {
+        connected: (await prisma.account.count({ where: { userId: user.id, providerId: "google" } })) > 0,
+        passwordOnly: await userHasPlatformConsoleAccess(user.email),
+        elsewhere: googleElsewhere((await headers()).get("host")),
+      }
+    : null;
 
   return (
     <div className="max-w-3xl space-y-4">
       <ProfileForm name={user.name} email={user.email} role={user.role} phone={user.phone} />
       <ChangePasswordForm />
       <TwoFactorCard enabled={Boolean(security?.twoFactorEnabled)} />
+      {google ? <GoogleCard key={String(google.connected)} {...google} refusal={googleRefusal(error)} disconnect={disconnectGoogleAction} /> : null}
       {user.role === "ADMIN" && orgLocale !== null ? (
         <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
           <h2 className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Language</h2>

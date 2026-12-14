@@ -184,7 +184,7 @@ export const GUIDES: Guide[] = [
     id: "two-step",
     section: "Your account",
     title: "Turn on two-step sign-in",
-    summary: "After your password, you also type a six-digit code from an app on your phone. A stolen password alone can no longer open your account.",
+    summary: "When you sign in, you also type a six-digit code from an app on your phone. A stolen password alone can no longer open your account.",
     steps: [
       "Install an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
       "Open Settings, then Profile. Under Two-step sign-in choose Turn on and confirm your password.",
@@ -192,6 +192,19 @@ export const GUIDES: Guide[] = [
       "Save the backup codes somewhere safe. Each one works once if you do not have your phone.",
     ],
     note: "Lost your phone and your backup codes? Ask an administrator to turn two-step sign-in off for you.",
+    link: { href: "/settings/profile", label: "My profile" },
+  },
+  {
+    id: "google-sign-in",
+    section: "Your account",
+    title: "Sign in with Google",
+    summary: "Connect your Google account once, then sign in with it instead of typing your password.",
+    steps: [
+      "Open Settings, then Profile. Under Sign in with Google choose Connect Google and confirm your password.",
+      "Pick your Google account. Its address can be different from the one you sign in with here.",
+      "Next time, choose Sign in with Google on the sign-in page.",
+    ],
+    note: "Changing your password disconnects Google. Connect it again afterwards.",
     link: { href: "/settings/profile", label: "My profile" },
   },
   {

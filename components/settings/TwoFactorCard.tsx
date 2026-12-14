@@ -90,7 +90,7 @@ export function TwoFactorCard({ enabled: initiallyEnabled }: { enabled: boolean 
       <div className="space-y-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)]">
-            {enabled ? "On. Signing in asks for a code from your authenticator app." : "A code from your phone, after your password."}
+            {enabled ? "On. Signing in asks for a code from your authenticator app." : "A code from your phone when you sign in."}
           </p>
           {step === "idle" ? (
             <button type="button" className={enabled ? quietDanger : quiet} onClick={() => { setError(null); setStep(enabled ? "turnOff" : "password"); }}>

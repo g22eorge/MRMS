@@ -4,6 +4,7 @@ import { revalidateTag } from "next/cache";
 import { moveToFreePlan } from "@/lib/billing/free-plan";
 import { redirect } from "next/navigation";
 
+import { disconnectGoogle } from "@/lib/auth/google";
 import { prisma } from "@/lib/prisma";
 import type { OrgPlan, OrgBillingStatus } from "@prisma/client";
 import { transitionSubscription, type SubscriptionTransition } from "@/lib/billing/subscription";
@@ -75,6 +76,7 @@ export async function resetOrgAdminPasswordAction(
     await tx.twoFactor.deleteMany({ where: { userId } });
     // Force re-login everywhere after a platform reset.
     await tx.session.deleteMany({ where: { userId } });
+    await disconnectGoogle(tx, userId);
   });
 
   await writeSystemAuditEvent({

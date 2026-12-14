@@ -43,6 +43,7 @@ export async function changeIssuedPasswordAction(formData: FormData): Promise<vo
     // Every other session ends; this one stays, so the user is not thrown back
     // to the sign-in page the moment they finish.
     prisma.session.deleteMany({ where: { userId, id: { not: session.session.id } } }),
+    prisma.account.deleteMany({ where: { userId, providerId: "google" } }),
   ]);
 
   redirect("/dashboard");

@@ -109,6 +109,13 @@ Always preserve these:
   `twoFactorRedirect` and the code step at `/login/verify` completes it. Any new
   sign-in path must honour that. Recovery is an administrator switching it off
   (`resetUserTwoFactor`) or a platform password reset, never a bypass.
+- Sign in with Google (`lib/auth/google.ts`) is another way into an existing
+  account, never a way to make one. The person connects it in Settings ->
+  Profile with their password; accounts are never joined by matching email.
+  The library asks for the two-step code only after a password, so
+  `lib/auth/google-two-step.ts` adds it after Google. Deactivated and platform
+  accounts are refused (`validateUserInfo` in `lib/auth.ts`), and every password
+  change or reset disconnects it (`disconnectGoogle`).
 - Production auth must set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` or `NEXT_PUBLIC_APP_URL`.
 - Production runtime must set `DATABASE_URL`, and `CRON_SECRET` for the scheduled jobs.
 

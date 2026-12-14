@@ -56,6 +56,19 @@ over whatever `ENV_CI` says: the `CARE_APP_URL` repository variable, or
 `https://care.eagleinfosolutions.com` when that is unset. To test on a bare IP,
 set `CARE_APP_URL`. Changing the address signs everyone on care out once.
 
+### Sign in with Google
+
+Off until both are set on GitHub: `GOOGLE_CLIENT_ID` as a repository variable
+and `GOOGLE_CLIENT_SECRET` as a repository secret. The next deploy writes them
+to `.env`, which both containers read. One OAuth client ("Web application") in
+Google Cloud serves both, with these authorised redirect URIs:
+
+- `https://care.eagleinfosolutions.com/api/auth/callback/google`
+- `<COMMERCIAL_APP_URL>/api/auth/callback/google`, now `https://duukar.com/...`
+
+When either address changes, add the new URI first. The aliases need none: the
+button there goes to the main address (`googleElsewhere`).
+
 ### The proxy must preserve the Host header, and `BETTER_AUTH_URL` must be set
 
 Deployment mode is decided from the host (`lib/deployment-context.ts`):

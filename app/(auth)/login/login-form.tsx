@@ -4,12 +4,22 @@ import Link from "next/link";
 import { FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { GoogleMark } from "@/components/ui/GoogleMark";
 import { pageAfterSignIn } from "@/lib/auth/safe-path";
 
 export function LoginForm({
   allowSignup = true,
+  google = false,
+  googleElsewhere = null,
+  refusal = null,
 }: {
   allowSignup?: boolean;
+  /** Whether this server has Google's keys (lib/auth/google.ts). */
+  google?: boolean;
+  /** Set when Google sign-in has to start on another of the app's addresses. */
+  googleElsewhere?: string | null;
+  /** Why the last Google sign-in was turned away. */
+  refusal?: string | null;
   /**
    * Passed from the server page rather than read here: `NEXT_PUBLIC_*` in a
    * client component is frozen at build time, and the Docker image is built
@@ -61,8 +71,38 @@ export function LoginForm({
     }
   };
 
+  const continueWithGoogle = async () => {
+    setIsPending(true);
+    if (googleElsewhere) {
+      window.location.href = `${googleElsewhere}/login${window.location.search}`;
+      return;
+    }
+    try {
+      const response = await fetch("/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: pageAfterSignIn(new URLSearchParams(window.location.search).get("callbackURL")),
+          errorCallbackURL: "/login",
+        }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { url?: string };
+      if (response.ok && body.url) {
+        window.location.href = body.url;
+        return;
+      }
+      toast.error(response.status === 429 ? "Too many attempts. Wait a minute." : "Couldn't reach Google. Try again.");
+    } catch {
+      toast.error("Couldn't reach Google. Try again.");
+    }
+    setIsPending(false);
+  };
+
   return (
     <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
+      {refusal ? <p role="alert" className="text-sm text-red-400">{refusal}</p> : null}
+
       {/* Email */}
       <div className="space-y-1.5">
         <label className="text-xs font-medium text-white/60" htmlFor="email">
@@ -125,6 +165,17 @@ export function LoginForm({
       >
         {isPending ? "Signing in…" : "Sign in"}
       </button>
+
+      {google ? (
+        <button
+          type="button"
+          disabled={isPending}
+          onClick={continueWithGoogle}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
+        >
+          <GoogleMark /> Sign in with Google
+        </button>
+      ) : null}
 
       {allowSignup ? (
         <p className="text-center text-xs text-white/60">

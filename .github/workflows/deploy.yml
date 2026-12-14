@@ -214,12 +214,18 @@ jobs:
           # server's bare IP from before the domain moved here, so those links
           # opened nothing.
           CARE_APP_URL_VAR: ${{ vars.CARE_APP_URL || 'https://care.eagleinfosolutions.com' }}
+          # Sign in with Google (docs/deployment.md). Their own entries, so
+          # ENV_CI need not be pasted again to add them.
+          GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET_VAR: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           {
             # Keys a repository variable sets are dropped from ENV_CI first, so
             # the variable is the only value the server sees.
             drop='^(NEXT_PUBLIC_APP_URL|BETTER_AUTH_URL)='
             [ -n "$COMMERCIAL_APP_URL_VAR" ] && drop="$drop|^(COMMERCIAL_APP_URL|COMMERCIAL_APP_ALIASES)="
+            [ -n "$GOOGLE_CLIENT_ID_VAR" ] && drop="$drop|^GOOGLE_CLIENT_ID="
+            [ -n "$GOOGLE_CLIENT_SECRET_VAR" ] && drop="$drop|^GOOGLE_CLIENT_SECRET="
             [ -n "$PESAPAL_ENV_VAR" ] && drop="$drop|^PESAPAL_ENV="
             [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ] && drop="$drop|^REPAIR_REQUEST_ALERT_EMAIL="
             printf '%s\n' "$ENV_CI" | grep -vE "$drop" || true
@@ -229,6 +235,12 @@ jobs:
             fi
             if [ -n "$PESAPAL_ENV_VAR" ]; then
               printf 'PESAPAL_ENV=%s\n' "$PESAPAL_ENV_VAR"
+            fi
+            if [ -n "$GOOGLE_CLIENT_ID_VAR" ]; then
+              printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID_VAR"
+            fi
+            if [ -n "$GOOGLE_CLIENT_SECRET_VAR" ]; then
+              printf 'GOOGLE_CLIENT_SECRET=%s\n' "$GOOGLE_CLIENT_SECRET_VAR"
             fi
             if [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ]; then
               printf 'REPAIR_REQUEST_ALERT_EMAIL=%s\n' "$REPAIR_REQUEST_ALERT_EMAIL_VAR"
