@@ -19,6 +19,11 @@ type CommercialLineItemsEditorProps = {
   onUpdateLine: (key: number, patch: Partial<CommercialLineItemData>) => void;
   onSelectPart: (key: number, partId: string, part?: PartSelectOption) => void;
   onCreatePart?: (data: { sku: string; name: string; unitCost?: number | null; qtyOnHand?: number }) => Promise<PartSelectOption>;
+  /** Ask whether a line typed by hand is a service (invoices, which take goods from stock). */
+  askService?: boolean;
+  /** Offered when nothing in stock matches: where to record the purchase. */
+  purchaseHref?: string | null;
+  onOpenPurchase?: () => void;
   minLines?: number;
   className?: string;
 };
@@ -33,6 +38,9 @@ export function CommercialLineItemsEditor({
   onUpdateLine,
   onSelectPart,
   onCreatePart,
+  askService = false,
+  purchaseHref,
+  onOpenPurchase,
   minLines = 1,
   className,
 }: CommercialLineItemsEditorProps) {
@@ -85,6 +93,7 @@ export function CommercialLineItemsEditor({
     const [sku, setSku] = useState("");
     const [name, setName] = useState("");
     const [unitCost, setUnitCost] = useState<string>("");
+    const [inStock, setInStock] = useState<string>("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -97,6 +106,7 @@ export function CommercialLineItemsEditor({
           sku,
           name,
           unitCost: unitCost ? Number(unitCost) : null,
+          ...(inStock ? { qtyOnHand: Number(inStock) } : {}),
         });
         if (newPart) {
           onSelectPart(creatingLineKey!, newPart.id, newPart);
@@ -140,6 +150,18 @@ export function CommercialLineItemsEditor({
             placeholder="Unit cost"
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50"
           />
+          {askService ? (
+            <input
+              aria-label="How many you have"
+              type="number"
+              min={1}
+              required
+              value={inStock}
+              onChange={(e) => setInStock(e.target.value)}
+              placeholder="How many you have"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50"
+            />
+          ) : null}
           {error && <p className="text-xs text-red-600">{error}</p>}
           <div className="flex gap-2">
             <button type="submit" disabled={loading} className="btn-premium rounded-lg px-3 py-1 text-xs">Create</button>
@@ -155,7 +177,7 @@ export function CommercialLineItemsEditor({
       key: "description",
       header: "Item",
       className: "align-top",
-      cell: (item) => {
+      cell: (item, index) => {
         if (item.key === creatingLineKey) {
           return <CreatePartInlineForm onCancel={() => setCreatingLineKey(null)} />;
         }
@@ -172,10 +194,10 @@ export function CommercialLineItemsEditor({
                 setOpenComboKey(item.key);
               }}
               onBlur={() => window.setTimeout(() => setOpenComboKey((k) => (k === item.key ? null : k)), 120)}
-              placeholder="From stock, or type your own"
+              placeholder={askService ? "Stock item or service" : "From stock, or type your own"}
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50"
             />
-            {open && comboRect && (matches.length > 0 || (onCreatePart && q)) ? createPortal(
+            {open && comboRect && (matches.length > 0 || ((onCreatePart || askService) && q)) ? createPortal(
               <div
                 style={{ position: "fixed", top: comboRect.top + 4, left: comboRect.left, width: comboRect.width }}
                 // Above the dialog's z-50 so it is not painted behind the panel.
@@ -194,7 +216,19 @@ export function CommercialLineItemsEditor({
                   </button>
                 ))}
                 {q && matches.length === 0 ? (
-                  <div className="px-2.5 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">Not in stock. It stays as you typed it.</div>
+                  <div className="px-2.5 py-1.5 text-[0.75rem] text-[var(--ink-muted)]">{askService ? "Not in stock." : "Not in stock. It stays as you typed it."}</div>
+                ) : null}
+                {purchaseHref && q ? (
+                  <a
+                    href={purchaseHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => { onOpenPurchase?.(); setOpenComboKey(null); }}
+                    className="mt-1 block w-full truncate rounded-md border border-dashed border-[var(--accent)]/45 px-2.5 py-1.5 text-left text-[0.8125rem] font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/10"
+                  >
+                    Record the purchase
+                  </a>
                 ) : null}
                 {onCreatePart && q ? (
                   <button
@@ -209,6 +243,18 @@ export function CommercialLineItemsEditor({
               </div>,
               document.body,
             ) : null}
+            {askService && q && !item.partId ? (
+              <label className="mt-0.5 inline-flex min-h-8 items-center gap-1.5 pr-3 text-[0.75rem] text-[var(--ink)]">
+                <input
+                  type="checkbox"
+                  aria-label={`Service, line ${index + 1}`}
+                  checked={item.isService === true}
+                  onChange={(event) => onUpdateLine(item.key, { isService: event.target.checked })}
+                />
+                Service
+              </label>
+            ) : null}
+            {askService && item.partId ? <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">Stock item</p> : null}
           </div>
         );
       },
@@ -297,7 +343,7 @@ export function CommercialLineItemsEditor({
   return (
     <LineItemsPanel
       title="Items"
-      subtitle="Pick from stock, or type your own."
+      subtitle={askService ? "Pick goods from stock. Tick Service for work." : "Pick from stock, or type your own."}
       addLabel="Add another item"
       onAddLine={onAddLine}
       className={`rounded-lg bg-[var(--panel-strong)] ${className ?? ""}`}

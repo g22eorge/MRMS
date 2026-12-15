@@ -46,8 +46,8 @@ export type StockMove = {
   locationId?: string | null;
   userId?: string | null;
   reason?: string | null;
-  /** The document that caused it. */
-  source?: { type: StockSourceType; id: string };
+  /** What caused it: a document of a listed type, or an invoice line (no type). */
+  source?: { type?: StockSourceType; id: string };
   jobId?: string | null;
   saleId?: string | null;
   /**
@@ -156,4 +156,23 @@ export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMov
     },
   });
   return { partName: part.name, locationId, before: part.qtyOnHand, after: part.qtyOnHand + change };
+}
+
+/**
+ * Put a cost learned later on movements already written: a delivery's (`GRN`
+ * ids), or one movement by its id. Quantities are never changed after the fact.
+ */
+export async function recostMovements(
+  tx: TxClient,
+  input: { orgId: string; partId: string; unitCost: number } & ({ grnIds: string[] } | { moveId: string }),
+): Promise<void> {
+  const { orgId, partId, unitCost } = input;
+  await tx.partStockTransaction.updateMany({
+    where: {
+      orgId,
+      partId,
+      ...("moveId" in input ? { id: input.moveId } : { sourceType: "GRN" as const, sourceId: { in: input.grnIds }, type: "IN" as const }),
+    },
+    data: { unitCost },
+  });
 }

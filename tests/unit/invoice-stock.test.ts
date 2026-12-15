@@ -6,7 +6,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
-import { replaceInvoiceLines, voidInvoice, writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
+import { matchInvoiceLineToStock, MatchRefused, replaceInvoiceLines, unmatchInvoiceLine, voidInvoice, writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
+import { findLineWithoutSource, invoiceTypeFor } from "@/lib/commercial/invoice-type";
+import { loadCostOfGoodsSold } from "@/lib/finance/period-figures";
+import { itemForPurchase, newItemNames } from "@/lib/inventory/new-item";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 
 import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
@@ -154,4 +157,138 @@ test("only the invoice stock module voids an invoice or moves stock for one", ()
     expect(source).not.toMatch(/moveStock\(/);
     expect(source).not.toMatch(/status: "VOID" \}/);
   }
+});
+
+const match = (invoiceId: string, lineId: string | null, partId: string, org = orgId) =>
+  db.$transaction((tx) => matchInvoiceLineToStock(tx, { orgId: org, invoiceId, userId, lineId, partId }));
+const unmatch = (invoiceId: string, lineId: string) => db.$transaction((tx) => unmatchInvoiceLine(tx, { orgId, invoiceId, userId, lineId }));
+const lineOf = async (invoiceId: string) => db.invoiceLine.findFirstOrThrow({ where: { invoiceId } });
+
+test("a paid invoice's line matched to stock takes the goods and their cost, and leaves the money alone", async () => {
+  const org = (await createOrg(db, "inv-match")).id;
+  const part = await db.part.create({ data: { orgId: org, name: "Tab", sku: `M-${Date.now()}`, unitCost: 10, saleUomFactor: 2 } as never });
+  await db.$transaction((tx) => moveStock(tx, { orgId: org, partId: part.id, change: 10, reason: "Opening", userId }));
+  const paidAt = new Date("2026-10-05T09:00:00Z");
+  const october = { start: new Date("2026-10-01T00:00:00Z"), end: new Date("2026-11-01T00:00:00Z") } as Parameters<typeof loadCostOfGoodsSold>[1];
+  const invoice = await db.invoice.create({ data: {
+    orgId: org, branchId: await mainBranch(db, org), invoiceNumber: `M-${Date.now()}`, totalAmount: 75, paidAmount: 75, invoiceType: "SERVICE", status: "PAID", paidAt, costOfGoodsAt: paidAt,
+    lines: { create: [{ orgId: org, sourceType: "Custom", description: "3 tabs", quantity: 3, unitPrice: 25, lineTotal: 75 }] },
+  } as never });
+  const before = await lineOf(invoice.id);
+  expect(await loadCostOfGoodsSold(org, october)).toBe(0);
+
+  await match(invoice.id, before.id, part.id, org);
+  expect(await onHand(part.id)).toBe(4);
+  const line = await lineOf(invoice.id);
+  expect([line.sourceType, line.sourceId, line.saleUomFactor, line.costAtSale, line.stockTakenQty]).toEqual(["Part", part.id, 2, 10, 6]);
+  expect([line.description, line.quantity, line.unitPrice, line.lineTotal]).toEqual([before.description, before.quantity, before.unitPrice, before.lineTotal]);
+  const after = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id } });
+  expect([after.status, after.totalAmount, after.paidAmount, after.invoiceType]).toEqual(["PAID", 75, 75, "MERCHANDISE"]);
+  expect(after.paidAt).toEqual(paidAt);
+  expect(await loadCostOfGoodsSold(org, october)).toBe(60);
+});
+
+test("a line is matched once however many clicks arrive, and the match can be undone", async () => {
+  const partId = await partWith(10);
+  const { invoiceId } = await goodsInvoice([line(null, 2)]);
+  const { id } = await lineOf(invoiceId);
+  const results = await Promise.allSettled([match(invoiceId, id, partId), match(invoiceId, id, partId), match(invoiceId, id, partId)]);
+  expect(results.filter((r) => r.status === "fulfilled").length).toBe(1);
+  expect(await onHand(partId)).toBe(8);
+
+  await unmatch(invoiceId, id);
+  expect(await onHand(partId)).toBe(10);
+  const back = await lineOf(invoiceId);
+  expect([back.sourceType, back.sourceId, back.costAtSale, back.stockTakenQty]).toEqual(["Custom", null, null, 0]);
+  expect((await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).invoiceType).toBe("MERCHANDISE");
+  await expect(unmatch(invoiceId, id)).rejects.toBeInstanceOf(MatchRefused);
+});
+
+test("a line that named its item but left stock alone keeps the cost it was sold at", async () => {
+  const partId = await partWith(5);
+  const { invoiceId } = await goodsInvoice([line(null, 1)]);
+  const { id } = await lineOf(invoiceId);
+  await db.invoiceLine.update({ where: { id }, data: { sourceType: "Part", sourceId: partId, saleUomFactor: 1, costAtSale: 7 } });
+  await match(invoiceId, id, partId);
+  expect((await lineOf(invoiceId)).costAtSale).toBe(7);
+  expect(await onHand(partId)).toBe(4);
+
+  // Undone, it is as it was: still naming the item, at that cost.
+  await unmatch(invoiceId, id);
+  const back = await lineOf(invoiceId);
+  expect([back.sourceType, back.sourceId, back.costAtSale, back.stockTakenQty]).toEqual(["Part", partId, 7, 0]);
+  expect(await onHand(partId)).toBe(5);
+});
+
+test("goods sold from stock when the invoice was written cannot be put back by undoing a match", async () => {
+  const partId = await partWith(3);
+  const { invoiceId } = await goodsInvoice([line(partId, 1)]);
+  await expect(unmatch(invoiceId, (await lineOf(invoiceId)).id)).rejects.toBeInstanceOf(MatchRefused);
+  expect(await onHand(partId)).toBe(2);
+});
+
+test("matching takes from the location that has the goods, and undoing returns them there", async () => {
+  const partId = await partWith(0);
+  const shop = await db.stockLocation.create({ data: { orgId, name: `Shop ${n++}`, branchId: await mainBranch(db, orgId), isActive: true } as never });
+  await db.$transaction((tx) => moveStock(tx, { orgId, partId, change: 2, locationId: shop.id, reason: "Bought", userId }));
+  const { invoiceId } = await goodsInvoice([line(null, 2)]);
+  const { id } = await lineOf(invoiceId);
+  const there = async () => (await db.partLocationStock.findFirstOrThrow({ where: { partId, locationId: shop.id } })).qtyOnHand;
+  await match(invoiceId, id, partId);
+  expect(await there()).toBe(0);
+  await unmatch(invoiceId, id);
+  expect(await there()).toBe(2);
+});
+
+test("a purchase line typed by hand finds its item by name, or makes one", async () => {
+  const first = await db.$transaction((tx) => itemForPurchase(tx, orgId, " Dell  3120 "));
+  const second = await db.$transaction((tx) => itemForPurchase(tx, orgId, "dell 3120"));
+  expect(second.id).toBe(first.id);
+  const two = await db.$transaction(async (tx) => [await itemForPurchase(tx, orgId, "JBL Flip"), await itemForPurchase(tx, orgId, "JBL Go")]);
+  expect(two[0].id).not.toBe(two[1].id);
+  expect(await newItemNames(db, orgId, ["DELL 3120", "JBL Go", "Brand new"])).toEqual(["Brand new"]);
+});
+
+test("an invoice with a total and no lines gets one line for the whole total", async () => {
+  const partId = await partWith(1);
+  const invoice = await db.invoice.create({ data: { orgId, branchId: await mainBranch(db, orgId), invoiceNumber: `IS-${Date.now()}-${n++}`, totalAmount: 600, paidAmount: 600, status: "PAID", invoiceType: "SERVICE", subject: "Dell 3120" } as never });
+  await match(invoice.id, null, partId);
+  const lines = await db.invoiceLine.findMany({ where: { invoiceId: invoice.id } });
+  expect(lines.map((l) => [l.description, l.quantity, l.lineTotal, l.stockTakenQty])).toEqual([["Dell 3120", 1, 600, 1]]);
+  await expect(match(invoice.id, null, partId)).rejects.toBeInstanceOf(MatchRefused);
+});
+
+test("matching is refused without the stock, and on void, credited, repair and other people's invoices", async () => {
+  const partId = await partWith(1);
+  const short = await goodsInvoice([line(null, 2)]);
+  await expect(match(short.invoiceId, (await lineOf(short.invoiceId)).id, partId)).rejects.toBeInstanceOf(StockRefused);
+
+  const refusedFor = async (data: object) => {
+    const { invoiceId } = await goodsInvoice([line(null, 1)]);
+    await db.invoice.update({ where: { id: invoiceId }, data });
+    await expect(match(invoiceId, (await lineOf(invoiceId)).id, partId)).rejects.toBeInstanceOf(MatchRefused);
+  };
+  await refusedFor({ status: "VOID" });
+  await refusedFor({ invoiceType: "REPAIR" });
+
+  const credited = await goodsInvoice([line(null, 1)]);
+  await db.creditNote.create({ data: { orgId, branchId: await mainBranch(db, orgId), creditNoteNumber: `IS-CN-${Date.now()}-${n++}`, invoiceId: credited.invoiceId, totalAmount: 25, createdById: userId } as never });
+  await expect(match(credited.invoiceId, (await lineOf(credited.invoiceId)).id, partId)).rejects.toBeInstanceOf(MatchRefused);
+
+  const other = (await createOrg(db, "inv-match-other")).id;
+  const mine = await goodsInvoice([line(null, 1)]);
+  const lineId = (await lineOf(mine.invoiceId)).id;
+  await expect(match(mine.invoiceId, lineId, partId, other)).rejects.toBeInstanceOf(MatchRefused);
+  const theirs = await db.part.create({ data: { orgId: other, name: "Theirs", sku: `T-${Date.now()}`, unitCost: 1 } as never });
+  await expect(match(mine.invoiceId, lineId, theirs.id)).rejects.toBeInstanceOf(MatchRefused);
+  expect(await onHand(partId)).toBe(1);
+});
+
+test("the type follows the lines, and each line says where it comes from", () => {
+  expect(invoiceTypeFor({ sellsStock: true })).toBe("MERCHANDISE");
+  expect(invoiceTypeFor({ current: "MERCHANDISE", sellsStock: false })).toBe("SERVICE");
+  for (const kept of ["REPAIR", "CONTRACT", "OTHER"] as const) expect(invoiceTypeFor({ current: kept, sellsStock: true })).toBe(kept);
+  const typed = { description: "Laptop", partId: null };
+  expect(findLineWithoutSource([{ description: "Fitting", isService: true }, { description: "SSD", partId: "p" }, typed])).toBe(typed);
+  expect(findLineWithoutSource([{ description: "  " }])).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import { needsDetailsWhere } from "@/lib/inventory/purchase-details";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
@@ -126,10 +127,12 @@ export async function GET(request: NextRequest) {
         ...branch,
         ...(status === "overdue"
           ? { status: { in: ["ORDERED", "PARTIAL"] as never }, expectedAt: { lt: now } }
+          : status === "needs-cost"
+            ? { AND: [needsDetailsWhere] }
           : status !== "all" && ["draft", "ordered", "partial", "received", "cancelled"].includes(status)
             ? { status: status.toUpperCase() as never }
             : {}),
-        ...(q ? { OR: [{ reference: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
+        ...(q ? { OR: [{ reference: icontains(q) }, { supplier: { name: icontains(q) } }, { items: { some: { description: icontains(q) } } }] } : {}),
       },
       include: { supplier: { select: { name: true } }, items: { select: { qtyOrdered: true, qtyReceived: true, unitCost: true } } },
       orderBy: { createdAt: "desc" },
@@ -163,7 +166,7 @@ export async function GET(request: NextRequest) {
         { key: "outstandingQty", label: "Quantity still to receive" },
         { key: "notes", label: "Notes" },
       ], {
-        about: about("Purchase orders", single, rows.length, ["overdue", "draft", "ordered", "partial", "received", "cancelled"]),
+        about: about("Purchase orders", single, rows.length, ["overdue", "needs-cost", "draft", "ordered", "partial", "received", "cancelled"]),
         ...(single ? { totals: { orderedValue: csvMoney(sum(found.map(valueOf))), outstandingQty: sum(rows.map((row) => row.outstandingQty)) } } : {}),
       }),
       `purchase-orders-${today}.csv`,

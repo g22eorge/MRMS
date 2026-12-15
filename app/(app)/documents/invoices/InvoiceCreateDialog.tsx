@@ -66,13 +66,18 @@ type Props = {
   customerFixed?: string | null;
   /** What prints when no name is set: the client's own name. */
   customerNamePlaceholder?: string;
+  /** Where to record the purchase of an item not in stock, for those who may. */
+  purchaseHref?: string | null;
+  /** Goods are picked from stock; false where the business keeps none. */
+  tracksStock?: boolean;
+  /** May add stock items. */
+  canAddItems?: boolean;
   salesPeople?: Array<{ id: string; name: string }>;
   defaultSalesPersonId?: string;
   editInitialData?: {
     salesPersonId?: string;
     clientId?: string;
     customerName?: string;
-    invoiceType?: string;
     subject?: string;
     dueDate?: string;
     notes?: string;
@@ -81,6 +86,7 @@ type Props = {
     taxLabel?: string;
     lines?: Array<{
       partId?: string | null;
+      isService?: boolean;
       description?: string;
       quantity?: number;
       unitPrice?: number;
@@ -107,6 +113,9 @@ export function InvoiceCreateDialog({
   canRenameCustomer,
   customerFixed,
   customerNamePlaceholder,
+  purchaseHref,
+  tracksStock = false,
+  canAddItems = false,
   salesPeople,
   defaultSalesPersonId,
 }: Props) {
@@ -167,6 +176,9 @@ export function InvoiceCreateDialog({
         canRenameCustomer={canRenameCustomer}
         customerFixed={customerFixed}
         customerNamePlaceholder={customerNamePlaceholder}
+        purchaseHref={purchaseHref}
+        tracksStock={tracksStock}
+        canAddItems={canAddItems}
         salesPeople={salesPeople}
         defaultSalesPersonId={defaultSalesPersonId}
         submitLabel={editInvoiceId ? "Save changes" : "Create Invoice"}

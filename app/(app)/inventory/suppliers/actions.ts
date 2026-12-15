@@ -10,6 +10,7 @@ import { assertModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
+import { isUnknownSupplier, realSuppliers } from "@/lib/inventory/purchase-details";
 import { flash } from "@/lib/flash";
 import { planSupplierTidy, tidySupplierNames } from "@/lib/names/tidy";
 import { recordAudit } from "@/lib/audit/record";
@@ -60,8 +61,9 @@ export async function createSupplierAction(formData: FormData): Promise<{ id?: s
 export async function updateSupplierAction(formData: FormData): Promise<{ error?: string }> {
   const { orgId } = await requireInventoryManager();
   const id = formData.get("id") as string;
-  const supplier = await prisma.supplier.findUnique({ where: { id }, select: { orgId: true } });
+  const supplier = await prisma.supplier.findUnique({ where: { id }, select: { orgId: true, name: true, isActive: true } });
   if (!supplier || supplier.orgId !== orgId) return { error: "Not found" };
+  if (isUnknownSupplier(supplier)) return { error: "This stands in for suppliers not known yet. Add the real supplier on the purchase order." };
   await prisma.supplier.update({
     where: { id },
     data: {
@@ -170,7 +172,7 @@ export async function tidySupplierNamesAction(formData: FormData) {
   const ids = formData.getAll("id").map(String).filter(Boolean);
   if (ids.length === 0) redirect(flash("/inventory/suppliers", "No names were ticked"));
   const changes = planSupplierTidy(
-    await prisma.supplier.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, name: true, contactName: true } }),
+    await prisma.supplier.findMany({ where: { orgId, id: { in: ids }, ...realSuppliers }, select: { id: true, name: true, contactName: true } }),
   );
   if (changes.length > 0) {
     await prisma.$transaction(async (tx) => {

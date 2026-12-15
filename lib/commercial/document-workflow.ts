@@ -3,6 +3,7 @@ import type { TxClient } from "@/lib/prisma";
 import { postSalePayment } from "@/lib/accounting/post";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
+import { invoiceTypeFor } from "@/lib/commercial/invoice-type";
 import { acceptQuotation } from "@/lib/sales/quotation-acceptance";
 import { getOrgNumberConfig, composeUniversalNumber } from "@/lib/commercial/org-number";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
@@ -199,7 +200,7 @@ export async function ensureInvoiceFromQuotation(
       // and is credited to the quotation's salesperson.
       createdById: quotation.createdById,
       salesPersonId: quotation.salesPersonId ?? quotation.createdById,
-      invoiceType: "SERVICE",
+      invoiceType: invoiceTypeFor({ sellsStock: quotation.items.some((item) => item.partId) }),
       subject: `Invoice from quotation ${quotation.quoteNumber}`,
       invoiceNumber,
       currency: lineCurrency,

@@ -2,7 +2,7 @@
 
 import { tidySupplierNames } from "@/lib/names/tidy";
 import { shortId } from "@/lib/routing/short-ref";
-import { checkPlanLimit } from "@/lib/plan-limits";
+import { checkPartLimit, checkPlanLimit } from "@/lib/plan-limits";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
@@ -13,12 +13,17 @@ import { branchForNewRecord, branchWhere, canSeeBranch, type BranchActor } from 
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { assertOrgCanMutate } from "@/lib/org-write";
+import { parsePastDate } from "@/lib/inventory/purchase-date";
 import { notifyStockReceived } from "@/lib/notifications";
 
-import { createSupplierBillAction } from "../supplier-bills/actions";
+import { billWholeOrder } from "./bill";
+import { addPurchaseDetails, PurchaseRefused } from "@/lib/inventory/purchase-details";
+import { recordAudit } from "@/lib/audit/record";
 import { flash } from "@/lib/flash";
 import { baseQuantitiesToReverse } from "@/lib/inventory/grn-reversal";
+import { linesHoldingDelivery } from "@/lib/commercial/invoice-stock";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
+import { itemForPurchase, newItemNames } from "@/lib/inventory/new-item";
 async function requireAdmin() {
   const ctx = await requireOrgSession();
   await assertModule(ctx.orgId, "PURCHASE_ORDERS");
@@ -47,6 +52,14 @@ function parseOptionalDate(raw: FormDataEntryValue | null, label: string): { dat
 // PO status), shared by manual receiving and the one-click "Receive now" flow so
 // the stock/cost/UOM math lives in exactly one place.
 type ReceiptUpdate = { id: string; qtyReceived: number; partId: string | null; delta: number; description: string; unitCost: number; purchaseFactor: number };
+
+/** Why these typed lines cannot be added to stock: the plan's item limit. */
+async function newItemsRefused(orgId: string, descriptions: string[]): Promise<string | null> {
+  const names = await newItemNames(prisma, orgId, descriptions);
+  if (!names.length) return null;
+  const limit = await checkPartLimit(orgId, names.length);
+  return limit.allowed ? null : limit.reason;
+}
 
 async function performReceipt(
   orgId: string,
@@ -94,33 +107,33 @@ async function performReceipt(
       const want = Math.min(u.qtyReceived, live.qtyOrdered);
       const delta = want - live.qtyReceived;
       if (delta <= 0) continue;
-      await tx.purchaseOrderItem.update({ where: { id: u.id }, data: { qtyReceived: want } });
+      // Something typed by hand becomes a stock item as it arrives.
+      const item = u.partId ? { id: u.partId, purchaseFactor: u.purchaseFactor } : await itemForPurchase(tx, orgId, u.description);
+      await tx.purchaseOrderItem.update({ where: { id: u.id }, data: { qtyReceived: want, partId: item.id } });
       await tx.goodsReceivedItem.create({
         data: {
           grnId,
           poItemId: u.id,
-          partId: u.partId,
+          partId: item.id,
           description: u.description,
           quantity: delta,
           unitCost: u.unitCost,
         },
       });
-      if (u.partId && delta > 0) {
-        // Convert purchase units → base stock units; cost is per base unit.
-        const baseDelta = delta * u.purchaseFactor;
-        const baseUnitCost = u.purchaseFactor !== 1 ? u.unitCost / u.purchaseFactor : u.unitCost;
-        // A positive receipt price blends into the part's weighted-average cost.
-        await moveStock(tx, {
-          orgId,
-          partId: u.partId,
-          change: baseDelta,
-          locationId,
-          source: { type: "GRN", id: grnId },
-          reason: `Received via ${grnNumber}`,
-          userId,
-          receiptCost: baseUnitCost,
-        });
-      }
+      // Convert purchase units → base stock units; cost is per base unit.
+      const baseDelta = delta * item.purchaseFactor;
+      const baseUnitCost = item.purchaseFactor !== 1 ? u.unitCost / item.purchaseFactor : u.unitCost;
+      // A positive receipt price blends into the part's weighted-average cost.
+      await moveStock(tx, {
+        orgId,
+        partId: item.id,
+        change: baseDelta,
+        locationId,
+        source: { type: "GRN", id: grnId },
+        reason: `Received via ${grnNumber}`,
+        userId,
+        receiptCost: baseUnitCost,
+      });
     }
 
     const allItems = await tx.purchaseOrderItem.findMany({ where: { poId: po.id } });
@@ -286,6 +299,8 @@ export async function createAndReceivePurchaseOrderAction(
   formData: FormData,
 ): Promise<{ id?: string; error?: string; outcome?: PurchaseOutcome }> {
   formData.set("issueNow", "1");
+  const refusal = await typedLinesRefused(formData);
+  if (refusal) return { error: refusal };
   const created = await createPurchaseOrderAction(formData);
   if (created.error || !created.id) return created;
   const poId = created.id;
@@ -300,31 +315,23 @@ export async function createAndReceivePurchaseOrderAction(
   const grn = received ?? (await prisma.goodsReceived.findFirst({ where: { orgId, poId }, select: { id: true } }).catch(() => null))?.id;
   if (!grn) return { id: poId, outcome: "NOT_RECEIVED" };
 
-  const billed = await billWholeOrder(poId, grn, orgId).catch((error) => {
-    console.error("[purchase] bill not created", { poId, error });
-    return { error: "failed" };
-  });
+  const billed = await billWholeOrder(poId, orgId);
   revalidatePath(`/inventory/purchase-orders/${poId}`);
   return { id: poId, outcome: billed.error ? "NOT_BILLED" : "BILLED" };
 }
 
-type PurchaseOutcome = "BILLED" | "NOT_BILLED" | "NOT_RECEIVED";
-
-/** Bill a delivery for exactly what was bought. */
-async function billWholeOrder(poId: string, grnId: string, orgId: string): Promise<{ error?: string }> {
-  const po = await prisma.purchaseOrder.findFirstOrThrow({
-    where: { id: poId, orgId },
-    select: { supplierId: true, currency: true, orderedAt: true, items: { select: { description: true, qtyReceived: true, unitCost: true } } },
-  });
-  const bill = new FormData();
-  bill.set("supplierId", po.supplierId);
-  bill.set("poId", poId);
-  bill.set("grnId", grnId);
-  bill.set("currency", po.currency);
-  if (po.orderedAt) bill.set("issuedAt", po.orderedAt.toISOString());
-  bill.set("items", JSON.stringify(po.items.map((item) => ({ description: item.description, quantity: item.qtyReceived, unitCost: item.unitCost }))));
-  return createSupplierBillAction(bill);
+/** Checked before the order is saved, so a full plan is not left with half a purchase. */
+async function typedLinesRefused(formData: FormData): Promise<string | null> {
+  const { orgId } = await requireAdmin();
+  try {
+    const items = JSON.parse(String(formData.get("items") ?? "[]")) as Array<{ description?: string; partId?: string }>;
+    return await newItemsRefused(orgId, items.filter((i) => !i.partId && String(i.description ?? "").trim()).map((i) => String(i.description)));
+  } catch {
+    return null; // createPurchaseOrderAction says what is wrong with the lines.
+  }
 }
+
+type PurchaseOutcome = "BILLED" | "NOT_BILLED" | "NOT_RECEIVED";
 
 /** Receive every line of an order in full. Returns the goods-received note. */
 async function receiveWholeOrder(poId: string, orgId: string, userId: string, user: { role: string; branchId?: string | null }): Promise<string> {
@@ -482,6 +489,50 @@ export async function deletePurchaseOrderAction(formData: FormData): Promise<voi
   redirect(flash("/inventory/purchase-orders", "Purchase order deleted"));
 }
 
+// ── Supplier and cost, added after the goods ─────────────────────────────────
+// Goods put in stock from an invoice may have neither yet. What is known is
+// saved; once both are there the supplier bill is made.
+export async function addPurchaseDetailsAction(input: {
+  poId: string;
+  supplierId: string | null;
+  boughtOn: string | null;
+  costs: Array<{ itemId: string; unitCost: number }>;
+}): Promise<{ error?: string; outcome?: "SAVED" | "BILLED" | "NOT_BILLED" }> {
+  const { orgId, session, user } = await requireAdmin();
+  const poId = String(input.poId ?? "");
+  const bought = parsePastDate(input.boughtOn);
+  if (bought.error) return { error: bought.error };
+  const costs = new Map<string, number>();
+  for (const row of Array.isArray(input.costs) ? input.costs : []) {
+    const cost = Number(row.unitCost);
+    if (!Number.isFinite(cost) || cost <= 0) return { error: "Enter a cost of more than zero." };
+    costs.set(String(row.itemId), cost);
+  }
+  const po = await prisma.purchaseOrder.findFirst({ where: { id: poId, orgId, ...branchWhere(user) }, select: { id: true } });
+  if (!po) return { error: "Purchase not found." };
+
+  let complete = false;
+  try {
+    await prisma.$transaction(async (tx) => {
+      const done = await addPurchaseDetails(tx, { orgId, poId, supplierId: input.supplierId ? String(input.supplierId) : null, boughtOn: bought.date, costs });
+      complete = done.complete;
+      await recordAudit({
+        orgId, actorUserId: session.user.id, entityType: "PurchaseOrder", entityId: poId, action: "PURCHASE_DETAILS_ADDED",
+        summary: `${done.reference}: supplier ${done.supplierName}, total ${done.total.toLocaleString()}`,
+      }, tx);
+    });
+  } catch (error) {
+    if (error instanceof PurchaseRefused) return { error: error.message };
+    throw error;
+  }
+  const billed = complete ? await billWholeOrder(poId, orgId) : null;
+  revalidatePath(`/inventory/purchase-orders/${poId}`);
+  revalidatePath("/inventory/purchase-orders");
+  revalidatePath("/inventory");
+  revalidatePath("/documents/invoices", "layout");
+  return { outcome: !billed ? "SAVED" : billed.error ? "NOT_BILLED" : "BILLED" };
+}
+
 // ── Receive stock (mark items received, update Part qty) ───────────────────
 
 export async function receiveStockAction(
@@ -524,6 +575,8 @@ export async function receiveStockAction(
   }
 
   if (!updates.length) return { error: "No changes to save" };
+  const refusal = await newItemsRefused(orgId, updates.filter((u) => !u.partId).map((u) => u.description));
+  if (refusal) return { error: refusal };
   await performReceipt(orgId, session.user.id, po, locationId, updates, user);
   return {};
 }
@@ -570,6 +623,8 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
       // Re-check inside: a concurrent reversal may have cancelled it already.
       const live = await tx.goodsReceived.findFirst({ where: { id: grn.id, orgId, status: "POSTED" }, select: { id: true } });
       if (!live) throw new GrnReversalError("Goods-received note is no longer reversible.");
+      const [held] = await linesHoldingDelivery(tx, orgId, grn.grnNumber);
+      if (held) throw new GrnReversalError(`These goods were sold on invoice ${held.invoiceNumber}. Undo the match there first.`);
 
       // Stock leaves the receiving location again. moveStock refuses a line
       // whose stock has since been sold or moved, which rolls the whole

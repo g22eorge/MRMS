@@ -1,3 +1,4 @@
+import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -42,6 +43,7 @@ export default async function SuppliersPage({
 
   const where = {
     ...(statusFilter === "active" ? { isActive: true } : statusFilter === "inactive" ? { isActive: false } : {}),
+    ...realSuppliers,
     ...(q
       ? {
           OR: [
@@ -55,8 +57,8 @@ export default async function SuppliersPage({
 
   // The tab counts follow the search but not the chosen tab.
   const searchWhere = q
-    ? { OR: [{ name: icontains(q) }, { contactName: icontains(q) }, { phone: icontains(q) }] }
-    : {};
+    ? { ...realSuppliers, OR: [{ name: icontains(q) }, { contactName: icontains(q) }, { phone: icontains(q) }] }
+    : realSuppliers;
 
   // Suppliers are one list for the business; the order and bill figures
   // beside them are branch records (ADR-012).
@@ -79,7 +81,7 @@ export default async function SuppliersPage({
   type SupplierRow = (typeof suppliers)[number];
   // Suppliers saved before names were tidied on save.
   const nameTidies = planSupplierTidy(
-    await db.supplier.findMany({ select: { id: true, name: true, contactName: true }, orderBy: { name: "asc" }, take: 5000 }),
+    await db.supplier.findMany({ where: realSuppliers, select: { id: true, name: true, contactName: true }, orderBy: { name: "asc" }, take: 5000 }),
   );
 
   const pageView = paginationView(page, suppliersTotal, pageSize);

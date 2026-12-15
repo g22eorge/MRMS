@@ -1,6 +1,8 @@
+import { defaultStockLocationId } from "@/lib/inventory/locations";
 import { moveStock } from "@/lib/inventory/stock";
 import type { Db, TxClient } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { invoiceTypeFor } from "@/lib/commercial/invoice-type";
 
 /**
  * What an invoice does to stock (issue #24).
@@ -12,8 +14,8 @@ import { jobHistoryWrite } from "@/lib/audit/record";
  * units that line took from stock, zero when it took none. Voiding or editing
  * an invoice puts back exactly that, never a quantity inferred from the line.
  *
- * The only writer of that column, and the only place an invoice is voided or
- * has its lines replaced.
+ * The only writer of that column, and the only place an invoice is voided, has
+ * its lines replaced, or has a line matched to stock after it was raised.
  */
 
 export type InvoiceLineInput = {
@@ -92,17 +94,21 @@ export async function writeInvoiceLinesTakingStock(
 }
 
 /** Put back what the invoice's lines took, and record that they hold none now. */
-async function returnStockTaken(tx: TxClient, target: Target, why: string): Promise<void> {
+async function returnStockTaken(tx: TxClient, target: Target, why: string, keep: string[] = []): Promise<void> {
   const { orgId, invoiceId, userId } = target;
   const lines = await tx.invoiceLine.findMany({
-    where: { orgId, invoiceId, stockTakenQty: { gt: 0 }, sourceId: { not: null } },
+    where: { orgId, invoiceId, id: { notIn: keep }, stockTakenQty: { gt: 0 }, sourceId: { not: null } },
     select: { id: true, sourceId: true, stockTakenQty: true, description: true },
   });
   for (const line of lines) {
     // The part may have been removed from inventory since.
     const part = await tx.part.findFirst({ where: { id: line.sourceId as string, orgId }, select: { id: true } });
     if (part) {
-      await moveStock(tx, { orgId, partId: part.id, change: line.stockTakenQty, reason: `${why}: ${line.description}`, userId });
+      const match = await liveMatch(tx, orgId, line.id, part.id);
+      await moveStock(tx, {
+        orgId, partId: part.id, change: line.stockTakenQty, reason: `${why}: ${line.description}`, userId,
+        locationId: match?.locationId, receiptCost: match?.boughtAt,
+      });
     }
   }
   if (lines.length) {
@@ -201,12 +207,35 @@ export async function releaseVoidedInvoice(
  * Replace an invoice's lines: what the old lines took goes back to stock,
  * the new part lines take theirs. Throws `StockRefused` when the new lines
  * need more than is on hand after the return.
+ *
+ * A line matched to stock by hand keeps its match, its cost and its id while
+ * its item and quantity stay the same. One whose goods were bought for it
+ * cannot be changed past that (`MatchRefused`): its purchase is tied to it.
  */
 export async function replaceInvoiceLines(tx: TxClient, input: Target & { lines: InvoiceLineInput[] }): Promise<void> {
   const takeStock = await invoiceMovesStock(tx, input.orgId, input.invoiceId);
-  await returnStockTaken(tx, input, `Invoice edited (${input.invoiceNumber}): line removed`);
-  await tx.invoiceLine.deleteMany({ where: { orgId: input.orgId, invoiceId: input.invoiceId } });
-  await writeInvoiceLinesTakingStock(tx, { ...input, edited: true, takeStock });
+  const { orgId, invoiceId } = input;
+  const rest = [...input.lines];
+  const kept: string[] = [];
+  const old = await tx.invoiceLine.findMany({
+    where: { orgId, invoiceId, stockTakenQty: { gt: 0 }, sourceId: { not: null } },
+    select: { id: true, sourceId: true, quantity: true, description: true },
+  });
+  for (const line of old) {
+    const match = await liveMatch(tx, orgId, line.id, line.sourceId as string);
+    if (!match) continue;
+    const at = rest.findIndex((l) => l.partId === line.sourceId && Math.abs(l.quantity - line.quantity) < 0.001);
+    if (at < 0) {
+      if (match.grnNumber) throw new MatchRefused(`"${line.description}" was added to inventory for this sale. Undo its match before you change its item or quantity.`);
+      continue;
+    }
+    const [{ description, unitPrice, discountAmount, taxAmount, lineTotal }] = rest.splice(at, 1);
+    await tx.invoiceLine.updateMany({ where: { id: line.id, orgId }, data: { description, unitPrice, discountAmount, taxAmount, lineTotal } });
+    kept.push(line.id);
+  }
+  await returnStockTaken(tx, input, `Invoice edited (${input.invoiceNumber}): line removed`, kept);
+  await tx.invoiceLine.deleteMany({ where: { orgId, invoiceId, id: { notIn: kept } } });
+  await writeInvoiceLinesTakingStock(tx, { ...input, lines: rest, edited: true, takeStock });
 }
 
 /**
@@ -220,4 +249,215 @@ export async function invoiceMovesStock(tx: Db | TxClient, orgId: string, invoic
     select: { stockTakenQty: true },
   });
   return partLines.length === 0 || partLines.some((line) => line.stockTakenQty > 0);
+}
+
+/** Why a line was not matched, or its match not undone. `message` is fit to show to staff. */
+export class MatchRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MatchRefused";
+  }
+}
+
+const MATCHED = "matched to stock";
+const MATCHED_NAMED_ITEM = "matched to stock, item already on the line";
+
+/** Where to take the goods: undefined for the default location. */
+async function locationHolding(tx: TxClient, orgId: string, partId: string, qty: number): Promise<string | undefined> {
+  const standard = await defaultStockLocationId(tx, orgId);
+  const active = await tx.stockLocation.findMany({ where: { orgId, isActive: true }, select: { id: true } });
+  const rows = await tx.partLocationStock.findMany({
+    where: { orgId, partId, qtyOnHand: { gte: qty }, locationId: { in: active.map((l) => l.id) } },
+    select: { locationId: true },
+    orderBy: { qtyOnHand: "desc" },
+  });
+  return (rows.find((r) => r.locationId === standard) ?? rows[0])?.locationId;
+}
+
+/** The stock movement that matched each of these lines; a line sold from stock when written has none. */
+export async function matchMoves(db: Db | TxClient, orgId: string, lineIds: string[]) {
+  if (!lineIds.length) return [];
+  return db.partStockTransaction.findMany({
+    where: { orgId, sourceId: { in: lineIds }, sourceType: null, type: "OUT", reason: { contains: MATCHED } },
+    orderBy: { createdAt: "desc" },
+    select: { sourceId: true, locationId: true, reason: true },
+  });
+}
+
+/** Ends the reason of a match whose goods were bought for that line (lib/commercial/invoice-purchase.ts). */
+export const receivedOn = (grnNumber: string) => `, received on ${grnNumber}`;
+export const grnOfReason = (reason: string | null) => reason?.split(receivedOn(""))[1] ?? null;
+
+type LiveMatch = {
+  moveId: string;
+  locationId: string | null;
+  reason: string;
+  /** The delivery the goods were bought on for this line, and their cost per base unit if known. */
+  grnNumber: string | null;
+  boughtAt: number | null;
+};
+
+/**
+ * The hand match a line holds now, or null when it was sold from stock as it
+ * was written. Goods bought for the line go back in at what they cost, so the
+ * average, and a later reversal of their delivery, come out right.
+ */
+async function liveMatch(tx: TxClient, orgId: string, lineId: string, partId: string): Promise<LiveMatch | null> {
+  const last = await tx.partStockTransaction.findFirst({
+    where: { orgId, sourceId: lineId, sourceType: null },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, type: true, locationId: true, reason: true },
+  });
+  if (last?.type !== "OUT" || !last.reason?.includes(MATCHED)) return null;
+  const grnNumber = grnOfReason(last.reason);
+  const grn = grnNumber ? await tx.goodsReceived.findFirst({ where: { orgId, grnNumber }, select: { id: true } }) : null;
+  const cameIn = grn
+    ? await tx.partStockTransaction.findFirst({ where: { orgId, partId, sourceType: "GRN", sourceId: grn.id, type: "IN" }, select: { unitCost: true } })
+    : null;
+  return { moveId: last.id, locationId: last.locationId, reason: last.reason, grnNumber, boughtAt: cameIn?.unitCost ?? null };
+}
+
+/** The invoice lines still holding goods that came in on this delivery. */
+export async function linesHoldingDelivery(tx: TxClient, orgId: string, grnNumber: string) {
+  const moves = await tx.partStockTransaction.findMany({
+    where: { orgId, type: "OUT", sourceType: null, sourceId: { not: null }, reason: { endsWith: receivedOn(grnNumber) } },
+    select: { id: true, sourceId: true, partId: true },
+  });
+  const held: Array<{ lineId: string; moveId: string; partId: string; taken: number; invoiceNumber: string }> = [];
+  for (const move of moves) {
+    const line = await tx.invoiceLine.findFirst({
+      where: { id: move.sourceId as string, orgId, sourceId: move.partId, stockTakenQty: { gt: 0 } },
+      select: { id: true, stockTakenQty: true, invoice: { select: { invoiceNumber: true } } },
+    });
+    if (!line || (await liveMatch(tx, orgId, line.id, move.partId))?.moveId !== move.id) continue;
+    held.push({ lineId: line.id, moveId: move.id, partId: move.partId, taken: line.stockTakenQty, invoiceNumber: line.invoice.invoiceNumber });
+  }
+  return held;
+}
+
+export type MatchTarget = { orgId: string; invoiceId: string; userId: string };
+
+/** Lock the invoice and refuse one whose stock is settled some other way. */
+export async function lockForMatch(tx: TxClient, { orgId, invoiceId }: MatchTarget) {
+  await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "orgId" = ${orgId} FOR UPDATE`;
+  const invoice = await tx.invoice.findFirst({
+    where: { id: invoiceId, orgId },
+    select: {
+      id: true, invoiceNumber: true, invoiceType: true, status: true, jobId: true, subject: true, totalAmount: true, branchId: true, issuedAt: true, createdAt: true,
+      _count: { select: { creditNotes: true, lines: true } },
+    },
+  });
+  if (!invoice) throw new MatchRefused("Invoice not found.");
+  if (invoice.status === "VOID") throw new MatchRefused("This invoice is void.");
+  // A repair is costed from the parts fitted on its job.
+  if (invoice.jobId || invoice.invoiceType === "REPAIR") throw new MatchRefused("Parts for a repair are added on the job.");
+  // A credit note may already have put the goods back.
+  if (invoice._count.creditNotes > 0) throw new MatchRefused("This invoice has a credit note, so its stock cannot be changed here.");
+  return invoice;
+}
+
+/**
+ * Match a line of an invoice already raised, paid or not, to the stock item it
+ * sold: the goods leave stock and their cost is recorded on the line. They
+ * leave the default location, or the one that has enough when it does not. The
+ * prices, total, payments and receipts stay as they are.
+ *
+ * `lineId` null is for an invoice saved with a total and no lines: one line is
+ * written for the whole total, so the total does not change.
+ *
+ * Throws `MatchRefused` or `StockRefused`; let either roll the transaction back.
+ */
+export async function matchInvoiceLineToStock(
+  tx: TxClient,
+  input: MatchTarget & {
+    lineId: string | null;
+    partId: string;
+    /** Goods bought for this very line: where they came in, and what each base unit cost if known. */
+    bought?: { grnNumber: string; locationId: string; baseCost: number | null };
+  },
+): Promise<{ invoiceNumber: string; partName: string; taken: number; lineId: string }> {
+  const { orgId, invoiceId, userId, bought } = input;
+  const invoice = await lockForMatch(tx, input);
+  const part = await tx.part.findFirst({
+    where: { id: input.partId, orgId, isActive: true },
+    select: { id: true, name: true, saleUomFactor: true, unitCost: true },
+  });
+  if (!part) throw new MatchRefused("That item is not in your inventory.");
+
+  let line: { id: string; quantity: number; sourceType: string | null; sourceId: string | null; saleUomFactor: number | null; costAtSale: number | null; stockTakenQty: number } | null;
+  const select = { id: true, quantity: true, sourceType: true, sourceId: true, saleUomFactor: true, costAtSale: true, stockTakenQty: true } as const;
+  if (input.lineId) {
+    line = await tx.invoiceLine.findFirst({ where: { id: input.lineId, orgId, invoiceId }, select });
+  } else {
+    if (invoice._count.lines > 0) throw new MatchRefused("Choose the line to match.");
+    line = await tx.invoiceLine.create({
+      data: {
+        orgId, invoiceId, sourceType: "Custom", description: invoice.subject?.trim() || part.name,
+        quantity: 1, unitPrice: invoice.totalAmount, discountAmount: 0, taxAmount: 0, lineTotal: invoice.totalAmount,
+      },
+      select,
+    });
+  }
+  if (!line) throw new MatchRefused("That line is no longer on the invoice.");
+  if (line.stockTakenQty > 0) throw new MatchRefused("This line is already matched to stock.");
+
+  // A line that already named this item keeps the unit and cost it was sold at.
+  const samePart = line.sourceType === "Part" && line.sourceId === part.id;
+  const factor = (samePart ? line.saleUomFactor : null) ?? part.saleUomFactor ?? 1;
+  // Goods bought for this line cost what they cost, not the average; not known
+  // yet stays empty until it is added to the purchase.
+  const cost = bought
+    ? bought.baseCost ?? (samePart ? line.costAtSale : null)
+    : (samePart ? line.costAtSale : null) ?? part.unitCost ?? null;
+  const taken = line.quantity * factor;
+  if (!(taken > 0)) throw new MatchRefused("This line has no quantity to take from stock.");
+
+  await moveStock(tx, {
+    orgId,
+    partId: part.id,
+    change: -taken,
+    locationId: bought ? bought.locationId : await locationHolding(tx, orgId, part.id, taken),
+    // Read by unmatchInvoiceLine: which line this was, and what it named before.
+    source: { id: line.id },
+    reason: `Invoice ${invoice.invoiceNumber}: ${samePart ? MATCHED_NAMED_ITEM : MATCHED}${bought ? receivedOn(bought.grnNumber) : ""}`,
+    userId,
+  });
+  await tx.invoiceLine.updateMany({
+    where: { id: line.id, orgId },
+    data: { sourceType: "Part", sourceId: part.id, saleUomFactor: factor, costAtSale: cost, stockTakenQty: taken },
+  });
+  await tx.invoice.updateMany({
+    where: { id: invoiceId, orgId },
+    data: { invoiceType: invoiceTypeFor({ current: invoice.invoiceType, sellsStock: true }) },
+  });
+  return { invoiceNumber: invoice.invoiceNumber, partName: part.name, taken, lineId: line.id };
+}
+
+/**
+ * Undo a match: the goods go back where they came from and the line is as it
+ * was before. Only for a line matched by hand: goods sold from stock when the
+ * invoice was written come back by voiding it or on a credit note (finding 48).
+ */
+export async function unmatchInvoiceLine(
+  tx: TxClient,
+  input: MatchTarget & { lineId: string },
+): Promise<{ invoiceNumber: string; description: string; returned: number }> {
+  const { orgId, invoiceId, userId, lineId } = input;
+  const invoice = await lockForMatch(tx, input);
+  const line = await tx.invoiceLine.findFirst({
+    where: { id: lineId, orgId, invoiceId },
+    select: { id: true, description: true, sourceId: true, stockTakenQty: true },
+  });
+  if (!line?.sourceId || !(line.stockTakenQty > 0)) throw new MatchRefused("This line is not matched to stock.");
+  const made = await liveMatch(tx, orgId, line.id, line.sourceId);
+  if (!made) throw new MatchRefused("This line was sold from stock when the invoice was written. Use a credit note instead.");
+  await moveStock(tx, { orgId, partId: line.sourceId, change: line.stockTakenQty, locationId: made.locationId, receiptCost: made.boughtAt, source: { id: line.id }, reason: `Invoice ${invoice.invoiceNumber}: match undone`, userId });
+  // A line that already named the item keeps it, with the cost it was sold at.
+  const namedBefore = made.reason.includes(MATCHED_NAMED_ITEM);
+  await tx.invoiceLine.updateMany({
+    where: { id: line.id, orgId },
+    data: namedBefore ? { stockTakenQty: 0 } : { sourceType: "Custom", sourceId: null, saleUomFactor: null, costAtSale: null, stockTakenQty: 0 },
+  });
+  // The type is left as it is: goods no longer tied to stock are still goods.
+  return { invoiceNumber: invoice.invoiceNumber, description: line.description, returned: line.stockTakenQty };
 }

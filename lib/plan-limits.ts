@@ -180,7 +180,8 @@ export async function checkJobLimit(orgId: string): Promise<LimitCheckResult> {
 }
 
 /** Can this org add another inventory item SKU? */
-export async function checkPartLimit(orgId: string): Promise<LimitCheckResult> {
+/** Room for `adding` more inventory items. */
+export async function checkPartLimit(orgId: string, adding = 1): Promise<LimitCheckResult> {
   const { plan, maxParts } = await getLimitsForOrg(orgId);
   if (maxParts === Infinity) return { allowed: true };
 
@@ -188,7 +189,7 @@ export async function checkPartLimit(orgId: string): Promise<LimitCheckResult> {
     where: { orgId, isActive: true },
   });
 
-  if (current < maxParts) return { allowed: true };
+  if (current + adding <= maxParts) return { allowed: true };
 
   return {
     allowed: false,

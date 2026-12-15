@@ -57,6 +57,7 @@ export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
   "/documents/job-cards": (user) => can.generateJobCards(user),
   "/inventory": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "TECHNICIAN_INTERNAL"].includes(user.role),
   "/inventory/supplier-bills": (user) => can.manageInventory(user),
+  "/inventory/purchase-orders/new": (user) => can.manageInventory(user),
   "/finance": (user) => can.viewFinancials(user) && canAccessFinanceHub(user.role),
   "/finance/expenses": (user) => can.viewFinancials(user) && canAccessFinanceHub(user.role),
   "/finance/setup": (user) => canAccessAccountantFinance(user.role),

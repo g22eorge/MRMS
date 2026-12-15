@@ -1,3 +1,4 @@
+import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { ExpenseCategory } from "@prisma/client";
@@ -61,7 +62,7 @@ export default async function RecurringExpensesPage({
       include: { supplier: { select: { id: true, name: true } } },
       orderBy: [{ isActive: "desc" }, { nextDueAt: "asc" }],
     }).catch(() => []),
-    prisma.supplier.findMany({ where: { orgId }, select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(() => []),
+    prisma.supplier.findMany({ where: { orgId, ...realSuppliers }, select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(() => []),
   ]);
 
   async function createTemplateAction(formData: FormData) {

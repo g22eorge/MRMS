@@ -1,3 +1,4 @@
+import { needsDetailsWhere } from "@/lib/inventory/purchase-details";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -105,7 +106,9 @@ export default async function GoodsReceivedDetailPage({
   const postedBy = grn.createdBy.name || grn.createdBy.email;
   const billParams = new URLSearchParams({ supplierId: grn.supplier.id, grnId: grn.id });
   if (grn.po) billParams.set("poId", grn.po.id);
-  const newBillHref = `/inventory/supplier-bills/new?${billParams.toString()}`;
+  // Still missing its supplier or cost: adding those makes the bill.
+  const needsDetails = grn.po ? (await prisma.purchaseOrder.count({ where: { id: grn.po.id, orgId, ...needsDetailsWhere } })) > 0 : false;
+  const newBillHref = needsDetails && grn.po ? `/inventory/purchase-orders/${shortId(grn.po.id)}#cost` : `/inventory/supplier-bills/new?${billParams.toString()}`;
 
   // M5: a POSTED GRN can be reversed (voided) to undo the stock receipt. One
   // with a live bill is refused with the bill to cancel first.
@@ -132,7 +135,7 @@ export default async function GoodsReceivedDetailPage({
         }
         primary={
           grn.status === "POSTED" && !hasActiveBill ? (
-            <Link href={newBillHref} className="btn-premium rounded-lg px-3 py-2 text-xs font-semibold">Create bill</Link>
+            <Link href={newBillHref} className="btn-premium rounded-lg px-3 py-2 text-xs font-semibold">{needsDetails ? "Add cost" : "Create bill"}</Link>
           ) : undefined
         }
         overflow={

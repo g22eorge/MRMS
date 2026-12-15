@@ -6,7 +6,6 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
 import { invoiceCustomerFixed } from "@/lib/billing/document-customer";
 import { prisma, toClientSafe } from "@/lib/prisma";
-import type { InvoiceType } from "@prisma/client";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { documentOwed } from "@/lib/commercial/amount-owed";
 import { getCurrentUserRole } from "@/lib/session";
@@ -38,7 +37,12 @@ import { InvoiceCreateDialog } from "../InvoiceCreateDialog";
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { StockRefused } from "@/lib/inventory/stock";
-import { invoiceMovesStock, replaceInvoiceLines } from "@/lib/commercial/invoice-stock";
+import { grnOfReason, invoiceMovesStock, matchMoves, MatchRefused, replaceInvoiceLines } from "@/lib/commercial/invoice-stock";
+import { findLineWithoutSource, invoiceTypeFor, lineWithoutSourceMessage } from "@/lib/commercial/invoice-type";
+import { getOrgModules } from "@/lib/module-access";
+import { MatchToStock, UndoStockMatch } from "./MatchToStock";
+import { AddToInventory } from "./AddToInventory";
+import { canAddToInventory, canMatchStock, purchasePageFor } from "./match-rule";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
@@ -141,6 +145,7 @@ export default async function InvoiceDetailPage({
           lineTotal: true,
           sourceType: true,
           sourceId: true,
+          stockTakenQty: true, costAtSale: true,
         },
         orderBy: { createdAt: "asc" },
       },
@@ -272,6 +277,44 @@ export default async function InvoiceDetailPage({
     redirect(`/documents/delivery-notes/${result.deliveryNoteId}`);
   }
 
+  // Whether this person may match its lines to stock: not a repair (its parts
+  // are on the job), a void invoice or one with a credit note.
+  const matchable =
+    canMatchStock(user) && !isVoid && !invoice.job && invoice.invoiceType !== "REPAIR" && invoice.creditNotes.length === 0;
+  const modules = await getOrgModules(orgId);
+  const canMatch = matchable && modules.has("INVENTORY");
+  const needsMatch = canMatch && (!invoice.lines.length || invoice.lines.some((l) => !(l.stockTakenQty > 0)));
+  const stockOptions = needsMatch
+    ? toClientSafe(await db.part.findMany({
+        where: { orgId, isActive: true },
+        select: { id: true, sku: true, name: true, unitCost: true, qtyOnHand: true, saleUomFactor: true },
+        orderBy: { name: "asc" },
+      }))
+    : [];
+  const takenPartIds = invoice.lines.flatMap((l) => (l.stockTakenQty > 0 && l.sourceId ? [l.sourceId] : []));
+  const takenParts = new Map(
+    takenPartIds.length
+      ? (await db.part.findMany({ where: { orgId, id: { in: takenPartIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name])
+      : [],
+  );
+  const moves = canMatch ? await matchMoves(db, orgId, invoice.lines.filter((l) => l.stockTakenQty > 0).map((l) => l.id)) : [];
+  const matchedLineIds = new Set(moves.map((m) => m.sourceId));
+  // Lines sold at a cost nobody has added yet, and the purchase to add it on.
+  const grnOf = new Map([...moves].reverse().flatMap((m) => {
+    const grnNumber = grnOfReason(m.reason);
+    return grnNumber ? [[m.sourceId, grnNumber] as const] : [];
+  }));
+  const poOfGrn = new Map(
+    grnOf.size
+      ? (await db.goodsReceived.findMany({ where: { orgId, grnNumber: { in: [...grnOf.values()] }, ...branchWhere(user) }, select: { grnNumber: true, poId: true } })).map((g) => [g.grnNumber, g.poId])
+      : [],
+  );
+  const canAdd = needsMatch && canAddToInventory(user, modules);
+  const suppliers = canAdd
+    ? await db.supplier.findMany({ where: { orgId, isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+    : [];
+  const purchaseHref = purchasePageFor(user, modules);
+
   // ---- Edit dialog data (loaded only when ?edit=1) ----
   const sp = searchParams ? await searchParams : {};
   const isEdit = sp.edit === "1";
@@ -305,7 +348,6 @@ export default async function InvoiceDetailPage({
     salesPersonId: invoice.salesPersonId ?? invoice.createdById ?? "",
     clientId: invoice.client?.id ?? "",
     customerName: invoice.customerName ?? "",
-    invoiceType: invoice.invoiceType ?? "SERVICE",
     subject: invoice.subject ?? "",
     issueDate: invoice.issuedAt ? eatDateKey(new Date(invoice.issuedAt)) : "",
     dueDate: invoice.dueDate ? eatDateKey(new Date(invoice.dueDate)) : "",
@@ -321,6 +363,8 @@ export default async function InvoiceDetailPage({
       const gross = l.quantity * l.unitPrice;
       return {
         partId: l.sourceType === "Part" ? l.sourceId : null,
+        // Already on the invoice: not asked again when it is edited.
+        isService: l.sourceType !== "Part",
         description: l.description,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
@@ -470,7 +514,51 @@ export default async function InvoiceDetailPage({
                       {
                         key: "description",
                         header: "Description",
-                        cell: (row) => <span className="font-medium">{row.description}</span>,
+                        cell: (row) => (
+                          <div>
+                            <span className="font-medium">{row.description}</span>
+                            {row.stockTakenQty > 0 ? (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
+                                <span>From stock: {(row.sourceId && takenParts.get(row.sourceId)) || "item removed"}</span>
+                                {canMatch && row.sourceId && takenParts.has(row.sourceId) && matchedLineIds.has(row.id) ? (
+                                  <UndoStockMatch invoiceId={invoice.id} lineId={row.id} partName={takenParts.get(row.sourceId) ?? ""} taken={row.stockTakenQty} />
+                                ) : null}
+                                {canMatch && !(Number(row.costAtSale) > 0) ? (() => {
+                                  const poId = poOfGrn.get(grnOf.get(row.id) ?? "");
+                                  return poId && purchaseHref
+                                    ? <Link href={`/inventory/purchase-orders/${shortId(poId)}#cost`} className="font-semibold text-amber-700 hover:underline dark:text-amber-400">Cost needed</Link>
+                                    : <span className="font-semibold text-amber-700 dark:text-amber-400">Cost needed</span>;
+                                })() : null}
+                              </div>
+                            ) : canMatch ? (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-3">
+                                <MatchToStock
+                                  invoiceId={invoice.id}
+                                  lineId={row.id}
+                                  description={row.description}
+                                  quantity={row.quantity}
+                                  options={stockOptions}
+                                  suggestedPartId={row.sourceType === "Part" && stockOptions.some((o) => o.id === row.sourceId) ? row.sourceId : null}
+                                  currency={baseCurrency}
+                                  paid={invoice.status === "PAID"}
+                                  purchaseHref={purchaseHref}
+                                />
+                                {canAdd ? (
+                                  <AddToInventory
+                                    invoiceId={invoice.id}
+                                    lineId={row.id}
+                                    description={row.description}
+                                    quantity={row.quantity}
+                                    options={stockOptions}
+                                    suggestedPartId={row.sourceType === "Part" ? row.sourceId : null}
+                                    suppliers={suppliers}
+                                    currency={baseCurrency}
+                                  />
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        ),
                       },
                       {
                         key: "quantity",
@@ -522,7 +610,32 @@ export default async function InvoiceDetailPage({
                   </div>
                 </>
               ) : (
-                <div className="p-4 text-[0.8125rem] text-[var(--ink-muted)]">No items.</div>
+                <div className="flex flex-wrap items-center gap-x-3 p-4 text-[0.8125rem] text-[var(--ink-muted)]">
+                  <span>No items.</span>
+                  {canMatch && total > 0 ? (
+                    <MatchToStock
+                      invoiceId={invoice.id}
+                      lineId={null}
+                      description={invoice.subject || `Invoice ${invoice.invoiceNumber}`}
+                      quantity={1}
+                      options={stockOptions}
+                      currency={baseCurrency}
+                      paid={invoice.status === "PAID"}
+                      purchaseHref={purchaseHref}
+                    />
+                  ) : null}
+                  {canAdd && total > 0 ? (
+                    <AddToInventory
+                      invoiceId={invoice.id}
+                      lineId={null}
+                      description={invoice.subject || `Invoice ${invoice.invoiceNumber}`}
+                      quantity={1}
+                      options={stockOptions}
+                      suppliers={suppliers}
+                      currency={baseCurrency}
+                    />
+                  ) : null}
+                </div>
               )}
             </div>
 
@@ -692,6 +805,9 @@ export default async function InvoiceDetailPage({
           defaultTaxApplicable={taxTotal > 0}
           defaultTaxRate={subtotal > 0 ? Number(((taxTotal / subtotal) * 100).toFixed(2)) : 0}
           defaultTaxLabel="VAT"
+          purchaseHref={purchaseHref}
+          tracksStock={modules.has("INVENTORY")}
+          canAddItems={can.manageInventory(user)}
           action={async (fd: FormData) => {
             "use server";
             // A server action is its own request: the session, the write gate
@@ -715,7 +831,7 @@ export default async function InvoiceDetailPage({
             }
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
-              select: { id: true, status: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true, salesPersonId: true, createdById: true },
+              select: { id: true, status: true, invoiceType: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true, salesPersonId: true, createdById: true },
             });
             if (!target) redirect(flashError("/documents/invoices", "Invoice not found."));
             if (target.status === "VOID") redirect(flashError(`/documents/invoices/${fdId}`, "A void invoice cannot be edited."));
@@ -753,7 +869,7 @@ export default async function InvoiceDetailPage({
             const taxRate = taxApplicable ? Math.min(Math.max(Number.isFinite(requestedTaxRate) ? requestedTaxRate : 0, 0), 100) : 0;
             const canDisc = can.overrideDiscount(user);
 
-            let rawItems: Array<{ partId?: string | null; description?: string; quantity?: number; unitPrice?: number; discount?: number }> = [];
+            let rawItems: Array<{ partId?: string | null; isService?: boolean; description?: string; quantity?: number; unitPrice?: number; discount?: number }> = [];
             try { const p = JSON.parse(String(fd.get("items") ?? "[]")); if (Array.isArray(p)) rawItems = p; } catch {}
             const items = rawItems
               .map((item) => {
@@ -783,7 +899,19 @@ export default async function InvoiceDetailPage({
                 })
               : [];
             const editTaxByPart = new Map(editTaxParts.map((p) => [p.id, p]));
+            const savedLines = await prisma.invoiceLine.findMany({
+              where: { invoiceId: fdId, orgId },
+              select: { description: true, quantity: true, unitPrice: true, discountAmount: true, taxAmount: true, sourceType: true, sourceId: true },
+              orderBy: { createdAt: "asc" },
+            });
+            // A line matched to stock after it was sold keeps the tax it was
+            // sold with, even where its item is exempt or has its own rate.
+            const sameLine = (line: (typeof savedLines)[number], item: (typeof items)[number]) =>
+              line.description === item.description && Math.abs(line.quantity - item.quantity) < 0.01 && Math.abs(line.unitPrice - item.unitPrice) < 0.01 &&
+              Math.abs((line.discountAmount ?? 0) - item.discountAmount) < 0.01 && (line.sourceType === "Part" ? line.sourceId : null) === (item.partId ?? null);
             const lineTaxes = items.map((item) => {
+              const chosen = computeVat(item.lineTotal, { applicable: taxRate > 0, ratePercent: taxRate, inclusive: false }).vatAmount;
+              if (chosen > 0 && savedLines.some((line) => sameLine(line, item) && Math.abs(line.taxAmount - chosen) < 1)) return chosen;
               const part = item.partId ? editTaxByPart.get(item.partId) : undefined;
               const taxable = part ? part.taxable : true;
               const rate = taxable ? (part?.taxRate ?? taxRate) : 0;
@@ -795,11 +923,6 @@ export default async function InvoiceDetailPage({
             // Lines and total unchanged: save the header only. The lines, the
             // stock and the payments are left exactly as they are, so changing
             // the name (or subject, notes, dates) never rebuilds the invoice.
-            const savedLines = await prisma.invoiceLine.findMany({
-              where: { invoiceId: fdId, orgId },
-              select: { description: true, quantity: true, unitPrice: true, discountAmount: true, sourceType: true, sourceId: true },
-              orderBy: { createdAt: "asc" },
-            });
             const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
             // The form drops blank rows before saving, so a saved blank line
             // (no description) is compared the same way rather than read as a
@@ -835,10 +958,6 @@ export default async function InvoiceDetailPage({
                   notes: String(fd.get("notes") ?? "").trim() || null,
                   ...(String(fd.get("issueDate") ?? "").trim() ? { issuedAt: new Date(String(fd.get("issueDate"))) } : {}),
                   dueDate: fd.get("dueDate") ? new Date(String(fd.get("dueDate"))) : null,
-                  invoiceType: ((): InvoiceType => {
-                    const t = String(fd.get("invoiceType") ?? "SERVICE").trim();
-                    return (["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"] as const).includes(t as InvoiceType) ? (t as InvoiceType) : "SERVICE";
-                  })(),
                   ...(clientChanged ? { clientId: headerClientId } : {}),
                   ...(nameField !== undefined ? { customerName: nameField } : {}),
                   ...(sellerChanged ? { salesPersonId: sellerField } : {}),
@@ -862,6 +981,8 @@ export default async function InvoiceDetailPage({
             if (target.status === "PAID") {
               redirect(flashError(`/documents/invoices/${fdId}`, "A paid invoice's lines cannot be changed. Issue a credit note instead."));
             }
+            const unsourced = (await getOrgModules(orgId)).has("INVENTORY") ? findLineWithoutSource(rawItems) : undefined;
+            if (unsourced) redirect(flashError(`/documents/invoices/${fdId}`, lineWithoutSourceMessage(sanitizeText(String(unsourced.description)))));
 
             // A product's selling price is its minimum, as on a new invoice.
             // The minimum is in the home currency, so an invoice in another
@@ -926,10 +1047,7 @@ export default async function InvoiceDetailPage({
                   notes: String(fd.get("notes") ?? "").trim() || null,
                   ...(String(fd.get("issueDate") ?? "").trim() ? { issuedAt: new Date(String(fd.get("issueDate"))) } : {}),
                   dueDate: fd.get("dueDate") ? new Date(String(fd.get("dueDate"))) : null,
-                  invoiceType: ((): InvoiceType => {
-                    const t = String(fd.get("invoiceType") ?? "SERVICE").trim();
-                    return (["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"] as const).includes(t as InvoiceType) ? (t as InvoiceType) : "SERVICE";
-                  })(),
+                  invoiceType: invoiceTypeFor({ current: target.invoiceType, sellsStock: items.some((item) => item.partId) }),
                   ...(clientId ? { clientId } : {}),
                   ...(nameField !== undefined ? { customerName: nameField } : {}),
                   ...(sellerChanged ? { salesPersonId: sellerField } : {}),
@@ -954,7 +1072,7 @@ export default async function InvoiceDetailPage({
                   lineTotal: item.lineTotal,
                 })),
               }).catch((error) => {
-                if (error instanceof StockRefused) redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(error.message)}`);
+                if (error instanceof StockRefused || error instanceof MatchRefused) redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(error.message)}`);
                 throw error;
               });
               await syncInvoicePaymentState(tx, { orgId: orgId, invoiceId: fdId, baseCurrency: currency, actorUserId: user.id });

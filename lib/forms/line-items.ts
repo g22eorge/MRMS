@@ -26,6 +26,8 @@ export type CommercialLineItemData = {
   quantity: number;
   unitPrice: number;
   discount: number;
+  /** A line with no stock item that is work or a service, not goods. */
+  isService?: boolean;
 };
 
 export function emptyCommercialLineItem(): CommercialLineItemData {

@@ -88,14 +88,36 @@ export const DOCUMENT_PROCEDURES: Procedure[] = [
     steps: [
       "Open Documents then Invoices, or go to /documents/invoices.",
       "Create a new invoice and pick the client, or add a new one inline.",
-      "Choose the invoice type — repair, service, merchandise, contract or other. This is what makes the revenue reports readable later.",
-      "Add lines, set the due date, apply tax if it applies.",
+      "Add the lines. If you keep stock here, pick goods from stock and tick Service for work. Goods not in stock yet: record the purchase first.",
+      "Set the due date, and apply tax if it applies.",
       "Issue it. A draft is not owed by anyone; an issued invoice is.",
     ],
     notes: [
       "The due date is what drives the aging buckets and the overdue reminders. An invoice with no due date will never be chased.",
     ],
     next: ["pay-collect", "inv-overdue"],
+  },
+  {
+    id: "inv-match-stock",
+    module: "invoices",
+    question: "An invoice sold goods but they never left stock. How do I fix it?",
+    asks: ["match to stock", "add to inventory", "needs cost", "invoice not from stock", "paid invoice stock", "undo match", "goods sold without a purchase"],
+    roles: ["ADMIN", "OPS", "MANAGER"],
+    route: "/documents/invoices",
+    steps: [
+      "If the goods were never recorded as bought, an administrator can choose Add to inventory under the line. It records the purchase and takes the goods out for this sale in one go. Supplier and cost can wait.",
+      "Waiting purchases are in Purchase orders under Needs cost. Add the supplier and cost there and the supplier bill is made, ready to pay.",
+      "If the goods are already in stock, match them instead:",
+      "Open the invoice, paid or not, and choose Match to stock under the line.",
+      "Pick the item and choose Match. It leaves stock and its cost is recorded on the sale.",
+      "Picked the wrong item? Choose Undo match on the same line.",
+    ],
+    notes: [
+      "Prices, the total, payments and receipts do not change. On a paid invoice the cost counts in the month it was paid.",
+      "If the cost is already in Expenses, do not use Add to inventory: the cost would count twice.",
+      "It is not offered on repair invoices, void invoices or invoices with a credit note.",
+    ],
+    next: ["inv-issue"],
   },
   {
     id: "inv-overdue",

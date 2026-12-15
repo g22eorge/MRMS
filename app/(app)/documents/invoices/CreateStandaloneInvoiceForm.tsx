@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, useEffect } from "react";
+import { useMemo, useRef, useState, type FormEvent, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import type { LeadOption, JobOption } from "./InvoiceCreateDialog";
 
 import {
@@ -15,6 +16,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { commercialLineTotal, emptyCommercialLineItem } from "@/lib/forms/line-items";
 import { priceInDocCurrency, reconvertProductLines, type ProductPriceMarks } from "@/lib/forms/product-price-conversion";
 import { eatDateKey } from "@/lib/date-eat";
+import { findLineWithoutSource, lineWithoutSourceMessage } from "@/lib/commercial/invoice-type";
 
 type PartOption = {
   id: string;
@@ -68,7 +70,6 @@ type Props = {
     salesPersonId?: string;
     clientId?: string;
     customerName?: string;
-    invoiceType?: string;
     subject?: string;
     issueDate?: string;
     dueDate?: string;
@@ -78,6 +79,7 @@ type Props = {
     taxLabel?: string;
     lines?: Array<{
       partId?: string | null;
+      isService?: boolean;
       description?: string;
       quantity?: number;
       unitPrice?: number;
@@ -88,6 +90,12 @@ type Props = {
   editInvoiceId?: string;
   /** Admins editing an invoice may change the customer name printed on it. */
   canRenameCustomer?: boolean;
+  /** Where to record the purchase of an item not in stock, for those who may. */
+  purchaseHref?: string | null;
+  /** Goods are picked from stock; false where the business keeps none. */
+  tracksStock?: boolean;
+  /** May add stock items. */
+  canAddItems?: boolean;
   /** Why the customer cannot be changed; none when it can. */
   customerFixed?: string | null;
   customerNamePlaceholder?: string;
@@ -110,6 +118,9 @@ export function CreateStandaloneInvoiceForm({
   canRenameCustomer,
   customerFixed,
   customerNamePlaceholder,
+  purchaseHref,
+  tracksStock = false,
+  canAddItems = false,
   salesPeople,
   defaultSalesPersonId,
 }: Props) {
@@ -120,7 +131,22 @@ export function CreateStandaloneInvoiceForm({
   // be converted again when the currency or the rate changes.
   const [priceMarks, setPriceMarks] = useState<ProductPriceMarks>({});
   const [taxEnabled, setTaxEnabled] = useState(initialData?.taxEnabled ?? defaultTaxApplicable);
-  const [partsList, setPartsList] = useState<PartOption[]>(parts);
+  // Items added from this form, on top of the stock the page was given: the
+  // page's list is read again when the person comes back from recording a purchase.
+  const [createdParts, setCreatedParts] = useState<PartOption[]>([]);
+  const partsList = useMemo(
+    () => [...parts, ...createdParts.filter((made) => !parts.some((part) => part.id === made.id))],
+    [parts, createdParts],
+  );
+  const router = useRouter();
+  const wentToPurchase = useRef(false);
+  useEffect(() => {
+    const back = () => {
+      if (wentToPurchase.current) router.refresh();
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [router]);
   // An invoice may be raised in another currency the business uses. An edit
   // keeps the currency the invoice already has.
   const currencyChoices = !editInvoiceId && currencies && currencies.length > 1 ? currencies : null;
@@ -167,7 +193,7 @@ export function CreateStandaloneInvoiceForm({
     });
     if (!res.ok) throw new Error("Failed to create part");
     const newPart = (await res.json()) as PartOption;
-    setPartsList((prev) => [...prev, newPart]);
+    setCreatedParts((prev) => [...prev, newPart]);
     return newPart;
   }
 
@@ -263,6 +289,21 @@ export function CreateStandaloneInvoiceForm({
       setError("Add at least one product or service line.");
       return;
     }
+    const unsourced = tracksStock ? findLineWithoutSource(validItems) : undefined;
+    if (unsourced) {
+      event.preventDefault();
+      setError(lineWithoutSourceMessage(unsourced.description));
+      return;
+    }
+    // An edit may already hold the stock it sold; the server works that out.
+    const outOfStock = editInvoiceId ? undefined : validItems
+      .map((item) => partsList.find((part) => part.id === item.partId))
+      .find((part) => part?.qtyOnHand != null && part.qtyOnHand <= 0);
+    if (outOfStock) {
+      event.preventDefault();
+      setError(`${outOfStock.name} is not in stock.${purchaseHref ? " Record the purchase first." : ""}`);
+      return;
+    }
     if (isForeign && !(rateNumber > 0)) {
       event.preventDefault();
       setError(`Enter how many ${homeCurrency} there are for 1 ${currency}.`);
@@ -273,6 +314,7 @@ export function CreateStandaloneInvoiceForm({
 
   const serializedItems = serialize((item) => ({
     partId: item.partId || null,
+    isService: !item.partId && item.isService === true,
     description: item.description,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
@@ -283,7 +325,7 @@ export function CreateStandaloneInvoiceForm({
   <section className="overflow-hidden rounded-xl bg-[var(--panel)]">
     <form action={action} onSubmit={validateSubmit} className="max-h-[calc(100vh-120px)] overflow-y-auto" style={{ height: "calc(100vh - 160px)" }}>
         {error ? (
-          <div className="mx-4 mt-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-700 dark:text-red-400">
+          <div ref={(el) => el?.scrollIntoView({ block: "nearest" })} role="alert" className="mx-4 mt-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-700 dark:text-red-400">
             {error}
           </div>
         ) : null}
@@ -382,20 +424,16 @@ export function CreateStandaloneInvoiceForm({
                 onRemoveLine={removeLine}
                 onUpdateLine={updateLine}
                 onSelectPart={selectPart}
-                onCreatePart={handleCreatePart}
+                onCreatePart={!canAddItems || (tracksStock && purchaseHref) ? undefined : handleCreatePart}
+                askService={tracksStock}
+                purchaseHref={tracksStock ? purchaseHref : null}
+                onOpenPurchase={() => { wentToPurchase.current = true; }}
               />
             </div>
 
             <div className="p-4">
               <div className="grid grid-cols-2 gap-2">
-        <select aria-label="Invoice type" name="invoiceType" defaultValue={initialData?.invoiceType ?? "SERVICE"} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50">
-          {["SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"].map((type) => (
-            <option key={type} value={type}>
-              {type.charAt(0) + type.slice(1).toLowerCase()}
-            </option>
-          ))}
-        </select>
-        <input aria-label="Subject" name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+        <input aria-label="Subject" name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="col-span-2 h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
         {salesPeople && salesPeople.length > 0 ? (
           <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
             Salesperson
@@ -424,7 +462,7 @@ export function CreateStandaloneInvoiceForm({
             <span>Changes only the name printed. Leave empty to print the client&apos;s name.</span>
           </label>
         ) : null}
-        <input aria-label="Notes or payment terms" name="notes" placeholder="Notes or payment terms" defaultValue={initialData?.notes ?? ""} className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+        <input aria-label="Notes or payment terms" name="notes" placeholder="Notes or payment terms" defaultValue={initialData?.notes ?? ""} className="col-span-2 h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
               </div>
             </div>
           </div>

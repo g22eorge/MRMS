@@ -11,6 +11,7 @@
  * tests/unit/list-exports-guards.test.ts reads this file and fails if an
  * entry has no `allowed` rule or a query without `orgId`.
  */
+import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { NextRequest, NextResponse } from "next/server";
 import { DeliveryMethod, OrgModule, PaymentMethod, QuotationStatus, type Prisma } from "@prisma/client";
 
@@ -685,6 +686,7 @@ const EXPORTS: Record<string, ListExport> = {
         prisma.supplier.findMany({
           where: {
             orgId,
+            ...realSuppliers,
             ...(status === "active" ? { isActive: true } : status === "inactive" ? { isActive: false } : {}),
             ...(q ? { OR: [{ name: icontains(q) }, { contactName: icontains(q) }, { phone: icontains(q) }] } : {}),
           },

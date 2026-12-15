@@ -34,6 +34,9 @@ test("recording a purchase already received makes its supplier bill", async ({ p
   expect(bill.grnId).toBe(grn.id);
   expect(bill.poId).toBe(grn.poId);
   expect(bill.branchId).toBe(grn.branchId);
+  // Typed by hand, so it became a stock item, at what it cost.
+  const received = await prisma.goodsReceivedItem.findFirstOrThrow({ where: { grnId: grn.id }, include: { part: true } });
+  expect([received.part?.name, Number(received.part?.qtyOnHand) >= 3]).toEqual(["Test screens", true]);
 
   await page.getByRole("link", { name: new RegExp(bill.billNumber) }).first().click();
   await expect(page).toHaveURL(/supplier-bills/);

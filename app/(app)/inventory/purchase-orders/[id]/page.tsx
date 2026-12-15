@@ -15,6 +15,8 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail, type RelatedDoc, type SummaryRow } from "@/components/record/RecordSummaryRail";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
+import { needsDetailsWhere, isUnknownSupplier } from "@/lib/inventory/purchase-details";
+import { PurchaseDetailsForm } from "./PurchaseDetailsForm";
 import { ReceiveStockForm } from "./ReceiveStockForm";
 import { POMetaForm } from "./POMetaForm";
 import { deletePurchaseOrderAction, setPurchaseOrderStatusAction } from "../actions";
@@ -75,7 +77,7 @@ export default async function PurchaseOrderDetailPage({
   const po = await prisma.purchaseOrder.findUnique({
     where: { id },
     include: {
-      supplier: { select: { id: true, name: true } },
+      supplier: { select: { id: true, name: true, isActive: true } },
       goodsReceivedNotes: {
         include: {
           location: { select: { name: true, code: true } },
@@ -108,6 +110,12 @@ export default async function PurchaseOrderDetailPage({
   const canReceive = ["ORDERED", "PARTIAL"].includes(po.status);
   const canCancel = !["RECEIVED", "CANCELLED"].includes(po.status) && receivedQty === 0;
   const isOverdue = canReceive && po.expectedAt && po.expectedAt < new Date();
+
+  // Goods in, but the supplier or a cost still to be found.
+  const needsDetails = (await prisma.purchaseOrder.count({ where: { id, orgId, ...needsDetailsWhere } })) > 0;
+  const suppliers = needsDetails
+    ? await prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })
+    : [];
 
   // Goods are received at a location of the person's own branch (ADR-012).
   const locations = await prisma.stockLocation.findMany({
@@ -146,7 +154,7 @@ export default async function PurchaseOrderDetailPage({
     { label: "Items", value: po.items.length },
   ];
   const related: RelatedDoc[] = [
-    { label: po.supplier.name, sub: "supplier", href: `/inventory/suppliers/${shortId(po.supplier.id)}` },
+    ...(isUnknownSupplier(po.supplier) ? [] : [{ label: po.supplier.name, sub: "supplier", href: `/inventory/suppliers/${shortId(po.supplier.id)}` }]),
     ...po.purchaseRequests.map((req) => ({
       label: req.requestNumber,
       sub: "request",
@@ -189,6 +197,8 @@ export default async function PurchaseOrderDetailPage({
               <input type="hidden" name="status" value="ORDERED" />
               <SubmitButton bare className={filledButton}>Send to supplier</SubmitButton>
             </form>
+          ) : needsDetails ? (
+            <Link href="#cost" className={filledButton}>Add cost</Link>
           ) : canReceive ? (
             <Link href="#receive" className={filledButton}>Receive stock</Link>
           ) : null
@@ -216,6 +226,21 @@ export default async function PurchaseOrderDetailPage({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
+          {needsDetails ? (
+            <div id="cost" className={`${cardClass} scroll-mt-20`}>
+              <div className={cardHeadClass}>Supplier and cost</div>
+              <PurchaseDetailsForm
+                // Fresh boxes once something is saved.
+                key={po.updatedAt.toISOString()}
+                poId={po.id}
+                suppliers={suppliers}
+                supplierId={isUnknownSupplier(po.supplier) ? "" : po.supplier.id}
+                boughtOn={po.orderedAt?.toISOString().slice(0, 10) ?? ""}
+                currency={po.currency}
+                items={po.items.filter((i) => i.qtyReceived > 0).map((i) => ({ id: i.id, description: i.description, quantity: i.qtyReceived, unitCost: i.unitCost }))}
+              />
+            </div>
+          ) : null}
           <div className={cardClass}>
             <div className={cardHeadClass}>Items</div>
             <DataTable

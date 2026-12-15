@@ -14,6 +14,7 @@ import { assertModule } from "@/lib/module-access";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
 import { can } from "@/lib/permissions";
+import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flashError } from "@/lib/flash";
@@ -77,7 +78,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
     return { error: "Every bill line needs a description, positive quantity, and valid unit cost" };
   }
 
-  const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } });
+  const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, ...realSuppliers }, select: { id: true } });
   if (!supplier) return { error: "Supplier not found" };
 
   // The bill takes the branch of the goods received, else of the order
@@ -97,6 +98,9 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
 
   const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0);
   const totalAmount = subtotal + taxAmount;
+
+  // A bill for nothing would mark the goods as billed while their cost is still to come.
+  if ((poId || grnId) && subtotal <= 0) return { error: "Add what these goods cost first." };
 
   // M4: over-/double-billing guard (basic 3-way match).
   if (grnId) {

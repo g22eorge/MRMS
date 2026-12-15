@@ -10,9 +10,9 @@ import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { flash, flashError } from "@/lib/flash";
 import { parseFormNumber } from "@/lib/forms/line-items";
 
-import { createPurchaseOrderAction, createAndReceivePurchaseOrderAction, quickCreateSupplierAction } from "../actions";
+import { createPurchaseOrderAction, createAndReceivePurchaseOrderAction } from "../actions";
+import { SupplierField, type SupplierOption } from "../SupplierField";
 
-type Supplier = { id: string; name: string };
 type Part = { id: string; name: string; sku: string; unitCost: number | null };
 type LineData = { description: string; qtyOrdered: number; unitCost: number; partId: string };
 
@@ -27,7 +27,7 @@ export function NewPurchaseOrderForm({
   defaultSupplierId,
   fastMode,
 }: {
-  suppliers: Supplier[];
+  suppliers: SupplierOption[];
   parts: Part[];
   defaultSupplierId?: string;
   fastMode?: boolean;
@@ -36,24 +36,6 @@ export function NewPurchaseOrderForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState(defaultSupplierId ?? "");
-  const [supplierList, setSupplierList] = useState(suppliers);
-  const [addingSupplier, setAddingSupplier] = useState(false);
-  const [newSupplierName, setNewSupplierName] = useState("");
-
-  function handleAddSupplier() {
-    const name = newSupplierName.trim();
-    if (name.length < 2) { setError("Enter a supplier name (at least 2 characters)"); return; }
-    setError(null);
-    startTransition(async () => {
-      const res = await quickCreateSupplierAction(name);
-      if (res.error || !res.id) { setError(res.error ?? "Failed to add supplier"); return; }
-      const created = { id: res.id, name: res.name ?? name };
-      setSupplierList((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
-      setSupplierId(created.id);
-      setNewSupplierName("");
-      setAddingSupplier(false);
-    });
-  }
   const { lines, addLine, removeLine, updateLine, appendToFormData } = useLineItemsState<LineData>(() => ({
     description: "",
     qtyOrdered: 1,
@@ -61,7 +43,6 @@ export function NewPurchaseOrderForm({
     partId: "",
   }));
 
-  const canSubmit = supplierList.length > 0;
   const totals = useMemo(() => {
     const subtotal = lines.reduce((sum, line) => sum + line.qtyOrdered * line.unitCost, 0);
     const readyLines = lines.filter((line) => line.description.trim() && line.qtyOrdered > 0).length;
@@ -108,48 +89,14 @@ export function NewPurchaseOrderForm({
     });
   }
 
-  const blocked = pending || !canSubmit;
+  const blocked = pending;
   const needsCosts = totals.zeroCostLines > 0;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <div className="grid gap-3 p-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="po-supplier" className={labelClass}>Supplier <span className="text-red-600 dark:text-red-400">*</span></label>
-            <div className="flex gap-2">
-              <select id="po-supplier" name="supplierId" required value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className={fieldClass}>
-                <option value="">{supplierList.length ? "Choose a supplier" : "No suppliers yet"}</option>
-                {supplierList.map((supplier) => (
-                  <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
-                ))}
-              </select>
-              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className={`${quietButton} shrink-0`}>
-                {addingSupplier ? "Cancel" : "New supplier"}
-              </button>
-            </div>
-            {addingSupplier ? (
-              <div className="mt-3">
-                <label htmlFor="po-new-supplier" className={labelClass}>Name of the new supplier</label>
-                <div className="flex gap-2">
-                  <input
-                    id="po-new-supplier"
-                    value={newSupplierName}
-                    onChange={(e) => setNewSupplierName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddSupplier(); } }}
-                    autoFocus
-                    className={fieldClass}
-                  />
-                  <button type="button" onClick={handleAddSupplier} disabled={pending || newSupplierName.trim().length < 2} className={`${quietButton} shrink-0`}>
-                    Add supplier
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {supplierList.length === 0 && !addingSupplier ? (
-              <p className="mt-2 text-[0.75rem] text-amber-700 dark:text-amber-400">Add your first supplier with the New supplier button.</p>
-            ) : null}
-          </div>
+          <SupplierField id="po-supplier" required suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} />
           <div>
             <label htmlFor="po-expected" className={labelClass}>Expected on</label>
             <input id="po-expected" name="expectedAt" type="date" className={fieldClass} />

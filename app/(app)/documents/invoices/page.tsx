@@ -60,7 +60,8 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
-import { assertModule } from "@/lib/module-access";
+import { assertModule, getOrgModules } from "@/lib/module-access";
+import { purchasePageFor } from "./[id]/match-rule";
 import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
@@ -73,8 +74,7 @@ import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { StockRefused } from "@/lib/inventory/stock";
 import { writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
-
-const INVOICE_TYPES: InvoiceType[] = ["REPAIR", "SERVICE", "MERCHANDISE", "CONTRACT", "OTHER"];
+import { findLineWithoutSource, invoiceTypeFor, lineWithoutSourceMessage } from "@/lib/commercial/invoice-type";
 
 export const dynamic = "force-dynamic";
 
@@ -157,7 +157,6 @@ export default async function InvoicesPage({
     };
     const hasNewClient = Boolean(requestedNewClient.fullName || requestedNewClient.phone);
     const subject = String(formData.get("subject") ?? "").trim();
-    const invoiceTypeRaw = String(formData.get("invoiceType") ?? "SERVICE").trim();
     // An invoice in another currency needs its rate, and only a currency the
     // business has switched on (Settings, Currencies) is taken.
     const money = readCurrencyAndRate({
@@ -180,13 +179,17 @@ export default async function InvoicesPage({
     const taxRate = taxApplicable ? Math.min(Math.max(Number.isFinite(requestedTaxRate) ? requestedTaxRate : 0, 0), 100) : 0;
     const taxLabel = sanitizeText(String(formData.get("taxLabel") ?? "Tax")).slice(0, 32) || "Tax";
 
-    let rawItems: Array<{ partId?: string | null; description?: string; quantity?: number; unitPrice?: number; discount?: number }> = [];
+    let rawItems: Array<{ partId?: string | null; isService?: boolean; description?: string; quantity?: number; unitPrice?: number; discount?: number }> = [];
     try {
       const parsed = JSON.parse(String(formData.get("items") ?? "[]"));
       if (Array.isArray(parsed)) rawItems = parsed;
     } catch {
       rawItems = [];
     }
+
+    // A business that keeps no stock is not asked where its goods come from.
+    const unsourced = (await getOrgModules(orgId)).has("INVENTORY") ? findLineWithoutSource(rawItems) : undefined;
+    if (unsourced) redirect(`/documents/invoices?error=${encodeURIComponent(lineWithoutSourceMessage(sanitizeText(String(unsourced.description))))}`);
 
     const items = rawItems.map((item) => {
       const partId = item.partId ? String(item.partId).trim() : null;
@@ -255,9 +258,7 @@ export default async function InvoicesPage({
       }
     }
 
-    const invoiceType = INVOICE_TYPES.includes(invoiceTypeRaw as InvoiceType)
-      ? (invoiceTypeRaw as InvoiceType)
-      : ("SERVICE" as InvoiceType);
+    const invoiceType = invoiceTypeFor({ sellsStock: partIds.length > 0 });
     const dueDate = dueDateRaw ? new Date(dueDateRaw) : null;
     const issuedAt = issueDateRaw ? new Date(issueDateRaw) : new Date();
     const subtotal = roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0), currency);
@@ -571,6 +572,7 @@ export default async function InvoicesPage({
   const invoicesHref = pageHrefBuilder("/documents/invoices", invoicesHrefFilters);
   const invoicesHrefSize = sizeHrefBuilder("/documents/invoices", invoicesHrefFilters);
 
+  const modules = await getOrgModules(user.orgId);
   const [clients, invoiceParts, invoiceTaxRates, branding] = await Promise.all([
     db.client
       .findMany({
@@ -583,7 +585,7 @@ export default async function InvoicesPage({
     prisma.part.findMany({
       where: { orgId: user.orgId, isActive: true },
       orderBy: { name: "asc" },
-      take: 500,
+      // All of them: one left out could not be sold on an invoice.
       select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true },
     }).catch(() => []),
     prisma.taxRate.findMany({
@@ -1039,6 +1041,9 @@ export default async function InvoicesPage({
   defaultTaxRate={defaultInvoiceTaxRate?.rate ?? branding.vatRatePercent ?? 0}
   defaultTaxLabel={defaultInvoiceTaxRate?.code ?? branding.vatLabel ?? "Tax"}
   action={createStandaloneInvoiceAction}
+  purchaseHref={purchasePageFor(user, modules)}
+  tracksStock={modules.has("INVENTORY")}
+  canAddItems={can.manageInventory(user)}
   salesPeople={salesPeople}
   defaultSalesPersonId={user.id}
  />

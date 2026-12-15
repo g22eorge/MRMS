@@ -15,6 +15,7 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
+import { isUnknownSupplier, needsDetailsWhere } from "@/lib/inventory/purchase-details";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -78,6 +79,8 @@ export default async function PurchaseOrdersPage({
     ...branch,
     ...(statusFilter === "overdue"
       ? { status: { in: ["ORDERED", "PARTIAL"] as never }, expectedAt: { lt: now } }
+      : statusFilter === "needs-cost"
+        ? { AND: [needsDetailsWhere] }
       : statusFilter !== "all" && ["draft", "ordered", "partial", "received", "cancelled"].includes(statusFilter)
         ? { status: statusFilter.toUpperCase() as never }
         : {}),
@@ -86,13 +89,14 @@ export default async function PurchaseOrdersPage({
           OR: [
             { reference: icontains(q) },
             { supplier: { name: icontains(q) } },
+            { items: { some: { description: icontains(q) } } },
           ],
         }
       : {}),
   };
   const orderBy =
     sort === "expected" ? { expectedAt: "asc" as const } : { createdAt: "desc" as const };
-  const [total, orders, pendingItems, openCount, receivingCount, overdueCount, thisMonthCount, statusCounts] = await Promise.all([
+  const [total, orders, pendingItems, openCount, receivingCount, overdueCount, thisMonthCount, statusCounts, needsCostCount] = await Promise.all([
     prisma.purchaseOrder.count({ where }),
     prisma.purchaseOrder.findMany({
       where,
@@ -100,8 +104,9 @@ export default async function PurchaseOrdersPage({
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
-        supplier: { select: { id: true, name: true } },
-        items: { select: { qtyOrdered: true, qtyReceived: true, unitCost: true } },
+        supplier: { select: { id: true, name: true, isActive: true } },
+        supplierBills: { where: { status: { not: "CANCELLED" } }, select: { id: true }, take: 1 },
+        items: { select: { description: true, qtyOrdered: true, qtyReceived: true, unitCost: true }, orderBy: { createdAt: "asc" } },
         _count: { select: { goodsReceivedNotes: true, supplierBills: true, purchaseRequests: true } },
       },
     }),
@@ -115,6 +120,7 @@ export default async function PurchaseOrdersPage({
     prisma.purchaseOrder.count({ where: { orgId, ...branch, createdAt: { gte: monthStart } } }),
     // For the counts on the status tabs.
     prisma.purchaseOrder.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }),
+    prisma.purchaseOrder.count({ where: { orgId, ...branch, AND: [needsDetailsWhere] } }),
   ]);
 
   // KPIs stay whole-dataset: counts come from count({ where }); pendingValue is
@@ -152,6 +158,7 @@ export default async function PurchaseOrdersPage({
         ) : receivable ? (
           <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}#receive`} icon="delivery" tone="accent">Receive stock</MenuActionLink>
         ) : null}
+        {needsCost(po) ? <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}#cost`} icon="edit" tone="accent">Add cost</MenuActionLink> : null}
         <MenuSection label="Danger zone" />
         <MenuDestructiveRow>
           <form action={deletePurchaseOrderAction}>
@@ -182,16 +189,28 @@ export default async function PurchaseOrdersPage({
     partial: countFor("PARTIAL"),
     received: countFor("RECEIVED"),
     overdue: overdueCount,
+    "needs-cost": needsCostCount,
   };
+  // The same rule as needsDetailsWhere, for a row already loaded.
+  const needsCost = (po: (typeof orders)[number]) =>
+    ["RECEIVED", "PARTIAL"].includes(po.status) && !po.supplierBills.length &&
+    (isUnknownSupplier(po.supplier) || po.items.some((i) => i.qtyReceived > 0 && i.unitCost <= 0));
   const orderTotal = (po: (typeof orders)[number]) =>
     formatMoney(po.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0), po.currency);
   const receivedOf = (po: (typeof orders)[number]) =>
     `${po.items.reduce((sum, item) => sum + item.qtyReceived, 0)} of ${po.items.reduce((sum, item) => sum + item.qtyOrdered, 0)}`;
+  // Orders waiting for a cost often share one stand-in supplier and a total of
+  // nothing, so those rows name the goods.
+  const goodsOf = (po: (typeof orders)[number]) =>
+    needsCost(po) && po.items.length
+      ? `${po.items[0].description}${po.items.length > 1 ? ` and ${po.items.length - 1} more` : ""}`
+      : null;
   const isLate = (po: (typeof orders)[number]) =>
     Boolean(["ORDERED", "PARTIAL"].includes(po.status) && po.expectedAt && po.expectedAt < now);
   const statusBadges = (po: (typeof orders)[number]) => (
     <span className="inline-flex shrink-0 items-center gap-1">
       <StatusBadge tone={toneFor(STATUS_TONES, po.status)}>{STATUS_LABELS[po.status] ?? po.status}</StatusBadge>
+      {needsCost(po) ? <StatusBadge tone="warning">Needs cost</StatusBadge> : null}
       {isLate(po) ? <StatusBadge tone="danger">Late</StatusBadge> : null}
     </span>
   );
@@ -254,7 +273,7 @@ export default async function PurchaseOrdersPage({
         }}
         clearHref={listHref(statusFilter, "")}
         label="Search orders"
-        placeholder="Search order number or supplier"
+        placeholder="Search order number, supplier or item"
         phonePlaceholder="Search orders"
         tabs={[
           { key: "all", label: "All" },
@@ -262,13 +281,14 @@ export default async function PurchaseOrdersPage({
           { key: "ordered", label: "Ordered" },
           { key: "partial", label: "Part received" },
           { key: "received", label: "Received" },
+          { key: "needs-cost", label: "Needs cost" },
           { key: "overdue", label: "Late" },
         ].map((t) => ({
           ...t,
           href: listHref(t.key, q),
           active: statusFilter === t.key,
           count: tabCounts[t.key] ?? 0,
-          danger: t.key === "overdue",
+          danger: t.key === "overdue" || t.key === "needs-cost",
         }))}
         extra={<>{sortForm}{otherLinks}</>}
         primary={<Link href="/inventory/purchase-orders/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New order</Link>}
@@ -299,7 +319,12 @@ export default async function PurchaseOrdersPage({
             key: "supplier",
             header: "Supplier",
             className: "font-medium text-[var(--ink)]",
-            cell: (po) => po.supplier.name,
+            cell: (po) => (
+              <>
+                {po.supplier.name}
+                {goodsOf(po) ? <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">{goodsOf(po)}</span> : null}
+              </>
+            ),
           },
           {
             key: "status",
@@ -349,6 +374,7 @@ export default async function PurchaseOrdersPage({
                 <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{poNumber(po)}</p>
                 <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{orderTotal(po)}</p>
               </div>
+              {goodsOf(po) ? <p className="mt-0.5 text-[0.8125rem] text-[var(--ink)] [overflow-wrap:anywhere]">{goodsOf(po)}</p> : null}
               <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                 <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">{po.supplier.name}, {receivedOf(po)} received</p>
                 {statusBadges(po)}

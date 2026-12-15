@@ -111,6 +111,7 @@ const NOT_LIMITED_HERE: Record<string, string> = {
   "lib/inventory/stock.ts": "helper with no signed-in person: moves stock at a location the caller has already checked",
   "lib/inventory/job-parts.ts": "parts used on a job; the job's own branch check belongs to the jobs area",
   "lib/inventory/stock-count.ts": "takes the caller's branch condition as `branch` (stock-counts/actions.ts passes branchWhere)",
+  "lib/inventory/purchase-details.ts": "helper with no signed-in person: the order is checked with branchWhere by addPurchaseDetailsAction (purchase-orders/actions.ts)",
   "lib/inventory/transfer-return.ts": "takes the caller's branch condition as `branch` (transfers/actions.ts passes branchWhere)",
 };
 

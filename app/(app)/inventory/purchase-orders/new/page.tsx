@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { can } from "@/lib/permissions";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { NewPurchaseOrderForm } from "./NewPurchaseOrderForm";
@@ -14,7 +14,7 @@ export default async function NewPurchaseOrderPage({
   searchParams: Promise<{ supplierId?: string; fast?: string }>;
 }) {
   const { user, orgId } = await requireOrgSession();
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!pageAdmits("/inventory/purchase-orders/new", user)) redirect("/inventory");
 
   const { supplierId, fast } = await searchParams;
 
