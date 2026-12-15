@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { SupplierField, type SupplierOption } from "@/app/(app)/inventory/purchase-orders/SupplierField";
+import { resolveSupplier, SupplierField, type SupplierOption } from "@/app/(app)/inventory/purchase-orders/SupplierField";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Modal, ModalHeader } from "@/components/ui/Modal";
 import { itemNameKey } from "@/lib/inventory/item-name";
@@ -37,6 +37,7 @@ export function AddToInventory({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(suggested?.name ?? description.trim().replace(/\s+/g, " "));
   const [supplierId, setSupplierId] = useState("");
+  const [supplierDraft, setSupplierDraft] = useState("");
   const [unitCost, setUnitCost] = useState("");
   const [boughtOn, setBoughtOn] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -49,8 +50,10 @@ export function AddToInventory({
 
   const save = () => start(async () => {
     setError(null);
+    const supplier = await resolveSupplier(supplierId, supplierDraft, suppliers);
+    if (supplier.error) { setError(supplier.error); return; }
     const result = await addToInventoryAction({
-      invoiceId, lineId, partId: existing?.id ?? null, name, supplierId: supplierId || null,
+      invoiceId, lineId, partId: existing?.id ?? null, name, supplierId: supplier.id,
       unitCost: unitCost.trim() ? Number(unitCost) : null, boughtOn: boughtOn || null,
     });
     if (!result.ok) { setError(result.error); return; }
@@ -71,7 +74,7 @@ export function AddToInventory({
             <input id={`${ids}-name`} required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); setError(null); }} className={fieldClass} />
             <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{existing ? `Already a stock item: ${existing.sku}` : "New stock item"}</p>
           </div>
-          <SupplierField id={`${ids}-supplier`} suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} emptyLabel="Not known yet" />
+          <SupplierField id={`${ids}-supplier`} suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} onDraftChange={setSupplierDraft} emptyLabel="Not known yet" />
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor={`${ids}-cost`} className={labelClass}>Cost each ({currency})</label>

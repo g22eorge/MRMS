@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { addPurchaseDetailsAction } from "../actions";
-import { SupplierField, type SupplierOption } from "../SupplierField";
+import { resolveSupplier, SupplierField, type SupplierOption } from "../SupplierField";
 
 const fieldClass = "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
 const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
@@ -27,16 +27,19 @@ export function PurchaseDetailsForm({
   items: Array<{ id: string; description: string; quantity: number; unitCost: number }>;
 }) {
   const [supplierId, setSupplierId] = useState(savedSupplier);
+  const [supplierDraft, setSupplierDraft] = useState("");
   const [boughtOn, setBoughtOn] = useState(savedDate);
   const [costs, setCosts] = useState<Record<string, string>>(() => Object.fromEntries(items.map((i) => [i.id, i.unitCost > 0 ? String(i.unitCost) : ""])));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const complete = Boolean(supplierId) && items.every((i) => Number(costs[i.id]) > 0);
+  const complete = Boolean(supplierId || supplierDraft.trim().length >= 2) && items.every((i) => Number(costs[i.id]) > 0);
 
   const save = () => start(async () => {
     setError(null);
+    const supplier = await resolveSupplier(supplierId, supplierDraft, suppliers);
+    if (supplier.error) { setError(supplier.error); return; }
     const result = await addPurchaseDetailsAction({
-      poId, supplierId: supplierId || null, boughtOn: boughtOn || null,
+      poId, supplierId: supplier.id, boughtOn: boughtOn || null,
       costs: items.filter((i) => costs[i.id]?.trim()).map((i) => ({ itemId: i.id, unitCost: Number(costs[i.id]) })),
     });
     if (result.error) { setError(result.error); return; }
@@ -48,7 +51,7 @@ export function PurchaseDetailsForm({
   return (
     <form onSubmit={(event) => { event.preventDefault(); save(); }} className="space-y-3 p-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <SupplierField id="details-supplier" suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} emptyLabel="Not known yet" />
+        <SupplierField id="details-supplier" suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} onDraftChange={setSupplierDraft} emptyLabel="Not known yet" />
         <div>
           <label htmlFor="details-date" className={labelClass}>Bought on</label>
           <input id="details-date" type="date" value={boughtOn} onChange={(event) => setBoughtOn(event.target.value)} className={fieldClass} />

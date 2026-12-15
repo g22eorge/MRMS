@@ -11,7 +11,7 @@ import { flash, flashError } from "@/lib/flash";
 import { parseFormNumber } from "@/lib/forms/line-items";
 
 import { createPurchaseOrderAction, createAndReceivePurchaseOrderAction } from "../actions";
-import { SupplierField, type SupplierOption } from "../SupplierField";
+import { resolveSupplier, SupplierField, type SupplierOption } from "../SupplierField";
 
 type Part = { id: string; name: string; sku: string; unitCost: number | null };
 type LineData = { description: string; qtyOrdered: number; unitCost: number; partId: string };
@@ -36,6 +36,7 @@ export function NewPurchaseOrderForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState(defaultSupplierId ?? "");
+  const [supplierDraft, setSupplierDraft] = useState("");
   const { lines, addLine, removeLine, updateLine, appendToFormData } = useLineItemsState<LineData>(() => ({
     description: "",
     qtyOrdered: 1,
@@ -72,6 +73,9 @@ export function NewPurchaseOrderForm({
     }));
 
     startTransition(async () => {
+      const supplier = await resolveSupplier(supplierId, supplierDraft, suppliers);
+      if (supplier.error) { setError(supplier.error); return; }
+      if (supplier.id) fd.set("supplierId", supplier.id);
       const receiveNow = fd.get("receiveNow") === "1";
       const result = receiveNow
         ? await createAndReceivePurchaseOrderAction(fd)
@@ -96,7 +100,7 @@ export function NewPurchaseOrderForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <div className="grid gap-3 p-4 sm:grid-cols-2">
-          <SupplierField id="po-supplier" required suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} />
+          <SupplierField id="po-supplier" required suppliers={suppliers} value={supplierId} onChange={setSupplierId} onError={setError} onDraftChange={setSupplierDraft} />
           <div>
             <label htmlFor="po-expected" className={labelClass}>Expected on</label>
             <input id="po-expected" name="expectedAt" type="date" className={fieldClass} />
