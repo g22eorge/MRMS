@@ -8,7 +8,10 @@ const prisma = new PrismaClient();
 test.afterAll(() => prisma.$disconnect());
 
 async function stocked(orgId: string, name: string, qty: number) {
-  const location = await prisma.stockLocation.findFirstOrThrow({ where: { orgId, isDefault: true }, select: { id: true } });
+  // A freshly seeded database has no location until the app first needs one.
+  const location =
+    (await prisma.stockLocation.findFirst({ where: { orgId, isActive: true, isDefault: true }, select: { id: true } })) ??
+    (await prisma.stockLocation.create({ data: { orgId, name: "Main store", isActive: true, isDefault: true }, select: { id: true } }));
   const part = await prisma.part.create({ data: { orgId, sku: `E2E-${Date.now()}`, name, unitCost: 40_000, qtyOnHand: qty } });
   await prisma.partLocationStock.create({ data: { orgId, partId: part.id, locationId: location.id, qtyOnHand: qty } });
   return part;
