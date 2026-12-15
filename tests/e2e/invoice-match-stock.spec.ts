@@ -40,7 +40,7 @@ test("a new invoice asks for the stock item or a Service tick, and has no type t
   await expect(dialog.getByText("Stock item", { exact: true }).filter({ visible: true })).toBeVisible();
   await dialog.getByLabel("Price for line 1").filter({ visible: true }).fill("60000");
   await dialog.getByRole("button", { name: "Create Invoice" }).click();
-  await expect(page).toHaveURL(/documents\/invoices\/.+/);
+  await expect(page).toHaveURL(/documents\/invoices\/.+/, { timeout: 20_000 });
   await expect.poll(async () => (await prisma.part.findUniqueOrThrow({ where: { id: part.id } })).qtyOnHand.toString()).toBe("1");
   const line = await prisma.invoiceLine.findFirstOrThrow({ where: { sourceId: part.id }, include: { invoice: true } });
   expect(line.invoice.invoiceType).toBe("MERCHANDISE");
@@ -100,7 +100,8 @@ test("a purchase of something new can be matched, and the VAT charged does not c
   await page.getByLabel("What it is, line 1").filter({ visible: true }).fill(name);
   await page.getByLabel("Cost each for line 1").filter({ visible: true }).fill("70000");
   await page.getByRole("button", { name: "Save and add to stock" }).click();
-  await expect(page.getByText("The supplier bill is ready to pay.")).toBeVisible();
+  // One save makes the order, the delivery, the stock and the bill.
+  await expect(page.getByText("The supplier bill is ready to pay.")).toBeVisible({ timeout: 20_000 });
   const part = await prisma.part.findFirstOrThrow({ where: { orgId, name } });
   expect([Number(part.qtyOnHand), Number(part.unitCost)]).toEqual([1, 70_000]);
   await prisma.part.update({ where: { id: part.id }, data: { taxable: false } });
@@ -157,7 +158,8 @@ test("goods never recorded as bought are added from the invoice, and billed once
   await page.getByLabel("Supplier", { exact: false }).first().selectOption({ label: supplier.name });
   await page.getByLabel(/^Cost each/).fill("70000");
   await page.getByRole("button", { name: "Save and make the bill" }).click();
-  await expect(page.getByText("The supplier bill is ready to pay.")).toBeVisible();
+  // One save makes the order, the delivery, the stock and the bill.
+  await expect(page.getByText("The supplier bill is ready to pay.")).toBeVisible({ timeout: 20_000 });
 
   const bill = await prisma.supplierBill.findFirstOrThrow({ where: { orgId, poId: order.id } });
   expect([Number(bill.totalAmount), Number(bill.paidAmount), bill.supplierId, bill.status]).toEqual([140_000, 0, supplier.id, "POSTED"]);

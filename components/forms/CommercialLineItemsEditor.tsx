@@ -193,7 +193,15 @@ export function CommercialLineItemsEditor({
                 anchorEl.current = event.currentTarget;
                 setOpenComboKey(item.key);
               }}
-              onBlur={() => window.setTimeout(() => setOpenComboKey((k) => (k === item.key ? null : k)), 120)}
+              onBlur={(event) => {
+                const input = event.currentTarget;
+                // Late enough for a click on the list to land. Focus back in the
+                // box by then (a quick click away and back) keeps it open.
+                window.setTimeout(() => {
+                  if (document.activeElement === input) return;
+                  setOpenComboKey((k) => (k === item.key ? null : k));
+                }, 120);
+              }}
               placeholder={askService ? "Stock item or service" : "From stock, or type your own"}
               className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50"
             />

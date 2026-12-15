@@ -100,6 +100,15 @@ export function RowActionsMenu({ children, label = "Actions", size = "default" }
       const target = event.target as Node | null;
       if (target && popupRef.current && (popupRef.current === target || popupRef.current.contains(target))) return;
       if (typingInPanel()) return;
+      // The page moved under an open menu: follow the button while it is still
+      // in view. Closing on every scroll lost the menu to scrolls nobody made,
+      // such as the browser restoring the scroll position just after a page
+      // loads, so a tap on More could open it and shut it again at once.
+      const r = btnRef.current?.getBoundingClientRect();
+      if (r && r.bottom > 0 && r.top < window.innerHeight) {
+        setRect(r);
+        return;
+      }
       setOpen(false);
     }
     // Focusing a field in the panel (a call note, a date) makes a phone scroll

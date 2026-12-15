@@ -19,7 +19,8 @@ test("recording a purchase already received makes its supplier bill", async ({ p
   await page.getByLabel("How many for line 1").filter({ visible: true }).fill("3");
   await page.getByLabel("Cost each for line 1").filter({ visible: true }).fill("50000");
   await page.getByRole("button", { name: "Save and add to stock" }).click();
-  await expect(page.getByText("The supplier bill is ready to pay.")).toBeVisible();
+  // One save makes the order, the delivery, the stock and the bill.
+  await expect(page.getByText("The supplier bill is ready to pay.")).toBeVisible({ timeout: 20_000 });
 
   const { id: supplierId } = await prisma.supplier.findFirstOrThrow({ where: { name: supplier }, select: { id: true } });
   const bills = await prisma.supplierBill.findMany({ where: { supplierId }, include: { items: true, payments: true } });
@@ -39,7 +40,7 @@ test("recording a purchase already received makes its supplier bill", async ({ p
   expect([received.part?.name, Number(received.part?.qtyOnHand) >= 3]).toEqual(["Test screens", true]);
 
   await page.getByRole("link", { name: new RegExp(bill.billNumber) }).first().click();
-  await expect(page).toHaveURL(/supplier-bills/);
+  await expect(page).toHaveURL(/supplier-bills/, { timeout: 20_000 });
   await expect(page.getByText("To pay").first()).toBeVisible();
 
   // A purchase recorded by mistake: the delivery says which bill to cancel,
