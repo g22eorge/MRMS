@@ -1,9 +1,12 @@
+import { formatEATDateTime } from "@/lib/date-eat";
+
 type AuditItem = {
   id: string;
   jobId?: string | null;
   action: string;
   detail: string | null;
-  createdAt: Date;
+  // Text when the job page has passed the job through JSON, as it does.
+  createdAt: Date | string;
   user: { name: string };
 };
 
@@ -50,12 +53,13 @@ function getActionMeta(action: string): ActionMeta {
 }
 
 function formatActionLabel(action: string) {
-  return action
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  const words = action.toLowerCase().replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+// Bookkeeping the entry carries, not something a person reads: which job it
+// is (the page says so), and whether test data made it.
+const HIDDEN_DETAIL_KEYS = new Set(["jobId", "jobNumber", "seeded", "training"]);
 
 function parseDetail(detail: string | null): Record<string, unknown> | null {
   if (!detail) return null;
@@ -73,10 +77,9 @@ function formatDetailKey(key: string) {
   if (key === "seeded") return "Seeded";
   if (key === "training") return "Training";
   if (key === "note") return "Note";
-  return key
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/_/g, " ")
-    .replace(/^./, (char) => char.toUpperCase());
+  if (key === "serialOrImei") return "Serial number or IMEI";
+  const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function formatDetailValue(value: unknown) {
@@ -108,7 +111,7 @@ export function AuditTimeline({ items }: { items: AuditItem[] }) {
       {items.map((item) => {
         const detailObject = parseDetail(item.detail);
         const trainingSummary = getTrainingSummary(item.action, detailObject);
-        const detailEntries = detailObject ? Object.entries(detailObject) : [];
+        const detailEntries = detailObject ? Object.entries(detailObject).filter(([key, value]) => !HIDDEN_DETAIL_KEYS.has(key) && value !== "" && value != null) : [];
         const actionMeta = getActionMeta(item.action);
 
         const cardCls = `rounded-lg border bg-[var(--panel-strong)] p-3 ${actionMeta.panelClass}`;
@@ -121,7 +124,7 @@ export function AuditTimeline({ items }: { items: AuditItem[] }) {
                 </span>
                 {formatActionLabel(item.action)}
               </p>
-              <p className="text-xs text-[var(--ink-muted)]">{item.createdAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}</p>
+              <p className="text-xs text-[var(--ink-muted)]">{formatEATDateTime(item.createdAt)}</p>
             </div>
             <p className="text-xs text-[var(--ink-muted)]">by {item.user.name}</p>
             {trainingSummary ? (
@@ -136,18 +139,17 @@ export function AuditTimeline({ items }: { items: AuditItem[] }) {
                   </div>
                 ))}
               </dl>
-            ) : item.detail ? (
+            ) : item.detail && !detailObject ? (
               <pre className="mt-2 overflow-x-auto text-xs text-[var(--ink)]">{item.detail}</pre>
             ) : null}
-            {item.jobId ? <p className="mt-2 text-[0.75rem] font-semibold text-[var(--accent)]">View job →</p> : null}
           </>
         );
 
+        // Shown on the job's own page: a link to the job went nowhere.
         return item.jobId ? (
-          // Tappable row when jobId is present
-          <a key={item.id} href={`/jobs/${item.jobId}`} className={`block ${cardCls} active:opacity-70`}>
+          <div key={item.id} className={cardCls}>
             {inner}
-          </a>
+          </div>
         ) : (
           <div key={item.id} className={cardCls}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -157,7 +159,7 @@ export function AuditTimeline({ items }: { items: AuditItem[] }) {
                 </span>
                 {formatActionLabel(item.action)}
               </p>
-              <p className="text-xs text-[var(--ink-muted)]">{item.createdAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}</p>
+              <p className="text-xs text-[var(--ink-muted)]">{formatEATDateTime(item.createdAt)}</p>
             </div>
             <p className="text-xs text-[var(--ink-muted)]">by {item.user.name}</p>
             {trainingSummary ? (

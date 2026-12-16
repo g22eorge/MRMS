@@ -16,6 +16,7 @@ import { JobCompletionFlowModal } from "@/components/jobs/JobCompletionFlowModal
 import { JobDocumentTimeline } from "@/components/jobs/JobDocumentTimeline";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { RowActionsMenu, closeRowMenus } from "@/components/shared/RowActionsMenu";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { AuditTimeline } from "@/components/shared/AuditTimeline";
@@ -29,14 +30,14 @@ import { nextJobStatuses } from "@/lib/jobs/lifecycle";
 import { shouldOpenJobCompletionFlow } from "@/lib/jobs/completion-flow";
 import type { JobDocumentTimelineEntry } from "@/lib/jobs/job-document-timeline-shared";
 import { can } from "@/lib/permissions";
-import { clientContactName, clientDisplayName } from "@/lib/client-name";
+import { clientDisplayName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { jobAttentionItems } from "@/lib/jobs/attention";
 import { openWorkSections } from "@/lib/jobs/work-sections";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { shownDeviceName } from "@/lib/jobs/device-name";
-type Segment = "work" | "money" | "photos" | "history" | "assessment";
+type Segment = "work" | "money" | "photos" | "messages" | "history" | "assessment";
 
 /** Slides the row along to the chosen tab, where a small phone cuts it off. */
 const showTab = (tab: HTMLButtonElement | null) => {
@@ -52,18 +53,10 @@ function formatUtcDateTime(value: Date | string) {
   return formatEATDateTime(value);
 }
 
-function formatBillAmount(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
+// Sentence case: "Ready for pickup", as the badges elsewhere say it.
 function prettyEnum(value: string) {
-  return value
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/(^|\s)\S/g, (char) => char.toUpperCase());
+  const words = value.replaceAll("_", " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // Job status → RecordActionBar pill tone (mirrors JobStatusBadge colors).
@@ -458,7 +451,7 @@ function MessagesTab({
                       handleSend();
                     }
                   }}
-                  placeholder="Type a reply… (Enter to send, Shift+Enter for new line)"
+                  placeholder="Type a reply…"
                   rows={2}
                   disabled={isSending}
                   className="min-h-[60px] flex-1 resize-none rounded-xl bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14 disabled:opacity-50"
@@ -676,13 +669,16 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
   const router = useRouter();
+  // Client messages have a tab of their own (design review AA3j).
+  const canSeeMessages = ["ADMIN", "OPS", "FRONT_DESK"].includes(role);
+  const showMessagesTab = canSeeMessages || Boolean(portalSlot);
   const tabToSegment = (t: string): Segment =>
     t === "financials" || t === "documents"
       ? "money"
       : t === "photos" && job.photos
         ? "photos"
-        : t === "messages"
-          ? "history"
+        : t === "messages" && showMessagesTab
+          ? "messages"
           : t === "assessment" && assessmentSlot
             ? "assessment"
             : "work";
@@ -808,10 +804,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     ? primaryStatusAction
     : null;
   const isTerminal = job.status === "COMPLETED" || job.status === "CLOSED";
-  const existingMargin =
-    typeof job.clientBill === "number"
-      ? job.clientBill - resolveTechCost(job.externalTechFee, job.externalTechBill)
-      : null;
   const vatApplicable = job.vatApplicable ?? false;
   const clientBillValue = typeof job.clientBill === "number" ? job.clientBill : 0;
   const clientPayments = job.clientPayments ?? [];
@@ -836,7 +828,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const technicianCost = resolveTechCost(job.externalTechFee, job.externalTechBill);
   const technicianPaidFromHistory = technicianPayouts.reduce((sum, payout) => sum + payout.amount, 0);
   const technicianPaid = Math.max(technicianPaidFromHistory, job.externalPaid && technicianCost > 0 ? technicianCost : 0);
-  const technicianBalance = technicianCost - technicianPaid;
   const technicianPayoutStatus =
     technicianCost <= 0
       ? "No cost set"
@@ -877,17 +868,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       router.refresh();
     });
   }
-  const documentHints: string[] = [];
-
-  if (!showJobCardAction && !showQuotationAction && !showInvoiceAction && !assessmentReportReady) {
-    documentHints.push("No document action is currently available for your role on this job.");
-  }
-  if (canGenerateQuotation && !quotationEligibleByStatus) {
-    documentHints.push("Quotation unlocks after diagnosis starts.");
-  }
-  if (canGenerateInvoice && !invoiceEligibleByStatus) {
-    documentHints.push("Invoice unlocks at Ready for Pickup, Completed, or Closed.");
-  }
 
   // The one thing to do next follows the job's state: a finished job that
   // still owes money is paid for first, then handed over. Documents live in
@@ -918,10 +898,15 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       handleStatusUpdateResult(res, next);
     });
   }
+  // Every other move from here. One main button per step; these sit under
+  // More (design review AA3c).
+  const otherMoves = isTerminal || isIntake ? [] : statusActions.filter((st) => st !== primaryStatusAction);
+  const runMove = (st: JobStatus) => (st === "CLOSED" ? setConfirmClose(true) : moveStatus(st));
+  const scrollToHandover = () => document.getElementById("job-handover")?.scrollIntoView({ behavior: "smooth", block: "center" });
   const mobilePrimaryAction = paymentDue
     ? { type: "pay" as const, label: "Take payment" }
     : canHandOver && primaryStatusAction
-      ? { type: "status" as const, label: "Hand over to client", next: primaryStatusAction }
+      ? { type: "handover" as const, label: "Hand over to client" }
       : invoiceEligibleByStatus
         ? null
         : showQuotationAction
@@ -977,14 +962,14 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const canSaveDiagnosis = can.editDiagnosis(permissionUser) || role === "OPS" || role === "ADMIN";
   const derivedRepairPath = assignedRole
     ? diagnosisMode === "external"
-      ? "EXTERNAL (from assigned technician)"
-      : "IN_HOUSE (from assigned technician)"
+      ? "Outside technician"
+      : "Our workshop"
     : job.repairPath === "EXTERNAL"
-      ? "EXTERNAL — no technician assigned"
+      ? "Outside technician, none assigned yet"
       : job.repairPath === "IN_HOUSE"
-        ? "IN_HOUSE — no technician assigned"
+        ? "Our workshop, none assigned yet"
         : "Not set";
-  const repairCostLabel = "Technician Cost";
+  const repairCostLabel = "Tech cost";
   // A ready job has left repair: the last step reads "Ready" until the device
   // is handed over, then "Complete".
   const isReady = job.status === "READY_FOR_PICKUP";
@@ -1055,10 +1040,10 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     {
       title: "Money",
       rows: [
-        ["Client bill", formatBillAmount(clientBillValue)],
-        ...(clientCredited > 0 ? [["Credited", formatBillAmount(clientCredited)] as [string, string]] : []),
-        ["Amount paid", formatBillAmount(totalClientPaid)],
-        ["Balance due", formatBillAmount(clientBalanceDue)],
+        ["Client bill", formatMoney(clientBillValue, orgBaseCurrency)],
+        ...(clientCredited > 0 ? [["Credited", formatMoney(clientCredited, orgBaseCurrency)] as [string, string]] : []),
+        ["Amount paid", formatMoney(totalClientPaid, orgBaseCurrency)],
+        ["Balance due", formatMoney(clientBalanceDue, orgBaseCurrency)],
         ["Payment status", paymentStatus],
       ],
     },
@@ -1109,6 +1094,23 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               </button>
             ) : null
           }
+          overflow={otherMoves.length > 0 ? (
+            <RowActionsMenu label="More actions">
+              <div className="py-1 text-left">
+                {otherMoves.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={isStatusPending}
+                    onClick={() => { closeRowMenus(); runMove(st); }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--panel-strong)] disabled:opacity-60"
+                  >
+                    Move to {prettyEnum(st).toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </RowActionsMenu>
+          ) : null}
           secondary={
             <>
               <StatusShareButton jobNumber={job.jobNumber} />
@@ -1150,6 +1152,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <form
               onSubmit={(event) => {
                 event.preventDefault();
+                // At Ready the hand-over form below takes who collected it.
+                if (canHandOver) { scrollToHandover(); return; }
                 const fd = new FormData();
                 fd.set("jobId", job.id);
                 fd.set("nextStatus", primaryStatusAction);
@@ -1176,44 +1180,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </div>
           ) : null}
         </div>
-        {/* Every other valid transition stays one click away — nothing is hidden. */}
-        {!isTerminal && statusActions.filter((s) => s !== primaryStatusAction).length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] bg-[var(--panel-strong)]/40 px-4 py-2">
-            <span className="text-[0.6875rem] font-semibold text-[var(--ink-muted)]">Or move to</span>
-            {statusActions.filter((s) => s !== primaryStatusAction).map((status) =>
-              status === "CLOSED" ? (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setConfirmClose(true)}
-                  disabled={isStatusPending}
-                  className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)] disabled:opacity-60"
-                >
-                  {prettyEnum(status)}
-                </button>
-              ) : (
-                <form
-                  key={status}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const fd = new FormData();
-                    fd.set("jobId", job.id);
-                    fd.set("nextStatus", status);
-                    fd.set("expectedUpdatedAt", expectedUpdatedAt);
-                    startStatusTransition(async () => {
-                      const res = await updateJobAction(fd);
-                      handleStatusUpdateResult(res, status);
-                    });
-                  }}
-                >
-                  <SubmitButton bare disabled={isStatusPending} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)] disabled:opacity-60">
-                    {prettyEnum(status)}
-                  </SubmitButton>
-                </form>
-              ),
-            )}
-          </div>
-        ) : null}
       </div>
 
       {/* ── MOBILE HERO (compact) ── */}
@@ -1381,7 +1347,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className="min-w-0">
                 <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Total bill</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--ink)]">
-                  {clientBillValue > 0 ? `${orgBaseCurrency} ${formatBillAmount(clientBillValue)}` : "Not set"}
+                  {clientBillValue > 0 ? `${formatMoney(clientBillValue, orgBaseCurrency)}` : "Not set"}
                 </dd>
               </div>
               <div className="min-w-0">
@@ -1393,7 +1359,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 }`}>
                   {paymentStatus === "Paid" ? "Paid ✓"
                    : paymentStatus === "No bill set" ? "—"
-                   : `${orgBaseCurrency} ${formatBillAmount(clientBalanceDue)}`}
+                   : `${formatMoney(clientBalanceDue, orgBaseCurrency)}`}
                 </dd>
               </div>
             </>
@@ -1436,12 +1402,18 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
 
         {/* Client & technician */}
         <div className="dc-card p-4">
-          <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">Client &amp; technician</p>
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+          {/* The names are in the phone's header already; there this card is
+              just the ways to reach the client. */}
+          <p className="mb-3 hidden text-[0.625rem] font-bold text-[var(--ink-muted)] lg:block">Client &amp; technician</p>
+          <div className="hidden items-center justify-between gap-2 border-b border-[var(--line)] pb-2 lg:flex">
             <span className="text-[0.71875rem] text-[var(--ink-muted)]">Client</span>
-            <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "No client")}</span>
+            {job.client && job.clientId && role !== "TECHNICIAN_EXTERNAL" ? (
+              <a href={`/clients/${shortId(job.clientId)}`} className="truncate text-[0.78125rem] font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{clientDisplayName(job.client, "No client")}</a>
+            ) : (
+              <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "No client")}</span>
+            )}
           </div>
-          <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="hidden items-center justify-between gap-2 pt-2 lg:flex">
             <span className="text-[0.71875rem] text-[var(--ink-muted)]">Technician</span>
             <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel}</span>
           </div>
@@ -1449,7 +1421,15 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             <div className="mt-3 flex gap-2">
               <a href={`tel:${job.client.phone}`} className="flex flex-1 items-center justify-center rounded-lg bg-[var(--panel-strong)] py-2 text-[0.71875rem] font-semibold text-[var(--ink)]">Call</a>
               <a href={`https://wa.me/${job.client.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="flex flex-1 items-center justify-center rounded-lg bg-emerald-500/12 py-2 text-[0.71875rem] font-semibold text-emerald-600">WhatsApp</a>
+              {job.client.email ? (
+                <a href={`mailto:${job.client.email}`} className="flex flex-1 items-center justify-center rounded-lg bg-[var(--panel-strong)] py-2 text-[0.71875rem] font-semibold text-[var(--ink)]">Email</a>
+              ) : null}
             </div>
+          ) : null}
+          {/* Repeat customers are the common case: starting here carries the
+              client through, so nobody makes a second record for them. */}
+          {job.client && job.clientId && canStartRepair ? (
+            <a href={`/jobs/new?clientId=${job.clientId}`} className="mt-3 block text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">New job for this client</a>
           ) : null}
         </div>
 
@@ -1525,6 +1505,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           { key: "money", label: "Money" },
           ...(job.photos ? [{ key: "photos", label: "Photos" } as const] : []),
           // Before Assessment: its unread mark must show on the smallest phone.
+          ...(showMessagesTab ? [{ key: "messages", label: "Messages" } as const] : []),
           { key: "history", label: "History" },
           ...(assessmentSlot ? [{ key: "assessment", label: "Assessment" } as const] : []),
         ] as const).map((s) => (
@@ -1541,7 +1522,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           >
             {s.label}
             {s.key === "photos" && job.photos?.length ? <span className="hidden text-[var(--ink-muted)] sm:inline">{` (${job.photos.length})`}</span> : null}
-            {s.key === "history" && unreadCount > 0 ? (
+            {s.key === "messages" && unreadCount > 0 ? (
               <span className="ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[0.6875rem] font-bold text-white">
                 {unreadCount}
               </span>
@@ -1569,87 +1550,10 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           in the History tab. */}
 
 
-      {/* Client portal thread — grouped under History rather than floating at the
-          bottom of the page. */}
-      {segment === "history" && portalSlot ? (
+      {/* Client portal thread, with the other client messages. */}
+      {segment === "messages" && portalSlot ? (
         <div className="space-y-3">
           {portalSlot}
-        </div>
-      ) : null}
-
-      {segment === "history" && role !== "TECHNICIAN_EXTERNAL" ? (
-        <div className={`${panelShellClass} space-y-4`}>
-          {/* Contact card */}
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-2xl font-black text-[var(--accent)]">
-              {(clientDisplayName(job.client, "?")).charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-lg font-black text-[var(--ink)]">{clientDisplayName(job.client, "No client")}</p>
-              {clientContactName(job.client) ? <p className="text-sm text-[var(--ink-muted)]">{clientContactName(job.client)}</p> : null}
-              {job.client?.phone ? (
-                <a href={`tel:${job.client.phone}`} className="text-sm text-[var(--accent)]">{job.client.phone}</a>
-              ) : <p className="text-sm text-[var(--ink-muted)]">No phone</p>}
-            </div>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex gap-2">
-            {job.client?.phone ? (
-              <a href={`tel:${job.client.phone}`}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--panel-strong)] py-2 text-xs font-semibold text-[var(--ink)] active:opacity-70">
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.09 9.5a19.79 19.79 0 01-3-8.72A2 2 0 012.11 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92z"/></svg>
-                Call
-              </a>
-            ) : null}
-            {job.client?.phone ? (
-              <a href={`https://wa.me/${job.client.phone.replace(/\D/g,"")}`} target="_blank" rel="noreferrer"
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-600 active:opacity-70">
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                WhatsApp
-              </a>
-            ) : null}
-            {job.client?.email ? (
-              <a href={`mailto:${job.client.email}`}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--panel-strong)] py-2 text-xs font-semibold text-[var(--ink)] active:opacity-70">
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                Email
-              </a>
-            ) : null}
-          </div>
-
-          {/* Details */}
-          <p className="pt-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Contact details</p>
-          <div className="divide-y divide-[var(--line)]">
-            {job.client?.email ? (
-              <div className="flex items-center justify-between px-4 py-3">
-                <p className="text-xs text-[var(--ink-muted)]">Email</p>
-                <p className="text-sm font-medium text-[var(--ink)] truncate max-w-[200px]">{job.client.email}</p>
-              </div>
-            ) : null}
-            {job.client?.phone ? (
-              <div className="flex items-center justify-between px-4 py-3">
-                <p className="text-xs text-[var(--ink-muted)]">Phone</p>
-                <p className="text-sm font-medium text-[var(--ink)]">{job.client.phone}</p>
-              </div>
-            ) : null}
-            {job.client ? (
-              <div className="flex items-center justify-between px-4 py-3">
-                <p className="text-xs text-[var(--ink-muted)]">Profile</p>
-                <a href={job.clientId ? `/clients/${shortId(job.clientId)}` : `/clients`} className="text-sm font-medium text-[var(--accent)]">View client</a>
-              </div>
-            ) : null}
-            {/* Repeat customers are the common case in repair, and starting here
-                carries the client through so nobody has to search for the person
-                whose job is already open — which is how duplicate client records
-                get made. */}
-            {job.client && job.clientId && canStartRepair ? (
-              <div className="flex items-center justify-between px-4 py-3">
-                <p className="text-xs text-[var(--ink-muted)]">New repair</p>
-                <a href={`/jobs/new?clientId=${job.clientId}`} className="text-sm font-medium text-[var(--accent)]">Another for this customer</a>
-              </div>
-            ) : null}
-          </div>
         </div>
       ) : null}
 
@@ -1815,20 +1719,17 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <div className={canSeeBothDiagnoses && !displayExternalDiagnosis ? "hidden" : undefined}>
                 {canSeeBothDiagnoses ? (
                   <label htmlFor="externalDiagnosis" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
-                    External diagnosis
+                    Outside technician&apos;s diagnosis
                   </label>
                 ) : null}
                 <textarea
                   id="externalDiagnosis"
                   name="externalDiagnosis"
                   defaultValue={job.externalDiagnosis ?? ""}
-                  placeholder="External diagnosis"
+                  placeholder="Outside technician's diagnosis"
                   className={areaClass}
                 />
               </div>
-            ) : null}
-            {!canSeeBothDiagnoses && diagnosisMode === "internal" ? (
-              <p className="text-xs text-[var(--ink-muted)]">External diagnosis is hidden for internal technician flow.</p>
             ) : null}
             <label htmlFor="partsNeeded" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
               Parts needed (notes only)
@@ -1841,7 +1742,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               readOnly={isTerminal && !canAssignJobs}
               className={areaClass}
             />
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Notes don&apos;t move stock. Reserve and fit parts in the parts panel.</p>
 
             {!canSaveDiagnosis ? (
               <p className="text-xs text-[var(--ink-muted)]" data-testid="diagnosis-readonly-reason">
@@ -2048,7 +1948,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           <div>
             <label htmlFor="partsReplaced" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Parts replaced (notes only)</label>
             <textarea id="partsReplaced" name="partsReplaced" readOnly={!canEditRepairLog || (isTerminal && !canAssignJobs)} defaultValue={job.partsReplaced ?? ""} className={areaClass} />
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">Only parts fitted through the parts panel reduce inventory.</p>
           </div>
           {canEditRepairLog ? (
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -2092,12 +1991,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           {/* ── Money summary board — figures on hairline dividers ──────── */}
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-[var(--line)] sm:grid-cols-3">
             {([
-              { label: "Client Bill",  value: formatBillAmount(clientBillValue),  tone: "text-[var(--accent-fg)]" },
-              { label: "Amount Paid",  value: formatBillAmount(totalClientPaid),  tone: "text-emerald-600" },
-              { label: "Balance Due",  value: formatBillAmount(clientBalanceDue), tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
-              { label: "Tech Cost",    value: formatBillAmount(technicianCost),   tone: "text-[var(--ink)]" },
-              { label: "Tech Paid",    value: formatBillAmount(technicianPaid),   tone: "text-emerald-600" },
-              { label: "Margin",       value: formatBillAmount(clientBillValue - technicianCost), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
+              { label: "Client bill",  value: formatMoney(clientBillValue, orgBaseCurrency),  tone: "text-[var(--accent-fg)]" },
+              { label: "Amount paid",  value: formatMoney(totalClientPaid, orgBaseCurrency),  tone: "text-emerald-600" },
+              { label: "Balance due",  value: formatMoney(clientBalanceDue, orgBaseCurrency), tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
+              { label: "Tech cost",    value: formatMoney(technicianCost, orgBaseCurrency),   tone: "text-[var(--ink)]" },
+              { label: "Tech paid",    value: formatMoney(technicianPaid, orgBaseCurrency),   tone: "text-emerald-600" },
+              { label: "Margin",       value: formatMoney(clientBillValue - technicianCost, orgBaseCurrency), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
             ] as { label: string; value: string; tone: string }[]).map(({ label, value, tone }) => (
               <div key={label} className="bg-[var(--panel)] px-3 py-2.5">
                 <p className="text-[0.65625rem] font-semibold text-[var(--ink-muted)]">{label}</p>
@@ -2120,10 +2019,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   className={`h-full rounded-full transition-[width] ${paymentStatus === "Paid" || paymentStatus === "Overpaid" ? "bg-emerald-500" : "bg-[var(--accent)]"}`}
                   style={{ width: `${Math.min(100, clientBillValue > 0 ? (totalClientPaid / clientBillValue) * 100 : 0)}%` }}
                 />
-              </div>
-              <div className="mt-1.5 flex justify-between text-[0.8125rem] text-[var(--ink-muted)]">
-                <span>Paid {formatBillAmount(totalClientPaid)}</span>
-                <span>Total {formatBillAmount(clientBillValue)}</span>
               </div>
             </div>
           ) : null}
@@ -2175,28 +2070,19 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 <LineItemTotals
                   variant="card"
                   currency={orgBaseCurrency}
-                  formatMoney={formatBillAmount}
                   subtotal={liveBaseBeforeVat}
                   taxLabel="VAT (18%)"
                   taxAmount={liveVatAmount}
                   total={liveBill}
                 />
               ) : null}
-              {canManageFinancials && existingMargin !== null ? (
-                <p className={`text-xs font-medium ${existingMargin >= 0 ? "text-emerald-600" : "text-red-500"}`}>
-                  Margin: {existingMargin >= 0 ? "+" : ""}{formatBillAmount(existingMargin)}
-                </p>
-              ) : null}
               {clientBillValue > 0 && technicianCost > 0 && clientBillValue < technicianCost ? (
                 <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600">Warning: amount charged to client is lower than technician cost.</p>
-              ) : null}
-              {!canManageFinancials ? (
-                <p className="text-xs text-[var(--ink-muted)]">Client billing and payout controls are admin-only.</p>
               ) : null}
               <div className="space-y-2 pt-1">
                 <SubmitButton bare disabled={isFinancialPending || (isTerminal && !canManageFinancials)}
  className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
-                  {isFinancialPending ? "Saving…" : "Save Billing"}
+                  {isFinancialPending ? "Saving…" : "Save billing"}
                 </SubmitButton>
                 <button
                   type="button"
@@ -2330,13 +2216,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-[var(--ink)]">{prettyEnum(payment.kind)} · {prettyEnum(payment.method)}</span>
                             <span className={`text-sm font-black tabular-nums ${payment.kind === "REFUND" ? "text-amber-600" : "text-emerald-600"}`}>
-                              {payment.kind === "REFUND" ? "-" : "+"}{orgBaseCurrency} {formatBillAmount(payment.amount)}
+                              {payment.kind === "REFUND" ? "-" : "+"}{formatMoney(payment.amount, orgBaseCurrency)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between text-[0.8125rem] text-[var(--ink-muted)]">
                             <span>{formatUtcDateTime(payment.receivedAt)}</span>
                             <span className={balance === 0 ? "text-emerald-600 font-semibold" : balance < 0 ? "text-blue-600 font-semibold" : "text-amber-600 font-semibold"}>
-                              {balance === 0 ? "Fully paid ✓" : balance < 0 ? `${formatBillAmount(Math.abs(balance))} overpaid` : `${formatBillAmount(balance)} remaining`}
+                              {balance === 0 ? "Fully paid ✓" : balance < 0 ? `${formatMoney(Math.abs(balance), orgBaseCurrency)} overpaid` : `${formatMoney(balance, orgBaseCurrency)} remaining`}
                             </span>
                           </div>
                           {(payment.reference || payment.note) ? (
@@ -2380,7 +2266,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                             key: "amount",
                             header: "Amount",
                             className: "font-semibold tabular-nums",
-                            cell: (payment) => <>{payment.kind === "REFUND" ? "-" : ""}{formatBillAmount(payment.amount)}</>,
+                            cell: (payment) => <>{payment.kind === "REFUND" ? "-" : ""}{formatMoney(payment.amount, orgBaseCurrency)}</>,
                           },
                           {
                             key: "balance",
@@ -2388,7 +2274,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                             className: "font-semibold tabular-nums",
                             cell: ({ balance }) => (
                               <span className={balance < 0 ? "text-blue-600 dark:text-blue-400" : balance === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600"}>
-                                {balance < 0 ? `${formatBillAmount(Math.abs(balance))} over` : balance === 0 ? `${formatBillAmount(0)} ✓` : formatBillAmount(balance)}
+                                {balance < 0 ? `${formatMoney(Math.abs(balance), orgBaseCurrency)} over` : balance === 0 ? `${formatMoney(0, orgBaseCurrency)} ✓` : formatMoney(balance, orgBaseCurrency)}
                               </span>
                             ),
                           },
@@ -2417,9 +2303,9 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           {/* Show unpaid indicator even when not managing financials */}
           {!canManageFinancials && typeof job.clientBill === "number" && job.clientBill > 0 ? (
             <div className={softSectionClass}>
-              <p className="text-xs font-semibold text-[var(--ink-muted)]">Client Payment</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Client payment</p>
               <div className="flex items-center justify-between rounded-lg bg-[var(--panel-strong)] p-2">
-                <p className="text-xs text-[var(--ink-muted)]">Amount: {formatBillAmount(clientBillValue)}</p>
+                <p className="text-xs text-[var(--ink-muted)]">Amount: {formatMoney(clientBillValue, orgBaseCurrency)}</p>
                 <span className={`rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold ${job.clientPaid ? "bg-emerald-500 text-white" : "bg-amber-400/20 text-amber-700"}`}>
                   {job.clientPaid ? "Paid" : "Unpaid"}
                 </span>
@@ -2444,11 +2330,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 ) : null}
               </div>
               <div className="space-y-3 p-3">
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Cost: <strong className="text-[var(--ink)]">{formatBillAmount(technicianCost)}</strong>
-                  {" · "}Paid: <strong className="text-emerald-600">{formatBillAmount(technicianPaid)}</strong>
-                  {" · "}Balance: <strong className={technicianBalance > 0 ? "text-amber-600" : "text-emerald-600"}>{formatBillAmount(technicianBalance)}</strong>
-                </p>
                 {technicianCost > 0 && technicianPaid > technicianCost ? (
                   <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-600">Warning: technician payout is higher than technician cost.</p>
                 ) : null}
@@ -2510,7 +2391,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                               router.refresh();
                             });
                           }}
-                        >Record Payout</button>
+                        >Record payout</button>
                         <button type="button" onClick={() => setShowPayoutForm(false)} disabled={isFinancialPending} className="btn-premium-secondary rounded-lg px-4 py-2 text-sm">Cancel</button>
                       </div>
                     </div>
@@ -2526,7 +2407,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   columns={[
                     { key: "date", header: "Date", cell: (payout) => formatUtcDateTime(payout.paidAt) },
                     { key: "method", header: "Method", cell: (payout) => prettyEnum(payout.method) },
-                    { key: "amount", header: "Amount", className: "font-semibold", cell: (payout) => formatBillAmount(payout.amount) },
+                    { key: "amount", header: "Amount", className: "font-semibold", cell: (payout) => formatMoney(payout.amount, orgBaseCurrency) },
                     { key: "reference", header: "Reference", cell: (payout) => payout.reference ?? "-" },
                     { key: "notes", header: "Notes", cell: (payout) => payout.note ?? "-" },
                     { key: "recordedBy", header: "Recorded by", cell: (payout) => payout.recordedBy?.name ?? "-" },
@@ -2537,51 +2418,20 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           ) : null}
           {!hasPayoutControls && job.repairPath === "EXTERNAL" ? (
             <div className={softSectionClass}>
-              <p className="text-xs font-semibold text-[var(--ink-muted)]">Technician Payout</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">You can view the figures. Payout controls need finance access.</p>
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">Tech payout</p>
             </div>
           ) : null}
-          {job.repairPath !== "EXTERNAL" ? (
-            <div className="rounded-xl border border-[var(--line)] px-3 py-2.5">
-              <p className="text-xs font-semibold text-[var(--ink-muted)]">Tech payout — <span className="font-normal">only applies to external repairs</span></p>
-            </div>
-          ) : null}
-
-          {/* ── Section 4: Financial Summary ──────────────────────────── */}
-          <div className="dc-card overflow-hidden">
-            <div className="flex items-center gap-3 bg-[var(--panel-strong)] px-4 py-2.5">
-              <p className="text-xs font-semibold text-[var(--ink)]">Financial summary</p>
-            </div>
-            <div className="divide-y divide-[var(--line)]">
-              {([
-                { label: "Client bill",  value: formatBillAmount(clientBillValue),  tone: "text-[var(--ink)]" },
-                { label: "Tech cost",    value: formatBillAmount(technicianCost),    tone: "text-[var(--ink)]" },
-                { label: "Margin",       value: `${clientBillValue - technicianCost >= 0 ? "+" : ""}${formatBillAmount(clientBillValue - technicianCost)}`,
-                                         tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
-              ] as { label: string; value: string; tone: string }[]).map(({ label, value, tone }) => (
-                <div key={label} className="flex items-center justify-between px-4 py-2.5">
-                  <p className="text-xs text-[var(--ink-muted)]">{label}</p>
-                  <p className={`text-sm font-bold tabular-nums ${tone}`}>{value}</p>
-                </div>
-              ))}
-            </div>
-          </div>
         </form>
       ) : null}
 
       {segment === "money" && canViewJobDocuments ? (
         <div className={`${panelShellClass} space-y-4`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-[var(--ink)]">Document lifecycle</p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Job card, invoice, receipt and delivery, in order.
-              </p>
-            </div>
+            <p className="text-sm font-semibold text-[var(--ink)]">Documents</p>
             <div className="flex flex-wrap gap-1.5">
               {showJobCardAction ? (
                 <a href={`/api/jobs/${job.id}/job-card`} target="_blank" rel="noreferrer" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs font-semibold">
-                  Job Card PDF
+                  Job card PDF
                 </a>
               ) : null}
               {showQuotationAction ? (
@@ -2596,7 +2446,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               ) : null}
               {assessmentReportReady ? (
                 <a href={`/api/jobs/${job.id}/assessment-pdf`} target="_blank" rel="noreferrer" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-xs font-semibold">
-                  Assessment Report PDF
+                  Assessment report PDF
                 </a>
               ) : null}
               {canSendInvoiceDoc && job.client?.phone ? (
@@ -2628,11 +2478,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               ) : null}
             </div>
           </div>
-          {documentHints.length > 0 ? (
-            <div className="rounded-lg border border-amber-500/20 bg-amber-500/8 px-3 py-2 text-xs text-amber-800">
-              {documentHints.join(" ")}
-            </div>
-          ) : null}
           <JobDocumentTimeline entries={documentTimeline} baseCurrency={orgBaseCurrency} />
         </div>
       ) : null}
@@ -2756,12 +2601,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         </div>
       ) : null}
 
-      {segment === "history" && ["ADMIN", "OPS", "FRONT_DESK"].includes(role) ? (
+      {segment === "messages" && canSeeMessages ? (
         <MessagesTab
           jobId={job.id}
           clientPhone={job.client?.phone ?? null}
           clientEmail={job.client?.email ?? null}
-          canSendQuote={canGenerateQuotation && !isIntake}
+          canSendQuote={canGenerateQuotation && quotationEligibleByStatus && !isIntake}
           canSendInvoice={canGenerateInvoice && invoiceEligibleByStatus && !isIntake}
           canSendJobCard={canGenerateJobCard && !isIntake}
           inbound={inboundMessages}
@@ -2824,7 +2669,8 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               );
             });
           }}
-          className={`${panelShellClass} flex flex-wrap gap-2 [&_*]:min-w-0 ${job.status === "READY_FOR_PICKUP" ? "" : "lg:hidden"}`}
+          id={canHandOver ? "job-handover" : undefined}
+          className={`${panelShellClass} flex flex-wrap gap-2 [&_*]:min-w-0 ${canHandOver ? "" : "hidden"}`}
         >
           {job.workflowReason && job.workflowReason !== "NONE" ? (
             <p className="w-full text-xs text-[var(--ink-muted)]">
@@ -2833,7 +2679,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2 w-full">
-            {statusActions.map((status) => (
+            {statusActions.filter((status) => status === primaryStatusAction).map((status) => (
               <button
                 key={status}
                 type={status === "CLOSED" ? "button" : "submit"}
@@ -2847,21 +2693,21 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                     : "rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[0.75rem] font-bold text-black shadow-md shadow-[var(--accent)]/20 transition active:scale-[0.98] disabled:opacity-60"
                 }
               >
-                {prettyEnum(status)}
+                {canHandOver ? "Hand over to client" : prettyEnum(status)}
               </button>
             ))}
           </div>
           {job.status === "READY_FOR_PICKUP" ? (
             <div className="w-full border-t border-[var(--line)] pt-3 mt-2">
-              <p className="text-xs font-medium text-[var(--ink)] mb-2">Delivery (Optional)</p>
+              <p className="text-xs font-medium text-[var(--ink)] mb-2">Delivery (optional)</p>
               <div className="flex flex-wrap gap-2 items-center">
                 <select aria-label="Delivery method"
                   name="deliveryMethod"
                   className="rounded-md border border-[var(--line)] px-2 py-1.5 text-sm bg-[var(--panel)]"
                 >
                   <option value="">Method</option>
-                  <option value="PICKUP">Client Pickup</option>
-                  <option value="DELIVERY">We Delivered</option>
+                  <option value="PICKUP">Client collected</option>
+                  <option value="DELIVERY">We delivered</option>
                   <option value="COURIER">Courier</option>
                 </select>
                 <input
@@ -2889,20 +2735,15 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               >
                 {mobilePrimaryAction.label}
               </a>
+            ) : mobilePrimaryAction.type === "handover" ? (
+              <button type="button" onClick={scrollToHandover} className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-sm font-bold">
+                {mobilePrimaryAction.label}
+              </button>
             ) : mobilePrimaryAction.type === "pay" ? (
               <button type="button" onClick={openPayment} className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-sm font-bold">
                 {mobilePrimaryAction.label}
               </button>
-            ) : (
-              <button
-                type="button"
-                disabled={isStatusPending}
-                onClick={() => moveStatus(mobilePrimaryAction.next)}
-                className="btn-premium flex-1 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-60"
-              >
-                {isStatusPending ? "Updating…" : mobilePrimaryAction.label}
-              </button>
-            )
+            ) : null
           ) : (
             <button
               type="button"
@@ -2928,6 +2769,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <>
               <div className="fixed inset-0 z-40" onClick={() => setMobileMoreOpen(false)} aria-hidden="true" />
               <div className="absolute bottom-14 right-0 z-50 w-52 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-[0_8px_40px_rgba(0,0,0,0.18)]">
+                {otherMoves.map((st) => (
+                  <button key={st} type="button" disabled={isStatusPending} onClick={() => { setMobileMoreOpen(false); runMove(st); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)] disabled:opacity-60">
+                    Move to {prettyEnum(st).toLowerCase()}
+                  </button>
+                ))}
+                {otherMoves.length > 0 ? <div className="mx-3 my-1 border-t border-[var(--line)]" /> : null}
                 {role !== "TECHNICIAN_EXTERNAL" ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); router.push(`/jobs/${linkRef(job.jobNumber, job.id)}/edit`); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
@@ -2941,7 +2788,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 </button>
                 <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("repair"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                  Repair Log
+                  Repair log
                 </button>
                 {canViewFinancials ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("financials"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
@@ -2961,7 +2808,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 {showJobCardAction ? (
                   <a href={`/api/jobs/${job.id}/job-card`} target="_blank" rel="noreferrer" className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                    Print Job Card
+                    Print job card
                   </a>
                 ) : null}
                 {showQuotationAction ? (

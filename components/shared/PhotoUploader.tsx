@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+
+import { FILE_INPUT_CLASS } from "@/components/ui/form-field";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -110,7 +112,7 @@ export function PhotoUploader({
             </>
           ) : null}
         </select>
-        <input name="files" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple required aria-label="Choose photos" className="min-w-0 max-w-full text-sm" />
+        <input name="files" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple required aria-label="Choose photos" className={FILE_INPUT_CLASS} />
         {canManageVisibility ? (
           <label className="flex items-center gap-1.5 text-sm text-[var(--ink-muted)]">
             <input
@@ -122,7 +124,7 @@ export function PhotoUploader({
             Visible to client
           </label>
         ) : null}
-        <button disabled={isPending} className="btn-premium rounded-lg px-3 py-2 text-sm disabled:opacity-60">
+        <button disabled={isPending} className="btn-premium-secondary rounded-lg px-3 py-2 text-sm disabled:opacity-60">
           {isPending ? "Uploading…" : "Upload"}
         </button>
       </form>

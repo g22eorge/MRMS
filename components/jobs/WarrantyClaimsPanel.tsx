@@ -85,7 +85,7 @@ export function WarrantyClaimsPanel({
             ? expired
               ? `Cover ran out on ${fmt(coverageExpiresAt)}. A claim can still be raised — honouring it is your call.`
               : `Covered for ${coverageMonths} month${coverageMonths === 1 ? "" : "s"}, until ${fmt(coverageExpiresAt)}.`
-            : "No warranty recorded on this repair. Set one above before claiming against it."}
+            : "No warranty on this repair."}
         </p>
       </div>
 
@@ -187,7 +187,8 @@ export function WarrantyClaimsPanel({
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">No claims raised against this repair.</p>
       )}
 
-      {canRaise && !hasOpen ? (
+      {/* No warranty, nothing to claim against (design review AA3h). */}
+      {canRaise && !hasOpen && coverageExpiresAt ? (
         <form
           action={(fd) => { fd.set("jobId", jobId); run(openWarrantyClaimAction, fd); }}
           className="space-y-2 border-t border-[var(--line)] pt-3"

@@ -28,9 +28,10 @@ test.afterAll(async () => {
   await prisma.photo.deleteMany({ where: { url: "jobs/e2e/section.png" } });
 });
 
-const SECTIONS = ["Work", "Money", "Photos", "History", "Assessment"];
+const SECTIONS = ["Work", "Money", "Photos", "Messages", "History", "Assessment"];
+const NO_MESSAGES = SECTIONS.filter((name) => name !== "Messages");
 for (const [role, seen] of [
-  ["admin", SECTIONS], ["manager", SECTIONS], ["ops", SECTIONS], ["frontdesk", ["Work", "Photos", "History"]],
+  ["admin", SECTIONS], ["manager", NO_MESSAGES], ["ops", SECTIONS], ["frontdesk", ["Work", "Photos", "Messages", "History"]],
   ["sales", ["Work", "Photos", "History"]], ["finance", ["Work", "Money", "History"]], ["tech1", ["Work", "Photos", "History"]], ["exttech", []],
 ] as const) {
   test(`every section of a job opens for ${role}`, async ({ browser }) => {

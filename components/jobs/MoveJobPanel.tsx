@@ -61,7 +61,7 @@ export function MoveJobPanel({
         onClick={() => setOpen(true)}
         className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
       >
-        Move account
+        Move to another client
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Move job to another account" panelClassName="p-5">

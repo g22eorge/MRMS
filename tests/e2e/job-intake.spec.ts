@@ -112,8 +112,7 @@ async function device(page: Page) {
 
 async function create(page: Page) {
   await next(page).tap();
-  await page.getByRole("checkbox").last().check();
-  await page.getByRole("button", { name: "Create Job" }).tap();
+  await page.getByRole("button", { name: "Create job" }).tap();
 }
 
 const clientNamed = (fullName: string) => prisma.client.findFirst({ where: { orgId, fullName } });
@@ -157,16 +156,16 @@ test("one tap on Next while typing moves on, and the photos are saved with the j
   const photo = await prisma.photo.create({ data: { orgId, jobId: job.id, url: "e2e", label: "before" } });
   await page.goto(`/jobs/${job.id}?tab=photos`);
   await expect(page.locator(`img[alt="before"][src="/api/photos/${photo.id}"]`)).toBeVisible();
-  // A client's unread reply is marked on History, the last section: both must
-  // be on a small phone's screen without sliding the row along.
+  // A client's unread reply is marked on Messages: the mark must be on a
+  // small phone's screen without sliding the row along.
   await prisma.inboundMessage.create({ data: { orgId, jobId: job.id, wamid: `e2e-${job.id}`, from: "+256700333444", body: "Is it ready?", timestamp: new Date() } });
   await page.setViewportSize({ width: 360, height: 664 });
   await page.goto(`/jobs/${job.id}?tab=photos`);
   await page.waitForLoadState("networkidle");
-  await section("History 1").scrollIntoViewIfNeeded();
-  expect(await section("History 1").evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
-  await expect(section("History 1")).toBeInViewport({ ratio: 1 });
-  for (const name of ["Work", "Money", "History 1"]) {
+  await section("Messages 1").scrollIntoViewIfNeeded();
+  expect(await section("Messages 1").evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
+  await expect(section("Messages 1")).toBeInViewport({ ratio: 1 });
+  for (const name of ["Work", "Money", "Messages 1", "History"]) {
     await section(name).tap();
     await expect(page.getByText("Could not load this job")).toBeHidden();
   }
@@ -229,11 +228,15 @@ test("a number that belongs to someone else never renames them unasked", async (
   await expect(question).toBeInViewport();
   await expect(page.getByText("Add another device")).toBeHidden();
 
+  // Picked, the client on record is shown, not opened for editing.
   await page.getByRole("button", { name: "Jane Original", exact: true }).tap();
-  await expect(box(page, "Full name")).toHaveValue("Jane Original");
+  await expect(page.locator("main dd").filter({ hasText: "Jane Original" })).toBeVisible();
+  await expect(box(page, "Full name")).toBeHidden();
   await expect(question).toBeHidden();
 
+  await page.getByRole("button", { name: "Change", exact: true }).tap();
   await box(page, "Full name").fill("Jane Married");
+  await box(page, "Phone").fill("0700 111 222");
   await next(page).tap();
   await expect(question).toBeVisible();
   expect((await clientNamed("Jane Original"))?.phone).toBe("+256700111222");
@@ -286,11 +289,11 @@ test("a repair started from a client is booked to that client", async ({ page })
   const picked = await prisma.client.create({ data: { orgId, fullName: "Picked Twin", phone: "0700999888", email: "broken-address" } });
   await page.goto(`/jobs/new?clientId=${picked.id}`);
   await page.waitForLoadState("networkidle");
-  await device(page);
-  // Its saved address is wrong, and that is said now, not after the last step.
-  await expect(page.getByText("That email address does not look right")).toBeInViewport();
-  await box(page, "Email").fill("");
-  await next(page).tap();
+  // Its saved address is wrong, and it does not hold the booking up: intake
+  // shows a client on record, it does not edit them.
+  await box(page, "Device type", "select").selectOption("WINDOWS_PC");
+  await box(page, "Brand").fill("HP");
+  await box(page, "Model").fill("Envy");
 
   await page.getByRole("button", { name: "Add another device" }).tap();
   const serial = page.locator('main label:has-text("Serial number or IMEI") input');

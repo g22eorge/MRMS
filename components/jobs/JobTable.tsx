@@ -40,6 +40,7 @@ import { PhoneLinks } from "@/components/shared/PhoneLinks";
 
 import { QuickStatusButton } from "@/components/jobs/QuickStatusButton";
 import { quickMoveFor } from "@/lib/jobs/quick-status";
+import { canGenerateQuotationForStatus } from "@/lib/documents";
 export type JobRow = {
   id: string;
   jobNumber: string;
@@ -160,19 +161,6 @@ const deviceLabel: Record<string, string> = {
   OTHER:         "Other",
 };
 
-const quotationStatuses = new Set<JobStatus>([
-  "DIAGNOSING",
-  "REFERRED",
-  "IN_EXTERNAL_REPAIR",
-  "WAITING_FOR_PARTS",
-  "RETURNED_FROM_EXTERNAL",
-  "AWAITING_APPROVAL",
-  "IN_REPAIR",
-  "READY_FOR_PICKUP",
-  "COMPLETED",
-  "CLOSED",
-]);
-
 const invoiceStatuses = new Set<JobStatus>(["READY_FOR_PICKUP", "COMPLETED", "CLOSED"]);
 
 /** Small SVG icons for device types */
@@ -279,14 +267,16 @@ export function JobTable({
     : 0;
 
   /** Shared row-actions dropdown (desktop + mobile). */
-  function jobActionsMenu(job: JobRow) {
-    const canDownloadQuotation = canUseQuotations && quotationStatuses.has(job.status);
+  function jobActionsMenu(job: JobRow, nextStep?: React.ReactNode) {
+    // The job page's rule, so the menu and the page agree on when a quote exists.
+    const canDownloadQuotation = canUseQuotations && canGenerateQuotationForStatus(job.status);
     const canDownloadInvoice = canUseInvoices && invoiceStatuses.has(job.status);
     return (
       <RowActionsMenu label={`More actions for ${job.jobNumber}`}>
         {canSeeClient ? <ContactMenuItems phone={job.clientPhone} email={job.clientEmail} /> : null}
         {canSeeClient && (job.clientPhone || job.clientEmail) ? <MenuSection label="This job" /> : null}
         <div className="py-1 text-left">
+          {nextStep}
           <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}`} icon="open">Open job</MenuActionLink>
           {canEditPage ? (
             <MenuActionLink href={`/jobs/${linkRef(job.jobNumber, job.id)}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`} icon="edit">
@@ -302,16 +292,12 @@ export function JobTable({
             <MenuActionLink href={`/api/jobs/${job.id}/quotation?download=1`} external icon="quote" tone="accent">
               Download quotation
             </MenuActionLink>
-          ) : (
-            canUseQuotations ? <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Quotation unavailable</span> : null
-          )}
+          ) : null}
           {canDownloadInvoice ? (
             <MenuActionLink href={`/api/jobs/${job.id}/invoice?download=1`} external icon="invoice" tone="accent">
               Download invoice
             </MenuActionLink>
-          ) : (
-            canUseInvoices ? <span className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)]">Invoice unavailable</span> : null
-          )}
+          ) : null}
           {canDelete && deleteAction ? (
             <form action={deleteAction} className="border-t border-[var(--line)] px-3 py-2">
               <input type="hidden" name="id" value={job.id} />
@@ -352,16 +338,15 @@ export function JobTable({
     {
       key: "jobNumber",
       header: "Job",
-      // The device and client carry a row; the number is a reference, so it
-      // gives way first on narrower screens. Beside the sidebar a 1366px
-      // laptop leaves about 1060px, so a long number wraps there; kept on one
-      // line it pushed the row's actions off the right edge.
+      // One line: allowed to break anywhere, the table squeezed the column to
+      // a character and printed "EIS-" above "5/2025/0003". The longest
+      // number in use (EIS/JOB/2026/12/0001) is about 145px.
       headerClassName: "hidden xl:table-cell",
       className: "hidden xl:table-cell",
       sortKey: "job_number",
       sortFirst: "desc",
       cell: (job) => (
-        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono block max-w-[9.5rem] text-[0.75rem] text-[var(--ink-muted)] transition-colors [overflow-wrap:anywhere] hover:text-[var(--accent)] 2xl:max-w-none 2xl:whitespace-nowrap">
+        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">
           {job.jobNumber}
         </Link>
       ),
@@ -444,7 +429,10 @@ export function JobTable({
           key: "cost",
           header: showClientFacingCostOnly ? "Balance" : "Outside repair cost",
           align: "right" as const,
-          headerClassName: "hidden whitespace-nowrap xl:table-cell",
+          // The header may wrap: on one line it was the widest column and,
+          // with the job number kept whole, pushed the table 15px past its
+          // frame at 1280.
+          headerClassName: "hidden !whitespace-normal xl:table-cell",
           className: "hidden whitespace-nowrap xl:table-cell",
           cell: (job: JobRow) => {
             if (showClientFacingCostOnly) {
@@ -489,18 +477,12 @@ export function JobTable({
         }
         actions={(job) => {
           const move = quickMoveFor(job, permissionUser);
-          // The next-step button floats beside the menu on hover instead of
-          // widening the column for every row, which pushed the table past
-          // the edge on laptop screens.
-          return (
-            <span className="relative inline-flex items-center">
-              {move ? (
-                <span className="pointer-events-none absolute right-full top-1/2 mr-1.5 -translate-y-1/2 focus-within:pointer-events-auto group-hover/row:pointer-events-auto">
-                  <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} />
-                </span>
-              ) : null}
-              {jobActionsMenu(job)}
-            </span>
+          // The next step leads the row menu. Floating beside it on hover, it
+          // covered the Outside repair cost; a column of its own pushed the
+          // table past the edge on laptop screens.
+          return jobActionsMenu(
+            job,
+            move ? <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} /> : undefined,
           );
         }}
         renderMobileCard={(job) => {
@@ -525,10 +507,7 @@ export function JobTable({
           // The device type is already implied by the device name ("Samsung
           // Galaxy Tab S8" says tablet), and repeating it here is what pushed the
           // client name — the thing people actually scan for — off the row.
-          const metaParts = [
-            canSeeClient && job.clientName ? job.clientName : null,
-            job.jobNumber,
-          ].filter(Boolean);
+          const metaClient = canSeeClient && job.clientName ? job.clientName : null;
 
           // Overdue by the one rule, worked out on the server (lib/jobs/overdue.ts).
           const isOverdue = Boolean(job.overdue);
@@ -588,7 +567,9 @@ export function JobTable({
                   {/* Line 2: who it belongs to, then the one coloured element. */}
                   <div className="mt-1 flex items-center justify-between gap-3">
                     <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                      {metaParts.join(", ")}
+                      {metaClient ? `${metaClient}, ` : null}
+                      {/* Whole or not at all: "EIS-" alone on a line read as a fragment. */}
+                      <span className="whitespace-nowrap">{job.jobNumber}</span>
                       {showStale && (
                         <span className="ml-1 text-amber-600 dark:text-amber-400">· no update {formatElapsedHours(updatedAgo)}</span>
                       )}

@@ -227,14 +227,18 @@ export async function createJobAction(
 
     let clientId: string;
     if (existingClient) {
-      await prisma.client.updateMany({
-        where: { id: existingClient.id, orgId },
-        data: {
-          fullName: names.fullName,
-          ...(incomingEmail ? { email: incomingEmail } : {}),
-          ...(incomingOrg ? { organization: incomingOrg } : {}),
-        },
-      });
+      // Intake books a repair; it does not edit the client (design review
+      // AA4b). The one change it makes is a rename someone asked for.
+      if (parsed.data.renameClientId === existingClient.id) {
+        await prisma.client.updateMany({
+          where: { id: existingClient.id, orgId },
+          data: {
+            fullName: names.fullName,
+            ...(incomingEmail ? { email: incomingEmail } : {}),
+            ...(incomingOrg ? { organization: incomingOrg } : {}),
+          },
+        });
+      }
       clientId = existingClient.id;
     } else {
       const created = await prisma.client.create({

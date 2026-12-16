@@ -5,6 +5,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { quickStatusAction } from "@/app/(app)/jobs/quick-status-actions";
+import { closeRowMenus } from "@/components/shared/RowActionsMenu";
 
 /**
  * A row's one-click next step ("Start diagnosis", "Mark ready", "Collected").
@@ -17,15 +18,15 @@ export function QuickStatusButton({
   from,
   to,
   label,
-  variant = "row",
+  variant = "menu",
 }: {
   jobId: string;
   jobNumber: string;
   from: string;
   to: string;
   label: string;
-  /** "row": the desktop table, shown on hover. "card": the phone list. */
-  variant?: "row" | "card";
+  /** "menu": first entry of the desktop row menu. "card": the phone list. */
+  variant?: "menu" | "card";
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -47,19 +48,30 @@ export function QuickStatusButton({
     </svg>
   );
 
+  if (variant === "menu") {
+    // Was a button floating beside the menu on hover, drawn over the row's
+    // Outside repair cost (design review AA1e).
+    return (
+      <button
+        type="button"
+        onClick={() => { closeRowMenus(); run(); }}
+        disabled={pending}
+        aria-label={`${label}: ${jobNumber}`}
+        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--accent)] transition hover:bg-[var(--panel-strong)] disabled:cursor-progress disabled:opacity-60"
+      >
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80">{arrow}</span>
+        <span className="min-w-0 flex-1">{pending ? "Saving…" : label}</span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={run}
       disabled={pending}
       aria-label={`${label}: ${jobNumber}`}
-      className={
-        variant === "card"
-          ? "inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)]/12 px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--accent)] transition active:bg-[var(--accent)]/20 disabled:opacity-60"
-          // Hidden until the row is hovered or the button is focused, so the
-          // table stays calm; keyboard users still reach it with Tab.
-          : "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] shadow-[0_0_0_6px_var(--panel)] opacity-0 transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)] focus-visible:opacity-100 group-hover/row:opacity-100 disabled:opacity-60"
-      }
+      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)]/12 px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--accent)] transition active:bg-[var(--accent)]/20 disabled:opacity-60"
     >
       {pending ? "Saving…" : label}
       {pending ? null : arrow}

@@ -163,3 +163,10 @@ export function FormSelect({
 export function FormRow({ children }: { children: React.ReactNode }) {
   return <div className="grid grid-cols-2 gap-3">{children}</div>;
 }
+
+/**
+ * A file picker that looks like the app's other buttons, not the browser's
+ * plain "Choose files / No file chosen" (design review AA3i).
+ */
+export const FILE_INPUT_CLASS =
+  "min-w-0 max-w-full text-sm text-[var(--ink-muted)] file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-[var(--line)] file:bg-[var(--panel-strong)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[var(--ink)] hover:file:border-[var(--accent)]/50";

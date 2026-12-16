@@ -6,12 +6,15 @@ import { toast } from "sonner";
 
 import { createJobAction } from "@/app/(app)/jobs/new/actions";
 
+import { FILE_INPUT_CLASS } from "@/components/ui/form-field";
 import { clientDisplayName } from "@/lib/client-name";
+import { formatEATDateTime } from "@/lib/date-eat";
+import { DEVICE_TYPES, SERVICE_LABEL, SERVICE_TYPES } from "@/lib/jobs/intake-options";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { ISSUE_TOO_SHORT, MAX_DEVICES, SAME_SERIAL, clientProblems, issueTooShort, receivedDateProblem, repeatsSerial, wouldRename } from "@/lib/jobs/intake-rules";
 import { MAX_BYTES } from "@/lib/upload-limits";
 
-const steps = ["Client Info", "Device Info", "Issue", "Review"] as const;
+const steps = ["Client", "Device", "Issue", "Review"] as const;
 
 type DeviceDraft = {
   deviceType: string;
@@ -68,14 +71,6 @@ const inputCls =
 const inputErrCls =
   "w-full rounded-lg border border-red-400 bg-red-50/30 px-3 py-2 text-sm text-[var(--ink)] outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-300/20 placeholder:text-[var(--ink-muted)]";
 
-const DEVICE_TYPES = [
-  { value: "PHONE_ANDROID", label: "Android phone" },
-  { value: "PHONE_IPHONE", label: "iPhone" },
-  { value: "TABLET", label: "Tablet" },
-  { value: "WINDOWS_PC", label: "Windows PC" },
-  { value: "MAC", label: "Mac" },
-  { value: "OTHER", label: "Other" },
-];
 
 const labelCls = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
 
@@ -149,14 +144,19 @@ export function NewJobStepper({
   const [touched, setTouched] = useState<Record<string, boolean>>(
     presetClient ? { fullName: true, phone: true } : {},
   );
-  const [agreedToServiceTerms, setAgreedToServiceTerms] = useState(false);
 
   const receivedBy = useMemo(() => receivedByName, [receivedByName]);
 
   const touch = (key: string) => setTouched((prev) => ({ ...prev, [key]: true }));
   const isTouched = (key: string) => touched[key] ?? false;
 
-  const problems = clientProblems(form, Boolean(existingClient));
+  // A client already on record is shown, not edited: intake never changes
+  // their stored details (design review AA4b). Renaming is the one exception,
+  // and only when someone says this number's owner has a new name.
+  const pickedClient =
+    existingClient && renameClientId !== existingClient.id && !wouldRename(existingClient, form) ? existingClient : null;
+  // A client on record is not edited here, so their saved email is not judged.
+  const problems = clientProblems(pickedClient ? { ...form, email: "" } : form, Boolean(existingClient));
   // A number is judged once it has been looked up: an old record may hold one
   // that cannot be dialled, and that client is still welcome back.
   const clientErrors = {
@@ -168,6 +168,15 @@ export function NewJobStepper({
     existingClient && form.fullName.trim() && renameClientId !== existingClient.id && wouldRename(existingClient, form),
   );
   const receivedAtError = receivedDateProblem(form.receivedAt);
+  function clearClient() {
+    setForm((prev) => ({ ...prev, fullName: "", phone: "", email: "", organization: "" }));
+    typedPhone.current = "";
+    lookedUp.current = null;
+    setCheckedPhone("");
+    setRenameClientId("");
+    setExistingClient(null);
+    setClientPreselected(false);
+  }
 
   function deviceErrors(device: DeviceDraft, idx: number) {
     return {
@@ -199,6 +208,7 @@ export function NewJobStepper({
     if (typedPhone.current.trim() === wanted) {
       setExistingClient(found);
       setCheckedPhone(wanted);
+      if (found && !wouldRename(found, form)) selectClient(found);
     }
     return found;
   }
@@ -213,7 +223,8 @@ export function NewJobStepper({
 
     if (which === 0) {
       const found = await findClient(form.phone);
-      if (Object.keys(clientProblems(form, Boolean(found))).length > 0) return false;
+      const onRecord = found && renameClientId !== found.id && !wouldRename(found, form);
+      if (Object.keys(clientProblems(onRecord ? { ...form, email: "" } : form, Boolean(found))).length > 0) return false;
       return !(found && renameClientId !== found.id && wouldRename(found, form));
     }
     if (which === 1) {
@@ -359,6 +370,8 @@ export function NewJobStepper({
     setBusy("job");
     const data = new FormData();
     for (const [key, value] of Object.entries(form)) data.set(key, value);
+    // Nothing of a client on record is sent to be saved.
+    if (pickedClient) { data.set("email", ""); data.set("organization", ""); }
     // The moment, not the wall clock: the server's clock is Kampala's, and the
     // person booking in may be elsewhere.
     if (form.receivedAt) data.set("receivedAt", new Date(form.receivedAt).toISOString());
@@ -413,7 +426,7 @@ export function NewJobStepper({
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (step === steps.length - 1 && agreedToServiceTerms) await createJob();
+    if (step === steps.length - 1) await createJob();
   }
 
   return (
@@ -476,16 +489,31 @@ export function NewJobStepper({
         </div>
       ) : null}
 
-      {/* Step 0 — Client Info */}
+      {/* Step 0 — Client */}
       {step === 0 ? (
         <section className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 md:grid-cols-2">
+          {pickedClient ? (
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5 md:col-span-2">
+              <dl className="grid min-w-0 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-[var(--ink-muted)]">Client</dt><dd className="font-semibold text-[var(--ink)]">{clientDisplayName(pickedClient)}</dd></div>
+                <div><dt className="text-xs text-[var(--ink-muted)]">Phone</dt><dd className="text-[var(--ink)]">{pickedClient.phone}</dd></div>
+                {pickedClient.email ? <div><dt className="text-xs text-[var(--ink-muted)]">Email</dt><dd className="break-all text-[var(--ink)]">{pickedClient.email}</dd></div> : null}
+                {pickedClient.organization ? <div><dt className="text-xs text-[var(--ink-muted)]">Company</dt><dd className="text-[var(--ink)]">{pickedClient.organization}</dd></div> : null}
+              </dl>
+              <button type="button" onClick={clearClient} className="btn-premium-secondary shrink-0 rounded-lg px-3 py-1.5 text-[0.8125rem]">
+                Change
+              </button>
+            </div>
+          ) : (
+            <>
           <div className="md:col-span-2">
-            <label htmlFor="client-lookup" className={labelCls}>Find an existing client by name or phone</label>
+            <label htmlFor="client-lookup" className={labelCls}>Find a client</label>
             <div className="relative">
               <input
                 value={clientLookupQuery}
                 onChange={(e) => setClientLookupQuery(e.target.value)}
                 id="client-lookup"
+                placeholder="Name, phone or company"
                 className={inputCls}
               />
               {clientLookupLoading ? (
@@ -511,6 +539,7 @@ export function NewJobStepper({
               </div>
             ) : null}
           </div>
+          <p className="text-xs font-semibold text-[var(--ink-muted)] md:col-span-2">Or a new client</p>
           <label className="block">
             <span className={labelCls}>Full name <span aria-hidden="true">*</span></span>
             <input
@@ -557,15 +586,13 @@ export function NewJobStepper({
                 </button>
               </div>
             </div>
-          ) : existingClient ? (
-            <p className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/8 px-3 py-2 text-xs text-[var(--accent)] md:col-span-2">
-              Existing client found: <strong>{clientDisplayName(existingClient)}</strong>. Submitting will update this client profile.
-            </p>
           ) : null}
+            </>
+          )}
         </section>
       ) : null}
 
-      {/* Step 1 — Device Info */}
+      {/* Step 1 — Device */}
       {step === 1 ? (
         <section className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -604,6 +631,7 @@ export function NewJobStepper({
                         value={device.deviceType}
                         onChange={(e) => onDeviceInput(idx, "deviceType", e.target.value)}
                         onBlur={() => touch(`d${idx}_deviceType`)}
+                        aria-label="Device type"
                         required
                         aria-invalid={Boolean(errs.deviceType)}
                         className={errs.deviceType ? inputErrCls : inputCls}
@@ -621,6 +649,7 @@ export function NewJobStepper({
                         value={device.brand}
                         onChange={(e) => onDeviceInput(idx, "brand", e.target.value)}
                         onBlur={() => touch(`d${idx}_brand`)}
+                        aria-label="Brand"
                         required
                         aria-invalid={Boolean(errs.brand)}
                         className={errs.brand ? inputErrCls : inputCls}
@@ -633,6 +662,7 @@ export function NewJobStepper({
                         value={device.model}
                         onChange={(e) => onDeviceInput(idx, "model", e.target.value)}
                         onBlur={() => touch(`d${idx}_model`)}
+                        aria-label="Model"
                         required
                         aria-invalid={Boolean(errs.model)}
                         className={errs.model ? inputErrCls : inputCls}
@@ -641,36 +671,31 @@ export function NewJobStepper({
                     </label>
                     <label className="block">
                       <span className={labelCls}>Serial number or IMEI</span>
-                      <input value={device.serialOrImei} onChange={(e) => onDeviceInput(idx, "serialOrImei", e.target.value)} aria-invalid={Boolean(errs.serial)} className={errs.serial ? inputErrCls : inputCls} />
+                      <input aria-label="Serial number or IMEI" value={device.serialOrImei} onChange={(e) => onDeviceInput(idx, "serialOrImei", e.target.value)} aria-invalid={Boolean(errs.serial)} className={errs.serial ? inputErrCls : inputCls} />
                       <FieldError msg={errs.serial} />
                     </label>
                     <label className="block md:col-span-2">
                       <span className={labelCls}>What came with it (charger, case, SIM)</span>
-                      <textarea value={device.accessories} onChange={(e) => onDeviceInput(idx, "accessories", e.target.value)} className={inputCls} />
+                      <textarea aria-label="What came with it" value={device.accessories} onChange={(e) => onDeviceInput(idx, "accessories", e.target.value)} className={inputCls} />
                     </label>
                     <label className="block md:col-span-2">
                       <span className={labelCls}>Condition on arrival (scratches, cracks, dents)</span>
-                      <textarea value={device.physicalNotes} onChange={(e) => onDeviceInput(idx, "physicalNotes", e.target.value)} className={inputCls} />
+                      <textarea aria-label="Condition on arrival" value={device.physicalNotes} onChange={(e) => onDeviceInput(idx, "physicalNotes", e.target.value)} className={inputCls} />
                     </label>
 
                     {/* Service type */}
                     <div className="md:col-span-2 grid gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3">
                       <div className="grid gap-3 md:grid-cols-2">
                         <div className="space-y-1">
-                          <label className="block text-sm font-semibold text-[var(--ink)]">Service Type</label>
-                          <select aria-label="Service Type"
+                          <label htmlFor={`serviceType_${idx}`} className={labelCls}>Service type</label>
+                          <select id={`serviceType_${idx}`}
                             value={device.serviceType}
                             onChange={(e) => onDeviceInput(idx, "serviceType", e.target.value)}
                             className={inputCls}
                           >
-                            <option value="HARDWARE">Hardware repair</option>
-                            <option value="SOFTWARE">Software service only</option>
-                            <option value="BOTH">Hardware + software</option>
+                            {SERVICE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                           </select>
                         </div>
-                        <p className="self-end text-xs leading-5 text-[var(--ink-muted)]">
-                          Software work is internal. For paid software, the client must provide valid licenses/accounts.
-                        </p>
                       </div>
 
                       {device.serviceType !== "HARDWARE" ? (
@@ -699,7 +724,7 @@ export function NewJobStepper({
 
                           <div className="grid gap-3 md:grid-cols-2">
                             <div className="space-y-1">
-                              <label className="block text-sm font-medium text-[var(--ink)]">Installer source</label>
+                              <label className={labelCls}>Installer source</label>
                               <select aria-label="Installer source"
                                 value={device.softwareInstallerSource}
                                 onChange={(e) => onDeviceInput(idx, "softwareInstallerSource", e.target.value)}
@@ -708,13 +733,13 @@ export function NewJobStepper({
                                 <option value="">Select source</option>
                                 <option value="CLIENT_PROVIDED_INSTALLER">Client provided installer</option>
                                 <option value="CLIENT_ACCOUNT_LOGIN">Client account login</option>
-                                <option value="COMPANY_LICENSE">Company license</option>
+                                <option value="COMPANY_LICENSE">Company licence</option>
                                 <option value="OPEN_SOURCE">Open-source</option>
                                 <option value="OTHER">Other</option>
                               </select>
                             </div>
                             <div className="space-y-1">
-                              <label className="block text-sm font-medium text-[var(--ink)]">Source note</label>
+                              <label className={labelCls}>Source note</label>
                               <input aria-label="Source note"
                                 value={device.softwareInstallerSourceNote}
                                 onChange={(e) => onDeviceInput(idx, "softwareInstallerSourceNote", e.target.value)}
@@ -733,7 +758,7 @@ export function NewJobStepper({
                               className="mt-0.5"
                             />
                             <span>
-                              Client confirms they own valid licenses/subscriptions for any paid software requested.
+                              The client has a licence for any paid software they want.
                               {errs.license ? <span className="mt-0.5 block text-xs text-red-600 dark:text-red-400">{errs.license}</span> : null}
                             </span>
                           </label>
@@ -760,6 +785,7 @@ export function NewJobStepper({
                   <label className="block">
                     <span className={labelCls}>The problem, in the client&apos;s own words <span aria-hidden="true">*</span></span>
                     <textarea
+                      aria-label="The problem, in the client's own words"
                       value={device.issueDescription}
                       onChange={(e) => onDeviceInput(idx, "issueDescription", e.target.value)}
                       onBlur={() => touch(`d${idx}_issue`)}
@@ -770,8 +796,8 @@ export function NewJobStepper({
                     <FieldError msg={errs.issueDescription} />
                   </label>
                   <div className="mt-3">
-                    <label htmlFor={`photos_${idx}`} className="mb-1 block text-sm font-medium text-[var(--ink)]">Before Repair Photos (device {idx + 1})</label>
-                    <input id={`photos_${idx}`} onChange={(e) => { addPhotos(idx, e.target.files); e.target.value = ""; }} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple className="w-full max-w-full text-sm text-[var(--ink-muted)]" />
+                    <label htmlFor={`photos_${idx}`} className={labelCls}>Photos before repair{devices.length > 1 ? ` (device ${idx + 1})` : ""}</label>
+                    <input id={`photos_${idx}`} onChange={(e) => { addPhotos(idx, e.target.files); e.target.value = ""; }} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple className={`w-full ${FILE_INPUT_CLASS}`} />
                     {photos[idx]?.length ? (
                       <ul className="mt-2 space-y-1 text-[0.8125rem] text-[var(--ink)]">
                         {photos[idx].map((file, n) => (
@@ -814,7 +840,9 @@ export function NewJobStepper({
             <p><span className="font-medium text-[var(--ink-muted)]">Client:</span> {form.fullName || "—"}</p>
             <p><span className="font-medium text-[var(--ink-muted)]">Phone:</span> {form.phone || "—"}</p>
             {form.email ? <p><span className="font-medium text-[var(--ink-muted)]">Email:</span> {form.email}</p> : null}
-            {form.organization ? <p><span className="font-medium text-[var(--ink-muted)]">Org:</span> {form.organization}</p> : null}
+            {form.organization ? <p><span className="font-medium text-[var(--ink-muted)]">Company:</span> {form.organization}</p> : null}
+            <p><span className="font-medium text-[var(--ink-muted)]">Received by:</span> {receivedBy}</p>
+            <p><span className="font-medium text-[var(--ink-muted)]">Received on:</span> {form.receivedAt ? formatEATDateTime(new Date(form.receivedAt)) : "Now"}</p>
           </div>
           <div className="mt-3 grid gap-2">
             {devices.map((d, idx) => (
@@ -822,7 +850,8 @@ export function NewJobStepper({
                 <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
                 <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
                 <p className="text-sm"><span className="font-medium">Model:</span> {shownDeviceName(d.brand, d.model) || "—"}</p>
-                {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial/IMEI:</span> {d.serialOrImei}</p> : null}
+                {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial or IMEI:</span> {d.serialOrImei}</p> : null}
+                <p className="text-sm"><span className="font-medium">Service:</span> {SERVICE_LABEL[d.serviceType] ?? d.serviceType}</p>
                 <p className="mt-2 text-sm"><span className="font-medium">Issue:</span> {d.issueDescription || "—"}</p>
                 {photos[idx]?.length ? <p className="text-sm"><span className="font-medium">Photos:</span> {photos[idx].length}</p> : null}
               </div>
@@ -831,41 +860,18 @@ export function NewJobStepper({
         </section>
       ) : null}
 
-      {step === steps.length - 1 ? (
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-4 text-sm">
-          <p className="font-semibold text-[var(--ink)]">Service Assurance</p>
-          <p className="mt-1 text-[var(--ink-muted)]">
-            Your repair will be handled by our team. For specialized cases, we may engage verified technical
-            partners under our supervision.
-          </p>
-          <p className="mt-1 text-[var(--ink-muted)]">
-            We remain fully responsible for your device, repair quality, and all communication.
-          </p>
-          <label className="mt-3 flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              checked={agreedToServiceTerms}
-              onChange={(e) => setAgreedToServiceTerms(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
-            />
-            <span className="text-[var(--ink-muted)]">
-              I understand and agree that our team manages all repairs, including those handled by verified
-              partner technicians.
-            </span>
-          </label>
-        </div>
-      ) : null}
-
       {/* Mobile: stacked column; Desktop: side by side */}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-        <button
-          type="button"
-          disabled={step === 0 || moving || Boolean(busy)}
-          onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
-          className="btn-premium-secondary w-full rounded-xl py-2 text-sm disabled:opacity-40 sm:w-auto sm:px-4"
-        >
-          ← Back
-        </button>
+        {step > 0 ? (
+          <button
+            type="button"
+            disabled={moving || Boolean(busy)}
+            onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
+            className="btn-premium-secondary w-full rounded-xl py-2 text-sm disabled:opacity-40 sm:w-auto sm:px-4"
+          >
+            Back
+          </button>
+        ) : <span />}
 
         {step < steps.length - 1 ? (
           <button
@@ -880,10 +886,10 @@ export function NewJobStepper({
           <div className="w-full sm:w-auto">
             <button
               type="submit"
-              disabled={Boolean(busy) || !agreedToServiceTerms}
+              disabled={Boolean(busy)}
               className="btn-premium w-full rounded-lg px-3 py-1.5 text-[0.8125rem] disabled:opacity-60 sm:w-auto sm:py-2 sm:text-sm"
             >
-              {busy === "photos" ? "Saving photos…" : busy ? "Creating…" : "Create Job"}
+              {busy === "photos" ? "Saving photos…" : busy ? "Creating…" : "Create job"}
             </button>
           </div>
         )}

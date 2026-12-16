@@ -2,31 +2,43 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { updateJobEditAction } from "@/app/(app)/jobs/[id]/edit/actions";
+import { DEVICE_TYPES, SERVICE_TYPES } from "@/lib/jobs/intake-options";
 
 type EditJobFormProps = {
   job: {
     id: string;
     jobNumber: string;
+    deviceType: string;
     brand: string;
     model: string;
     serialOrImei: string | null;
+    accessories: string | null;
+    physicalNotes: string | null;
+    serviceType: string;
+    softwareLicenseAttested: boolean;
     technicianNotes: string | null;
     issueDescription: string;
   };
   returnTo: string;
 };
 
+// The same names and boxes as New job (design review AA4h).
+const labelCls = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
+const inputCls = "w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+
 export function EditJobForm({ job, returnTo }: EditJobFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [serviceType, setServiceType] = useState(job.serviceType || "HARDWARE");
+  const needsLicence = serviceType !== "HARDWARE" && !job.softwareLicenseAttested;
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Edit Job {job.jobNumber}</h1>
+      <h1 className="text-xl font-semibold text-[var(--ink)]">{job.jobNumber}</h1>
       <form
         action={(formData) => {
           startTransition(async () => {
@@ -51,59 +63,61 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
         <input type="hidden" name="id" value={job.id} />
         <input type="hidden" name="returnTo" value={returnTo} />
 
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-[var(--ink-muted)]">Brand <span className="text-red-500">*</span></span>
-          <input
-            name="brand"
-            defaultValue={job.brand}
-            required
-            className="w-full rounded-md border border-[var(--line)] px-3 py-2"
-          />
+        <label className="block">
+          <span className={labelCls}>Device type <span aria-hidden="true">*</span></span>
+          <select name="deviceType" defaultValue={job.deviceType} required className={inputCls}>
+            {DEVICE_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>{type.label}</option>
+            ))}
+          </select>
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-[var(--ink-muted)]">Model <span className="text-red-500">*</span></span>
-          <input
-            name="model"
-            defaultValue={job.model}
-            required
-            className="w-full rounded-md border border-[var(--line)] px-3 py-2"
-          />
+        <label className="block">
+          <span className={labelCls}>Service type</span>
+          <select name="serviceType" value={serviceType} onChange={(e) => setServiceType(e.target.value)} className={inputCls}>
+            {SERVICE_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>{type.label}</option>
+            ))}
+          </select>
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-[var(--ink-muted)]">Serial / IMEI <span className="font-normal">(optional)</span></span>
-          <input
-            name="serialOrImei"
-            defaultValue={job.serialOrImei ?? ""}
-            placeholder="Serial or IMEI number"
-            className="w-full rounded-md border border-[var(--line)] px-3 py-2"
-          />
+        <label className="block">
+          <span className={labelCls}>Brand <span aria-hidden="true">*</span></span>
+          <input name="brand" defaultValue={job.brand} required className={inputCls} />
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-[var(--ink-muted)]">Technician notes <span className="font-normal">(optional)</span></span>
-          <textarea
-            name="technicianNotes"
-            defaultValue={job.technicianNotes ?? ""}
-            placeholder="Internal notes for the repair team"
-            className="w-full rounded-md border border-[var(--line)] px-3 py-2"
-          />
+        <label className="block">
+          <span className={labelCls}>Model <span aria-hidden="true">*</span></span>
+          <input name="model" defaultValue={job.model} required className={inputCls} />
         </label>
-        <label className="block text-sm md:col-span-2">
-          <span className="mb-1 block font-medium text-[var(--ink-muted)]">What&apos;s wrong <span className="font-normal">(in the customer&apos;s words)</span> <span className="text-red-500">*</span></span>
-          <textarea
-            name="issueDescription"
-            defaultValue={job.issueDescription}
-            required
-            className="w-full rounded-md border border-[var(--line)] px-3 py-2"
-          />
+        <label className="block md:col-span-2">
+          <span className={labelCls}>Serial number or IMEI</span>
+          <input name="serialOrImei" defaultValue={job.serialOrImei ?? ""} className={inputCls} />
         </label>
-        <div className="md:col-span-2 flex gap-2">
-          <button
-            disabled={isPending}
-            className="rounded-md bg-[var(--accent)] px-3 py-2 text-white disabled:opacity-60"
-          >
-            {isPending ? "Saving..." : "Save"}
+        <label className="block md:col-span-2">
+          <span className={labelCls}>What came with it (charger, case, SIM)</span>
+          <textarea name="accessories" defaultValue={job.accessories ?? ""} className={inputCls} />
+        </label>
+        <label className="block md:col-span-2">
+          <span className={labelCls}>Condition on arrival (scratches, cracks, dents)</span>
+          <textarea name="physicalNotes" defaultValue={job.physicalNotes ?? ""} className={inputCls} />
+        </label>
+        <label className="block md:col-span-2">
+          <span className={labelCls}>The problem, in the client&apos;s own words <span aria-hidden="true">*</span></span>
+          <textarea name="issueDescription" defaultValue={job.issueDescription} required minLength={5} className={`min-h-24 ${inputCls}`} />
+        </label>
+        <label className="block md:col-span-2">
+          <span className={labelCls}>Technician notes</span>
+          <textarea name="technicianNotes" defaultValue={job.technicianNotes ?? ""} className={inputCls} />
+        </label>
+        {needsLicence ? (
+          <label className="flex items-start gap-2 text-sm text-[var(--ink)] md:col-span-2">
+            <input type="checkbox" name="softwareLicenseAttested" value="true" required className="mt-0.5" />
+            The client has a licence for any paid software they want.
+          </label>
+        ) : null}
+        <div className="flex gap-2 md:col-span-2">
+          <button disabled={isPending} className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60">
+            {isPending ? "Saving…" : "Save"}
           </button>
-          <Link href={returnTo} className="rounded-md border border-[var(--line)] px-3 py-2">
+          <Link href={returnTo} className="btn-premium-secondary rounded-lg px-4 py-2 text-sm">
             Cancel
           </Link>
         </div>

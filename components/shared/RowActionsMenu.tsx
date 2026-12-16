@@ -7,6 +7,11 @@ import { requestPdf } from "@/components/shared/PdfLinkHandler";
 
 const CLOSE_EVENT = "row-menu:close-all";
 
+/** Close any open row menu, for an item that acts without leaving the page. */
+export function closeRowMenus() {
+  document.dispatchEvent(new Event(CLOSE_EVENT));
+}
+
 interface Rect { top: number; left: number; right: number; bottom: number; width: number; height: number }
 
 interface RowActionsMenuProps {

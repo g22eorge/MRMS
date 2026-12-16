@@ -24,10 +24,11 @@ import { PAGE_SIZE, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/li
 
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
 import { NEED_FILTER_LABEL, needFilterWhere, parseNeedFilter } from "@/lib/dashboard/needs-action-filters";
-import { OVERDUE_FALLBACK_DAYS } from "@/lib/jobs/overdue";
 import { JOB_LIST_FILTER_KEYS, UI_TO_DB_STATUSES, jobListWhere } from "@/lib/jobs/list-where";
-import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
-import { DocListToolbar, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, type DocListFilter, type DocListTab } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { StatusSelect } from "@/components/shared/StatusFilter";
+import { listHref } from "@/lib/documents/list-query";
+import { activeJobDateChoice, jobDateChoices } from "@/lib/jobs/date-choices";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 type SearchParams = {
@@ -370,28 +371,20 @@ export default async function JobsPage({
 
   const hasAdvancedFilters = Boolean(filters.deviceType || filters.repairPath || filters.pricing || filters.from || filters.to || sort === "job_number_desc");
   const hasAnyFilter = Boolean(filters.q || filters.status || filters.overdue || need || hasAdvancedFilters);
-  const showAdv = filters.adv === "1" || hasAdvancedFilters;
 
-  const ctrlClass = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none transition focus:border-[var(--accent)]/60 focus:ring-2 focus:ring-[var(--accent)]/15";
-  const filterLabelClass = "block text-[0.75rem] font-medium text-[var(--ink-muted)]";
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 
   const preservedWithoutStatus = Object.fromEntries(
     Object.entries(preserved).filter(([key]) => key !== "status" && key !== "page"),
   ) as Record<string, string>;
+  // A status tab and "My jobs" are tabs of one row, so one turns the other off.
   function statusChipHref(nextStatus: string) {
     const params = new URLSearchParams(preservedWithoutStatus);
+    params.delete("mine");
     if (nextStatus) params.set("status", nextStatus);
     const query = params.toString();
     return query ? `/jobs?${query}` : "/jobs";
   }
-
-  const advToggleHref = (() => {
-    const params = new URLSearchParams(preserved);
-    if (filters.adv === "1") params.delete("adv"); else params.set("adv", "1");
-    const qs = params.toString();
-    return qs ? `/jobs?${qs}` : "/jobs";
-  })();
 
   const overdueChipHref = (() => {
     const params = new URLSearchParams(Object.fromEntries(
@@ -440,8 +433,9 @@ export default async function JobsPage({
   // only the lit tab when nothing else is narrowing the list.
   const isOverdue = filters.overdue === "1";
 
-  // Short names keep the tabs on one line at laptop widths.
-  const TAB_LABEL: Partial<Record<string, string>> = { AWAITING_APPROVAL: "Awaiting", READY_FOR_PICKUP: "Ready", REFERRED: "Sent out" };
+  // The tiles above use these names too. Overdue is a tile, not a tab: the
+  // tab said the same thing again and wrapped onto a row of its own at 1280.
+  const TAB_LABEL: Partial<Record<string, string>> = { REFERRED: "Sent out" };
   const MAIN_TABS = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
   const tabStatuses = [
     ...MAIN_TABS,
@@ -456,66 +450,51 @@ export default async function JobsPage({
       count: uiStatusCountMap.get(st) ?? 0,
       active: statusValue === st,
     })),
-    { key: "overdue", label: "Overdue", href: overdueChipHref, count: overdueCount, active: isOverdue, danger: true },
+    ...(isExternalTech ? [] : [{ key: "mine", label: "My jobs", href: mineHref, active: isMine }]),
   ];
 
   const canFilterByPrice = !isExternalTech && can.approveInvoices(user);
 
-  // The extra filters, written once: a card on a laptop, a "Filters" panel on
-  // a phone. Each is its own form, so only one copy is ever sent.
-  const advancedFilterFields = (
-    <>
-      {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-      {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-      <label className={filterLabelClass}>
-        Device
-        <select name="deviceType" defaultValue={filters.deviceType} className={ctrlClass}>
-          <option value="">All devices</option>
-          <option value="PHONE_ANDROID">Android phone</option>
-          <option value="PHONE_IPHONE">iPhone</option>
-          <option value="TABLET">Tablet</option>
-          <option value="WINDOWS_PC">Windows PC</option>
-          <option value="MAC">Mac</option>
-          <option value="OTHER">Other</option>
-        </select>
-      </label>
-      <label className={filterLabelClass}>
-        Repaired by
-        <select name="repairPath" defaultValue={filters.repairPath} className={ctrlClass}>
-          <option value="">Anyone</option>
-          <option value="IN_HOUSE">Our workshop</option>
-          <option value="EXTERNAL">Outside technician</option>
-        </select>
-      </label>
-      {canFilterByPrice ? (
-        <label className={filterLabelClass}>
-          Price
-          <select name="pricing" defaultValue={pricingFilter} className={ctrlClass}>
-            <option value="">Any</option>
-            <option value="needs">No price yet</option>
-            <option value="priced">Has a price</option>
-          </select>
-        </label>
-      ) : null}
-      <label className={filterLabelClass}>
-        Order
-        <select name="sort" defaultValue={sort} className={ctrlClass}>
-          <option value="received_desc">Newest first</option>
-          <option value="job_number_desc">Highest job number first</option>
-        </select>
-      </label>
-      <label className={filterLabelClass}>
-        From
-        <input type="date" name="from" defaultValue={filters.from} className={ctrlClass} />
-      </label>
-      <label className={filterLabelClass}>
-        To
-        <input type="date" name="to" defaultValue={filters.to} className={ctrlClass} />
-      </label>
-      {filters.dateField ? <input type="hidden" name="dateField" value={filters.dateField} /> : null}
-    </>
-  );
+  // Dropdowns, as the document lists have (design review AA2d): each one is
+  // a link that keeps every other choice.
+  const listCurrent = Object.fromEntries(
+    Object.entries(preserved).filter(([k]) => k !== "page" && k !== "adv"),
+  ) as Record<string, string>;
+  const jobsHref = (change: Record<string, string>) => listHref("/jobs", listCurrent, change);
+  const dropdown = (label: string, param: string, active: string, options: [string, string][]): DocListFilter => ({
+    label,
+    active: active || "all",
+    options: options.map(([key, text]) => ({ key: key || "all", label: text, href: jobsHref({ [param]: key }) })),
+  });
+  const dateChoices = jobDateChoices();
+  const activeDate = activeJobDateChoice(dateChoices, filters.from ?? "", filters.to ?? "");
+  const listFilters: DocListFilter[] = isExternalTech ? [] : [
+    dropdown("Device", "deviceType", filters.deviceType ?? "", [
+      ["", "All devices"], ["PHONE_ANDROID", "Android phone"], ["PHONE_IPHONE", "iPhone"], ["TABLET", "Tablet"],
+      ["WINDOWS_PC", "Windows PC"], ["MAC", "Mac"], ["OTHER", "Other"],
+    ]),
+    dropdown("Repaired by", "repairPath", filters.repairPath ?? "", [
+      ["", "Any repairer"], ["IN_HOUSE", "Our workshop"], ["EXTERNAL", "Outside technician"],
+    ]),
+    ...(canFilterByPrice
+      ? [dropdown("Price", "pricing", pricingFilter ?? "", [["", "Any price"], ["needs", "No price yet"], ["priced", "Has a price"]])]
+      : []),
+    {
+      label: "Date",
+      active: activeDate,
+      options: [
+        ...dateChoices.map((c) => ({ key: c.key, label: c.label, href: jobsHref({ from: c.from, to: c.to }) })),
+        ...(activeDate === "other"
+          ? [{ key: "other", label: `${filters.from || "…"} to ${filters.to || "today"}`, href: jobsHref({}) }]
+          : []),
+      ],
+    },
+  ];
+  // Phones have no column headings to sort by.
+  const orderOptions = [
+    { key: "received_desc", label: "Newest first", href: jobsHref({ sort: "" }) },
+    { key: "job_number_desc", label: "Highest job number first", href: jobsHref({ sort: "job_number_desc" }) },
+  ];
 
   return (
     <section className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+5.25rem)] sm:pb-4">
@@ -538,14 +517,14 @@ export default async function JobsPage({
       ) : null}
 
       {/* A dashboard "Needs action" row, named, at every width. */}
-      {need ? (
+      {need || isOverdue ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem]">
           <span className="text-[var(--ink)]">
-            Showing: <span className="font-semibold">{NEED_FILTER_LABEL[need]}</span>
+            Showing: <span className="font-semibold">{need ? NEED_FILTER_LABEL[need] : "Overdue"}</span>
             <span className="text-[var(--ink-muted)]"> ({total ?? 0} {(total ?? 0) === 1 ? "job" : "jobs"})</span>
           </span>
           <Link
-            href={clearNeedHref}
+            href={need ? clearNeedHref : overdueChipHref}
             className="shrink-0 text-[0.75rem] font-semibold text-[var(--accent)] hover:underline"
           >
             Clear
@@ -561,13 +540,13 @@ export default async function JobsPage({
       ) : (
         <JobsAttentionStrip
           cards={[
-            { key: "overdue", label: "Overdue", count: overdueCount, sub: `Past the promised time, or over ${OVERDUE_FALLBACK_DAYS} days`, tone: "crit", href: overdueChipHref },
-            { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, sub: "The client has not answered yet", tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
-            { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, sub: "Remind the client to collect", tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
+            { key: "overdue", label: "Overdue", count: overdueCount, tone: "crit", href: overdueChipHref },
+            { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
+            { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
             // Money: only for roles that can act on it. Opens the jobs it
             // counts (needFilterWhere("unpaid")), not every completed job.
             ...(can.viewFinancials(user)
-              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, sub: "Money still to collect", tone: "accent" as const, href: `/jobs?need=unpaid${branchQuery(branchView)}` }]
+              ? [{ key: "unpaid", label: "Finished, not paid", count: completedUnpaidCount, tone: "accent" as const, href: `/jobs?need=unpaid${branchQuery(branchView)}` }]
               : []),
           ]}
         />
@@ -583,20 +562,10 @@ export default async function JobsPage({
         phonePlaceholder="Search jobs"
         navLabel="Show jobs"
         tabs={tabs}
+        filters={listFilters}
         extra={
           !isExternalTech ? (
             <>
-            <Link
-              href={advToggleHref}
-              aria-expanded={showAdv}
-              className={`rounded-[10px] border px-3 py-2 text-[0.8125rem] font-semibold transition ${
-                hasAdvancedFilters
-                  ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
-                  : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              }`}
-            >
-              Filters
-            </Link>
             <a href={`/api/lists/export?${exportQuery}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the jobs in this list as a spreadsheet file">Export</a>
             </>
           ) : undefined
@@ -617,51 +586,24 @@ export default async function JobsPage({
         }
       />
 
-      {/* Phone only: the controls the toolbar has no room for. */}
-      <div className="relative flex flex-wrap items-center gap-2 lg:hidden">
-        <Link
-          href={mineHref}
-          aria-current={isMine ? "true" : undefined}
-          className={`rounded-lg border px-3 py-1.5 text-[0.8125rem] font-semibold ${
-            isMine
-              ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
-              : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-muted)]"
-          }`}
-        >
-          My jobs
-        </Link>
+      {/* Phone only: the order, and clearing a search. */}
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <StatusSelect label="Order" active={sort === "job_number_desc" ? "job_number_desc" : "received_desc"} options={orderOptions} className="!h-9 text-[0.8125rem] font-medium" />
         {q ? (
           <Link href={clearSearchHref} className="px-1 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
             Clear search
           </Link>
         ) : null}
-        {/* The extra filters, as Expenses and Payables show theirs on a phone.
-            They were in a panel only a laptop could open. */}
-        {!isExternalTech ? (
-          <div className="ml-auto">
-            <FilterDisclosure active={hasAdvancedFilters}>
-              <form method="GET" action="/jobs" className="space-y-2">
-                {filters.mine === "1" ? <input type="hidden" name="mine" value="1" /> : null}
-                {advancedFilterFields}
-                <div className="flex items-center gap-3 pt-1">
-                  <button type="submit" className="btn-premium-secondary rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
-                  {hasAnyFilter ? <Link href="/jobs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link> : null}
-                </div>
-              </form>
-            </FilterDisclosure>
-          </div>
+        {hasAdvancedFilters ? (
+          <Link href="/jobs" className="ml-auto px-1 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
+            Clear filters
+          </Link>
         ) : null}
       </div>
-
-      {/* More filters, on a laptop, when opened or in use. */}
-      {showAdv && !isExternalTech ? (
-        <form className={`${cardClass} hidden gap-3 p-3 lg:grid ${canFilterByPrice ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
-          {advancedFilterFields}
-          <div className="col-span-full flex items-center gap-3">
-            <button type="submit" className="btn-premium-secondary rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-semibold">Apply</button>
-            {hasAnyFilter ? <Link href="/jobs" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link> : null}
-          </div>
-        </form>
+      {hasAdvancedFilters ? (
+        <div className="hidden justify-end lg:flex">
+          <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link>
+        </div>
       ) : null}
       {filters.dateField === "completedAt" && (filters.from || filters.to) ? (
         <p className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-2.5 text-[0.8125rem] text-[var(--ink)]">

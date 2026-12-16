@@ -52,6 +52,11 @@ export default async function EditJobPage({
       job={{
         id: job.id,
         jobNumber: job.jobNumber,
+        deviceType: job.deviceType,
+        accessories: job.accessories,
+        physicalNotes: job.physicalNotes,
+        serviceType: job.serviceType ?? "HARDWARE",
+        softwareLicenseAttested: Boolean(job.softwareLicenseAttested),
         brand: job.brand,
         model: job.model,
         serialOrImei: job.serialOrImei,

@@ -10,9 +10,15 @@ import { branchWhere } from "@/lib/branches/scope";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { DEVICE_TYPES, SERVICE_LABEL } from "@/lib/jobs/intake-options";
 
 const editSchema = z.object({
   id: z.string().min(1),
+  deviceType: z.enum(["PHONE_ANDROID", "PHONE_IPHONE", "TABLET", "WINDOWS_PC", "MAC", "OTHER"]),
+  serviceType: z.enum(["HARDWARE", "SOFTWARE", "BOTH"]),
+  accessories: z.string().optional(),
+  physicalNotes: z.string().optional(),
+  softwareLicenseAttested: z.boolean(),
   brand: z.string().min(1),
   model: z.string().min(1),
   serialOrImei: z.string().optional(),
@@ -31,6 +37,11 @@ export async function updateJobEditAction(formData: FormData) {
 
   const parsed = editSchema.safeParse({
     id: String(formData.get("id") ?? ""),
+    deviceType: String(formData.get("deviceType") ?? ""),
+    serviceType: String(formData.get("serviceType") || "HARDWARE"),
+    accessories: String(formData.get("accessories") ?? ""),
+    physicalNotes: String(formData.get("physicalNotes") ?? ""),
+    softwareLicenseAttested: formData.get("softwareLicenseAttested") === "true",
     brand: String(formData.get("brand") ?? ""),
     model: String(formData.get("model") ?? ""),
     serialOrImei: String(formData.get("serialOrImei") ?? ""),
@@ -40,7 +51,8 @@ export async function updateJobEditAction(formData: FormData) {
   });
 
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid form values" };
+    const field = parsed.error.issues[0]?.path[0];
+    return { error: field === "issueDescription" ? "Say a little more about the problem." : field ? `Check ${String(field)}.` : "Check the form." };
   }
 
   // Tenant scope: only ever load/write a job in the caller's own org.
@@ -53,9 +65,20 @@ export async function updateJobEditAction(formData: FormData) {
     return { error: "Forbidden" };
   }
 
+  // The rule New job applies: software work needs the client's licence.
+  const licenceGiven = existing.softwareLicenseAttested || parsed.data.softwareLicenseAttested;
+  if (parsed.data.serviceType !== "HARDWARE" && !licenceGiven) {
+    return { error: "Confirm the client has a licence for the software." };
+  }
+
   await prisma.job.updateMany({
     where: { id: parsed.data.id, orgId },
     data: {
+      deviceType: parsed.data.deviceType,
+      serviceType: parsed.data.serviceType,
+      ...(parsed.data.softwareLicenseAttested ? { softwareLicenseAttested: true } : {}),
+      accessories: sanitizeOptionalText(parsed.data.accessories),
+      physicalNotes: sanitizeOptionalText(parsed.data.physicalNotes),
       brand: sanitizeText(parsed.data.brand),
       model: sanitizeText(parsed.data.model),
       serialOrImei: sanitizeOptionalText(parsed.data.serialOrImei),
@@ -70,6 +93,8 @@ export async function updateJobEditAction(formData: FormData) {
       userId: currentUser.id,
       action: "JOB_EDITED",
       detail: JSON.stringify({
+        deviceType: DEVICE_TYPES.find((t) => t.value === parsed.data.deviceType)?.label ?? parsed.data.deviceType,
+        serviceType: SERVICE_LABEL[parsed.data.serviceType] ?? parsed.data.serviceType,
         brand: parsed.data.brand,
         model: parsed.data.model,
         serialOrImei: parsed.data.serialOrImei,

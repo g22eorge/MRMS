@@ -16,9 +16,9 @@ function pageMeta(pathname: string) {
   // that no longer exists, leaving six identical returns.
   if (pathname === "/dashboard") return { title: "Dashboard" };
   if (pathname === "/jobs") return { title: "Jobs" };
-  if (pathname === "/jobs/new") return { title: "New Job Intake" };
+  if (pathname === "/jobs/new") return { title: "New job" };
   if (parts[0] === "jobs" && parts[1] && parts[2] === "edit") {
-    return { title: "Edit Job" };
+    return { title: "Edit job" };
   }
   if (parts[0] === "jobs" && parts[1]) {
     return { title: "Jobs" };

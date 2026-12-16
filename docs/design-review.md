@@ -972,3 +972,144 @@ the one to copy: search, one New button, a status dropdown, two-line cards.
 - [x] Z5d. A paid invoice's top box reads "Balance due UGX 0" in the largest
       type on the page; the total is lower down. Show the total there with
       the PAID mark.
+
+## AA. Jobs, walked again (2026-12-16)
+
+The jobs list, the filters and row menu, a job record at Received and at
+Ready for pickup (every tab), New job through to its review step, and Edit
+job, on a laptop (1280x900) and a phone (375x812), on the test build with
+demo jobs. Nothing was saved. Each item below was checked against the code.
+
+### AA1. Wrong or broken (fix first)
+
+- [x] AA1a. The activity log prints its time raw: "2026-12-16T09:35:01.853Z",
+      in UTC, not Uganda time. The job page passes the job through JSON, so
+      the time arrives as text and the Uganda-time formatting in
+      `components/shared/AuditTimeline.tsx` does nothing. Live too.
+      (Done: times go through formatEATDateTime, so they read "16 Dec 2026, 13:49".)
+- [x] AA1b. The job number breaks in the middle: "EIS-" on one line,
+      "5/2025/0003" on the next, on the laptop list and on the phone cards.
+      Real numbers have the same shape (EIS-9/9999/9999, 54 jobs).
+      (Done: kept on one line in the table and on phone cards; the cost header may wrap so the table still fits at 1280.)
+- [x] AA1c. Quotation says three things on one Received job: the row menu
+      shows a dead "Quotation unavailable" entry, the Money tab says
+      "Quotation unlocks after diagnosis starts", and the message bar offers
+      "WhatsApp quote" and "Email quote".
+      (Done: the menu uses the job page's rule and drops the dead "Quotation unavailable" and "Invoice unavailable" lines; the quote send buttons follow the same rule.)
+- [x] AA1d. Money is written three ways for one job: the side card "UGX 0",
+      the Money tab "0.00" with no currency, the phone record
+      "UGX 220,000.00" where the laptop says "UGX 220,000".
+      (Done: every figure on the record goes through formatMoney.)
+- [x] AA1e. On the laptop list, hovering a row puts "Start diagnosis" over
+      the Outside repair cost figure.
+      (Done: the next step is now the first item in the row menu.)
+
+### AA2. The list
+
+- [x] AA2a. At 1280 wide the status tabs wrap: "Overdue 10" sits alone on a
+      second row.
+      (Done: Overdue is a tile, not also a tab; a list reached by it says "Showing: Overdue" with Clear.)
+- [x] AA2b. Every figure tile carries an explanation ("Past the promised
+      time, or over 7 days", "The client has not answered yet", "Remind the
+      client to collect", "Money still to collect") and two carry a second
+      label ("Act today", "Needs attention").
+      (Done: the explanation lines are gone. The second word stays: it is the shared tile's, on 48 pages, so colour is never the only sign.)
+- [x] AA2c. Tiles and tabs name the same thing twice over: "Awaiting
+      approval" / "Awaiting", "Ready for pickup" / "Ready". "Sent out" has no
+      count.
+      (Done: tabs say "Awaiting approval" and "Ready for pickup" like the tiles. Sent out shows no count at 0, like every tab.)
+- [x] AA2d. Filters opens a second panel with its own Apply button, a third
+      way to filter beside the tabs and the search (Z2b gave the document
+      lists one).
+      (Done: Device, Repaired by, Price and Date are dropdowns beside the search, as on the document lists; no panel, no Apply. Phones get an Order dropdown.)
+- [x] AA2e. "My jobs" is on the phone list only.
+      (Done: My jobs is a tab at every width.)
+- [x] AA2f. Five job number formats are in use (EIS-9/9999/9999,
+      EI-9999-9999, EIS/JOB/9999/99/9999, EIS/9999/9999, FIF-999). Owner to
+      say whether old numbers stay as they are.
+      (Owner 2026-12-16: old numbers stay as they are.)
+
+### AA3. The job record
+
+- [x] AA3a. The same money figures four times: the side Money card, the
+      Money tab tiles, the Tech payout line ("Cost: 0.00 · Paid: 0.00 ·
+      Balance: 0.00") and a Financial summary at the bottom of the tab.
+      (Done: the Financial summary, the payout figures line, the margin line and the Paid/Total line under the bar are gone; the side card and the six tiles remain.)
+- [x] AA3b. The client twice: the side card (Call, WhatsApp) and the top of
+      the History tab (Call, WhatsApp, Email, contact rows, the phone as
+      "+256701100011" where the list shows "+256 701 100 011").
+      (Done: History holds only the activity log. The side card links the client, adds Email and "New job for this client"; on a phone it shows just the buttons.)
+- [x] AA3c. More than one way forward at each step. Received: the gold
+      "Start diagnosis" and "Save & advance to Diagnosing". Ready for pickup:
+      "Hand over to client" and "Or move to Delivered / Closed".
+      (Done: other moves are under More on both widths. At Ready the main button goes to the hand-over form, which has the one Hand over button. "Save & advance" stays: it also saves the diagnosis.)
+- [x] AA3d. Capitals: "Ready For Pickup", "Client Bill", "Amount Paid",
+      "Balance Due", "Tech Cost", "Save Billing", "Job Card PDF", "Job
+      Created"; "Technician Cost" in the form, "Tech cost" in the summary.
+      (Done: sentence case throughout the record and the activity log.)
+- [x] AA3e. Explanation lines: "Notes don't move stock. Reserve and fit
+      parts in the parts panel." (the panel is called "Parts used"), the
+      same again under the repair log; "Job card, invoice, receipt and
+      delivery, in order." and an amber box on when each unlocks; "Complete
+      the diagnosis and repair details first (parts optional)..."; "Set one
+      above before claiming against it."; "No collection or delivery
+      booked."; the reply box placeholder "(Enter to send, Shift+Enter for
+      new line)".
+      (Done: removed, except "No collection or delivery booked.", which is the empty list, not an explanation.)
+- [x] AA3f. With nobody assigned, a read-only box says "EXTERNAL — no
+      technician assigned", and the box beneath is named "External
+      diagnosis".
+      (Done: "Outside technician, none assigned yet"; the box is "Outside technician's diagnosis".)
+- [x] AA3g. An activity entry lists its raw details ("Seeded: Yes",
+      "Job #") and ends in "View job →", a link to the page it is on.
+      (Done: bookkeeping details are hidden and entries are no longer links.)
+- [x] AA3h. Assessment holds the warranty and warranty claims. A job just
+      received offers a gold "Raise warranty claim" though it has no
+      warranty, and Photos has a gold Upload beside the gold header button.
+      (Done: a claim can be raised only on a repair with a warranty; Photos' Upload is a plain button. Warranty stays under Assessment.)
+- [x] AA3i. Photos uses the browser's plain picker ("Choose files / No file
+      chosen"); so does New job.
+      (Done: the picker is styled like the app's buttons, on Photos and New job.)
+- [x] AA3j. Messages are under History, not a tab of their own. "Move
+      account" does not say what moves where.
+      (Done: Messages is its own tab with the unread mark; Move account says "Move to another client".)
+- [ ] AA3k. Phone: the bottom bar covers the money figures when the record
+      opens; the Client & technician card repeats names the header shows.
+      (Partly: the repeated names are gone on a phone. The bottom bar still floats over the page; the figures scroll clear of it.)
+
+### AA4. New and edit
+
+- [x] AA4a. The client step has a search box above the new-client boxes; the
+      invoice and quotation forms use one Customer box (Z4a). "← Back" shows
+      on step 1.
+      (Done: "Find a client" with the same placeholder as the invoice form, then "Or a new client"; no Back on step 1.)
+- [x] AA4b. Picking a client copies their details into editable boxes, with
+      "Submitting will update this client profile." A new email or company
+      typed there replaces the stored one; a changed name is refused until
+      someone says which client it is.
+      (Done, owner's choice: a picked client is shown, not edited, with Change; intake saves no client details except a rename someone asked for.)
+- [x] AA4c. The device step shows "Software work is internal. For paid
+      software, the client must provide valid licenses/accounts." with
+      Hardware repair chosen.
+      (Done: removed; the licence tick for software work says it.)
+- [x] AA4d. The device boxes' labels are not attached to them, so a screen
+      reader (or a test) finds unnamed boxes.
+      (Done: each box carries its name.)
+- [x] AA4e. "Received on" starts empty (the server uses now). The review
+      step leaves out the service type and when and by whom it was received.
+      (Done: the review shows the service type, who received it and when ("Now" when left empty).)
+- [x] AA4f. The review step ends in "Service Assurance", a paragraph to the
+      client, and an "I understand and agree" tick that staff must tick
+      before Create Job.
+      (Done, owner's choice: the paragraph and tick are gone.)
+- [x] AA4g. Capitals: "New Job Intake", "1. Client Info", "2. Device Info",
+      "Service Type", "Before Repair Photos", "Create Job", "Edit Job" (in
+      the bar and again as the heading).
+      (Done: New job, Client, Device, Service type, Photos before repair, Create job, Edit job; Edit job's heading is the job number.)
+- [x] AA4h. Edit names things differently from New: "What's wrong (in the
+      customer's words)" / "The problem, in the client's own words",
+      "Serial / IMEI" / "Serial number or IMEI". It cannot change device
+      type, what came with it, condition or service type, and has
+      Technician notes, which New does not.
+
+      (Done, owner's choice: Edit job has device type, service type, what came with it and condition, with New job's names.)
