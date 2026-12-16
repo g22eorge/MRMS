@@ -569,7 +569,7 @@ on the test copy (no campaign was sent).
       ValuDuka Pro, ValuDuka Max and ValuDuka ProMax. The top one still
       carries "ProMax".
       Closed 2026-12-06: owner's decision: the top plan keeps the name ValuDuka ProMax.
-- [ ] Q5. Not changed, waiting on the domain: the web address, the address
+- [x] Q5. (Closed 2026-12-16: owner says done.) Not changed, waiting on the domain: the web address, the address
       emails are sent from, and the SMS and WhatsApp sender names registered
       with the providers.
 - [x] Q6. A ValuDuka link shared in a chat shows ValuDuka: the tag, the name
@@ -735,7 +735,7 @@ on the test copy (no campaign was sent).
       fallback answers still use technical words; a failed "was this
       useful" still says thank you.
       Closed 2026-12-07: the fallback answer is in plain words under "What to watch" and "What to do next"; "Thank you" shows only when the answer was saved, otherwise it says it was not saved.
-- [ ] U10. Owner to do: Billing says "Pesapal (test mode)" because the
+- [x] U10. (Closed 2026-12-16: owner says done.) Owner to do: Billing says "Pesapal (test mode)" because the
       server is set to Pesapal's practice system, where no real money moves.
       Going live needs the live Pesapal keys and PESAPAL_ENV=production in
       the server's settings.
@@ -851,7 +851,7 @@ Replaces section Q's name: the owner found "ValuDuka" did not make sense.
       `20261207210000_rename_product_to_duukar`): footers still on the
       ValuDuka default change; edited footers are left as they are. PDFs
       already sent are not changed.
-- [ ] Y4. Q5 still applies, under the new name: the web address, the address
+- [x] Y4. (Closed 2026-12-16 with Q5.) Q5 still applies, under the new name: the web address, the address
       emails are sent from, and the SMS and WhatsApp sender names wait on the
       Duukar domain.
 
@@ -964,6 +964,9 @@ the one to copy: search, one New button, a status dropdown, two-line cards.
 - [x] Z5b. Refund PDF tells the client "Refund issued and recorded in the
       finance ledger" (an internal note), and names the sale by its old long
       number.
+      (2026-12-16: a sale is now named by its date; the long number, the
+      only one the client's receipt carries, prints on the small line under
+      it. The notes no longer repeat the source and reference.)
 - [x] Z5c. Delivery note: "Ordered on" holds a document number, reads as a
       date; "Order" says it.
 - [x] Z5d. A paid invoice's top box reads "Balance due UGX 0" in the largest
