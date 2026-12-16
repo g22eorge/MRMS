@@ -114,7 +114,7 @@ export function CreateStandaloneInvoiceForm({
   defaultTaxLabel,
   initialData,
   editInvoiceId,
-  submitLabel = "Create Invoice",
+  submitLabel = "Save invoice",
   canRenameCustomer,
   customerFixed,
   customerNamePlaceholder,
@@ -413,7 +413,7 @@ export function CreateStandaloneInvoiceForm({
 
             <div className="p-4">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Line Items</p>
+                <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Line items</p>
               </div>
               <CommercialLineItemsEditor
                 items={lines}

@@ -756,13 +756,13 @@ export default async function InvoicesPage({
         cards={[
           // Roles without the accounts summary see counts, not business-wide money.
           can.viewAccountsSummary(user)
-            ? { label: "Outstanding", value: formatMoney(totalOutstanding, orgCurrency), sub: `${outstanding.length} open`, tone: totalOutstanding > 0 ? "warn" : "neutral" }
-            : { label: "Unpaid", value: outstanding.length, sub: "open invoices", tone: outstanding.length > 0 ? "warn" : "neutral" },
+            ? { label: "Outstanding", value: formatMoney(totalOutstanding, orgCurrency), sub: "owed to you", tone: totalOutstanding > 0 ? "warn" : "neutral" }
+            // The same count as the Unpaid tab beside it.
+            : { label: "Unpaid", value: tabCounts.ISSUED, sub: "open invoices", tone: tabCounts.ISSUED > 0 ? "warn" : "neutral" },
           { label: "Overdue", value: overdueInView.length, sub: "past due", tone: overdueInView.length > 0 ? "crit" : "neutral" },
           ...(can.viewAccountsSummary(user)
             ? [{ label: "Collected", value: formatMoney(totalCollected, orgCurrency), sub: "paid to date", tone: "good" as const }]
             : []),
-          { label: "Invoices", value: filtered.length, sub: "in view" },
         ]}
       />
 
@@ -1010,7 +1010,7 @@ export default async function InvoicesPage({
           </BulkSelectionProvider>
         ) : (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">
-            No invoices found. Click <strong>+ New Invoice</strong> to create one.
+            No invoices found. Click <strong>New invoice</strong> to create one.
           </div>
         )}
 

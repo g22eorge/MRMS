@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { type PaymentMethod } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 
-import { formatMoney, formatMoneyCompact, normalizeCurrency } from "@/lib/currency";
+import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -18,6 +18,7 @@ import { recordOnUserBranch } from "../branch-access";
 import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
+import { RefundSourceFields } from "./RefundSourceFields";
 import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, MenuSection, MenuSharePdfButton } from "@/components/shared/RowActionsMenu";
 import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
@@ -30,14 +31,14 @@ import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/
 import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatEATDate } from "@/lib/date-eat";
 import { DocumentFilterBar } from "@/components/documents";
-import { DocumentSourcePicker, type SourceGroup } from "@/components/documents/DocumentSourcePicker";
+import { type SourceGroup } from "@/components/documents/DocumentSourcePicker";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 import { DOCUMENT_PERIOD_OPTIONS_SHORT } from "@/lib/documents/period-filters";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
+import { Disclosure, DisclosureButton, DisclosureDialog } from "@/components/shared/Disclosure";
 import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -417,6 +418,11 @@ export default async function RefundsPage({
       }),
     },
   ].filter((g) => g.options.length > 0);
+  const refundSourceCurrency: Record<string, string> = Object.fromEntries([
+    ...refundableInvoices.map((d) => [`invoice:${d.id}`, normalizeCurrency(d.currency, currency)]),
+    ...refundableSales.map((d) => [`sale:${d.id}`, normalizeCurrency(d.currency, currency)]),
+    ...refundableCreditNotes.map((d) => [`creditNote:${d.id}`, normalizeCurrency(d.currency, currency)]),
+  ]);
 
   type RefundRow = (typeof pageRows)[number];
 
@@ -530,21 +536,19 @@ export default async function RefundsPage({
       ) : null}
       {/* Header + KPIs */}
       <PageHeader
-        description="Money paid back on an invoice, sale or credit note. For returned stock, use Credit Notes."
         actions={
           ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role) ? (
             <DisclosureButton
-              label="+ New Refund"
-              openLabel="Cancel"
-              className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]"
+              label="New refund"
+              className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"
             />
           ) : undefined
         }
         kpis={[
           { label: "Total Refunds", value: totalRefunds, sub: "all time" },
-          { label: "Total Refunded", value: formatMoneyCompact(totalAmount, currency), sub: "amount returned" },
-          { label: "Invoice Refunds", value: formatMoneyCompact(invoiceAmount, currency), sub: "from invoices" },
-          { label: "Sale Refunds", value: formatMoneyCompact(saleAmount, currency), sub: "from sales" },
+          { label: "Total Refunded", value: formatMoney(totalAmount, currency), sub: "amount returned" },
+          { label: "Invoice Refunds", value: formatMoney(invoiceAmount, currency), sub: "from invoices" },
+          { label: "Sale Refunds", value: formatMoney(saleAmount, currency), sub: "from sales" },
         ]}
       />
 
@@ -557,115 +561,40 @@ export default async function RefundsPage({
       ) : null}
 
       {["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role) && (
-        <DisclosurePanel>
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2.5 shadow-sm">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-[var(--ink-muted)]">Issue New Refund</p>
-            </div>
-            <DisclosureButton
-              label="Cancel"
-              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-            />
-          </div>
+        <DisclosureDialog title="New refund">
           {hasRefundSources ? (
-          <form action={createRefundAction} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-1 sm:col-span-2">
-              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                Refund Source
-              </label>
-              <DocumentSourcePicker
-                name="sourceKey"
-                required
-                groups={refundSourceGroups}
-                placeholder="Search by customer, number or job…"
-                emptyLabel="Nothing refundable matches that"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                Amount ({currency})
-              </label>
-              <input aria-label="Amount"
-                name="amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="0.00"
-                required
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
+          <form action={createRefundAction} className="flex flex-col gap-3 p-4">
+            <RefundSourceFields groups={refundSourceGroups} currencyBySource={refundSourceCurrency} baseCurrency={currency} />
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-semibold text-[var(--ink-muted)]">
                 Method
+                <select name="method" className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>
+                  ))}
+                </select>
               </label>
-              <select aria-label="Method"
-                name="method"
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm"
-              >
-                {PAYMENT_METHODS.map((m) => (
-                  <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>
-                ))}
-              </select>
-            </div>
-            {/* The action refuses a refund on a document that is not in the
-                org's base currency unless it is given a rate — and there was no
-                field to give one in, so refunding a foreign-currency document
-                was impossible: the form returned "Enter the exchange rate for
-                this USD refund" with nowhere to enter it. It is rendered
-                unconditionally because the currency follows the source, which
-                is chosen in the browser after this markup is built; the action
-                ignores it when the document is already in {currency}. */}
-            <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                Exchange rate to {currency}
-              </label>
-              <input aria-label="Exchange rate to UGX"
-                name="exchangeRateToBase"
-                type="number"
-                min="0"
-                step="any"
-                placeholder={`Only if the document is not in ${currency}`}
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
+              <label className="block text-xs font-semibold text-[var(--ink-muted)]">
                 Reference
+                <input name="reference" placeholder="Optional" className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
               </label>
-              <input aria-label="Reference"
-                name="reference"
-                placeholder="Optional"
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
             </div>
-            <div className="space-y-1 sm:col-span-2 lg:col-span-3">
-              <label className="text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-                Note
-              </label>
-              <input aria-label="Note"
-                name="note"
-                placeholder="Optional reason for refund"
-                className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
-            </div>
-            <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">
-              <ConfirmSubmitButton
-                message="Issue this refund? Money leaves the business and this cannot be undone."
-                confirmLabel="Issue refund"
-                className="h-9 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black hover:opacity-90"
-              >
-                Issue Refund
-              </ConfirmSubmitButton>
-            </div>
+            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Note
+              <input name="note" placeholder="Optional" className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
+            </label>
+            <ConfirmSubmitButton
+              message="Issue this refund? Money leaves the business and this cannot be undone."
+              confirmLabel="Issue refund"
+              className="btn-premium h-10 w-full rounded-lg px-3 text-sm font-bold"
+            >
+              Issue refund
+            </ConfirmSubmitButton>
           </form>
           ) : (
-            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-              Nothing refundable right now.        </div>
+            <p className="p-4 text-[0.8125rem] text-[var(--ink-muted)]">Nothing refundable right now.</p>
           )}
-        </div>
-        </DisclosurePanel>
+        </DisclosureDialog>
       )}
 
       {/* Filters: period chips + search + type/method */}
@@ -778,6 +707,7 @@ export default async function RefundsPage({
           {
             key: "source",
             header: "Source",
+            className: "whitespace-nowrap",
             cell: (r) => {
               const { sourceLabel, sourceHref } = refundDerived(r);
               return (

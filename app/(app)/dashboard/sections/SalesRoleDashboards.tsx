@@ -110,7 +110,7 @@ export async function SalesCorporateDashboard({ userId, orgId, branch = {} }: { 
         primaryHref="/sales"
         primaryLabel={routeLabel("/sales")}
         secondaryHref="/sales/quotations/new"
-        secondaryLabel="New Quotation"
+        secondaryLabel="New quotation"
       />
 
       <StickyKpiRow

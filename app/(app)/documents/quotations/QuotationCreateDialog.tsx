@@ -162,7 +162,7 @@ export function QuotationNewButton({ className }: { className?: string }) {
       onClick={open}
       className={className ?? "btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-bold"}
     >
-      New Quotation
+      New quotation
     </button>
   );
 }

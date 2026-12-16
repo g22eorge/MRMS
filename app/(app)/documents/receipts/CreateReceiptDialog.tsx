@@ -45,11 +45,11 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
         onClick={() => setOpen(true)}
         className={triggerClassName ?? "btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"}
       >
-        + New Receipt
+        New receipt
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Create Receipt">
-        <ModalHeader title="Create Receipt from Invoice or Sale" onClose={() => setOpen(false)} />
+      <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="New receipt">
+        <ModalHeader title="New receipt" onClose={() => setOpen(false)} />
 
         <form ref={formRef} action={formAction} className="flex flex-col gap-3 p-4">
           {state?.error ? (
@@ -57,13 +57,18 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
               {state.error}
             </p>
           ) : null}
-          <DocumentSourcePicker
-            name="sourceKey"
-            required
-            groups={sourceGroups}
-            placeholder="Customer, invoice or sale number"
-            emptyLabel="Nothing outstanding matches that"
-          />
+          <div className="block text-xs font-semibold text-[var(--ink-muted)]">
+            For <span className="text-red-500">*</span>
+            <div className="mt-1 font-normal">
+              <DocumentSourcePicker
+                name="sourceKey"
+                required
+                groups={sourceGroups}
+                placeholder="Customer, invoice or sale number"
+                emptyLabel="Nothing outstanding matches that"
+              />
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-xs font-semibold text-[var(--ink-muted)]">

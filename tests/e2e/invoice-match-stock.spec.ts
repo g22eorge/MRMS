@@ -34,7 +34,7 @@ test("a new invoice asks for the stock item or a Service tick, and has no type t
   const item = dialog.getByLabel("Product or service").filter({ visible: true });
   await item.fill(name);
   await dialog.getByLabel("Price for line 1").filter({ visible: true }).fill("60000");
-  await dialog.getByRole("button", { name: "Create Invoice" }).click();
+  await dialog.getByRole("button", { name: "Save invoice" }).click();
   await expect(dialog.getByText(`Pick "${name}" from stock, or tick Service.`)).toBeVisible();
 
   await item.focus();
@@ -42,7 +42,7 @@ test("a new invoice asks for the stock item or a Service tick, and has no type t
   await page.getByRole("button", { name: new RegExp(name) }).last().click();
   await expect(dialog.getByText("Stock item", { exact: true }).filter({ visible: true })).toBeVisible();
   await dialog.getByLabel("Price for line 1").filter({ visible: true }).fill("60000");
-  await dialog.getByRole("button", { name: "Create Invoice" }).click();
+  await dialog.getByRole("button", { name: "Save invoice" }).click();
   await expect(page).toHaveURL(/documents\/invoices\/.+/, { timeout: 20_000 });
   await expect.poll(async () => (await prisma.part.findUniqueOrThrow({ where: { id: part.id } })).qtyOnHand.toString()).toBe("1");
   const line = await prisma.invoiceLine.findFirstOrThrow({ where: { sourceId: part.id }, include: { invoice: true } });

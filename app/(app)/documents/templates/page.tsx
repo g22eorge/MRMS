@@ -129,8 +129,6 @@ export default async function DocumentTemplatesPage() {
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        title="Document Templates"
-        description={`Default template per document type · your plan: ${planLabel(plan)}`}
         actions={canFollow("/settings/branding", user) ? <Button href="/settings/branding" variant="secondary" size="sm">Branding settings</Button> : undefined}
       />
 
@@ -163,15 +161,13 @@ export default async function DocumentTemplatesPage() {
                       ].join(" ")}
                     >
                       {/* Colour swatch / current rail */}
-                      <div className={`h-1.5 w-full ${isCurrent ? "bg-[var(--accent)]" : t.previewColor}`} />
+                      <div className={`h-1.5 w-full ${isCurrent ? "bg-[var(--accent)]" : "bg-[var(--line)]"}`} />
 
                       {/* Card body */}
                       <div className="flex flex-1 flex-col gap-1.5 p-3">
                         {/* Top row: number badge + status badges */}
                         <div className="flex items-center justify-between gap-1">
-                          <span className="rounded bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.75rem] font-bold tabular-nums text-[var(--ink-muted)]">
-                            T-{String(t.templateNumber).padStart(2, "0")}
-                          </span>
+                          <span />
                           <div className="flex items-center gap-1">
                             {t.templateNumber === 1 && !isCurrent && (
                               <StatusBadge tone="success">Recommended</StatusBadge>
@@ -185,11 +181,6 @@ export default async function DocumentTemplatesPage() {
                         {/* Label */}
                         <p className="text-[0.8125rem] font-semibold leading-tight text-[var(--ink)]">
                           {t.label}
-                        </p>
-
-                        {/* Description */}
-                        <p className="text-[0.75rem] leading-snug text-[var(--ink-muted)]">
-                          {t.description}
                         </p>
 
                         {/* Plan badge */}

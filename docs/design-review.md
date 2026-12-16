@@ -886,25 +886,27 @@ the one to copy: search, one New button, a status dropdown, two-line cards.
 
 ### Z2. Lists
 
-- [ ] Z2a. The New button has five spellings: "+ New Repair Job", "New
+- [x] Z2a. The New button has five spellings: "+ New Repair Job", "New
       Quotation", "+ New Invoice", "Create Delivery Note", "+ New Credit
       Note", "+ New Receipt", "+ New Refund". One form: "New invoice".
-- [ ] Z2b. Three filter layouts. Quotations, invoices and receipts: tabs with
+- [ ] Z2b. (Partly: on a phone the search comes first and the chips sit in
+      one sideways row, two rows instead of four. The three layouts are
+      still three.) Three filter layouts. Quotations, invoices and receipts: tabs with
       counts. Job cards and refunds: dropdowns plus a Filter button. Delivery
       notes and credit notes: two rows of pills plus a Search button, which
       wrap to four rows on a phone (C5 said a phone gets one dropdown).
-- [ ] Z2c. Explanation strips on credit notes, refunds and templates ("Credit
+- [x] Z2c. Explanation strips on credit notes, refunds and templates ("Credit
       a paid sale or invoice...", "Money paid back on...", "Default template
       per document type"). Job cards' strip only repeats the count.
-- [ ] Z2d. Figure tiles that disagree with the tabs or say nothing:
+- [x] Z2d. Figure tiles that disagree with the tabs or say nothing:
       quotations "Pending 3" beside the tab "Pending 5"; invoices "28 open"
       beside "Unpaid 30" and "150 in view"; delivery notes "Unique sources"
       and "Filtered: matching filters"; credit notes and refunds round to
       "1.5M" where every other list prints the full figure.
-- [ ] Z2e. Long document numbers wrap to three or four lines in the Source
+- [x] Z2e. Long document numbers wrap to three or four lines in the Source
       column (credit notes, refunds); delivery notes' Method column is all
       dashes; a phone delivery-note card shows the client and phone twice.
-- [ ] Z2f. Templates: the title repeats the tab (B1), "T-01"/"T-02" codes,
+- [x] Z2f. Templates: the title repeats the tab (B1), "T-01"/"T-02" codes,
       teal and orange card edges outside the palette, selling lines on the
       cards.
 
@@ -939,28 +941,28 @@ the one to copy: search, one New button, a status dropdown, two-line cards.
       the save button sit, where Salesperson sits, whether tax is behind
       "More", one Cancel or two, and capitals ("New Invoice", "Create
       Invoice", "Line Items" vs "New quotation", "Save quotation").
-- [ ] Z4b. Four ways to open a form: a dialog (invoice, quotation, receipt,
+- [x] Z4b. Four ways to open a form: a dialog (invoice, quotation, receipt,
       credit note), a panel that pushes the list down with the header button
       turning into a gold Cancel (delivery note, refund).
-- [ ] Z4c. Boxes named only by their grey text: delivery note (Delivered by,
+- [x] Z4c. Boxes named only by their grey text: delivery note (Delivered by,
       Received by, method, note), receipt (customer, reference), refund
       (source); C11 and section 0 say the name sits above the box.
-- [ ] Z4d. Refund form shows "Exchange rate to UGX" every time; it is needed
+- [x] Z4d. Refund form shows "Exchange rate to UGX" every time; it is needed
       only when the source is in another currency.
-- [ ] Z4e. Create credit note opens on the newest sale, which usually has no
+- [x] Z4e. Create credit note opens on the newest sale, which usually has no
       lines, so it opens on a refusal; it carries two explanation lines; it
       asks for refund method and reference even for "Create only".
-- [ ] Z4f. Title Case titles: "Create Receipt from Invoice or Sale", "Issue
+- [x] Z4f. Title Case titles: "Create Receipt from Invoice or Sale", "Issue
       New Refund", "Refund Source", "Create Credit Note".
 
 ### Z5. PDFs clients receive
 
-- [ ] Z5a. Z1a and Z1c above.
-- [ ] Z5b. Refund PDF tells the client "Refund issued and recorded in the
+- [x] Z5a. Z1a and Z1c above.
+- [x] Z5b. Refund PDF tells the client "Refund issued and recorded in the
       finance ledger" (an internal note), and names the sale by its old long
       number.
-- [ ] Z5c. Delivery note: "Ordered on" holds a document number, reads as a
+- [x] Z5c. Delivery note: "Ordered on" holds a document number, reads as a
       date; "Order" says it.
-- [ ] Z5d. A paid invoice's top box reads "Balance due UGX 0" in the largest
+- [x] Z5d. A paid invoice's top box reads "Balance due UGX 0" in the largest
       type on the page; the total is lower down. Show the total there with
       the PAID mark.

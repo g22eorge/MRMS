@@ -122,7 +122,7 @@ export function DeliveryNoteDocument({
                 own order reference and what it was for, where the source has them. */}
             {hasValue(saleRef) ? (
               <View style={house.metaRow}>
-                <Text style={house.metaLabel}>Ordered on</Text>
+                <Text style={house.metaLabel}>Order</Text>
                 <Text style={[house.metaValue, s.metaWrap]}>{softBreaks(saleRef)}</Text>
               </View>
             ) : null}

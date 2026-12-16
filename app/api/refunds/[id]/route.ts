@@ -145,7 +145,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       refund.createdBy?.name ? `Issued by: ${refund.createdBy.name}` : null,
     ].filter(Boolean).join("\n"),
     paymentTo: null,
-    termsText: "Refund issued and recorded in the finance ledger.",
+    // Nothing internal on paper the client keeps (design review Z5b).
+    termsText: null,
   });
 
   try {

@@ -1,6 +1,9 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+
+import { Modal, ModalHeader, type ModalSize } from "@/components/ui/Modal";
 
 /**
  * Disclosure — client-side reveal for "New X" create forms whose trigger button
@@ -14,7 +17,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
  * the trigger button and the form sit together, prefer `InlineCreate` instead.
  */
 
-type DisclosureContextValue = { open: boolean; toggle: () => void };
+type DisclosureContextValue = { open: boolean; toggle: () => void; close: () => void };
 
 const DisclosureContext = createContext<DisclosureContextValue | null>(null);
 
@@ -27,7 +30,7 @@ function useDisclosureContext() {
 export function Disclosure({ children, defaultOpen = false }: { children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <DisclosureContext.Provider value={{ open, toggle: () => setOpen((value) => !value) }}>
+    <DisclosureContext.Provider value={{ open, toggle: () => setOpen((value) => !value), close: () => setOpen(false) }}>
       {children}
     </DisclosureContext.Provider>
   );
@@ -62,4 +65,34 @@ export function DisclosureButton({
 export function DisclosurePanel({ children }: { children: ReactNode }) {
   const { open } = useDisclosureContext();
   return open ? <>{children}</> : null;
+}
+
+/**
+ * The same form in a dialog, the way the other document lists open theirs.
+ * It closes when the address changes, which is how a server action that
+ * redirects back with a message says it is done.
+ */
+export function DisclosureDialog({
+  title,
+  size = "md",
+  children,
+}: {
+  title: string;
+  size?: ModalSize;
+  children: ReactNode;
+}) {
+  const { open, close } = useDisclosureContext();
+  const search = useSearchParams().toString();
+  const seen = useRef(search);
+  useEffect(() => {
+    if (seen.current === search) return;
+    seen.current = search;
+    close();
+  }, [search, close]);
+  return (
+    <Modal open={open} onClose={close} size={size} ariaLabel={title}>
+      <ModalHeader title={title} onClose={close} />
+      {children}
+    </Modal>
+  );
 }

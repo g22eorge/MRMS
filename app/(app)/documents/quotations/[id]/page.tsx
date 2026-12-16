@@ -291,7 +291,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
             </div>
 
             <div className={cardClass}>
-              <div className={cardHeadClass}>Line Items{isEdit && quotation.status === "DRAFT" ? " · editing" : ""}</div>
+              <div className={cardHeadClass}>Line items{isEdit && quotation.status === "DRAFT" ? " · editing" : ""}</div>
               {isEdit && quotation.status === "DRAFT" ? (
                 <>
                   <div className="divide-y divide-[var(--line)]">

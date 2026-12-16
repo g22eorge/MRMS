@@ -750,14 +750,14 @@ export default async function ReceiptsPage({
             </div>
           );
         })}
-        {payments.length === 0 ? <DocumentEmptyState message="No receipts yet. Record a payment with + New Receipt." /> : null}
+        {payments.length === 0 ? <DocumentEmptyState message="No receipts yet. Record a payment with New receipt." /> : null}
       </div>
 
       <div className="hidden md:block">
         <DataTable stickyHeader
           rows={payments}
           getRowKey={(p) => p.id}
-          empty="No receipts yet. Record a payment with + New Receipt."
+          empty="No receipts yet. Record a payment with New receipt."
           columns={[
             {
               // Who paid first and bold; the receipt number quiet under it.

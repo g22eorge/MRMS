@@ -56,7 +56,11 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
   const preset = initialSourceKey && eligibleSources.some((s) => s.key === initialSourceKey) ? initialSourceKey : null;
   const [open, setOpen] = useState(false);
   const [ask, confirmDialog] = useConfirm();
-  const [sourceKey, setSourceKey] = useState(preset ?? eligibleSources[0]?.key ?? "");
+  // Start on a document that has lines to pick: the newest sale often has
+  // none, and opening on it opened on a refusal (design review Z4e).
+  const [sourceKey, setSourceKey] = useState(preset ?? eligibleSources.find((s) => s.items.length > 0)?.key ?? "");
+  // Method and reference belong to a refund; "Create only" does not ask.
+  const [refundNow, setRefundNow] = useState(false);
   // Opened after the page has hydrated: the dialog renders into a portal the
   // server never draws, so starting it open made the two disagree.
   useEffect(() => {
@@ -65,7 +69,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
     return () => window.clearTimeout(timer);
   }, [preset]);
   const selected = useMemo(
-    () => eligibleSources.find((s) => s.key === sourceKey) ?? eligibleSources[0] ?? null,
+    () => eligibleSources.find((s) => s.key === sourceKey) ?? null,
     [eligibleSources, sourceKey],
   );
   const isForeign = selected ? selected.currency !== baseCurrency : false;
@@ -91,17 +95,16 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
         onClick={() => setOpen(true)}
         className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]"
       >
-        + New Credit Note
+        New credit note
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} size="xl" ariaLabel="Create Credit Note">
+      <Modal open={open} onClose={() => setOpen(false)} size="xl" ariaLabel="New credit note">
         <ModalHeader
-          title="Create Credit Note"
-          subtitle="Pick the sale or invoice, then the lines coming back."
+          title="New credit note"
           onClose={() => setOpen(false)}
         />
 
-        {eligibleSources.length > 0 && selected ? (
+        {eligibleSources.length > 0 ? (
           <form action={action} className="space-y-3 p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.4fr_1fr]">
               <label className="min-w-0 space-y-1">
@@ -109,7 +112,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                 <DocumentSourcePicker
                   name="sourceKey"
                   required
-                  defaultValue={selected.key}
+                  defaultValue={selected?.key}
                   onSelect={setSourceKey}
                   groups={[
                     { label: "Returnable sales", options: sales.map(toOption) },
@@ -130,6 +133,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
               </label>
             </div>
 
+            {selected ? (
             <div className="max-h-[360px] overflow-y-auto rounded-xl border border-[var(--line)]">
               {selected.items.length === 0 ? (
                 <p className="px-3 py-4 text-sm text-[var(--ink-muted)]">
@@ -165,7 +169,15 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                 </label>
               ))}
             </div>
+            ) : null}
 
+            <CheckboxField
+              label="Put the items back in stock and refund them now"
+              checked={refundNow}
+              onChange={setRefundNow}
+            />
+
+            {refundNow ? (
             <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)]/40 p-3 sm:grid-cols-[1fr_1.2fr]">
               <label className="space-y-1">
                 <label htmlFor="f-method" className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Refund method</label>
@@ -185,7 +197,7 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                   className="h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)]"
                 />
               </label>
-              {isForeign ? (
+              {isForeign && selected ? (
                 <label className="space-y-1 sm:col-span-2">
                   <span className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">Exchange rate to {baseCurrency} <span className="font-normal normal-case">(required to refund now)</span></span>
                   <input aria-label="Exchange rate to UGX"
@@ -196,10 +208,8 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
                   />
                 </label>
               ) : null}
-              <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">
-                &ldquo;Return &amp; refund now&rdquo; also restocks the items and refunds them in full.
-              </p>
             </div>
+            ) : null}
 
             <div className="flex flex-wrap justify-end gap-2">
               <button
@@ -209,16 +219,19 @@ export function CreateCreditNoteDialog({ eligibleSources, action, returnAndRefun
               >
                 Cancel
               </button>
-              <SubmitButton bare disabled={selected.items.length === 0}
- className="rounded-lg border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:border-[var(--accent)]/50 disabled:cursor-not-allowed disabled:opacity-40">
-                Create only
+              {!refundNow ? (
+              <SubmitButton bare disabled={!selected || selected.items.length === 0}
+ className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+                Create credit note
               </SubmitButton>
-              <SubmitButton bare disabled={selected.items.length === 0}
+              ) : (
+              <SubmitButton bare disabled={!selected || selected.items.length === 0}
  formAction={returnAndRefundAction}
  onClick={submitAfterConfirm(ask, { title: "Return and refund now?", description: "This creates the credit note, puts the selected items back in stock and refunds them in full.", confirmLabel: "Return and refund" })}
  className="btn-premium rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
                 Return &amp; refund now
               </SubmitButton>
+              )}
             </div>
           </form>
         ) : (

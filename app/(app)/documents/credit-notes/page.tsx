@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
-import { formatMoney, formatMoneyCompact } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -708,7 +708,6 @@ export default async function CreditNotesPage({
 
       {/* Header + KPIs */}
       <PageHeader
-        description="Credit a paid sale or invoice and restock returns. To pay money out, use Refunds."
         actions={
           <>
             {pendingReturn > 0 && (
@@ -752,7 +751,7 @@ export default async function CreditNotesPage({
         }
         kpis={[
           { label: "Total", value: creditNotesTotal, sub: "credit notes" },
-          { label: "Total Value", value: formatMoneyCompact(totalValue, currency), sub: "issued" },
+          { label: "Total Value", value: formatMoney(totalValue, currency), sub: "issued" },
           { label: "Pending Return", value: pendingReturn, sub: "items not received back", valueClass: pendingReturn > 0 ? "text-amber-600" : undefined },
           { label: "Settled", value: creditNotesTotal - pendingReturn, sub: "items returned", valueClass: "text-emerald-600" },
         ]}
@@ -776,7 +775,7 @@ export default async function CreditNotesPage({
         keepQuery={{ branch: branchView.picked ?? "" }}
         searchPlaceholder="Search customer, credit note, sale or invoice…"
       >
-        <div className="flex gap-1">
+        <div className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
           {/* Built through URLSearchParams, not string concatenation: a search
               for "Sam & Co" put a bare & in the href, so following a chip
               silently dropped everything after it and the search reset. A # in
@@ -790,9 +789,9 @@ export default async function CreditNotesPage({
                 ...(periodFilter !== "all" ? { period: periodFilter } : {}),
                 ...(branchView.picked ? { branch: branchView.picked } : {}),
               }).toString()}`}
-              className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${filter === f ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${filter === f ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
             >
-              {f === "all" ? "All" : f === "pending" ? "Awaiting Return" : "Items Received"}
+              {f === "all" ? "All" : f === "pending" ? "Awaiting return" : "Items received"}
             </Link>
           ))}
         </div>
@@ -856,7 +855,7 @@ export default async function CreditNotesPage({
           {
             key: "sale",
             header: "Source",
-            className: "text-[var(--ink-muted)]",
+            className: "whitespace-nowrap text-[var(--ink-muted)]",
             cell: (cn) => creditNoteParent(cn).reference || "—",
           },
           {

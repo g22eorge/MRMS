@@ -551,7 +551,7 @@ export default async function InvoiceDetailPage({
           {/* Main column */}
           <div className="flex min-w-0 flex-col gap-4">
             <div className={cardClass}>
-              <div className={cardHeadClass}>Line Items</div>
+              <div className={cardHeadClass}>Line items</div>
               {invoice.lines.length ? (
                 <>
                   <DataTable
@@ -665,7 +665,7 @@ export default async function InvoiceDetailPage({
 
             {invoice.payments.length > 0 && (
               <div className={cardClass}>
-                <div className={cardHeadClass}>Payment History</div>
+                <div className={cardHeadClass}>Payment history</div>
                 <DataTable
                   frameless
                   rows={invoice.payments}
@@ -700,7 +700,7 @@ export default async function InvoiceDetailPage({
 
             {(invoice.creditNotes.length > 0 || invoice.refunds.length > 0) && (
               <div className={cardClass}>
-                <div className={cardHeadClass}>Credit Notes &amp; Refunds</div>
+                <div className={cardHeadClass}>Credit notes &amp; refunds</div>
                 {invoice.creditNotes.length > 0 && (
                   <DataTable
                     frameless
@@ -769,7 +769,7 @@ export default async function InvoiceDetailPage({
 
             {invoice.deliveryNotes.length > 0 && (
               <div className={cardClass}>
-                <div className={cardHeadClass}>Delivery Notes</div>
+                <div className={cardHeadClass}>Delivery notes</div>
                 <DataTable
                   frameless
                   rows={invoice.deliveryNotes}

@@ -44,6 +44,7 @@ const s = StyleSheet.create({
   cellLbl: { fontSize: LABEL_SZ, fontFamily: "Helvetica-Bold", color: MUTED, letterSpacing: 0.6, textTransform: "uppercase" },
   cellVal: { fontSize: 10, fontFamily: "Helvetica-Bold", color: INK, marginTop: 2 },
   cellDue: { fontSize: 10, fontFamily: "Helvetica-Bold", color: "#B45309", marginTop: 2 },
+  cellPaid: { fontSize: 10, fontFamily: "Helvetica-Bold", color: "#15803D", marginTop: 2 },
 
   parties: { flexDirection: "row", gap: 14, marginTop: SP.md },
   party: { flex: 1, backgroundColor: SHADE, borderRadius: 3, padding: 9 },
@@ -132,10 +133,14 @@ export function InvoiceDocumentItemized(props: Props) {
   // What is charged, what has been paid, what is left. Paid appears once
   // something has been paid; the due date only when one was set.
   const anythingPaid = Boolean(props.paymentMade && /[1-9]/.test(props.paymentMade));
-  const balance = props.balanceDue ?? (props.isPaid ? null : props.totalAmountPayable);
-  const strip: Array<{ label: string; value: string; due?: boolean }> = [
-    { label: "Invoice total", value: props.totalAmountPayable },
-    ...(anythingPaid ? [{ label: "Amount paid", value: props.paymentMade as string }] : []),
+  // Nothing owed means no balance line: a paid invoice's top box showed
+  // "Balance due UGX 0" in its largest type (design review Z5d).
+  const rawBalance = props.balanceDue ?? (props.isPaid ? null : props.totalAmountPayable);
+  const balance = rawBalance && /[1-9]/.test(rawBalance) ? rawBalance : null;
+  const paidInFull = Boolean(props.isPaid && !balance);
+  const strip: Array<{ label: string; value: string; due?: boolean; paid?: boolean }> = [
+    { label: paidInFull ? "Paid in full" : "Invoice total", value: props.totalAmountPayable, paid: paidInFull },
+    ...(anythingPaid && !paidInFull ? [{ label: "Amount paid", value: props.paymentMade as string }] : []),
     ...(balance ? [{ label: "Balance due", value: balance, due: !props.isPaid }] : []),
     ...(hasValue(props.paymentTerms) ? [{ label: "Payment terms", value: props.paymentTerms as string }] : []),
     ...(hasValue(props.dueDate) ? [{ label: "Due date", value: props.dueDate as string }] : []),
@@ -168,7 +173,7 @@ export function InvoiceDocumentItemized(props: Props) {
           {strip.map((c, i) => (
             <View key={c.label} style={i === 0 ? s.cellFirst : s.cell}>
               <Text style={s.cellLbl}>{c.label}</Text>
-              <Text style={c.due ? s.cellDue : s.cellVal}>{c.value}</Text>
+              <Text style={c.paid ? s.cellPaid : c.due ? s.cellDue : s.cellVal}>{c.value}</Text>
             </View>
           ))}
         </View>

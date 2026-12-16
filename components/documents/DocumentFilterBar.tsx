@@ -50,12 +50,12 @@ export function PeriodFilterChips({
   }
 
   return (
-    <div className="flex gap-1">
+    <div className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
       {options.map(({ key, label }) => (
         <Link
           key={key}
           href={buildHref(key)}
-          className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${
+          className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${
             active === key
               ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
               : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
@@ -143,9 +143,7 @@ export function DocumentFilterBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <PeriodFilterChips active={period} options={periodOptions} buildHref={buildHref} />
-      {children}
-      <form method="GET" className="flex min-w-[140px] flex-1 gap-2">
+      <form method="GET" className="order-first flex w-full gap-2 sm:order-none sm:w-auto sm:min-w-[140px] sm:flex-1">
         {keepInputs}
         {Object.entries(extraQuery).map(([key, value]) =>
           value && value !== "all" ? <input key={key} type="hidden" name={key} value={value} /> : null,
@@ -164,6 +162,8 @@ export function DocumentFilterBar({
           Search
         </button>
       </form>
+      <PeriodFilterChips active={period} options={periodOptions} buildHref={buildHref} />
+      {children}
       {showReset && hasFilters ? (
         <Link href={resetHref} className="text-[0.75rem] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]">
           Reset

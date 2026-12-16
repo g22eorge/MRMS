@@ -145,7 +145,7 @@ test("receipts: the source-picker dropdown is not clipped by the modal panel", a
   await page.goto("/documents/receipts");
   await page.waitForLoadState("networkidle");
 
-  await page.getByRole("button", { name: "+ New Receipt" }).click();
+  await page.getByRole("button", { name: "New receipt" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 
@@ -210,7 +210,7 @@ test("delivery notes: the source-picker list flips above the input when it sits 
   await page.goto("/documents/delivery-notes");
   await page.waitForLoadState("networkidle");
 
-  await page.getByRole("button", { name: "Create Delivery Note" }).click();
+  await page.getByRole("button", { name: "New delivery note" }).click();
   const input = page.getByPlaceholder("Search invoices and sales by customer, number or job…");
   await input.click();
   const listbox = page.getByRole("listbox");
@@ -235,7 +235,20 @@ test("delivery notes: the source-picker list flips above the input when it sits 
       }
       ancestor = ancestor.parentElement;
     }
-    if (!scrolled) window.scrollBy(0, r.bottom - target);
+    if (!scrolled) {
+      // The form now opens in a dialog that does not scroll at this height:
+      // move the dialog down instead, by offset rather than transform, which
+      // would become the fixed list's containing block and hide the defect.
+      // The dialog's panel, not the fixed overlay around it.
+      const panel = el.closest('[role="dialog"] .panel-shadow') as HTMLElement | null;
+      if (panel) {
+        panel.style.top = `${target - r.bottom}px`;
+        window.dispatchEvent(new Event("scroll"));
+        window.dispatchEvent(new Event("resize"));
+      } else {
+        window.scrollBy(0, r.bottom - target);
+      }
+    }
   });
   // The picker re-caps its fixed list on scroll (capture phase, so container
   // scrolls count). Settled means: inside the window and clear of the input —

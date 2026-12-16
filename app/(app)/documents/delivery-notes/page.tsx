@@ -45,7 +45,7 @@ import {
 } from "@/components/documents";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
-import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
+import { Disclosure, DisclosureButton, DisclosureDialog } from "@/components/shared/Disclosure";
 import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
@@ -369,13 +369,10 @@ export default async function DeliveryNotesPage({
   }
 
   // KPIs are whole-dataset aggregates, independent of the current page/filters.
-  const [totalNotes, thisMonth, distinctInvoiceSources, distinctSaleSources] = await Promise.all([
+  const [totalNotes, thisMonth] = await Promise.all([
     prisma.deliveryNote.count({ where: { orgId, ...branchView.where } }).catch(() => 0),
     prisma.deliveryNote.count({ where: { orgId, ...branchView.where, deliveredAt: { gte: monthStartDate } } }).catch(() => 0),
-    prisma.deliveryNote.findMany({ where: { orgId, ...branchView.where, invoiceId: { not: null } }, distinct: ["invoiceId"], select: { invoiceId: true } }).catch(() => [] as { invoiceId: string | null }[]),
-    prisma.deliveryNote.findMany({ where: { orgId, ...branchView.where, saleId: { not: null } }, distinct: ["saleId"], select: { saleId: true } }).catch(() => [] as { saleId: string | null }[]),
   ]);
-  const uniqueSources = distinctInvoiceSources.length + distinctSaleSources.length;
   const pageRows = notes;
   const deliveryNotesHrefFilters = {
     q,
@@ -457,16 +454,13 @@ export default async function DeliveryNotesPage({
       <DocumentPageHeader
         action={
           <DisclosureButton
-            label="Create Delivery Note"
-            openLabel="Cancel"
-            className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem]"
+            label="New delivery note"
+            className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"
           />
         }
         kpis={[
-          { label: "Total Notes", value: totalNotes, sub: "all time" },
-          { label: "This Month", value: thisMonth, sub: "delivered", accent: true },
-          { label: "Unique Sources", value: uniqueSources, sub: "invoices & sales" },
-          { label: "Filtered", value: filteredCount, sub: "matching filters" },
+          { label: "Delivery notes", value: totalNotes, sub: "all time" },
+          { label: "This month", value: thisMonth, sub: "delivered", accent: true },
         ]}
       />
 
@@ -478,42 +472,54 @@ export default async function DeliveryNotesPage({
         <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
-      <DisclosurePanel>
+      <DisclosureDialog title="New delivery note">
       {hasDeliverySources ? (
-        <div id="create-delivery-note" className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
-          <div className="border-b border-[var(--line)] px-4 py-2.5 text-[0.75rem] font-semibold text-[var(--ink)]">
-            Create Delivery Note from an invoice or sale
-          </div>
-          <form action={createDeliveryNoteAction} className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="sm:col-span-2">
-              <DocumentSourcePicker
-                name="sourceKey"
-                required
-                groups={deliverySourceGroups}
-                placeholder="Search invoices and sales by customer, number or job…"
-                emptyLabel="No invoice or sale matches that"
-              />
+          <form id="create-delivery-note" action={createDeliveryNoteAction} className="flex flex-col gap-3 p-4">
+            <div className="block text-xs font-semibold text-[var(--ink-muted)]">
+              For <span className="text-red-500">*</span>
+              <div className="mt-1 font-normal">
+                <DocumentSourcePicker
+                  name="sourceKey"
+                  required
+                  groups={deliverySourceGroups}
+                  placeholder="Search invoices and sales by customer, number or job…"
+                  emptyLabel="No invoice or sale matches that"
+                />
+              </div>
             </div>
-            <input aria-label="Delivered by" name="deliveredByName" required placeholder="Delivered by" className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm" />
-            <input aria-label="Received by" name="receivedByName" required placeholder="Received by" className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm" />
-            <select aria-label="Delivery method" name="deliveryMethod" defaultValue="" className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm">
-              <option value="">No method</option>
-              {DELIVERY_METHODS.map((method) => <option key={method} value={method}>{method.replaceAll("_", " ")}</option>)}
-            </select>
-            <input aria-label="Note" name="note" placeholder="Optional note" className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 text-sm" />
-            <SubmitButton bare pendingLabel="Creating…" className="btn-premium h-9 rounded-lg px-5 text-sm font-semibold disabled:opacity-60">Create Delivery Note</SubmitButton>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                Delivered by <span className="text-red-500">*</span>
+                <input name="deliveredByName" required className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
+              </label>
+              <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                Received by <span className="text-red-500">*</span>
+                <input name="receivedByName" required className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
+              </label>
+            </div>
+            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Method
+              <select name="deliveryMethod" defaultValue="" className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
+                <option value="">Not set</option>
+                {DELIVERY_METHODS.map((method) => <option key={method} value={method}>{method.charAt(0) + method.slice(1).toLowerCase().replaceAll("_", " ")}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Note
+              <input name="note" placeholder="Optional" className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50" />
+            </label>
+            <SubmitButton bare pendingLabel="Creating…" className="btn-premium h-10 w-full rounded-lg px-3 text-sm font-bold disabled:opacity-60">Create delivery note</SubmitButton>
           </form>
-        </div>
       ) : (
-        <div id="create-delivery-note" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-          <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">No invoices or sales are available for delivery notes yet.</p>
+        <div id="create-delivery-note" className="p-4">
+          <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">No invoices or sales to deliver yet.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/documents/invoices?create=1#create-invoice" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Create invoice</Link>
             {hasPos ? <Link href="/pos" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]">Open POS</Link> : null}
           </div>
         </div>
       )}
-      </DisclosurePanel>
+      </DisclosureDialog>
 
       <DocumentFilterBar
         basePath="/documents/delivery-notes"
@@ -555,18 +561,11 @@ export default async function DeliveryNotesPage({
         columns={[
           {
             key: "note",
-            header: "Delivery Note",
+            header: "Delivery note",
             cell: (n) => (
               <>
                 <p className="mono font-bold text-[var(--ink)]">{n.deliveryNoteNumber}</p>
                 <p className="text-[0.75rem] text-[var(--ink-muted)]">{n.deliveredByName} → {n.receivedByName}</p>
-                {/* Client + source visible on mobile (those columns hidden at md/lg) */}
-                <p className="mt-0.5 font-medium text-[var(--ink)] lg:hidden">
-                  {clientDisplayName(n.invoice?.job?.client ?? n.invoice?.client ?? n.sale?.client, "")}
-                </p>
-                {noteContact(n).phone ? (
-                  <div className="lg:hidden"><PhoneLinks phone={noteContact(n).phone} /></div>
-                ) : null}
               </>
             ),
           },
@@ -577,7 +576,7 @@ export default async function DeliveryNotesPage({
             className: "hidden md:table-cell",
             cell: (n) =>
               n.invoice ? (
-                <Link className="mono font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={n.invoice.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : "/documents/invoices"}>
+                <Link className="mono whitespace-nowrap font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={n.invoice.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : "/documents/invoices"}>
                   {n.invoice.invoiceNumber}{n.invoice.job ? ` / ${n.invoice.job.jobNumber}` : ""}
                 </Link>
               ) : n.sale ? (
@@ -608,18 +607,19 @@ export default async function DeliveryNotesPage({
               </>
             ),
           },
-          {
+          // A column of dashes says nothing: shown only when a note on the page has a method.
+          ...(pageRows.some((n) => n.deliveryMethod) ? [{
             key: "method",
             header: "Method",
             headerClassName: "hidden lg:table-cell",
             className: "hidden lg:table-cell",
-            cell: (n) =>
+            cell: (n: (typeof pageRows)[number]) =>
               n.deliveryMethod ? (
                 <span className="rounded-full border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-0.5 font-semibold text-[var(--ink-muted)]">
                   {n.deliveryMethod.replaceAll("_", " ")}
                 </span>
               ) : "-",
-          },
+          }] : []),
         ]}
         actions={(n) => {
           const { phone: recipientPhone, email: recipientEmail } = noteContact(n);

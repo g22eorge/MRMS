@@ -204,24 +204,14 @@ export default async function JobCardsPage({
   return (
     <section className="space-y-4">
 
-      {/* ── Mobile: tap any job → Job Card button at the bottom ── */}
-      <div className="sm:hidden rounded-xl border border-sky-500/20 bg-sky-500/6 px-4 py-3">
-        <p className="text-[0.75rem] font-semibold text-sky-500 mb-1">Print a job card</p>
-        <p className="text-[0.8125rem] text-[var(--ink-muted)] leading-relaxed">
-          Tap a job, then <strong className="text-[var(--ink)]">Generate Job Card</strong> at the bottom of the screen.
-        </p>
-      </div>
-
       {/* Action row */}
       <PageHeader
-        description={`${total} job card${total === 1 ? "" : "s"}`}
         actions={canFollow("/jobs/new", user) ? (
           <Link
             href="/jobs/new"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-bold text-black transition hover:brightness-105"
+            className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-3.5 w-3.5"><path d="M12 5v14M5 12h14" /></svg>
-            New Repair Job
+            New job
           </Link>
           ) : undefined
         }
