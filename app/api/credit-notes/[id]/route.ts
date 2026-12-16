@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
 
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, roundMoney } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { requireOrgSession } from "@/lib/org-context";
@@ -77,6 +77,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const parent = creditNoteParent(creditNote);
   const refundedTotal = creditNote.refunds.reduce((sum, refund) => sum + refund.amount, 0);
   const outstandingCredit = Math.max(0, creditNote.totalAmount - refundedTotal);
+  // The lines are before tax; the credit is the whole amount. The difference
+  // is the tax credited back, and is printed so the figures add up.
+  const linesTotal = creditNote.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const taxCredited = creditNote.items.length > 0 ? roundMoney(creditNote.totalAmount - linesTotal, currency) : 0;
   const lineItems: EagleInfoLineItem[] = creditNote.items.length > 0
     ? creditNote.items.map((item) => ({
         name: item.description,
@@ -112,7 +116,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     clientAccountNumber: parent.client?.accountNumber ?? null,
     clientLocation: null,
     lineItems,
-    subTotal: formatMoney(creditNote.totalAmount, currency),
+    subTotal: formatMoney(taxCredited > 0 ? linesTotal : creditNote.totalAmount, currency),
+    vatLabel: taxCredited > 0 ? (branding.vatLabel?.trim() || "VAT") : null,
+    vatAmount: taxCredited > 0 ? formatMoney(taxCredited, currency) : null,
     // Lead with the credit issued rather than what is left outstanding on it.
     headlineLabel: "Credit Issued",
     headlineAmount: formatMoney(creditNote.totalAmount, currency),

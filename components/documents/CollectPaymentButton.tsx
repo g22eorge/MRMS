@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Modal, ModalHeader } from "@/components/ui/Modal";
+import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
+import { eatDateKey } from "@/lib/date-eat";
 
 const PAYMENT_METHODS = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"] as const;
 
@@ -37,6 +39,7 @@ export function CollectPaymentButton({
   const [method, setMethod] = useState<string>("CASH");
   const [reference, setReference] = useState("");
   const [rate, setRate] = useState("");
+  const [paidOn, setPaidOn] = useState(() => eatDateKey());
 
   const isForeign = currency !== baseCurrency;
 
@@ -58,6 +61,7 @@ export function CollectPaymentButton({
           method,
           reference: reference.trim() || undefined,
           exchangeRateToBase: isForeign ? rate.trim() : undefined,
+          paidOn,
         }),
       });
       if (!res.ok) {
@@ -88,22 +92,28 @@ export function CollectPaymentButton({
       <Modal open={open} onClose={() => setOpen(false)} size="sm" ariaLabel="Collect payment">
         <ModalHeader title="Collect payment" subtitle={`Balance ${new Intl.NumberFormat().format(Math.max(0, Math.round(balance)))} ${currency}`} onClose={() => setOpen(false)} />
         <div className="flex flex-col gap-3 p-4">
-          <div>
-            <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Amount ({currency})</label>
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0" className={inputClass} autoFocus />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="collect-amount" className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Amount ({currency})</label>
+              <input id="collect-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0" className={inputClass} autoFocus />
+            </div>
+            <div>
+              <label htmlFor="collect-paid-on" className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Date paid</label>
+              <input id="collect-paid-on" type="date" value={paidOn} max={eatDateKey()} onChange={(e) => setPaidOn(e.target.value)} className={inputClass} />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</label>
-              <select aria-label="Method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
+              <label htmlFor="collect-method" className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</label>
+              <select id="collect-method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
                 {PAYMENT_METHODS.map((m) => (
-                  <option key={m} value={m}>{m.replaceAll("_", " ")}</option>
+                  <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</label>
-              <input aria-label="Reference" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" className={inputClass} />
+              <label htmlFor="collect-reference" className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</label>
+              <input id="collect-reference" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" className={inputClass} />
             </div>
           </div>
           {isForeign && (

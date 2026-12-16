@@ -1,5 +1,6 @@
 import type { PaymentMethod } from "@prisma/client";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
+import { paidOnFromInput } from "@/lib/commercial/payment-date";
 import { overBalanceMessage } from "@/lib/commercial/payment-refusals";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
   if (!invoiceId || !amount || amount <= 0) {
     return new Response("Invalid input", { status: 400 });
   }
+  const paidOn = paidOnFromInput(typeof body.paidOn === "string" ? body.paidOn : "");
+  if (!paidOn.ok) return new Response(paidOn.error, { status: 400 });
 
   // Staff limited to a branch take payments on that branch's invoices only
   // (ADR-012); one of another branch is "not found", like one of another business.
@@ -72,7 +75,7 @@ export async function POST(request: Request) {
         exchangeRateToBase: rawRate ? Number(rawRate) : null,
         method,
         reference,
-        receivedAt: new Date(),
+        receivedAt: paidOn.at,
       }),
     );
     if (result.status === "NOT_FOUND") return new Response("Invoice not found", { status: 404 });

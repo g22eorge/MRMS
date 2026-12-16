@@ -1,3 +1,5 @@
+import { currencyDecimals } from "@/lib/currency";
+
 /**
  * Amount in words, for the line a receipt carries under its total.
  *
@@ -79,7 +81,10 @@ export function amountInWords(amount: number, currency: string): string {
   const names = CURRENCY_NAMES[code] ?? { major: code, minor: "Cents" };
 
   const negative = amount < 0;
-  const absolute = Math.abs(amount);
+  // A currency with no minor unit (UGX) reads in whole units, rounded the
+  // way its printed figure is: 7,214,899.96 is "Seven Million ... Nine
+  // Hundred", never "... and Ninety-Six Cents".
+  const absolute = currencyDecimals(code) === 0 ? Math.round(Math.abs(amount)) : Math.abs(amount);
   const whole = Math.floor(absolute);
   // Rounded, not truncated: 0.005 short of a unit should read as the unit, the
   // same way the formatted figure beside it rounds.

@@ -69,6 +69,12 @@ describe("amountInWords", () => {
     expect(amountInWords(-1500, "UGX")).toBe("Minus Ugandan Shillings One Thousand Five Hundred Only");
   });
 
+  it("rounds a currency with no minor unit to whole units, as its figure is printed", () => {
+    expect(amountInWords(7_214_899.96, "UGX")).toBe(
+      "Ugandan Shillings Seven Million Two Hundred and Fourteen Thousand Nine Hundred Only",
+    );
+  });
+
   it("reads zero as zero, not as an empty line", () => {
     expect(amountInWords(0, "UGX")).toBe("Ugandan Shillings Zero Only");
   });

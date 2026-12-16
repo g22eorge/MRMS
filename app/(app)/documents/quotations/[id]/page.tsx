@@ -222,7 +222,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       )}
       {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
       <Link prefetch={false} href={`/api/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
-      {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link> : null}
+      {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">{canEdit ? "Edit" : "Change customer name"}</Link> : null}
     </>
   );
 
@@ -401,11 +401,20 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                     rows={quotation.items}
                     getRowKey={(l) => l.id}
                     dense
+                    renderMobileCard={(row) => (
+                      <div className="space-y-1 px-4 py-3">
+                        <div className="font-medium">{row.description}</div>
+                        <div className="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                          <span className="mono tabular-nums text-[var(--ink-muted)]">{row.quantity} × {formatMoney(row.unitPrice, currency)}</span>
+                          <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span>
+                        </div>
+                      </div>
+                    )}
                     columns={[
                       { key: "description", header: "Description", cell: (row) => <span className="font-medium">{row.description}</span> },
                       { key: "quantity", header: "Qty", align: "center", className: "w-[60px] whitespace-nowrap tabular-nums", cell: (row) => <span>{row.quantity}</span> },
                       { key: "unitPrice", header: "Unit Price", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono tabular-nums">{formatMoney(row.unitPrice, currency)}</span> },
-                      { key: "total", header: "Total", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span> },
+                      { key: "total", header: "Amount", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span> },
                     ]}
                   />
                   <div className="flex flex-col items-end gap-1 border-t border-[var(--line)] px-4 py-3">

@@ -9,6 +9,7 @@ import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { formatMoney, normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
+import { paidOnFromInput, redatePayment } from "@/lib/commercial/payment-date";
 import { can } from "@/lib/permissions";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
@@ -119,6 +120,7 @@ export default async function ReceiptsPage({
     const methodRaw = String(formData.get("method") ?? "CASH").trim();
     const reference = String(formData.get("reference") ?? "").trim();
     const currency = normalizeCurrency(formData.get("currency"), baseCurrency);
+    const paidOn = paidOnFromInput(String(formData.get("paidOn") ?? ""));
     if (!sourceId || !["invoice", "sale"].includes(sourceType)) return { error: "Choose the invoice or sale this receipt is for." };
     if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter an amount greater than zero." };
 
@@ -130,6 +132,7 @@ export default async function ReceiptsPage({
       // lib/commercial/invoice-payments.ts. The payment is in the invoice's
       // own currency; the form's rate is used when the invoice has none.
       const rateRaw = String(formData.get("exchangeRateToBase") ?? "").replace(/,/g, "").trim();
+      if (!paidOn.ok) return { error: paidOn.error };
       const result = await prisma.$transaction((tx) =>
         recordInvoicePayment(tx, {
           orgId,
@@ -140,6 +143,7 @@ export default async function ReceiptsPage({
           ...(rateRaw ? { exchangeRateToBase: Number(rateRaw) } : {}),
           method,
           reference,
+          receivedAt: paidOn.at,
         }),
       );
       if (result.status === "NOT_FOUND") return { error: "That invoice could not be found." };
@@ -158,6 +162,7 @@ export default async function ReceiptsPage({
         return { error: `That is more than the balance — ${formatMoney(saleOwed, normalizeCurrency(sale.currency, baseCurrency))} outstanding.` };
       }
       const saleCurrency = normalizeCurrency(sale.currency, baseCurrency);
+      if (!paidOn.ok) return { error: paidOn.error };
       if (saleCurrency !== baseCurrency || currency !== baseCurrency) {
         return { error: `Receipts for ${saleCurrency} sales are not supported yet — record the payment on the sale itself.` };
       }
@@ -176,8 +181,8 @@ export default async function ReceiptsPage({
         if (dup) { deduped = true; return; }
         // The payment goes on its sale's branch (ADR-012).
         const branchId = await branchForNewRecord(tx, orgId, null, locked?.branchId);
-        const payment = await tx.payment.create({ data: { orgId, branchId, saleId: sale.id, amount, method, reference: reference || null, currency: saleCurrency, createdById: user.id } });
-        await createReceiptForPayment(tx, { orgId, paymentId: payment.id, saleId: sale.id, clientId: sale.clientId, amount, currency: saleCurrency, issuedById: user.id });
+        const payment = await tx.payment.create({ data: { orgId, branchId, saleId: sale.id, amount, method, reference: reference || null, currency: saleCurrency, createdById: user.id, receivedAt: paidOn.at } });
+        await createReceiptForPayment(tx, { orgId, paymentId: payment.id, saleId: sale.id, clientId: sale.clientId, amount, currency: saleCurrency, issuedById: user.id, date: paidOn.at });
         await syncSalePaymentState(tx, { orgId, saleId: sale.id });
       });
       if (overBy !== null) return { error: `That is more than the balance — ${formatMoney(overBy, saleCurrency)} outstanding.` };
@@ -203,7 +208,8 @@ export default async function ReceiptsPage({
     const methodRaw = String(formData.get("method") ?? "CASH").trim();
     const reference = String(formData.get("reference") ?? "").trim();
     const note = String(formData.get("note") ?? "").trim();
-    const issueDateRaw = String(formData.get("issueDate") ?? "").trim();
+    const paidOn = paidOnFromInput(String(formData.get("paidOn") ?? ""));
+    if (!paidOn.ok) redirect(`/documents/receipts?error=${encodeURIComponent(paidOn.error)}`);
     if (!paymentId) return;
     if (!Number.isFinite(amount) || amount <= 0) {
       redirect(`/documents/receipts?error=${encodeURIComponent("Enter a receipt amount greater than zero.")}`);
@@ -256,7 +262,7 @@ export default async function ReceiptsPage({
 
       // Keep the linked Receipt document in sync (no relation/cascade exists,
       // so the amount must be updated explicitly or the job timeline goes stale).
-      await tx.receipt.updateMany({ where: { orgId, paymentId }, data: { amount, ...(issueDateRaw ? { issuedAt: new Date(issueDateRaw) } : {}) } });
+      await tx.receipt.updateMany({ where: { orgId, paymentId }, data: { amount } });
 
       // The amount or the channel changed: the ledger entry and the bank or
       // till balance are corrected together, in base currency and on the
@@ -271,6 +277,12 @@ export default async function ReceiptsPage({
           method,
           description: `Receipt corrected (${source.amount} to ${amount})`,
         });
+      }
+
+      // A new date moves the payment, its receipt and its book entry to that
+      // day (lib/commercial/payment-date.ts). Left blank, the date stays.
+      if (String(formData.get("paidOn") ?? "").trim() && paidOn.ok) {
+        await redatePayment(tx, { orgId, userId: user.id, paymentId, receivedAt: paidOn.at, baseCurrency });
       }
 
       if (source.invoiceId) {
@@ -830,8 +842,8 @@ export default async function ReceiptsPage({
         <EditDialog title="Edit receipt" closeHref={`/documents/receipts${branchQuery(branchView, "?")}`}>
           <form action={updateReceiptAction} className="space-y-3">
             <input type="hidden" name="paymentId" value={editPayment.id} />
-            <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Issue date
-              <input name="issueDate" type="date" defaultValue={eatDateKey(new Date(editPayment.receipts[0]?.issuedAt ?? editPayment.receivedAt))} className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50" />
+            <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Date paid
+              <input name="paidOn" type="date" max={eatDateKey()} defaultValue={eatDateKey(new Date(editPayment.receivedAt))} className="mt-1 h-10 w-full rounded-md border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm outline-none focus:border-[var(--accent)]/50" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Amount

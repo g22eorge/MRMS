@@ -854,3 +854,113 @@ Replaces section Q's name: the owner found "ValuDuka" did not make sense.
 - [ ] Y4. Q5 still applies, under the new name: the web address, the address
       emails are sent from, and the SMS and WhatsApp sender names wait on the
       Duukar domain.
+
+## Z. Documents, walked again (2026-12-16)
+
+Every Documents tab (job cards, quotations, invoices, delivery notes,
+receipts, credit notes, refunds, templates): the list, a record, the new and
+edit forms, on a laptop (1280x800) and a phone (375x812) on the live site,
+and the PDF a client receives. Nothing was saved. The phone invoice list is
+the one to copy: search, one New button, a status dropdown, two-line cards.
+
+### Z1. Wrong figures and dates (fix first)
+
+- [x] Z1a. Amount in words is wrong on an invoice with VAT. 0036 totals UGX
+      7,214,900; the PDF says "...Eight Hundred and Ninety-Nine and
+      Ninety-Six Cents". The words are built from subtotal + unrounded tax
+      (`lib/pdf/document-renderers.ts`), and UGX is given cents
+      (`lib/amount-in-words.ts`). Words should use the invoice total, and a
+      currency with no subunit should round to whole units.
+- [x] Z1b. Changing a receipt's date changes nothing anyone sees. Edit
+      receipt saves `receipt.issuedAt`; the receipt page, its PDF, the list
+      and the books all read `payment.receivedAt`. Neither Collect payment
+      nor New receipt asks for a date, so a late-recorded payment cannot be
+      dated when it was taken.
+- [x] Z1c. An invoice line's "Total" leaves out its tax (0036: Total
+      6,114,322, tax 1,100,578 beside it, invoice total 7,214,900). The
+      credit note PDF does the same and shows no tax row, so 334,746 sums to
+      395,000.
+- [x] Z1d. Invoices can't be made in another currency unless the business
+      lists more than one, but quotations always can (all currencies). One
+      rule for both.
+
+### Z2. Lists
+
+- [ ] Z2a. The New button has five spellings: "+ New Repair Job", "New
+      Quotation", "+ New Invoice", "Create Delivery Note", "+ New Credit
+      Note", "+ New Receipt", "+ New Refund". One form: "New invoice".
+- [ ] Z2b. Three filter layouts. Quotations, invoices and receipts: tabs with
+      counts. Job cards and refunds: dropdowns plus a Filter button. Delivery
+      notes and credit notes: two rows of pills plus a Search button, which
+      wrap to four rows on a phone (C5 said a phone gets one dropdown).
+- [ ] Z2c. Explanation strips on credit notes, refunds and templates ("Credit
+      a paid sale or invoice...", "Money paid back on...", "Default template
+      per document type"). Job cards' strip only repeats the count.
+- [ ] Z2d. Figure tiles that disagree with the tabs or say nothing:
+      quotations "Pending 3" beside the tab "Pending 5"; invoices "28 open"
+      beside "Unpaid 30" and "150 in view"; delivery notes "Unique sources"
+      and "Filtered: matching filters"; credit notes and refunds round to
+      "1.5M" where every other list prints the full figure.
+- [ ] Z2e. Long document numbers wrap to three or four lines in the Source
+      column (credit notes, refunds); delivery notes' Method column is all
+      dashes; a phone delivery-note card shows the client and phone twice.
+- [ ] Z2f. Templates: the title repeats the tab (B1), "T-01"/"T-02" codes,
+      teal and orange card edges outside the palette, selling lines on the
+      cards.
+
+### Z3. Record pages
+
+- [x] Z3a. The same fact two or three times: receipt and refund (amount,
+      date, method, number in the summary and again in a panel; "Receipt
+      for" repeats Related documents), delivery note (date three times,
+      delivered by and method twice, empty rows shown), credit note (total
+      three times), invoice and quotation (Total, Paid, Subtotal repeat the
+      table's totals).
+- [x] Z3b. More than one gold button, or a gold PDF: credit note has PDF and
+      Record refund both gold; receipt, refund and delivery note make PDF
+      gold though it is not the next step.
+- [x] Z3c. Invoice header: WhatsApp, PDF, Edit, Create delivery note, Issue
+      credit note and the menu; three rows on a phone before any content.
+      The last two belong in the menu.
+- [x] Z3d. Invoice payment history: the reference wraps to three lines and
+      the receipt number is cut off at the right edge.
+- [x] Z3e. A line item on a phone takes five rows (name, qty, unit price,
+      tax, total). Two: the name, then "1 x 6,114,322 - tax 1,100,578" with
+      the amount on the right.
+- [x] Z3f. A sent quotation's Edit opens a panel that only changes the
+      printed customer name; an invoice's Edit opens the full form. The
+      button should say what it does.
+
+### Z4. New and edit forms
+
+- [ ] Z4a. New invoice and new quotation differ in nearly everything: the
+      customer box ("Customer" with a help line vs "Who is it for *"), date
+      names (Issue/Due vs Date on the quotation/Good until), where totals and
+      the save button sit, where Salesperson sits, whether tax is behind
+      "More", one Cancel or two, and capitals ("New Invoice", "Create
+      Invoice", "Line Items" vs "New quotation", "Save quotation").
+- [ ] Z4b. Four ways to open a form: a dialog (invoice, quotation, receipt,
+      credit note), a panel that pushes the list down with the header button
+      turning into a gold Cancel (delivery note, refund).
+- [ ] Z4c. Boxes named only by their grey text: delivery note (Delivered by,
+      Received by, method, note), receipt (customer, reference), refund
+      (source); C11 and section 0 say the name sits above the box.
+- [ ] Z4d. Refund form shows "Exchange rate to UGX" every time; it is needed
+      only when the source is in another currency.
+- [ ] Z4e. Create credit note opens on the newest sale, which usually has no
+      lines, so it opens on a refusal; it carries two explanation lines; it
+      asks for refund method and reference even for "Create only".
+- [ ] Z4f. Title Case titles: "Create Receipt from Invoice or Sale", "Issue
+      New Refund", "Refund Source", "Create Credit Note".
+
+### Z5. PDFs clients receive
+
+- [ ] Z5a. Z1a and Z1c above.
+- [ ] Z5b. Refund PDF tells the client "Refund issued and recorded in the
+      finance ledger" (an internal note), and names the sale by its old long
+      number.
+- [ ] Z5c. Delivery note: "Ordered on" holds a document number, reads as a
+      date; "Order" says it.
+- [ ] Z5d. A paid invoice's top box reads "Balance due UGX 0" in the largest
+      type on the page; the total is lower down. Show the total there with
+      the PAID mark.

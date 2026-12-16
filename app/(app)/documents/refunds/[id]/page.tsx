@@ -108,21 +108,15 @@ export default async function RefundDetailPage({ params, searchParams }: { param
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
         </form>
       )}
-      <Link prefetch={false} href={`/api/refunds/${refund.id}`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
+      <Link prefetch={false} href={`/api/refunds/${refund.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
     </>
   );
 
   const rows = [
-    { label: "Refund #", value: <span className="mono">{refundDisplayNumber(refund)}</span> },
-    { label: "Refunded", value: formatEATDate(refund.refundedAt) },
-    { label: "Method", value: methodLabel },
-    ...(refund.reference ? [{ label: "Reference", value: refund.reference }] : []),
     ...(refund.createdBy?.name ? [{ label: "Issued by", value: refund.createdBy.name }] : []),
-    ...(source ? [{ label: "Against", value: source.kind }] : []),
   ];
 
   const related = [
-    ...(source ? [{ label: source.label, href: source.href, sub: source.kind }] : []),
     ...(refund.invoice?.job ? [{ label: refund.invoice.job.jobNumber, href: `/jobs/${linkRef(refund.invoice.job.jobNumber, refund.invoice.job.id)}`, sub: "Job" }] : []),
   ];
 
@@ -146,25 +140,33 @@ export default async function RefundDetailPage({ params, searchParams }: { param
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
+          {/* The amount is the summary's headline; the rest of the payment is here, once. */}
           <div className={cardClass}>
             <div className={cardHeadClass}>Refund</div>
             <div className="grid grid-cols-1 gap-4 p-4 min-[600px]:grid-cols-2">
+              {source && (
+                <div className="flex items-center justify-between gap-3 min-[600px]:col-span-2">
+                  <div>
+                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">For</p>
+                    <p className="mono text-[0.875rem] font-semibold">{source.kind} {source.label}</p>
+                  </div>
+                  <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</Link>
+                </div>
+              )}
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Amount</p>
-                <p className="mono text-[1.25rem] font-black tabular-nums">{formatMoney(refund.amount, currency)}</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Refunded</p>
+                <p className="text-[0.8125rem] font-medium">{formatEATDate(refund.refundedAt)} · {formatEATTime(refund.refundedAt)}</p>
               </div>
               <div>
                 <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
                 <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
               </div>
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Refunded on</p>
-                <p className="text-[0.8125rem] font-medium">{formatEATDate(refund.refundedAt)} · {formatEATTime(refund.refundedAt)}</p>
-              </div>
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</p>
-                <p className="text-[0.8125rem] font-medium">{refund.reference || "—"}</p>
-              </div>
+              {refund.reference && (
+                <div>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</p>
+                  <p className="text-[0.8125rem] font-medium">{refund.reference}</p>
+                </div>
+              )}
               {refund.note && (
                 <div className="min-[600px]:col-span-2">
                   <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Note</p>
@@ -173,19 +175,6 @@ export default async function RefundDetailPage({ params, searchParams }: { param
               )}
             </div>
           </div>
-
-          {source && (
-            <div className={cardClass}>
-              <div className={cardHeadClass}>Refund for</div>
-              <div className="flex items-center justify-between gap-3 p-4">
-                <div>
-                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{source.kind}</p>
-                  <p className="mono text-[0.875rem] font-semibold">{source.label}</p>
-                </div>
-                <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</Link>
-              </div>
-            </div>
-          )}
         </div>
 
         <DocumentSummaryRail

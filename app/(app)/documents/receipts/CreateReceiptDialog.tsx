@@ -4,6 +4,7 @@ import { formatPaymentMethodLabel } from "@/lib/constants/payment-methods";
 import { useRef, useActionState, useState } from "react";
 
 import { Modal, ModalHeader } from "@/components/ui/Modal";
+import { eatDateKey } from "@/lib/date-eat";
 import { DocumentSourcePicker, type SourceGroup } from "@/components/documents/DocumentSourcePicker";
 
 type SourceOption = {
@@ -91,11 +92,26 @@ export function CreateReceiptDialog({ sourceGroups, baseCurrency, paymentMethods
             </label>
           </div>
 
-          <input aria-label="Reference"
-            name="reference"
-            placeholder="Reference (optional)"
-            className="h-9 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50 focus:ring-1 focus:ring-[var(--accent)]/20"
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Date paid
+              <input
+                name="paidOn"
+                type="date"
+                defaultValue={eatDateKey()}
+                max={eatDateKey()}
+                className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-1 focus:ring-[var(--accent)]/20"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Reference
+              <input
+                name="reference"
+                placeholder="Optional"
+                className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-sm font-normal text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50 focus:ring-1 focus:ring-[var(--accent)]/20"
+              />
+            </label>
+          </div>
           <input type="hidden" name="currency" value={baseCurrency} />
 
           <div className="mt-1 flex gap-2">

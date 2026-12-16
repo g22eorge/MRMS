@@ -11,7 +11,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/permissions";
-import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { formatEATDate } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { DataTable } from "@/components/ui/DataTable";
@@ -72,6 +72,9 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
   const org = await prisma.organization.findFirst({ where: { id: orgId }, select: { baseCurrency: true } });
   const currency = normalizeCurrency(org?.baseCurrency, normalizeCurrency(creditNote.currency, "UGX"));
   const total = creditNote.totalAmount;
+  // Lines are before tax; what the credit adds on top is the tax credited back.
+  const linesTotal = creditNote.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const taxCredited = creditNote.items.length > 0 ? roundMoney(total - linesTotal, currency) : 0;
   const refundedTotal = creditNote.refunds.reduce((s, r) => s + r.amount, 0);
   const outstanding = Math.max(0, total - refundedTotal);
   const received = !!creditNote.itemsReceivedBackAt;
@@ -115,13 +118,12 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
         </form>
       )}
-      <Link prefetch={false} href={`/api/credit-notes/${creditNote.id}`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
+      <Link prefetch={false} href={`/api/credit-notes/${creditNote.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
     </>
   );
 
   const rows = [
     { label: "Issued", value: formatEATDate(creditNote.issuedAt) },
-    { label: "Credit total", value: formatMoney(total, currency) },
     ...(refundedTotal > 0 ? [{ label: "Refunded", value: formatMoney(refundedTotal, currency) }] : []),
     { label: "Outstanding", value: formatMoney(outstanding, currency) },
     ...(creditNote.createdBy?.name ? [{ label: "Issued by", value: creditNote.createdBy.name }] : []),
@@ -169,14 +171,29 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
                   rows={creditNote.items}
                   getRowKey={(l) => l.id}
                   dense
-                  columns={[
+                  renderMobileCard={(row) => (
+                      <div className="space-y-1 px-4 py-3">
+                        <div className="font-medium">{row.description}</div>
+                        <div className="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                          <span className="mono tabular-nums text-[var(--ink-muted)]">{row.quantity} × {formatMoney(row.unitPrice, currency)}</span>
+                          <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span>
+                        </div>
+                      </div>
+                    )}
+                    columns={[
                     { key: "description", header: "Description", cell: (row) => <span className="font-medium">{row.description}</span> },
                     { key: "quantity", header: "Qty", align: "center", className: "w-[60px] whitespace-nowrap tabular-nums", cell: (row) => <span>{row.quantity}</span> },
                     { key: "unitPrice", header: "Unit Price", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono tabular-nums">{formatMoney(row.unitPrice, currency)}</span> },
-                    { key: "total", header: "Total", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span> },
+                    { key: "total", header: "Amount", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span> },
                   ]}
                 />
                 <div className="flex flex-col items-end gap-1 border-t border-[var(--line)] px-4 py-3">
+                  {taxCredited > 0 ? (
+                    <>
+                      <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Subtotal</span><span className="mono tabular-nums">{formatMoney(linesTotal, currency)}</span></div>
+                      <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Tax</span><span className="mono tabular-nums">{formatMoney(taxCredited, currency)}</span></div>
+                    </>
+                  ) : null}
                   <div className="flex w-full max-w-xs justify-between border-t border-[var(--line)] pt-1 text-[0.875rem]"><span className="font-bold">Credit total</span><span className="mono font-black">{formatMoney(total, currency)}</span></div>
                 </div>
               </>

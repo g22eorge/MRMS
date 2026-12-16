@@ -334,6 +334,12 @@ export async function amendPosting(
     amount: number;
     method?: string | null;
     description?: string;
+    /**
+     * The day the money actually moved, when the correction is to its date:
+     * the old entries are reversed on their own date and the new one posts on
+     * this one, so the money leaves one period and arrives in the other.
+     */
+    newDate?: Date;
   },
 ): Promise<boolean> {
   const { orgId, userId, reference } = params;
@@ -354,7 +360,7 @@ export async function amendPosting(
     userId,
     amount: params.amount,
     method: params.method,
-    date,
+    date: params.newDate ?? date,
     reference: `${reference}:amend:${amendments + 1}`,
     description: params.description,
   };

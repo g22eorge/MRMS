@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { RowActionsMenu } from "@/components/shared/RowActionsMenu";
 import { useConfirm } from "@/components/shared/useConfirm";
@@ -15,17 +16,21 @@ export function InvoiceMoreMenu({
   invoiceId,
   canVoid,
   isVoid,
+  children,
 }: {
   invoiceId: string;
   canVoid: boolean;
   isVoid: boolean;
+  /** Less-used document actions (delivery note, credit note), above Void. */
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [ask, confirmDialog] = useConfirm();
 
+  const offersVoid = canVoid && !isVoid;
   // Nothing to offer → render nothing so the bar doesn't show an empty ⋮.
-  if (!canVoid || isVoid) return null;
+  if (!offersVoid && !children) return null;
 
   async function voidInvoice() {
     if (pending) return;
@@ -41,13 +46,13 @@ export function InvoiceMoreMenu({
         // The endpoint returns JSON { error }, e.g. "This invoice has payments
         // recorded. Refund … first, then void." Surface that, not the raw body.
         const msg = await res.json().then((j) => j?.error).catch(() => null);
-        window.alert(msg || "Could not void the invoice.");
+        toast.error(msg || "Could not void the invoice.");
         setPending(false);
         return;
       }
       router.refresh();
     } catch {
-      window.alert("Network error. Please try again.");
+      toast.error("Network error. Please try again.");
       setPending(false);
     }
   }
@@ -55,6 +60,8 @@ export function InvoiceMoreMenu({
   return (
     <>
     <RowActionsMenu label="More actions">
+      {children}
+      {offersVoid ? (
       <button
         type="button"
         onClick={voidInvoice}
@@ -64,6 +71,7 @@ export function InvoiceMoreMenu({
         <span className="flex h-5 w-5 shrink-0 items-center justify-center opacity-80" aria-hidden="true">✕</span>
         <span className="min-w-0 flex-1">{pending ? "Voiding…" : "Void invoice"}</span>
       </button>
+      ) : null}
     </RowActionsMenu>
       {confirmDialog}
     </>

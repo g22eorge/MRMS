@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 
-import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { useRouter } from "next/navigation";
 
 import { TaxToggleField } from "@/components/forms";
@@ -431,6 +430,9 @@ export function NewQuotationForm({
               </select>
             </div>
           ) : null}
+          {/* One rule with the invoice form: a choice only when the business
+              keeps more than one currency (Settings), never the whole list. */}
+          {currencies && currencies.length > 1 ? (
           <div className="min-w-0">
             <label htmlFor="quote-currency" className={label}>Currency</label>
             <select
@@ -439,11 +441,12 @@ export function NewQuotationForm({
               onChange={(e) => setDocCurrency(e.target.value)}
               className={field}
             >
-              {(currencies?.length ? currencies : SUPPORTED_CURRENCIES).map((c) => (
+              {currencies.map((c) => (
                 <option key={c} value={c}>{c}{c === currency ? " (your books)" : ""}</option>
               ))}
             </select>
           </div>
+          ) : null}
           {/* Required for a foreign quote, because a document that cannot
               be converted is scored as zero in every total that matters,
               and the rate is fixed here so the shilling value of this quote

@@ -146,7 +146,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
         </form>
       )}
-      <Link prefetch={false} href={`/api/payments/${payment.id}/receipt`} className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</Link>
+      <Link prefetch={false} href={`/api/payments/${payment.id}/receipt`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
       {canEdit && !isEdit ? (
         <Link href={`/documents/receipts/${payment.id}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link>
       ) : null}
@@ -154,15 +154,10 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
   );
 
   const rows = [
-    ...(receipt ? [{ label: "Receipt #", value: <span className="mono">{receipt.receiptNumber}</span> }] : []),
-    { label: "Received", value: formatEATDate(payment.receivedAt) },
-    { label: "Method", value: methodLabel },
-    ...(payment.reference ? [{ label: "Reference", value: payment.reference }] : []),
     ...(payment.createdBy?.name ? [{ label: "Recorded by", value: payment.createdBy.name }] : []),
   ];
 
   const related = [
-    ...(source ? [{ label: source.label, href: source.href, sub: source.kind }] : []),
     ...(payment.invoice?.job ? [{ label: payment.invoice.job.jobNumber, href: `/jobs/${linkRef(payment.invoice.job.jobNumber, payment.invoice.job.id)}`, sub: "Job" }] : []),
   ];
 
@@ -186,25 +181,33 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
+          {/* The amount is the summary's headline; the rest of the payment is here, once. */}
           <div className={cardClass}>
             <div className={cardHeadClass}>Payment</div>
             <div className="grid grid-cols-1 gap-4 p-4 min-[600px]:grid-cols-2">
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Amount</p>
-                <p className="mono text-[1.25rem] font-black tabular-nums">{formatMoney(payment.amount, currency)}</p>
-              </div>
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
-                <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
-              </div>
+              {source && (
+                <div className="flex items-center justify-between gap-3 min-[600px]:col-span-2">
+                  <div>
+                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">For</p>
+                    <p className="mono text-[0.875rem] font-semibold">{source.kind} {source.label}</p>
+                  </div>
+                  <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</Link>
+                </div>
+              )}
               <div>
                 <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Received</p>
                 <p className="text-[0.8125rem] font-medium">{formatEATDate(payment.receivedAt)} · {formatEATTime(payment.receivedAt)}</p>
               </div>
               <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</p>
-                <p className="text-[0.8125rem] font-medium">{payment.reference || "—"}</p>
+                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
+                <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
               </div>
+              {payment.reference && (
+                <div>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</p>
+                  <p className="text-[0.8125rem] font-medium">{payment.reference}</p>
+                </div>
+              )}
               {payment.note && (
                 <div className="min-[600px]:col-span-2">
                   <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Note</p>
@@ -213,19 +216,6 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
               )}
             </div>
           </div>
-
-          {source && (
-            <div className={cardClass}>
-              <div className={cardHeadClass}>Receipt for</div>
-              <div className="flex items-center justify-between gap-3 p-4">
-                <div>
-                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{source.kind}</p>
-                  <p className="mono text-[0.875rem] font-semibold">{source.label}</p>
-                </div>
-                <Link href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</Link>
-              </div>
-            </div>
-          )}
 
           {isVoid && receipt?.voidReason && (
             <div className={cardClass}>
@@ -247,7 +237,7 @@ export default async function ReceiptDetailPage({ params, searchParams }: { para
       {isEdit ? (
         <EditDialog title={`Edit receipt · ${receipt?.receiptNumber ?? payment.id.slice(-6)}`} closeHref={`/documents/receipts/${payment.id}`}>
           <form action={updateReceiptDetailsAction} className="space-y-3">
-            <p className="text-[0.8125rem] text-[var(--ink-muted)]">Reference and note only. Amount, method and date can&apos;t change.</p>
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">Reference and note only.</p>
             <label className="block text-[0.8125rem] font-medium text-[var(--ink-muted)]">Reference
               <input aria-label="Reference"
                 name="reference"

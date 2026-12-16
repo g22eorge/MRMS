@@ -32,6 +32,7 @@ import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
 import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail";
 import { CollectPaymentButton } from "@/components/documents/CollectPaymentButton";
 import { InvoiceMoreMenu } from "@/components/documents/InvoiceMoreMenu";
+import { MenuActionButton, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { InvoiceCreateDialog } from "../InvoiceCreateDialog";
 
 import { createDeliveryNoteFromInvoice } from "@/lib/commercial/delivery-note-from-invoice";
@@ -410,35 +411,30 @@ export default async function InvoiceDetailPage({
       )}
       <Link prefetch={false} href={`/api/invoices/${invoice.id}/pdf`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
       <Link href={`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit</Link>
-      {!isVoid && canSend && (
-        invoice.deliveryNotes.length > 0 ? (
-          <Link
-            href={`/documents/delivery-notes/${invoice.deliveryNotes[0].id}`}
-            className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium"
-          >
-            Delivery note
-          </Link>
-        ) : (
-          <form action={createDeliveryNoteAction} className="inline">
-            <SubmitButton bare pendingLabel="Creating…" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">
-              Create delivery note
-            </SubmitButton>
-          </form>
-        )
-      )}
-      {/* The invoice listed its credit notes but could not start one; that
-          meant going to Credit Notes and finding this invoice again. Same
-          roles as the Credit Notes screen. */}
-      {!isVoid && invoice.status !== "DRAFT" && ["ADMIN", "OPS", "MANAGER"].includes(user.role) && (
-        <Link
-          href={`/documents/credit-notes?source=invoice:${invoice.id}`}
-          className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium"
-        >
-          Issue credit note
-        </Link>
-      )}
     </>
   );
+
+  // Less-used document steps sit in the menu, so the header holds the main
+  // action and the everyday ones (design review Z3c).
+  const offersDeliveryNote = !isVoid && canSend;
+  // Same roles as the Credit Notes screen.
+  const offersCreditNote = !isVoid && invoice.status !== "DRAFT" && ["ADMIN", "OPS", "MANAGER"].includes(user.role);
+  const moreItems = offersDeliveryNote || offersCreditNote ? (
+    <>
+      {offersDeliveryNote ? (
+        invoice.deliveryNotes.length > 0 ? (
+          <MenuActionLink href={`/documents/delivery-notes/${invoice.deliveryNotes[0].id}`}>Delivery note</MenuActionLink>
+        ) : (
+          <form action={createDeliveryNoteAction}>
+            <MenuActionButton icon="open">Create delivery note</MenuActionButton>
+          </form>
+        )
+      ) : null}
+      {offersCreditNote ? (
+        <MenuActionLink href={`/documents/credit-notes?source=invoice:${invoice.id}`}>Issue credit note</MenuActionLink>
+      ) : null}
+    </>
+  ) : null;
 
   const related = invoice.job
     ? [{ label: invoice.job.jobNumber, href: `/jobs/${linkRef(invoice.job.jobNumber, invoice.job.id)}`, sub: shownDeviceName(invoice.job.brand, invoice.job.model) || "Job" }]
@@ -449,9 +445,10 @@ export default async function InvoiceDetailPage({
     { label: "Due", value: invoice.dueDate ? formatEATDate(invoice.dueDate) : "—" },
     { label: "Type", value: enumLabel(invoice.invoiceType) },
     ...((invoice.salesPerson ?? invoice.createdBy) ? [{ label: "Salesperson", value: (invoice.salesPerson ?? invoice.createdBy)!.name }] : []),
-    { label: "Total", value: formatMoney(total, invoiceCurrency) },
+    // When paid in full the headline already is the total.
+    ...(isPaid && credited <= 0 ? [] : [{ label: "Total", value: formatMoney(total, invoiceCurrency) }]),
     ...(credited > 0 ? [{ label: "Credited", value: `−${formatMoney(credited, invoiceCurrency)}` }] : []),
-    ...(paidAmount > 0 ? [{ label: "Paid", value: formatMoney(owed.netPaid, invoiceCurrency) }] : []),
+    ...(paidAmount > 0 && !(isPaid && credited <= 0) ? [{ label: "Paid", value: formatMoney(owed.netPaid, invoiceCurrency) }] : []),
     ...(isForeignInvoice
       ? [
           invoice.exchangeRateToBase
@@ -471,50 +468,9 @@ export default async function InvoiceDetailPage({
       : { label: "Paid in full", value: formatMoney(total, invoiceCurrency), tone: "good" }
     : { label: "Balance due", value: formatMoney(balance, invoiceCurrency), tone: isOverdue ? "crit" : "warn" };
 
-  return (
-    <>
-      <RecordAddress kind="invoice" id={id} orgId={orgId} />
-      <section className="space-y-4 pb-20">
-        <DocumentActionBar
-          backHref="/documents/invoices"
-          title={`Invoice ${invoice.invoiceNumber}`}
-          status={status}
-          primary={primary}
-          secondary={secondary}
-          overflow={<InvoiceMoreMenu invoiceId={invoice.id} canVoid={canVoid} isVoid={isVoid} />}
-        />
-
-        {sent && (
-          <div
-            className={`rounded-xl border px-4 py-3 text-[0.8125rem] font-medium ${
-              sent === "failed"
-                ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
-            }`}
-          >
-            {sent === "whatsapp" && "WhatsApp message queued — track delivery in the job Messages tab / outbox."}
-            {sent === "email" && "Email queued — track delivery in the outbox."}
-            {sent === "failed" && "Could not send: this invoice has no client phone or email on file."}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          {/* Main column */}
-          <div className="flex min-w-0 flex-col gap-4">
-            <div className={cardClass}>
-              <div className={cardHeadClass}>Line Items</div>
-              {invoice.lines.length ? (
-                <>
-                  <DataTable
-                    frameless
-                    rows={invoice.lines}
-                    getRowKey={(l) => l.id}
-                    dense
-                    columns={[
-                      {
-                        key: "description",
-                        header: "Description",
-                        cell: (row) => (
+  // One line's description with its stock note and match controls; the same
+  // on the laptop table and the phone card.
+  const lineDetail = (row: (typeof invoice.lines)[number]) => (
                           <div>
                             <span className="font-medium">{row.description}</span>
                             {row.stockTakenQty > 0 ? (
@@ -558,7 +514,68 @@ export default async function InvoiceDetailPage({
                               </div>
                             ) : null}
                           </div>
-                        ),
+                        );
+
+  return (
+    <>
+      <RecordAddress kind="invoice" id={id} orgId={orgId} />
+      <section className="space-y-4 pb-20">
+        <DocumentActionBar
+          backHref="/documents/invoices"
+          title={`Invoice ${invoice.invoiceNumber}`}
+          status={status}
+          primary={primary}
+          secondary={secondary}
+          overflow={
+            <InvoiceMoreMenu invoiceId={invoice.id} canVoid={canVoid} isVoid={isVoid}>
+              {moreItems}
+            </InvoiceMoreMenu>
+          }
+        />
+
+        {sent && (
+          <div
+            className={`rounded-xl border px-4 py-3 text-[0.8125rem] font-medium ${
+              sent === "failed"
+                ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+            }`}
+          >
+            {sent === "whatsapp" && "WhatsApp message queued — track delivery in the job Messages tab / outbox."}
+            {sent === "email" && "Email queued — track delivery in the outbox."}
+            {sent === "failed" && "Could not send: this invoice has no client phone or email on file."}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          {/* Main column */}
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className={cardClass}>
+              <div className={cardHeadClass}>Line Items</div>
+              {invoice.lines.length ? (
+                <>
+                  <DataTable
+                    frameless
+                    rows={invoice.lines}
+                    getRowKey={(l) => l.id}
+                    dense
+                    renderMobileCard={(row) => (
+                      <div className="space-y-1 px-4 py-3">
+                        {lineDetail(row)}
+                        <div className="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                          <span className="mono tabular-nums text-[var(--ink-muted)]">
+                            {row.quantity} × {formatMoney(row.unitPrice, invoiceCurrency)}
+                            {row.taxAmount ? ` · tax ${formatMoney(row.taxAmount, invoiceCurrency)}` : ""}
+                          </span>
+                          <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, invoiceCurrency)}</span>
+                        </div>
+                      </div>
+                    )}
+                    columns={[
+                      {
+                        key: "description",
+                        header: "Description",
+                        cell: (row) => lineDetail(row),
                       },
                       {
                         key: "quantity",
@@ -587,7 +604,7 @@ export default async function InvoiceDetailPage({
                       },
                       {
                         key: "total",
-                        header: "Total",
+                        header: "Amount",
                         align: "right",
                         className: "min-w-[100px] whitespace-nowrap",
                         cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, invoiceCurrency)}</span>,
@@ -655,14 +672,15 @@ export default async function InvoiceDetailPage({
                   getRowKey={(p) => p.id}
                   empty="No payments."
                   columns={[
-                    { key: "date", header: "Date", cell: (row) => formatEATDate(row.receivedAt) },
+                    { key: "date", header: "Date", className: "whitespace-nowrap", cell: (row) => formatEATDate(row.receivedAt) },
                     { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, normalizeCurrency(row.currency, baseCurrency)) },
                     { key: "method", header: "Method", cell: (row) => enumLabel(row.method) },
-                    { key: "reference", header: "Reference", cell: (row) => row.reference ?? "—" },
-                    { key: "by", header: "Recorded by", cell: (row) => row.createdBy?.name ?? "—" },
+                    { key: "reference", header: "Reference", className: "max-w-[180px]", cell: (row) => <span className="block truncate" title={row.reference ?? undefined}>{row.reference ?? "—"}</span> },
+                    { key: "by", header: "Recorded by", className: "whitespace-nowrap", cell: (row) => row.createdBy?.name ?? "—" },
                     {
                       key: "receipt",
                       header: "Receipt",
+                      className: "whitespace-nowrap",
                       cell: (row) => {
                         const receipt = invoice.receipts.find((r) => r.paymentId === row.id);
                         // The receipt page is keyed by the payment, as the receipts list links it.

@@ -154,23 +154,17 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
           <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
         </form>
       )}
-      <a href={`/api/delivery-notes/${note.id}`} target="_blank" rel="noreferrer" className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-bold">PDF</a>
+      <a href={`/api/delivery-notes/${note.id}`} target="_blank" rel="noreferrer" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</a>
       {canEditItems && !isEdit ? (
         <Link href={`/documents/delivery-notes/${linkRef(note.deliveryNoteNumber, note.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Edit items</Link>
       ) : null}
     </>
   );
 
-  const rows = [
-    { label: "Delivered", value: formatEATDate(note.deliveredAt) },
-    { label: "Method", value: methodLabel },
-    { label: "Delivered by", value: note.deliveredByName },
-    { label: "Received by", value: note.receivedByName },
-    ...(source ? [{ label: "For", value: source.kind }] : []),
-  ];
+  // The date and time are the headline; who and how are in Handover.
+  const rows = [{ label: "Items", value: String(note.items.reduce((n, i) => n + i.quantity, 0)) }];
 
   const related = [
-    ...(source ? [{ label: source.label, href: source.href, sub: source.kind }] : []),
     ...(note.invoice?.job ? [{ label: note.invoice.job.jobNumber, href: `/jobs/${linkRef(note.invoice.job.jobNumber, note.invoice.job.id)}`, sub: "Job" }] : []),
   ];
 
@@ -213,22 +207,34 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
           <div className={cardClass}>
             <div className={cardHeadClass}>Handover</div>
             <div className="grid grid-cols-1 gap-4 p-4 min-[600px]:grid-cols-2">
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Delivered by</p>
-                <p className="text-[0.8125rem] font-medium">{note.deliveredByName}</p>
-              </div>
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Received by</p>
-                <p className="text-[0.8125rem] font-medium">{note.receivedByName}</p>
-              </div>
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Delivered on</p>
-                <p className="text-[0.8125rem] font-medium">{formatEATDate(note.deliveredAt)} · {formatEATTime(note.deliveredAt)}</p>
-              </div>
-              <div>
-                <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
-                <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
-              </div>
+              {source && (
+                <div className="flex items-center justify-between gap-3 min-[600px]:col-span-2">
+                  <div>
+                    <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">For</p>
+                    <p className="mono text-[0.875rem] font-semibold">{source.kind} {source.label}</p>
+                  </div>
+                  <a href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</a>
+                </div>
+              )}
+              {/* Only what was filled in: an empty line says nothing. */}
+              {note.deliveredByName && (
+                <div>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Delivered by</p>
+                  <p className="text-[0.8125rem] font-medium">{note.deliveredByName}</p>
+                </div>
+              )}
+              {note.receivedByName && (
+                <div>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Received by</p>
+                  <p className="text-[0.8125rem] font-medium">{note.receivedByName}</p>
+                </div>
+              )}
+              {note.deliveryMethod && (
+                <div>
+                  <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</p>
+                  <p className="text-[0.8125rem] font-medium">{methodLabel}</p>
+                </div>
+              )}
               {note.receivedBySignatureText && (
                 <div className="min-[600px]:col-span-2">
                   <p className="mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Signature</p>
@@ -243,23 +249,10 @@ export default async function DeliveryNoteDetailPage({ params, searchParams }: {
               )}
             </div>
           </div>
-
-          {source && (
-            <div className={cardClass}>
-              <div className={cardHeadClass}>Delivery for</div>
-              <div className="flex items-center justify-between gap-3 p-4">
-                <div>
-                  <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{source.kind}</p>
-                  <p className="mono text-[0.875rem] font-semibold">{source.label}</p>
-                </div>
-                <a href={source.href} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Open {source.kind.toLowerCase()}</a>
-              </div>
-            </div>
-          )}
         </div>
 
         <DocumentSummaryRail
-          headline={{ label: "Delivered", value: formatEATDate(note.deliveredAt), tone: "good" }}
+          headline={{ label: "Delivered", value: `${formatEATDate(note.deliveredAt)} · ${formatEATTime(note.deliveredAt)}`, tone: "good" }}
           rows={rows}
           client={client}
           related={related}
